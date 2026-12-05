@@ -12,6 +12,13 @@ public sealed record ModelUpdate(string Name, string Url, string Path, string Re
 /// </summary>
 public static class ModelUpdates
 {
+    /// <summary>
+    /// Which local models take part in the startup update check. A model is skipped when the user chose an API backend
+    /// for that task (or switched the local AI off): it is then neither checked, offered nor downloaded.
+    /// </summary>
+    public static (bool Whisper, bool Llm) Wanted(bool checkSetting, bool apiTranscribe, bool apiText, bool useLlm)
+        => (checkSetting && !apiTranscribe, checkSetting && !apiText && useLlm);
+
     public static async Task<ModelUpdate?> CheckAsync(string name, string url, string path, CancellationToken ct, HttpMessageHandler? handler = null)
     {
         try
