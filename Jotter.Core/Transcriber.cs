@@ -40,7 +40,10 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         await EnsureAsync(ct);
         await using var p = factory!.CreateBuilder().WithLanguage(language).Build();
         var parts = new List<string>();
-        await foreach (var seg in p.ProcessAsync(wav, ct)) parts.Add(seg.Text);
+        await foreach (var seg in p.ProcessAsync(wav, ct))
+            parts.Add(seg.Tokens is { Length: > 0 } t
+                ? UnclearMarker.Render(t.Select(x => (x.Text ?? "", x.Probability)))
+                : seg.Text);
         var text = string.Join(' ', parts);
         text = Regex.Replace(text, @"\[[A-Z_ ]+\]|\([A-Za-z ]+\)", " "); // [BLANK_AUDIO], (Musik) ...
         return Regex.Replace(text, @"\s+", " ").Trim();

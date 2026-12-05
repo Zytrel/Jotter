@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using Jotter.Core;
 using Microsoft.VisualBasic;
 using NAudio.Wave;
+using Hardcodet.Wpf.TaskbarNotification;
 
 namespace Jotter.App;
 
@@ -12,19 +13,13 @@ public partial class MainWindow : Window
     readonly Settings settings = Settings.Load();
     WaveOutEvent? player;
     MediaFoundationReader? reader;
-    bool loading = true;
-
-    // (Whisper code, English label, German label)
-    static readonly (string Code, string En, string De)[] SpeechLanguages =
-        [("auto", "Auto-detect", "Automatisch"), ("en", "English", "Englisch"), ("de", "German", "Deutsch")];
 
     public MainWindow()
     {
         InitializeComponent();
         Strings.Language = settings.UiLanguage;
-        foreach (ComboBoxItem i in UiLangBox.Items) if ((string)i.Tag == settings.UiLanguage) UiLangBox.SelectedItem = i;
         ApplyLanguage();
-        loading = false;
+        UpdateTray();
     }
 
     string folder => settings.Folder;
@@ -33,61 +28,130 @@ public partial class MainWindow : Window
     string AudioPath(string name) =>
         Directory.EnumerateFiles(folder, name + ".*").First(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()));
 
+    string status = "";
+    string StatusKey = "Ready";
+
     /// <summary>Applies the current UI language to all static texts.</summary>
     void ApplyLanguage()
     {
-        FolderBtn.Content = Strings.Get("Folder");
-        RenameBtn.Content = Strings.Get("Rename");
-        DeleteBtn.Content = Strings.Get("Delete");
-        PlayBtn.Content = Strings.Get(player == null ? "Play" : "Stop");
-        SpeechLabel.Text = Strings.Get("SpeechLanguage");
-        var de = Strings.Language == "de";
-        SpeechLangBox.Items.Clear();
-        foreach (var l in SpeechLanguages)
-        {
-            var item = new ComboBoxItem { Content = de ? l.De : l.En, Tag = l.Code };
-            SpeechLangBox.Items.Add(item);
-            if (l.Code == settings.SpeechLanguage) SpeechLangBox.SelectedItem = item;
-        }
+        PlayBtn.Content = player == null ? Strings.Get("PlayIcon") : Strings.Get("StopIcon");
+        RenameBtn.Content = Strings.Get("RenameIcon");
+        DeleteBtn.Content = Strings.Get("DeleteIcon");
+        ListHeader.Text = Strings.Get("ListHeader");
+        UpdateHeader();
+        NotesList_SelectionChanged(null!, null!);
     }
 
-    void UiLang_Changed(object sender, SelectionChangedEventArgs e)
+    /// <summary>Header right side: folder · note count · processing status.</summary>
+    void UpdateHeader()
     {
-        if (loading || UiLangBox.SelectedItem is not ComboBoxItem i) return;
-        settings.UiLanguage = (string)i.Tag; Strings.Language = settings.UiLanguage; settings.Save();
-        loading = true; ApplyLanguage(); loading = false;
+        FolderText.Text = Strings.Get("FolderLabel", ShortFolder(folder));
+        FolderText.ToolTip = folder;
+        SettingsBtn.ToolTip = Strings.Get("Settings");
+        var count = Directory.Exists(folder) ? Directory.EnumerateFiles(folder).Count(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant())) : 0;
+        CountText.Text = "  ·  " + Strings.Get("NoteCount", count) + "  ·  ";
+        StatusText.Text = status.Length > 0 ? status : Strings.Get("Processing") + " " + Strings.Get(StatusKey);
     }
 
-    void SpeechLang_Changed(object sender, SelectionChangedEventArgs e)
+    static string ShortFolder(string f)
     {
-        if (loading || SpeechLangBox.SelectedItem is not ComboBoxItem i) return;
-        settings.SpeechLanguage = (string)i.Tag; settings.Save();
+        var parts = f.TrimEnd('\\', '/').Split('\\', '/');
+        return parts.Length > 3 ? "...\\" + string.Join('\\', parts[^2..]) : f;
     }
 
-    async void Window_Loaded(object sender, RoutedEventArgs e) => await ScanAndProcessAsync();
+    void SetStatus(string text) { status = text; UpdateHeader(); }
+    void SetReady() { status = ""; StatusKey = "Ready"; UpdateHeader(); }
 
-    void Window_Closed(object? sender, EventArgs e) => StopPlayback();
+    TaskbarIcon? tray;
+    bool exiting;
+
+    void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SettingsWindow(settings) { Owner = this };
+        if (dlg.ShowDialog() != true) return;
+        var r = dlg.Result;
+        var folderChanged = r.Folder != settings.Folder;
+        settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
+        settings.Theme = r.Theme; settings.MinimizeToTray = r.MinimizeToTray; settings.CloseToTray = r.CloseToTray;
+        settings.Save();
+        Strings.Language = settings.UiLanguage;
+        Theme.Apply(settings.Theme);
+        UpdateTray();
+        ApplyLanguage();
+        if (folderChanged) { StopPlayback(); TranscriptBox.Text = ""; _ = ScanAndProcessAsync(); }
+    }
+
+    /// <summary>Shows the tray icon only while a tray option is enabled; also refreshes its menu texts.</summary>
+    void UpdateTray()
+    {
+        if (!settings.MinimizeToTray && !settings.CloseToTray) { tray?.Dispose(); tray = null; return; }
+        tray ??= CreateTray();
+        var menu = new ContextMenu();
+        var open = new MenuItem { Header = Strings.Get("TrayOpen") }; open.Click += (_, _) => ShowFromTray();
+        var exit = new MenuItem { Header = Strings.Get("TrayExit") }; exit.Click += (_, _) => { exiting = true; Close(); };
+        menu.Items.Add(open); menu.Items.Add(exit);
+        tray.ContextMenu = menu;
+    }
+
+    TaskbarIcon CreateTray()
+    {
+        var t = new TaskbarIcon { Icon = System.Drawing.SystemIcons.Application, ToolTipText = "Jotter" };
+        t.TrayMouseDoubleClick += (_, _) => ShowFromTray();
+        return t;
+    }
+
+    void ShowFromTray() { Show(); WindowState = WindowState.Normal; Activate(); }
+
+    void Window_StateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Minimized && settings.MinimizeToTray) { UpdateTray(); Hide(); }
+    }
+
+    void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (exiting || !settings.CloseToTray) return;
+        e.Cancel = true; UpdateTray(); Hide();   // processing keeps running while the app lives in the tray
+    }
+
+    async void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        UpdateHeader();
+        // First run (or folder removed): let the user pick the audio folder right away.
+        if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); await PickFolderAsync(); return; }
+        await ScanAndProcessAsync();
+    }
+
+    void Window_Closed(object? sender, EventArgs e) { StopPlayback(); tray?.Dispose(); }
 
     /// <summary>Processes all recordings that are not named yet (runs when the app opens or the folder changes).</summary>
+    bool scanning;
+
     async Task ScanAndProcessAsync()
     {
-        FolderText.Text = folder;
-        if (!Directory.Exists(folder)) { StatusText.Text = Strings.Get("FolderMissing"); return; }
+        if (scanning) return; // a run is already in progress
+        scanning = true;
+        try { await ScanCoreAsync(); } finally { scanning = false; }
+    }
+
+    async Task ScanCoreAsync()
+    {
+        UpdateHeader();
+        if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); return; }
         RefreshList();
         var todo = NoteProcessor.FindNew(folder).ToList();
-        if (todo.Count == 0) { StatusText.Text = Strings.Get("NoNew"); return; }
+        if (todo.Count == 0) { SetReady(); return; }
 
         var models = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "models");
         await using var whisper = new WhisperTranscriber(models, settings.SpeechLanguage);
         var proc = new NoteProcessor(new AudioTools(), whisper, new HeuristicTitleGenerator());
         for (int i = 0; i < todo.Count; i++)
         {
-            StatusText.Text = Strings.Get("Processing", i + 1, todo.Count, Path.GetFileName(todo[i]));
+            SetStatus(Strings.Get("ProcessingFile", i + 1, todo.Count, Path.GetFileName(todo[i])));
             try { await proc.ProcessAsync(todo[i]); }
-            catch (Exception ex) { StatusText.Text = Strings.Get("Error", Path.GetFileName(todo[i]), ex.Message); }
+            catch (Exception ex) { SetStatus(Strings.Get("Error", Path.GetFileName(todo[i]), ex.Message)); }
             RefreshList();
         }
-        StatusText.Text = Strings.Get("Done", todo.Count);
+        SetReady();
     }
 
     void RefreshList()
@@ -98,19 +162,37 @@ public partial class MainWindow : Window
             .Select(f => Path.GetFileNameWithoutExtension(f)).OrderByDescending(n => n).ToList();
         NotesList.ItemsSource = names;
         if (sel != null && names.Contains(sel)) NotesList.SelectedItem = sel;
+        UpdateHeader();
     }
 
     void NotesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        var txt = Selected == null ? null : Path.Combine(folder, Selected + ".txt");
-        TranscriptBox.Text = txt != null && File.Exists(txt) ? File.ReadAllText(txt) : "";
+        var name = Selected;
+        PlayBtn.IsEnabled = RenameBtn.IsEnabled = DeleteBtn.IsEnabled = name != null;
+        if (name == null) { TitleText.Text = MetaText.Text = TranscriptBox.Text = ""; return; }
+        var txt = Path.Combine(folder, name + ".txt");
+        TranscriptBox.Text = File.Exists(txt) ? File.ReadAllText(txt) : "";
+
+        // "2026-12-03 0505h (1) - Title": show the title, then date · time · duration · normalized.
+        var m = System.Text.RegularExpressions.Regex.Match(name, @"^(\d{4}-\d{2}-\d{2}) (\d{2})(\d{2})h(?: \(\d+\))? - (.+)$");
+        TitleText.Text = m.Success ? m.Groups[4].Value : name;
+        var meta = new List<string>();
+        if (m.Success) { meta.Add(m.Groups[1].Value); meta.Add($"{m.Groups[2].Value}{m.Groups[3].Value}h"); }
+        try
+        {
+            using var r = new MediaFoundationReader(AudioPath(name));
+            meta.Add($"{(int)r.TotalTime.TotalMinutes}:{r.TotalTime.Seconds:00}");
+        }
+        catch { /* duration is optional */ }
+        if (m.Success) meta.Add(Strings.Get("Normalized"));
+        MetaText.Text = string.Join(" · ", meta);
     }
 
     void StopPlayback()
     {
         player?.Stop(); player?.Dispose(); player = null;
         reader?.Dispose(); reader = null;
-        PlayBtn.Content = Strings.Get("Play");
+        PlayBtn.Content = Strings.Get("PlayIcon");
     }
 
     void Play_Click(object sender, RoutedEventArgs e)
@@ -122,7 +204,7 @@ public partial class MainWindow : Window
         player.Init(reader);
         player.PlaybackStopped += (_, _) => Dispatcher.Invoke(StopPlayback);
         player.Play();
-        PlayBtn.Content = Strings.Get("Stop");
+        PlayBtn.Content = Strings.Get("StopIcon");
     }
 
     void Rename_Click(object sender, RoutedEventArgs e)
@@ -154,11 +236,16 @@ public partial class MainWindow : Window
         RefreshList();
     }
 
-    async void Folder_Click(object sender, RoutedEventArgs e)
+
+    /// <summary>Lets the user choose the audio folder; the choice is saved and used on the next start.</summary>
+    async Task PickFolderAsync()
     {
-        var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = folder };
+        if (scanning) { SetStatus(Strings.Get("Busy")); return; }
+        var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = Directory.Exists(folder) ? folder : null };
         if (dlg.ShowDialog() != true) return;
         settings.Folder = dlg.FolderName; settings.Save();
+        StopPlayback();
+        TranscriptBox.Text = "";
         await ScanAndProcessAsync();
     }
 }

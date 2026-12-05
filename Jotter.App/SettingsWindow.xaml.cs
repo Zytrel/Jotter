@@ -1,0 +1,65 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace Jotter.App;
+
+/// <summary>Settings dialog: UI language, speech language, audio folder, tray options. Works on a copy until OK is pressed.</summary>
+public partial class SettingsWindow : Window
+{
+    public Settings Result { get; }
+
+    public SettingsWindow(Settings current)
+    {
+        InitializeComponent();
+        Result = new Settings
+        {
+            Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
+            Theme = current.Theme, MinimizeToTray = current.MinimizeToTray, CloseToTray = current.CloseToTray
+        };
+        Title = Strings.Get("Settings");
+        UiLabel.Text = Strings.Get("UiLanguage");
+        ThemeLabel.Text = Strings.Get("Theme");
+        SpeechLabel.Text = Strings.Get("SpeechLanguage");
+        FolderLabel.Text = Strings.Get("AudioFolder");
+        BrowseBtn.Content = Strings.Get("Browse");
+        MinimizeBox.Content = Strings.Get("MinimizeToTray");
+        CloseBox.Content = Strings.Get("CloseToTray");
+        OkBtn.Content = Strings.Get("Ok");
+        CancelBtn.Content = Strings.Get("Cancel");
+
+        Fill(UiBox, [("en", "English"), ("de", "Deutsch")], Result.UiLanguage);
+        Fill(ThemeBox, [("dark", Strings.Get("ThemeDark")), ("light", Strings.Get("ThemeLight")), ("system", Strings.Get("ThemeSystem"))], Result.Theme);
+        var de = Strings.Language == "de";
+        Fill(SpeechBox, Settings.SpeechLanguages.Select(l => (l.Code, de ? l.De : l.En)).ToArray(), Result.SpeechLanguage);
+        FolderBox.Text = Result.Folder;
+        MinimizeBox.IsChecked = Result.MinimizeToTray;
+        CloseBox.IsChecked = Result.CloseToTray;
+    }
+
+    static void Fill(ComboBox box, (string Code, string Label)[] items, string selected)
+    {
+        foreach (var (code, label) in items)
+        {
+            var item = new ComboBoxItem { Content = label, Tag = code };
+            box.Items.Add(item);
+            if (code == selected) box.SelectedItem = item;
+        }
+    }
+
+    void Browse_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = Directory.Exists(Result.Folder) ? Result.Folder : null };
+        if (dlg.ShowDialog(this) == true) { Result.Folder = dlg.FolderName; FolderBox.Text = Result.Folder; }
+    }
+
+    void Ok_Click(object sender, RoutedEventArgs e)
+    {
+        Result.UiLanguage = (string)((ComboBoxItem)UiBox.SelectedItem).Tag;
+        Result.SpeechLanguage = (string)((ComboBoxItem)SpeechBox.SelectedItem).Tag;
+        Result.Theme = (string)((ComboBoxItem)ThemeBox.SelectedItem).Tag;
+        Result.MinimizeToTray = MinimizeBox.IsChecked == true;
+        Result.CloseToTray = CloseBox.IsChecked == true;
+        DialogResult = true;
+    }
+}

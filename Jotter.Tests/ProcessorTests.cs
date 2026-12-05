@@ -1,0 +1,70 @@
+using Jotter.Core;
+using Xunit;
+
+public class ProcessorTests : IDisposable
+{
+    readonly string dir = Directory.CreateTempSubdirectory("jotter").FullName;
+    public void Dispose() => Directory.Delete(dir, true);
+
+    sealed class FakeAudio : IAudioTools
+    {
+        public int Normalized;
+        public Stream DecodeTo16kWav(string path) => new MemoryStream();
+        public void NormalizeInPlace(string path) => Normalized++;
+    }
+    sealed class FakeTranscriber(string text) : ITranscriber
+    {
+        public Task<string> TranscribeAsync(Stream s, CancellationToken ct = default) => Task.FromResult(text);
+    }
+
+    static readonly DateTime T = new(2026, 12, 3, 5, 5, 0);
+
+    string Make(string name)
+    {
+        var p = Path.Combine(dir, name);
+        File.WriteAllText(p, "x");
+        File.SetCreationTime(p, T); File.SetLastWriteTime(p, T);
+        return p;
+    }
+
+    [Fact] public async Task RenamesAndWritesTranscript()
+    {
+        var audio = new FakeAudio();
+        var proc = new NoteProcessor(audio, new FakeTranscriber("Kratzen verstärkt Juckreiz."), new HeuristicTitleGenerator());
+        var r = await proc.ProcessAsync(Make("Neue Aufnahme.m4a"));
+        Assert.Equal(Path.Combine(dir, "2026-12-03 0505h - Kratzen verstärkt Juckreiz.m4a"), r.NewPath);
+        Assert.True(File.Exists(r.NewPath));
+        Assert.Equal("Kratzen verstärkt Juckreiz.", File.ReadAllText(Path.ChangeExtension(r.NewPath!, ".txt")));
+        Assert.Equal(1, audio.Normalized);
+    }
+
+    [Fact] public async Task SameMinuteGetsCounter()
+    {
+        var proc = new NoteProcessor(new FakeAudio(), new FakeTranscriber("Hello world today."), new HeuristicTitleGenerator());
+        await proc.ProcessAsync(Make("a.m4a"));
+        var r = await proc.ProcessAsync(Make("b.m4a"));
+        Assert.EndsWith("2026-12-03 0505h (2) - Hello world today.m4a", r.NewPath);
+    }
+
+    [Fact] public async Task NoSpeechIsDeleted()
+    {
+        var audio = new FakeAudio();
+        var p = Make("silence.m4a");
+        var r = await new NoteProcessor(audio, new FakeTranscriber(""), new HeuristicTitleGenerator()).ProcessAsync(p);
+        Assert.True(r.Deleted);
+        Assert.False(File.Exists(p));
+        Assert.Equal(0, audio.Normalized);
+    }
+
+    [Fact] public void ExistingNamedFilesAreNotProcessedAgain()
+    {
+        Make("2026-12-03 0505h - Old.m4a"); Make("new.m4a");
+        Assert.Equal([Path.Combine(dir, "new.m4a")], NoteProcessor.FindNew(dir));
+    }
+
+    [Fact] public void UnclearWordsAreMarked()
+    {
+        var t = new (string, float)[] { (" Call", .9f), (" Dr", .8f), ("ewes", .2f), (" tomorrow", .9f), (".", .9f) };
+        Assert.Equal(" Call (\"Drewes\"?) tomorrow.", UnclearMarker.Render(t));
+    }
+}
