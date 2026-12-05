@@ -14,6 +14,15 @@ public class Settings
 
     /// <summary>Use the local LLM (about 2 GB download on first use) for titles and corrections; off = rule-based titles only.</summary>
     public bool UseLlm { get; set; } = true;
+    /// <summary>Whisper model: "auto" (chosen from the video memory of the graphics card), "tiny", "base", "small", "medium" or "large-v3-turbo".</summary>
+    public string WhisperModel { get; set; } = "auto";
+    /// <summary>"auto" (GPU, CPU if the GPU fails or hangs), "gpu" or "cpu".</summary>
+    public string WhisperDevice { get; set; } = "auto";
+    /// <summary>Ask at startup (at most once a day) whether newer versions of the downloaded models exist.</summary>
+    public bool CheckModelUpdates { get; set; } = true;
+    public DateTime LastModelCheck { get; set; } = DateTime.MinValue;
+    /// <summary>Update offers the user declined with "don't ask again", as "file|tag".</summary>
+    public List<string> IgnoredModelUpdates { get; set; } = new();
     /// <summary>Optional cloud/API backends. Off by default; everything runs locally unless enabled here.</summary>
     public ApiSettings Api { get; set; } = new();
     /// <summary>Color theme: "dark" (default), "light" or "system" (follows Windows).</summary>

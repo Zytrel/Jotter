@@ -47,9 +47,9 @@ public record ProgressInfo(ProgressKind Kind, int Percent = -1);
 /// <summary>Downloads a model file with percent progress; the file appears only when complete.</summary>
 public static class ModelDownloader
 {
-    public static async Task EnsureAsync(string url, string path, ProgressKind kind, Action<ProgressInfo>? report, CancellationToken ct)
+    public static async Task EnsureAsync(string url, string path, ProgressKind kind, Action<ProgressInfo>? report, CancellationToken ct, bool replace = false)
     {
-        if (File.Exists(path)) return;   // size/consistency is checked by the caller, which may ask the user before replacing it
+        if (File.Exists(path) && !replace) return;   // size/consistency is checked by the caller, which may ask the user before replacing it
         Log.Info($"Downloading {url}");
         var tmp = path + ".part";
         using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };

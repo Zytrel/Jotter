@@ -162,6 +162,44 @@ public partial class MainWindow : Window
         // First run (or folder removed): let the user pick the audio folder right away.
         if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); await PickFolderAsync(); return; }
         await ScanAndProcessAsync();
+        await CheckModelUpdatesAsync();
+    }
+
+    /// <summary>Once a day: asks the server (HEAD only) whether the chosen models changed and asks before downloading anything.</summary>
+    async Task CheckModelUpdatesAsync()
+    {
+        if (!settings.CheckModelUpdates || scanning || DateTime.Now - settings.LastModelCheck < TimeSpan.FromHours(24)) return;
+        settings.LastModelCheck = DateTime.Now;
+        try { settings.Save(); } catch { }
+        var modelId = settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel;
+        var type = WhisperModels.Get(modelId).Type;
+        var candidates = new List<(string Name, string Url, string Path, ProgressKind Kind)>
+        {
+            ($"Whisper {modelId}", WhisperTranscriber.ModelUrlBase + $"ggml-{WhisperTranscriber.Slug(type)}.bin", Path.Combine(ModelsDir, $"ggml-{type}.bin"), ProgressKind.DownloadingWhisper)
+        };
+        if (settings.UseLlm) candidates.Add(("Qwen2.5 3B", LocalLlm.ModelUrl, Path.Combine(ModelsDir, LocalLlm.ModelFile), ProgressKind.DownloadingLlm));
+        foreach (var c in candidates)
+        {
+            var u = await Task.Run(() => ModelUpdates.CheckAsync(c.Name, c.Url, c.Path, CancellationToken.None));
+            if (u == null) continue;
+            var key = Path.GetFileName(c.Path) + "|" + (u.RemoteTag != "" ? u.RemoteTag : u.RemoteBytes.ToString());
+            if (settings.IgnoredModelUpdates.Contains(key)) continue;
+            Log.Info($"Model update available: {c.Name} ({u.RemoteBytes} bytes)");
+            var answer = MessageBox.Show(this, Strings.Get("ModelUpdateQuestion", c.Name, (u.RemoteBytes / 1_000_000).ToString()), "Jotter", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            if (answer == MessageBoxResult.No) { settings.IgnoredModelUpdates.Add(key); try { settings.Save(); } catch { } continue; }
+            if (answer != MessageBoxResult.Yes) continue;
+            if (scanning) return;
+            scanning = true; var errors = 0; var last = "";
+            try
+            {
+                curIndex = 1; curTotal = 1; curFile = c.Name; ShowStrip(true); StatusKey = "Working"; SetStatus("");
+                await Task.Run(() => ModelUpdates.ApplyAsync(u, c.Kind, Report, CancellationToken.None));
+                Log.Info($"Model updated: {c.Name}");
+            }
+            catch (Exception ex) { errors = 1; last = ex.Message; Log.Error("Model update failed for " + c.Name, ex); }
+            finally { scanning = false; }
+            FinishStrip(errors, last, new List<string>());
+        }
     }
 
     void Window_Closed(object? sender, EventArgs e) { StopPlayback(); tray?.Dispose(); }
@@ -231,11 +269,21 @@ public partial class MainWindow : Window
         if (LogLink.Visibility == Visibility.Visible) LogOpener.Open();   // error/warning texts open the log when clicked
     }
 
+    static readonly GpuInfo? Gpu = GpuInfo.Detect();
+
     Services CreateServices()
     {
         var s = new Services();
         void Warn(string w) { lock (s.Warnings) s.Warnings.Add(w); }
-        s.Whisper = new WhisperTranscriber(ModelsDir, settings.SpeechLanguage, report: Report, askRepair: AskRepair);
+        var modelId = settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel;
+        var device = settings.WhisperDevice switch { "gpu" => WhisperDevice.Gpu, "cpu" => WhisperDevice.Cpu, _ => WhisperDevice.Auto };
+        Log.Info($"Whisper model: {modelId} (setting '{settings.WhisperModel}'), device setting: {device}, GPU: {(Gpu == null ? "unknown" : Gpu.Name + ", " + Gpu.VramMb + " MB")}");
+        s.Whisper = new WhisperTranscriber(ModelsDir, settings.SpeechLanguage, WhisperModels.Get(modelId).Type, Report, AskRepair, device,
+            onGpuFailed: _ =>
+            {
+                Warn(Strings.Get("GpuFellBack"));
+                settings.WhisperDevice = "cpu"; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); }
+            });
         s.Llm = settings.UseLlm ? new LocalLlm(ModelsDir, Report, AskRepair) : null;
         var api = settings.Api;
 
@@ -300,7 +348,7 @@ public partial class MainWindow : Window
         if (todo.Count == 0) { SetReady(); ProgressStrip.Visibility = Visibility.Collapsed; return; }
 
         var api = settings.Api;
-        var firstStart = (!api.TranscribeEnabled && !File.Exists(Path.Combine(ModelsDir, "ggml-LargeV3Turbo.bin")))
+        var firstStart = (!api.TranscribeEnabled && !File.Exists(Path.Combine(ModelsDir, "ggml-" + WhisperModels.Get(settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel).Type + ".bin")))
                          || (settings.UseLlm && !File.Exists(Path.Combine(ModelsDir, LocalLlm.ModelFile)));
         ShowStrip(firstStart);
         StatusKey = "Working"; SetStatus("");
@@ -312,7 +360,7 @@ public partial class MainWindow : Window
         {
             curIndex = i + 1; curFile = Path.GetFileName(todo[i]);
             Report(new ProgressInfo(ProgressKind.Transcribing));
-            try { await svc.Proc.ProcessAsync(todo[i]); }
+            try { var path = todo[i]; await Task.Run(() => svc.Proc.ProcessAsync(path)); }
             catch (Exception ex)
             {
                 errors++; lastError = $"{curFile}: {ex.Message}";
@@ -339,7 +387,7 @@ public partial class MainWindow : Window
         try
         {
             await using var svc = CreateServices();
-            var text = await svc.Proc.RetranscribeAsync(audio);
+            var text = await Task.Run(() => svc.Proc.RetranscribeAsync(audio));
             if (Selected == name) TranscriptBox.Text = text;
             warnings.AddRange(svc.Warnings);
         }
