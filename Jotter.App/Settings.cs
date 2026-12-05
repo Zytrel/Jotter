@@ -30,7 +30,9 @@ public class Settings
     /// <summary>Hide the window in the notification area when it is minimized.</summary>
     public bool MinimizeToTray { get; set; }
     /// <summary>Hide the window in the notification area instead of exiting when it is closed.</summary>
-    public bool CloseToTray { get; set; }
+    public bool CloseToTray { get; set; } = true;
+    /// <summary>Settings file generation; used to apply changed defaults once to existing files.</summary>
+    public int Version { get; set; } = 2;
 
     // (Whisper code, English label, German label)
     public static readonly (string Code, string En, string De)[] SpeechLanguages =
@@ -40,7 +42,15 @@ public class Settings
 
     public static Settings Load()
     {
-        try { if (File.Exists(PathOnDisk)) return JsonSerializer.Deserialize<Settings>(File.ReadAllText(PathOnDisk)) ?? new(); }
+        try
+        {
+            if (File.Exists(PathOnDisk))
+            {
+                var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(PathOnDisk)) ?? new();
+                if (s.Version < 2) { s.CloseToTray = true; s.Version = 2; try { s.Save(); } catch { } }   // v2: closing to the tray is now the default
+                return s;
+            }
+        }
         catch { /* fall back to defaults */ }
         return new();
     }

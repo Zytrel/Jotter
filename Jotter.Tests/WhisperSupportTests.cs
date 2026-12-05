@@ -65,4 +65,14 @@ public class WhisperSupportTests
     [InlineData(false, false, false, true, false, false)]
     public void Update_check_skips_models_replaced_by_api(bool check, bool apiT, bool apiX, bool llm, bool w, bool l)
         => Assert.Equal((w, l), ModelUpdates.Wanted(check, apiT, apiX, llm));
+
+    [Theory]
+    [InlineData("NVIDIA GeForce GTX 970", 4096L, true)]
+    [InlineData("NVIDIA GeForce GTX 980 Ti", 6144L, true)]
+    [InlineData("NVIDIA GeForce GTX 1060", 3072L, true)]
+    [InlineData("NVIDIA GeForce GTX 1080", 8192L, false)]
+    [InlineData("NVIDIA GeForce RTX 3060", 12288L, false)]
+    [InlineData("NVIDIA GeForce GTX 750 Ti", 8192L, true)]
+    [InlineData(null, null, false)]
+    public void Old_or_small_cards_prefer_cpu(string? name, long? mb, bool expected) => Assert.Equal(expected, WhisperModels.PreferCpu(name, mb));
 }

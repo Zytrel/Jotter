@@ -97,7 +97,13 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
             report?.Invoke(new ProgressInfo(ProgressKind.LoadingModel));
             foreach (var useGpu in device switch { WhisperDevice.Cpu => new[] { false }, WhisperDevice.Gpu => new[] { true }, _ => new[] { true, false } })
             {
-                try { Load(useGpu); return; }
+                try
+                {
+                    Load(useGpu);
+                    if (useGpu && !usingGpu && device == WhisperDevice.Auto) onGpuFailed?.Invoke($"The CUDA runtime is not usable on this PC (loaded: {RuntimeOptions.LoadedLibrary}). Jotter uses the CPU instead. Model: {type}.");
+                    else if (!useGpu && device == WhisperDevice.Auto) onGpuFailed?.Invoke($"The model could not be loaded on the graphics card (see log). Jotter uses the CPU instead. Model: {type}.");
+                    return;
+                }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     first ??= ex;
@@ -118,8 +124,10 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         Log.Info($"Loading Whisper model {Path.GetFileName(modelPath)} ({SizeOf(modelPath)}), requested device: {(useGpu ? "GPU" : "CPU")}");
         // Flash attention is switched off explicitly: it is the least tested path on older GPUs.
         factory = WhisperFactory.FromPath(modelPath, new WhisperFactoryOptions { UseGpu = useGpu, UseFlashAttention = false });
-        usingGpu = useGpu;
-        Log.Info($"Whisper model loaded in {sw.Elapsed.TotalSeconds:0.0} s; native runtime: {RuntimeOptions.LoadedLibrary}; running on {(useGpu ? "GPU" : "CPU")}");
+        // Whisper.net silently falls back to the CPU library when CUDA cannot be loaded (missing DLLs, old card/driver).
+        usingGpu = useGpu && (RuntimeOptions.LoadedLibrary?.ToString() ?? "").Contains("Cuda", StringComparison.OrdinalIgnoreCase);
+        if (useGpu && !usingGpu) Log.Info($"GPU requested but the loaded native runtime is {RuntimeOptions.LoadedLibrary}: running on CPU");
+        Log.Info($"Whisper model loaded in {sw.Elapsed.TotalSeconds:0.0} s; native runtime: {RuntimeOptions.LoadedLibrary}; running on {(usingGpu ? "GPU" : "CPU")}");
     }
 
     static string SizeOf(string path) => File.Exists(path) ? $"{new FileInfo(path).Length / 1_000_000} MB" : "missing";
