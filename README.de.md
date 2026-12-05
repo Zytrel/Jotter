@@ -58,7 +58,7 @@ In der Kopfzeile gibt es einen Button **Auto-Transkription stoppen/fortsetzen** 
 
 Schlägt die Verarbeitung einer Aufnahme fehl, hat die Fehlermeldung im Statusstreifen einen Button **Erneut versuchen**, der genau die fehlgeschlagenen Aufnahmen noch einmal verarbeitet (eine fehlgeschlagene Aufnahme wird nie umbenannt und bleibt in der Warteschlange). Ein fehlgeschlagenes "Neu transkribieren" wird für dieselbe Notiz wiederholt.
 
-Minimieren funktioniert immer normal (Taskleiste). Doppelklick auf das Symbol oder das Menü "Öffnen"/"Beenden". Ein zweiter Start von Jotter holt das laufende Fenster nach vorn, statt ein weiteres zu öffnen.
+Minimieren funktioniert immer normal (Taskleiste). Linksklick auf das Symbol oder das Menü (Rechtsklick) "Öffnen"/"Beenden". Ein zweiter Start von Jotter holt das laufende Fenster nach vorn, statt ein weiteres zu öffnen.
 
 ## Status und Log
 
