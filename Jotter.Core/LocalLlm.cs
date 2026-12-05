@@ -23,8 +23,11 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
     LLamaWeights? weights;
     bool failed;
 
-    public LocalLlm(string modelDir)
+    readonly Action<ProgressInfo>? report;
+
+    public LocalLlm(string modelDir, Action<ProgressInfo>? report = null)
     {
+        this.report = report;
         Directory.CreateDirectory(modelDir);
         modelPath = Path.Combine(modelDir, ModelFile);
     }
@@ -35,20 +38,13 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
         if (failed) return false;
         try
         {
-            if (!File.Exists(modelPath))
-            {
-                using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-                var tmp = modelPath + ".part";
-                await using (var s = await http.GetStreamAsync(ModelUrl, ct))
-                await using (var f = File.Create(tmp))
-                    await s.CopyToAsync(f, ct);
-                File.Move(tmp, modelPath, true);
-            }
+            await ModelDownloader.EnsureAsync(ModelUrl, modelPath, ProgressKind.DownloadingLlm, report, ct);
+            report?.Invoke(new ProgressInfo(ProgressKind.LoadingModel));
             weights = LLamaWeights.LoadFromFile(new ModelParams(modelPath) { ContextSize = 2048, GpuLayerCount = 99 });
             return true;
         }
         catch (OperationCanceledException) { throw; }
-        catch { failed = true; return false; }   // no model / no runtime: use the fallbacks
+        catch (Exception ex) { failed = true; Log.Error("Local AI model unavailable, using fallbacks", ex); return false; }
     }
 
     /// <summary>Runs one instruction through the chat template and returns the answer text.</summary>
@@ -71,47 +67,16 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
             return sb.ToString().Replace("<|im_end|>", "").Trim();
         }
         catch (OperationCanceledException) { throw; }
-        catch { return null; }
+        catch (Exception ex) { Log.Error("Local AI request failed", ex); return null; }
         finally { gate.Release(); }
     }
 
-    public string Generate(string transcript) => GenerateAsync(transcript).GetAwaiter().GetResult();
+    TextTasks Tasks => tasks ??= new TextTasks(AskAsync, fallback);
+    TextTasks? tasks;
 
-    public async Task<string> GenerateAsync(string transcript, CancellationToken ct = default)
-    {
-        var text = transcript.Length > 3000 ? transcript[..3000] : transcript;
-        var answer = await AskAsync(
-            "You write short titles for voice notes. Answer with the title only: 3 to 7 words, in the same language as the note, no quotes, no trailing period.",
-            text, 24, ct);
-        return CleanTitle(answer) ?? fallback.Generate(transcript);
-    }
-
-    public async Task<string> CorrectAsync(string transcript, CancellationToken ct = default)
-    {
-        if (!transcript.Contains("(\"")) return transcript;   // nothing marked as unclear
-        var answer = await AskAsync(
-            "You correct speech-to-text transcripts. Passages the recognizer was unsure about are written as (\"word\"?). " +
-            "Replace each such passage with the most likely correct word given the context and keep the original in parentheses directly behind it, " +
-            "like: correctedword (\"word\"?). Do not change anything else. Answer with the full transcript only.",
-            transcript, Math.Min(1500, transcript.Length / 2 + 200), ct);
-        return IsSafeCorrection(transcript, answer) ? answer! : transcript;
-    }
-
-    /// <summary>Accepts a correction only if it stays close to the original (the LLM must not rewrite or shorten the note).</summary>
-    public static bool IsSafeCorrection(string original, string? corrected)
-    {
-        if (string.IsNullOrWhiteSpace(corrected)) return false;
-        var ratio = (double)corrected.Length / original.Length;
-        return ratio is > 0.8 and < 1.6 && corrected.Contains("(\"");
-    }
-
-    public static string? CleanTitle(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return null;
-        var line = raw.Split('\n', StringSplitOptions.RemoveEmptyEntries)[0].Trim().Trim('"', '„', '“', '”', '\'', '.', ' ');
-        if (line.StartsWith("Title:", StringComparison.OrdinalIgnoreCase)) line = line[6..].Trim().Trim('"');
-        return line.Length is >= 3 and <= 90 ? line : null;
-    }
+    public string Generate(string transcript) => Tasks.Generate(transcript);
+    public Task<string> GenerateAsync(string transcript, CancellationToken ct = default) => Tasks.GenerateAsync(transcript, ct);
+    public Task<string> CorrectAsync(string transcript, CancellationToken ct = default) => Tasks.CorrectAsync(transcript, ct);
 
     public void Dispose() { weights?.Dispose(); gate.Dispose(); }
 }

@@ -8,7 +8,22 @@ public static class NoteNaming
 {
     static readonly Regex Done = new(@"^\d{4}-\d{2}-\d{2} \d{4}h( \(\d+\))? - .+$", RegexOptions.Compiled);
 
-    public static bool IsAlreadyNamed(string fileNameWithoutExtension) => Done.IsMatch(fileNameWithoutExtension);
+    // Older notes renamed by hand or before the " - " scheme ("2026-12-03 0505h Title", "2026-12-03 05-05 Title") also count as named.
+    static readonly Regex Legacy = new(@"^\d{4}-\d{2}-\d{2} (\d{4}h|\d{2}-\d{2})( \(\d+\))? .+$", RegexOptions.Compiled);
+
+    public static bool IsAlreadyNamed(string fileNameWithoutExtension) =>
+        Done.IsMatch(fileNameWithoutExtension) || Legacy.IsMatch(fileNameWithoutExtension);
+
+    static readonly Regex Recorded = new(@"(\d{4})-(\d{2})-(\d{2})[ _T](\d{2})[-.:](\d{2})", RegexOptions.Compiled);
+
+    /// <summary>Recording time from names like "Recording 2026-12-05 15-52"; null when the name has none.</summary>
+    public static DateTime? TimeFromFileName(string fileNameWithoutExtension)
+    {
+        var m = Recorded.Match(fileNameWithoutExtension);
+        if (!m.Success) return null;
+        try { return new DateTime(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), int.Parse(m.Groups[4].Value), int.Parse(m.Groups[5].Value), 0); }
+        catch (ArgumentOutOfRangeException) { return null; }
+    }
 
     public static string Prefix(DateTime t) => t.ToString("yyyy-MM-dd HHmm") + "h";
 
@@ -28,7 +43,7 @@ public static class NoteNaming
             if (!n.StartsWith(p, StringComparison.Ordinal)) continue;
             var m = Regex.Match(n[p.Length..], @"^ \((\d+)\) - ");
             if (m.Success) used.Add(int.Parse(m.Groups[1].Value));
-            else if (n[p.Length..].StartsWith(" - ")) used.Add(1);
+            else if (n[p.Length..].StartsWith(" - ") || n[p.Length..].StartsWith(" ")) used.Add(1);
         }
         var i = 1;
         while (used.Contains(i)) i++;

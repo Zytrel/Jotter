@@ -29,3 +29,22 @@ public class NamingTests
     [Fact] public void TitleSkipsFillerEnglish() =>
         Assert.Equal("Call the dentist tomorrow", new HeuristicTitleGenerator().Generate("Okay so I need to call the dentist tomorrow. Also milk."));
 }
+
+public class LegacyNamingTests
+{
+    [Theory]
+    [InlineData("2026-12-03 0902h GMX Backup")]
+    [InlineData("2026-12-03 05-05 Kratzen verstärkt Juckreiz")]
+    [InlineData("2026-12-03 0505h (1) - Kratzen verstärkt Juckreiz")]
+    public void OldNotesCountAsNamed(string n) => Assert.True(NoteNaming.IsAlreadyNamed(n));
+
+    [Theory]
+    [InlineData("Recording 2026-12-05 15-52")]
+    [InlineData("Recording 2026-12-05 05-58 (1)")]
+    public void NewRecordingsAreNotNamed(string n) => Assert.False(NoteNaming.IsAlreadyNamed(n));
+
+    [Fact] public void ReadsTimeFromRecordingName() =>
+        Assert.Equal(new DateTime(2026, 12, 5, 15, 52, 0), NoteNaming.TimeFromFileName("Recording 2026-12-05 15-52"));
+
+    [Fact] public void NoTimeInName() => Assert.Null(NoteNaming.TimeFromFileName("Neue Aufnahme 12"));
+}

@@ -15,7 +15,7 @@ public partial class SettingsWindow : Window
         Result = new Settings
         {
             Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
-            Theme = current.Theme, UseLlm = current.UseLlm, MinimizeToTray = current.MinimizeToTray, CloseToTray = current.CloseToTray
+            Api = current.Api.Clone(), Theme = current.Theme, UseLlm = current.UseLlm, MinimizeToTray = current.MinimizeToTray, CloseToTray = current.CloseToTray
         };
         Title = Strings.Get("Settings");
         UiLabel.Text = Strings.Get("UiLanguage");
@@ -26,6 +26,8 @@ public partial class SettingsWindow : Window
         LlmBox.Content = Strings.Get("UseLlm");
         MinimizeBox.Content = Strings.Get("MinimizeToTray");
         CloseBox.Content = Strings.Get("CloseToTray");
+        ApiBtn.Content = Strings.Get("ApiButton");
+        LogBtn.Content = Strings.Get("OpenLog");
         OkBtn.Content = Strings.Get("Ok");
         CancelBtn.Content = Strings.Get("Cancel");
 
@@ -53,6 +55,18 @@ public partial class SettingsWindow : Window
     {
         var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = Directory.Exists(Result.Folder) ? Result.Folder : null };
         if (dlg.ShowDialog(this) == true) { Result.Folder = dlg.FolderName; FolderBox.Text = Result.Folder; }
+    }
+
+    void Api_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new ApiSettingsWindow(Result.Api) { Owner = this };
+        if (dlg.ShowDialog() == true) Result.Api = dlg.Result;
+    }
+
+    void Log_Click(object sender, RoutedEventArgs e)
+    {
+        if (Jotter.Core.Log.Path is { } p && File.Exists(p))
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(p) { UseShellExecute = true });
     }
 
     void Ok_Click(object sender, RoutedEventArgs e)

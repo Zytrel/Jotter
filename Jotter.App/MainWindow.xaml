@@ -68,7 +68,7 @@
 
   <Border Margin="10" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6">
     <Grid>
-      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
 
       <!-- Header -->
       <Border Grid.Row="0" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="16,12">
@@ -83,7 +83,17 @@
         </DockPanel>
       </Border>
 
-      <Grid Grid.Row="1">
+      <!-- Progress strip: current phase, progress bar, first-start hint, errors -->
+      <Border x:Name="ProgressStrip" Grid.Row="1" Visibility="Collapsed" Padding="16,8" Background="{DynamicResource Field}"
+              BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
+        <StackPanel>
+          <TextBlock x:Name="PhaseText" TextTrimming="CharacterEllipsis" FontSize="13"/>
+          <ProgressBar x:Name="Bar" Height="4" Margin="0,6,0,0" Minimum="0" Maximum="100" Foreground="{DynamicResource Accent}" Background="{DynamicResource Line}" BorderThickness="0"/>
+          <TextBlock x:Name="HintText" Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+        </StackPanel>
+      </Border>
+
+      <Grid Grid.Row="2">
         <Grid.ColumnDefinitions><ColumnDefinition Width="340"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 
         <!-- Note list -->
@@ -107,9 +117,10 @@
           <TextBox x:Name="TranscriptBox" Grid.Row="2" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                    Background="{DynamicResource Field}" Foreground="{DynamicResource Text}" BorderBrush="{DynamicResource Line}" FontSize="14" Padding="12"/>
           <UniformGrid Grid.Row="3" Rows="1" Margin="0,12,0,0">
-            <Button x:Name="PlayBtn" Style="{StaticResource FlatButton}" Margin="0,0,6,0" Click="Play_Click"/>
+            <Button x:Name="PlayBtn" Style="{StaticResource FlatButton}" Margin="0,0,3,0" Click="Play_Click"/>
+            <Button x:Name="RetranscribeBtn" Style="{StaticResource FlatButton}" Margin="3,0" Click="Retranscribe_Click"/>
             <Button x:Name="RenameBtn" Style="{StaticResource FlatButton}" Margin="3,0" Click="Rename_Click"/>
-            <Button x:Name="DeleteBtn" Style="{StaticResource FlatButton}" Margin="6,0,0,0" Foreground="{DynamicResource Danger}" BorderBrush="{DynamicResource DangerLine}" Click="Delete_Click"/>
+            <Button x:Name="DeleteBtn" Style="{StaticResource FlatButton}" Margin="3,0,0,0" Foreground="{DynamicResource Danger}" BorderBrush="{DynamicResource DangerLine}" Click="Delete_Click"/>
           </UniformGrid>
         </Grid>
       </Grid>

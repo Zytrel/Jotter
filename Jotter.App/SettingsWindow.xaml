@@ -18,6 +18,8 @@
     <CheckBox x:Name="LlmBox" Foreground="{DynamicResource Text}" Margin="0,0,0,6"/>
     <CheckBox x:Name="MinimizeBox" Foreground="{DynamicResource Text}" Margin="0,0,0,6"/>
     <CheckBox x:Name="CloseBox" Foreground="{DynamicResource Text}" Margin="0,0,0,18"/>
+    <Button x:Name="ApiBtn" HorizontalAlignment="Left" Margin="0,0,0,8" Padding="12,4" Click="Api_Click"/>
+    <Button x:Name="LogBtn" HorizontalAlignment="Left" Margin="0,0,0,14" Padding="12,4" Click="Log_Click"/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
       <Button x:Name="OkBtn" Padding="18,5" Margin="0,0,8,0" IsDefault="True" Click="Ok_Click"/>
       <Button x:Name="CancelBtn" Padding="18,5" IsCancel="True"/>

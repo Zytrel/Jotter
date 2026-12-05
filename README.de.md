@@ -25,6 +25,23 @@ Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz
 - Optional, für GPU-Tempo: NVIDIA CUDA Toolkit 12 (sonst läuft Whisper auf der CPU)
 - Beim ersten Start werden einmalig das Whisper-Modell (large-v3-turbo, etwa 1,6 GB) und das Titel-/Korrekturmodell (etwa 2 GB) geladen.
 
+## Neu transkribieren
+
+Der Button **Neu transkribieren** erzeugt das Transkript der gewählten Notiz neu (inklusive Korrektur). Das Audio bleibt unverändert und die Datei wird nie umbenannt; Umbenennen bleibt manuell über den Button Umbenennen. Wird keine Sprache gefunden, bleibt das alte Transkript erhalten.
+
+## API-Backends (optional, standardmäßig aus)
+
+Einstellungen, "API-Einstellungen (Cloud)…": Du kannst statt der lokalen Modelle einen Anbieter nutzen, getrennt für
+
+- **Transkription**: jeder OpenAI-kompatible `/audio/transcriptions`-Endpunkt (Standard `https://api.openai.com/v1`, Modell `whisper-1`). Das Audio der Notiz wird an den Anbieter gesendet. Hinweis: API-Transkripte haben keine Markierungen für unklare Wörter.
+- **Titel und Korrekturen**: OpenAI-kompatibel `/chat/completions` (Standard `gpt-4o-mini`) oder Anthropic `/v1/messages` (Standard `claude-haiku-5-5`). Der Transkripttext wird an den Anbieter gesendet.
+
+Beim Einschalten eines Backends wird nachgefragt. API-Schlüssel werden mit Windows DPAPI für deinen Benutzer verschlüsselt gespeichert und nie geloggt. Es sind nur `https`-Endpunkte erlaubt (`http` nur für localhost, z. B. LM Studio oder Ollama). Schlägt ein API-Aufruf fehl, nutzt Jotter das lokale Modell und zeigt eine Warnung.
+
+## Status und Log
+
+Während der Arbeit zeigt die App die aktuelle Phase mit Fortschrittsbalken (z. B. "Lade Sprachmodell 45%", "Transkribiere 3/13"). Beim ersten Start werden die Modelle einmalig geladen, das kann einige Minuten dauern. Fehler bleiben in der App sichtbar und werden in `%LocalAppData%\Jotter\jotter.log` geschrieben (Einstellungen: "Logdatei öffnen").
+
 ## Bauen
 
 ```

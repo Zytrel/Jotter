@@ -74,16 +74,16 @@ public class LlmHelperTests
     [Theory]
     [InlineData("\"Kratzen verstärkt Juckreiz.\"", "Kratzen verstärkt Juckreiz")]
     [InlineData("Title: Backup anstoßen\nExtra", "Backup anstoßen")]
-    public void CleansTitle(string raw, string expected) => Assert.Equal(expected, Jotter.Core.LocalLlm.CleanTitle(raw));
+    public void CleansTitle(string raw, string expected) => Assert.Equal(expected, Jotter.Core.TextTasks.CleanTitle(raw));
 
-    [Fact] public void RejectsEmptyTitle() => Assert.Null(Jotter.Core.LocalLlm.CleanTitle("  "));
+    [Fact] public void RejectsEmptyTitle() => Assert.Null(Jotter.Core.TextTasks.CleanTitle("  "));
 
     [Fact] public void CorrectionMustStayCloseToOriginal()
     {
         var orig = "Kratzen verstärkt den Juckreiz (\"Neokreisextremen\"?), bringt ihn erst richtig in Gang.";
-        Assert.True(Jotter.Core.LocalLlm.IsSafeCorrection(orig, orig.Replace("(\"N", "Zirkus (\"N")));
-        Assert.False(Jotter.Core.LocalLlm.IsSafeCorrection(orig, "Kurz."));
-        Assert.False(Jotter.Core.LocalLlm.IsSafeCorrection(orig, null));
+        Assert.True(Jotter.Core.TextTasks.IsSafeCorrection(orig, orig.Replace("(\"N", "Zirkus (\"N")));
+        Assert.False(Jotter.Core.TextTasks.IsSafeCorrection(orig, "Kurz."));
+        Assert.False(Jotter.Core.TextTasks.IsSafeCorrection(orig, null));
     }
 }
 
