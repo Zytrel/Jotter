@@ -131,6 +131,7 @@ public partial class ApiSettingsWindow : Window
         RefreshState();
         var key = new PasswordBox { Padding = new Thickness(6, 4, 6, 4), ToolTip = Tip(Strings.Get("Tip.Key")) };
         var remove = new Button { Content = Strings.Get("ApiRemoveKey"), Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(8, 0, 0, 0) };
+        key.PasswordChanged += (_, _) => { if (key.Password.Length > 0) state.Text = Strings.Get("ApiKey") + " " + Strings.Get("ApiKeyPending"); else RefreshState(); };
         remove.Click += (_, _) => { cfg.KeyProtected = ""; key.Clear(); RefreshState(); };
         var keyRow = new DockPanel();
         DockPanel.SetDock(remove, Dock.Right);
