@@ -1,0 +1,28 @@
+using System.IO;
+using System.Text.Json;
+
+namespace Jotter.App;
+
+public class Settings
+{
+    public string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Jotter");
+    /// <summary>UI language: "en" (default) or "de".</summary>
+    public string UiLanguage { get; set; } = "en";
+    /// <summary>Whisper language code ("auto", "en", "de", ...).</summary>
+    public string SpeechLanguage { get; set; } = "auto";
+
+    static readonly string PathOnDisk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Jotter", "settings.json");
+
+    public static Settings Load()
+    {
+        try { if (File.Exists(PathOnDisk)) return JsonSerializer.Deserialize<Settings>(File.ReadAllText(PathOnDisk)) ?? new(); }
+        catch { /* fall back to defaults */ }
+        return new();
+    }
+
+    public void Save()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(PathOnDisk)!);
+        File.WriteAllText(PathOnDisk, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+    }
+}
