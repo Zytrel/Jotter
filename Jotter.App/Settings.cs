@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using Jotter.Core;
 using System.Text.Json.Serialization;
 
 namespace Jotter.App;
@@ -46,6 +47,7 @@ public class Settings
             {
                 var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(PathOnDisk)) ?? new();
                 if (s.Version < 3) { s.CloseAction = "tray"; s.Version = 3; try { s.Save(); } catch { } }   // v3: tray options became one choice; default is hiding in the tray
+                Log.Info("Settings loaded; API: " + s.Api.KeySummary());
                 return s;
             }
         }
@@ -80,6 +82,13 @@ public class ApiSettings
     public bool TextEnabled { get; set; }
     public string TextProvider { get; set; } = "openai";
     public Dictionary<string, ProviderConfig> Providers { get; set; } = new();
+
+    /// <summary>For the log: which providers have a stored key (never the key itself).</summary>
+    public string KeySummary()
+    {
+        var ids = Providers.Where(kv => kv.Value.KeyProtected.Length > 0).Select(kv => kv.Key).ToList();
+        return ids.Count == 0 ? "no keys stored" : "keys stored for " + string.Join(", ", ids);
+    }
 
     public ProviderConfig For(string id) => Providers.TryGetValue(id, out var c) ? c : Providers[id] = new ProviderConfig();
 

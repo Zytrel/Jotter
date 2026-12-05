@@ -10,8 +10,12 @@ public partial class SettingsWindow : Window
 {
     public Settings Result { get; }
 
-    public SettingsWindow(Settings current)
+    readonly Action<ApiSettings>? apiSaved;
+
+    /// <param name="apiSaved">Called when the API dialog is confirmed, so keys are stored right away and not only when this window is confirmed as well.</param>
+    public SettingsWindow(Settings current, Action<ApiSettings>? apiSaved = null)
     {
+        this.apiSaved = apiSaved;
         InitializeComponent();
         Result = new Settings
         {
@@ -72,7 +76,9 @@ public partial class SettingsWindow : Window
     void Api_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new ApiSettingsWindow(Result.Api) { Owner = this };
-        if (dlg.ShowDialog() == true) Result.Api = dlg.Result;
+        if (dlg.ShowDialog() != true) return;
+        Result.Api = dlg.Result;
+        apiSaved?.Invoke(dlg.Result.Clone());
     }
 
     void Log_Click(object sender, RoutedEventArgs e) => LogOpener.Open();

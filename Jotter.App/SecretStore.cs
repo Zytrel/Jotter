@@ -20,6 +20,6 @@ public static class SecretStore
     {
         if (string.IsNullOrEmpty(protectedValue)) return "";
         try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(protectedValue), Entropy, DataProtectionScope.CurrentUser)); }
-        catch { return ""; }
+        catch (Exception ex) { Jotter.Core.Log.Info("A stored API key could not be decrypted (" + ex.GetType().Name + "); it was probably saved by another Windows user or PC. Please enter it again."); return ""; }
     }
 }
