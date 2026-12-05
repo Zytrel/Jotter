@@ -49,7 +49,7 @@ Defaults for endpoints and models can change over time; they are only presets an
 
 ## Tray
 
-With "Minimize to tray" and/or "Keep running in the tray when closed" the window hides in the notification area. The tray icon is always shown while Jotter runs; the two options only decide whether the window hides into it. Double-click the icon or use the menu "Open"/"Exit". Starting Jotter a second time brings the running window to the front instead of opening another one.
+With "Minimize to tray" and/or "Keep running in the tray when closed" the window hides in the notification area. The tray icon is always shown while Jotter runs; the two options only decide whether the window hides into it. Double-click the icon or use the menu "Open"/"Exit". "Keep running in the tray when closed" is on by default; the first time you close the window a balloon tells you Jotter keeps running. On cards with less than 6 GB video memory or an old architecture (GTX 9xx and older) "automatic" uses the CPU, with a visible note; choose "Graphics card only" to force the GPU. If CUDA cannot be loaded, Jotter switches to the CPU for good and says so. Starting Jotter a second time brings the running window to the front instead of opening another one.
 
 ## Status and log
 

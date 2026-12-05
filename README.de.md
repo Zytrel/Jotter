@@ -49,7 +49,7 @@ Standard-Endpunkte und -Modelle können sich mit der Zeit ändern; es sind nur V
 
 ## Tray
 
-Mit "In den Infobereich minimieren" und/oder "Beim Schließen im Infobereich weiterlaufen" verschwindet das Fenster im Infobereich. Das Tray-Symbol ist immer sichtbar, solange Jotter läuft; die beiden Optionen bestimmen nur, ob sich das Fenster dorthin zurückzieht. Doppelklick auf das Symbol oder das Menü "Öffnen"/"Beenden". Ein zweiter Start von Jotter holt das laufende Fenster nach vorn, statt ein weiteres zu öffnen.
+Mit "In den Infobereich minimieren" und/oder "Beim Schließen im Infobereich weiterlaufen" verschwindet das Fenster im Infobereich. Das Tray-Symbol ist immer sichtbar, solange Jotter läuft; die beiden Optionen bestimmen nur, ob sich das Fenster dorthin zurückzieht. Doppelklick auf das Symbol oder das Menü "Öffnen"/"Beenden". "Beim Schließen im Infobereich weiterlaufen" ist standardmäßig an; beim ersten Schließen weist eine Sprechblase darauf hin. Bei Karten mit weniger als 6 GB Videospeicher oder alter Architektur (GTX 9xx und älter) nutzt "automatisch" die CPU, mit sichtbarem Hinweis; "Nur Grafikkarte" erzwingt die GPU. Lässt sich CUDA nicht laden, wechselt Jotter dauerhaft auf die CPU und meldet das. Ein zweiter Start von Jotter holt das laufende Fenster nach vorn, statt ein weiteres zu öffnen.
 
 ## Status und Log
 

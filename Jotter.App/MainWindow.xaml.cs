@@ -74,6 +74,7 @@ public partial class MainWindow : Window
         var folderChanged = r.Folder != settings.Folder;
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
         settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.MinimizeToTray = r.MinimizeToTray; settings.CloseToTray = r.CloseToTray;
+        settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates;
         settings.Save();
         Strings.Language = settings.UiLanguage;
         Theme.Apply(settings.Theme);
@@ -270,12 +271,20 @@ public partial class MainWindow : Window
 
     static readonly GpuInfo? Gpu = GpuInfo.Detect();
 
+    bool cpuNoticeShown;
+
     Services CreateServices()
     {
         var s = new Services();
         void Warn(string w) { lock (s.Warnings) s.Warnings.Add(w); }
         var modelId = settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel;
         var device = settings.WhisperDevice switch { "gpu" => WhisperDevice.Gpu, "cpu" => WhisperDevice.Cpu, _ => WhisperDevice.Auto };
+        if (device == WhisperDevice.Auto && WhisperModels.PreferCpu(Gpu?.Name, Gpu?.VramMb))
+        {
+            device = WhisperDevice.Cpu;   // old or small cards: CPU is the reliable default (the user can still force the GPU in the settings)
+            Log.Info("Graphics card is old or has less than 6 GB: using the CPU for transcription (setting 'Graphics card only' overrides this)");
+            if (!cpuNoticeShown) { cpuNoticeShown = true; Warn(Strings.Get("GpuNotUsable")); }
+        }
         Log.Info($"Whisper model: {modelId} (setting '{settings.WhisperModel}'), device setting: {device}, GPU: {(Gpu == null ? "unknown" : Gpu.Name + ", " + Gpu.VramMb + " MB")}");
         s.Whisper = new WhisperTranscriber(ModelsDir, settings.SpeechLanguage, WhisperModels.Get(modelId).Type, Report, AskRepair, device,
             onGpuFailed: _ =>
