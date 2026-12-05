@@ -40,7 +40,7 @@ Switching a backend on asks for confirmation. API keys are stored encrypted with
 
 ## Status and log
 
-While it works, the app shows the current phase with a progress bar (for example "Downloading speech model 45%", "Transcribing 3/13"). On the first start the models are downloaded once, which can take a few minutes. Errors stay visible in the app and are written to `%LocalAppData%\Jotter\jotter.log` (settings: "Open log file").
+While it works, the app shows the current phase with a progress bar (for example "Downloading speech model 45%", "Transcribing 3/13"). On the first start the models are downloaded once, which can take a few minutes. Errors stay visible in the app and are written to `%LocalAppData%\Jotter\jotter.log` (settings: "Open log file"). Errors and warnings in the status strip have an "Open log" link, and clicking the message opens the log too. If a model file is damaged or cannot be loaded, the app asks whether to delete it and download it again; nothing is deleted without your yes.
 
 ## Build
 

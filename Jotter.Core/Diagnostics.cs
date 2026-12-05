@@ -33,6 +33,12 @@ public static class Log
     }
 }
 
+/// <summary>
+/// Asked when a model file looks damaged or cannot be loaded: "delete this file and download it again?".
+/// Returns true only if the user agreed. Files are never deleted without that answer.
+/// </summary>
+public delegate Task<bool> ModelRepairPrompt(string modelPath, string reason);
+
 public enum ProgressKind { DownloadingWhisper, DownloadingLlm, LoadingModel, Transcribing, Normalizing, Correcting, Titling, Renaming }
 
 /// <summary>Current processing phase; <see cref="Percent"/> is -1 when unknown. The UI turns it into a localized text.</summary>
@@ -41,16 +47,9 @@ public record ProgressInfo(ProgressKind Kind, int Percent = -1);
 /// <summary>Downloads a model file with percent progress; the file appears only when complete.</summary>
 public static class ModelDownloader
 {
-    public static async Task EnsureAsync(string url, string path, ProgressKind kind, Action<ProgressInfo>? report, CancellationToken ct, long minBytes = 0)
+    public static async Task EnsureAsync(string url, string path, ProgressKind kind, Action<ProgressInfo>? report, CancellationToken ct)
     {
-        if (File.Exists(path))
-        {
-            var size = new FileInfo(path).Length;
-            if (size >= minBytes) return;
-            // Incomplete file (e.g. interrupted download by an older version): remove it and download again.
-            Log.Error($"Model file {path} is incomplete ({size} bytes, expected at least {minBytes}), downloading again");
-            File.Delete(path);
-        }
+        if (File.Exists(path)) return;   // size/consistency is checked by the caller, which may ask the user before replacing it
         Log.Info($"Downloading {url}");
         var tmp = path + ".part";
         using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };

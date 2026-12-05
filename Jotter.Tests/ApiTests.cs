@@ -137,14 +137,7 @@ public class ModelDownloaderTests : IDisposable
     [Fact] public async Task CompleteFileIsKept()
     {
         var f = Path.Combine(dir, "m.bin"); File.WriteAllBytes(f, new byte[100]);
-        await ModelDownloader.EnsureAsync("http://127.0.0.1:1/none", f, ProgressKind.DownloadingWhisper, null, default, 50);   // no download attempted
+        await ModelDownloader.EnsureAsync("http://127.0.0.1:1/none", f, ProgressKind.DownloadingWhisper, null, default);   // existing file: no download attempted
         Assert.Equal(100, new FileInfo(f).Length);
-    }
-
-    [Fact] public async Task IncompleteFileIsRemovedBeforeDownloadingAgain()
-    {
-        var f = Path.Combine(dir, "m.bin"); File.WriteAllBytes(f, new byte[10]);
-        await Assert.ThrowsAnyAsync<Exception>(() => ModelDownloader.EnsureAsync("http://127.0.0.1:1/none", f, ProgressKind.DownloadingWhisper, null, default, 50));
-        Assert.False(File.Exists(f));   // the broken file must not be used again
     }
 }

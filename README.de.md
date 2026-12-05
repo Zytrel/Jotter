@@ -40,7 +40,7 @@ Beim Einschalten eines Backends wird nachgefragt. API-Schlüssel werden mit Wind
 
 ## Status und Log
 
-Während der Arbeit zeigt die App die aktuelle Phase mit Fortschrittsbalken (z. B. "Lade Sprachmodell 45%", "Transkribiere 3/13"). Beim ersten Start werden die Modelle einmalig geladen, das kann einige Minuten dauern. Fehler bleiben in der App sichtbar und werden in `%LocalAppData%\Jotter\jotter.log` geschrieben (Einstellungen: "Logdatei öffnen").
+Während der Arbeit zeigt die App die aktuelle Phase mit Fortschrittsbalken (z. B. "Lade Sprachmodell 45%", "Transkribiere 3/13"). Beim ersten Start werden die Modelle einmalig geladen, das kann einige Minuten dauern. Fehler bleiben in der App sichtbar und werden in `%LocalAppData%\Jotter\jotter.log` geschrieben (Einstellungen: "Logdatei öffnen"). Fehler und Warnungen im Statusstreifen haben einen Link "Log öffnen", ein Klick auf die Meldung öffnet das Log ebenfalls. Ist eine Modelldatei beschädigt oder nicht ladbar, fragt die App, ob sie gelöscht und neu heruntergeladen werden soll; ohne dein Ja wird nichts gelöscht.
 
 ## Bauen
 
