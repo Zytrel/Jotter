@@ -27,6 +27,34 @@ public class ProcessorTests : IDisposable
         return p;
     }
 
+    sealed class CancelAfterTranscribe(CancellationTokenSource cts) : ITranscriber
+    {
+        public Task<string> TranscribeAsync(Stream s, CancellationToken ct = default) { cts.Cancel(); return Task.FromResult("Etwas Text hier."); }
+    }
+
+    [Fact] public async Task Cancel_leaves_original_name_content_and_no_transcript()
+    {
+        using var cts = new CancellationTokenSource();
+        var audio = new FakeAudio();
+        var proc = new NoteProcessor(audio, new CancelAfterTranscribe(cts), new HeuristicTitleGenerator());
+        var path = Make("Neue Aufnahme.m4a");
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => proc.ProcessAsync(path, cts.Token));
+        Assert.True(File.Exists(path));
+        Assert.Equal("x", File.ReadAllText(path));
+        Assert.Equal(0, audio.Normalized);
+        Assert.Equal([path], Directory.GetFiles(dir));   // no .txt, no .tmp, no renamed file
+    }
+
+    [Fact] public async Task Cancelled_retranscribe_keeps_old_transcript()
+    {
+        using var cts = new CancellationTokenSource();
+        var path = Make("2026-12-03 0505h - Alt.m4a");
+        var txt = Path.ChangeExtension(path, ".txt"); File.WriteAllText(txt, "alter Text");
+        var proc = new NoteProcessor(new FakeAudio(), new CancelAfterTranscribe(cts), new HeuristicTitleGenerator());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => proc.RetranscribeAsync(path, cts.Token));
+        Assert.Equal("alter Text", File.ReadAllText(txt));
+    }
+
     [Fact] public async Task RenamesAndWritesTranscript()
     {
         var audio = new FakeAudio();

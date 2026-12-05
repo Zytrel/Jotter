@@ -16,7 +16,14 @@ public static class Watchdog
         var task = Task.Run(() => work(cts.Token), CancellationToken.None);
         var finished = await Task.WhenAny(task, Task.Delay(timeout, ct));
         if (finished == task) return await task;
-        ct.ThrowIfCancellationRequested();
+        if (ct.IsCancellationRequested)
+        {
+            // User cancel: the linked token is already cancelled; give the native code a moment to return so nothing disposes
+            // the model underneath it.
+            try { await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(15))); } catch { }
+            _ = task.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            ct.ThrowIfCancellationRequested();
+        }
         cts.Cancel();
         _ = task.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);   // never leave an unobserved exception behind
         throw new TimeoutException($"No result after {timeout.TotalSeconds:0} seconds.");

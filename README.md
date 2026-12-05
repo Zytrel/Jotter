@@ -54,7 +54,7 @@ The tray icon is always shown while Jotter runs. Two settings control closing th
 1. **Move to the tray when the window is closed** (default: on). Off: closing ends the app.
 2. **Stay active in the tray** (only if 1 is on; default: off). On: Jotter keeps watching the audio folder and transcribes new recordings (after a short quiet period). Off: Jotter does nothing while hidden and processes new recordings when you open it again. If processing is running when you close in this mode, Jotter asks whether to finish in the background or keep the window open.
 
-The header has a **Pause/Resume auto-transcribe** button (also in the tray menu). Pausing stops the automatic processing of new recordings (the file being processed is finished first); resuming catches up on everything new. Manual "Re-transcribe" still works while paused. The pause lasts until you quit Jotter.
+The header has a **Stop/Resume auto-transcribe** button (also in the tray menu). Stopping aborts everything at once, including the file being processed; nothing is left half-done (the recording, its name and any existing transcript stay unchanged) and the file is processed again after you resume. Manual "Re-transcribe" still works while stopped. The stop lasts until you quit Jotter.
 
 Minimizing always behaves as usual (taskbar). Double-click the icon or use the menu "Open"/"Exit". Starting Jotter a second time brings the running window to the front instead of opening another one.
 
