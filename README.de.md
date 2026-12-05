@@ -56,6 +56,8 @@ Das Tray-Symbol ist immer sichtbar, solange Jotter läuft. Zwei Einstellungen st
 
 In der Kopfzeile gibt es einen Button **Auto-Transkription stoppen/fortsetzen** (auch im Tray-Menü). Stoppen bricht sofort alles ab, auch die gerade laufende Datei; es bleibt nichts halb fertig (Aufnahme, Name und vorhandenes Transkript bleiben unverändert) und die Datei wird nach dem Fortsetzen erneut verarbeitet. Manuelles "Neu transkribieren" funktioniert auch im gestoppten Zustand. Das Stoppen gilt, bis du Jotter beendest.
 
+Schlägt die Verarbeitung einer Aufnahme fehl, hat die Fehlermeldung im Statusstreifen einen Button **Erneut versuchen**, der genau die fehlgeschlagenen Aufnahmen noch einmal verarbeitet (eine fehlgeschlagene Aufnahme wird nie umbenannt und bleibt in der Warteschlange). Ein fehlgeschlagenes "Neu transkribieren" wird für dieselbe Notiz wiederholt.
+
 Minimieren funktioniert immer normal (Taskleiste). Doppelklick auf das Symbol oder das Menü "Öffnen"/"Beenden". Ein zweiter Start von Jotter holt das laufende Fenster nach vorn, statt ein weiteres zu öffnen.
 
 ## Status und Log
