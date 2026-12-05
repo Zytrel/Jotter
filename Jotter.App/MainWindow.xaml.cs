@@ -72,9 +72,10 @@ public partial class MainWindow : Window
         var r = dlg.Result;
         var folderChanged = r.Folder != settings.Folder;
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
-        settings.MinimizeToTray = r.MinimizeToTray; settings.CloseToTray = r.CloseToTray;
+        settings.Theme = r.Theme; settings.MinimizeToTray = r.MinimizeToTray; settings.CloseToTray = r.CloseToTray;
         settings.Save();
         Strings.Language = settings.UiLanguage;
+        Theme.Apply(settings.Theme);
         UpdateTray();
         ApplyLanguage();
         if (folderChanged) { StopPlayback(); TranscriptBox.Text = ""; _ = ScanAndProcessAsync(); }

@@ -15,10 +15,11 @@ public partial class SettingsWindow : Window
         Result = new Settings
         {
             Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
-            MinimizeToTray = current.MinimizeToTray, CloseToTray = current.CloseToTray
+            Theme = current.Theme, MinimizeToTray = current.MinimizeToTray, CloseToTray = current.CloseToTray
         };
         Title = Strings.Get("Settings");
         UiLabel.Text = Strings.Get("UiLanguage");
+        ThemeLabel.Text = Strings.Get("Theme");
         SpeechLabel.Text = Strings.Get("SpeechLanguage");
         FolderLabel.Text = Strings.Get("AudioFolder");
         BrowseBtn.Content = Strings.Get("Browse");
@@ -28,6 +29,7 @@ public partial class SettingsWindow : Window
         CancelBtn.Content = Strings.Get("Cancel");
 
         Fill(UiBox, [("en", "English"), ("de", "Deutsch")], Result.UiLanguage);
+        Fill(ThemeBox, [("dark", Strings.Get("ThemeDark")), ("light", Strings.Get("ThemeLight")), ("system", Strings.Get("ThemeSystem"))], Result.Theme);
         var de = Strings.Language == "de";
         Fill(SpeechBox, Settings.SpeechLanguages.Select(l => (l.Code, de ? l.De : l.En)).ToArray(), Result.SpeechLanguage);
         FolderBox.Text = Result.Folder;
@@ -55,6 +57,7 @@ public partial class SettingsWindow : Window
     {
         Result.UiLanguage = (string)((ComboBoxItem)UiBox.SelectedItem).Tag;
         Result.SpeechLanguage = (string)((ComboBoxItem)SpeechBox.SelectedItem).Tag;
+        Result.Theme = (string)((ComboBoxItem)ThemeBox.SelectedItem).Tag;
         Result.MinimizeToTray = MinimizeBox.IsChecked == true;
         Result.CloseToTray = CloseBox.IsChecked == true;
         DialogResult = true;

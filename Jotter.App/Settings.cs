@@ -11,6 +11,8 @@ public class Settings
     /// <summary>Whisper language code ("auto", "en", "de", ...).</summary>
     public string SpeechLanguage { get; set; } = "auto";
 
+    /// <summary>Color theme: "dark" (default), "light" or "system" (follows Windows).</summary>
+    public string Theme { get; set; } = "dark";
     /// <summary>Hide the window in the notification area when it is minimized.</summary>
     public bool MinimizeToTray { get; set; }
     /// <summary>Hide the window in the notification area instead of exiting when it is closed.</summary>

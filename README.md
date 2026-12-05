@@ -11,7 +11,7 @@ Windows app (WPF, .NET 8) that tidies your voice notes automatically. When it op
 
 The default folder is `Documents\Documents\Audio Notes` and can be changed in the app.
 
-The gear button in the header opens the settings: interface language, speech recognition language, audio folder, and tray options (minimize to tray, keep running in the tray when closed). Processing continues while the app lives in the tray.
+Light, dark and follow-system themes are available (default: dark). The gear button in the header opens the settings: interface language, speech recognition language, audio folder, and theme, tray options (minimize to tray, keep running in the tray when closed). Processing continues while the app lives in the tray.
 
 The UI shows the list of notes, the transcript of the selected note, and Play / Rename / Delete buttons. The UI language is English or German (default: English); the speech language can be auto-detected or set.
 
