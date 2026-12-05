@@ -41,9 +41,16 @@ public record ProgressInfo(ProgressKind Kind, int Percent = -1);
 /// <summary>Downloads a model file with percent progress; the file appears only when complete.</summary>
 public static class ModelDownloader
 {
-    public static async Task EnsureAsync(string url, string path, ProgressKind kind, Action<ProgressInfo>? report, CancellationToken ct)
+    public static async Task EnsureAsync(string url, string path, ProgressKind kind, Action<ProgressInfo>? report, CancellationToken ct, long minBytes = 0)
     {
-        if (File.Exists(path)) return;
+        if (File.Exists(path))
+        {
+            var size = new FileInfo(path).Length;
+            if (size >= minBytes) return;
+            // Incomplete file (e.g. interrupted download by an older version): remove it and download again.
+            Log.Error($"Model file {path} is incomplete ({size} bytes, expected at least {minBytes}), downloading again");
+            File.Delete(path);
+        }
         Log.Info($"Downloading {url}");
         var tmp = path + ".part";
         using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
@@ -63,7 +70,13 @@ public static class ModelDownloader
                 if (pct != last) { last = pct; report?.Invoke(new ProgressInfo(kind, pct)); }
             }
         }
+        var written = new FileInfo(tmp).Length;
+        if (total > 0 && written != total)
+        {
+            File.Delete(tmp);
+            throw new IOException($"Download incomplete: got {written} of {total} bytes. Please try again.");
+        }
         File.Move(tmp, path, true);
-        Log.Info($"Download finished: {path}");
+        Log.Info($"Download finished: {path} ({written} bytes)");
     }
 }

@@ -38,7 +38,7 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
         if (failed) return false;
         try
         {
-            await ModelDownloader.EnsureAsync(ModelUrl, modelPath, ProgressKind.DownloadingLlm, report, ct);
+            await ModelDownloader.EnsureAsync(ModelUrl, modelPath, ProgressKind.DownloadingLlm, report, ct, 1_900_000_000);
             report?.Invoke(new ProgressInfo(ProgressKind.LoadingModel));
             weights = LLamaWeights.LoadFromFile(new ModelParams(modelPath) { ContextSize = 2048, GpuLayerCount = 99 });
             return true;

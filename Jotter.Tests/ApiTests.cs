@@ -128,3 +128,23 @@ public class RetranscribeTests : IDisposable
         Assert.Equal([a, Path.ChangeExtension(a, ".txt")], Directory.GetFiles(dir).OrderBy(f => f.EndsWith(".txt")));
     }
 }
+
+public class ModelDownloaderTests : IDisposable
+{
+    readonly string dir = Directory.CreateTempSubdirectory("jotter").FullName;
+    public void Dispose() => Directory.Delete(dir, true);
+
+    [Fact] public async Task CompleteFileIsKept()
+    {
+        var f = Path.Combine(dir, "m.bin"); File.WriteAllBytes(f, new byte[100]);
+        await ModelDownloader.EnsureAsync("http://127.0.0.1:1/none", f, ProgressKind.DownloadingWhisper, null, default, 50);   // no download attempted
+        Assert.Equal(100, new FileInfo(f).Length);
+    }
+
+    [Fact] public async Task IncompleteFileIsRemovedBeforeDownloadingAgain()
+    {
+        var f = Path.Combine(dir, "m.bin"); File.WriteAllBytes(f, new byte[10]);
+        await Assert.ThrowsAnyAsync<Exception>(() => ModelDownloader.EnsureAsync("http://127.0.0.1:1/none", f, ProgressKind.DownloadingWhisper, null, default, 50));
+        Assert.False(File.Exists(f));   // the broken file must not be used again
+    }
+}

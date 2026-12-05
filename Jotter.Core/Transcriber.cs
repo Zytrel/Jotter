@@ -28,15 +28,56 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         modelPath = Path.Combine(modelDir, $"ggml-{type}.bin");
     }
 
+    /// <summary>Smaller than this (about 95% of the real size) means the file is incomplete, e.g. an interrupted download.</summary>
+    static long MinBytes(GgmlType t) => t switch
+    {
+        GgmlType.LargeV3Turbo => 1_550_000_000, GgmlType.LargeV3 => 2_900_000_000, GgmlType.Medium => 1_400_000_000,
+        GgmlType.Small => 440_000_000, GgmlType.Base => 130_000_000, GgmlType.Tiny => 70_000_000, _ => 0
+    };
+
+    Task DownloadAsync(CancellationToken ct) =>
+        ModelDownloader.EnsureAsync(ModelUrlBase + $"ggml-{Slug(type)}.bin", modelPath, ProgressKind.DownloadingWhisper, report, ct, MinBytes(type));
+
     async Task EnsureAsync(CancellationToken ct)
     {
         if (factory != null) return;
-        await ModelDownloader.EnsureAsync(ModelUrlBase + "ggml-large-v3-turbo.bin".Replace("large-v3-turbo", Slug(type)), modelPath, ProgressKind.DownloadingWhisper, report, ct);
+        await DownloadAsync(ct);
         report?.Invoke(new ProgressInfo(ProgressKind.LoadingModel));
-        Log.Info($"Loading Whisper model {modelPath}");
-        factory = WhisperFactory.FromPath(modelPath);
-        Log.Info("Whisper model loaded");
+
+        // 1st try: model as is (GPU if available, Whisper.net falls back to its CPU runtime by itself).
+        // 2nd try: forced CPU. 3rd: the file is probably damaged, so delete it, download it again and retry once.
+        Exception? first = null;
+        for (var round = 0; round < 2; round++)
+        {
+            if (round == 1)
+            {
+                Log.Error($"Whisper model could not be loaded ({SizeOf(modelPath)}), deleting it and downloading again", first);
+                try { File.Delete(modelPath); } catch { }
+                await DownloadAsync(ct);
+                report?.Invoke(new ProgressInfo(ProgressKind.LoadingModel));
+            }
+            foreach (var useGpu in new[] { true, false })
+            {
+                try
+                {
+                    Log.Info($"Loading Whisper model {modelPath} ({SizeOf(modelPath)}, gpu={useGpu})");
+                    factory = WhisperFactory.FromPath(modelPath, new WhisperFactoryOptions { UseGpu = useGpu });
+                    Log.Info(useGpu ? "Whisper model loaded" : "Whisper model loaded on the CPU (GPU was not usable)");
+                    return;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    first ??= ex;
+                    Log.Error($"Loading the Whisper model failed (gpu={useGpu})", ex);
+                }
+            }
+        }
+        throw new InvalidOperationException(
+            $"The Whisper model could not be loaded ({SizeOf(modelPath)} at {modelPath}). Cause: {first?.Message}. " +
+            "Details are in the log file; the Visual C++ runtime or a graphics driver problem can also cause this.", first);
     }
+
+    static string SizeOf(string path) => File.Exists(path) ? $"{new FileInfo(path).Length / 1_000_000} MB" : "missing";
 
     static string Slug(GgmlType t) => t switch
     {
