@@ -29,14 +29,25 @@ The UI shows the list of notes, the transcript of the selected note, and Play / 
 
 The **Re-transcribe** button creates the transcript of the selected note again (and runs the correction). The audio is not touched and the file is never renamed; renaming stays manual with the Rename button. If no speech is found, the old transcript is kept.
 
-## API backends (optional, off by default)
+## API providers (optional, off by default)
 
-Settings, "API (cloud) settings…": you can use a provider instead of the local models, separately for
+Settings, "API (cloud) settings…": you can use an online provider instead of the local models, separately for transcription and for titles/corrections. Each provider has its own block (endpoint, models, key) with defaults you can override; hover over labels for short explanations (what it is, cost / free tier, privacy).
 
-- **Transcription**: any OpenAI-compatible `/audio/transcriptions` endpoint (default `https://api.openai.com/v1`, model `whisper-1`). The audio of the note is sent to the provider. Note: API transcripts have no "unclear word" marks.
-- **Titles and corrections**: OpenAI-compatible `/chat/completions` (default `gpt-4o-mini`) or Anthropic `/v1/messages` (default `claude-haiku-5-5`). The transcript text is sent to the provider.
+| Provider | Transcription | Titles/corrections | Notes |
+|---|---|---|---|
+| OpenAI | yes (`whisper-1`) | yes (`gpt-4o-mini`) | OpenAI-compatible API |
+| Groq | yes (`whisper-large-v3-turbo`) | yes (`llama-3.3-70b-versatile`) | OpenAI-compatible API |
+| Google Gemini | yes (`gemini-2.5-flash`) | yes (`gemini-2.5-flash`) | audio sent inline |
+| Deepgram | yes (`nova-3`) | no | transcription only |
+| AssemblyAI | yes (provider default model) | no | upload, then polling |
+| Anthropic | no (no speech-to-text) | yes (`claude-haiku-5-5`) | titles/corrections only |
+| Custom OpenAI-compatible | yes | yes | e.g. Azure OpenAI (paste the full deployment URL), LM Studio, Ollama |
 
-Switching a backend on asks for confirmation. API keys are stored encrypted with Windows DPAPI for your user and are never logged. Only `https` endpoints are accepted (`http` only for localhost, e.g. LM Studio or Ollama). If an API call fails, Jotter uses the local model and shows a warning.
+Defaults for endpoints and models can change over time; they are only presets and can be overwritten. Switching a provider on asks for confirmation: the audio (transcription) or the transcript text (titles/corrections) is then sent to that provider, and free tiers may use data to improve the provider's products. API keys are stored encrypted with Windows DPAPI for your user and are never logged. Only `https` endpoints are accepted (`http` only for localhost). If an API call fails, Jotter uses the local model and shows a warning. API transcripts have no "unclear word" marks. Long notes may exceed provider upload limits (then the local model is used).
+
+## Tray
+
+With "Minimize to tray" and/or "Keep running in the tray when closed" the window hides in the notification area (Windows may put the icon under the `^` arrow; drag it out to keep it visible). Double-click the icon or use the menu "Open"/"Exit". Starting Jotter a second time brings the running window to the front instead of opening another one.
 
 ## Status and log
 

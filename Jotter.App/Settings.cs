@@ -43,28 +43,43 @@ public class Settings
     }
 }
 
-/// <summary>API backend settings. Keys are stored DPAPI-encrypted and are never written in plain text.</summary>
+/// <summary>One provider block: optional overrides of the defaults plus the DPAPI-encrypted key. Empty values mean "use the default".</summary>
+public class ProviderConfig
+{
+    public string Endpoint { get; set; } = "";
+    public string TranscribeModel { get; set; } = "";
+    public string TextModel { get; set; } = "";
+    public string KeyProtected { get; set; } = "";
+
+    [JsonIgnore] public string Key { get => SecretStore.Unprotect(KeyProtected); set => KeyProtected = SecretStore.Protect(value); }
+    public ProviderConfig Clone() => (ProviderConfig)MemberwiseClone();
+}
+
+/// <summary>API backend settings: which provider serves which task, and one config block per provider. Keys are never stored in plain text.</summary>
 public class ApiSettings
 {
     public bool TranscribeEnabled { get; set; }
-    public string TranscribeEndpoint { get; set; } = OpenAiUrl;
-    public string TranscribeModel { get; set; } = "whisper-1";
-    public string TranscribeKeyProtected { get; set; } = "";
-
+    public string TranscribeProvider { get; set; } = "openai";
     public bool TextEnabled { get; set; }
-    /// <summary>"openai" (OpenAI-compatible, default) or "anthropic".</summary>
-    public string TextStyle { get; set; } = "openai";
-    public string TextEndpoint { get; set; } = OpenAiUrl;
-    public string TextModel { get; set; } = OpenAiTextModel;
-    public string TextKeyProtected { get; set; } = "";
+    public string TextProvider { get; set; } = "openai";
+    public Dictionary<string, ProviderConfig> Providers { get; set; } = new();
 
-    public const string OpenAiUrl = "https://api.openai.com/v1";
-    public const string OpenAiTextModel = "gpt-4o-mini";
-    public const string AnthropicUrl = "https://api.anthropic.com";
-    public const string AnthropicModel = "claude-haiku-5-5";
+    public ProviderConfig For(string id) => Providers.TryGetValue(id, out var c) ? c : Providers[id] = new ProviderConfig();
 
-    [JsonIgnore] public string TranscribeKey { get => SecretStore.Unprotect(TranscribeKeyProtected); set => TranscribeKeyProtected = SecretStore.Protect(value); }
-    [JsonIgnore] public string TextKey { get => SecretStore.Unprotect(TextKeyProtected); set => TextKeyProtected = SecretStore.Protect(value); }
+    /// <summary>Effective connection data (defaults filled in) for a provider and task.</summary>
+    public Jotter.Core.ApiEndpoint ToEndpoint(string id, bool transcription)
+    {
+        var info = Jotter.Core.ApiProviders.Get(id);
+        var c = For(id);
+        var model = transcription ? c.TranscribeModel : c.TextModel;
+        if (model.Length == 0) model = transcription ? info.TranscribeModel : info.TextModel;
+        return new Jotter.Core.ApiEndpoint(info.Provider, c.Endpoint.Length > 0 ? c.Endpoint : info.DefaultUrl, c.Key, model);
+    }
 
-    public ApiSettings Clone() => (ApiSettings)MemberwiseClone();
+    public ApiSettings Clone()
+    {
+        var c = (ApiSettings)MemberwiseClone();
+        c.Providers = Providers.ToDictionary(kv => kv.Key, kv => kv.Value.Clone());
+        return c;
+    }
 }

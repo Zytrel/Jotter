@@ -29,14 +29,25 @@ Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz
 
 Der Button **Neu transkribieren** erzeugt das Transkript der gewählten Notiz neu (inklusive Korrektur). Das Audio bleibt unverändert und die Datei wird nie umbenannt; Umbenennen bleibt manuell über den Button Umbenennen. Wird keine Sprache gefunden, bleibt das alte Transkript erhalten.
 
-## API-Backends (optional, standardmäßig aus)
+## API-Anbieter (optional, standardmäßig aus)
 
-Einstellungen, "API-Einstellungen (Cloud)…": Du kannst statt der lokalen Modelle einen Anbieter nutzen, getrennt für
+Einstellungen, "API-Einstellungen (Cloud)…": Du kannst statt der lokalen Modelle einen Online-Anbieter nutzen, getrennt für die Transkription und für Titel/Korrekturen. Jeder Anbieter hat einen eigenen Block (Endpunkt, Modelle, Schlüssel) mit Voreinstellungen, die du überschreiben kannst; Hover über die Beschriftungen erklärt kurz, was es ist, was es kostet (Gratis-Tarif) und was mit den Daten passiert.
 
-- **Transkription**: jeder OpenAI-kompatible `/audio/transcriptions`-Endpunkt (Standard `https://api.openai.com/v1`, Modell `whisper-1`). Das Audio der Notiz wird an den Anbieter gesendet. Hinweis: API-Transkripte haben keine Markierungen für unklare Wörter.
-- **Titel und Korrekturen**: OpenAI-kompatibel `/chat/completions` (Standard `gpt-4o-mini`) oder Anthropic `/v1/messages` (Standard `claude-haiku-5-5`). Der Transkripttext wird an den Anbieter gesendet.
+| Anbieter | Transkription | Titel/Korrekturen | Hinweise |
+|---|---|---|---|
+| OpenAI | ja (`whisper-1`) | ja (`gpt-4o-mini`) | OpenAI-kompatible API |
+| Groq | ja (`whisper-large-v3-turbo`) | ja (`llama-3.3-70b-versatile`) | OpenAI-kompatible API |
+| Google Gemini | ja (`gemini-2.5-flash`) | ja (`gemini-2.5-flash`) | Audio wird direkt mitgesendet |
+| Deepgram | ja (`nova-3`) | nein | nur Transkription |
+| AssemblyAI | ja (Standardmodell des Anbieters) | nein | Upload, danach Abfrage des Ergebnisses |
+| Anthropic | nein (keine Spracherkennung) | ja (`claude-haiku-5-5`) | nur Titel/Korrekturen |
+| Eigener OpenAI-kompatibler Server | ja | ja | z. B. Azure OpenAI (vollständige Deployment-URL einfügen), LM Studio, Ollama |
 
-Beim Einschalten eines Backends wird nachgefragt. API-Schlüssel werden mit Windows DPAPI für deinen Benutzer verschlüsselt gespeichert und nie geloggt. Es sind nur `https`-Endpunkte erlaubt (`http` nur für localhost, z. B. LM Studio oder Ollama). Schlägt ein API-Aufruf fehl, nutzt Jotter das lokale Modell und zeigt eine Warnung.
+Standard-Endpunkte und -Modelle können sich mit der Zeit ändern; es sind nur Voreinstellungen, die du überschreiben kannst. Beim Einschalten eines Anbieters wird nachgefragt: Das Audio (Transkription) bzw. der Transkripttext (Titel/Korrekturen) wird dann an diesen Anbieter gesendet, und Gratis-Tarife dürfen Daten teils zur Produktverbesserung nutzen. API-Schlüssel werden mit Windows DPAPI für deinen Benutzer verschlüsselt gespeichert und nie geloggt. Es sind nur `https`-Endpunkte erlaubt (`http` nur für localhost). Schlägt ein API-Aufruf fehl, nutzt Jotter das lokale Modell und zeigt eine Warnung. API-Transkripte haben keine Markierungen für unklare Wörter. Lange Notizen können die Upload-Grenzen der Anbieter überschreiten (dann wird das lokale Modell genutzt).
+
+## Tray
+
+Mit "In den Infobereich minimieren" und/oder "Beim Schließen im Infobereich weiterlaufen" verschwindet das Fenster im Infobereich (Windows legt das Symbol evtl. unter den Pfeil `^`; zum dauerhaften Anzeigen herausziehen). Doppelklick auf das Symbol oder das Menü "Öffnen"/"Beenden". Ein zweiter Start von Jotter holt das laufende Fenster nach vorn, statt ein weiteres zu öffnen.
 
 ## Status und Log
 

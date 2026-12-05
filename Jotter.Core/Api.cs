@@ -5,103 +5,246 @@ using System.Text.Json.Nodes;
 
 namespace Jotter.Core;
 
-public enum ApiStyle { OpenAi, Anthropic }
-
 /// <summary>Connection data for one API backend. The key is only kept in memory; it is never logged.</summary>
-public sealed record ApiEndpoint(ApiStyle Style, string BaseUrl, string Key, string Model)
+public sealed record ApiEndpoint(ApiProvider Provider, string BaseUrl, string Key, string Model)
 {
     /// <summary>Plain http is only allowed for local servers (LM Studio, Ollama, ...); everything else must use https.</summary>
     public Uri RequireSafeUri()
     {
-        if (!Uri.TryCreate(BaseUrl.Trim().TrimEnd('/') + "/", UriKind.Absolute, out var u)) throw new InvalidOperationException("Invalid API endpoint URL.");
+        if (!Uri.TryCreate(BaseUrl.Trim(), UriKind.Absolute, out var u)) throw new InvalidOperationException("Invalid API endpoint URL.");
         if (u.Scheme == Uri.UriSchemeHttps || (u.Scheme == Uri.UriSchemeHttp && u.IsLoopback)) return u;
         throw new InvalidOperationException("The API endpoint must use https (http is only allowed for localhost).");
     }
+
+    /// <summary>
+    /// Base URL + path. A custom URL that already contains the path (for example an Azure OpenAI deployment URL
+    /// ".../audio/transcriptions?api-version=...") is used as it is.
+    /// </summary>
+    public Uri Url(string path)
+    {
+        var u = RequireSafeUri();
+        if (u.AbsolutePath.Contains("/" + path.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)) return u;
+        var b = new UriBuilder(u) { Path = u.AbsolutePath.TrimEnd('/') + "/" + path.TrimStart('/') };
+        return b.Uri;
+    }
+
+    internal void AddOpenAiAuth(HttpRequestMessage req)
+    {
+        if (Key.Length == 0) return;
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Key);
+        if (Provider == ApiProvider.Custom && new Uri(BaseUrl).Host.EndsWith(".openai.azure.com", StringComparison.OrdinalIgnoreCase))
+            req.Headers.Add("api-key", Key);   // Azure OpenAI expects the key in this header
+    }
+
+    /// <summary>Shortens a provider error body for messages/logs and blanks out the key in case the provider echoes it.</summary>
+    internal string Safe(string body)
+    {
+        if (Key.Length > 0) body = body.Replace(Key, "***");
+        return body.Length > 300 ? body[..300] : body;
+    }
 }
 
-/// <summary>Speech-to-text through an OpenAI-compatible /audio/transcriptions endpoint. Sends the audio to the provider.</summary>
-public sealed class ApiTranscriber(ApiEndpoint endpoint, string language = "auto", HttpClient? http = null, Action<ProgressInfo>? report = null) : ITranscriber
+public static class ApiTranscriber
+{
+    /// <summary>Creates the speech-to-text client for the endpoint's provider. All of them send the audio to the provider.</summary>
+    public static ITranscriber Create(ApiEndpoint ep, string language = "auto", HttpClient? http = null, Action<ProgressInfo>? report = null) => ep.Provider switch
+    {
+        ApiProvider.OpenAi or ApiProvider.Groq or ApiProvider.Custom => new OpenAiTranscriber(ep, language, http, report),
+        ApiProvider.Gemini => new GeminiTranscriber(ep, language, http, report),
+        ApiProvider.Deepgram => new DeepgramTranscriber(ep, language, http, report),
+        ApiProvider.AssemblyAi => new AssemblyAiTranscriber(ep, language, http, report),
+        _ => throw new NotSupportedException($"{ep.Provider} does not offer speech-to-text.")
+    };
+
+    internal static async Task<byte[]> ReadAllAsync(Stream s, CancellationToken ct)
+    {
+        using var ms = new MemoryStream();
+        await s.CopyToAsync(ms, ct);
+        return ms.ToArray();
+    }
+
+    internal static async Task<string> SendAsync(HttpClient client, HttpRequestMessage req, ApiEndpoint ep, string what, CancellationToken ct)
+    {
+        using (req)
+        {
+            using var resp = await client.SendAsync(req, ct);
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            if (!resp.IsSuccessStatusCode) throw new HttpRequestException($"{what} returned {(int)resp.StatusCode}: {ep.Safe(body)}");
+            return body;
+        }
+    }
+}
+
+/// <summary>OpenAI, Groq and any OpenAI-compatible server (/audio/transcriptions, multipart).</summary>
+public sealed class OpenAiTranscriber(ApiEndpoint ep, string language, HttpClient? http = null, Action<ProgressInfo>? report = null) : ITranscriber
 {
     readonly HttpClient client = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
 
     public async Task<string> TranscribeAsync(Stream wav16kMono, CancellationToken ct = default)
     {
-        var baseUri = endpoint.RequireSafeUri();
+        var url = ep.Url("audio/transcriptions");
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
-        using var form = new MultipartFormDataContent();
+        var form = new MultipartFormDataContent();
         var file = new StreamContent(wav16kMono);
         file.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
         form.Add(file, "file", "audio.wav");
-        form.Add(new StringContent(endpoint.Model), "model");
+        form.Add(new StringContent(ep.Model), "model");
         form.Add(new StringContent("json"), "response_format");
         if (language != "auto") form.Add(new StringContent(language), "language");
-
-        using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, "audio/transcriptions")) { Content = form };
-        if (endpoint.Key.Length > 0) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", endpoint.Key);
-        using var resp = await client.SendAsync(req, ct);
-        var body = await resp.Content.ReadAsStringAsync(ct);
-        if (!resp.IsSuccessStatusCode) throw new HttpRequestException($"Transcription API returned {(int)resp.StatusCode}: {Trim(body, endpoint.Key)}");
-        var text = JsonNode.Parse(body)?["text"]?.GetValue<string>();
-        return text?.Trim() ?? throw new InvalidOperationException("Transcription API returned no text.");
-    }
-
-    /// <summary>Shortens a provider error body for messages/logs and blanks out the key in case the provider echoes it.</summary>
-    internal static string Trim(string s, string key = "")
-    {
-        if (key.Length > 0) s = s.Replace(key, "***");
-        return s.Length > 300 ? s[..300] : s;
+        var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
+        ep.AddOpenAiAuth(req);
+        var body = await ApiTranscriber.SendAsync(client, req, ep, "Transcription API", ct);
+        return JsonNode.Parse(body)?["text"]?.GetValue<string>()?.Trim() ?? throw new InvalidOperationException("Transcription API returned no text.");
     }
 }
 
-/// <summary>Chat/messages API for titles and corrections: OpenAI-compatible (/chat/completions) or Anthropic (/v1/messages).</summary>
-public sealed class ApiTextClient(ApiEndpoint endpoint, HttpClient? http = null)
+/// <summary>Google Gemini: the audio is sent inline to generateContent with a "transcribe" instruction.</summary>
+public sealed class GeminiTranscriber(ApiEndpoint ep, string language, HttpClient? http = null, Action<ProgressInfo>? report = null) : ITranscriber
+{
+    readonly HttpClient client = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+
+    public async Task<string> TranscribeAsync(Stream wav16kMono, CancellationToken ct = default)
+    {
+        var url = ep.Url($"models/{ep.Model}:generateContent");
+        report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
+        var bytes = await ApiTranscriber.ReadAllAsync(wav16kMono, ct);
+        var hint = language == "auto" ? "" : $" The language is most likely '{language}'.";
+        var body = new JsonObject
+        {
+            ["contents"] = new JsonArray(new JsonObject
+            {
+                ["role"] = "user",
+                ["parts"] = new JsonArray(
+                    new JsonObject { ["text"] = "Transcribe this audio recording verbatim in its original language. Answer with the transcript text only, without comments." + hint },
+                    new JsonObject { ["inline_data"] = new JsonObject { ["mime_type"] = "audio/wav", ["data"] = Convert.ToBase64String(bytes) } })
+            })
+        };
+        var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(body) };
+        req.Headers.Add("x-goog-api-key", ep.Key);
+        var resp = await ApiTranscriber.SendAsync(client, req, ep, "Gemini API", ct);
+        return JsonNode.Parse(resp)?["candidates"]?[0]?["content"]?["parts"]?[0]?["text"]?.GetValue<string>()?.Trim()
+               ?? throw new InvalidOperationException("Gemini returned no text.");
+    }
+}
+
+/// <summary>Deepgram pre-recorded audio: raw audio body to /listen.</summary>
+public sealed class DeepgramTranscriber(ApiEndpoint ep, string language, HttpClient? http = null, Action<ProgressInfo>? report = null) : ITranscriber
+{
+    readonly HttpClient client = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+
+    public async Task<string> TranscribeAsync(Stream wav16kMono, CancellationToken ct = default)
+    {
+        var lang = language == "auto" ? "detect_language=true" : "language=" + Uri.EscapeDataString(language);
+        var url = new Uri(ep.Url("listen").ToString() + $"?model={Uri.EscapeDataString(ep.Model)}&smart_format=true&{lang}");
+        report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
+        var content = new ByteArrayContent(await ApiTranscriber.ReadAllAsync(wav16kMono, ct));
+        content.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
+        var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = content };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Token", ep.Key);
+        var body = await ApiTranscriber.SendAsync(client, req, ep, "Deepgram API", ct);
+        return JsonNode.Parse(body)?["results"]?["channels"]?[0]?["alternatives"]?[0]?["transcript"]?.GetValue<string>()?.Trim()
+               ?? throw new InvalidOperationException("Deepgram returned no transcript.");
+    }
+}
+
+/// <summary>AssemblyAI: upload the audio, create a transcript job and poll until it is done.</summary>
+public sealed class AssemblyAiTranscriber(ApiEndpoint ep, string language, HttpClient? http = null, Action<ProgressInfo>? report = null, TimeSpan? pollEvery = null) : ITranscriber
+{
+    readonly HttpClient client = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+    readonly TimeSpan poll = pollEvery ?? TimeSpan.FromSeconds(2);
+
+    public async Task<string> TranscribeAsync(Stream wav16kMono, CancellationToken ct = default)
+    {
+        report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
+        var upload = new HttpRequestMessage(HttpMethod.Post, ep.Url("upload")) { Content = new ByteArrayContent(await ApiTranscriber.ReadAllAsync(wav16kMono, ct)) };
+        upload.Headers.TryAddWithoutValidation("authorization", ep.Key);
+        var audioUrl = JsonNode.Parse(await ApiTranscriber.SendAsync(client, upload, ep, "AssemblyAI upload", ct))?["upload_url"]?.GetValue<string>()
+                       ?? throw new InvalidOperationException("AssemblyAI returned no upload URL.");
+
+        var job = new JsonObject { ["audio_url"] = audioUrl };
+        if (language == "auto") job["language_detection"] = true; else job["language_code"] = language;
+        if (ep.Model.Length > 0) job["speech_model"] = ep.Model;
+        var create = new HttpRequestMessage(HttpMethod.Post, ep.Url("transcript")) { Content = JsonContent.Create(job) };
+        create.Headers.TryAddWithoutValidation("authorization", ep.Key);
+        var id = JsonNode.Parse(await ApiTranscriber.SendAsync(client, create, ep, "AssemblyAI", ct))?["id"]?.GetValue<string>()
+                 ?? throw new InvalidOperationException("AssemblyAI returned no job id.");
+
+        for (var i = 0; i < 300; i++)   // about 10 minutes at the default interval
+        {
+            var get = new HttpRequestMessage(HttpMethod.Get, ep.Url("transcript/" + id));
+            get.Headers.TryAddWithoutValidation("authorization", ep.Key);
+            var node = JsonNode.Parse(await ApiTranscriber.SendAsync(client, get, ep, "AssemblyAI", ct));
+            switch (node?["status"]?.GetValue<string>())
+            {
+                case "completed": return node["text"]?.GetValue<string>()?.Trim() ?? "";
+                case "error": throw new InvalidOperationException("AssemblyAI: " + ep.Safe(node["error"]?.GetValue<string>() ?? "transcription failed"));
+            }
+            await Task.Delay(poll, ct);
+        }
+        throw new TimeoutException("AssemblyAI did not finish in time.");
+    }
+}
+
+/// <summary>Chat/messages APIs for titles and corrections: OpenAI-compatible (OpenAI, Groq, custom), Anthropic, Gemini.</summary>
+public sealed class ApiTextClient(ApiEndpoint ep, HttpClient? http = null)
 {
     readonly HttpClient client = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
 
     /// <summary>Throws on any failure so that the caller can fall back to the local model.</summary>
     public async Task<string?> AskAsync(string system, string user, int maxTokens, CancellationToken ct)
     {
-        var baseUri = endpoint.RequireSafeUri();
         HttpRequestMessage req;
-        if (endpoint.Style == ApiStyle.Anthropic)
+        switch (ep.Provider)
         {
-            req = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, "v1/messages"))
-            {
-                Content = JsonContent.Create(new JsonObject
+            case ApiProvider.Anthropic:
+                req = new HttpRequestMessage(HttpMethod.Post, ep.Url("v1/messages"))
                 {
-                    ["model"] = endpoint.Model, ["max_tokens"] = maxTokens, ["temperature"] = 0.2, ["system"] = system,
-                    ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = user })
-                })
-            };
-            req.Headers.Add("x-api-key", endpoint.Key);
-            req.Headers.Add("anthropic-version", "2023-06-01");
-        }
-        else
-        {
-            req = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, "chat/completions"))
-            {
-                Content = JsonContent.Create(new JsonObject
+                    Content = JsonContent.Create(new JsonObject
+                    {
+                        ["model"] = ep.Model, ["max_tokens"] = maxTokens, ["temperature"] = 0.2, ["system"] = system,
+                        ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = user })
+                    })
+                };
+                req.Headers.Add("x-api-key", ep.Key);
+                req.Headers.Add("anthropic-version", "2023-06-01");
+                break;
+            case ApiProvider.Gemini:
+                req = new HttpRequestMessage(HttpMethod.Post, ep.Url($"models/{ep.Model}:generateContent"))
                 {
-                    ["model"] = endpoint.Model, ["max_tokens"] = maxTokens, ["temperature"] = 0.2,
-                    ["messages"] = new JsonArray(
-                        new JsonObject { ["role"] = "system", ["content"] = system },
-                        new JsonObject { ["role"] = "user", ["content"] = user })
-                })
-            };
-            if (endpoint.Key.Length > 0) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", endpoint.Key);
+                    Content = JsonContent.Create(new JsonObject
+                    {
+                        ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = system }) },
+                        ["contents"] = new JsonArray(new JsonObject { ["role"] = "user", ["parts"] = new JsonArray(new JsonObject { ["text"] = user }) }),
+                        ["generationConfig"] = new JsonObject { ["maxOutputTokens"] = maxTokens, ["temperature"] = 0.2 }
+                    })
+                };
+                req.Headers.Add("x-goog-api-key", ep.Key);
+                break;
+            case ApiProvider.OpenAi or ApiProvider.Groq or ApiProvider.Custom:
+                req = new HttpRequestMessage(HttpMethod.Post, ep.Url("chat/completions"))
+                {
+                    Content = JsonContent.Create(new JsonObject
+                    {
+                        ["model"] = ep.Model, ["max_tokens"] = maxTokens, ["temperature"] = 0.2,
+                        ["messages"] = new JsonArray(
+                            new JsonObject { ["role"] = "system", ["content"] = system },
+                            new JsonObject { ["role"] = "user", ["content"] = user })
+                    })
+                };
+                ep.AddOpenAiAuth(req);
+                break;
+            default: throw new NotSupportedException($"{ep.Provider} does not offer text generation.");
         }
 
-        using (req)
+        var body = await ApiTranscriber.SendAsync(client, req, ep, "Text API", ct);
+        var root = JsonNode.Parse(body);
+        var text = ep.Provider switch
         {
-            using var resp = await client.SendAsync(req, ct);
-            var body = await resp.Content.ReadAsStringAsync(ct);
-            if (!resp.IsSuccessStatusCode) throw new HttpRequestException($"Text API returned {(int)resp.StatusCode}: {ApiTranscriber.Trim(body, endpoint.Key)}");
-            var root = JsonNode.Parse(body);
-            var text = endpoint.Style == ApiStyle.Anthropic
-                ? root?["content"]?[0]?["text"]?.GetValue<string>()
-                : root?["choices"]?[0]?["message"]?["content"]?.GetValue<string>();
-            return text?.Trim() ?? throw new InvalidOperationException("Text API returned no text.");
-        }
+            ApiProvider.Anthropic => root?["content"]?[0]?["text"]?.GetValue<string>(),
+            ApiProvider.Gemini => root?["candidates"]?[0]?["content"]?["parts"]?[0]?["text"]?.GetValue<string>(),
+            _ => root?["choices"]?[0]?["message"]?["content"]?.GetValue<string>()
+        };
+        return text?.Trim() ?? throw new InvalidOperationException("Text API returned no text.");
     }
 }
 

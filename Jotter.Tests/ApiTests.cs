@@ -17,12 +17,12 @@ public class ApiTests
         }
     }
 
-    static ApiEndpoint Ep(ApiStyle s, string url = "https://api.example.com/v1") => new(s, url, "SECRET-KEY", "m1");
+    static ApiEndpoint Ep(ApiProvider s, string url = "https://api.example.com/v1") => new(s, url, "SECRET-KEY", "m1");
 
     [Fact] public async Task OpenAiChatRequestAndResponse()
     {
         var h = new Fake((_, _) => (HttpStatusCode.OK, """{"choices":[{"message":{"content":" Hello title "}}]}"""));
-        var r = await new ApiTextClient(Ep(ApiStyle.OpenAi), new HttpClient(h)).AskAsync("sys", "usr", 20, default);
+        var r = await new ApiTextClient(Ep(ApiProvider.OpenAi), new HttpClient(h)).AskAsync("sys", "usr", 20, default);
         Assert.Equal("Hello title", r);
         var (req, body) = h.Calls.Single();
         Assert.Equal("https://api.example.com/v1/chat/completions", req.RequestUri!.ToString());
@@ -34,7 +34,7 @@ public class ApiTests
     [Fact] public async Task AnthropicRequestAndResponse()
     {
         var h = new Fake((_, _) => (HttpStatusCode.OK, """{"content":[{"type":"text","text":"Titel"}]}"""));
-        var r = await new ApiTextClient(Ep(ApiStyle.Anthropic, "https://api.anthropic.com"), new HttpClient(h)).AskAsync("sys", "usr", 20, default);
+        var r = await new ApiTextClient(Ep(ApiProvider.Anthropic, "https://api.anthropic.com"), new HttpClient(h)).AskAsync("sys", "usr", 20, default);
         Assert.Equal("Titel", r);
         var (req, body) = h.Calls.Single();
         Assert.Equal("https://api.anthropic.com/v1/messages", req.RequestUri!.ToString());
@@ -46,7 +46,7 @@ public class ApiTests
     [Fact] public async Task ErrorDoesNotLeakKey()
     {
         var h = new Fake((_, _) => (HttpStatusCode.Unauthorized, """{"error":"bad key"}"""));
-        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => new ApiTextClient(Ep(ApiStyle.OpenAi), new HttpClient(h)).AskAsync("s", "u", 5, default));
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => new ApiTextClient(Ep(ApiProvider.OpenAi), new HttpClient(h)).AskAsync("s", "u", 5, default));
         Assert.Contains("401", ex.Message);
         Assert.DoesNotContain("SECRET-KEY", ex.Message);
     }
@@ -55,14 +55,14 @@ public class ApiTests
     [InlineData("http://api.example.com/v1")]
     [InlineData("ftp://x")]
     [InlineData("nonsense")]
-    public void RejectsInsecureOrInvalidUrls(string url) => Assert.Throws<InvalidOperationException>(() => Ep(ApiStyle.OpenAi, url).RequireSafeUri());
+    public void RejectsInsecureOrInvalidUrls(string url) => Assert.Throws<InvalidOperationException>(() => Ep(ApiProvider.OpenAi, url).RequireSafeUri());
 
-    [Fact] public void AllowsLocalhostHttp() => Ep(ApiStyle.OpenAi, "http://localhost:1234/v1").RequireSafeUri();
+    [Fact] public void AllowsLocalhostHttp() => Ep(ApiProvider.OpenAi, "http://localhost:1234/v1").RequireSafeUri();
 
     [Fact] public async Task TranscriptionPostsMultipart()
     {
         var h = new Fake((_, _) => (HttpStatusCode.OK, """{"text":" Hallo Welt "}"""));
-        var t = new ApiTranscriber(Ep(ApiStyle.OpenAi), "de", new HttpClient(h));
+        var t = ApiTranscriber.Create(Ep(ApiProvider.OpenAi), "de", new HttpClient(h));
         Assert.Equal("Hallo Welt", await t.TranscribeAsync(new MemoryStream([1, 2, 3])));
         var (req, body) = h.Calls.Single();
         Assert.EndsWith("/v1/audio/transcriptions", req.RequestUri!.AbsolutePath);
@@ -84,7 +84,7 @@ public class ApiTests
     {
         var warnings = new List<string>();
         var h = new Fake((_, _) => (HttpStatusCode.InternalServerError, "{}"));
-        var api = new TextTasks(new ApiTextClient(Ep(ApiStyle.OpenAi), new HttpClient(h)).AskAsync, new HeuristicTitleGenerator());
+        var api = new TextTasks(new ApiTextClient(Ep(ApiProvider.OpenAi), new HttpClient(h)).AskAsync, new HeuristicTitleGenerator());
         var fb = new FallbackText(api, api, new HeuristicTitleGenerator(), null, warnings.Add);
         Assert.Equal("Call the dentist tomorrow", await fb.GenerateAsync("Okay so I need to call the dentist tomorrow."));
         Assert.Equal("a (\"b\"?)", await fb.CorrectAsync("a (\"b\"?)"));
@@ -139,5 +139,117 @@ public class ModelDownloaderTests : IDisposable
         var f = Path.Combine(dir, "m.bin"); File.WriteAllBytes(f, new byte[100]);
         await ModelDownloader.EnsureAsync("http://127.0.0.1:1/none", f, ProgressKind.DownloadingWhisper, null, default);   // existing file: no download attempted
         Assert.Equal(100, new FileInfo(f).Length);
+    }
+}
+
+public class ProviderTests
+{
+    sealed class Fake(Func<HttpRequestMessage, string, (System.Net.HttpStatusCode, string)> reply) : HttpMessageHandler
+    {
+        public List<(HttpRequestMessage Req, string Body)> Calls = [];
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            var body = r.Content == null ? "" : r.Content is ByteArrayContent ? "<bytes>" : await r.Content.ReadAsStringAsync(ct);
+            Calls.Add((r, body));
+            var (code, json) = reply(r, body);
+            return new HttpResponseMessage(code) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") };
+        }
+    }
+
+    static ApiEndpoint Ep(ApiProvider p, string model = "m") => new(p, ApiProviders.Get(p).DefaultUrl, "KEY", model);
+    static Stream Audio() => new MemoryStream([1, 2, 3, 4]);
+    const System.Net.HttpStatusCode Ok = System.Net.HttpStatusCode.OK;
+
+    [Fact] public async Task GroqUsesItsOpenAiCompatibleUrl()
+    {
+        var h = new Fake((_, _) => (Ok, """{"text":"hi"}"""));
+        Assert.Equal("hi", await ApiTranscriber.Create(Ep(ApiProvider.Groq), "auto", new HttpClient(h)).TranscribeAsync(Audio()));
+        Assert.Equal("https://api.groq.com/openai/v1/audio/transcriptions", h.Calls.Single().Req.RequestUri!.ToString());
+    }
+
+    [Fact] public async Task GeminiTranscriptionSendsInlineAudioAndKeyHeader()
+    {
+        var h = new Fake((_, _) => (Ok, """{"candidates":[{"content":{"parts":[{"text":" Hallo "}]}}]}"""));
+        var r = await ApiTranscriber.Create(Ep(ApiProvider.Gemini, "gemini-x"), "de", new HttpClient(h)).TranscribeAsync(Audio());
+        Assert.Equal("Hallo", r);
+        var (req, body) = h.Calls.Single();
+        Assert.Equal("https://generativelanguage.googleapis.com/v1beta/models/gemini-x:generateContent", req.RequestUri!.GetLeftPart(UriPartial.Path));
+        Assert.Equal("KEY", req.Headers.GetValues("x-goog-api-key").Single());
+        Assert.DoesNotContain("KEY", req.RequestUri.ToString());   // the key is never put into the URL
+        Assert.Contains("inline_data", body); Assert.Contains("audio/wav", body); Assert.Contains("most likely", body);
+    }
+
+    [Fact] public async Task DeepgramSendsRawAudioWithTokenAuth()
+    {
+        var h = new Fake((_, _) => (Ok, """{"results":{"channels":[{"alternatives":[{"transcript":"guten tag"}]}]}}"""));
+        var r = await ApiTranscriber.Create(Ep(ApiProvider.Deepgram, "nova-3"), "auto", new HttpClient(h)).TranscribeAsync(Audio());
+        Assert.Equal("guten tag", r);
+        var req = h.Calls.Single().Req;
+        Assert.Equal("Token KEY", req.Headers.Authorization!.ToString());
+        Assert.Contains("model=nova-3", req.RequestUri!.Query);
+        Assert.Contains("detect_language=true", req.RequestUri.Query);
+        Assert.Equal("audio/wav", req.Content!.Headers.ContentType!.MediaType);
+    }
+
+    [Fact] public async Task AssemblyAiUploadsCreatesJobAndPolls()
+    {
+        var polls = 0;
+        var h = new Fake((req, _) => req.RequestUri!.AbsolutePath switch
+        {
+            "/v2/upload" => (Ok, """{"upload_url":"https://cdn.example/a"}"""),
+            "/v2/transcript" => (Ok, """{"id":"job1"}"""),
+            _ => (Ok, ++polls < 2 ? """{"status":"processing"}""" : """{"status":"completed","text":"fertig"}""")
+        });
+        var t = new AssemblyAiTranscriber(Ep(ApiProvider.AssemblyAi, ""), "de", new HttpClient(h), null, TimeSpan.FromMilliseconds(1));
+        Assert.Equal("fertig", await t.TranscribeAsync(Audio()));
+        Assert.All(h.Calls, c => Assert.Equal("KEY", c.Req.Headers.GetValues("authorization").Single()));
+        Assert.Contains("language_code", h.Calls[1].Body);
+        Assert.DoesNotContain("speech_model", h.Calls[1].Body);   // empty model = provider default
+    }
+
+    [Fact] public async Task AssemblyAiReportsJobError()
+    {
+        var h = new Fake((req, _) => req.RequestUri!.AbsolutePath switch
+        {
+            "/v2/upload" => (Ok, """{"upload_url":"u"}"""),
+            "/v2/transcript" => (Ok, """{"id":"j"}"""),
+            _ => (Ok, """{"status":"error","error":"bad audio KEY"}""")
+        });
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new AssemblyAiTranscriber(Ep(ApiProvider.AssemblyAi, ""), "auto", new HttpClient(h), null, TimeSpan.FromMilliseconds(1)).TranscribeAsync(Audio()));
+        Assert.DoesNotContain("KEY", ex.Message);
+    }
+
+    [Fact] public async Task GeminiTextUsesSystemInstruction()
+    {
+        var h = new Fake((_, _) => (Ok, """{"candidates":[{"content":{"parts":[{"text":"Titel"}]}}]}"""));
+        Assert.Equal("Titel", await new ApiTextClient(Ep(ApiProvider.Gemini), new HttpClient(h)).AskAsync("sys", "usr", 20, default));
+        Assert.Contains("systemInstruction", h.Calls.Single().Body);
+        Assert.Equal("KEY", h.Calls.Single().Req.Headers.GetValues("x-goog-api-key").Single());
+    }
+
+    [Fact] public async Task GroqTextUsesChatCompletions()
+    {
+        var h = new Fake((_, _) => (Ok, """{"choices":[{"message":{"content":"T"}}]}"""));
+        await new ApiTextClient(Ep(ApiProvider.Groq), new HttpClient(h)).AskAsync("s", "u", 5, default);
+        Assert.Equal("https://api.groq.com/openai/v1/chat/completions", h.Calls.Single().Req.RequestUri!.ToString());
+    }
+
+    [Fact] public async Task CustomAzureStyleUrlIsUsedAsIsWithApiKeyHeader()
+    {
+        var url = "https://res.openai.azure.com/openai/deployments/whisper/audio/transcriptions?api-version=2024-06-01";
+        var h = new Fake((_, _) => (Ok, """{"text":"x"}"""));
+        await ApiTranscriber.Create(new ApiEndpoint(ApiProvider.Custom, url, "KEY", "whisper"), "auto", new HttpClient(h)).TranscribeAsync(Audio());
+        var req = h.Calls.Single().Req;
+        Assert.Equal(url, req.RequestUri!.ToString());
+        Assert.Equal("KEY", req.Headers.GetValues("api-key").Single());
+    }
+
+    [Fact] public void ProvidersWithoutAbilityAreRejected()
+    {
+        Assert.Throws<NotSupportedException>(() => ApiTranscriber.Create(Ep(ApiProvider.Anthropic)));
+        Assert.False(ApiProviders.Get(ApiProvider.Anthropic).Transcribes);
+        Assert.False(ApiProviders.Get(ApiProvider.Deepgram).Texts);
+        Assert.False(ApiProviders.Get(ApiProvider.AssemblyAi).Texts);
     }
 }
