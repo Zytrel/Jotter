@@ -3,7 +3,12 @@ name: Build
 on:
   workflow_dispatch:
   push:
+    tags: ['v*']
+    branches: ['**']
   pull_request:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -29,7 +34,18 @@ jobs:
           Get-ChildItem out/runtimes/cuda -Directory | Where-Object { $_.Name -ne 'win-x64' } | Remove-Item -Recurse -Force
           Remove-Item out/*.metal -ErrorAction SilentlyContinue
 
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path out/* -DestinationPath Jotter-win-x64.zip
+
       - uses: actions/upload-artifact@v4
         with:
           name: Jotter-win-x64
-          path: out
+          path: Jotter-win-x64.zip
+
+      # Push a tag such as v0.1.0 to publish the zip as a GitHub release.
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Jotter-win-x64.zip

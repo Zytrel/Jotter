@@ -5,7 +5,7 @@ namespace Jotter.App;
 
 public class Settings
 {
-    public string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Jotter");
+    public string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Documents", "Audio Notes");
     /// <summary>UI language: "en" (default) or "de".</summary>
     public string UiLanguage { get; set; } = "en";
     /// <summary>Whisper language code ("auto", "en", "de", ...).</summary>
