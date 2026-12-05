@@ -63,11 +63,7 @@ public partial class SettingsWindow : Window
         if (dlg.ShowDialog() == true) Result.Api = dlg.Result;
     }
 
-    void Log_Click(object sender, RoutedEventArgs e)
-    {
-        if (Jotter.Core.Log.Path is { } p && File.Exists(p))
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(p) { UseShellExecute = true });
-    }
+    void Log_Click(object sender, RoutedEventArgs e) => LogOpener.Open();
 
     void Ok_Click(object sender, RoutedEventArgs e)
     {

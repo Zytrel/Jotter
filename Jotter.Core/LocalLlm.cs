@@ -15,6 +15,7 @@ public interface ITranscriptCorrector { Task<string> CorrectAsync(string transcr
 public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisposable
 {
     public const string ModelUrl = "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf";
+    const long MinBytes = 1_900_000_000;
     public const string ModelFile = "qwen2.5-3b-instruct-q4_k_m.gguf";
 
     readonly string modelPath;
@@ -24,12 +25,22 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
     bool failed;
 
     readonly Action<ProgressInfo>? report;
+    readonly ModelRepairPrompt? askRepair;
 
-    public LocalLlm(string modelDir, Action<ProgressInfo>? report = null)
+    public LocalLlm(string modelDir, Action<ProgressInfo>? report = null, ModelRepairPrompt? askRepair = null)
     {
         this.report = report;
+        this.askRepair = askRepair;
         Directory.CreateDirectory(modelDir);
         modelPath = Path.Combine(modelDir, ModelFile);
+    }
+
+    /// <summary>True if the file was deleted with the user's agreement (it is then downloaded again).</summary>
+    async Task<bool> DeleteIfUserAgreesAsync(string reason)
+    {
+        if (askRepair == null || !File.Exists(modelPath) || !await askRepair(modelPath, reason)) return false;
+        try { File.Delete(modelPath); return true; }
+        catch (Exception ex) { Log.Error("Could not delete " + modelPath, ex); return false; }
     }
 
     async Task<bool> EnsureAsync(CancellationToken ct)
@@ -38,10 +49,25 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
         if (failed) return false;
         try
         {
-            await ModelDownloader.EnsureAsync(ModelUrl, modelPath, ProgressKind.DownloadingLlm, report, ct);
-            report?.Invoke(new ProgressInfo(ProgressKind.LoadingModel));
-            weights = LLamaWeights.LoadFromFile(new ModelParams(modelPath) { ContextSize = 2048, GpuLayerCount = 99 });
-            return true;
+            if (File.Exists(modelPath) && new FileInfo(modelPath).Length < MinBytes
+                && !await DeleteIfUserAgreesAsync($"The file is incomplete ({new FileInfo(modelPath).Length / 1_000_000} MB), probably from an interrupted download."))
+                throw new InvalidOperationException("The AI model file is incomplete.");
+
+            for (var round = 0; ; round++)
+            {
+                await ModelDownloader.EnsureAsync(ModelUrl, modelPath, ProgressKind.DownloadingLlm, report, ct);
+                report?.Invoke(new ProgressInfo(ProgressKind.LoadingModel));
+                try
+                {
+                    weights = LLamaWeights.LoadFromFile(new ModelParams(modelPath) { ContextSize = 2048, GpuLayerCount = 99 });
+                    return true;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException && round == 0)
+                {
+                    Log.Error("Loading the AI model failed", ex);
+                    if (!await DeleteIfUserAgreesAsync(ex.Message)) throw;
+                }
+            }
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { failed = true; Log.Error("Local AI model unavailable, using fallbacks", ex); return false; }

@@ -168,12 +168,33 @@ public partial class MainWindow : Window
         public async ValueTask DisposeAsync() { await Whisper.DisposeAsync(); Llm?.Dispose(); }
     }
 
+    /// <summary>Asks whether a damaged/unloadable model file may be deleted and downloaded again. Runs on the UI thread.</summary>
+    Task<bool> AskRepair(string path, string reason)
+    {
+        var tcs = new TaskCompletionSource<bool>();
+        Dispatcher.InvokeAsync(() =>
+        {
+            Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            var yes = MessageBox.Show(this, Strings.Get("RepairQuestion", path, reason), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+            Log.Info($"Repair question for {path}: {(yes ? "yes, delete and download again" : "no")}");
+            tcs.SetResult(yes);
+        });
+        return tcs.Task;
+    }
+
+    void OpenLog_Click(object sender, RoutedEventArgs e) => LogOpener.Open();
+
+    void PhaseText_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (LogLink.Visibility == Visibility.Visible) LogOpener.Open();   // error/warning texts open the log when clicked
+    }
+
     Services CreateServices()
     {
         var s = new Services();
         void Warn(string w) { lock (s.Warnings) s.Warnings.Add(w); }
-        s.Whisper = new WhisperTranscriber(ModelsDir, settings.SpeechLanguage, report: Report);
-        s.Llm = settings.UseLlm ? new LocalLlm(ModelsDir, Report) : null;
+        s.Whisper = new WhisperTranscriber(ModelsDir, settings.SpeechLanguage, report: Report, askRepair: AskRepair);
+        s.Llm = settings.UseLlm ? new LocalLlm(ModelsDir, Report, AskRepair) : null;
         var api = settings.Api;
 
         ITranscriber transcriber = s.Whisper;
@@ -199,6 +220,7 @@ public partial class MainWindow : Window
 
     void ShowStrip(bool firstStartHint)
     {
+        LogLink.Visibility = Visibility.Collapsed; PhaseText.Cursor = null; PhaseText.ToolTip = null;
         HintText.Text = firstStartHint ? Strings.Get("FirstStartHint") : "";
         HintText.Visibility = firstStartHint ? Visibility.Visible : Visibility.Collapsed;
         PhaseText.Foreground = (System.Windows.Media.Brush)FindResource("Text");
@@ -215,7 +237,9 @@ public partial class MainWindow : Window
         {
             PhaseText.Foreground = System.Windows.Media.Brushes.IndianRed;
             PhaseText.Text = errors > 0 ? Strings.Get("DoneWithErrors", errors, lastError) : Strings.Get("DoneWithWarnings", warnings[^1]);
-            HintText.Text = Strings.Get("LogHint", Log.Path ?? ""); HintText.Visibility = Visibility.Visible;
+            LogHyperlink.Inlines.Clear(); LogHyperlink.Inlines.Add(Strings.Get("OpenLogLink"));
+            LogLink.Visibility = Visibility.Visible; PhaseText.Cursor = System.Windows.Input.Cursors.Hand;
+            PhaseText.ToolTip = Strings.Get("OpenLogLink");
         }
         else ProgressStrip.Visibility = Visibility.Collapsed;
         SetReady();

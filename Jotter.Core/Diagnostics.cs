@@ -33,6 +33,12 @@ public static class Log
     }
 }
 
+/// <summary>
+/// Asked when a model file looks damaged or cannot be loaded: "delete this file and download it again?".
+/// Returns true only if the user agreed. Files are never deleted without that answer.
+/// </summary>
+public delegate Task<bool> ModelRepairPrompt(string modelPath, string reason);
+
 public enum ProgressKind { DownloadingWhisper, DownloadingLlm, LoadingModel, Transcribing, Normalizing, Correcting, Titling, Renaming }
 
 /// <summary>Current processing phase; <see cref="Percent"/> is -1 when unknown. The UI turns it into a localized text.</summary>
@@ -43,7 +49,7 @@ public static class ModelDownloader
 {
     public static async Task EnsureAsync(string url, string path, ProgressKind kind, Action<ProgressInfo>? report, CancellationToken ct)
     {
-        if (File.Exists(path)) return;
+        if (File.Exists(path)) return;   // size/consistency is checked by the caller, which may ask the user before replacing it
         Log.Info($"Downloading {url}");
         var tmp = path + ".part";
         using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
@@ -63,7 +69,13 @@ public static class ModelDownloader
                 if (pct != last) { last = pct; report?.Invoke(new ProgressInfo(kind, pct)); }
             }
         }
+        var written = new FileInfo(tmp).Length;
+        if (total > 0 && written != total)
+        {
+            File.Delete(tmp);
+            throw new IOException($"Download incomplete: got {written} of {total} bytes. Please try again.");
+        }
         File.Move(tmp, path, true);
-        Log.Info($"Download finished: {path}");
+        Log.Info($"Download finished: {path} ({written} bytes)");
     }
 }
