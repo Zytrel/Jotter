@@ -68,3 +68,44 @@ public class ProcessorTests : IDisposable
         Assert.Equal(" Call (\"Drewes\"?) tomorrow.", UnclearMarker.Render(t));
     }
 }
+
+public class LlmHelperTests
+{
+    [Theory]
+    [InlineData("\"Kratzen verstärkt Juckreiz.\"", "Kratzen verstärkt Juckreiz")]
+    [InlineData("Title: Backup anstoßen\nExtra", "Backup anstoßen")]
+    public void CleansTitle(string raw, string expected) => Assert.Equal(expected, Jotter.Core.LocalLlm.CleanTitle(raw));
+
+    [Fact] public void RejectsEmptyTitle() => Assert.Null(Jotter.Core.LocalLlm.CleanTitle("  "));
+
+    [Fact] public void CorrectionMustStayCloseToOriginal()
+    {
+        var orig = "Kratzen verstärkt den Juckreiz (\"Neokreisextremen\"?), bringt ihn erst richtig in Gang.";
+        Assert.True(Jotter.Core.LocalLlm.IsSafeCorrection(orig, orig.Replace("(\"N", "Zirkus (\"N")));
+        Assert.False(Jotter.Core.LocalLlm.IsSafeCorrection(orig, "Kurz."));
+        Assert.False(Jotter.Core.LocalLlm.IsSafeCorrection(orig, null));
+    }
+}
+
+public class CorrectorTests
+{
+    sealed class Fix : ITranscriptCorrector
+    {
+        public Task<string> CorrectAsync(string t, CancellationToken ct = default) => Task.FromResult(t.Replace("(\"x\"?)", "y (\"x\"?)"));
+    }
+    sealed class Audio : IAudioTools { public Stream DecodeTo16kWav(string p) => new MemoryStream(); public void NormalizeInPlace(string p) { } }
+    sealed class Tr : ITranscriber { public Task<string> TranscribeAsync(Stream s, CancellationToken ct = default) => Task.FromResult("Call (\"x\"?) tomorrow please."); }
+
+    [Fact] public async Task CorrectionIsWrittenAndTitleIgnoresMarks()
+    {
+        var dir = Directory.CreateTempSubdirectory("jotter").FullName;
+        try
+        {
+            var p = Path.Combine(dir, "a.m4a"); File.WriteAllText(p, "x");
+            var r = await new NoteProcessor(new Audio(), new Tr(), new HeuristicTitleGenerator(), new Fix()).ProcessAsync(p);
+            Assert.Equal("Call y (\"x\"?) tomorrow please.", File.ReadAllText(Path.ChangeExtension(r.NewPath!, ".txt")));
+            Assert.DoesNotContain("(\"", Path.GetFileName(r.NewPath!));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}

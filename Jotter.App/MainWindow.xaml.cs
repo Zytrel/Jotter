@@ -72,7 +72,7 @@ public partial class MainWindow : Window
         var r = dlg.Result;
         var folderChanged = r.Folder != settings.Folder;
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
-        settings.Theme = r.Theme; settings.MinimizeToTray = r.MinimizeToTray; settings.CloseToTray = r.CloseToTray;
+        settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.MinimizeToTray = r.MinimizeToTray; settings.CloseToTray = r.CloseToTray;
         settings.Save();
         Strings.Language = settings.UiLanguage;
         Theme.Apply(settings.Theme);
@@ -143,7 +143,9 @@ public partial class MainWindow : Window
 
         var models = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "models");
         await using var whisper = new WhisperTranscriber(models, settings.SpeechLanguage);
-        var proc = new NoteProcessor(new AudioTools(), whisper, new HeuristicTitleGenerator());
+        using var llm = settings.UseLlm ? new LocalLlm(models) : null;
+        ITitleGenerator titles = llm != null ? llm : new HeuristicTitleGenerator();
+        var proc = new NoteProcessor(new AudioTools(), whisper, titles, llm);
         for (int i = 0; i < todo.Count; i++)
         {
             SetStatus(Strings.Get("ProcessingFile", i + 1, todo.Count, Path.GetFileName(todo[i])));

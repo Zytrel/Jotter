@@ -38,6 +38,7 @@ public static class Strings
         ["ThemeDark"] = ("Dark", "Dunkel"),
         ["ThemeLight"] = ("Light", "Hell"),
         ["ThemeSystem"] = ("Follow system", "System folgen"),
+        ["UseLlm"] = ("Local AI for titles and corrections (about 2 GB download once)", "Lokale KI für Titel und Korrekturen (einmalig ca. 2 GB Download)"),
         ["Done"] = ("{0} recording(s) processed.", "{0} Aufnahme(n) verarbeitet."),
         ["RenamePrompt"] = ("New name (without extension):", "Neuer Name (ohne Endung):"),
         ["NameExists"] = ("A note with this name already exists.", "Name existiert bereits."),
