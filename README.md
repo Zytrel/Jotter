@@ -31,7 +31,7 @@ The **Re-transcribe** button creates the transcript of the selected note again (
 
 ## API providers (optional, off by default)
 
-Settings, "API (cloud) settings…": you can use an online provider instead of the local models, separately for transcription and for titles/corrections. Each provider has its own block (endpoint, models, key) with defaults you can override; hover over labels for short explanations (what it is, cost / free tier, privacy).
+Settings, "API (cloud) settings…": you can use an online provider instead of the local models, separately for transcription and for titles/corrections. Each provider has its own block (endpoint, models, key) with defaults you can override; a small **?** next to each property explains it on hover (what it is, cost / free tier, privacy).
 
 | Provider | Transcription | Titles/corrections | Notes |
 |---|---|---|---|

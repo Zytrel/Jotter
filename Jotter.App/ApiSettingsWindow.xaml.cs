@@ -30,19 +30,45 @@ public partial class ApiSettingsWindow : Window
         Build();
     }
 
-    static TextBlock Label(string text, string tip, Thickness? margin = null) =>
-        new() { Text = text, ToolTip = Tip(tip), Foreground = (System.Windows.Media.Brush)Application.Current.FindResource("Muted"), Margin = margin ?? new Thickness(0, 8, 0, 2), Cursor = System.Windows.Input.Cursors.Help };
+    static System.Windows.Media.Brush Res(string key) => (System.Windows.Media.Brush)Application.Current.FindResource(key);
 
-    /// <summary>Tooltips stay visible long enough to read and wrap at a sensible width.</summary>
+    /// <summary>Small circled "?" that explains the property next to it when the mouse hovers over it.</summary>
+    static Border HelpIcon(string tip)
+    {
+        var tb = new TextBlock { Text = "?", FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Res("Muted"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var icon = new Border
+        {
+            Width = 16, Height = 16, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), BorderBrush = Res("Muted"),
+            Background = System.Windows.Media.Brushes.Transparent, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+            Cursor = System.Windows.Input.Cursors.Help, Child = tb, ToolTip = Tip(tip)
+        };
+        ToolTipService.SetInitialShowDelay(icon, 100);
+        ToolTipService.SetShowDuration(icon, 40000);
+        icon.MouseEnter += (_, _) => { icon.BorderBrush = Res("Accent"); tb.Foreground = Res("Accent"); };
+        icon.MouseLeave += (_, _) => { icon.BorderBrush = Res("Muted"); tb.Foreground = Res("Muted"); };
+        return icon;
+    }
+
+    /// <summary>Tooltips wrap at a sensible width.</summary>
     static ToolTip Tip(string text) => new() { Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 380 } };
 
-    static TextBlock Header(string text, string tip) =>
-        new() { Text = text, ToolTip = Tip(tip), FontWeight = FontWeights.SemiBold, FontSize = 15, Margin = new Thickness(0, 18, 0, 6), Cursor = System.Windows.Input.Cursors.Help };
+    /// <summary>Property label followed by its "?" icon.</summary>
+    static StackPanel Label(string text, string tip, Thickness? margin = null) => new()
+    {
+        Orientation = Orientation.Horizontal, Margin = margin ?? new Thickness(0, 8, 0, 2),
+        Children = { new TextBlock { Text = text, Foreground = Res("Muted") }, HelpIcon(tip) }
+    };
+
+    static StackPanel Header(string text, string tip) => new()
+    {
+        Orientation = Orientation.Horizontal, Margin = new Thickness(0, 18, 0, 6),
+        Children = { new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, FontSize = 15 }, HelpIcon(tip) }
+    };
 
     void Build()
     {
-        System.Windows.Controls.ToolTipService.SetShowDuration(Root, 30000);
-        System.Windows.Controls.ToolTipService.SetInitialShowDelay(Root, 250);
+        ToolTipService.SetShowDuration(Root, 40000);
+        ToolTipService.SetInitialShowDelay(Root, 150);
 
         Root.Children.Add(new TextBlock { Text = Strings.Get("ApiNotice"), TextWrapping = TextWrapping.Wrap, Foreground = (System.Windows.Media.Brush)FindResource("Danger") });
 
@@ -68,8 +94,9 @@ public partial class ApiSettingsWindow : Window
     (CheckBox, ComboBox) TaskRow(string text, string tip, bool enabled, string selected, Func<ProviderInfo, bool> filter)
     {
         var panel = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-        var combo = new ComboBox { Width = 230, Padding = new Thickness(6, 4, 6, 4), ToolTip = Tip(Strings.Get("Tip.ProviderChoice")) };
-        DockPanel.SetDock(combo, Dock.Right);
+        var combo = new ComboBox { Width = 230, Padding = new Thickness(6, 4, 6, 4) };
+        var comboHelp = HelpIcon(Strings.Get("Tip.ProviderChoice"));
+        DockPanel.SetDock(combo, Dock.Right); DockPanel.SetDock(comboHelp, Dock.Right);
         foreach (var p in ApiProviders.All.Where(filter))
         {
             var item = new ComboBoxItem { Content = p.Name, Tag = p.Id, ToolTip = Tip(Strings.Get("ProvTip." + p.Id)) };
@@ -77,8 +104,9 @@ public partial class ApiSettingsWindow : Window
             if (p.Id == selected) combo.SelectedItem = item;
         }
         if (combo.SelectedItem == null) combo.SelectedIndex = 0;
-        var check = new CheckBox { Content = text, IsChecked = enabled, Foreground = (System.Windows.Media.Brush)FindResource("Text"), VerticalAlignment = VerticalAlignment.Center, ToolTip = Tip(tip) };
-        panel.Children.Add(combo); panel.Children.Add(check);
+        var check = new CheckBox { Content = text, IsChecked = enabled, Foreground = Res("Text"), VerticalAlignment = VerticalAlignment.Center };
+        var left = new StackPanel { Orientation = Orientation.Horizontal, Children = { check, HelpIcon(tip) } };
+        panel.Children.Add(comboHelp); panel.Children.Add(combo); panel.Children.Add(left);
         Root.Children.Add(panel);
         return (check, combo);
     }
@@ -112,7 +140,8 @@ public partial class ApiSettingsWindow : Window
             grid.Children.Add(xModel);
         }
 
-        var state = new TextBlock { ToolTip = Tip(Strings.Get("Tip.Key")), Foreground = (System.Windows.Media.Brush)FindResource("Muted"), Margin = new Thickness(0, 8, 0, 2), Cursor = System.Windows.Input.Cursors.Help };
+        var state = new TextBlock { Foreground = Res("Muted") };
+        var stateRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 2), Children = { state, HelpIcon(Strings.Get("Tip.Key")) } };
         void RefreshState() => state.Text = Strings.Get("ApiKey") + " " + (cfg.KeyProtected.Length > 0 ? Strings.Get("ApiKeySaved") : Strings.Get("ApiKeyNone"));
         RefreshState();
         var key = new PasswordBox { Padding = new Thickness(6, 4, 6, 4), ToolTip = Tip(Strings.Get("Tip.Key")) };
@@ -121,12 +150,16 @@ public partial class ApiSettingsWindow : Window
         var keyRow = new DockPanel();
         DockPanel.SetDock(remove, Dock.Right);
         keyRow.Children.Add(remove); keyRow.Children.Add(key);
-        grid.Children.Add(state); grid.Children.Add(keyRow);
+        grid.Children.Add(stateRow); grid.Children.Add(keyRow);
 
         var abilities = (info.Transcribes ? Strings.Get("AbilityTranscribe") : "") + (info.Transcribes && info.Texts ? " + " : "") + (info.Texts ? Strings.Get("AbilityText") : "");
         var exp = new Expander
         {
-            Header = new TextBlock { Text = $"{info.Name}   ·   {abilities}", FontWeight = FontWeights.SemiBold, ToolTip = Tip(Strings.Get("ProvTip." + info.Id)), Foreground = (System.Windows.Media.Brush)FindResource("Text") },
+            Header = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Children = { new TextBlock { Text = $"{info.Name}   ·   {abilities}", FontWeight = FontWeights.SemiBold, Foreground = Res("Text") }, HelpIcon(Strings.Get("ProvTip." + info.Id)) }
+            },
             Content = grid, Margin = new Thickness(0, 2, 0, 2), Foreground = (System.Windows.Media.Brush)FindResource("Text")
         };
         var b = new Block(info, exp, endpoint, tModel, xModel, key, state);

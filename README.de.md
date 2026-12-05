@@ -31,7 +31,7 @@ Der Button **Neu transkribieren** erzeugt das Transkript der gewählten Notiz ne
 
 ## API-Anbieter (optional, standardmäßig aus)
 
-Einstellungen, "API-Einstellungen (Cloud)…": Du kannst statt der lokalen Modelle einen Online-Anbieter nutzen, getrennt für die Transkription und für Titel/Korrekturen. Jeder Anbieter hat einen eigenen Block (Endpunkt, Modelle, Schlüssel) mit Voreinstellungen, die du überschreiben kannst; Hover über die Beschriftungen erklärt kurz, was es ist, was es kostet (Gratis-Tarif) und was mit den Daten passiert.
+Einstellungen, "API-Einstellungen (Cloud)…": Du kannst statt der lokalen Modelle einen Online-Anbieter nutzen, getrennt für die Transkription und für Titel/Korrekturen. Jeder Anbieter hat einen eigenen Block (Endpunkt, Modelle, Schlüssel) mit Voreinstellungen, die du überschreiben kannst; ein kleines **?** neben jeder Eigenschaft erklärt sie beim Darüberfahren kurz (was es ist, was es kostet bzw. Gratis-Tarif, was mit den Daten passiert).
 
 | Anbieter | Transkription | Titel/Korrekturen | Hinweise |
 |---|---|---|---|
