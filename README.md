@@ -47,7 +47,7 @@ Defaults for endpoints and models can change over time; they are only presets an
 
 ## Tray
 
-With "Minimize to tray" and/or "Keep running in the tray when closed" the window hides in the notification area. Double-click the icon or use the menu "Open"/"Exit". Starting Jotter a second time brings the running window to the front instead of opening another one.
+With "Minimize to tray" and/or "Keep running in the tray when closed" the window hides in the notification area. The tray icon is always shown while Jotter runs; the two options only decide whether the window hides into it. Double-click the icon or use the menu "Open"/"Exit". Starting Jotter a second time brings the running window to the front instead of opening another one.
 
 ## Status and log
 

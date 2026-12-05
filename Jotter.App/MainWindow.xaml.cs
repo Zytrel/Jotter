@@ -82,20 +82,28 @@ public partial class MainWindow : Window
         if (folderChanged) { StopPlayback(); TranscriptBox.Text = ""; _ = ScanAndProcessAsync(); }
     }
 
-    /// <summary>Shows the tray icon only while a tray option is enabled; also refreshes its menu texts (language).</summary>
+    /// <summary>
+    /// The tray icon is always there while the app runs (so it can be found); the settings only decide whether the window
+    /// hides into it on minimize/close. Also refreshes the menu texts after a language change.
+    /// </summary>
     void UpdateTray()
     {
-        if (!settings.MinimizeToTray && !settings.CloseToTray)
+        try
         {
-            if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; }
-            return;
+            tray ??= CreateTray();
+            var menu = new System.Windows.Forms.ContextMenuStrip();
+            menu.Items.Add(Strings.Get("TrayOpen"), null, (_, _) => Dispatcher.Invoke(ShowFromTray));
+            menu.Items.Add(Strings.Get("TrayExit"), null, (_, _) => Dispatcher.Invoke(() => { exiting = true; Close(); }));
+            tray.ContextMenuStrip?.Dispose();
+            tray.ContextMenuStrip = menu;
+            tray.Visible = true;
+            Log.Info($"Tray: icon visible={tray.Visible}, minimizeToTray={settings.MinimizeToTray}, closeToTray={settings.CloseToTray}");
         }
-        tray ??= CreateTray();
-        var menu = new System.Windows.Forms.ContextMenuStrip();
-        menu.Items.Add(Strings.Get("TrayOpen"), null, (_, _) => Dispatcher.Invoke(ShowFromTray));
-        menu.Items.Add(Strings.Get("TrayExit"), null, (_, _) => Dispatcher.Invoke(() => { exiting = true; Close(); }));
-        tray.ContextMenuStrip?.Dispose();
-        tray.ContextMenuStrip = menu;
+        catch (Exception ex)
+        {
+            Log.Error("Tray icon could not be created", ex);
+            tray = null;
+        }
     }
 
     System.Windows.Forms.NotifyIcon CreateTray()
@@ -110,7 +118,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { Log.Error("Tray icon resource missing, using the default icon", ex); icon = System.Drawing.SystemIcons.Application; }
         var t = new System.Windows.Forms.NotifyIcon { Icon = icon, Text = "Jotter", Visible = true };
         t.MouseDoubleClick += (_, e) => { if (e.Button == System.Windows.Forms.MouseButtons.Left) Dispatcher.Invoke(ShowFromTray); };
-        Log.Info("Tray icon created");
+        Log.Info($"Tray icon created ({icon.Width}x{icon.Height})");
         return t;
     }
 
@@ -121,16 +129,20 @@ public partial class MainWindow : Window
         Activate();
     }
 
-    /// <summary>Hides the window in the tray; the first time a balloon tells the user where it went.</summary>
-    void HideToTray()
+    /// <summary>
+    /// Hides the window in the tray; the first time a balloon tells the user where it went. Returns false (and leaves the
+    /// window alone) if there is no working tray icon, so the window can never vanish without a way back.
+    /// </summary>
+    bool HideToTray()
     {
-        UpdateTray();
+        if (tray is not { Visible: true }) { Log.Error("Not hiding the window: there is no tray icon"); return false; }
         Hide();
-        if (!trayTipShown && tray != null)
+        if (!trayTipShown)
         {
             trayTipShown = true;
             tray.ShowBalloonTip(3000, "Jotter", Strings.Get("TrayHint"), System.Windows.Forms.ToolTipIcon.Info);
         }
+        return true;
     }
 
     void Window_StateChanged(object? sender, EventArgs e)
@@ -141,7 +153,7 @@ public partial class MainWindow : Window
     void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (exiting || !settings.CloseToTray) return;
-        e.Cancel = true; HideToTray();   // processing keeps running while the app lives in the tray
+        if (HideToTray()) e.Cancel = true;   // processing keeps running while the app lives in the tray
     }
 
     async void Window_Loaded(object sender, RoutedEventArgs e)
