@@ -45,6 +45,8 @@ public partial class MainWindow : Window
 
     /// <summary>Auto-transcribe is paused by the user (this session only). Manual re-transcribe still works.</summary>
     bool autoPaused;
+    /// <summary>Token of the run in progress (scan or manual re-transcribe); "Stop" cancels it.</summary>
+    CancellationTokenSource? runCts;
 
     void UpdatePauseUi()
     {
@@ -60,7 +62,7 @@ public partial class MainWindow : Window
     {
         autoPaused = !autoPaused;
         Log.Info(autoPaused ? "Auto-transcribe paused by the user" : "Auto-transcribe resumed by the user");
-        if (autoPaused && scanning) { StatusKey = "Pausing"; SetStatus(""); }   // the current file is finished first
+        if (autoPaused && scanning) { StatusKey = "Pausing"; SetStatus(""); runCts?.Cancel(); }   // abort at once; nothing half-done is left behind
         UpdatePauseUi();
         if (!autoPaused) _ = ScanAndProcessAsync();
     }
@@ -262,7 +264,8 @@ public partial class MainWindow : Window
         if (scanning) return; // a run is already in progress
         if (autoPaused) { RefreshList(); UpdateHeader(); return; }
         scanning = true;
-        try { await ScanCoreAsync(); } finally { scanning = false; }
+        runCts = new CancellationTokenSource();
+        try { await ScanCoreAsync(); } finally { scanning = false; runCts.Dispose(); runCts = null; }
     }
 
     int curIndex, curTotal;
@@ -420,7 +423,8 @@ public partial class MainWindow : Window
             if (autoPaused) { Log.Info($"Paused: {todo.Count - i} recording(s) left for later"); break; }
             curIndex = i + 1; curFile = Path.GetFileName(todo[i]);
             Report(new ProgressInfo(ProgressKind.Transcribing));
-            try { var path = todo[i]; await Task.Run(() => svc.Proc.ProcessAsync(path)); }
+            try { var path = todo[i]; var token = runCts!.Token; await Task.Run(() => svc.Proc.ProcessAsync(path, token)); }
+            catch (OperationCanceledException) when (autoPaused) { Log.Info("Stopped by the user during " + todo[i]); break; }
             catch (Exception ex)
             {
                 errors++; lastError = $"{curFile}: {ex.Message}";
@@ -428,6 +432,7 @@ public partial class MainWindow : Window
             }
             RefreshList();
         }
+        if (autoPaused) { ProgressStrip.Visibility = Visibility.Collapsed; SetReady(); RefreshList(); return; }
         FinishStrip(errors, lastError, svc.Warnings);
     }
 
@@ -439,6 +444,7 @@ public partial class MainWindow : Window
         scanning = true;
         var name = Selected; string audio;
         try { audio = AudioPath(name); } catch { scanning = false; return; }
+        runCts = new CancellationTokenSource();
         StopPlayback();
         PlayBtn.IsEnabled = RetranscribeBtn.IsEnabled = RenameBtn.IsEnabled = DeleteBtn.IsEnabled = false;
         curIndex = 1; curTotal = 1; curFile = Path.GetFileName(audio);
@@ -447,10 +453,12 @@ public partial class MainWindow : Window
         try
         {
             await using var svc = CreateServices();
-            var text = await Task.Run(() => svc.Proc.RetranscribeAsync(audio));
+            var token = runCts!.Token;
+            var text = await Task.Run(() => svc.Proc.RetranscribeAsync(audio, token));
             if (Selected == name) TranscriptBox.Text = text;
             warnings.AddRange(svc.Warnings);
         }
+        catch (OperationCanceledException) when (autoPaused) { Log.Info("Re-transcribe stopped by the user: " + audio); }
         catch (Exception ex)
         {
             errors = 1; lastError = Strings.Get("RetranscribeFailed", ex.Message);
@@ -458,9 +466,10 @@ public partial class MainWindow : Window
         }
         finally
         {
-            scanning = false;
+            scanning = false; runCts?.Dispose(); runCts = null;
             NotesList_SelectionChanged(null!, null!);
         }
+        if (autoPaused) { ProgressStrip.Visibility = Visibility.Collapsed; SetReady(); return; }
         FinishStrip(errors, lastError, warnings);
     }
 

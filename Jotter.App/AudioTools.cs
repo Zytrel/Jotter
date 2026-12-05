@@ -48,8 +48,12 @@ public class AudioTools : IAudioTools
 
         var tmp = path + ".tmp.m4a";
         var wave16 = new SampleToWaveProvider16(new FloatArrayProvider(data, fmt));
-        MediaFoundationEncoder.EncodeToAac(wave16, tmp, 96000);
-        File.Move(tmp, path, overwrite: true);
+        try
+        {
+            MediaFoundationEncoder.EncodeToAac(wave16, tmp, 96000);
+            File.Move(tmp, path, overwrite: true);
+        }
+        finally { if (File.Exists(tmp)) File.Delete(tmp); }   // the original is only replaced by a complete file
     }
 
     sealed class FloatArrayProvider(float[] d, WaveFormat f) : ISampleProvider
