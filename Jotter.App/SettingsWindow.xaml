@@ -23,7 +23,8 @@
     </DockPanel>
     <CheckBox x:Name="LlmBox" Foreground="{DynamicResource Text}" Margin="0,0,0,6"/>
     <StackPanel x:Name="CloseLabelRow" Orientation="Horizontal" Margin="0,8,0,4"/>
-    <ComboBox x:Name="CloseBox" Margin="0,0,0,18" Padding="6,4"/>
+    <CheckBox x:Name="CloseBox" Foreground="{DynamicResource Text}" Margin="0,0,0,6" Click="CloseBox_Click"/>
+    <CheckBox x:Name="ActiveBox" Foreground="{DynamicResource Text}" Margin="24,0,0,18"/>
     <Button x:Name="ApiBtn" HorizontalAlignment="Left" Margin="0,0,0,8" Padding="12,4" Click="Api_Click"/>
     <Button x:Name="LogBtn" HorizontalAlignment="Left" Margin="0,0,0,14" Padding="12,4" Click="Log_Click"/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
