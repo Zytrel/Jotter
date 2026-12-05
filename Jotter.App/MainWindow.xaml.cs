@@ -39,7 +39,30 @@ public partial class MainWindow : Window
         DeleteBtn.Content = Strings.Get("DeleteIcon");
         ListHeader.Text = Strings.Get("ListHeader");
         UpdateHeader();
+        UpdatePauseUi();
         NotesList_SelectionChanged(null!, null!);
+    }
+
+    /// <summary>Auto-transcribe is paused by the user (this session only). Manual re-transcribe still works.</summary>
+    bool autoPaused;
+
+    void UpdatePauseUi()
+    {
+        PauseBtn.Content = Strings.Get(autoPaused ? "ResumeAuto" : "PauseAuto");
+        PauseBtn.ToolTip = Strings.Get("Tip.PauseAuto");
+        UpdateHeader();
+        if (tray != null) UpdateTray();   // the tray menu has the same toggle
+    }
+
+    void Pause_Click(object sender, RoutedEventArgs e) => TogglePause();
+
+    void TogglePause()
+    {
+        autoPaused = !autoPaused;
+        Log.Info(autoPaused ? "Auto-transcribe paused by the user" : "Auto-transcribe resumed by the user");
+        if (autoPaused && scanning) { StatusKey = "Pausing"; SetStatus(""); }   // the current file is finished first
+        UpdatePauseUi();
+        if (!autoPaused) _ = ScanAndProcessAsync();
     }
 
     /// <summary>Header right side: folder · note count · processing status.</summary>
@@ -50,7 +73,9 @@ public partial class MainWindow : Window
         SettingsBtn.ToolTip = Strings.Get("Settings");
         var count = Directory.Exists(folder) ? Directory.EnumerateFiles(folder).Count(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant())) : 0;
         CountText.Text = "  ·  " + Strings.Get("NoteCount", count) + "  ·  ";
-        StatusText.Text = status.Length > 0 ? status : Strings.Get("Processing") + " " + Strings.Get(StatusKey);
+        StatusText.Text = status.Length > 0 ? status
+            : autoPaused && !scanning ? Strings.Get("PausedStatus")
+            : Strings.Get("Processing") + " " + Strings.Get(StatusKey);
     }
 
     static string ShortFolder(string f)
@@ -94,6 +119,7 @@ public partial class MainWindow : Window
             tray ??= CreateTray();
             var menu = new System.Windows.Forms.ContextMenuStrip();
             menu.Items.Add(Strings.Get("TrayOpen"), null, (_, _) => Dispatcher.Invoke(ShowFromTray));
+            menu.Items.Add(Strings.Get(autoPaused ? "ResumeAuto" : "PauseAuto"), null, (_, _) => Dispatcher.Invoke(TogglePause));
             menu.Items.Add(Strings.Get("TrayExit"), null, (_, _) => Dispatcher.Invoke(() => { exiting = true; Close(); }));
             tray.ContextMenuStrip?.Dispose();
             tray.ContextMenuStrip = menu;
@@ -234,6 +260,7 @@ public partial class MainWindow : Window
     async Task ScanAndProcessAsync()
     {
         if (scanning) return; // a run is already in progress
+        if (autoPaused) { RefreshList(); UpdateHeader(); return; }
         scanning = true;
         try { await ScanCoreAsync(); } finally { scanning = false; }
     }
@@ -390,6 +417,7 @@ public partial class MainWindow : Window
         curTotal = todo.Count;
         for (int i = 0; i < todo.Count; i++)
         {
+            if (autoPaused) { Log.Info($"Paused: {todo.Count - i} recording(s) left for later"); break; }
             curIndex = i + 1; curFile = Path.GetFileName(todo[i]);
             Report(new ProgressInfo(ProgressKind.Transcribing));
             try { var path = todo[i]; await Task.Run(() => svc.Proc.ProcessAsync(path)); }

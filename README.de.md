@@ -54,6 +54,8 @@ Das Tray-Symbol ist immer sichtbar, solange Jotter läuft. Zwei Einstellungen st
 1. **Beim Schließen in den Tray verschieben** (Standard: an). Aus: Das Schließen beendet die App.
 2. **Im Tray aktiv bleiben** (nur wenn 1 an ist; Standard: aus). An: Jotter beobachtet weiter den Audio-Ordner und transkribiert neue Aufnahmen (nach kurzer Ruhezeit). Aus: Jotter tut im Tray nichts und verarbeitet neue Aufnahmen, wenn du es wieder öffnest. Läuft beim Schließen in diesem Modus gerade eine Verarbeitung, fragt Jotter, ob sie im Hintergrund fertig werden soll oder das Fenster offen bleibt.
 
+In der Kopfzeile gibt es einen Button **Auto-Transkription pausieren/fortsetzen** (auch im Tray-Menü). Pausieren stoppt die automatische Verarbeitung neuer Aufnahmen (die laufende Datei wird noch fertig gemacht); Fortsetzen holt alles Neue nach. Manuelles "Neu transkribieren" funktioniert auch in der Pause. Die Pause gilt, bis du Jotter beendest.
+
 Minimieren funktioniert immer normal (Taskleiste). Doppelklick auf das Symbol oder das Menü "Öffnen"/"Beenden". Ein zweiter Start von Jotter holt das laufende Fenster nach vorn, statt ein weiteres zu öffnen.
 
 ## Status und Log

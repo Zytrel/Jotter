@@ -78,6 +78,7 @@
             <TextBlock x:Name="FolderText" Foreground="{DynamicResource Muted}" MaxWidth="300" TextTrimming="CharacterEllipsis"/>
             <TextBlock x:Name="CountText" Foreground="{DynamicResource Muted}"/>
             <TextBlock x:Name="StatusText" Foreground="{DynamicResource Muted}" MaxWidth="320" TextTrimming="CharacterEllipsis"/>
+            <Button x:Name="PauseBtn" Style="{StaticResource LinkButton}" Margin="14,0,0,0" FontSize="12" Click="Pause_Click"/>
             <Button x:Name="SettingsBtn" Style="{StaticResource LinkButton}" Margin="14,0,0,0" FontSize="16" Content="⚙" Click="Settings_Click"/>
           </StackPanel>
         </DockPanel>
