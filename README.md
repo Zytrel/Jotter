@@ -58,7 +58,7 @@ The header has a **Stop/Resume auto-transcribe** button (also in the tray menu).
 
 If processing a recording fails, the error in the status strip has a **Retry** button that processes exactly the failed recordings again (a failed recording is never renamed, so it stays in the queue). A failed "Re-transcribe" is retried for the same note.
 
-Minimizing always behaves as usual (taskbar). Double-click the icon or use the menu "Open"/"Exit". Starting Jotter a second time brings the running window to the front instead of opening another one.
+Minimizing always behaves as usual (taskbar). Click the icon (left click) or use the menu (right click) "Open"/"Exit". Starting Jotter a second time brings the running window to the front instead of opening another one.
 
 ## Status and log
 
