@@ -15,7 +15,7 @@ public partial class SettingsWindow : Window
         Result = new Settings
         {
             Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
-            Theme = current.Theme, MinimizeToTray = current.MinimizeToTray, CloseToTray = current.CloseToTray
+            Theme = current.Theme, UseLlm = current.UseLlm, MinimizeToTray = current.MinimizeToTray, CloseToTray = current.CloseToTray
         };
         Title = Strings.Get("Settings");
         UiLabel.Text = Strings.Get("UiLanguage");
@@ -23,6 +23,7 @@ public partial class SettingsWindow : Window
         SpeechLabel.Text = Strings.Get("SpeechLanguage");
         FolderLabel.Text = Strings.Get("AudioFolder");
         BrowseBtn.Content = Strings.Get("Browse");
+        LlmBox.Content = Strings.Get("UseLlm");
         MinimizeBox.Content = Strings.Get("MinimizeToTray");
         CloseBox.Content = Strings.Get("CloseToTray");
         OkBtn.Content = Strings.Get("Ok");
@@ -33,6 +34,7 @@ public partial class SettingsWindow : Window
         var de = Strings.Language == "de";
         Fill(SpeechBox, Settings.SpeechLanguages.Select(l => (l.Code, de ? l.De : l.En)).ToArray(), Result.SpeechLanguage);
         FolderBox.Text = Result.Folder;
+        LlmBox.IsChecked = Result.UseLlm;
         MinimizeBox.IsChecked = Result.MinimizeToTray;
         CloseBox.IsChecked = Result.CloseToTray;
     }
@@ -58,6 +60,7 @@ public partial class SettingsWindow : Window
         Result.UiLanguage = (string)((ComboBoxItem)UiBox.SelectedItem).Tag;
         Result.SpeechLanguage = (string)((ComboBoxItem)SpeechBox.SelectedItem).Tag;
         Result.Theme = (string)((ComboBoxItem)ThemeBox.SelectedItem).Tag;
+        Result.UseLlm = LlmBox.IsChecked == true;
         Result.MinimizeToTray = MinimizeBox.IsChecked == true;
         Result.CloseToTray = CloseBox.IsChecked == true;
         DialogResult = true;

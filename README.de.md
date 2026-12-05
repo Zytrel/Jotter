@@ -7,8 +7,8 @@ Windows-App (WPF, .NET 8), die deine Sprachnotizen automatisch aufräumt. Beim �
 1. Transkribiert sie lokal mit Whisper (Nvidia-GPU über CUDA, sonst CPU).
 2. Löscht Aufnahmen ohne Sprache.
 3. Normalisiert die Lautstärke.
-4. Erzeugt lokal einen kurzen Titel (regelbasiert, kein Cloud-Dienst).
-5. Markiert Wörter, bei denen sich Whisper unsicher war, im Transkript als `("Wort"?)` (eine automatische Korrektur gibt es noch nicht).
+4. Erzeugt lokal einen kurzen Titel mit einem kleinen lokalen KI-Modell (Qwen2.5 3B über LLamaSharp, kein Cloud-Dienst). Ist das Modell nicht verfügbar oder in den Einstellungen abgeschaltet, wird ein regelbasierter Titel verwendet.
+5. Markiert Wörter, bei denen sich Whisper unsicher war, im Transkript als `("Wort"?)` und das lokale KI-Modell korrigiert sie und behält das Original: `korrigiertesWort ("Wort"?)`. Weicht eine Korrektur zu stark vom Original ab, wird sie verworfen.
 6. Benennt die Datei in `JJJJ-MM-TT HHmmh (n) - Titel.m4a` um und schreibt das Transkript als `.txt` daneben. Die erste Aufnahme einer Minute hat keinen Zähler, weitere bekommen `(2)`, `(3)`, ...
 
 Der Standardordner ist `Documents\Documents\Audio Notes` und lässt sich in der App ändern.
@@ -23,7 +23,7 @@ Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz
 
 - Windows x64, [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
 - Optional, für GPU-Tempo: NVIDIA CUDA Toolkit 12 (sonst läuft Whisper auf der CPU)
-- Beim ersten Start wird einmalig das Whisper-Modell geladen (large-v3-turbo, etwa 1,6 GB).
+- Beim ersten Start werden einmalig das Whisper-Modell (large-v3-turbo, etwa 1,6 GB) und das Titel-/Korrekturmodell (etwa 2 GB) geladen.
 
 ## Bauen
 

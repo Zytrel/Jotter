@@ -11,6 +11,8 @@ public class Settings
     /// <summary>Whisper language code ("auto", "en", "de", ...).</summary>
     public string SpeechLanguage { get; set; } = "auto";
 
+    /// <summary>Use the local LLM (about 2 GB download on first use) for titles and corrections; off = rule-based titles only.</summary>
+    public bool UseLlm { get; set; } = true;
     /// <summary>Color theme: "dark" (default), "light" or "system" (follows Windows).</summary>
     public string Theme { get; set; } = "dark";
     /// <summary>Hide the window in the notification area when it is minimized.</summary>

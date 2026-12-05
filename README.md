@@ -7,8 +7,8 @@ Windows app (WPF, .NET 8) that tidies your voice notes automatically. When it op
 1. Transcribes it locally with Whisper (Nvidia GPU via CUDA, otherwise CPU).
 2. Deletes recordings without speech.
 3. Normalizes the loudness.
-4. Creates a short title locally (rule-based, no cloud service).
-5. Marks words Whisper was unsure about as `("word"?)` in the transcript (automatic correction of them is not implemented yet).
+4. Creates a short title locally with a small local AI model (Qwen2.5 3B via LLamaSharp, no cloud service). If the model is unavailable or switched off in the settings, a rule-based title is used.
+5. Marks words Whisper was unsure about as `("word"?)` in the transcript and the local AI model corrects them, keeping the original: `correctedword ("word"?)`. A correction is discarded if it differs too much from the original.
 6. Renames the file to `YYYY-MM-DD HHmmh (n) - Title.m4a` and writes the transcript to a `.txt` file next to it. The first recording of a minute has no counter; further ones get `(2)`, `(3)`, ...
 
 The default folder is `Documents\Documents\Audio Notes` and can be changed in the app.
@@ -23,7 +23,7 @@ The UI shows the list of notes, the transcript of the selected note, and Play / 
 
 - Windows x64, [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
 - Optional, for GPU speed: NVIDIA CUDA Toolkit 12 (otherwise Whisper runs on the CPU)
-- The first run downloads the Whisper model (large-v3-turbo, about 1.6 GB) once.
+- The first run downloads the Whisper model (large-v3-turbo, about 1.6 GB) and the title/correction model (about 2 GB) once.
 
 ## Build
 

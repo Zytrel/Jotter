@@ -11,7 +11,7 @@ public interface IAudioTools
 public record ProcessResult(string OriginalPath, string? NewPath, string Transcript, bool Deleted);
 
 /// <summary>Fully automatic processing of new recordings: transcribe, delete if no speech, normalize, title, rename, write .txt.</summary>
-public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGenerator titles)
+public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGenerator titles, ITranscriptCorrector? corrector = null)
 {
     public static readonly string[] Extensions = [".m4a", ".mp3", ".wav", ".aac", ".ogg", ".flac"];
 
@@ -31,15 +31,23 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         if (text.Count(char.IsLetter) < 3) { File.Delete(path); return new(path, null, text, true); }
 
         audio.NormalizeInPlace(path);
+        if (corrector != null) text = await corrector.CorrectAsync(text, ct);
 
         var folder = Path.GetDirectoryName(path)!;
         var when = File.GetCreationTime(path) < File.GetLastWriteTime(path) ? File.GetCreationTime(path) : File.GetLastWriteTime(path);
         var existing = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>();
-        var name = NoteNaming.Build(when, NoteNaming.NextCounter(when, existing), titles.Generate(text));
+        var name = NoteNaming.Build(when, NoteNaming.NextCounter(when, existing), await TitleAsync(text, ct));
 
         var newPath = Path.Combine(folder, name + Path.GetExtension(path));
         File.Move(path, newPath);
         await File.WriteAllTextAsync(Path.Combine(folder, name + ".txt"), text, ct);
         return new(path, newPath, text, false);
+    }
+
+    /// <summary>The title is made from the text without the ("word"?) marks.</summary>
+    async Task<string> TitleAsync(string text, CancellationToken ct)
+    {
+        var clean = System.Text.RegularExpressions.Regex.Replace(text, @"\s*\(""[^""]*""\?\)", "");
+        return titles is IAsyncTitleGenerator a ? await a.GenerateAsync(clean, ct) : titles.Generate(clean);
     }
 }

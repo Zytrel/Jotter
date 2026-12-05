@@ -4,6 +4,8 @@ namespace Jotter.Core;
 
 public interface ITitleGenerator { string Generate(string transcript); }
 
+public interface IAsyncTitleGenerator : ITitleGenerator { Task<string> GenerateAsync(string transcript, CancellationToken ct = default); }
+
 /// <summary>Local, rule-based titles (no cloud service): the first meaningful phrase of the transcript, shortened.</summary>
 public class HeuristicTitleGenerator : ITitleGenerator
 {

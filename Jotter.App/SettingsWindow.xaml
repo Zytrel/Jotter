@@ -15,6 +15,7 @@
       <Button x:Name="BrowseBtn" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="12,4" Click="Browse_Click"/>
       <TextBox x:Name="FolderBox" Padding="6,4" IsReadOnly="True"/>
     </DockPanel>
+    <CheckBox x:Name="LlmBox" Foreground="{DynamicResource Text}" Margin="0,0,0,6"/>
     <CheckBox x:Name="MinimizeBox" Foreground="{DynamicResource Text}" Margin="0,0,0,6"/>
     <CheckBox x:Name="CloseBox" Foreground="{DynamicResource Text}" Margin="0,0,0,18"/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
