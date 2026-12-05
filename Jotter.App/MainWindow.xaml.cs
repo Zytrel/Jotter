@@ -168,16 +168,15 @@ public partial class MainWindow : Window
     /// <summary>Once a day: asks the server (HEAD only) whether the chosen models changed and asks before downloading anything.</summary>
     async Task CheckModelUpdatesAsync()
     {
-        if (!settings.CheckModelUpdates || scanning || DateTime.Now - settings.LastModelCheck < TimeSpan.FromHours(24)) return;
+        var want = ModelUpdates.Wanted(settings.CheckModelUpdates, settings.Api.TranscribeEnabled, settings.Api.TextEnabled, settings.UseLlm);
+        if ((!want.Whisper && !want.Llm) || scanning || DateTime.Now - settings.LastModelCheck < TimeSpan.FromHours(24)) return;
         settings.LastModelCheck = DateTime.Now;
         try { settings.Save(); } catch { }
         var modelId = settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel;
         var type = WhisperModels.Get(modelId).Type;
-        var candidates = new List<(string Name, string Url, string Path, ProgressKind Kind)>
-        {
-            ($"Whisper {modelId}", WhisperTranscriber.ModelUrlBase + $"ggml-{WhisperTranscriber.Slug(type)}.bin", Path.Combine(ModelsDir, $"ggml-{type}.bin"), ProgressKind.DownloadingWhisper)
-        };
-        if (settings.UseLlm) candidates.Add(("Qwen2.5 3B", LocalLlm.ModelUrl, Path.Combine(ModelsDir, LocalLlm.ModelFile), ProgressKind.DownloadingLlm));
+        var candidates = new List<(string Name, string Url, string Path, ProgressKind Kind)>();
+        if (want.Whisper) candidates.Add(($"Whisper {modelId}", WhisperTranscriber.ModelUrlBase + $"ggml-{WhisperTranscriber.Slug(type)}.bin", Path.Combine(ModelsDir, $"ggml-{type}.bin"), ProgressKind.DownloadingWhisper));
+        if (want.Llm) candidates.Add(("Qwen2.5 3B", LocalLlm.ModelUrl, Path.Combine(ModelsDir, LocalLlm.ModelFile), ProgressKind.DownloadingLlm));
         foreach (var c in candidates)
         {
             var u = await Task.Run(() => ModelUpdates.CheckAsync(c.Name, c.Url, c.Path, CancellationToken.None));
@@ -349,7 +348,7 @@ public partial class MainWindow : Window
 
         var api = settings.Api;
         var firstStart = (!api.TranscribeEnabled && !File.Exists(Path.Combine(ModelsDir, "ggml-" + WhisperModels.Get(settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel).Type + ".bin")))
-                         || (settings.UseLlm && !File.Exists(Path.Combine(ModelsDir, LocalLlm.ModelFile)));
+                         || (settings.UseLlm && !api.TextEnabled && !File.Exists(Path.Combine(ModelsDir, LocalLlm.ModelFile)));
         ShowStrip(firstStart);
         StatusKey = "Working"; SetStatus("");
 

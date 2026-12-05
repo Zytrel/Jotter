@@ -55,4 +55,14 @@ public class WhisperSupportTests
         }
         finally { File.Delete(path); File.Delete(path + ".etag"); }
     }
+
+    [Theory]
+    [InlineData(true, false, false, true, true, true)]
+    [InlineData(true, true, false, true, false, true)]
+    [InlineData(true, false, true, true, true, false)]
+    [InlineData(true, true, true, true, false, false)]
+    [InlineData(true, false, false, false, true, false)]
+    [InlineData(false, false, false, true, false, false)]
+    public void Update_check_skips_models_replaced_by_api(bool check, bool apiT, bool apiX, bool llm, bool w, bool l)
+        => Assert.Equal((w, l), ModelUpdates.Wanted(check, apiT, apiX, llm));
 }
