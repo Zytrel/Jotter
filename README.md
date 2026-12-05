@@ -49,11 +49,10 @@ Defaults for endpoints and models can change over time; they are only presets an
 
 ## Tray
 
-The tray icon is always shown while Jotter runs. The setting "When the window is closed" has three levels (default: second):
+The tray icon is always shown while Jotter runs. Two settings control closing the window:
 
-1. **Exit Jotter**: closing the window ends the app.
-2. **Move to the tray and pause**: the window hides in the notification area and Jotter does nothing until you open it again, then new recordings are processed. If processing is running when you close, Jotter asks whether to finish in the background or keep the window open.
-3. **Move to the tray and keep transcribing new files**: the window hides, Jotter watches the audio folder and transcribes new recordings (after a short quiet period).
+1. **Move to the tray when the window is closed** (default: on). Off: closing ends the app.
+2. **Stay active in the tray** (only if 1 is on; default: off). On: Jotter keeps watching the audio folder and transcribes new recordings (after a short quiet period). Off: Jotter does nothing while hidden and processes new recordings when you open it again. If processing is running when you close in this mode, Jotter asks whether to finish in the background or keep the window open.
 
 Minimizing always behaves as usual (taskbar). Double-click the icon or use the menu "Open"/"Exit". Starting Jotter a second time brings the running window to the front instead of opening another one.
 

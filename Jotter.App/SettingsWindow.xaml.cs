@@ -45,7 +45,11 @@ public partial class SettingsWindow : Window
         FolderBox.Text = Result.Folder;
         LlmBox.IsChecked = Result.UseLlm;
         CloseLabelRow.Children.Add(UiHelp.Label(Strings.Get("CloseAction"), Strings.Get("Tip.CloseAction")));
-        Fill(CloseBox, [("exit", Strings.Get("CloseExit")), ("tray", Strings.Get("CloseTray")), ("background", Strings.Get("CloseBackground"))], Result.CloseAction);
+        CloseBox.Content = Strings.Get("CloseToTray");
+        ActiveBox.Content = Strings.Get("TrayActive");
+        CloseBox.IsChecked = Result.CloseAction != "exit";
+        ActiveBox.IsChecked = Result.CloseAction == "background";
+        ActiveBox.IsEnabled = CloseBox.IsChecked == true;
         UpdateBox.IsChecked = Result.CheckModelUpdates;
     }
 
@@ -73,6 +77,8 @@ public partial class SettingsWindow : Window
 
     void Log_Click(object sender, RoutedEventArgs e) => LogOpener.Open();
 
+    void CloseBox_Click(object sender, RoutedEventArgs e) => ActiveBox.IsEnabled = CloseBox.IsChecked == true;
+
     void Ok_Click(object sender, RoutedEventArgs e)
     {
         Result.UiLanguage = (string)((ComboBoxItem)UiBox.SelectedItem).Tag;
@@ -81,7 +87,7 @@ public partial class SettingsWindow : Window
         Result.WhisperDevice = (string)((ComboBoxItem)DeviceBox.SelectedItem).Tag;
         Result.Theme = (string)((ComboBoxItem)ThemeBox.SelectedItem).Tag;
         Result.UseLlm = LlmBox.IsChecked == true;
-        Result.CloseAction = (string)((ComboBoxItem)CloseBox.SelectedItem).Tag;
+        Result.CloseAction = CloseBox.IsChecked != true ? "exit" : ActiveBox.IsChecked == true ? "background" : "tray";
         Result.CheckModelUpdates = UpdateBox.IsChecked == true;
         DialogResult = true;
     }

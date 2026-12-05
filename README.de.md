@@ -49,11 +49,10 @@ Standard-Endpunkte und -Modelle können sich mit der Zeit ändern; es sind nur V
 
 ## Tray
 
-Das Tray-Symbol ist immer sichtbar, solange Jotter läuft. Die Einstellung "Beim Schließen des Fensters" hat drei Stufen (Standard: die zweite):
+Das Tray-Symbol ist immer sichtbar, solange Jotter läuft. Zwei Einstellungen steuern das Schließen des Fensters:
 
-1. **Jotter beenden**: Das Schließen beendet die App.
-2. **In den Tray, inaktiv**: Das Fenster verschwindet im Infobereich und Jotter tut nichts, bis du es wieder öffnest; dann werden neue Aufnahmen verarbeitet. Läuft beim Schließen gerade eine Verarbeitung, fragt Jotter, ob sie im Hintergrund fertig werden soll oder das Fenster offen bleibt.
-3. **In den Tray, neue Dateien im Hintergrund weiter transkribieren**: Das Fenster verschwindet, Jotter beobachtet den Audio-Ordner und transkribiert neue Aufnahmen (nach kurzer Ruhezeit).
+1. **Beim Schließen in den Tray verschieben** (Standard: an). Aus: Das Schließen beendet die App.
+2. **Im Tray aktiv bleiben** (nur wenn 1 an ist; Standard: aus). An: Jotter beobachtet weiter den Audio-Ordner und transkribiert neue Aufnahmen (nach kurzer Ruhezeit). Aus: Jotter tut im Tray nichts und verarbeitet neue Aufnahmen, wenn du es wieder öffnest. Läuft beim Schließen in diesem Modus gerade eine Verarbeitung, fragt Jotter, ob sie im Hintergrund fertig werden soll oder das Fenster offen bleibt.
 
 Minimieren funktioniert immer normal (Taskleiste). Doppelklick auf das Symbol oder das Menü "Öffnen"/"Beenden". Ein zweiter Start von Jotter holt das laufende Fenster nach vorn, statt ein weiteres zu öffnen.
 
