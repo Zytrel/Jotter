@@ -1,7 +1,7 @@
 <Window x:Class="Jotter.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Jotter" Height="600" Width="940" MinHeight="420" MinWidth="680"
+        Title="Jotter" Icon="Assets/Jotter.ico" Height="600" Width="940" MinHeight="420" MinWidth="680"
         Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" Loaded="Window_Loaded" Closed="Window_Closed" Closing="Window_Closing" StateChanged="Window_StateChanged">
   <Window.Resources>
 

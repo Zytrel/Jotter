@@ -4,7 +4,6 @@ using System.Windows.Controls;
 using Jotter.Core;
 using Microsoft.VisualBasic;
 using NAudio.Wave;
-using Hardcodet.Wpf.TaskbarNotification;
 
 namespace Jotter.App;
 
@@ -63,7 +62,8 @@ public partial class MainWindow : Window
     void SetStatus(string text) { status = text; UpdateHeader(); }
     void SetReady() { status = ""; StatusKey = "Ready"; UpdateHeader(); }
 
-    TaskbarIcon? tray;
+    System.Windows.Forms.NotifyIcon? tray;
+    bool trayTipShown;
     bool exiting;
 
     void Settings_Click(object sender, RoutedEventArgs e)
@@ -82,36 +82,66 @@ public partial class MainWindow : Window
         if (folderChanged) { StopPlayback(); TranscriptBox.Text = ""; _ = ScanAndProcessAsync(); }
     }
 
-    /// <summary>Shows the tray icon only while a tray option is enabled; also refreshes its menu texts.</summary>
+    /// <summary>Shows the tray icon only while a tray option is enabled; also refreshes its menu texts (language).</summary>
     void UpdateTray()
     {
-        if (!settings.MinimizeToTray && !settings.CloseToTray) { tray?.Dispose(); tray = null; return; }
+        if (!settings.MinimizeToTray && !settings.CloseToTray)
+        {
+            if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; }
+            return;
+        }
         tray ??= CreateTray();
-        var menu = new ContextMenu();
-        var open = new MenuItem { Header = Strings.Get("TrayOpen") }; open.Click += (_, _) => ShowFromTray();
-        var exit = new MenuItem { Header = Strings.Get("TrayExit") }; exit.Click += (_, _) => { exiting = true; Close(); };
-        menu.Items.Add(open); menu.Items.Add(exit);
-        tray.ContextMenu = menu;
+        var menu = new System.Windows.Forms.ContextMenuStrip();
+        menu.Items.Add(Strings.Get("TrayOpen"), null, (_, _) => Dispatcher.Invoke(ShowFromTray));
+        menu.Items.Add(Strings.Get("TrayExit"), null, (_, _) => Dispatcher.Invoke(() => { exiting = true; Close(); }));
+        tray.ContextMenuStrip?.Dispose();
+        tray.ContextMenuStrip = menu;
     }
 
-    TaskbarIcon CreateTray()
+    System.Windows.Forms.NotifyIcon CreateTray()
     {
-        var t = new TaskbarIcon { Icon = System.Drawing.SystemIcons.Application, ToolTipText = "Jotter" };
-        t.TrayMouseDoubleClick += (_, _) => ShowFromTray();
+        // Windows Forms NotifyIcon: the most dependable tray icon; the icon is the one embedded in the app.
+        System.Drawing.Icon icon;
+        try
+        {
+            using var s = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/Jotter.ico"))!.Stream;
+            icon = new System.Drawing.Icon(s);
+        }
+        catch (Exception ex) { Log.Error("Tray icon resource missing, using the default icon", ex); icon = System.Drawing.SystemIcons.Application; }
+        var t = new System.Windows.Forms.NotifyIcon { Icon = icon, Text = "Jotter", Visible = true };
+        t.MouseDoubleClick += (_, e) => { if (e.Button == System.Windows.Forms.MouseButtons.Left) Dispatcher.Invoke(ShowFromTray); };
+        Log.Info("Tray icon created");
         return t;
     }
 
-    void ShowFromTray() { Show(); WindowState = WindowState.Normal; Activate(); }
+    public void ShowFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    /// <summary>Hides the window in the tray; the first time a balloon tells the user where it went.</summary>
+    void HideToTray()
+    {
+        UpdateTray();
+        Hide();
+        if (!trayTipShown && tray != null)
+        {
+            trayTipShown = true;
+            tray.ShowBalloonTip(3000, "Jotter", Strings.Get("TrayHint"), System.Windows.Forms.ToolTipIcon.Info);
+        }
+    }
 
     void Window_StateChanged(object? sender, EventArgs e)
     {
-        if (WindowState == WindowState.Minimized && settings.MinimizeToTray) { UpdateTray(); Hide(); }
+        if (WindowState == WindowState.Minimized && settings.MinimizeToTray) HideToTray();
     }
 
     void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (exiting || !settings.CloseToTray) return;
-        e.Cancel = true; UpdateTray(); Hide();   // processing keeps running while the app lives in the tray
+        e.Cancel = true; HideToTray();   // processing keeps running while the app lives in the tray
     }
 
     async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -200,8 +230,12 @@ public partial class MainWindow : Window
         ITranscriber transcriber = s.Whisper;
         if (api.TranscribeEnabled)
         {
-            var ep = new ApiEndpoint(ApiStyle.OpenAi, api.TranscribeEndpoint, api.TranscribeKey, api.TranscribeModel);
-            transcriber = new FallbackTranscriber(new ApiTranscriber(ep, settings.SpeechLanguage, report: Report), s.Whisper, Warn);
+            try
+            {
+                var ep = api.ToEndpoint(api.TranscribeProvider, true);
+                transcriber = new FallbackTranscriber(ApiTranscriber.Create(ep, settings.SpeechLanguage, report: Report), s.Whisper, Warn);
+            }
+            catch (Exception ex) { Log.Error("API transcription is not usable", ex); Warn("API transcription is not usable (" + ex.Message + "). Using local Whisper."); }
         }
 
         ITitleGenerator localTitles = s.Llm != null ? s.Llm : new HeuristicTitleGenerator();
@@ -209,8 +243,7 @@ public partial class MainWindow : Window
         ITranscriptCorrector? corrector = s.Llm;
         if (api.TextEnabled)
         {
-            var ep = new ApiEndpoint(api.TextStyle == "anthropic" ? ApiStyle.Anthropic : ApiStyle.OpenAi, api.TextEndpoint, api.TextKey, api.TextModel);
-            var tasks = new TextTasks(new ApiTextClient(ep).AskAsync, new HeuristicTitleGenerator());
+            var tasks = new TextTasks(new ApiTextClient(api.ToEndpoint(api.TextProvider, false)).AskAsync, new HeuristicTitleGenerator());
             var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, Warn);
             titles = fb; corrector = fb;
         }
