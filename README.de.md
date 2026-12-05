@@ -47,7 +47,7 @@ Standard-Endpunkte und -Modelle können sich mit der Zeit ändern; es sind nur V
 
 ## Tray
 
-Mit "In den Infobereich minimieren" und/oder "Beim Schließen im Infobereich weiterlaufen" verschwindet das Fenster im Infobereich (Windows legt das Symbol evtl. unter den Pfeil `^`; zum dauerhaften Anzeigen herausziehen). Doppelklick auf das Symbol oder das Menü "Öffnen"/"Beenden". Ein zweiter Start von Jotter holt das laufende Fenster nach vorn, statt ein weiteres zu öffnen.
+Mit "In den Infobereich minimieren" und/oder "Beim Schließen im Infobereich weiterlaufen" verschwindet das Fenster im Infobereich. Doppelklick auf das Symbol oder das Menü "Öffnen"/"Beenden". Ein zweiter Start von Jotter holt das laufende Fenster nach vorn, statt ein weiteres zu öffnen.
 
 ## Status und Log
 
