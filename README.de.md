@@ -13,7 +13,7 @@ Windows-App (WPF, .NET 8), die deine Sprachnotizen automatisch aufräumt. Beim �
 
 Der Standardordner ist `Documents\Documents\Audio Notes` und lässt sich in der App ändern.
 
-Das Zahnrad in der Kopfzeile öffnet die Einstellungen: Sprache der Oberfläche, Sprache der Erkennung, Audio-Ordner, Design (dunkel, hell, System folgen) und Tray-Optionen (in den Infobereich minimieren, beim Schließen im Infobereich weiterlaufen). Die Verarbeitung läuft weiter, solange die App im Tray lebt.
+Das Zahnrad in der Kopfzeile öffnet die Einstellungen: Sprache der Oberfläche, Sprache der Erkennung, Audio-Ordner, Design (dunkel, hell, System folgen) und was beim Schließen des Fensters passiert (siehe Tray) sowie Modell- und Geräte-Wahl.
 
 Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz sowie die Buttons Abspielen / Umbenennen / Löschen. Die Oberflächensprache ist Englisch oder Deutsch (Standard: Englisch); die Sprache der Erkennung kann automatisch erkannt oder fest eingestellt werden.
 
@@ -49,7 +49,13 @@ Standard-Endpunkte und -Modelle können sich mit der Zeit ändern; es sind nur V
 
 ## Tray
 
-Mit "In den Infobereich minimieren" und/oder "Beim Schließen im Infobereich weiterlaufen" verschwindet das Fenster im Infobereich. Das Tray-Symbol ist immer sichtbar, solange Jotter läuft; die beiden Optionen bestimmen nur, ob sich das Fenster dorthin zurückzieht. Doppelklick auf das Symbol oder das Menü "Öffnen"/"Beenden". "Beim Schließen im Infobereich weiterlaufen" ist standardmäßig an; beim ersten Schließen weist eine Sprechblase darauf hin. Bei Karten mit weniger als 6 GB Videospeicher oder alter Architektur (GTX 9xx und älter) nutzt "automatisch" die CPU, mit sichtbarem Hinweis; "Nur Grafikkarte" erzwingt die GPU. Lässt sich CUDA nicht laden, wechselt Jotter dauerhaft auf die CPU und meldet das. Ein zweiter Start von Jotter holt das laufende Fenster nach vorn, statt ein weiteres zu öffnen.
+Das Tray-Symbol ist immer sichtbar, solange Jotter läuft. Die Einstellung "Beim Schließen des Fensters" hat drei Stufen (Standard: die zweite):
+
+1. **Jotter beenden**: Das Schließen beendet die App.
+2. **In den Tray, inaktiv**: Das Fenster verschwindet im Infobereich und Jotter tut nichts, bis du es wieder öffnest; dann werden neue Aufnahmen verarbeitet. Läuft beim Schließen gerade eine Verarbeitung, fragt Jotter, ob sie im Hintergrund fertig werden soll oder das Fenster offen bleibt.
+3. **In den Tray, neue Dateien im Hintergrund weiter transkribieren**: Das Fenster verschwindet, Jotter beobachtet den Audio-Ordner und transkribiert neue Aufnahmen (nach kurzer Ruhezeit).
+
+Minimieren funktioniert immer normal (Taskleiste). Doppelklick auf das Symbol oder das Menü "Öffnen"/"Beenden". Ein zweiter Start von Jotter holt das laufende Fenster nach vorn, statt ein weiteres zu öffnen.
 
 ## Status und Log
 

@@ -16,7 +16,7 @@ public partial class SettingsWindow : Window
         Result = new Settings
         {
             Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
-            Api = current.Api.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, MinimizeToTray = current.MinimizeToTray, CloseToTray = current.CloseToTray
+            Api = current.Api.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction
         };
         Title = Strings.Get("Settings");
         UiLabel.Text = Strings.Get("UiLanguage");
@@ -25,8 +25,6 @@ public partial class SettingsWindow : Window
         FolderLabel.Text = Strings.Get("AudioFolder");
         BrowseBtn.Content = Strings.Get("Browse");
         LlmBox.Content = Strings.Get("UseLlm");
-        MinimizeBox.Content = Strings.Get("MinimizeToTray");
-        CloseBox.Content = Strings.Get("CloseToTray");
         UpdateBox.Content = Strings.Get("CheckModelUpdates");
         ApiBtn.Content = Strings.Get("ApiButton");
         LogBtn.Content = Strings.Get("OpenLog");
@@ -46,8 +44,8 @@ public partial class SettingsWindow : Window
         Fill(DeviceBox, [("auto", Strings.Get("DeviceAuto")), ("gpu", Strings.Get("DeviceGpu")), ("cpu", Strings.Get("DeviceCpu"))], Result.WhisperDevice);
         FolderBox.Text = Result.Folder;
         LlmBox.IsChecked = Result.UseLlm;
-        MinimizeBox.IsChecked = Result.MinimizeToTray;
-        CloseBox.IsChecked = Result.CloseToTray;
+        CloseLabelRow.Children.Add(UiHelp.Label(Strings.Get("CloseAction"), Strings.Get("Tip.CloseAction")));
+        Fill(CloseBox, [("exit", Strings.Get("CloseExit")), ("tray", Strings.Get("CloseTray")), ("background", Strings.Get("CloseBackground"))], Result.CloseAction);
         UpdateBox.IsChecked = Result.CheckModelUpdates;
     }
 
@@ -83,8 +81,7 @@ public partial class SettingsWindow : Window
         Result.WhisperDevice = (string)((ComboBoxItem)DeviceBox.SelectedItem).Tag;
         Result.Theme = (string)((ComboBoxItem)ThemeBox.SelectedItem).Tag;
         Result.UseLlm = LlmBox.IsChecked == true;
-        Result.MinimizeToTray = MinimizeBox.IsChecked == true;
-        Result.CloseToTray = CloseBox.IsChecked == true;
+        Result.CloseAction = (string)((ComboBoxItem)CloseBox.SelectedItem).Tag;
         Result.CheckModelUpdates = UpdateBox.IsChecked == true;
         DialogResult = true;
     }

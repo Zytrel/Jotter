@@ -73,7 +73,7 @@ public partial class MainWindow : Window
         var r = dlg.Result;
         var folderChanged = r.Folder != settings.Folder;
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
-        settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.MinimizeToTray = r.MinimizeToTray; settings.CloseToTray = r.CloseToTray;
+        settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction;
         settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates;
         settings.Save();
         Strings.Language = settings.UiLanguage;
@@ -98,7 +98,7 @@ public partial class MainWindow : Window
             tray.ContextMenuStrip?.Dispose();
             tray.ContextMenuStrip = menu;
             tray.Visible = true;
-            Log.Info($"Tray: icon visible={tray.Visible}, minimizeToTray={settings.MinimizeToTray}, closeToTray={settings.CloseToTray}");
+            Log.Info($"Tray: icon visible={tray.Visible}, closeAction={settings.CloseAction}");
         }
         catch (Exception ex)
         {
@@ -128,6 +128,8 @@ public partial class MainWindow : Window
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
+        StopWatching();
+        _ = ScanAndProcessAsync();   // paused mode: catch up on what arrived meanwhile (no-op when nothing is new or a run is active)
     }
 
     /// <summary>
@@ -138,23 +140,45 @@ public partial class MainWindow : Window
     {
         if (tray is not { Visible: true }) { Log.Error("Not hiding the window: there is no tray icon"); return false; }
         Hide();
+        if (settings.CloseAction == "background") StartWatching();
         if (!trayTipShown)
         {
             trayTipShown = true;
-            tray.ShowBalloonTip(3000, "Jotter", Strings.Get("TrayHint"), System.Windows.Forms.ToolTipIcon.Info);
+            tray.ShowBalloonTip(3000, "Jotter", Strings.Get(settings.CloseAction == "background" ? "TrayHintBackground" : "TrayHint"), System.Windows.Forms.ToolTipIcon.Info);
         }
         return true;
     }
 
-    void Window_StateChanged(object? sender, EventArgs e)
+    // Background mode: while the window is hidden, watch the audio folder and process new recordings after a short quiet period
+    // (recordings are often still being written/synced when they appear).
+    FileSystemWatcher? watcher;
+    System.Windows.Threading.DispatcherTimer? quietTimer;
+
+    void StartWatching()
     {
-        if (WindowState == WindowState.Minimized && settings.MinimizeToTray) HideToTray();
+        StopWatching();
+        if (!Directory.Exists(folder)) return;
+        quietTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        quietTimer.Tick += (_, _) => { quietTimer!.Stop(); _ = ScanAndProcessAsync(); };
+        watcher = new FileSystemWatcher(folder) { EnableRaisingEvents = true, IncludeSubdirectories = false };
+        void Changed(object? s, FileSystemEventArgs e) => Dispatcher.BeginInvoke(() => { quietTimer?.Stop(); quietTimer?.Start(); });
+        watcher.Created += Changed; watcher.Renamed += Changed; watcher.Changed += Changed;
+        Log.Info("Background mode: watching " + folder);
+        _ = ScanAndProcessAsync();   // files that arrived before hiding
+    }
+
+    void StopWatching()
+    {
+        if (watcher != null) { watcher.Dispose(); watcher = null; Log.Info("Background mode: stopped watching"); }
+        quietTimer?.Stop(); quietTimer = null;
     }
 
     void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        if (exiting || !settings.CloseToTray) return;
-        if (HideToTray()) e.Cancel = true;   // processing keeps running while the app lives in the tray
+        if (exiting || settings.CloseAction == "exit") return;
+        if (settings.CloseAction == "tray" && scanning && MessageBox.Show(this, Strings.Get("CloseWhileBusy"), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        { e.Cancel = true; return; }   // user wants to wait; paused mode would otherwise hide while work is running
+        if (HideToTray()) e.Cancel = true;
     }
 
     async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -202,7 +226,7 @@ public partial class MainWindow : Window
         }
     }
 
-    void Window_Closed(object? sender, EventArgs e) { StopPlayback(); tray?.Dispose(); }
+    void Window_Closed(object? sender, EventArgs e) { StopWatching(); StopPlayback(); tray?.Dispose(); }
 
     /// <summary>Processes all recordings that are not named yet (runs when the app opens or the folder changes).</summary>
     bool scanning;

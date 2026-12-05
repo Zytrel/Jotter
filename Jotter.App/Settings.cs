@@ -27,12 +27,10 @@ public class Settings
     public ApiSettings Api { get; set; } = new();
     /// <summary>Color theme: "dark" (default), "light" or "system" (follows Windows).</summary>
     public string Theme { get; set; } = "dark";
-    /// <summary>Hide the window in the notification area when it is minimized.</summary>
-    public bool MinimizeToTray { get; set; }
-    /// <summary>Hide the window in the notification area instead of exiting when it is closed.</summary>
-    public bool CloseToTray { get; set; } = true;
+    /// <summary>What closing the window (X) does: "exit", "tray" (hide in the tray, inactive) or "background" (hide in the tray and keep processing new files).</summary>
+    public string CloseAction { get; set; } = "tray";
     /// <summary>Settings file generation; used to apply changed defaults once to existing files.</summary>
-    public int Version { get; set; } = 2;
+    public int Version { get; set; } = 3;
 
     // (Whisper code, English label, German label)
     public static readonly (string Code, string En, string De)[] SpeechLanguages =
@@ -47,7 +45,7 @@ public class Settings
             if (File.Exists(PathOnDisk))
             {
                 var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(PathOnDisk)) ?? new();
-                if (s.Version < 2) { s.CloseToTray = true; s.Version = 2; try { s.Save(); } catch { } }   // v2: closing to the tray is now the default
+                if (s.Version < 3) { s.CloseAction = "tray"; s.Version = 3; try { s.Save(); } catch { } }   // v3: tray options became one choice; default is hiding in the tray
                 return s;
             }
         }

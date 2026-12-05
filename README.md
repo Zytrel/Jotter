@@ -13,7 +13,7 @@ Windows app (WPF, .NET 8) that tidies your voice notes automatically. When it op
 
 The default folder is `Documents\Documents\Audio Notes` and can be changed in the app.
 
-The gear button in the header opens the settings: interface language, speech recognition language, audio folder, theme (dark, light, follow system) and tray options (minimize to tray, keep running in the tray when closed). Processing continues while the app lives in the tray.
+The gear button in the header opens the settings: interface language, speech recognition language, audio folder, theme (dark, light, follow system) and what happens when the window is closed (see Tray) and the model/device choice.
 
 The UI shows the list of notes, the transcript of the selected note, and Play / Rename / Delete buttons. The UI language is English or German (default: English); the speech language can be auto-detected or set.
 
@@ -49,7 +49,13 @@ Defaults for endpoints and models can change over time; they are only presets an
 
 ## Tray
 
-With "Minimize to tray" and/or "Keep running in the tray when closed" the window hides in the notification area. The tray icon is always shown while Jotter runs; the two options only decide whether the window hides into it. Double-click the icon or use the menu "Open"/"Exit". "Keep running in the tray when closed" is on by default; the first time you close the window a balloon tells you Jotter keeps running. On cards with less than 6 GB video memory or an old architecture (GTX 9xx and older) "automatic" uses the CPU, with a visible note; choose "Graphics card only" to force the GPU. If CUDA cannot be loaded, Jotter switches to the CPU for good and says so. Starting Jotter a second time brings the running window to the front instead of opening another one.
+The tray icon is always shown while Jotter runs. The setting "When the window is closed" has three levels (default: second):
+
+1. **Exit Jotter**: closing the window ends the app.
+2. **Move to the tray and pause**: the window hides in the notification area and Jotter does nothing until you open it again, then new recordings are processed. If processing is running when you close, Jotter asks whether to finish in the background or keep the window open.
+3. **Move to the tray and keep transcribing new files**: the window hides, Jotter watches the audio folder and transcribes new recordings (after a short quiet period).
+
+Minimizing always behaves as usual (taskbar). Double-click the icon or use the menu "Open"/"Exit". Starting Jotter a second time brings the running window to the front instead of opening another one.
 
 ## Status and log
 
