@@ -55,6 +55,26 @@ public class ProcessorTests : IDisposable
         Assert.Equal("alter Text", File.ReadAllText(txt));
     }
 
+    sealed class FlakyTranscriber : ITranscriber
+    {
+        public bool Fail = true;
+        public Task<string> TranscribeAsync(Stream s, CancellationToken ct = default)
+            => Fail ? throw new IOException("boom") : Task.FromResult("Nochmal versucht, jetzt klappt es.");
+    }
+
+    [Fact] public async Task Failed_file_stays_unnamed_and_succeeds_on_retry()
+    {
+        var t = new FlakyTranscriber();
+        var proc = new NoteProcessor(new FakeAudio(), t, new HeuristicTitleGenerator());
+        var path = Make("Neue Aufnahme.m4a");
+        await Assert.ThrowsAsync<IOException>(() => proc.ProcessAsync(path));
+        Assert.Equal([path], NoteProcessor.FindNew(dir));   // still queued, so Retry (= scan again) picks it up
+        t.Fail = false;
+        var r = await proc.ProcessAsync(NoteProcessor.FindNew(dir).Single());
+        Assert.NotNull(r.NewPath);
+        Assert.Empty(NoteProcessor.FindNew(dir));
+    }
+
     [Fact] public async Task RenamesAndWritesTranscript()
     {
         var audio = new FakeAudio();

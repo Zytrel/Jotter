@@ -56,6 +56,8 @@ The tray icon is always shown while Jotter runs. Two settings control closing th
 
 The header has a **Stop/Resume auto-transcribe** button (also in the tray menu). Stopping aborts everything at once, including the file being processed; nothing is left half-done (the recording, its name and any existing transcript stay unchanged) and the file is processed again after you resume. Manual "Re-transcribe" still works while stopped. The stop lasts until you quit Jotter.
 
+If processing a recording fails, the error in the status strip has a **Retry** button that processes exactly the failed recordings again (a failed recording is never renamed, so it stays in the queue). A failed "Re-transcribe" is retried for the same note.
+
 Minimizing always behaves as usual (taskbar). Double-click the icon or use the menu "Open"/"Exit". Starting Jotter a second time brings the running window to the front instead of opening another one.
 
 ## Status and log

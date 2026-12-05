@@ -22,6 +22,7 @@ public static class Strings
         ["PausedStatus"] = ("auto-transcribe stopped", "Auto-Transkription gestoppt"),
         ["Pausing"] = ("stopping…", "wird gestoppt…"),
         ["Tip.PauseAuto"] = ("Stops the automatic processing of new recordings and aborts the file that is being processed right now. Nothing is left half-done: the recording and its name stay as they were and are processed again after you resume. Re-transcribe keeps working. The stop applies until you quit Jotter.", "Stoppt die automatische Verarbeitung neuer Aufnahmen und bricht die Datei ab, die gerade verarbeitet wird. Es bleibt nichts halb fertig: Die Aufnahme und ihr Name bleiben unverändert und werden nach dem Fortsetzen erneut verarbeitet. Neu transkribieren funktioniert weiterhin. Das Stoppen gilt, bis du Jotter beendest."),
+        ["Retry"] = ("↻ Retry", "↻ Erneut versuchen"),
         ["Working"] = ("working…", "läuft…"),
         ["Normalized"] = ("Volume normalized", "Lautstärke normalisiert"),
         ["FolderMissing"] = ("Folder not found. Please select your audio folder.", "Ordner nicht gefunden. Bitte wähle deinen Audio-Ordner."),

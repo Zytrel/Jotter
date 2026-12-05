@@ -373,8 +373,19 @@ public partial class MainWindow : Window
         return s;
     }
 
+    /// <summary>What the Retry button does for the error currently shown (null: no retry offered).</summary>
+    Action? retryAction;
+
+    void Retry_Click(object sender, RoutedEventArgs e)
+    {
+        var a = retryAction; retryAction = null; RetryBtn.Visibility = Visibility.Collapsed;
+        Log.Info("Retry requested by the user");
+        a?.Invoke();
+    }
+
     void ShowStrip(bool firstStartHint)
     {
+        retryAction = null; RetryBtn.Visibility = Visibility.Collapsed;
         LogLink.Visibility = Visibility.Collapsed; PhaseText.Cursor = null; PhaseText.ToolTip = null;
         HintText.Text = firstStartHint ? Strings.Get("FirstStartHint") : "";
         HintText.Visibility = firstStartHint ? Visibility.Visible : Visibility.Collapsed;
@@ -394,6 +405,7 @@ public partial class MainWindow : Window
             PhaseText.Text = errors > 0 ? Strings.Get("DoneWithErrors", errors, lastError) : Strings.Get("DoneWithWarnings", warnings[^1]);
             LogHyperlink.Inlines.Clear(); LogHyperlink.Inlines.Add(Strings.Get("OpenLogLink"));
             LogLink.Visibility = Visibility.Visible; PhaseText.Cursor = System.Windows.Input.Cursors.Hand;
+            if (errors > 0 && retryAction != null) { RetryBtn.Content = Strings.Get("Retry"); RetryBtn.Visibility = Visibility.Visible; }
             PhaseText.ToolTip = Strings.Get("OpenLogLink");
         }
         else ProgressStrip.Visibility = Visibility.Collapsed;
@@ -433,16 +445,19 @@ public partial class MainWindow : Window
             RefreshList();
         }
         if (autoPaused) { ProgressStrip.Visibility = Visibility.Collapsed; SetReady(); RefreshList(); return; }
+        // Failed recordings keep their old name, so a new scan picks up exactly those (plus anything new).
+        if (errors > 0) retryAction = () => _ = ScanAndProcessAsync();
         FinishStrip(errors, lastError, svc.Warnings);
     }
 
     /// <summary>Creates the transcript of the selected note again. Never renames: renaming stays manual (Rename button).</summary>
-    async void Retranscribe_Click(object sender, RoutedEventArgs e)
+    void Retranscribe_Click(object sender, RoutedEventArgs e) { if (Selected != null) _ = RetranscribeAsync(Selected); }
+
+    async Task RetranscribeAsync(string name)
     {
-        if (Selected == null) return;
         if (scanning) { SetStatus(Strings.Get("Busy")); return; }
         scanning = true;
-        var name = Selected; string audio;
+        string audio;
         try { audio = AudioPath(name); } catch { scanning = false; return; }
         runCts = new CancellationTokenSource();
         StopPlayback();
@@ -470,6 +485,7 @@ public partial class MainWindow : Window
             NotesList_SelectionChanged(null!, null!);
         }
         if (autoPaused) { ProgressStrip.Visibility = Visibility.Collapsed; SetReady(); return; }
+        if (errors > 0) retryAction = () => _ = RetranscribeAsync(name);
         FinishStrip(errors, lastError, warnings);
     }
 

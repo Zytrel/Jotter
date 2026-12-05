@@ -90,9 +90,12 @@
         <StackPanel>
           <TextBlock x:Name="PhaseText" TextTrimming="CharacterEllipsis" FontSize="13" MouseLeftButtonUp="PhaseText_Click"/>
           <ProgressBar x:Name="Bar" Height="4" Margin="0,6,0,0" Minimum="0" Maximum="100" Foreground="{DynamicResource Accent}" Background="{DynamicResource Line}" BorderThickness="0"/>
-          <TextBlock x:Name="LogLink" Margin="0,6,0,0" FontSize="12" Visibility="Collapsed">
-            <Hyperlink x:Name="LogHyperlink" Foreground="{DynamicResource Accent}" Click="OpenLog_Click"/>
-          </TextBlock>
+          <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+            <TextBlock x:Name="LogLink" FontSize="12" Visibility="Collapsed" VerticalAlignment="Center">
+              <Hyperlink x:Name="LogHyperlink" Foreground="{DynamicResource Accent}" Click="OpenLog_Click"/>
+            </TextBlock>
+            <Button x:Name="RetryBtn" Style="{StaticResource FlatButton}" Margin="14,0,0,0" Padding="10,2" FontSize="12" Visibility="Collapsed" Click="Retry_Click"/>
+          </StackPanel>
           <TextBlock x:Name="HintText" Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
         </StackPanel>
       </Border>
