@@ -254,7 +254,7 @@ public partial class MainWindow : Window
         FinishStrip(errors, lastError, svc.Warnings);
     }
 
-    /// <summary>Creates the transcript of the selected note again. The file name only changes if the user agrees.</summary>
+    /// <summary>Creates the transcript of the selected note again. Never renames: renaming stays manual (Rename button).</summary>
     async void Retranscribe_Click(object sender, RoutedEventArgs e)
     {
         if (Selected == null) return;
@@ -273,13 +273,6 @@ public partial class MainWindow : Window
             var text = await svc.Proc.RetranscribeAsync(audio);
             if (Selected == name) TranscriptBox.Text = text;
             warnings.AddRange(svc.Warnings);
-            if (MessageBox.Show(this, Strings.Get("RetitleQuestion"), Strings.Get("RetranscribeIcon"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-            {
-                var renamed = await svc.Proc.RetitleAsync(audio, text);
-                warnings.AddRange(svc.Warnings.Skip(warnings.Count));
-                RefreshList();
-                if (renamed != null) NotesList.SelectedItem = Path.GetFileNameWithoutExtension(renamed);
-            }
         }
         catch (Exception ex)
         {

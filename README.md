@@ -27,7 +27,7 @@ The UI shows the list of notes, the transcript of the selected note, and Play / 
 
 ## Re-transcribe
 
-The **Re-transcribe** button creates the transcript of the selected note again (and runs the correction). The audio is not touched and nothing is renamed unless you answer "Yes" to the question that follows; then only the title changes (date, time and counter stay). If no speech is found, the old transcript is kept.
+The **Re-transcribe** button creates the transcript of the selected note again (and runs the correction). The audio is not touched and the file is never renamed; renaming stays manual with the Rename button. If no speech is found, the old transcript is kept.
 
 ## API backends (optional, off by default)
 

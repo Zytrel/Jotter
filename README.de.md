@@ -27,7 +27,7 @@ Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz
 
 ## Neu transkribieren
 
-Der Button **Neu transkribieren** erzeugt das Transkript der gewählten Notiz neu (inklusive Korrektur). Das Audio bleibt unverändert, umbenannt wird nur, wenn du die anschließende Frage mit "Ja" beantwortest; dann ändert sich nur der Titel (Datum, Uhrzeit und Zähler bleiben). Wird keine Sprache gefunden, bleibt das alte Transkript erhalten.
+Der Button **Neu transkribieren** erzeugt das Transkript der gewählten Notiz neu (inklusive Korrektur). Das Audio bleibt unverändert und die Datei wird nie umbenannt; Umbenennen bleibt manuell über den Button Umbenennen. Wird keine Sprache gefunden, bleibt das alte Transkript erhalten.
 
 ## API-Backends (optional, standardmäßig aus)
 

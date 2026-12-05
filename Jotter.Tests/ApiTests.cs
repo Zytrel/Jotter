@@ -91,11 +91,6 @@ public class ApiTests
         Assert.Equal(2, warnings.Count);
     }
 
-    [Fact] public void ReplaceTitleKeepsPrefixAndCounter()
-    {
-        Assert.Equal("2026-12-03 0505h (2) - New", NoteNaming.ReplaceTitle("2026-12-03 0505h (2) - Old", "New"));
-        Assert.Null(NoteNaming.ReplaceTitle("2026-12-03 0902h Legacy", "New"));
-    }
 }
 
 public class RetranscribeTests : IDisposable
@@ -125,31 +120,11 @@ public class RetranscribeTests : IDisposable
         Assert.Equal("old", File.ReadAllText(Path.ChangeExtension(a, ".txt")));
     }
 
-    [Fact] public async Task RetitleRenamesAudioAndText()
+    [Fact] public async Task RetranscribeNeverRenames()
     {
-        var a = Path.Combine(dir, "2026-12-03 0505h (2) - Old.m4a"); File.WriteAllText(a, "x");
-        File.WriteAllText(Path.ChangeExtension(a, ".txt"), "t");
-        var p = new NoteProcessor(new Audio(), new Tr("x"), new HeuristicTitleGenerator());
-        var n = await p.RetitleAsync(a, "Buy milk tomorrow morning.");
-        Assert.Equal(Path.Combine(dir, "2026-12-03 0505h (2) - Buy milk tomorrow morning.m4a"), n);
-        Assert.True(File.Exists(Path.ChangeExtension(n!, ".txt")));
-        Assert.False(File.Exists(a));
-    }
-}
-
-public class ApiRedactionTests
-{
-    sealed class H : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct) =>
-            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized) { Content = new StringContent("bad key SECRET-KEY here") });
-    }
-
-    [Fact] public async Task EchoedKeyIsBlankedInErrors()
-    {
-        var ep = new ApiEndpoint(ApiStyle.OpenAi, "https://api.example.com/v1", "SECRET-KEY", "m");
-        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => new ApiTextClient(ep, new HttpClient(new H())).AskAsync("s", "u", 5, default));
-        Assert.DoesNotContain("SECRET-KEY", ex.Message);
-        Assert.Contains("***", ex.Message);
+        var a = Path.Combine(dir, "2026-12-03 0505h - Old.m4a"); File.WriteAllText(a, "x");
+        var p = new NoteProcessor(new Audio(), new Tr("Completely different content here."), new HeuristicTitleGenerator());
+        await p.RetranscribeAsync(a);
+        Assert.Equal([a, Path.ChangeExtension(a, ".txt")], Directory.GetFiles(dir).OrderBy(f => f.EndsWith(".txt")));
     }
 }

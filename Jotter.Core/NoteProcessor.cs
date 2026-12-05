@@ -69,23 +69,6 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         return text;
     }
 
-    /// <summary>Gives a note a new title (date, time and counter stay). Returns the new audio path, or null if nothing changed.</summary>
-    public async Task<string?> RetitleAsync(string audioPath, string transcript, CancellationToken ct = default)
-    {
-        report?.Invoke(new ProgressInfo(ProgressKind.Titling));
-        var oldName = Path.GetFileNameWithoutExtension(audioPath);
-        var newName = NoteNaming.ReplaceTitle(oldName, await TitleAsync(transcript, ct));
-        if (newName == null || newName == oldName) return null;
-        var folder = Path.GetDirectoryName(audioPath)!;
-        var newAudio = Path.Combine(folder, newName + Path.GetExtension(audioPath));
-        if (File.Exists(newAudio)) return null;
-        File.Move(audioPath, newAudio);
-        var oldTxt = Path.Combine(folder, oldName + ".txt");
-        if (File.Exists(oldTxt)) File.Move(oldTxt, Path.Combine(folder, newName + ".txt"), true);
-        Log.Info($"Renamed to {newAudio}");
-        return newAudio;
-    }
-
     /// <summary>The title is made from the text without the ("word"?) marks.</summary>
     async Task<string> TitleAsync(string text, CancellationToken ct)
     {
