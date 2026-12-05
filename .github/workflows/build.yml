@@ -1,0 +1,35 @@
+name: Build
+
+on:
+  workflow_dispatch:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Test
+        run: dotnet test Jotter.Tests -c Release
+
+      - name: Publish (win-x64)
+        run: dotnet publish Jotter.App -c Release -r win-x64 --self-contained false -o out
+
+      # Keep only the Windows x64 Whisper runtimes (CUDA and CPU fallback) to keep the package small.
+      - name: Trim native runtimes
+        shell: pwsh
+        run: |
+          Get-ChildItem out/runtimes -Directory | Where-Object { $_.Name -notin @('cuda', 'win-x64') } | Remove-Item -Recurse -Force
+          Get-ChildItem out/runtimes/cuda -Directory | Where-Object { $_.Name -ne 'win-x64' } | Remove-Item -Recurse -Force
+          Remove-Item out/*.metal -ErrorAction SilentlyContinue
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jotter-win-x64
+          path: out

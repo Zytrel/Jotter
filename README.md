@@ -1,0 +1,34 @@
+# Jotter
+
+Windows app (WPF, .NET 8) that tidies your voice notes automatically. When it opens, it processes every recording that has no proper name yet:
+
+1. Transcribes it locally with Whisper (Nvidia GPU via CUDA, otherwise CPU).
+2. Deletes recordings without speech.
+3. Normalizes the loudness.
+4. Creates a short title locally (rule-based, no cloud service).
+5. Renames the file to `YYYY-MM-DD HHmmh (n) - Title.m4a` and writes the transcript to a `.txt` file next to it. The first recording of a minute has no counter; further ones get `(2)`, `(3)`, ...
+
+The UI shows the list of notes, the transcript of the selected note, and Play / Rename / Delete buttons. The UI language is English or German (default: English); the speech language can be auto-detected or set.
+
+> The app renames and deletes files fully automatically. Try it on a copy of your folder first.
+
+## Requirements
+
+- Windows x64, [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
+- Optional, for GPU speed: NVIDIA CUDA Toolkit 12 (otherwise Whisper runs on the CPU)
+- The first run downloads the Whisper model (large-v3-turbo, about 1.6 GB) once.
+
+## Build
+
+```
+dotnet test Jotter.Tests
+dotnet publish Jotter.App -c Release -r win-x64 --self-contained false -o out
+```
+
+The GitHub Actions workflow (`.github/workflows/build.yml`) does the same on every push, pull request and manually, and uploads the result as the `Jotter-win-x64` artifact.
+
+## Layout
+
+- `Jotter.Core`: naming scheme, title generation, Whisper wrapper, note processing (platform independent)
+- `Jotter.App`: WPF UI, audio decoding/normalization with NAudio
+- `Jotter.Tests`: unit tests

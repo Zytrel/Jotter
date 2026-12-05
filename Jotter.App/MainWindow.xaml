@@ -1,0 +1,31 @@
+<Window x:Class="Jotter.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Jotter" Height="560" Width="900" Loaded="Window_Loaded" Closed="Window_Closed">
+  <Grid Margin="8">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <DockPanel Grid.Row="0" Margin="0,0,0,8">
+      <Button x:Name="FolderBtn" DockPanel.Dock="Right" Padding="10,2" Margin="8,0,0,0" Click="Folder_Click"/>
+      <ComboBox x:Name="UiLangBox" DockPanel.Dock="Right" Width="90" Margin="8,0,0,0" SelectionChanged="UiLang_Changed">
+        <ComboBoxItem Tag="en">English</ComboBoxItem>
+        <ComboBoxItem Tag="de">Deutsch</ComboBoxItem>
+      </ComboBox>
+      <ComboBox x:Name="SpeechLangBox" DockPanel.Dock="Right" Width="110" SelectionChanged="SpeechLang_Changed"/>
+      <TextBlock x:Name="SpeechLabel" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,4,0"/>
+      <TextBlock x:Name="FolderText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+    </DockPanel>
+    <Grid Grid.Row="1">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="320"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <ListBox x:Name="NotesList" SelectionChanged="NotesList_SelectionChanged"/>
+      <TextBox x:Name="TranscriptBox" Grid.Column="2" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontSize="14" Padding="6"/>
+    </Grid>
+    <DockPanel Grid.Row="2" Margin="0,8,0,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button x:Name="PlayBtn" Padding="12,4" Margin="0,0,6,0" Click="Play_Click"/>
+        <Button x:Name="RenameBtn" Padding="12,4" Margin="0,0,6,0" Click="Rename_Click"/>
+        <Button x:Name="DeleteBtn" Padding="12,4" Click="Delete_Click"/>
+      </StackPanel>
+      <TextBlock x:Name="StatusText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+    </DockPanel>
+  </Grid>
+</Window>

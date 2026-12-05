@@ -1,0 +1,34 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jotter.Core", "Jotter.Core\Jotter.Core.csproj", "{597A853B-C264-44B4-BED3-4B653B2CC1B5}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jotter.Tests", "Jotter.Tests\Jotter.Tests.csproj", "{65781B0A-0423-483D-868D-E69E63826396}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jotter.App", "Jotter.App\Jotter.App.csproj", "{23E70850-3E86-41C8-80B2-68A8B1C08F37}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{597A853B-C264-44B4-BED3-4B653B2CC1B5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{597A853B-C264-44B4-BED3-4B653B2CC1B5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{597A853B-C264-44B4-BED3-4B653B2CC1B5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{597A853B-C264-44B4-BED3-4B653B2CC1B5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{65781B0A-0423-483D-868D-E69E63826396}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{65781B0A-0423-483D-868D-E69E63826396}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{65781B0A-0423-483D-868D-E69E63826396}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{65781B0A-0423-483D-868D-E69E63826396}.Release|Any CPU.Build.0 = Release|Any CPU
+		{23E70850-3E86-41C8-80B2-68A8B1C08F37}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{23E70850-3E86-41C8-80B2-68A8B1C08F37}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{23E70850-3E86-41C8-80B2-68A8B1C08F37}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{23E70850-3E86-41C8-80B2-68A8B1C08F37}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

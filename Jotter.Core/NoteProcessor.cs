@@ -1,0 +1,45 @@
+namespace Jotter.Core;
+
+public interface IAudioTools
+{
+    /// <summary>Decodes the file to 16 kHz mono WAV for Whisper.</summary>
+    Stream DecodeTo16kWav(string path);
+    /// <summary>Normalizes the loudness of the file in place (m4a stays m4a).</summary>
+    void NormalizeInPlace(string path);
+}
+
+public record ProcessResult(string OriginalPath, string? NewPath, string Transcript, bool Deleted);
+
+/// <summary>Fully automatic processing of new recordings: transcribe, delete if no speech, normalize, title, rename, write .txt.</summary>
+public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGenerator titles)
+{
+    public static readonly string[] Extensions = [".m4a", ".mp3", ".wav", ".aac", ".ogg", ".flac"];
+
+    public static IEnumerable<string> FindNew(string folder) =>
+        Directory.EnumerateFiles(folder)
+            .Where(f => Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
+            .Where(f => !NoteNaming.IsAlreadyNamed(Path.GetFileNameWithoutExtension(f)))
+            .OrderBy(File.GetLastWriteTime);
+
+    public async Task<ProcessResult> ProcessAsync(string path, CancellationToken ct = default)
+    {
+        string text;
+        await using (var wav = (Stream)audio.DecodeTo16kWav(path))
+            text = await transcriber.TranscribeAsync(wav, ct);
+
+        // No (meaningful) speech: delete the recording.
+        if (text.Count(char.IsLetter) < 3) { File.Delete(path); return new(path, null, text, true); }
+
+        audio.NormalizeInPlace(path);
+
+        var folder = Path.GetDirectoryName(path)!;
+        var when = File.GetCreationTime(path) < File.GetLastWriteTime(path) ? File.GetCreationTime(path) : File.GetLastWriteTime(path);
+        var existing = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>();
+        var name = NoteNaming.Build(when, NoteNaming.NextCounter(when, existing), titles.Generate(text));
+
+        var newPath = Path.Combine(folder, name + Path.GetExtension(path));
+        File.Move(path, newPath);
+        await File.WriteAllTextAsync(Path.Combine(folder, name + ".txt"), text, ct);
+        return new(path, newPath, text, false);
+    }
+}

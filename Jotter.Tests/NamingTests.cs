@@ -1,0 +1,31 @@
+using Jotter.Core;
+using Xunit;
+
+public class NamingTests
+{
+    static readonly DateTime T = new(2026, 12, 3, 5, 5, 0);
+
+    [Fact] public void FirstHasNoCounter() => Assert.Equal("2026-12-03 0505h - Kratzen", NoteNaming.Build(T, 1, "Kratzen"));
+    [Fact] public void SecondHasCounter() => Assert.Equal("2026-12-03 0505h (2) - Kratzen", NoteNaming.Build(T, 2, "Kratzen"));
+
+    [Fact] public void NextCounterSkipsUsed()
+    {
+        var ex = new[] { "2026-12-03 0505h - A", "2026-12-03 0505h (2) - B", "2026-12-03 0506h - C" };
+        Assert.Equal(3, NoteNaming.NextCounter(T, ex));
+        Assert.Equal(1, NoteNaming.NextCounter(new DateTime(2026, 12, 4, 1, 1, 0), ex));
+    }
+
+    [Fact] public void DetectsNamed()
+    {
+        Assert.True(NoteNaming.IsAlreadyNamed("2026-12-03 0505h (1) - Kratzen verstärkt Juckreiz"));
+        Assert.False(NoteNaming.IsAlreadyNamed("Neue Aufnahme 12"));
+    }
+
+    [Fact] public void SanitizesTitle() => Assert.Equal("A B", NoteNaming.SanitizeTitle("A/B:"));
+
+    [Fact] public void TitleSkipsFillerGerman() =>
+        Assert.Equal("Backup bei GMX anstoßen", new HeuristicTitleGenerator().Generate("Also ich muss Backup bei GMX anstoßen. Und noch was."));
+
+    [Fact] public void TitleSkipsFillerEnglish() =>
+        Assert.Equal("Call the dentist tomorrow", new HeuristicTitleGenerator().Generate("Okay so I need to call the dentist tomorrow. Also milk."));
+}
