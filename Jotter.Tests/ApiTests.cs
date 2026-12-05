@@ -80,6 +80,25 @@ public class ApiTests
         Assert.Single(warnings);
     }
 
+    /// <summary>Regression: a failing OpenAI-style upload disposed the request and closed the audio stream, so the local fallback crashed.</summary>
+    [Fact] public async Task FallbackStillReadsAudioAfterFailedUpload()
+    {
+        var h = new Fake((_, _) => (HttpStatusCode.TooManyRequests, """{"error":"no credits"}"""));
+        var api = ApiTranscriber.Create(Ep(ApiProvider.OpenAi), "de", new HttpClient(h));
+        var warnings = new List<string>();
+        var local = new ReadsAll();
+        var r = await new FallbackTranscriber(api, local, warnings.Add).TranscribeAsync(new MemoryStream([1, 2, 3, 4]));
+        Assert.Equal("4", r);
+        Assert.Single(warnings);
+        Assert.Contains("429", warnings[0]);
+    }
+
+    sealed class ReadsAll : ITranscriber
+    {
+        public async Task<string> TranscribeAsync(Stream s, CancellationToken ct = default)
+        { using var ms = new MemoryStream(); await s.CopyToAsync(ms, ct); return ms.Length.ToString(); }
+    }
+
     [Fact] public async Task TextFallsBackToHeuristicTitleWithWarning()
     {
         var warnings = new List<string>();

@@ -85,7 +85,7 @@ public sealed class OpenAiTranscriber(ApiEndpoint ep, string language, HttpClien
         var url = ep.Url("audio/transcriptions");
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
         var form = new MultipartFormDataContent();
-        var file = new StreamContent(wav16kMono);
+        var file = new ByteArrayContent(await ApiTranscriber.ReadAllAsync(wav16kMono, ct));   // a copy: disposing the request must not close the caller's stream
         file.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
         form.Add(file, "file", "audio.wav");
         form.Add(new StringContent(ep.Model), "model");
@@ -253,15 +253,16 @@ public sealed class FallbackTranscriber(ITranscriber primary, ITranscriber fallb
 {
     public async Task<string> TranscribeAsync(Stream wav, CancellationToken ct = default)
     {
-        var start = wav.CanSeek ? wav.Position : 0;
-        try { return await primary.TranscribeAsync(wav, ct); }
+        // Each backend gets its own copy: a backend may close the stream it is given (it did, for OpenAI-style uploads),
+        // and the fallback must still be able to read the audio.
+        var bytes = await ApiTranscriber.ReadAllAsync(wav, ct);
+        try { return await primary.TranscribeAsync(new MemoryStream(bytes), ct); }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
             Log.Error("API transcription failed, using local Whisper", ex);
             warn("API transcription failed (" + ex.Message + "). Used local Whisper instead.");
-            if (wav.CanSeek) wav.Position = start;
-            return await fallback.TranscribeAsync(wav, ct);
+            return await fallback.TranscribeAsync(new MemoryStream(bytes), ct);
         }
     }
 }
