@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using Jotter.Core;
 using Microsoft.VisualBasic;
 using NAudio.Wave;
+using Hardcodet.Wpf.TaskbarNotification;
 
 namespace Jotter.App;
 
@@ -13,15 +14,12 @@ public partial class MainWindow : Window
     WaveOutEvent? player;
     MediaFoundationReader? reader;
 
-    // (Whisper code, English label, German label)
-    static readonly (string Code, string En, string De)[] SpeechLanguages =
-        [("auto", "Auto-detect", "Automatisch"), ("en", "English", "Englisch"), ("de", "German", "Deutsch")];
-
     public MainWindow()
     {
         InitializeComponent();
         Strings.Language = settings.UiLanguage;
         ApplyLanguage();
+        UpdateTray();
     }
 
     string folder => settings.Folder;
@@ -40,9 +38,6 @@ public partial class MainWindow : Window
         RenameBtn.Content = Strings.Get("RenameIcon");
         DeleteBtn.Content = Strings.Get("DeleteIcon");
         ListHeader.Text = Strings.Get("ListHeader");
-        LangBtn.Content = Strings.Language == "de" ? "DE" : "EN";
-        var sl = SpeechLanguages.First(l => l.Code == settings.SpeechLanguage);
-        SpeechBtn.Content = Strings.Get("SpeechLanguage") + " " + (Strings.Language == "de" ? sl.De : sl.En);
         UpdateHeader();
         NotesList_SelectionChanged(null!, null!);
     }
@@ -50,8 +45,9 @@ public partial class MainWindow : Window
     /// <summary>Header right side: folder · note count · processing status.</summary>
     void UpdateHeader()
     {
-        FolderBtn.Content = Strings.Get("FolderLabel", ShortFolder(folder));
-        FolderBtn.ToolTip = folder;
+        FolderText.Text = Strings.Get("FolderLabel", ShortFolder(folder));
+        FolderText.ToolTip = folder;
+        SettingsBtn.ToolTip = Strings.Get("Settings");
         var count = Directory.Exists(folder) ? Directory.EnumerateFiles(folder).Count(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant())) : 0;
         CountText.Text = "  ·  " + Strings.Get("NoteCount", count) + "  ·  ";
         StatusText.Text = status.Length > 0 ? status : Strings.Get("Processing") + " " + Strings.Get(StatusKey);
@@ -66,18 +62,54 @@ public partial class MainWindow : Window
     void SetStatus(string text) { status = text; UpdateHeader(); }
     void SetReady() { status = ""; StatusKey = "Ready"; UpdateHeader(); }
 
-    void Lang_Click(object sender, RoutedEventArgs e)
+    TaskbarIcon? tray;
+    bool exiting;
+
+    void Settings_Click(object sender, RoutedEventArgs e)
     {
-        settings.UiLanguage = Strings.Language == "de" ? "en" : "de";
-        Strings.Language = settings.UiLanguage; settings.Save();
+        var dlg = new SettingsWindow(settings) { Owner = this };
+        if (dlg.ShowDialog() != true) return;
+        var r = dlg.Result;
+        var folderChanged = r.Folder != settings.Folder;
+        settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
+        settings.MinimizeToTray = r.MinimizeToTray; settings.CloseToTray = r.CloseToTray;
+        settings.Save();
+        Strings.Language = settings.UiLanguage;
+        UpdateTray();
         ApplyLanguage();
+        if (folderChanged) { StopPlayback(); TranscriptBox.Text = ""; _ = ScanAndProcessAsync(); }
     }
 
-    void Speech_Click(object sender, RoutedEventArgs e)
+    /// <summary>Shows the tray icon only while a tray option is enabled; also refreshes its menu texts.</summary>
+    void UpdateTray()
     {
-        var i = Array.FindIndex(SpeechLanguages, l => l.Code == settings.SpeechLanguage);
-        settings.SpeechLanguage = SpeechLanguages[(i + 1) % SpeechLanguages.Length].Code; settings.Save();
-        ApplyLanguage();
+        if (!settings.MinimizeToTray && !settings.CloseToTray) { tray?.Dispose(); tray = null; return; }
+        tray ??= CreateTray();
+        var menu = new ContextMenu();
+        var open = new MenuItem { Header = Strings.Get("TrayOpen") }; open.Click += (_, _) => ShowFromTray();
+        var exit = new MenuItem { Header = Strings.Get("TrayExit") }; exit.Click += (_, _) => { exiting = true; Close(); };
+        menu.Items.Add(open); menu.Items.Add(exit);
+        tray.ContextMenu = menu;
+    }
+
+    TaskbarIcon CreateTray()
+    {
+        var t = new TaskbarIcon { Icon = System.Drawing.SystemIcons.Application, ToolTipText = "Jotter" };
+        t.TrayMouseDoubleClick += (_, _) => ShowFromTray();
+        return t;
+    }
+
+    void ShowFromTray() { Show(); WindowState = WindowState.Normal; Activate(); }
+
+    void Window_StateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Minimized && settings.MinimizeToTray) { UpdateTray(); Hide(); }
+    }
+
+    void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (exiting || !settings.CloseToTray) return;
+        e.Cancel = true; UpdateTray(); Hide();   // processing keeps running while the app lives in the tray
     }
 
     async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -88,7 +120,7 @@ public partial class MainWindow : Window
         await ScanAndProcessAsync();
     }
 
-    void Window_Closed(object? sender, EventArgs e) => StopPlayback();
+    void Window_Closed(object? sender, EventArgs e) { StopPlayback(); tray?.Dispose(); }
 
     /// <summary>Processes all recordings that are not named yet (runs when the app opens or the folder changes).</summary>
     bool scanning;
@@ -203,7 +235,6 @@ public partial class MainWindow : Window
         RefreshList();
     }
 
-    async void Folder_Click(object sender, RoutedEventArgs e) => await PickFolderAsync();
 
     /// <summary>Lets the user choose the audio folder; the choice is saved and used on the next start.</summary>
     async Task PickFolderAsync()
