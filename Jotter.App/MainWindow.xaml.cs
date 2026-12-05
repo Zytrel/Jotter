@@ -64,12 +64,27 @@ public partial class MainWindow : Window
         settings.SpeechLanguage = (string)i.Tag; settings.Save();
     }
 
-    async void Window_Loaded(object sender, RoutedEventArgs e) => await ScanAndProcessAsync();
+    async void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        FolderText.Text = folder;
+        // First run (or folder removed): let the user pick the audio folder right away.
+        if (!Directory.Exists(folder)) { StatusText.Text = Strings.Get("FolderMissing"); await PickFolderAsync(); return; }
+        await ScanAndProcessAsync();
+    }
 
     void Window_Closed(object? sender, EventArgs e) => StopPlayback();
 
     /// <summary>Processes all recordings that are not named yet (runs when the app opens or the folder changes).</summary>
+    bool scanning;
+
     async Task ScanAndProcessAsync()
+    {
+        if (scanning) return; // a run is already in progress
+        scanning = true;
+        try { await ScanCoreAsync(); } finally { scanning = false; }
+    }
+
+    async Task ScanCoreAsync()
     {
         FolderText.Text = folder;
         if (!Directory.Exists(folder)) { StatusText.Text = Strings.Get("FolderMissing"); return; }
@@ -154,11 +169,17 @@ public partial class MainWindow : Window
         RefreshList();
     }
 
-    async void Folder_Click(object sender, RoutedEventArgs e)
+    async void Folder_Click(object sender, RoutedEventArgs e) => await PickFolderAsync();
+
+    /// <summary>Lets the user choose the audio folder; the choice is saved and used on the next start.</summary>
+    async Task PickFolderAsync()
     {
-        var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = folder };
+        if (scanning) { StatusText.Text = Strings.Get("Busy"); return; }
+        var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = Directory.Exists(folder) ? folder : null };
         if (dlg.ShowDialog() != true) return;
         settings.Folder = dlg.FolderName; settings.Save();
+        StopPlayback();
+        TranscriptBox.Text = "";
         await ScanAndProcessAsync();
     }
 }
