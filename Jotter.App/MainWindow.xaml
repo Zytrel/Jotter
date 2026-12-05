@@ -117,9 +117,10 @@
           <TextBox x:Name="TranscriptBox" Grid.Row="2" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                    Background="{DynamicResource Field}" Foreground="{DynamicResource Text}" BorderBrush="{DynamicResource Line}" FontSize="14" Padding="12"/>
           <UniformGrid Grid.Row="3" Rows="1" Margin="0,12,0,0">
-            <Button x:Name="PlayBtn" Style="{StaticResource FlatButton}" Margin="0,0,6,0" Click="Play_Click"/>
+            <Button x:Name="PlayBtn" Style="{StaticResource FlatButton}" Margin="0,0,3,0" Click="Play_Click"/>
+            <Button x:Name="RetranscribeBtn" Style="{StaticResource FlatButton}" Margin="3,0" Click="Retranscribe_Click"/>
             <Button x:Name="RenameBtn" Style="{StaticResource FlatButton}" Margin="3,0" Click="Rename_Click"/>
-            <Button x:Name="DeleteBtn" Style="{StaticResource FlatButton}" Margin="6,0,0,0" Foreground="{DynamicResource Danger}" BorderBrush="{DynamicResource DangerLine}" Click="Delete_Click"/>
+            <Button x:Name="DeleteBtn" Style="{StaticResource FlatButton}" Margin="3,0,0,0" Foreground="{DynamicResource Danger}" BorderBrush="{DynamicResource DangerLine}" Click="Delete_Click"/>
           </UniformGrid>
         </Grid>
       </Grid>

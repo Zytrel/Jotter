@@ -36,6 +36,7 @@ public partial class MainWindow : Window
     {
         PlayBtn.Content = player == null ? Strings.Get("PlayIcon") : Strings.Get("StopIcon");
         RenameBtn.Content = Strings.Get("RenameIcon");
+        RetranscribeBtn.Content = Strings.Get("RetranscribeIcon");
         DeleteBtn.Content = Strings.Get("DeleteIcon");
         ListHeader.Text = Strings.Get("ListHeader");
         UpdateHeader();
@@ -72,7 +73,7 @@ public partial class MainWindow : Window
         var r = dlg.Result;
         var folderChanged = r.Folder != settings.Folder;
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
-        settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.MinimizeToTray = r.MinimizeToTray; settings.CloseToTray = r.CloseToTray;
+        settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.MinimizeToTray = r.MinimizeToTray; settings.CloseToTray = r.CloseToTray;
         settings.Save();
         Strings.Language = settings.UiLanguage;
         Theme.Apply(settings.Theme);
@@ -155,6 +156,71 @@ public partial class MainWindow : Window
         Log.Info("Phase: " + PhaseText.Text);
     });
 
+    static string ModelsDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "models");
+
+    /// <summary>Everything a run needs. Local models load lazily; API backends (if enabled) wrap them and fall back to them with a warning.</summary>
+    sealed class Services : IAsyncDisposable
+    {
+        public NoteProcessor Proc = null!;
+        public WhisperTranscriber Whisper = null!;
+        public LocalLlm? Llm;
+        public readonly List<string> Warnings = [];
+        public async ValueTask DisposeAsync() { await Whisper.DisposeAsync(); Llm?.Dispose(); }
+    }
+
+    Services CreateServices()
+    {
+        var s = new Services();
+        void Warn(string w) { lock (s.Warnings) s.Warnings.Add(w); }
+        s.Whisper = new WhisperTranscriber(ModelsDir, settings.SpeechLanguage, report: Report);
+        s.Llm = settings.UseLlm ? new LocalLlm(ModelsDir, Report) : null;
+        var api = settings.Api;
+
+        ITranscriber transcriber = s.Whisper;
+        if (api.TranscribeEnabled)
+        {
+            var ep = new ApiEndpoint(ApiStyle.OpenAi, api.TranscribeEndpoint, api.TranscribeKey, api.TranscribeModel);
+            transcriber = new FallbackTranscriber(new ApiTranscriber(ep, settings.SpeechLanguage, report: Report), s.Whisper, Warn);
+        }
+
+        ITitleGenerator localTitles = s.Llm != null ? s.Llm : new HeuristicTitleGenerator();
+        ITitleGenerator titles = localTitles;
+        ITranscriptCorrector? corrector = s.Llm;
+        if (api.TextEnabled)
+        {
+            var ep = new ApiEndpoint(api.TextStyle == "anthropic" ? ApiStyle.Anthropic : ApiStyle.OpenAi, api.TextEndpoint, api.TextKey, api.TextModel);
+            var tasks = new TextTasks(new ApiTextClient(ep).AskAsync, new HeuristicTitleGenerator());
+            var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, Warn);
+            titles = fb; corrector = fb;
+        }
+        s.Proc = new NoteProcessor(new AudioTools(), transcriber, titles, corrector, Report);
+        return s;
+    }
+
+    void ShowStrip(bool firstStartHint)
+    {
+        HintText.Text = firstStartHint ? Strings.Get("FirstStartHint") : "";
+        HintText.Visibility = firstStartHint ? Visibility.Visible : Visibility.Collapsed;
+        PhaseText.Foreground = (System.Windows.Media.Brush)FindResource("Text");
+        Bar.Visibility = Visibility.Visible; Bar.IsIndeterminate = true; Bar.Value = 0;
+        ProgressStrip.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Ends a run: errors and API warnings stay visible instead of silently returning to "ready".</summary>
+    void FinishStrip(int errors, string lastError, IReadOnlyList<string> warnings)
+    {
+        Bar.Visibility = Visibility.Collapsed;
+        HintText.Text = ""; HintText.Visibility = Visibility.Collapsed;
+        if (errors > 0 || warnings.Count > 0)
+        {
+            PhaseText.Foreground = System.Windows.Media.Brushes.IndianRed;
+            PhaseText.Text = errors > 0 ? Strings.Get("DoneWithErrors", errors, lastError) : Strings.Get("DoneWithWarnings", warnings[^1]);
+            HintText.Text = Strings.Get("LogHint", Log.Path ?? ""); HintText.Visibility = Visibility.Visible;
+        }
+        else ProgressStrip.Visibility = Visibility.Collapsed;
+        SetReady();
+    }
+
     async Task ScanCoreAsync()
     {
         UpdateHeader();
@@ -164,26 +230,20 @@ public partial class MainWindow : Window
         Log.Info($"Scan of {folder}: {todo.Count} new recording(s)");
         if (todo.Count == 0) { SetReady(); ProgressStrip.Visibility = Visibility.Collapsed; return; }
 
-        var models = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "models");
-        var firstStart = !File.Exists(Path.Combine(models, "ggml-LargeV3Turbo.bin")) || (settings.UseLlm && !File.Exists(Path.Combine(models, LocalLlm.ModelFile)));
-        HintText.Text = firstStart ? Strings.Get("FirstStartHint") : "";
-        HintText.Visibility = firstStart ? Visibility.Visible : Visibility.Collapsed;
-        PhaseText.Foreground = (System.Windows.Media.Brush)FindResource("Text");
-        Bar.Visibility = Visibility.Visible; Bar.IsIndeterminate = true;
-        ProgressStrip.Visibility = Visibility.Visible;
+        var api = settings.Api;
+        var firstStart = (!api.TranscribeEnabled && !File.Exists(Path.Combine(ModelsDir, "ggml-LargeV3Turbo.bin")))
+                         || (settings.UseLlm && !File.Exists(Path.Combine(ModelsDir, LocalLlm.ModelFile)));
+        ShowStrip(firstStart);
         StatusKey = "Working"; SetStatus("");
 
-        await using var whisper = new WhisperTranscriber(models, settings.SpeechLanguage, report: Report);
-        using var llm = settings.UseLlm ? new LocalLlm(models, Report) : null;
-        ITitleGenerator titles = llm != null ? llm : new HeuristicTitleGenerator();
-        var proc = new NoteProcessor(new AudioTools(), whisper, titles, llm, Report);
+        await using var svc = CreateServices();
         int errors = 0; string lastError = "";
         curTotal = todo.Count;
         for (int i = 0; i < todo.Count; i++)
         {
             curIndex = i + 1; curFile = Path.GetFileName(todo[i]);
             Report(new ProgressInfo(ProgressKind.Transcribing));
-            try { await proc.ProcessAsync(todo[i]); }
+            try { await svc.Proc.ProcessAsync(todo[i]); }
             catch (Exception ex)
             {
                 errors++; lastError = $"{curFile}: {ex.Message}";
@@ -191,18 +251,47 @@ public partial class MainWindow : Window
             }
             RefreshList();
         }
+        FinishStrip(errors, lastError, svc.Warnings);
+    }
 
-        Bar.Visibility = Visibility.Collapsed;
-        HintText.Text = ""; HintText.Visibility = Visibility.Collapsed;
-        if (errors > 0)
+    /// <summary>Creates the transcript of the selected note again. The file name only changes if the user agrees.</summary>
+    async void Retranscribe_Click(object sender, RoutedEventArgs e)
+    {
+        if (Selected == null) return;
+        if (scanning) { SetStatus(Strings.Get("Busy")); return; }
+        scanning = true;
+        var name = Selected; string audio;
+        try { audio = AudioPath(name); } catch { scanning = false; return; }
+        StopPlayback();
+        PlayBtn.IsEnabled = RetranscribeBtn.IsEnabled = RenameBtn.IsEnabled = DeleteBtn.IsEnabled = false;
+        curIndex = 1; curTotal = 1; curFile = Path.GetFileName(audio);
+        ShowStrip(false); StatusKey = "Working"; SetStatus("");
+        int errors = 0; string lastError = ""; var warnings = new List<string>();
+        try
         {
-            // Keep errors visible instead of silently returning to "ready".
-            PhaseText.Foreground = System.Windows.Media.Brushes.IndianRed;
-            PhaseText.Text = Strings.Get("DoneWithErrors", errors, lastError);
-            HintText.Text = Strings.Get("LogHint", Log.Path ?? ""); HintText.Visibility = Visibility.Visible;
+            await using var svc = CreateServices();
+            var text = await svc.Proc.RetranscribeAsync(audio);
+            if (Selected == name) TranscriptBox.Text = text;
+            warnings.AddRange(svc.Warnings);
+            if (MessageBox.Show(this, Strings.Get("RetitleQuestion"), Strings.Get("RetranscribeIcon"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            {
+                var renamed = await svc.Proc.RetitleAsync(audio, text);
+                warnings.AddRange(svc.Warnings.Skip(warnings.Count));
+                RefreshList();
+                if (renamed != null) NotesList.SelectedItem = Path.GetFileNameWithoutExtension(renamed);
+            }
         }
-        else ProgressStrip.Visibility = Visibility.Collapsed;
-        SetReady();
+        catch (Exception ex)
+        {
+            errors = 1; lastError = Strings.Get("RetranscribeFailed", ex.Message);
+            Log.Error("Re-transcribe failed for " + audio, ex);
+        }
+        finally
+        {
+            scanning = false;
+            NotesList_SelectionChanged(null!, null!);
+        }
+        FinishStrip(errors, lastError, warnings);
     }
 
     void RefreshList()
@@ -219,7 +308,7 @@ public partial class MainWindow : Window
     void NotesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         var name = Selected;
-        PlayBtn.IsEnabled = RenameBtn.IsEnabled = DeleteBtn.IsEnabled = name != null;
+        PlayBtn.IsEnabled = RetranscribeBtn.IsEnabled = RenameBtn.IsEnabled = DeleteBtn.IsEnabled = name != null;
         if (name == null) { TitleText.Text = MetaText.Text = TranscriptBox.Text = ""; return; }
         var txt = Path.Combine(folder, name + ".txt");
         TranscriptBox.Text = File.Exists(txt) ? File.ReadAllText(txt) : "";

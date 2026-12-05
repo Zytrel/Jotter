@@ -1,0 +1,39 @@
+<Window x:Class="Jotter.App.ApiSettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="560" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource Panel}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" ShowInTaskbar="False">
+  <StackPanel Margin="20">
+    <TextBlock x:Name="Notice" TextWrapping="Wrap" Foreground="{DynamicResource Danger}" Margin="0,0,0,16"/>
+
+    <CheckBox x:Name="TEnabled" FontWeight="SemiBold" Foreground="{DynamicResource Text}" Margin="0,0,0,8"/>
+    <TextBlock x:Name="TEndpointLabel" Foreground="{DynamicResource Muted}" Margin="0,0,0,2"/>
+    <TextBox x:Name="TEndpoint" Padding="6,4" Margin="0,0,0,8"/>
+    <TextBlock x:Name="TModelLabel" Foreground="{DynamicResource Muted}" Margin="0,0,0,2"/>
+    <TextBox x:Name="TModel" Padding="6,4" Margin="0,0,0,8"/>
+    <TextBlock x:Name="TKeyLabel" Foreground="{DynamicResource Muted}" Margin="0,0,0,2"/>
+    <DockPanel Margin="0,0,0,18">
+      <Button x:Name="TRemove" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="10,3" Click="TRemove_Click"/>
+      <PasswordBox x:Name="TKey" Padding="6,4"/>
+    </DockPanel>
+
+    <CheckBox x:Name="XEnabled" FontWeight="SemiBold" Foreground="{DynamicResource Text}" Margin="0,0,0,8"/>
+    <TextBlock x:Name="XStyleLabel" Foreground="{DynamicResource Muted}" Margin="0,0,0,2"/>
+    <ComboBox x:Name="XStyle" Padding="6,4" Margin="0,0,0,8" SelectionChanged="XStyle_Changed"/>
+    <TextBlock x:Name="XEndpointLabel" Foreground="{DynamicResource Muted}" Margin="0,0,0,2"/>
+    <TextBox x:Name="XEndpoint" Padding="6,4" Margin="0,0,0,8"/>
+    <TextBlock x:Name="XModelLabel" Foreground="{DynamicResource Muted}" Margin="0,0,0,2"/>
+    <TextBox x:Name="XModel" Padding="6,4" Margin="0,0,0,8"/>
+    <TextBlock x:Name="XKeyLabel" Foreground="{DynamicResource Muted}" Margin="0,0,0,2"/>
+    <DockPanel Margin="0,0,0,12">
+      <Button x:Name="XRemove" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="10,3" Click="XRemove_Click"/>
+      <PasswordBox x:Name="XKey" Padding="6,4"/>
+    </DockPanel>
+
+    <TextBlock x:Name="FallbackNote" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,0,0,16"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button x:Name="OkBtn" Padding="18,5" Margin="0,0,8,0" IsDefault="True" Click="Ok_Click"/>
+      <Button x:Name="CancelBtn" Padding="18,5" IsCancel="True"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

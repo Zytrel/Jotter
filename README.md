@@ -25,6 +25,19 @@ The UI shows the list of notes, the transcript of the selected note, and Play / 
 - Optional, for GPU speed: NVIDIA CUDA Toolkit 12 (otherwise Whisper runs on the CPU)
 - The first run downloads the Whisper model (large-v3-turbo, about 1.6 GB) and the title/correction model (about 2 GB) once.
 
+## Re-transcribe
+
+The **Re-transcribe** button creates the transcript of the selected note again (and runs the correction). The audio is not touched and nothing is renamed unless you answer "Yes" to the question that follows; then only the title changes (date, time and counter stay). If no speech is found, the old transcript is kept.
+
+## API backends (optional, off by default)
+
+Settings, "API (cloud) settings…": you can use a provider instead of the local models, separately for
+
+- **Transcription**: any OpenAI-compatible `/audio/transcriptions` endpoint (default `https://api.openai.com/v1`, model `whisper-1`). The audio of the note is sent to the provider. Note: API transcripts have no "unclear word" marks.
+- **Titles and corrections**: OpenAI-compatible `/chat/completions` (default `gpt-4o-mini`) or Anthropic `/v1/messages` (default `claude-haiku-5-5`). The transcript text is sent to the provider.
+
+Switching a backend on asks for confirmation. API keys are stored encrypted with Windows DPAPI for your user and are never logged. Only `https` endpoints are accepted (`http` only for localhost, e.g. LM Studio or Ollama). If an API call fails, Jotter uses the local model and shows a warning.
+
 ## Status and log
 
 While it works, the app shows the current phase with a progress bar (for example "Downloading speech model 45%", "Transcribing 3/13"). On the first start the models are downloaded once, which can take a few minutes. Errors stay visible in the app and are written to `%LocalAppData%\Jotter\jotter.log` (settings: "Open log file").

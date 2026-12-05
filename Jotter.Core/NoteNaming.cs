@@ -25,6 +25,15 @@ public static class NoteNaming
         catch (ArgumentOutOfRangeException) { return null; }
     }
 
+    static readonly Regex PrefixOnly = new(@"^(\d{4}-\d{2}-\d{2} \d{4}h(?: \(\d+\))?) - ", RegexOptions.Compiled);
+
+    /// <summary>Same date/time/counter, new title. Null when the name does not follow the "... - Title" scheme.</summary>
+    public static string? ReplaceTitle(string nameWithoutExtension, string newTitle)
+    {
+        var m = PrefixOnly.Match(nameWithoutExtension);
+        return m.Success ? $"{m.Groups[1].Value} - {SanitizeTitle(newTitle)}" : null;
+    }
+
     public static string Prefix(DateTime t) => t.ToString("yyyy-MM-dd HHmm") + "h";
 
     public static string Build(DateTime t, int counter, string title)
