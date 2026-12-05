@@ -25,6 +25,10 @@ Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz
 - Optional, für GPU-Tempo: NVIDIA CUDA Toolkit 12 (sonst läuft Whisper auf der CPU)
 - Beim ersten Start werden einmalig das Whisper-Modell (large-v3-turbo, etwa 1,6 GB) und das Titel-/Korrekturmodell (etwa 2 GB) geladen.
 
+## Status und Log
+
+Während der Arbeit zeigt die App die aktuelle Phase mit Fortschrittsbalken (z. B. "Lade Sprachmodell 45%", "Transkribiere 3/13"). Beim ersten Start werden die Modelle einmalig geladen, das kann einige Minuten dauern. Fehler bleiben in der App sichtbar und werden in `%LocalAppData%\Jotter\jotter.log` geschrieben (Einstellungen: "Logdatei öffnen").
+
 ## Bauen
 
 ```

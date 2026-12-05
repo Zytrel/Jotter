@@ -25,6 +25,10 @@ The UI shows the list of notes, the transcript of the selected note, and Play / 
 - Optional, for GPU speed: NVIDIA CUDA Toolkit 12 (otherwise Whisper runs on the CPU)
 - The first run downloads the Whisper model (large-v3-turbo, about 1.6 GB) and the title/correction model (about 2 GB) once.
 
+## Status and log
+
+While it works, the app shows the current phase with a progress bar (for example "Downloading speech model 45%", "Transcribing 3/13"). On the first start the models are downloaded once, which can take a few minutes. Errors stay visible in the app and are written to `%LocalAppData%\Jotter\jotter.log` (settings: "Open log file").
+
 ## Build
 
 ```

@@ -12,11 +12,16 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     readonly string modelPath;
     readonly GgmlType type;
     readonly string language;
+    readonly Action<ProgressInfo>? report;
     WhisperFactory? factory;
 
+    // Same files as Whisper.net's own downloader, but with progress reporting.
+    const string ModelUrlBase = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/";
+
     /// <param name="language">Whisper language code such as "de" or "en", or "auto" for detection.</param>
-    public WhisperTranscriber(string modelDir, string language = "auto", GgmlType type = GgmlType.LargeV3Turbo)
+    public WhisperTranscriber(string modelDir, string language = "auto", GgmlType type = GgmlType.LargeV3Turbo, Action<ProgressInfo>? report = null)
     {
+        this.report = report;
         this.language = language;
         this.type = type;
         Directory.CreateDirectory(modelDir);
@@ -26,18 +31,28 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     async Task EnsureAsync(CancellationToken ct)
     {
         if (factory != null) return;
-        if (!File.Exists(modelPath))
-        {
-            await using var s = await WhisperGgmlDownloader.Default.GetGgmlModelAsync(type, cancellationToken: ct);
-            await using var f = File.Create(modelPath);
-            await s.CopyToAsync(f, ct);
-        }
+        await ModelDownloader.EnsureAsync(ModelUrlBase + "ggml-large-v3-turbo.bin".Replace("large-v3-turbo", Slug(type)), modelPath, ProgressKind.DownloadingWhisper, report, ct);
+        report?.Invoke(new ProgressInfo(ProgressKind.LoadingModel));
+        Log.Info($"Loading Whisper model {modelPath}");
         factory = WhisperFactory.FromPath(modelPath);
+        Log.Info("Whisper model loaded");
     }
+
+    static string Slug(GgmlType t) => t switch
+    {
+        GgmlType.LargeV3Turbo => "large-v3-turbo",
+        GgmlType.LargeV3 => "large-v3",
+        GgmlType.Medium => "medium",
+        GgmlType.Small => "small",
+        GgmlType.Base => "base",
+        GgmlType.Tiny => "tiny",
+        _ => throw new NotSupportedException($"Model {t} is not supported")
+    };
 
     public async Task<string> TranscribeAsync(Stream wav, CancellationToken ct = default)
     {
         await EnsureAsync(ct);
+        report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
         await using var p = factory!.CreateBuilder().WithLanguage(language).Build();
         var parts = new List<string>();
         await foreach (var seg in p.ProcessAsync(wav, ct))

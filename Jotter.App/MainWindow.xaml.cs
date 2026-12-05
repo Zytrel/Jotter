@@ -133,26 +133,75 @@ public partial class MainWindow : Window
         try { await ScanCoreAsync(); } finally { scanning = false; }
     }
 
+    int curIndex, curTotal;
+    string curFile = "";
+
+    /// <summary>Shows the current phase (and percent) in the progress strip. Safe to call from any thread.</summary>
+    void Report(ProgressInfo p) => Dispatcher.InvokeAsync(() =>
+    {
+        var pct = p.Percent >= 0 ? $"{p.Percent}%" : "…";
+        PhaseText.Text = p.Kind switch
+        {
+            ProgressKind.DownloadingWhisper => Strings.Get("PhaseDownloadWhisper", pct),
+            ProgressKind.DownloadingLlm => Strings.Get("PhaseDownloadLlm", pct),
+            ProgressKind.LoadingModel => Strings.Get("PhaseLoading"),
+            ProgressKind.Transcribing => Strings.Get("PhaseTranscribing", curIndex, curTotal, curFile),
+            ProgressKind.Normalizing => Strings.Get("PhaseNormalizing", curIndex, curTotal),
+            ProgressKind.Correcting => Strings.Get("PhaseCorrecting", curIndex, curTotal),
+            _ => Strings.Get("PhaseTitling", curIndex, curTotal),
+        };
+        Bar.IsIndeterminate = p.Percent < 0;
+        if (p.Percent >= 0) Bar.Value = p.Percent;
+        Log.Info("Phase: " + PhaseText.Text);
+    });
+
     async Task ScanCoreAsync()
     {
         UpdateHeader();
         if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); return; }
         RefreshList();
         var todo = NoteProcessor.FindNew(folder).ToList();
-        if (todo.Count == 0) { SetReady(); return; }
+        Log.Info($"Scan of {folder}: {todo.Count} new recording(s)");
+        if (todo.Count == 0) { SetReady(); ProgressStrip.Visibility = Visibility.Collapsed; return; }
 
         var models = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "models");
-        await using var whisper = new WhisperTranscriber(models, settings.SpeechLanguage);
-        using var llm = settings.UseLlm ? new LocalLlm(models) : null;
+        var firstStart = !File.Exists(Path.Combine(models, "ggml-LargeV3Turbo.bin")) || (settings.UseLlm && !File.Exists(Path.Combine(models, LocalLlm.ModelFile)));
+        HintText.Text = firstStart ? Strings.Get("FirstStartHint") : "";
+        HintText.Visibility = firstStart ? Visibility.Visible : Visibility.Collapsed;
+        PhaseText.Foreground = (System.Windows.Media.Brush)FindResource("Text");
+        Bar.Visibility = Visibility.Visible; Bar.IsIndeterminate = true;
+        ProgressStrip.Visibility = Visibility.Visible;
+        StatusKey = "Working"; SetStatus("");
+
+        await using var whisper = new WhisperTranscriber(models, settings.SpeechLanguage, report: Report);
+        using var llm = settings.UseLlm ? new LocalLlm(models, Report) : null;
         ITitleGenerator titles = llm != null ? llm : new HeuristicTitleGenerator();
-        var proc = new NoteProcessor(new AudioTools(), whisper, titles, llm);
+        var proc = new NoteProcessor(new AudioTools(), whisper, titles, llm, Report);
+        int errors = 0; string lastError = "";
+        curTotal = todo.Count;
         for (int i = 0; i < todo.Count; i++)
         {
-            SetStatus(Strings.Get("ProcessingFile", i + 1, todo.Count, Path.GetFileName(todo[i])));
+            curIndex = i + 1; curFile = Path.GetFileName(todo[i]);
+            Report(new ProgressInfo(ProgressKind.Transcribing));
             try { await proc.ProcessAsync(todo[i]); }
-            catch (Exception ex) { SetStatus(Strings.Get("Error", Path.GetFileName(todo[i]), ex.Message)); }
+            catch (Exception ex)
+            {
+                errors++; lastError = $"{curFile}: {ex.Message}";
+                Log.Error("Processing failed for " + todo[i], ex);
+            }
             RefreshList();
         }
+
+        Bar.Visibility = Visibility.Collapsed;
+        HintText.Text = ""; HintText.Visibility = Visibility.Collapsed;
+        if (errors > 0)
+        {
+            // Keep errors visible instead of silently returning to "ready".
+            PhaseText.Foreground = System.Windows.Media.Brushes.IndianRed;
+            PhaseText.Text = Strings.Get("DoneWithErrors", errors, lastError);
+            HintText.Text = Strings.Get("LogHint", Log.Path ?? ""); HintText.Visibility = Visibility.Visible;
+        }
+        else ProgressStrip.Visibility = Visibility.Collapsed;
         SetReady();
     }
 

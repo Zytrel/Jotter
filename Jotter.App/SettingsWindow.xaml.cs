@@ -26,6 +26,7 @@ public partial class SettingsWindow : Window
         LlmBox.Content = Strings.Get("UseLlm");
         MinimizeBox.Content = Strings.Get("MinimizeToTray");
         CloseBox.Content = Strings.Get("CloseToTray");
+        LogBtn.Content = Strings.Get("OpenLog");
         OkBtn.Content = Strings.Get("Ok");
         CancelBtn.Content = Strings.Get("Cancel");
 
@@ -53,6 +54,12 @@ public partial class SettingsWindow : Window
     {
         var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = Directory.Exists(Result.Folder) ? Result.Folder : null };
         if (dlg.ShowDialog(this) == true) { Result.Folder = dlg.FolderName; FolderBox.Text = Result.Folder; }
+    }
+
+    void Log_Click(object sender, RoutedEventArgs e)
+    {
+        if (Jotter.Core.Log.Path is { } p && File.Exists(p))
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(p) { UseShellExecute = true });
     }
 
     void Ok_Click(object sender, RoutedEventArgs e)
