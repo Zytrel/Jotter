@@ -10,6 +10,12 @@
     <ComboBox x:Name="ThemeBox" Margin="0,0,0,14" Padding="6,4"/>
     <TextBlock x:Name="SpeechLabel" Margin="0,0,0,4" Foreground="{DynamicResource Muted}"/>
     <ComboBox x:Name="SpeechBox" Margin="0,0,0,14" Padding="6,4"/>
+    <StackPanel x:Name="ModelLabelRow" Orientation="Horizontal" Margin="0,0,0,4"/>
+    <ComboBox x:Name="ModelBox" Margin="0,0,0,4" Padding="6,4"/>
+    <TextBlock x:Name="HwText" Margin="0,0,0,14" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+    <StackPanel x:Name="DeviceLabelRow" Orientation="Horizontal" Margin="0,0,0,4"/>
+    <ComboBox x:Name="DeviceBox" Margin="0,0,0,14" Padding="6,4"/>
+    <CheckBox x:Name="UpdateBox" Margin="0,0,0,14"/>
     <TextBlock x:Name="FolderLabel" Margin="0,0,0,4" Foreground="{DynamicResource Muted}"/>
     <DockPanel Margin="0,0,0,14">
       <Button x:Name="BrowseBtn" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="12,4" Click="Browse_Click"/>

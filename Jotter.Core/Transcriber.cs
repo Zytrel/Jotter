@@ -1,8 +1,27 @@
 using System.Text.RegularExpressions;
 using Whisper.net;
 using Whisper.net.Ggml;
+using Whisper.net.LibraryLoader;
 
 namespace Jotter.Core;
+
+public enum WhisperDevice { Auto, Gpu, Cpu }
+
+/// <summary>Runs work in the background and gives up waiting after a timeout (the abandoned work is cancelled, not awaited).</summary>
+public static class Watchdog
+{
+    public static async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> work, TimeSpan timeout, CancellationToken ct)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var task = Task.Run(() => work(cts.Token), CancellationToken.None);
+        var finished = await Task.WhenAny(task, Task.Delay(timeout, ct));
+        if (finished == task) return await task;
+        ct.ThrowIfCancellationRequested();
+        cts.Cancel();
+        _ = task.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);   // never leave an unobserved exception behind
+        throw new TimeoutException($"No result after {timeout.TotalSeconds:0} seconds.");
+    }
+}
 
 public interface ITranscriber { Task<string> TranscribeAsync(Stream wav16kMono, CancellationToken ct = default); }
 
@@ -14,18 +33,27 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     readonly string language;
     readonly Action<ProgressInfo>? report;
     readonly ModelRepairPrompt? askRepair;
+    readonly WhisperDevice device;
+    readonly Action<string>? onGpuFailed;
+    readonly List<WhisperFactory> abandoned = [];   // contexts of timed-out runs stay alive: disposing them while native code still runs could crash
     WhisperFactory? factory;
+    bool usingGpu;
 
     // Same files as Whisper.net's own downloader, but with progress reporting.
-    const string ModelUrlBase = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/";
+    public const string ModelUrlBase = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/";
 
     /// <param name="language">Whisper language code such as "de" or "en", or "auto" for detection.</param>
-    public WhisperTranscriber(string modelDir, string language = "auto", GgmlType type = GgmlType.LargeV3Turbo, Action<ProgressInfo>? report = null, ModelRepairPrompt? askRepair = null)
+    /// <param name="device">Auto: GPU if possible, CPU if the GPU fails or hangs. Gpu: GPU only. Cpu: CPU only.</param>
+    /// <param name="onGpuFailed">Called (with a message) when the GPU run timed out and Jotter switched to the CPU.</param>
+    public WhisperTranscriber(string modelDir, string language = "auto", GgmlType type = GgmlType.LargeV3Turbo, Action<ProgressInfo>? report = null,
+        ModelRepairPrompt? askRepair = null, WhisperDevice device = WhisperDevice.Auto, Action<string>? onGpuFailed = null)
     {
         this.report = report;
         this.askRepair = askRepair;
         this.language = language;
         this.type = type;
+        this.device = device;
+        this.onGpuFailed = onGpuFailed;
         Directory.CreateDirectory(modelDir);
         modelPath = Path.Combine(modelDir, $"ggml-{type}.bin");
     }
@@ -61,21 +89,15 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         }
         await DownloadAsync(ct);
 
-        // Per round: try the model as is (GPU if available), then forced CPU. If both fail, ask the user whether the file
-        // should be deleted and downloaded again (one retry); nothing is deleted without a yes.
+        // Per round: try the preferred device(s). If all fail, ask the user whether the file should be deleted and downloaded
+        // again (one retry); nothing is deleted without a yes.
         Exception? first = null;
         for (var round = 0; round < 2; round++)
         {
             report?.Invoke(new ProgressInfo(ProgressKind.LoadingModel));
-            foreach (var useGpu in new[] { true, false })
+            foreach (var useGpu in device switch { WhisperDevice.Cpu => new[] { false }, WhisperDevice.Gpu => new[] { true }, _ => new[] { true, false } })
             {
-                try
-                {
-                    Log.Info($"Loading Whisper model {modelPath} ({SizeOf(modelPath)}, gpu={useGpu})");
-                    factory = WhisperFactory.FromPath(modelPath, new WhisperFactoryOptions { UseGpu = useGpu });
-                    Log.Info(useGpu ? "Whisper model loaded" : "Whisper model loaded on the CPU (GPU was not usable)");
-                    return;
-                }
+                try { Load(useGpu); return; }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     first ??= ex;
@@ -90,9 +112,19 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
             "Details are in the log file; the Visual C++ runtime or a graphics driver problem can also cause this.", first);
     }
 
+    void Load(bool useGpu)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        Log.Info($"Loading Whisper model {Path.GetFileName(modelPath)} ({SizeOf(modelPath)}), requested device: {(useGpu ? "GPU" : "CPU")}");
+        // Flash attention is switched off explicitly: it is the least tested path on older GPUs.
+        factory = WhisperFactory.FromPath(modelPath, new WhisperFactoryOptions { UseGpu = useGpu, UseFlashAttention = false });
+        usingGpu = useGpu;
+        Log.Info($"Whisper model loaded in {sw.Elapsed.TotalSeconds:0.0} s; native runtime: {RuntimeOptions.LoadedLibrary}; running on {(useGpu ? "GPU" : "CPU")}");
+    }
+
     static string SizeOf(string path) => File.Exists(path) ? $"{new FileInfo(path).Length / 1_000_000} MB" : "missing";
 
-    static string Slug(GgmlType t) => t switch
+    public static string Slug(GgmlType t) => t switch
     {
         GgmlType.LargeV3Turbo => "large-v3-turbo",
         GgmlType.LargeV3 => "large-v3",
@@ -103,20 +135,57 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         _ => throw new NotSupportedException($"Model {t} is not supported")
     };
 
+    /// <summary>16 kHz mono 16-bit WAV: 32000 bytes per second (the 44-byte header is ignored).</summary>
+    static double Seconds(long wavBytes) => Math.Max(0, wavBytes - 44) / 32000.0;
+
+    /// <summary>
+    /// GPU runs get a watchdog (a hanging graphics driver would otherwise block forever): about 60 s plus twice the audio length.
+    /// CPU runs get a very generous limit so that even a slow PC finishes, but a real hang still ends with an error.
+    /// </summary>
+    static TimeSpan Limit(bool gpu, double seconds) => TimeSpan.FromSeconds(gpu ? 60 + 2 * seconds : 300 + 10 * seconds);
+
     public async Task<string> TranscribeAsync(Stream wav, CancellationToken ct = default)
     {
         await EnsureAsync(ct);
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
-        await using var p = factory!.CreateBuilder().WithLanguage(language).Build();
-        var parts = new List<string>();
-        await foreach (var seg in p.ProcessAsync(wav, ct))
-            parts.Add(seg.Tokens is { Length: > 0 } t
-                ? UnclearMarker.Render(t.Select(x => (x.Text ?? "", x.Probability)))
-                : seg.Text);
-        var text = string.Join(' ', parts);
+        using var buffer = new MemoryStream();
+        await wav.CopyToAsync(buffer, ct);
+        var bytes = buffer.ToArray();
+        var seconds = Seconds(bytes.Length);
+
+        try { return await RunAsync(bytes, seconds, ct); }
+        catch (TimeoutException ex) when (usingGpu && device == WhisperDevice.Auto)
+        {
+            // The GPU did not answer in time: keep that context alive (it is stuck), load the model on the CPU and run again.
+            Log.Error($"GPU transcription timed out after {Limit(true, seconds).TotalSeconds:0} s, switching to the CPU", ex);
+            abandoned.Add(factory!); factory = null;
+            Load(false);
+            onGpuFailed?.Invoke($"GPU transcription did not finish in time (graphics driver or GPU problem). Jotter switched to the CPU, which is slower. Model: {type}.");
+            return await RunAsync(bytes, seconds, ct);
+        }
+    }
+
+    async Task<string> RunAsync(byte[] wavBytes, double seconds, CancellationToken ct)
+    {
+        var f = factory!;
+        var gpu = usingGpu;
+        var limit = Limit(gpu, seconds);
+        Log.Info($"Transcribing {seconds:0.0} s of audio on the {(gpu ? "GPU" : "CPU")} ({type}, language {language}, limit {limit.TotalSeconds:0} s)");
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var text = await Watchdog.RunAsync(async token =>
+        {
+            await using var p = f.CreateBuilder().WithLanguage(language).Build();
+            var parts = new List<string>();
+            await foreach (var seg in p.ProcessAsync(new MemoryStream(wavBytes), token))
+                parts.Add(seg.Tokens is { Length: > 0 } t
+                    ? UnclearMarker.Render(t.Select(x => (x.Text ?? "", x.Probability)))
+                    : seg.Text);
+            return string.Join(' ', parts);
+        }, limit, ct);
+        Log.Info($"Transcription finished in {sw.Elapsed.TotalSeconds:0.0} s ({text.Length} characters)");
         text = Regex.Replace(text, @"\[[A-Z_ ]+\]|\([A-Za-z ]+\)", " "); // [BLANK_AUDIO], (Musik) ...
         return Regex.Replace(text, @"\s+", " ").Trim();
     }
 
-    public ValueTask DisposeAsync() { factory?.Dispose(); return ValueTask.CompletedTask; }
+    public ValueTask DisposeAsync() { factory?.Dispose(); return ValueTask.CompletedTask; }   // abandoned contexts are left to process exit
 }
