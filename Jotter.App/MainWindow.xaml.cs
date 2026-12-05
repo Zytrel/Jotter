@@ -93,9 +93,17 @@ public partial class MainWindow : Window
     bool trayTipShown;
     bool exiting;
 
+    /// <summary>Stores the API settings (including the DPAPI-encrypted keys) as soon as the API dialog is confirmed.</summary>
+    void SaveApiNow(ApiSettings api)
+    {
+        settings.Api = api;
+        try { settings.Save(); Log.Info("API settings saved: " + settings.Api.KeySummary()); }
+        catch (Exception ex) { Log.Error("API settings could not be saved", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+
     void Settings_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new SettingsWindow(settings) { Owner = this };
+        var dlg = new SettingsWindow(settings, SaveApiNow) { Owner = this };
         if (dlg.ShowDialog() != true) return;
         var r = dlg.Result;
         var folderChanged = r.Folder != settings.Folder;
