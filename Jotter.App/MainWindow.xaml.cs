@@ -27,6 +27,34 @@ public partial class MainWindow : Window
 
     /// <summary>The folder the app works on: the local working copy of the Drive folder when Google Drive is on, else the chosen audio folder.</summary>
     string folder => settings.Drive.Usable ? settings.Drive.CacheDir : settings.Folder;
+    // Transcript editing: the text box is editable; changes are written to the .txt when focus leaves, when another note is chosen, on rename and on exit.
+    string? shownNote;        // note whose transcript is in the box
+    bool transcriptDirty, settingTranscript;
+    readonly HashSet<string> editedNotes = new();   // edited by hand in this session: Re-transcribe asks first
+
+    void SetTranscript(string? note, string text)
+    {
+        settingTranscript = true; TranscriptBox.Text = text; settingTranscript = false;
+        shownNote = note; transcriptDirty = false;
+    }
+
+    void Transcript_Changed(object sender, TextChangedEventArgs e) { if (!settingTranscript && shownNote != null) { transcriptDirty = true; editedNotes.Add(shownNote); } }
+    void Transcript_LostFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => SaveTranscript();
+
+    void SaveTranscript()
+    {
+        if (!transcriptDirty || shownNote == null) return;
+        try
+        {
+            var txt = Path.Combine(folder, shownNote + ".txt");
+            if (!File.Exists(AudioPath(shownNote))) { transcriptDirty = false; return; }   // note was deleted or renamed meanwhile
+            AtomicFile.WriteAllText(txt, TranscriptBox.Text);
+            transcriptDirty = false;
+            Log.Info("Transcript edited and saved: " + shownNote);
+        }
+        catch (Exception ex) { Log.Error("Saving the edited transcript failed", ex); SetStatus(Strings.Get("TranscriptSaveFailed", ex.Message)); }
+    }
+
     string? Selected => NotesList.SelectedItem as string;
 
     string AudioPath(string name) =>
@@ -75,7 +103,7 @@ public partial class MainWindow : Window
     /// <summary>Header right side: folder · note count · processing status.</summary>
     void UpdateHeader()
     {
-        FolderText.Text = settings.Drive.Usable ? Strings.Get("DriveFolderLabel", settings.Drive.FolderPath) : Strings.Get("FolderLabel", ShortFolder(folder));
+        FitFolder();
         FolderText.ToolTip = settings.Drive.Usable ? settings.Drive.FolderPath + "\n" + folder : folder;
         SettingsBtn.ToolTip = Strings.Get("Settings");
         var count = Directory.Exists(folder) ? Directory.EnumerateFiles(folder).Count(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant())) : 0;
@@ -83,12 +111,69 @@ public partial class MainWindow : Window
         StatusText.Text = status.Length > 0 ? status
             : autoPaused && !scanning ? Strings.Get("PausedStatus")
             : Strings.Get("Processing") + " " + Strings.Get(StatusKey);
+        UpdateLights();
     }
 
-    static string ShortFolder(string f)
+    bool plannedGpu;   // set when the services are created: the device the local speech model will use
+    ProgressKind? activity;   // what the run is doing right now (null: nothing that uses a backend)
+    bool gpuFailed, cpuFailed, cloudFailed;   // something failed on that backend during the last run: shown as a red x
+
+    /// <summary>Marks the backend that was working when something failed.</summary>
+    void MarkFailed()
     {
-        var parts = f.TrimEnd('\\', '/').Split('\\', '/');
-        return parts.Length > 3 ? "...\\" + string.Join('\\', parts[^2..]) : f;
+        var api = settings.Api;
+        var text = activity is ProgressKind.Correcting or ProgressKind.Titling;
+        if (text ? api.TextEnabled : api.TranscribeEnabled) { cloudFailed = true; }
+        else if (LocalOnGpu()) gpuFailed = true;
+        else cpuFailed = true;
+        UpdateLights();
+    }
+
+    bool LocalOnGpu() => whisperCache is { } w && (w.Loaded ? w.UsingGpu : plannedGpu);
+
+    /// <summary>Green = this backend is doing work right now, red = not in use, red x = something failed on it in the last run.</summary>
+    void UpdateLights()
+    {
+        var api = settings.Api;
+        bool gpu = false, cpu = false, cloud = false;
+        if (scanning && activity is { } a)
+        {
+            var text = a is ProgressKind.Correcting or ProgressKind.Titling;
+            var work = a is ProgressKind.Transcribing or ProgressKind.Correcting or ProgressKind.Titling or ProgressKind.LoadingModel;
+            if (work)
+            {
+                if (a != ProgressKind.LoadingModel && (text ? api.TextEnabled : api.TranscribeEnabled)) cloud = true;
+                else if (LocalOnGpu()) gpu = true;
+                else cpu = true;
+            }
+        }
+        void Set(System.Windows.Shapes.Ellipse dot, FrameworkElement x, FrameworkElement host, bool on, bool failed, string name, string key)
+        {
+            dot.Fill = (System.Windows.Media.Brush)FindResource(on && !failed ? "StatusOn" : "Danger");
+            dot.Visibility = failed ? Visibility.Collapsed : Visibility.Visible;
+            x.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
+            host.ToolTip = Strings.Get("LightTip", name, Strings.Get(failed ? "LightFailed" : on ? "LightOn" : "LightOff"), Strings.Get(key));
+        }
+        Set(GpuDot, GpuX, GpuLight, gpu, gpuFailed, "GPU", "LightGpuInfo");
+        Set(CpuDot, CpuX, CpuLight, cpu, cpuFailed, "CPU", "LightCpuInfo");
+        Set(CloudDot, CloudX, CloudLight, cloud, cloudFailed, Strings.Get("LightCloudName"), "LightCloudInfo");
+    }
+
+    void FolderHost_SizeChanged(object sender, SizeChangedEventArgs e) => FitFolder();
+
+    /// <summary>Shows the complete folder path when it fits; otherwise cuts the beginning ("...\parent\folder") as far as needed.</summary>
+    void FitFolder()
+    {
+        if (settings.Drive.Usable) { FolderText.Text = Strings.Get("DriveFolderLabel", settings.Drive.FolderPath); return; }
+        var parts = folder.TrimEnd('\\', '/').Split('\\', '/');
+        double avail = FolderHost.ActualWidth;
+        double Width(string t) => new System.Windows.Media.FormattedText(t, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            new System.Windows.Media.Typeface(FolderText.FontFamily, FolderText.FontStyle, FolderText.FontWeight, FolderText.FontStretch), FolderText.FontSize,
+            System.Windows.Media.Brushes.Black, System.Windows.Media.VisualTreeHelper.GetDpi(this).PixelsPerDip).Width;
+        var text = Strings.Get("FolderLabel", folder);
+        for (int keep = parts.Length - 1; avail > 0 && Width(text) > avail && keep >= 1; keep--)
+            text = Strings.Get("FolderLabel", "...\\" + string.Join('\\', parts[^keep..]));
+        FolderText.Text = text;
     }
 
     void SetStatus(string text) { status = text; UpdateHeader(); }
@@ -133,7 +218,7 @@ public partial class MainWindow : Window
         UpdateTray();
         ApplyLanguage();
         UpdateDrivePoll();
-        if (folder != oldFolder) { StopPlayback(); TranscriptBox.Text = ""; _ = ScanAndProcessAsync(); }
+        if (folder != oldFolder) { SaveTranscript(); StopPlayback(); SetTranscript(null, ""); _ = ScanAndProcessAsync(); }
     }
 
     /// <summary>
@@ -229,6 +314,7 @@ public partial class MainWindow : Window
 
     void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        SaveTranscript();
         if (exiting || settings.CloseAction == "exit") return;
         if (settings.CloseAction == "tray" && scanning && MessageBox.Show(this, Strings.Get("CloseWhileBusy"), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
         { e.Cancel = true; return; }   // user wants to wait; paused mode would otherwise hide while work is running
@@ -237,6 +323,7 @@ public partial class MainWindow : Window
 
     async void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        if (Environment.GetCommandLineArgs().Contains(Autostart.Arg) && settings.CloseAction != "exit") HideToTray();   // started by Windows: stay in the tray
         UpdateHeader();
         UpdateDrivePoll();
         // First run (or folder removed): let the user pick the audio folder right away (the Drive working copy is created by the sync).
@@ -284,7 +371,19 @@ public partial class MainWindow : Window
     void Window_Closed(object? sender, EventArgs e) { drivePoll?.Stop(); StopWatching(); StopPlayback(); tray?.Dispose(); DisposeModels(); }
 
     /// <summary>Processes all recordings that are not named yet (runs when the app opens or the folder changes).</summary>
-    bool scanning;
+    bool scanningFlag;
+    /// <summary>True while a run is in progress. Changing it refreshes the status lights (they show activity only).</summary>
+    bool scanning
+    {
+        get => scanningFlag;
+        set
+        {
+            if (value && !scanningFlag) gpuFailed = cpuFailed = cloudFailed = false;   // a new run: forget the failures of the last one
+            scanningFlag = value;
+            if (!value) activity = null;
+            UpdateLights();
+        }
+    }
 
     async Task ScanAndProcessAsync()
     {
@@ -373,6 +472,7 @@ public partial class MainWindow : Window
 
     void Report(ProgressInfo p) => Dispatcher.InvokeAsync(() =>
     {
+        if (scanning) { activity = p.Kind; }
         var pct = p.Percent >= 0 ? $"{p.Percent}%" : "…";
         PhaseText.Text = p.Kind switch
         {
@@ -384,6 +484,7 @@ public partial class MainWindow : Window
             ProgressKind.Correcting => Strings.Get("PhaseCorrecting", curIndex, curTotal),
             _ => Strings.Get("PhaseTitling", curIndex, curTotal),
         };
+        UpdateLights();
         Bar.IsIndeterminate = p.Percent < 0;
         if (p.Percent >= 0) Bar.Value = p.Percent;
         if (phaseLog.ShouldLog(p, PhaseText.Text)) Log.Info("Phase: " + PhaseText.Text);
@@ -455,20 +556,24 @@ public partial class MainWindow : Window
 
     bool cpuNoticeShown;
 
+    void CloudFailed() => Dispatcher.InvokeAsync(() => { cloudFailed = true; UpdateLights(); });
+
     Services CreateServices()
     {
         var s = new Services();
         void Warn(string w) { lock (s.Warnings) s.Warnings.Add(w); }
         currentWarn = Warn;
         var modelId = settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel;
+        var autoDevice = settings.WhisperDevice == "auto";
         var device = settings.WhisperDevice switch { "gpu" => WhisperDevice.Gpu, "cpu" => WhisperDevice.Cpu, _ => WhisperDevice.Auto };
         if (device == WhisperDevice.Auto && WhisperModels.PreferCpu(Gpu?.Name, Gpu?.VramMb))
         {
             device = WhisperDevice.Cpu;   // old or small cards: CPU is the reliable default (the user can still force the GPU in the settings)
             Log.Info("Graphics card is old or has less than 6 GB: using the CPU for transcription (setting 'Graphics card only' overrides this)");
-            if (!cpuNoticeShown) { cpuNoticeShown = true; Warn(Strings.Get("GpuNotUsable")); }
+            if (!cpuNoticeShown) { cpuNoticeShown = true; if (settings.WhisperDevice != "auto") Warn(Strings.Get("GpuNotUsable")); }   // in "Auto" a CPU fallback is expected: no warning
         }
         Log.Info($"Whisper model: {modelId} (setting '{settings.WhisperModel}'), device setting: {device}, GPU: {(Gpu == null ? "unknown" : Gpu.Name + ", " + Gpu.VramMb + " MB")}");
+        plannedGpu = device != WhisperDevice.Cpu;
         var key = $"{modelId}|{device}|{settings.SpeechLanguage}";
         if (whisperCache != null && (whisperKey != key || whisperCache.Failed))
         {
@@ -482,7 +587,8 @@ public partial class MainWindow : Window
             whisperCache = new WhisperTranscriber(ModelsDir, settings.SpeechLanguage, WhisperModels.Get(modelId).Type, Report, AskRepair, device,
                 onGpuFailed: _ =>
                 {
-                    currentWarn?.Invoke(Strings.Get("GpuFellBack"));
+                    Dispatcher.InvokeAsync(() => { gpuFailed = true; UpdateLights(); });
+                    if (!autoDevice) currentWarn?.Invoke(Strings.Get("GpuFellBack"));   // in "Auto" the fallback is expected
                     settings.WhisperDevice = "cpu"; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); }
                     whisperKey = $"{modelId}|{WhisperDevice.Cpu}|{settings.SpeechLanguage}";   // it runs on the CPU now: no reload because of the changed setting
                 });
@@ -506,9 +612,9 @@ public partial class MainWindow : Window
             try
             {
                 var ep = api.ToEndpoint(api.TranscribeProvider, true);
-                transcriber = new FallbackTranscriber(ApiTranscriber.Create(ep, settings.SpeechLanguage, report: Report), s.Whisper, Warn, policy);
+                transcriber = new FallbackTranscriber(ApiTranscriber.Create(ep, settings.SpeechLanguage, report: Report), s.Whisper, w => { CloudFailed(); Warn(w); }, policy);
             }
-            catch (Exception ex) { Log.Error("API transcription is not usable", ex); Warn("API transcription is not usable (" + ex.Message + "). Using local Whisper."); }
+            catch (Exception ex) { Log.Error("API transcription is not usable", ex); CloudFailed(); Warn("API transcription is not usable (" + ex.Message + "). Using local Whisper."); }
         }
 
         ITitleGenerator localTitles = s.Llm != null ? s.Llm : new HeuristicTitleGenerator();
@@ -517,7 +623,7 @@ public partial class MainWindow : Window
         if (api.TextEnabled)
         {
             var tasks = new TextTasks(new ApiTextClient(api.ToEndpoint(api.TextProvider, false)).AskAsync, new HeuristicTitleGenerator());
-            var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, Warn, policy);
+            var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, w => { CloudFailed(); Warn(w); }, policy);
             titles = fb; corrector = fb;
         }
         s.Proc = new NoteProcessor(new AudioTools(), transcriber, titles, corrector, Report);
@@ -576,7 +682,9 @@ public partial class MainWindow : Window
         if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); return; }
         RefreshList();
         var todo = NoteProcessor.FindNew(folder).ToList();
-        Log.Info($"Scan of {folder}: {todo.Count} new recording(s)");
+        var transcribeOnly = NoteProcessor.FindUntranscribed(folder).ToList();   // named recordings without a transcript: transcript only, never renamed
+        todo.AddRange(transcribeOnly);
+        Log.Info($"Scan of {folder}: {todo.Count} new recording(s)" + (transcribeOnly.Count > 0 ? $" ({transcribeOnly.Count} named without transcript)" : ""));
         if (todo.Count == 0) { SetReady(); ProgressStrip.Visibility = Visibility.Collapsed; return; }
 
         var api = settings.Api;
@@ -593,11 +701,17 @@ public partial class MainWindow : Window
             if (autoPaused) { Log.Info($"Paused: {todo.Count - i} recording(s) left for later"); break; }
             curIndex = i + 1; curFile = Path.GetFileName(todo[i]);
             Report(new ProgressInfo(ProgressKind.Transcribing));
-            try { var path = todo[i]; var token = runCts!.Token; await Task.Run(() => svc.Proc.ProcessAsync(path, token)); }
+            try
+            {
+                var path = todo[i]; var token = runCts!.Token;
+                if (transcribeOnly.Contains(path)) await Task.Run(() => svc.Proc.RetranscribeAsync(path, token));
+                else await Task.Run(() => svc.Proc.ProcessAsync(path, token));
+            }
+            catch (NoSpeechException) { Log.Info("No speech in " + todo[i] + ": no transcript written"); }
             catch (OperationCanceledException) when (autoPaused) { Log.Info("Stopped by the user during " + todo[i]); break; }
             catch (Exception ex)
             {
-                errors++; lastError = $"{curFile}: {ex.Message}";
+                errors++; lastError = $"{curFile}: {ex.Message}"; MarkFailed();
                 Log.Error("Processing failed for " + todo[i], ex);
                 if (FindModelLoadFailure(ex) is { } load)
                 {
@@ -617,7 +731,13 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Creates the transcript of the selected note again. Never renames: renaming stays manual (Rename button).</summary>
-    void Retranscribe_Click(object sender, RoutedEventArgs e) { if (Selected != null) _ = RetranscribeAsync(Selected); }
+    void Retranscribe_Click(object sender, RoutedEventArgs e)
+    {
+        if (Selected == null) return;
+        if (editedNotes.Contains(Selected) && MessageBox.Show(this, Strings.Get("EditedRetranscribe"), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        transcriptDirty = false;   // the user agreed to replace the edits
+        _ = RetranscribeAsync(Selected);
+    }
 
     async Task RetranscribeAsync(string name)
     {
@@ -636,13 +756,13 @@ public partial class MainWindow : Window
             await using var svc = CreateServices();
             var token = runCts!.Token;
             var text = await Task.Run(() => svc.Proc.RetranscribeAsync(audio, token));
-            if (Selected == name) TranscriptBox.Text = text;
+            if (Selected == name) { SetTranscript(name, text); editedNotes.Remove(name); }
             warnings.AddRange(svc.Warnings);
         }
         catch (OperationCanceledException) when (autoPaused) { Log.Info("Re-transcribe stopped by the user: " + audio); }
         catch (Exception ex)
         {
-            errors = 1; lastError = Strings.Get("RetranscribeFailed", ex.Message);
+            errors = 1; lastError = Strings.Get("RetranscribeFailed", ex.Message); MarkFailed();
             Log.Error("Re-transcribe failed for " + audio, ex);
         }
         finally
@@ -670,11 +790,12 @@ public partial class MainWindow : Window
     void NotesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         var name = Selected;
+        SaveTranscript();   // keep edits of the note that was shown before
         StopPlayback();   // position and length belong to the selected note
         PlayBtn.IsEnabled = RetranscribeBtn.IsEnabled = RenameBtn.IsEnabled = DeleteBtn.IsEnabled = name != null;
-        if (name == null) { TitleText.Text = MetaText.Text = TranscriptBox.Text = ""; total = TimeSpan.Zero; UpdateSeekUi(); return; }
+        if (name == null) { TitleText.Text = MetaText.Text = ""; SetTranscript(null, ""); total = TimeSpan.Zero; UpdateSeekUi(); return; }
         var txt = Path.Combine(folder, name + ".txt");
-        TranscriptBox.Text = File.Exists(txt) ? File.ReadAllText(txt) : "";
+        SetTranscript(name, File.Exists(txt) ? File.ReadAllText(txt) : "");
 
         // "2026-12-03 0505h (1) - Title": show the title, then date · time · duration · normalized.
         var m = System.Text.RegularExpressions.Regex.Match(name, @"^(\d{4}-\d{2}-\d{2}) (\d{2})(\d{2})h(?: \(\d+\))? - (.+)$");
@@ -774,6 +895,7 @@ public partial class MainWindow : Window
     void Rename_Click(object sender, RoutedEventArgs e)
     {
         if (Selected == null) return;
+        SaveTranscript();
         var old = Selected;
         var input = Interaction.InputBox(Strings.Get("RenamePrompt"), Strings.Get("Rename"), old);
         if (string.IsNullOrWhiteSpace(input) || input == old) return;
@@ -795,6 +917,7 @@ public partial class MainWindow : Window
         if (Selected == null) return;
         if (MessageBox.Show(Strings.Get("DeleteConfirm", Selected), Strings.Get("Delete"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         StopPlayback();
+        transcriptDirty = false;
         File.Delete(AudioPath(Selected));
         var txt = Path.Combine(folder, Selected + ".txt");
         if (File.Exists(txt)) File.Delete(txt);
@@ -811,7 +934,7 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog() != true) return;
         settings.Folder = dlg.FolderName; settings.Save();
         StopPlayback();
-        TranscriptBox.Text = "";
+        SaveTranscript(); SetTranscript(null, "");
         await ScanAndProcessAsync();
     }
 }

@@ -68,6 +68,8 @@ public partial class SettingsWindow : Window
         CloseBox.IsChecked = Result.CloseAction != "exit";
         ActiveBox.IsChecked = Result.CloseAction == "background";
         ActiveBox.IsEnabled = CloseBox.IsChecked == true;
+        AutoBox.Content = Strings.Get("RunAtStartup"); AutoBox.ToolTip = Strings.Get("Tip.RunAtStartup");
+        AutoBox.IsChecked = Autostart.IsEnabled();
         UpdateBox.IsChecked = Result.CheckModelUpdates;
     }
 
@@ -139,6 +141,8 @@ public partial class SettingsWindow : Window
         Result.CloseAction = CloseBox.IsChecked != true ? "exit" : ActiveBox.IsChecked == true ? "background" : "tray";
         Result.CheckModelUpdates = UpdateBox.IsChecked == true;
         Result.FallbackMode = (string)((ComboBoxItem)FallbackBox.SelectedItem).Tag;
+        try { Autostart.Set(AutoBox.IsChecked == true); }
+        catch (Exception ex) { Log.Error("Run at startup could not be changed", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
         DialogResult = true;
     }
 }
