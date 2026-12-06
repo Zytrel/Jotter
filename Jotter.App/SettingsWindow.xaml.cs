@@ -32,6 +32,7 @@ public partial class SettingsWindow : Window
         UpdateBox.Content = Strings.Get("CheckModelUpdates");
         ApiBtn.Content = Strings.Get("ApiButton");
         LogBtn.Content = Strings.Get("OpenLog");
+        VersionText.Text = Strings.Get("VersionLabel", VersionInfo.Text);
         OkBtn.Content = Strings.Get("Ok");
         CancelBtn.Content = Strings.Get("Cancel");
 
