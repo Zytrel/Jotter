@@ -274,6 +274,7 @@ public partial class MainWindow : Window
         scanning = true;
         runCts = new CancellationTokenSource();
         try { await ScanCoreAsync(); } finally { scanning = false; runCts.Dispose(); runCts = null; }
+        CleanupModels();
     }
 
     int curIndex, curTotal;
@@ -308,6 +309,34 @@ public partial class MainWindow : Window
         public LocalLlm? Llm;
         public readonly List<string> Warnings = [];
         public async ValueTask DisposeAsync() { await Whisper.DisposeAsync(); Llm?.Dispose(); }
+    }
+
+    /// <summary>Asks before the local model replaces a failed online backend. Runs on the UI thread.</summary>
+    Task<bool> AskFallback(string task, string error)
+    {
+        var tcs = new TaskCompletionSource<bool>();
+        Dispatcher.InvokeAsync(() =>
+        {
+            Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            var yes = MessageBox.Show(this, Strings.Get("FallbackQuestion", Strings.Get(task == "text" ? "FallbackTaskText" : "FallbackTaskTranscription"), error),
+                "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+            tcs.SetResult(yes);
+        });
+        return tcs.Task;
+    }
+
+    /// <summary>Deletes model files that are no longer needed (other Whisper models once the chosen one is complete; the AI model when local AI is off).</summary>
+    void CleanupModels()
+    {
+        try
+        {
+            var type = WhisperModels.Get(settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel).Type;
+            var keep = WhisperTranscriber.FileName(type);
+            var path = Path.Combine(ModelsDir, keep);
+            var complete = File.Exists(path) && new FileInfo(path).Length >= WhisperTranscriber.MinBytes(type);
+            ModelCleanup.Delete(ModelCleanup.FindObsolete(ModelsDir, keep, complete, settings.UseLlm, LocalLlm.ModelFile));
+        }
+        catch (Exception ex) { Log.Error("Model cleanup failed", ex); }
     }
 
     /// <summary>Asks whether a damaged/unloadable model file may be deleted and downloaded again. Runs on the UI thread.</summary>
@@ -356,6 +385,7 @@ public partial class MainWindow : Window
             });
         s.Llm = settings.UseLlm ? new LocalLlm(ModelsDir, Report, AskRepair) : null;
         var api = settings.Api;
+        var policy = new FallbackPolicy(AskFallback);
 
         ITranscriber transcriber = s.Whisper;
         if (api.TranscribeEnabled)
@@ -363,7 +393,7 @@ public partial class MainWindow : Window
             try
             {
                 var ep = api.ToEndpoint(api.TranscribeProvider, true);
-                transcriber = new FallbackTranscriber(ApiTranscriber.Create(ep, settings.SpeechLanguage, report: Report), s.Whisper, Warn);
+                transcriber = new FallbackTranscriber(ApiTranscriber.Create(ep, settings.SpeechLanguage, report: Report), s.Whisper, Warn, policy);
             }
             catch (Exception ex) { Log.Error("API transcription is not usable", ex); Warn("API transcription is not usable (" + ex.Message + "). Using local Whisper."); }
         }
@@ -374,7 +404,7 @@ public partial class MainWindow : Window
         if (api.TextEnabled)
         {
             var tasks = new TextTasks(new ApiTextClient(api.ToEndpoint(api.TextProvider, false)).AskAsync, new HeuristicTitleGenerator());
-            var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, Warn);
+            var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, Warn, policy);
             titles = fb; corrector = fb;
         }
         s.Proc = new NoteProcessor(new AudioTools(), transcriber, titles, corrector, Report);

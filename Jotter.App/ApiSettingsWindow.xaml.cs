@@ -103,6 +103,9 @@ public partial class ApiSettingsWindow : Window
             blocks.First(b => b.Info.Id == id).Expander.IsExpanded = true;
     }
 
+    /// <summary>Shown in the key field while a key is stored; leaving it unchanged keeps the stored key.</summary>
+    const string KeyPlaceholder = "******";
+
     Block BuildBlock(ProviderInfo info)
     {
         var cfg = Result.For(info.Id);
@@ -130,8 +133,9 @@ public partial class ApiSettingsWindow : Window
         void RefreshState() => state.Text = Strings.Get("ApiKey") + " " + (cfg.KeyProtected.Length > 0 ? Strings.Get("ApiKeySaved") : Strings.Get("ApiKeyNone"));
         RefreshState();
         var key = new PasswordBox { Padding = new Thickness(6, 4, 6, 4), ToolTip = Tip(Strings.Get("Tip.Key")) };
+        if (cfg.KeyProtected.Length > 0) key.Password = KeyPlaceholder;   // the real key is never shown, only that one is stored
         var remove = new Button { Content = Strings.Get("ApiRemoveKey"), Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(8, 0, 0, 0) };
-        key.PasswordChanged += (_, _) => { if (key.Password.Length > 0) state.Text = Strings.Get("ApiKey") + " " + Strings.Get("ApiKeyPending"); else RefreshState(); };
+        key.PasswordChanged += (_, _) => { if (key.Password.Length > 0 && key.Password != KeyPlaceholder) state.Text = Strings.Get("ApiKey") + " " + Strings.Get("ApiKeyPending"); else RefreshState(); };
         remove.Click += (_, _) => { cfg.KeyProtected = ""; key.Clear(); RefreshState(); };
         var keyRow = new DockPanel();
         DockPanel.SetDock(remove, Dock.Right);
@@ -169,7 +173,7 @@ public partial class ApiSettingsWindow : Window
             c.Endpoint = b.Endpoint.Text.Trim() == b.Info.DefaultUrl ? "" : b.Endpoint.Text.Trim();
             if (b.TModel != null) c.TranscribeModel = b.TModel.Text.Trim() == b.Info.TranscribeModel ? "" : b.TModel.Text.Trim();
             if (b.XModel != null) c.TextModel = b.XModel.Text.Trim() == b.Info.TextModel ? "" : b.XModel.Text.Trim();
-            if (b.Key.Password.Length > 0) c.Key = b.Key.Password;   // blank = keep the saved key
+            if (b.Key.Password.Length > 0 && b.Key.Password != KeyPlaceholder) c.Key = b.Key.Password;   // placeholder or blank = keep the saved key
         }
 
         // A selected provider needs a key (except a custom/local server, which may not use one).

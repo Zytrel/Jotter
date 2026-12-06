@@ -66,7 +66,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     }
 
     /// <summary>Smaller than this (about 95% of the real size) means the file is incomplete, e.g. an interrupted download.</summary>
-    static long MinBytes(GgmlType t) => t switch
+    public static long MinBytes(GgmlType t) => t switch
     {
         GgmlType.LargeV3Turbo => 1_550_000_000, GgmlType.LargeV3 => 2_900_000_000, GgmlType.Medium => 1_400_000_000,
         GgmlType.Small => 440_000_000, GgmlType.Base => 130_000_000, GgmlType.Tiny => 70_000_000, _ => 0
@@ -138,6 +138,8 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     }
 
     static string SizeOf(string path) => File.Exists(path) ? $"{new FileInfo(path).Length / 1_000_000} MB" : "missing";
+
+    public static string FileName(GgmlType t) => $"ggml-{t}.bin";
 
     public static string Slug(GgmlType t) => t switch
     {
