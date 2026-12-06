@@ -1,11 +1,13 @@
 name: Build
 
+# Manual only (Actions tab > Build > Run workflow). No automatic triggers, to save Actions minutes
+# (Windows runners are billed at 2x).
 on:
   workflow_dispatch:
-  push:
-    tags: ['v*']
-    branches: ['**']
-  pull_request:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -13,6 +15,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -42,10 +45,4 @@ jobs:
         with:
           name: Jotter-win-x64
           path: Jotter-win-x64.zip
-
-      # Push a tag such as v0.1.0 to publish the zip as a GitHub release.
-      - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: Jotter-win-x64.zip
+          retention-days: 3

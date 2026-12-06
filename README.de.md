@@ -75,7 +75,7 @@ dotnet test Jotter.Tests
 dotnet publish Jotter.App -c Release -r win-x64 --self-contained false -o out
 ```
 
-Der GitHub-Actions-Workflow (`.github/workflows/build.yml`) macht dasselbe bei jedem Push, jedem Pull Request und manuell und lädt `Jotter-win-x64.zip` als Artefakt hoch (Reiter Actions, Lauf, Artifacts; dein PC muss dafür nicht an sein). Ein Tag wie `v0.1.0` veröffentlicht die Zip-Datei zusätzlich als GitHub-Release. Die GPU-Transkription selbst läuft nur auf einem PC mit Nvidia-GPU.
+Der GitHub-Actions-Workflow (`.github/workflows/build.yml`) macht dasselbe, läuft aber **nur manuell** (spart Actions-Minuten): Reiter Actions, Build, Run workflow. Er lädt `Jotter-win-x64.zip` als Artefakt hoch (3 Tage aufbewahrt). Bei Push oder Pull Request läuft nichts automatisch; Änderungen daher lokal mit `dotnet build` und `dotnet test` prüfen. Die GPU-Transkription selbst läuft nur auf einem PC mit Nvidia-GPU.
 
 ## Aufbau
 
