@@ -39,10 +39,41 @@ public class Settings
     public static readonly (string Code, string En, string De)[] SpeechLanguages =
         [("auto", "Auto-detect", "Automatisch"), ("en", "English", "Englisch"), ("de", "German", "Deutsch")];
 
-    static readonly string PathOnDisk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Jotter", "settings.json");
+    /// <summary>Debug and Release builds keep separate settings (and log) so they never overwrite each other. Downloaded models stay shared (they are large).</summary>
+    public const string ConfigName =
+#if DEBUG
+        "Debug";
+#else
+        "Release";
+#endif
+
+    static readonly string LegacyPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Jotter", "settings.json");
+    // Release keeps the original location; Debug uses a subfolder.
+    internal static string PathOnDisk { get; } = ConfigName == "Debug"
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Jotter", "Debug", "settings.json")
+        : LegacyPath;
+
+    /// <summary>Log file of this build configuration.</summary>
+    public static string LogPath { get; } = ConfigName == "Debug"
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "Debug", "jotter.log")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "jotter.log");
+
+    /// <summary>First start of the Debug build: take over the existing settings once (folder, theme, DPAPI-protected API keys), so nothing is lost.</summary>
+    static void MigrateOnce()
+    {
+        try
+        {
+            if (PathOnDisk == LegacyPath || File.Exists(PathOnDisk) || !File.Exists(LegacyPath)) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(PathOnDisk)!);
+            File.Copy(LegacyPath, PathOnDisk);
+            Log.Info("Debug build: copied the existing settings once to " + PathOnDisk);
+        }
+        catch (Exception ex) { Log.Error("Copying the existing settings failed", ex); }
+    }
 
     public static Settings Load()
     {
+        MigrateOnce();
         try
         {
             if (File.Exists(PathOnDisk))
