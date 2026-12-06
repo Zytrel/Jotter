@@ -4,7 +4,7 @@ public interface IAudioTools
 {
     /// <summary>Decodes the file to 16 kHz mono WAV for Whisper.</summary>
     Stream DecodeTo16kWav(string path);
-    /// <summary>Normalizes the loudness of the file in place (m4a stays m4a).</summary>
+    /// <summary>Normalizes the loudness of the file in place, keeping its format. On failure the original must stay untouched.</summary>
     void NormalizeInPlace(string path);
 }
 
@@ -57,7 +57,10 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         ct.ThrowIfCancellationRequested();
         EnsureUnchanged(path, before);   // the transcript would only cover part of a recording that grew meanwhile
         report?.Invoke(new ProgressInfo(ProgressKind.Normalizing));
-        audio.NormalizeInPlace(path);
+        // Loudness is a nicety: if it fails (unusual sample rate, codec problem), the recording keeps its original audio and is still
+        // transcribed and renamed, instead of failing again on every scan.
+        try { audio.NormalizeInPlace(path); }
+        catch (Exception ex) { Log.Error("Normalizing failed, keeping the original audio of " + path, ex); }
         var existing = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>();
         var name = NoteNaming.Build(when, NoteNaming.NextCounter(when, existing), title);
 

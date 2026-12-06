@@ -138,6 +138,21 @@ public class ProcessorTests : IDisposable
         Assert.Equal([p], NoteProcessor.FindNew(dir));
     }
 
+    sealed class BrokenNormalizer : IAudioTools
+    {
+        public Stream DecodeTo16kWav(string path) => new MemoryStream();
+        public void NormalizeInPlace(string path) => throw new InvalidOperationException("unsupported sample rate");
+    }
+
+    [Fact] public async Task Failed_normalizing_still_renames_and_writes_transcript()
+    {
+        var p = Make("Neue Aufnahme.m4a");
+        var r = await new NoteProcessor(new BrokenNormalizer(), new FakeTranscriber("Kratzen verstärkt Juckreiz."), new HeuristicTitleGenerator()).ProcessAsync(p);
+        Assert.True(File.Exists(r.NewPath));
+        Assert.Equal("x", File.ReadAllText(r.NewPath!));   // original audio kept
+        Assert.True(File.Exists(Path.ChangeExtension(r.NewPath!, ".txt")));
+    }
+
     [Fact] public void ExistingNamedFilesAreNotProcessedAgain()
     {
         Make("2026-12-03 0505h - Old.m4a"); Make("new.m4a");
