@@ -74,8 +74,8 @@
       <Border Grid.Row="0" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="16,12">
         <DockPanel>
           <TextBlock Text="Audio Notes" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" TextBlock.FontSize="12">
-            <TextBlock x:Name="FolderText" Foreground="{DynamicResource Muted}" MaxWidth="300" TextTrimming="CharacterEllipsis"/>
+          <StackPanel DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center" TextBlock.FontSize="12">
+          <StackPanel Orientation="Horizontal">
             <TextBlock x:Name="CountText" Foreground="{DynamicResource Muted}"/>
             <TextBlock x:Name="StatusText" Foreground="{DynamicResource Muted}" MaxWidth="320" TextTrimming="CharacterEllipsis"/>
             <Button x:Name="PauseBtn" Style="{StaticResource LinkButton}" Margin="14,0,0,0" FontSize="12" Click="Pause_Click"/>
@@ -94,6 +94,8 @@
             </StackPanel>
             </StackPanel>
             <Button x:Name="SettingsBtn" Style="{StaticResource LinkButton}" Margin="14,0,0,0" FontSize="16" Content="⚙" Click="Settings_Click"/>
+          </StackPanel>
+          <TextBlock x:Name="FolderText" Foreground="{DynamicResource Muted}" MaxWidth="300" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" Margin="0,2,0,0"/>
           </StackPanel>
         </DockPanel>
       </Border>
