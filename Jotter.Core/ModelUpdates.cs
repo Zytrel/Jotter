@@ -24,8 +24,7 @@ public static class ModelUpdates
         try
         {
             if (!File.Exists(path)) return null;   // not downloaded yet: the normal download fetches the current version
-            using var http = handler == null ? new HttpClient() : new HttpClient(handler, false);
-            http.Timeout = TimeSpan.FromSeconds(20);
+            using var http = ApiHttp.Create(TimeSpan.FromSeconds(20), handler);
             using var resp = await http.SendAsync(new HttpRequestMessage(HttpMethod.Head, url), ct);
             if (!resp.IsSuccessStatusCode) { Log.Info($"Model update check for {name}: HTTP {(int)resp.StatusCode}"); return null; }
             var bytes = resp.Content.Headers.ContentLength ?? -1;
