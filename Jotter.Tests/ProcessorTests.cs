@@ -104,6 +104,40 @@ public class ProcessorTests : IDisposable
         Assert.Equal(0, audio.Normalized);
     }
 
+    /// <summary>Simulates a recording that is still being synced: the file grows while it is transcribed.</summary>
+    sealed class GrowingFileTranscriber(string path, string text) : ITranscriber
+    {
+        public Task<string> TranscribeAsync(Stream s, CancellationToken ct = default) { File.AppendAllText(path, "more audio"); return Task.FromResult(text); }
+    }
+
+    [Theory]
+    [InlineData("")]                               // looked silent so far: must not be deleted
+    [InlineData("Erster Teil einer Aufnahme.")]    // partial transcript: must not be renamed
+    public async Task File_that_changes_during_processing_is_left_untouched(string text)
+    {
+        var audio = new FakeAudio();
+        var p = Make("Wird noch kopiert.m4a");
+        var proc = new NoteProcessor(audio, new GrowingFileTranscriber(p, text), new HeuristicTitleGenerator());
+        await Assert.ThrowsAsync<IOException>(() => proc.ProcessAsync(p));
+        Assert.True(File.Exists(p));
+        Assert.Equal("xmore audio", File.ReadAllText(p));
+        Assert.Equal(0, audio.Normalized);
+        Assert.Equal([p], Directory.GetFiles(dir));
+        Assert.Equal([p], NoteProcessor.FindNew(dir));   // still queued for the next scan
+    }
+
+    [Fact] public async Task Failed_transcript_write_restores_the_original_name()
+    {
+        var p = Make("Neue Aufnahme.m4a");
+        // Block the transcript's temp file with a folder of the same name, so writing the .txt fails after the rename.
+        Directory.CreateDirectory(Path.Combine(dir, "2026-12-03 0505h - Kratzen verstärkt Juckreiz.txt.tmp"));
+        var proc = new NoteProcessor(new FakeAudio(), new FakeTranscriber("Kratzen verstärkt Juckreiz."), new HeuristicTitleGenerator());
+        await Assert.ThrowsAnyAsync<Exception>(() => proc.ProcessAsync(p));
+        Assert.True(File.Exists(p));
+        Assert.Equal([p], Directory.GetFiles(dir));
+        Assert.Equal([p], NoteProcessor.FindNew(dir));
+    }
+
     [Fact] public void ExistingNamedFilesAreNotProcessedAgain()
     {
         Make("2026-12-03 0505h - Old.m4a"); Make("new.m4a");
