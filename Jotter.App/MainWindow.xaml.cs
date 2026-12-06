@@ -385,6 +385,7 @@ public partial class MainWindow : Window
             });
         s.Llm = settings.UseLlm ? new LocalLlm(ModelsDir, Report, AskRepair) : null;
         var api = settings.Api;
+        Log.Info(api.TranscribeEnabled ? $"Transcription backend: online ({api.TranscribeProvider}); local {modelId} on {device} is used only as fallback (mode {settings.FallbackMode})" : $"Transcription backend: local {modelId} on {device}");
         var policy = new FallbackPolicy(settings.FallbackMode switch
         {
             "always" => (_, _) => Task.FromResult(true),

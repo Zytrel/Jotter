@@ -14,7 +14,8 @@
     <ComboBox x:Name="ModelBox" Margin="0,0,0,4" Padding="6,4"/>
     <TextBlock x:Name="HwText" Margin="0,0,0,14" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
     <StackPanel x:Name="DeviceLabelRow" Orientation="Horizontal" Margin="0,0,0,4"/>
-    <ComboBox x:Name="DeviceBox" Margin="0,0,0,14" Padding="6,4"/>
+    <ComboBox x:Name="DeviceBox" Margin="0,0,0,4" Padding="6,4"/>
+    <TextBlock x:Name="ApiHintText" Margin="0,0,0,14" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Accent}" Visibility="Collapsed"/>
     <StackPanel x:Name="FallbackLabelRow" Orientation="Horizontal" Margin="0,0,0,4"/>
     <ComboBox x:Name="FallbackBox" Margin="0,0,0,14" Padding="6,4"/>
     <CheckBox x:Name="UpdateBox" Foreground="{DynamicResource Text}" Margin="0,0,0,14"/>
