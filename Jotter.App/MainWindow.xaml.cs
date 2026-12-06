@@ -619,6 +619,8 @@ public partial class MainWindow : Window
         SetReady();
     }
 
+    readonly NoSpeechMemory noSpeech = new();   // named recordings without speech: not transcribed again on every scan
+
     async Task ScanCoreAsync()
     {
         UpdateHeader();
@@ -626,7 +628,7 @@ public partial class MainWindow : Window
         if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); return; }
         RefreshList();
         var todo = NoteProcessor.FindNew(folder).ToList();
-        var transcribeOnly = NoteProcessor.FindUntranscribed(folder).ToList();   // named recordings without a transcript: transcript only, never renamed
+        var transcribeOnly = NoteProcessor.FindUntranscribed(folder).Where(f => !noSpeech.Contains(f)).ToList();   // named recordings without a transcript: transcript only, never renamed
         todo.AddRange(transcribeOnly);
         Log.Info($"Scan of {folder}: {todo.Count} new recording(s)" + (transcribeOnly.Count > 0 ? $" ({transcribeOnly.Count} named without transcript)" : ""));
         if (todo.Count == 0) { SetReady(); ProgressStrip.Visibility = Visibility.Collapsed; return; }
@@ -651,7 +653,7 @@ public partial class MainWindow : Window
                 if (transcribeOnly.Contains(path)) await Task.Run(() => svc.Proc.RetranscribeAsync(path, token));
                 else await Task.Run(() => svc.Proc.ProcessAsync(path, token));
             }
-            catch (NoSpeechException) { Log.Info("No speech in " + todo[i] + ": no transcript written"); }
+            catch (NoSpeechException) { Log.Info("No speech in " + todo[i] + ": no transcript written"); if (transcribeOnly.Contains(todo[i])) noSpeech.Add(todo[i]); }
             catch (OperationCanceledException) when (autoPaused) { Log.Info("Stopped by the user during " + todo[i]); break; }
             catch (Exception ex)
             {
