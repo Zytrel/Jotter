@@ -10,6 +10,8 @@ public interface IAudioTools
 
 public record ProcessResult(string OriginalPath, string? NewPath, string Transcript, bool Deleted);
 
+public sealed class NoSpeechException(string message) : InvalidOperationException(message);
+
 /// <summary>Fully automatic processing of new recordings: transcribe, delete if no speech, normalize, title, rename, write .txt.</summary>
 public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGenerator titles, ITranscriptCorrector? corrector = null, Action<ProgressInfo>? report = null)
 {
@@ -19,6 +21,17 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         Directory.EnumerateFiles(folder)
             .Where(f => Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
             .Where(f => !NoteNaming.IsAlreadyNamed(Path.GetFileNameWithoutExtension(f)))
+            .OrderBy(File.GetLastWriteTime);
+
+    /// <summary>
+    /// Recordings that already have a final-looking name (made by hand, by an older version or by the recorder app) but no transcript.
+    /// They are transcribed without being renamed or deleted.
+    /// </summary>
+    public static IEnumerable<string> FindUntranscribed(string folder) =>
+        Directory.EnumerateFiles(folder)
+            .Where(f => Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
+            .Where(f => NoteNaming.IsAlreadyNamed(Path.GetFileNameWithoutExtension(f)))
+            .Where(f => !File.Exists(Path.ChangeExtension(f, ".txt")))
             .OrderBy(File.GetLastWriteTime);
 
     /// <summary>
@@ -119,7 +132,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         string text;
         await using (var wav = (Stream)audio.DecodeTo16kWav(audioPath))
             text = await transcriber.TranscribeAsync(wav, ct);
-        if (text.Count(char.IsLetter) < 3) throw new InvalidOperationException("No speech found; the existing transcript was kept.");
+        if (text.Count(char.IsLetter) < 3) throw new NoSpeechException("No speech found; the existing transcript was kept.");
         if (corrector != null) { report?.Invoke(new ProgressInfo(ProgressKind.Correcting)); text = await corrector.CorrectAsync(text, ct); }
         ct.ThrowIfCancellationRequested();   // the old transcript stays untouched when cancelled
         WriteTextAtomically(Path.ChangeExtension(audioPath, ".txt"), text);

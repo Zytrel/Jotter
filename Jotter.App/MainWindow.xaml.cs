@@ -590,7 +590,9 @@ public partial class MainWindow : Window
         if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); return; }
         RefreshList();
         var todo = NoteProcessor.FindNew(folder).ToList();
-        Log.Info($"Scan of {folder}: {todo.Count} new recording(s)");
+        var transcribeOnly = NoteProcessor.FindUntranscribed(folder).ToList();   // named recordings without a transcript: transcript only, never renamed
+        todo.AddRange(transcribeOnly);
+        Log.Info($"Scan of {folder}: {todo.Count} new recording(s)" + (transcribeOnly.Count > 0 ? $" ({transcribeOnly.Count} named without transcript)" : ""));
         if (todo.Count == 0) { SetReady(); ProgressStrip.Visibility = Visibility.Collapsed; return; }
 
         var api = settings.Api;
@@ -607,7 +609,13 @@ public partial class MainWindow : Window
             if (autoPaused) { Log.Info($"Paused: {todo.Count - i} recording(s) left for later"); break; }
             curIndex = i + 1; curFile = Path.GetFileName(todo[i]);
             Report(new ProgressInfo(ProgressKind.Transcribing));
-            try { var path = todo[i]; var token = runCts!.Token; await Task.Run(() => svc.Proc.ProcessAsync(path, token)); }
+            try
+            {
+                var path = todo[i]; var token = runCts!.Token;
+                if (transcribeOnly.Contains(path)) await Task.Run(() => svc.Proc.RetranscribeAsync(path, token));
+                else await Task.Run(() => svc.Proc.ProcessAsync(path, token));
+            }
+            catch (NoSpeechException) { Log.Info("No speech in " + todo[i] + ": no transcript written"); }
             catch (OperationCanceledException) when (autoPaused) { Log.Info("Stopped by the user during " + todo[i]); break; }
             catch (Exception ex)
             {
