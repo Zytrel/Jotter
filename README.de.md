@@ -58,6 +58,8 @@ In der Kopfzeile gibt es einen Button **Auto-Transkription stoppen/fortsetzen** 
 
 Schlägt die Verarbeitung einer Aufnahme fehl, hat die Fehlermeldung im Statusstreifen einen Button **Erneut versuchen**, der genau die fehlgeschlagenen Aufnahmen noch einmal verarbeitet (eine fehlgeschlagene Aufnahme wird nie umbenannt und bleibt in der Warteschlange). Ein fehlgeschlagenes "Neu transkribieren" wird für dieselbe Notiz wiederholt.
 
+Bevor Jotter einen fehlgeschlagenen Online-Dienst (API) durch das lokale Modell ersetzt, fragt es nach (einmal pro Aufgabe und Lauf); bei Nein bleibt die Aufnahme in der Warteschlange und kann erneut versucht werden. Gespeicherte API-Schlüssel erscheinen im Feld als `******` und bleiben verschlüsselt; zum Ersetzen einen neuen Schlüssel eingeben. Nicht mehr benötigte Modelldateien (andere Whisper-Modelle, sobald das gewählte komplett ist, das KI-Modell bei abgeschalteter lokaler KI) werden automatisch gelöscht und im Log vermerkt.
+
 Minimieren funktioniert immer normal (Taskleiste). Linksklick auf das Symbol oder das Menü (Rechtsklick) "Öffnen"/"Beenden". Ein zweiter Start von Jotter holt das laufende Fenster nach vorn, statt ein weiteres zu öffnen.
 
 ## Status und Log

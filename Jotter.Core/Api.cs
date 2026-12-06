@@ -268,7 +268,33 @@ public sealed class ApiTextClient(ApiEndpoint ep, HttpClient? http = null)
 }
 
 /// <summary>Uses the primary transcriber; if it fails, reports a warning and uses the fallback (local Whisper).</summary>
-public sealed class FallbackTranscriber(ITranscriber primary, ITranscriber fallback, Action<string> warn) : ITranscriber
+/// <summary>
+/// Decides whether a failed online backend may be replaced by the local model. With an "ask" callback the user is asked once
+/// per kind of task and per run (the answer is remembered); without one the local model is always used.
+/// </summary>
+public sealed class FallbackPolicy(Func<string, string, Task<bool>>? ask = null)
+{
+    readonly Dictionary<string, bool> decided = [];
+    readonly SemaphoreSlim gate = new(1, 1);
+
+    /// <param name="task">"transcription" or "text"</param>
+    public async Task<bool> AllowAsync(string task, string error)
+    {
+        if (ask == null) return true;
+        await gate.WaitAsync();
+        try
+        {
+            if (decided.TryGetValue(task, out var known)) return known;
+            var yes = await ask(task, error);
+            decided[task] = yes;
+            Log.Info($"Fallback to the local model for {task}: {(yes ? "allowed" : "declined")} by the user");
+            return yes;
+        }
+        finally { gate.Release(); }
+    }
+}
+
+public sealed class FallbackTranscriber(ITranscriber primary, ITranscriber fallback, Action<string> warn, FallbackPolicy? policy = null) : ITranscriber
 {
     public async Task<string> TranscribeAsync(Stream wav, CancellationToken ct = default)
     {
@@ -279,7 +305,9 @@ public sealed class FallbackTranscriber(ITranscriber primary, ITranscriber fallb
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
-            Log.Error("API transcription failed, using local Whisper", ex);
+            Log.Error("API transcription failed", ex);
+            if (policy != null && !await policy.AllowAsync("transcription", ex.Message))
+                throw new InvalidOperationException("API transcription failed (" + ex.Message + "). The local model was not used because you declined.", ex);
             warn("API transcription failed (" + ex.Message + "). Used local Whisper instead.");
             return await fallback.TranscribeAsync(new MemoryStream(bytes), ct);
         }
@@ -288,7 +316,7 @@ public sealed class FallbackTranscriber(ITranscriber primary, ITranscriber fallb
 
 /// <summary>Uses the primary text backend (API); on failure reports a warning and uses the local title/correction instead.</summary>
 public sealed class FallbackText(IAsyncTitleGenerator primaryTitles, ITranscriptCorrector primaryCorrector,
-    ITitleGenerator fallbackTitles, ITranscriptCorrector? fallbackCorrector, Action<string> warn) : IAsyncTitleGenerator, ITranscriptCorrector
+    ITitleGenerator fallbackTitles, ITranscriptCorrector? fallbackCorrector, Action<string> warn, FallbackPolicy? policy = null) : IAsyncTitleGenerator, ITranscriptCorrector
 {
     public string Generate(string transcript) => GenerateAsync(transcript).GetAwaiter().GetResult();
 
@@ -298,7 +326,9 @@ public sealed class FallbackText(IAsyncTitleGenerator primaryTitles, ITranscript
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
-            Log.Error("API title failed, using local title", ex);
+            Log.Error("API title failed", ex);
+            if (policy != null && !await policy.AllowAsync("text", ex.Message))
+                throw new InvalidOperationException("API title failed (" + ex.Message + "). The local model was not used because you declined.", ex);
             warn("API title failed (" + ex.Message + "). Used the local title instead.");
             return fallbackTitles is IAsyncTitleGenerator a ? await a.GenerateAsync(transcript, ct) : fallbackTitles.Generate(transcript);
         }
@@ -310,7 +340,9 @@ public sealed class FallbackText(IAsyncTitleGenerator primaryTitles, ITranscript
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
-            Log.Error("API correction failed, using local correction", ex);
+            Log.Error("API correction failed", ex);
+            if (policy != null && !await policy.AllowAsync("text", ex.Message))
+                throw new InvalidOperationException("API correction failed (" + ex.Message + "). The local model was not used because you declined.", ex);
             warn("API correction failed (" + ex.Message + "). Used the local correction instead.");
             return fallbackCorrector != null ? await fallbackCorrector.CorrectAsync(transcript, ct) : transcript;
         }

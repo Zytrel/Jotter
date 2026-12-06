@@ -116,6 +116,22 @@ public class ApiTests
         { using var ms = new MemoryStream(); await s.CopyToAsync(ms, ct); return ms.Length.ToString(); }
     }
 
+    [Fact] public async Task Declined_fallback_fails_instead_of_switching_and_asks_only_once()
+    {
+        var asked = 0;
+        var policy = new FallbackPolicy((_, _) => { asked++; return Task.FromResult(false); });
+        var t = new FallbackTranscriber(new Boom(), new Ok("local"), _ => { }, policy);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => t.TranscribeAsync(new MemoryStream()));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => t.TranscribeAsync(new MemoryStream()));
+        Assert.Equal(1, asked);
+    }
+
+    [Fact] public async Task Accepted_fallback_uses_local_model()
+    {
+        var policy = new FallbackPolicy((_, _) => Task.FromResult(true));
+        Assert.Equal("local", await new FallbackTranscriber(new Boom(), new Ok("local"), _ => { }, policy).TranscribeAsync(new MemoryStream()));
+    }
+
     [Fact] public async Task TextFallsBackToHeuristicTitleWithWarning()
     {
         var warnings = new List<string>();

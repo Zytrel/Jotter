@@ -58,6 +58,8 @@ The header has a **Stop/Resume auto-transcribe** button (also in the tray menu).
 
 If processing a recording fails, the error in the status strip has a **Retry** button that processes exactly the failed recordings again (a failed recording is never renamed, so it stays in the queue). A failed "Re-transcribe" is retried for the same note.
 
+Before Jotter replaces a failed online service (API) by the local model, it asks you (once per kind of task and run); if you decline, the recording stays queued and can be retried. Stored API keys are shown as `******` in the key field and stay encrypted; type a new key to replace one. Model files that are no longer needed (other Whisper models once the chosen one is complete, the AI model when the local AI is off) are deleted automatically and logged.
+
 Minimizing always behaves as usual (taskbar). Click the icon (left click) or use the menu (right click) "Open"/"Exit". Starting Jotter a second time brings the running window to the front instead of opening another one.
 
 ## Status and log
