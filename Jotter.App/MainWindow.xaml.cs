@@ -107,7 +107,7 @@ public partial class MainWindow : Window
 
     void Settings_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new SettingsWindow(settings, SaveApiNow) { Owner = this };
+        var dlg = new SettingsWindow(settings, SaveApiNow, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm)) { Owner = this };
         if (dlg.ShowDialog() != true) return;
         var r = dlg.Result;
         var folderChanged = r.Folder != settings.Folder;
