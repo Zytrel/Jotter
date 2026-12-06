@@ -283,8 +283,56 @@ public sealed class ApiTextClient(ApiEndpoint ep, HttpClient? http = null)
 {
     readonly HttpClient client = http ?? ApiHttp.Create(TimeSpan.FromMinutes(2));
 
+    string? discoveredModel;   // a model that this key can use, found after the configured one was refused
+
     /// <summary>Throws on any failure so that the caller can fall back to the local model.</summary>
     public async Task<string?> AskAsync(string system, string user, int maxTokens, CancellationToken ct)
+    {
+        try { return await AskCoreAsync(discoveredModel ?? ep.Model, system, user, maxTokens, ct); }
+        catch (HttpRequestException ex) when (ep.Provider is ApiProvider.OpenAi or ApiProvider.Groq && discoveredModel == null
+            && ex.Message.Contains("model_not_found", StringComparison.Ordinal))
+        {
+            // The configured model is gone or not enabled for this key (Groq retires models; projects can restrict them): ask the
+            // provider which models this key can use and take the best one for short texts, instead of failing every recording.
+            string? alt = null;
+            try { alt = await FindUsableModelAsync(ct); }
+            catch (Exception lookup) when (lookup is not OperationCanceledException) { Log.Error("Looking up the available models failed", lookup); }
+            if (alt == null || alt == ep.Model) throw;
+            var result = await AskCoreAsync(alt, system, user, maxTokens, ct);
+            discoveredModel = alt;
+            Log.Info($"Text model '{ep.Model}' is not available for this key; using '{alt}' instead (change it in the API settings to make it permanent)");
+            return result;
+        }
+    }
+
+    /// <summary>Lower is better: small instruction models first, reasoning models last (they spend the short token limit on thinking).</summary>
+    public static int ModelRank(string id)
+    {
+        var m = id.ToLowerInvariant();
+        string[] good = ["llama-3.1-8b", "gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1-nano", "llama-3.3-70b", "llama-4", "mistral", "qwen", "gemma"];
+        for (var i = 0; i < good.Length; i++) if (m.Contains(good[i])) return i;
+        return m.Contains("gpt-oss") || m.Contains("o1") || m.Contains("o3") || m.Contains("o4") ? 100 : 50;
+    }
+
+    public static bool IsChatModel(string id)
+    {
+        var m = id.ToLowerInvariant();
+        string[] other = ["whisper", "tts", "orpheus", "embed", "guard", "moderation", "safeguard", "compound", "dall-e", "image", "audio", "realtime", "transcribe", "playai", "vision-preview", "search"];
+        return !other.Any(m.Contains);
+    }
+
+    async Task<string?> FindUsableModelAsync(CancellationToken ct)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Get, ep.Url("models"));
+        ep.AddOpenAiAuth(req);
+        var root = JsonNode.Parse(await ApiTranscriber.SendAsync(client, req, ep, "Model list", ct));
+        var ids = (root?["data"]?.AsArray() ?? []).Select(n => n?["id"]?.GetValue<string>()).OfType<string>().ToList();
+        var chat = ids.Where(IsChatModel).OrderBy(ModelRank).ThenBy(i => i, StringComparer.Ordinal).ToList();
+        Log.Info($"Models this key can list: {ids.Count}; usable for text: {(chat.Count == 0 ? "none" : string.Join(", ", chat.Take(12)))}");
+        return chat.FirstOrDefault();
+    }
+
+    async Task<string?> AskCoreAsync(string model, string system, string user, int maxTokens, CancellationToken ct)
     {
         HttpRequestMessage req;
         switch (ep.Provider)
@@ -294,7 +342,7 @@ public sealed class ApiTextClient(ApiEndpoint ep, HttpClient? http = null)
                 {
                     Content = JsonContent.Create(new JsonObject
                     {
-                        ["model"] = ep.Model, ["max_tokens"] = maxTokens, ["temperature"] = 0.2, ["system"] = system,
+                        ["model"] = model, ["max_tokens"] = maxTokens, ["temperature"] = 0.2, ["system"] = system,
                         ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = user })
                     })
                 };
@@ -302,7 +350,7 @@ public sealed class ApiTextClient(ApiEndpoint ep, HttpClient? http = null)
                 req.Headers.Add("anthropic-version", "2023-06-01");
                 break;
             case ApiProvider.Gemini:
-                req = new HttpRequestMessage(HttpMethod.Post, ep.Url($"models/{ep.Model}:generateContent"))
+                req = new HttpRequestMessage(HttpMethod.Post, ep.Url($"models/{model}:generateContent"))
                 {
                     Content = JsonContent.Create(new JsonObject
                     {
@@ -318,7 +366,7 @@ public sealed class ApiTextClient(ApiEndpoint ep, HttpClient? http = null)
                 {
                     Content = JsonContent.Create(new JsonObject
                     {
-                        ["model"] = ep.Model, ["max_tokens"] = maxTokens, ["temperature"] = 0.2,
+                        ["model"] = model, ["max_tokens"] = maxTokens, ["temperature"] = 0.2,
                         ["messages"] = new JsonArray(
                             new JsonObject { ["role"] = "system", ["content"] = system },
                             new JsonObject { ["role"] = "user", ["content"] = user })

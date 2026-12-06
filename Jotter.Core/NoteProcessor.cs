@@ -139,6 +139,50 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         return text;
     }
 
+    /// <summary>The result of <see cref="RetranscribeAndRenameAsync"/>: the new transcript and the (possibly new) audio path.</summary>
+    public sealed record RetranscribeResult(string Text, string AudioPath);
+
+    /// <summary>
+    /// Like <see cref="RetranscribeAsync"/>, and also makes a new title and renames the recording and its transcript to
+    /// "yyyy-MM-dd HHmmh (n) - Title". The time (and counter, if the name already has one in this format) is kept; names in
+    /// older formats ("2026-12-06 11-35 - Recording") get the current format. Nothing changes on disk when cancelled or on failure.
+    /// </summary>
+    public async Task<RetranscribeResult> RetranscribeAndRenameAsync(string audioPath, CancellationToken ct = default)
+    {
+        Log.Info($"Re-transcribing and renaming {audioPath}");
+        report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
+        string text;
+        await using (var wav = (Stream)audio.DecodeTo16kWav(audioPath))
+            text = await transcriber.TranscribeAsync(wav, ct);
+        if (text.Count(char.IsLetter) < 3) throw new NoSpeechException("No speech found; the existing transcript was kept.");
+        if (corrector != null) { report?.Invoke(new ProgressInfo(ProgressKind.Correcting)); text = await corrector.CorrectAsync(text, ct); }
+        report?.Invoke(new ProgressInfo(ProgressKind.Titling));
+        var title = await TitleAsync(text, ct);
+        ct.ThrowIfCancellationRequested();   // nothing has changed on disk yet
+
+        var folder = Path.GetDirectoryName(audioPath)!;
+        var oldName = Path.GetFileNameWithoutExtension(audioPath);
+        var others = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>()
+            .Where(n => !string.Equals(n, oldName, StringComparison.OrdinalIgnoreCase));
+        var name = NoteNaming.RenamedFor(oldName, title, others, File.GetCreationTime(audioPath), File.GetLastWriteTime(audioPath));
+        var oldTxt = Path.ChangeExtension(audioPath, ".txt");
+        if (name == oldName) { WriteTextAtomically(oldTxt, text); return new(text, audioPath); }
+
+        var newPath = Path.Combine(folder, name + Path.GetExtension(audioPath));
+        var newTxt = Path.Combine(folder, name + ".txt");
+        if (File.Exists(newPath) || File.Exists(newTxt)) { WriteTextAtomically(oldTxt, text); return new(text, audioPath); }   // never overwrite another note
+        File.Move(audioPath, newPath);
+        try { WriteTextAtomically(newTxt, text); }
+        catch
+        {
+            try { File.Move(newPath, audioPath); } catch (Exception undo) { Log.Error("Could not restore the original name " + audioPath, undo); }
+            throw;
+        }
+        try { if (File.Exists(oldTxt)) File.Delete(oldTxt); } catch (Exception ex) { Log.Error("Could not delete the old transcript " + oldTxt, ex); }
+        Log.Info($"Renamed to {newPath}");
+        return new(text, newPath);
+    }
+
     /// <summary>The title is made from the text without the ("word"?) marks.</summary>
     async Task<string> TitleAsync(string text, CancellationToken ct)
     {

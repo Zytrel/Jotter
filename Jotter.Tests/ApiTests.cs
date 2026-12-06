@@ -245,6 +245,116 @@ public class RetranscribeTests : IDisposable
     }
 }
 
+public class TextModelDiscoveryTests
+{
+    sealed class Fake(Func<HttpRequestMessage, string, (HttpStatusCode, string)> reply) : HttpMessageHandler
+    {
+        public List<(HttpMethod Method, string Url, string Body)> Calls = [];
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            var body = r.Content == null ? "" : await r.Content.ReadAsStringAsync(ct);
+            Calls.Add((r.Method, r.RequestUri!.ToString(), body));
+            var (code, json) = reply(r, body);
+            return new HttpResponseMessage(code) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+        }
+    }
+
+    [Fact] public async Task A_refused_model_is_replaced_by_one_the_key_can_use_and_remembered()
+    {
+        var h = new Fake((r, body) =>
+            r.Method == HttpMethod.Get ? (HttpStatusCode.OK, """{"data":[{"id":"whisper-large-v3"},{"id":"openai/gpt-oss-20b"},{"id":"llama-guard-4"},{"id":"qwen/qwen3-32b"},{"id":"llama-3.3-70b-versatile"}]}""")
+            : body.Contains("\"gone-model\"") ? (HttpStatusCode.NotFound, """{"error":{"message":"The model `gone-model` does not exist or you do not have access to it.","code":"model_not_found"}}""")
+            : (HttpStatusCode.OK, """{"choices":[{"message":{"content":"A title"}}]}"""));
+        var ep = new ApiEndpoint(ApiProvider.Groq, "https://api.groq.com/openai/v1", "KEY", "gone-model");
+        var c = new ApiTextClient(ep, new HttpClient(h));
+        Assert.Equal("A title", await c.AskAsync("s", "u", 20, default));
+        Assert.Contains(h.Calls, x => x.Method == HttpMethod.Post && x.Body.Contains("\"llama-3.3-70b-versatile\""));
+        var before = h.Calls.Count;
+        Assert.Equal("A title", await c.AskAsync("s", "u", 20, default));
+        Assert.Equal(before + 1, h.Calls.Count);   // remembered: one request, no new lookup
+    }
+
+    [Fact] public async Task Without_any_usable_model_the_original_error_is_thrown()
+    {
+        var h = new Fake((r, _) => r.Method == HttpMethod.Get ? (HttpStatusCode.OK, """{"data":[{"id":"whisper-large-v3"}]}""")
+            : (HttpStatusCode.NotFound, """{"error":{"message":"nope","code":"model_not_found"}}"""));
+        var c = new ApiTextClient(new ApiEndpoint(ApiProvider.Groq, "https://api.groq.com/openai/v1", "KEY", "x"), new HttpClient(h));
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => c.AskAsync("s", "u", 20, default));
+        Assert.Contains("model_not_found", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("whisper-large-v3", false)]
+    [InlineData("llama-guard-4-12b", false)]
+    [InlineData("canopylabs/orpheus-v1-english", false)]
+    [InlineData("llama-3.1-8b-instant", true)]
+    [InlineData("openai/gpt-oss-20b", true)]
+    public void Chat_models_are_told_apart(string id, bool chat) => Assert.Equal(chat, ApiTextClient.IsChatModel(id));
+
+    [Fact] public void Reasoning_models_rank_last() => Assert.True(ApiTextClient.ModelRank("openai/gpt-oss-120b") > ApiTextClient.ModelRank("llama-3.3-70b-versatile"));
+}
+
+public class RetranscribeRenameTests : IDisposable
+{
+    readonly string dir = Directory.CreateTempSubdirectory("jotter").FullName;
+    public void Dispose() => Directory.Delete(dir, true);
+
+    sealed class Audio : IAudioTools { public Stream DecodeTo16kWav(string p) => new MemoryStream(); public void NormalizeInPlace(string p) { } }
+    sealed class Tr(string t) : ITranscriber { public Task<string> TranscribeAsync(Stream s, CancellationToken ct = default) => Task.FromResult(t); }
+    sealed class Title(string t) : ITitleGenerator { public string Generate(string transcript) => t; }
+
+    string[] Files() => Directory.GetFiles(dir).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal).ToArray();
+
+    [Fact] public async Task Legacy_name_gets_the_current_format_and_a_new_title()
+    {
+        var a = Path.Combine(dir, "2026-12-06 11-35 - Recording.m4a"); File.WriteAllText(a, "x");
+        var p = new NoteProcessor(new Audio(), new Tr("Call the dentist tomorrow."), new Title("Dentist call"));
+        var r = await p.RetranscribeAndRenameAsync(a);
+        Assert.Equal(Path.Combine(dir, "2026-12-06 1135h - Dentist call.m4a"), r.AudioPath);
+        Assert.Equal(["2026-12-06 1135h - Dentist call.m4a", "2026-12-06 1135h - Dentist call.txt"], Files());
+        Assert.Equal("Call the dentist tomorrow.", File.ReadAllText(Path.Combine(dir, "2026-12-06 1135h - Dentist call.txt")));
+    }
+
+    [Fact] public async Task Time_and_counter_are_kept_and_the_old_transcript_goes_away()
+    {
+        var a = Path.Combine(dir, "2026-12-06 0621h (2) - Old title.m4a"); File.WriteAllText(a, "x");
+        File.WriteAllText(Path.ChangeExtension(a, ".txt"), "old");
+        File.WriteAllText(Path.Combine(dir, "2026-12-06 0621h - Other.m4a"), "y");
+        var p = new NoteProcessor(new Audio(), new Tr("Something new to say."), new Title("New title"));
+        var r = await p.RetranscribeAndRenameAsync(a);
+        Assert.Equal(Path.Combine(dir, "2026-12-06 0621h (2) - New title.m4a"), r.AudioPath);
+        Assert.Equal(["2026-12-06 0621h (2) - New title.m4a", "2026-12-06 0621h (2) - New title.txt", "2026-12-06 0621h - Other.m4a"], Files().Order(StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact] public async Task Same_title_only_rewrites_the_transcript()
+    {
+        var a = Path.Combine(dir, "2026-12-06 0621h - Same.m4a"); File.WriteAllText(a, "x");
+        var p = new NoteProcessor(new Audio(), new Tr("Some words here."), new Title("Same"));
+        var r = await p.RetranscribeAndRenameAsync(a);
+        Assert.Equal(a, r.AudioPath);
+        Assert.Equal(["2026-12-06 0621h - Same.m4a", "2026-12-06 0621h - Same.txt"], Files());
+    }
+
+    [Fact] public async Task Empty_result_changes_nothing()
+    {
+        var a = Path.Combine(dir, "2026-12-06 0621h - Keep.m4a"); File.WriteAllText(a, "x");
+        File.WriteAllText(Path.ChangeExtension(a, ".txt"), "old");
+        var p = new NoteProcessor(new Audio(), new Tr(""), new Title("Other"));
+        await Assert.ThrowsAsync<NoSpeechException>(() => p.RetranscribeAndRenameAsync(a));
+        Assert.Equal(["2026-12-06 0621h - Keep.m4a", "2026-12-06 0621h - Keep.txt"], Files());
+        Assert.Equal("old", File.ReadAllText(Path.ChangeExtension(a, ".txt")));
+    }
+
+    [Fact] public async Task Cancelled_run_changes_nothing()
+    {
+        var a = Path.Combine(dir, "2026-12-06 11-35 - Recording.m4a"); File.WriteAllText(a, "x");
+        using var cts = new CancellationTokenSource(); cts.Cancel();
+        var p = new NoteProcessor(new Audio(), new Tr("Some words here."), new Title("T"));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => p.RetranscribeAndRenameAsync(a, cts.Token));
+        Assert.Equal(["2026-12-06 11-35 - Recording.m4a"], Files());
+    }
+}
+
 public class ModelDownloaderTests : IDisposable
 {
     readonly string dir = Directory.CreateTempSubdirectory("jotter").FullName;

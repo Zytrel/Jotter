@@ -37,7 +37,7 @@ Download `Jotter-Setup-<version>.exe` from the [Releases](https://github.com/Zyt
 
 ## Re-transcribe
 
-The **Re-transcribe** button creates the transcript of the selected note again (and runs the correction). The audio is not touched and the file is never renamed; renaming stays manual with the Rename button. If no speech is found, the old transcript is kept.
+The **Re-transcribe** button creates the transcript of the selected note again (and runs the correction), makes a new title and renames the recording and its transcript to match (the date and time in the name stay; older name formats are converted to the current one). The audio itself is not touched. If no speech is found, the old transcript and the name are kept. Named recordings that only lack a transcript still get just the transcript, without renaming.
 
 ## API providers (optional, off by default)
 

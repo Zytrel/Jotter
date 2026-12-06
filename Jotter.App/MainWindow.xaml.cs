@@ -116,15 +116,38 @@ public partial class MainWindow : Window
     bool plannedGpu;   // set when the services are created: the device the local speech model will use
     ProgressKind? activity;   // what the run is doing right now (null: nothing that uses a backend)
     bool gpuFailed, cpuFailed, cloudFailed;   // something failed on that backend during the last run: shown as a red x
+    bool transcribeFellBack, textFellBack;   // the online service failed in this run: the local model does that step now
+
+    enum Backend { Cpu, Gpu, Cloud }
+
+    /// <summary>
+    /// The backend that does the current step: the online service when it is switched on for that step and has not failed in
+    /// this run; otherwise the local model of that step. The speech model follows its own device (it is on the CPU on old or small
+    /// cards); the local AI model for titles and corrections always asks for the graphics card when there is one.
+    /// </summary>
+    Backend? CurrentBackend()
+    {
+        if (activity is not { } a) return null;
+        var api = settings.Api;
+        var text = a is ProgressKind.Correcting or ProgressKind.Titling or ProgressKind.LoadingLlm;
+        var work = a is ProgressKind.Transcribing or ProgressKind.Correcting or ProgressKind.Titling or ProgressKind.LoadingModel or ProgressKind.LoadingLlm;
+        if (!work) return null;
+        if (a is not (ProgressKind.LoadingModel or ProgressKind.LoadingLlm) && (text ? api.TextEnabled && !textFellBack : api.TranscribeEnabled && !transcribeFellBack)) return Backend.Cloud;
+        return (text ? settings.UseLlm && Gpu != null : LocalOnGpu()) ? Backend.Gpu : Backend.Cpu;
+    }
 
     /// <summary>Marks the backend that was working when something failed.</summary>
     void MarkFailed()
     {
-        var api = settings.Api;
-        var text = activity is ProgressKind.Correcting or ProgressKind.Titling;
-        if (text ? api.TextEnabled : api.TranscribeEnabled) { cloudFailed = true; }
-        else if (LocalOnGpu()) gpuFailed = true;
-        else cpuFailed = true;
+        switch (CurrentBackend())
+        {
+            case Backend.Cloud: cloudFailed = true; break;
+            case Backend.Gpu: gpuFailed = true; break;
+            case Backend.Cpu: cpuFailed = true; break;
+            default:   // failed outside of a step (e.g. while reading the file): blame the backend of the speech step
+                if (settings.Api.TranscribeEnabled && !transcribeFellBack) cloudFailed = true; else if (LocalOnGpu()) gpuFailed = true; else cpuFailed = true;
+                break;
+        }
         UpdateLights();
     }
 
@@ -133,19 +156,8 @@ public partial class MainWindow : Window
     /// <summary>Green = this backend is doing work right now, red = not in use, red x = something failed on it in the last run.</summary>
     void UpdateLights()
     {
-        var api = settings.Api;
-        bool gpu = false, cpu = false, cloud = false;
-        if (scanning && activity is { } a)
-        {
-            var text = a is ProgressKind.Correcting or ProgressKind.Titling;
-            var work = a is ProgressKind.Transcribing or ProgressKind.Correcting or ProgressKind.Titling or ProgressKind.LoadingModel;
-            if (work)
-            {
-                if (a != ProgressKind.LoadingModel && (text ? api.TextEnabled : api.TranscribeEnabled)) cloud = true;
-                else if (LocalOnGpu()) gpu = true;
-                else cpu = true;
-            }
-        }
+        var current = scanning ? CurrentBackend() : null;
+        bool gpu = current == Backend.Gpu, cpu = current == Backend.Cpu, cloud = current == Backend.Cloud;
         void Set(System.Windows.Shapes.Ellipse dot, FrameworkElement x, FrameworkElement host, bool on, bool failed, string name, string key)
         {
             dot.Fill = (System.Windows.Media.Brush)FindResource(on && !failed ? "StatusOn" : "Danger");
@@ -153,8 +165,8 @@ public partial class MainWindow : Window
             x.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
             host.ToolTip = Strings.Get("LightTip", name, Strings.Get(failed ? "LightFailed" : on ? "LightOn" : "LightOff"), Strings.Get(key));
         }
-        Set(GpuDot, GpuX, GpuLight, gpu, gpuFailed, "GPU", "LightGpuInfo");
         Set(CpuDot, CpuX, CpuLight, cpu, cpuFailed, "CPU", "LightCpuInfo");
+        Set(GpuDot, GpuX, GpuLight, gpu, gpuFailed, "GPU", "LightGpuInfo");
         Set(CloudDot, CloudX, CloudLight, cloud, cloudFailed, Strings.Get("LightCloudName"), "LightCloudInfo");
     }
 
@@ -369,7 +381,7 @@ public partial class MainWindow : Window
         get => scanningFlag;
         set
         {
-            if (value && !scanningFlag) gpuFailed = cpuFailed = cloudFailed = false;   // a new run: forget the failures of the last one
+            if (value && !scanningFlag) { gpuFailed = cpuFailed = cloudFailed = false; transcribeFellBack = textFellBack = false; }   // a new run: forget the failures of the last one
             scanningFlag = value;
             if (!value) activity = null;
             UpdateLights();
@@ -409,7 +421,7 @@ public partial class MainWindow : Window
         {
             ProgressKind.DownloadingWhisper => Strings.Get("PhaseDownloadWhisper", pct),
             ProgressKind.DownloadingLlm => Strings.Get("PhaseDownloadLlm", pct),
-            ProgressKind.LoadingModel => Strings.Get("PhaseLoading"),
+            ProgressKind.LoadingModel or ProgressKind.LoadingLlm => Strings.Get("PhaseLoading"),
             ProgressKind.Transcribing => Strings.Get("PhaseTranscribing", curIndex, curTotal, curFile),
             ProgressKind.Normalizing => Strings.Get("PhaseNormalizing", curIndex, curTotal),
             ProgressKind.Correcting => Strings.Get("PhaseCorrecting", curIndex, curTotal),
@@ -487,7 +499,7 @@ public partial class MainWindow : Window
 
     bool cpuNoticeShown;
 
-    void CloudFailed() => Dispatcher.InvokeAsync(() => { cloudFailed = true; UpdateLights(); });
+    void CloudFailed(bool text) => Dispatcher.InvokeAsync(() => { cloudFailed = true; if (text) textFellBack = true; else transcribeFellBack = true; UpdateLights(); });
 
     Services CreateServices()
     {
@@ -543,9 +555,9 @@ public partial class MainWindow : Window
             try
             {
                 var ep = api.ToEndpoint(api.TranscribeProvider, true);
-                transcriber = new FallbackTranscriber(ApiTranscriber.Create(ep, settings.SpeechLanguage, report: Report), s.Whisper, w => { CloudFailed(); Warn(w); }, policy);
+                transcriber = new FallbackTranscriber(ApiTranscriber.Create(ep, settings.SpeechLanguage, report: Report), s.Whisper, w => { CloudFailed(false); Warn(w); }, policy);
             }
-            catch (Exception ex) { Log.Error("API transcription is not usable", ex); CloudFailed(); Warn("API transcription is not usable (" + ex.Message + "). Using local Whisper."); }
+            catch (Exception ex) { Log.Error("API transcription is not usable", ex); CloudFailed(false); Warn("API transcription is not usable (" + ex.Message + "). Using local Whisper."); }
         }
 
         ITitleGenerator localTitles = s.Llm != null ? s.Llm : new HeuristicTitleGenerator();
@@ -554,7 +566,7 @@ public partial class MainWindow : Window
         if (api.TextEnabled)
         {
             var tasks = new TextTasks(new ApiTextClient(api.ToEndpoint(api.TextProvider, false)).AskAsync, new HeuristicTitleGenerator());
-            var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, w => { CloudFailed(); Warn(w); }, policy);
+            var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, w => { CloudFailed(true); Warn(w); }, policy);
             titles = fb; corrector = fb;
         }
         s.Proc = new NoteProcessor(new AudioTools(), transcriber, titles, corrector, Report);
@@ -662,7 +674,7 @@ public partial class MainWindow : Window
         FinishStrip(errors, lastError, svc.Warnings);
     }
 
-    /// <summary>Creates the transcript of the selected note again. Never renames: renaming stays manual (Rename button).</summary>
+    /// <summary>Creates the transcript of the selected note again, with a new title: the recording and its transcript are renamed to match.</summary>
     void Retranscribe_Click(object sender, RoutedEventArgs e)
     {
         if (Selected == null) return;
@@ -682,14 +694,21 @@ public partial class MainWindow : Window
         PlayBtn.IsEnabled = RetranscribeBtn.IsEnabled = RenameBtn.IsEnabled = DeleteBtn.IsEnabled = false;
         curIndex = 1; curTotal = 1; curFile = Path.GetFileName(audio);
         ShowStrip(false); StatusKey = "Working"; SetStatus("");
-        int errors = 0; string lastError = ""; var warnings = new List<string>();
+        int errors = 0; string lastError = ""; var warnings = new List<string>(); string? renamedTo = null;
         try
         {
             await using var svc = CreateServices();
             var token = runCts!.Token;
-            var text = await Task.Run(() => svc.Proc.RetranscribeAsync(audio, token));
-            if (Selected == name) { SetTranscript(name, text); editedNotes.Remove(name); }
+            var result = await Task.Run(() => svc.Proc.RetranscribeAndRenameAsync(audio, token));
+            var newName = Path.GetFileNameWithoutExtension(result.AudioPath);
+            editedNotes.Remove(name);
             warnings.AddRange(svc.Warnings);
+            if (newName != name && Selected == name)
+            {
+                renamedTo = newName;   // selected again below, after the list was refreshed
+                SetTranscript(newName, result.Text);
+            }
+            else if (Selected == name) SetTranscript(name, result.Text);
         }
         catch (OperationCanceledException) when (autoPaused) { Log.Info("Re-transcribe stopped by the user: " + audio); }
         catch (Exception ex)
@@ -700,6 +719,7 @@ public partial class MainWindow : Window
         finally
         {
             scanning = false; runCts?.Dispose(); runCts = null;
+            if (renamedTo != null) { RefreshList(); NotesList.SelectedItem = renamedTo; }   // the note has a new name now
             NotesList_SelectionChanged(null!, null!);
         }
         if (autoPaused) { ProgressStrip.Visibility = Visibility.Collapsed; SetReady(); return; }
