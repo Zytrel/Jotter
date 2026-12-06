@@ -302,7 +302,6 @@ public partial class MainWindow : Window
         }
         finally { scanning = false; runCts.Dispose(); runCts = null; }
         if (driveWarning != null) ShowDriveWarning(driveWarning);
-        CleanupModels();
     }
 
     // ---- Google Drive ----
@@ -429,20 +428,6 @@ public partial class MainWindow : Window
             tcs.SetResult(yes);
         });
         return tcs.Task;
-    }
-
-    /// <summary>Deletes model files that are no longer needed (other Whisper models once the chosen one is complete; the AI model when local AI is off).</summary>
-    void CleanupModels()
-    {
-        try
-        {
-            var type = WhisperModels.Get(settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel).Type;
-            var keep = WhisperTranscriber.FileName(type);
-            var path = Path.Combine(ModelsDir, keep);
-            var complete = File.Exists(path) && new FileInfo(path).Length >= WhisperTranscriber.MinBytes(type);
-            ModelCleanup.Delete(ModelCleanup.FindObsolete(ModelsDir, keep, complete, settings.UseLlm, LocalLlm.ModelFile));
-        }
-        catch (Exception ex) { Log.Error("Model cleanup failed", ex); }
     }
 
     /// <summary>Asks whether a damaged/unloadable model file may be deleted and downloaded again. Runs on the UI thread.</summary>
