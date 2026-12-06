@@ -1,5 +1,8 @@
 namespace Jotter.Core;
 
+/// <summary>The speech model could not be downloaded or loaded. The run stops instead of trying again for every recording.</summary>
+public sealed class ModelLoadException(string message, Exception? inner = null) : InvalidOperationException(message, inner);
+
 public static class ModelErrors
 {
     /// <summary>
