@@ -26,6 +26,34 @@ public partial class MainWindow : Window
     }
 
     string folder => settings.Folder;
+    // Transcript editing: the text box is editable; changes are written to the .txt when focus leaves, when another note is chosen, on rename and on exit.
+    string? shownNote;        // note whose transcript is in the box
+    bool transcriptDirty, settingTranscript;
+    readonly HashSet<string> editedNotes = new();   // edited by hand in this session: Re-transcribe asks first
+
+    void SetTranscript(string? note, string text)
+    {
+        settingTranscript = true; TranscriptBox.Text = text; settingTranscript = false;
+        shownNote = note; transcriptDirty = false;
+    }
+
+    void Transcript_Changed(object sender, TextChangedEventArgs e) { if (!settingTranscript && shownNote != null) { transcriptDirty = true; editedNotes.Add(shownNote); } }
+    void Transcript_LostFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => SaveTranscript();
+
+    void SaveTranscript()
+    {
+        if (!transcriptDirty || shownNote == null) return;
+        try
+        {
+            var txt = Path.Combine(folder, shownNote + ".txt");
+            if (!File.Exists(AudioPath(shownNote))) { transcriptDirty = false; return; }   // note was deleted or renamed meanwhile
+            AtomicFile.WriteAllText(txt, TranscriptBox.Text);
+            transcriptDirty = false;
+            Log.Info("Transcript edited and saved: " + shownNote);
+        }
+        catch (Exception ex) { Log.Error("Saving the edited transcript failed", ex); SetStatus(Strings.Get("TranscriptSaveFailed", ex.Message)); }
+    }
+
     string? Selected => NotesList.SelectedItem as string;
 
     string AudioPath(string name) =>
@@ -74,7 +102,7 @@ public partial class MainWindow : Window
     /// <summary>Header right side: folder · note count · processing status.</summary>
     void UpdateHeader()
     {
-        FolderText.Text = Strings.Get("FolderLabel", ShortFolder(folder));
+        FitFolder();
         FolderText.ToolTip = folder;
         SettingsBtn.ToolTip = Strings.Get("Settings");
         var count = Directory.Exists(folder) ? Directory.EnumerateFiles(folder).Count(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant())) : 0;
@@ -130,10 +158,20 @@ public partial class MainWindow : Window
         Set(CloudDot, CloudX, CloudLight, cloud, cloudFailed, Strings.Get("LightCloudName"), "LightCloudInfo");
     }
 
-    static string ShortFolder(string f)
+    void FolderHost_SizeChanged(object sender, SizeChangedEventArgs e) => FitFolder();
+
+    /// <summary>Shows the complete folder path when it fits; otherwise cuts the beginning ("...\parent\folder") as far as needed.</summary>
+    void FitFolder()
     {
-        var parts = f.TrimEnd('\\', '/').Split('\\', '/');
-        return parts.Length > 3 ? "...\\" + string.Join('\\', parts[^2..]) : f;
+        var parts = folder.TrimEnd('\\', '/').Split('\\', '/');
+        double avail = FolderHost.ActualWidth;
+        double Width(string t) => new System.Windows.Media.FormattedText(t, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            new System.Windows.Media.Typeface(FolderText.FontFamily, FolderText.FontStyle, FolderText.FontWeight, FolderText.FontStretch), FolderText.FontSize,
+            System.Windows.Media.Brushes.Black, System.Windows.Media.VisualTreeHelper.GetDpi(this).PixelsPerDip).Width;
+        var text = Strings.Get("FolderLabel", folder);
+        for (int keep = parts.Length - 1; avail > 0 && Width(text) > avail && keep >= 1; keep--)
+            text = Strings.Get("FolderLabel", "...\\" + string.Join('\\', parts[^keep..]));
+        FolderText.Text = text;
     }
 
     void SetStatus(string text) { status = text; UpdateHeader(); }
@@ -168,7 +206,7 @@ public partial class MainWindow : Window
         Theme.Apply(settings.Theme);
         UpdateTray();
         ApplyLanguage();
-        if (folderChanged) { StopPlayback(); TranscriptBox.Text = ""; _ = ScanAndProcessAsync(); }
+        if (folderChanged) { SaveTranscript(); StopPlayback(); SetTranscript(null, ""); _ = ScanAndProcessAsync(); }
     }
 
     /// <summary>
@@ -264,6 +302,7 @@ public partial class MainWindow : Window
 
     void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        SaveTranscript();
         if (exiting || settings.CloseAction == "exit") return;
         if (settings.CloseAction == "tray" && scanning && MessageBox.Show(this, Strings.Get("CloseWhileBusy"), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
         { e.Cancel = true; return; }   // user wants to wait; paused mode would otherwise hide while work is running
@@ -272,6 +311,7 @@ public partial class MainWindow : Window
 
     async void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        if (Environment.GetCommandLineArgs().Contains(Autostart.Arg) && settings.CloseAction != "exit") HideToTray();   // started by Windows: stay in the tray
         UpdateHeader();
         // First run (or folder removed): let the user pick the audio folder right away.
         if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); await PickFolderAsync(); return; }
@@ -560,7 +600,9 @@ public partial class MainWindow : Window
         if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); return; }
         RefreshList();
         var todo = NoteProcessor.FindNew(folder).ToList();
-        Log.Info($"Scan of {folder}: {todo.Count} new recording(s)");
+        var transcribeOnly = NoteProcessor.FindUntranscribed(folder).ToList();   // named recordings without a transcript: transcript only, never renamed
+        todo.AddRange(transcribeOnly);
+        Log.Info($"Scan of {folder}: {todo.Count} new recording(s)" + (transcribeOnly.Count > 0 ? $" ({transcribeOnly.Count} named without transcript)" : ""));
         if (todo.Count == 0) { SetReady(); ProgressStrip.Visibility = Visibility.Collapsed; return; }
 
         var api = settings.Api;
@@ -577,7 +619,13 @@ public partial class MainWindow : Window
             if (autoPaused) { Log.Info($"Paused: {todo.Count - i} recording(s) left for later"); break; }
             curIndex = i + 1; curFile = Path.GetFileName(todo[i]);
             Report(new ProgressInfo(ProgressKind.Transcribing));
-            try { var path = todo[i]; var token = runCts!.Token; await Task.Run(() => svc.Proc.ProcessAsync(path, token)); }
+            try
+            {
+                var path = todo[i]; var token = runCts!.Token;
+                if (transcribeOnly.Contains(path)) await Task.Run(() => svc.Proc.RetranscribeAsync(path, token));
+                else await Task.Run(() => svc.Proc.ProcessAsync(path, token));
+            }
+            catch (NoSpeechException) { Log.Info("No speech in " + todo[i] + ": no transcript written"); }
             catch (OperationCanceledException) when (autoPaused) { Log.Info("Stopped by the user during " + todo[i]); break; }
             catch (Exception ex)
             {
@@ -601,7 +649,13 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Creates the transcript of the selected note again. Never renames: renaming stays manual (Rename button).</summary>
-    void Retranscribe_Click(object sender, RoutedEventArgs e) { if (Selected != null) _ = RetranscribeAsync(Selected); }
+    void Retranscribe_Click(object sender, RoutedEventArgs e)
+    {
+        if (Selected == null) return;
+        if (editedNotes.Contains(Selected) && MessageBox.Show(this, Strings.Get("EditedRetranscribe"), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        transcriptDirty = false;   // the user agreed to replace the edits
+        _ = RetranscribeAsync(Selected);
+    }
 
     async Task RetranscribeAsync(string name)
     {
@@ -620,7 +674,7 @@ public partial class MainWindow : Window
             await using var svc = CreateServices();
             var token = runCts!.Token;
             var text = await Task.Run(() => svc.Proc.RetranscribeAsync(audio, token));
-            if (Selected == name) TranscriptBox.Text = text;
+            if (Selected == name) { SetTranscript(name, text); editedNotes.Remove(name); }
             warnings.AddRange(svc.Warnings);
         }
         catch (OperationCanceledException) when (autoPaused) { Log.Info("Re-transcribe stopped by the user: " + audio); }
@@ -653,11 +707,12 @@ public partial class MainWindow : Window
     void NotesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         var name = Selected;
+        SaveTranscript();   // keep edits of the note that was shown before
         StopPlayback();   // position and length belong to the selected note
         PlayBtn.IsEnabled = RetranscribeBtn.IsEnabled = RenameBtn.IsEnabled = DeleteBtn.IsEnabled = name != null;
-        if (name == null) { TitleText.Text = MetaText.Text = TranscriptBox.Text = ""; total = TimeSpan.Zero; UpdateSeekUi(); return; }
+        if (name == null) { TitleText.Text = MetaText.Text = ""; SetTranscript(null, ""); total = TimeSpan.Zero; UpdateSeekUi(); return; }
         var txt = Path.Combine(folder, name + ".txt");
-        TranscriptBox.Text = File.Exists(txt) ? File.ReadAllText(txt) : "";
+        SetTranscript(name, File.Exists(txt) ? File.ReadAllText(txt) : "");
 
         // "2026-12-03 0505h (1) - Title": show the title, then date · time · duration · normalized.
         var m = System.Text.RegularExpressions.Regex.Match(name, @"^(\d{4}-\d{2}-\d{2}) (\d{2})(\d{2})h(?: \(\d+\))? - (.+)$");
@@ -757,6 +812,7 @@ public partial class MainWindow : Window
     void Rename_Click(object sender, RoutedEventArgs e)
     {
         if (Selected == null) return;
+        SaveTranscript();
         var old = Selected;
         var input = Interaction.InputBox(Strings.Get("RenamePrompt"), Strings.Get("Rename"), old);
         if (string.IsNullOrWhiteSpace(input) || input == old) return;
@@ -777,6 +833,7 @@ public partial class MainWindow : Window
         if (Selected == null) return;
         if (MessageBox.Show(Strings.Get("DeleteConfirm", Selected), Strings.Get("Delete"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         StopPlayback();
+        transcriptDirty = false;
         File.Delete(AudioPath(Selected));
         var txt = Path.Combine(folder, Selected + ".txt");
         if (File.Exists(txt)) File.Delete(txt);
@@ -792,7 +849,7 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog() != true) return;
         settings.Folder = dlg.FolderName; settings.Save();
         StopPlayback();
-        TranscriptBox.Text = "";
+        SaveTranscript(); SetTranscript(null, "");
         await ScanAndProcessAsync();
     }
 }
