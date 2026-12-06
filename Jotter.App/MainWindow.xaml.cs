@@ -82,6 +82,27 @@ public partial class MainWindow : Window
         StatusText.Text = status.Length > 0 ? status
             : autoPaused && !scanning ? Strings.Get("PausedStatus")
             : Strings.Get("Processing") + " " + Strings.Get(StatusKey);
+        UpdateLights();
+    }
+
+    bool plannedGpu;   // set when the services are created: the device the local speech model will use
+
+    /// <summary>Green = this backend is doing work right now, red = not in use (idle, paused, not set up or not chosen).</summary>
+    void UpdateLights()
+    {
+        var api = settings.Api;
+        var localWork = scanning && !api.TranscribeEnabled;
+        var gpu = localWork && (whisperCache is { } w && w.UsingGpu || whisperCache is { Loaded: false } && plannedGpu);
+        var cpu = localWork && !gpu;
+        var cloud = scanning && (api.TranscribeEnabled || api.TextEnabled);
+        void Set(System.Windows.Shapes.Ellipse dot, FrameworkElement host, bool on, string name, string key)
+        {
+            dot.Fill = (System.Windows.Media.Brush)FindResource(on ? "StatusOn" : "Danger");
+            host.ToolTip = Strings.Get("LightTip", name, Strings.Get(on ? "LightOn" : "LightOff"), Strings.Get(key));
+        }
+        Set(GpuDot, GpuLight, gpu, "GPU", "LightGpuInfo");
+        Set(CpuDot, CpuLight, cpu, "CPU", "LightCpuInfo");
+        Set(CloudDot, CloudLight, cloud, Strings.Get("LightCloudName"), "LightCloudInfo");
     }
 
     static string ShortFolder(string f)
@@ -303,6 +324,7 @@ public partial class MainWindow : Window
             ProgressKind.Correcting => Strings.Get("PhaseCorrecting", curIndex, curTotal),
             _ => Strings.Get("PhaseTitling", curIndex, curTotal),
         };
+        UpdateLights();
         Bar.IsIndeterminate = p.Percent < 0;
         if (p.Percent >= 0) Bar.Value = p.Percent;
         if (phaseLog.ShouldLog(p, PhaseText.Text)) Log.Info("Phase: " + PhaseText.Text);
@@ -380,14 +402,16 @@ public partial class MainWindow : Window
         void Warn(string w) { lock (s.Warnings) s.Warnings.Add(w); }
         currentWarn = Warn;
         var modelId = settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel;
+        var autoDevice = settings.WhisperDevice == "auto";
         var device = settings.WhisperDevice switch { "gpu" => WhisperDevice.Gpu, "cpu" => WhisperDevice.Cpu, _ => WhisperDevice.Auto };
         if (device == WhisperDevice.Auto && WhisperModels.PreferCpu(Gpu?.Name, Gpu?.VramMb))
         {
             device = WhisperDevice.Cpu;   // old or small cards: CPU is the reliable default (the user can still force the GPU in the settings)
             Log.Info("Graphics card is old or has less than 6 GB: using the CPU for transcription (setting 'Graphics card only' overrides this)");
-            if (!cpuNoticeShown) { cpuNoticeShown = true; Warn(Strings.Get("GpuNotUsable")); }
+            if (!cpuNoticeShown) { cpuNoticeShown = true; if (settings.WhisperDevice != "auto") Warn(Strings.Get("GpuNotUsable")); }   // in "Auto" a CPU fallback is expected: no warning
         }
         Log.Info($"Whisper model: {modelId} (setting '{settings.WhisperModel}'), device setting: {device}, GPU: {(Gpu == null ? "unknown" : Gpu.Name + ", " + Gpu.VramMb + " MB")}");
+        plannedGpu = device != WhisperDevice.Cpu;
         var key = $"{modelId}|{device}|{settings.SpeechLanguage}";
         if (whisperCache != null && (whisperKey != key || whisperCache.Failed))
         {
@@ -401,7 +425,7 @@ public partial class MainWindow : Window
             whisperCache = new WhisperTranscriber(ModelsDir, settings.SpeechLanguage, WhisperModels.Get(modelId).Type, Report, AskRepair, device,
                 onGpuFailed: _ =>
                 {
-                    currentWarn?.Invoke(Strings.Get("GpuFellBack"));
+                    if (!autoDevice) currentWarn?.Invoke(Strings.Get("GpuFellBack"));   // in "Auto" the fallback is expected
                     settings.WhisperDevice = "cpu"; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); }
                     whisperKey = $"{modelId}|{WhisperDevice.Cpu}|{settings.SpeechLanguage}";   // it runs on the CPU now: no reload because of the changed setting
                 });

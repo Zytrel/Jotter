@@ -10,4 +10,5 @@
   <SolidColorBrush x:Key="Selected" Color="#242424"/>
   <SolidColorBrush x:Key="Danger" Color="#FF6B6B"/>
   <SolidColorBrush x:Key="DangerLine" Color="#5A2E2E"/>
+  <SolidColorBrush x:Key="StatusOn" Color="#3FB950"/>
 </ResourceDictionary>
