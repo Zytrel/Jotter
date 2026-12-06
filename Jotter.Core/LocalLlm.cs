@@ -65,6 +65,13 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
                 catch (Exception ex) when (ex is not OperationCanceledException && round == 0)
                 {
                     Log.Error("Loading the AI model failed", ex);
+                    if (ModelErrors.IsNativeLibraryFailure(ex))
+                    {
+                        // Not the file's fault (the GPU build needs the CUDA 12 runtime): never offer to delete and re-download it.
+                        var missing = CudaRuntime.FindMissing(CudaRuntime.SearchDirectories());
+                        if (missing.Count > 0) Log.Info("CUDA check for the AI model: " + CudaRuntime.Explain(missing));
+                        throw;
+                    }
                     if (!await DeleteIfUserAgreesAsync(ex.Message)) throw;
                 }
             }
