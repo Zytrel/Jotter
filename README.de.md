@@ -27,6 +27,10 @@ Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz
 - Einstellungen: Sprachmodell (tiny, base, small, medium, large-v3-turbo oder automatisch) und Rechengerät (automatisch, nur Grafikkarte, nur CPU). Die Transkription blockiert das Fenster nie. Antwortet die Grafikkarte nicht innerhalb einer Zeitgrenze, wechselt Jotter auf die CPU, meldet das und merkt es sich.
 - Einmal täglich beim Start prüft Jotter (kleine Header-Anfrage, kein Download), ob es neuere Versionen der gewählten Modelle gibt, und fragt vor jedem Download nach; das alte Modell bleibt bis zum fertigen Download in Benutzung. In den Einstellungen abschaltbar. Für Aufgaben, bei denen du ein API-Backend gewählt hast, entfällt die Prüfung: Diese lokalen Modelle werden dann weder geprüft noch geladen.
 
+## Installation
+
+`Jotter-Setup-<Version>.exe` von der [Releases](https://github.com/Zytrel/Jotter/releases)-Seite laden und starten. Standardmäßig wird pro Benutzer installiert (keine Adminrechte nötig); die .NET-Laufzeit ist enthalten, es muss nichts weiter installiert werden. Einstellungen, Modelle und Logs bleiben beim Deinstallieren erhalten. Den Installer selbst bauen: `pwsh installer/build-installer.ps1` (braucht das .NET-8-SDK und [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
+
 ## Neu transkribieren
 
 Der Button **Neu transkribieren** erzeugt das Transkript der gewählten Notiz neu (inklusive Korrektur). Das Audio bleibt unverändert und die Datei wird nie umbenannt; Umbenennen bleibt manuell über den Button Umbenennen. Wird keine Sprache gefunden, bleibt das alte Transkript erhalten.
