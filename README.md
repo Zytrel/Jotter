@@ -2,7 +2,7 @@
 
 English | [Deutsch](README.de.md)
 
-Windows app (WPF, .NET 8) that tidies your voice notes automatically. When it opens, it processes every recording that has no proper name yet:
+Windows app (WPF, .NET 8) that tidies your voice notes automatically. Once you have chosen an audio folder, it processes every recording in it that has no proper name yet when the app opens:
 
 1. Transcribes it locally with Whisper (Nvidia GPU via CUDA, otherwise CPU).
 2. Deletes recordings without speech.
@@ -11,11 +11,11 @@ Windows app (WPF, .NET 8) that tidies your voice notes automatically. When it op
 5. Marks words Whisper was unsure about as `("word"?)` in the transcript and the local AI model corrects them, keeping the original: `correctedword ("word"?)`. A correction is discarded if it differs too much from the original.
 6. Renames the file to `YYYY-MM-DD HHmmh (n) - Title.m4a` and writes the transcript to a `.txt` file next to it. The first recording of a minute has no counter; further ones get `(2)`, `(3)`, ...
 
-The default folder is `Documents\Documents\Audio Notes` and can be changed in the app.
+There is no default audio folder, so a fresh install touches nothing: the status line asks you to open the settings (gear icon) and choose your folder, and the folder row shows "Folder: not set". Nothing is scanned, watched, renamed, normalized or deleted until you have chosen one. A folder you chose earlier is kept; if it disappears later, Jotter asks you to pick a new one.
 
-The gear button in the header opens the settings: interface language, speech recognition language, audio folder, theme (dark, light, follow system) and what happens when the window is closed (see Tray) and the model/device choice.
+The gear button in the header opens the settings: interface language, speech recognition language, audio folder, theme (dark, light, follow system), what happens when the window is closed and whether Jotter starts in the tray or with Windows (see Tray), and the model/device choice. The three small status lights in the header (GPU, CPU, Cloud) are green while that part is working and show a red x if something failed in the last run.
 
-The UI shows the list of notes, the transcript of the selected note, and Play / Rename / Delete buttons. The UI language is English or German (default: English); the speech language can be auto-detected or set.
+The UI shows the list of notes, the transcript of the selected note (you can edit it; it is saved when you leave the box), and Play / Re-transcribe / Rename / Delete buttons. Named recordings that have no transcript yet get a transcript, without being renamed. The UI language is English or German (default: English); the speech language can be auto-detected or set.
 
 > The app renames and deletes files fully automatically. Try it on a copy of your folder first.
 
@@ -23,7 +23,7 @@ The UI shows the list of notes, the transcript of the selected note, and Play / 
 
 ## Requirements
 
-- Windows x64, [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
+- Windows x64. The installer includes the .NET runtime; only a self-built or zipped version needs the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
 - Optional, for GPU speed: NVIDIA CUDA Toolkit 12 (otherwise Whisper runs on the CPU)
 - The first run downloads the Whisper model (by default chosen from your graphics card's video memory, e.g. "small" about 470 MB for a 4 GB card, "large-v3-turbo" about 1.6 GB for 8 GB or more) and the title/correction model (about 2 GB) once.
 - Debug and Release builds keep separate settings and logs (Debug: `%APPDATA%\Jotter\Debug\settings.json` and `%LOCALAPPDATA%\Jotter\Debug\jotter.log`; Release: the original files). On its first start the Debug build copies the existing settings once. Downloaded models are shared.
@@ -57,10 +57,13 @@ Defaults for endpoints and models can change over time; they are only presets an
 
 ## Tray
 
-The tray icon is always shown while Jotter runs. Two settings control closing the window:
+The tray icon is always shown while Jotter runs. Settings for the tray and for starting Jotter:
 
 1. **Move to the tray when the window is closed** (default: on). Off: closing ends the app.
 2. **Stay active in the tray** (only if 1 is on; default: off). On: Jotter keeps watching the audio folder and transcribes new recordings (after a short quiet period). Off: Jotter does nothing while hidden and processes new recordings when you open it again. If processing is running when you close in this mode, Jotter asks whether to finish in the background or keep the window open.
+
+3. **Start minimized in the tray** (only if 1 is on; default: off). On: Jotter starts hidden in the tray on every start; off: the window is shown. It is independent of the next option.
+4. **Run at startup** (default: off). Starts Jotter when you sign in to Windows (a value under `HKCU\...\Run`, no admin rights). The Debug build uses its own entry.
 
 The header has a **Stop/Resume auto-transcribe** button (also in the tray menu). Stopping aborts everything at once, including the file being processed; nothing is left half-done (the recording, its name and any existing transcript stay unchanged) and the file is processed again after you resume. Manual "Re-transcribe" still works while stopped. The stop lasts until you quit Jotter.
 
