@@ -19,6 +19,7 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+LicenseFile=..\LICENSE
 OutputDir=Output
 OutputBaseFilename=Jotter-Setup-{#AppVersion}
 SetupIconFile=..\Jotter.App\Assets\Jotter.ico

@@ -89,3 +89,7 @@ Der GitHub-Actions-Workflow (`.github/workflows/build.yml`) macht dasselbe, läu
 - `Jotter.Core`: Namensschema, Titelerzeugung, Whisper-Anbindung, Verarbeitung der Notizen (plattformunabhängig)
 - `Jotter.App`: WPF-Oberfläche, Audio-Dekodierung und -Normalisierung mit NAudio
 - `Jotter.Tests`: Unit-Tests
+
+## Lizenz
+
+Jotter ist freie Software: Sie können es unter den Bedingungen der GNU General Public License, wie von der Free Software Foundation veröffentlicht, weitergeben und/oder ändern, entweder gemäß Version 3 der Lizenz oder (nach Ihrer Wahl) jeder späteren Version (SPDX: `GPL-3.0-or-later`). Siehe [LICENSE](LICENSE) (englischer Originaltext). Drittkomponenten und heruntergeladene KI-Modelle behalten ihre eigenen Lizenzen, siehe [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
