@@ -11,4 +11,6 @@
   <SolidColorBrush x:Key="Danger" Color="#FF6B6B"/>
   <SolidColorBrush x:Key="DangerLine" Color="#5A2E2E"/>
   <SolidColorBrush x:Key="StatusOn" Color="#3FB950"/>
+  <SolidColorBrush x:Key="ScrollThumb" Color="#474747"/>
+  <SolidColorBrush x:Key="ScrollThumbHover" Color="#666666"/>
 </ResourceDictionary>
