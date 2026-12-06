@@ -30,6 +30,7 @@ public partial class SettingsWindow : Window
         BrowseBtn.Content = Strings.Get("Browse");
         LlmBox.Content = Strings.Get("UseLlm");
         UpdateBox.Content = Strings.Get("CheckModelUpdates");
+        UpdateApiHint();
         FallbackLabelRow.Children.Add(UiHelp.Label(Strings.Get("FallbackMode"), Strings.Get("Tip.FallbackMode")));
         Fill(FallbackBox, [("ask", Strings.Get("FallbackAsk")), ("always", Strings.Get("FallbackAlways")), ("never", Strings.Get("FallbackNever"))], Result.FallbackMode);
         ApiBtn.Content = Strings.Get("ApiButton");
@@ -76,11 +77,21 @@ public partial class SettingsWindow : Window
         if (dlg.ShowDialog(this) == true) { Result.Folder = dlg.FolderName; FolderBox.Text = Result.Folder; }
     }
 
+    /// <summary>With an online backend switched on, the local model/device settings only apply to the fallback; say so.</summary>
+    void UpdateApiHint()
+    {
+        var a = Result.Api;
+        if (!a.TranscribeEnabled) { ApiHintText.Visibility = Visibility.Collapsed; return; }
+        ApiHintText.Text = Strings.Get("ApiOverridesLocal", Jotter.Core.ApiProviders.Get(a.TranscribeProvider).Name);
+        ApiHintText.Visibility = Visibility.Visible;
+    }
+
     void Api_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new ApiSettingsWindow(Result.Api) { Owner = this };
         if (dlg.ShowDialog() != true) return;
         Result.Api = dlg.Result;
+        UpdateApiHint();
         apiSaved?.Invoke(dlg.Result.Clone());
     }
 
