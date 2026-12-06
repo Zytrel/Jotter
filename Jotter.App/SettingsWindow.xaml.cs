@@ -27,7 +27,7 @@ public partial class SettingsWindow : Window
         Result = new Settings
         {
             Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
-            Api = current.Api.Clone(), Drive = current.Drive.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction
+            Api = current.Api.Clone(), Drive = current.Drive.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction, StartInTray = current.StartInTray
         };
         Title = Strings.Get("Settings");
         UiLabel.Text = Strings.Get("UiLanguage");
@@ -68,6 +68,9 @@ public partial class SettingsWindow : Window
         CloseBox.IsChecked = Result.CloseAction != "exit";
         ActiveBox.IsChecked = Result.CloseAction == "background";
         ActiveBox.IsEnabled = CloseBox.IsChecked == true;
+        TrayStartBox.Content = Strings.Get("StartInTray"); TrayStartBox.ToolTip = Strings.Get("Tip.StartInTray");
+        TrayStartBox.IsChecked = Result.StartInTray;
+        TrayStartBox.IsEnabled = CloseBox.IsChecked == true;
         AutoBox.Content = Strings.Get("RunAtStartup"); AutoBox.ToolTip = Strings.Get("Tip.RunAtStartup");
         AutoBox.IsChecked = Autostart.IsEnabled();
         UpdateBox.IsChecked = Result.CheckModelUpdates;
@@ -128,7 +131,7 @@ public partial class SettingsWindow : Window
 
     void Log_Click(object sender, RoutedEventArgs e) => LogOpener.Open();
 
-    void CloseBox_Click(object sender, RoutedEventArgs e) => ActiveBox.IsEnabled = CloseBox.IsChecked == true;
+    void CloseBox_Click(object sender, RoutedEventArgs e) { ActiveBox.IsEnabled = CloseBox.IsChecked == true; TrayStartBox.IsEnabled = CloseBox.IsChecked == true; }
 
     void Ok_Click(object sender, RoutedEventArgs e)
     {
@@ -139,6 +142,7 @@ public partial class SettingsWindow : Window
         Result.Theme = (string)((ComboBoxItem)ThemeBox.SelectedItem).Tag;
         Result.UseLlm = LlmBox.IsChecked == true;
         Result.CloseAction = CloseBox.IsChecked != true ? "exit" : ActiveBox.IsChecked == true ? "background" : "tray";
+        Result.StartInTray = TrayStartBox.IsChecked == true;
         Result.CheckModelUpdates = UpdateBox.IsChecked == true;
         Result.FallbackMode = (string)((ComboBoxItem)FallbackBox.SelectedItem).Tag;
         try { Autostart.Set(AutoBox.IsChecked == true); }

@@ -29,6 +29,10 @@ The UI shows the list of notes, the transcript of the selected note, and Play / 
 - Settings: choose the speech model (tiny, base, small, medium, large-v3-turbo or automatic) and the compute device (automatic, graphics card only, CPU only). Transcription never blocks the window. If the graphics card does not answer within a time limit, Jotter switches to the CPU, tells you and remembers it.
 - Once a day at startup Jotter checks (a small header request, no download) whether newer versions of the chosen models exist and asks before downloading anything; the old model stays in use until the new one is complete. Can be switched off in the settings. It is skipped for any task where you chose an API backend: those local models are then neither checked nor downloaded.
 
+## Installation
+
+Download `Jotter-Setup-<version>.exe` from the [Releases](https://github.com/Zytrel/Jotter/releases) page and run it. It installs per user by default (no admin rights needed) and includes the .NET runtime, so nothing else has to be installed. Settings, models and logs are kept when you uninstall. To build the installer yourself: `pwsh installer/build-installer.ps1` (needs the .NET 8 SDK and [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
+
 ## Re-transcribe
 
 The **Re-transcribe** button creates the transcript of the selected note again (and runs the correction). The audio is not touched and the file is never renamed; renaming stays manual with the Rename button. If no speech is found, the old transcript is kept.

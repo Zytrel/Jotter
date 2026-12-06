@@ -34,8 +34,10 @@ public class Settings
     public string Theme { get; set; } = "dark";
     /// <summary>What closing the window (X) does: "exit", "tray" (hide in the tray, inactive) or "background" (hide in the tray and keep processing new files).</summary>
     public string CloseAction { get; set; } = "tray";
+    /// <summary>Start hidden in the tray instead of showing the window (every start, not only the Windows autostart). Only applies while the tray is enabled (CloseAction is not "exit").</summary>
+    public bool StartInTray { get; set; } = false;
     /// <summary>Settings file generation; used to apply changed defaults once to existing files.</summary>
-    public int Version { get; set; } = 3;
+    public int Version { get; set; } = 4;
 
     // (Whisper code, English label, German label)
     public static readonly (string Code, string En, string De)[] SpeechLanguages =
@@ -82,6 +84,7 @@ public class Settings
             {
                 var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(PathOnDisk)) ?? new();
                 if (s.Version < 3) { s.CloseAction = "tray"; s.Version = 3; try { s.Save(); } catch { } }   // v3: tray options became one choice; default is hiding in the tray
+                if (s.Version < 4) { s.StartInTray = Autostart.IsEnabled(); s.Version = 4; try { s.Save(); } catch { } }   // v4: separate option; keeps the old behaviour (hidden start) for people who had autostart on
                 Log.Info("Settings loaded; API: " + s.Api.KeySummary());
                 return s;
             }
