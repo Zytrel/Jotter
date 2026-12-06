@@ -1,8 +1,11 @@
 name: Build
 
-# Manual only (Actions tab > Build > Run workflow). No automatic triggers, to save Actions minutes
-# (Windows runners are billed at 2x).
+# Runs on every push to main and on pull requests (free for this public repository), and can still be started
+# manually (Actions tab > Build > Run workflow). No tag or release automation.
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 concurrency:
@@ -10,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
