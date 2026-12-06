@@ -4,14 +4,14 @@ public interface IAudioTools
 {
     /// <summary>Decodes the file to 16 kHz mono WAV for Whisper.</summary>
     Stream DecodeTo16kWav(string path);
-    /// <summary>Normalizes the loudness of the file in place (m4a stays m4a).</summary>
+    /// <summary>Normalizes the loudness of the file in place, keeping its format. On failure the original must stay untouched.</summary>
     void NormalizeInPlace(string path);
 }
 
 public record ProcessResult(string OriginalPath, string? NewPath, string Transcript, bool Deleted);
 
 /// <summary>Fully automatic processing of new recordings: transcribe, delete if no speech, normalize, title, rename, write .txt.</summary>
-public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGenerator titles)
+public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGenerator titles, ITranscriptCorrector? corrector = null, Action<ProgressInfo>? report = null)
 {
     public static readonly string[] Extensions = [".m4a", ".mp3", ".wav", ".aac", ".ogg", ".flac"];
 
@@ -21,25 +21,115 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
             .Where(f => !NoteNaming.IsAlreadyNamed(Path.GetFileNameWithoutExtension(f)))
             .OrderBy(File.GetLastWriteTime);
 
+    /// <summary>
+    /// Everything that can take long (transcribe, correct, title) is cancellable and changes nothing on disk. Only when the
+    /// result is complete, the short "commit" part runs (normalize, rename, write .txt) and is no longer cancelled, so a
+    /// cancelled run never leaves a half-finished file, a half-renamed recording or a changed original behind.
+    /// </summary>
     public async Task<ProcessResult> ProcessAsync(string path, CancellationToken ct = default)
     {
+        Log.Info($"Processing {path}");
+        var before = Stamp(path);
         string text;
+        report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
         await using (var wav = (Stream)audio.DecodeTo16kWav(path))
             text = await transcriber.TranscribeAsync(wav, ct);
 
         // No (meaningful) speech: delete the recording.
-        if (text.Count(char.IsLetter) < 3) { File.Delete(path); return new(path, null, text, true); }
+        ct.ThrowIfCancellationRequested();
+        if (text.Count(char.IsLetter) < 3)
+        {
+            EnsureUnchanged(path, before);   // a file that is still being written may only look silent so far
+            Log.Info("No speech, deleting " + path); File.Delete(path); return new(path, null, text, true);
+        }
 
-        audio.NormalizeInPlace(path);
+        if (corrector != null) report?.Invoke(new ProgressInfo(ProgressKind.Correcting));
+        if (corrector != null) text = await corrector.CorrectAsync(text, ct);
 
         var folder = Path.GetDirectoryName(path)!;
-        var when = File.GetCreationTime(path) < File.GetLastWriteTime(path) ? File.GetCreationTime(path) : File.GetLastWriteTime(path);
+        // Prefer the time in the file name ("Recording 2026-12-05 15-52"); copied files carry the copy time otherwise.
+        var when = NoteNaming.TimeFromFileName(Path.GetFileNameWithoutExtension(path))
+            ?? (File.GetCreationTime(path) < File.GetLastWriteTime(path) ? File.GetCreationTime(path) : File.GetLastWriteTime(path));
+        report?.Invoke(new ProgressInfo(ProgressKind.Titling));
+        var title = await TitleAsync(text, ct);
+
+        // Point of no return: from here on nothing is cancelled any more.
+        ct.ThrowIfCancellationRequested();
+        EnsureUnchanged(path, before);   // the transcript would only cover part of a recording that grew meanwhile
+        report?.Invoke(new ProgressInfo(ProgressKind.Normalizing));
+        // Loudness is a nicety: if it fails (unusual sample rate, codec problem), the recording keeps its original audio and is still
+        // transcribed and renamed, instead of failing again on every scan.
+        try { audio.NormalizeInPlace(path); }
+        catch (Exception ex) { Log.Error("Normalizing failed, keeping the original audio of " + path, ex); }
         var existing = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>();
-        var name = NoteNaming.Build(when, NoteNaming.NextCounter(when, existing), titles.Generate(text));
+        var name = NoteNaming.Build(when, NoteNaming.NextCounter(when, existing), title);
 
         var newPath = Path.Combine(folder, name + Path.GetExtension(path));
         File.Move(path, newPath);
-        await File.WriteAllTextAsync(Path.Combine(folder, name + ".txt"), text, ct);
+        try { WriteTextAtomically(Path.Combine(folder, name + ".txt"), text); }
+        catch (Exception ex)
+        {
+            // A renamed recording counts as done and is never processed again, so without its transcript it would stay
+            // without one: give it back its old name, then it is picked up again by the next scan (Retry).
+            Log.Error("Writing the transcript failed, restoring the original name of " + path, ex);
+            try { File.Move(newPath, path); } catch (Exception undo) { Log.Error("Could not restore the original name " + path, undo); }
+            throw;
+        }
+        Log.Info($"Renamed to {newPath}");
         return new(path, newPath, text, false);
+    }
+
+    /// <summary>Writes next to the target and moves it over, so an interrupted write never leaves a truncated transcript.</summary>
+    static void WriteTextAtomically(string path, string text)
+    {
+        var tmp = path + ".tmp";
+        try
+        {
+            File.WriteAllText(tmp, text);
+            File.Move(tmp, path, overwrite: true);
+        }
+        catch
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }   // do not leave a half-written .tmp behind
+            throw;
+        }
+    }
+
+    static (long Length, DateTime Written) Stamp(string path) { var f = new FileInfo(path); return (f.Length, f.LastWriteTimeUtc); }
+
+    /// <summary>
+    /// Recordings are often still being written or synced when they show up. If the file changed while it was transcribed,
+    /// nothing is deleted or renamed; the error leaves it queued, so the next scan (or Retry) processes the complete file.
+    /// </summary>
+    static void EnsureUnchanged(string path, (long Length, DateTime Written) before)
+    {
+        if (Stamp(path) == before) return;
+        Log.Info($"{path} changed while it was processed (still being written or synced?); left untouched for the next scan");
+        throw new IOException($"{Path.GetFileName(path)} changed while it was processed (probably still being copied). It was left untouched; please try again.");
+    }
+
+    /// <summary>
+    /// Transcribes an already processed note again (audio is not changed) and overwrites its .txt. Never deletes or renames anything.
+    /// Throws if no speech is found, so a good transcript is not replaced by an empty one.
+    /// </summary>
+    public async Task<string> RetranscribeAsync(string audioPath, CancellationToken ct = default)
+    {
+        Log.Info($"Re-transcribing {audioPath}");
+        report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
+        string text;
+        await using (var wav = (Stream)audio.DecodeTo16kWav(audioPath))
+            text = await transcriber.TranscribeAsync(wav, ct);
+        if (text.Count(char.IsLetter) < 3) throw new InvalidOperationException("No speech found; the existing transcript was kept.");
+        if (corrector != null) { report?.Invoke(new ProgressInfo(ProgressKind.Correcting)); text = await corrector.CorrectAsync(text, ct); }
+        ct.ThrowIfCancellationRequested();   // the old transcript stays untouched when cancelled
+        WriteTextAtomically(Path.ChangeExtension(audioPath, ".txt"), text);
+        return text;
+    }
+
+    /// <summary>The title is made from the text without the ("word"?) marks.</summary>
+    async Task<string> TitleAsync(string text, CancellationToken ct)
+    {
+        var clean = System.Text.RegularExpressions.Regex.Replace(text, @"\s*\(""[^""]*""\?\)", "");
+        return titles is IAsyncTitleGenerator a ? await a.GenerateAsync(clean, ct) : titles.Generate(clean);
     }
 }

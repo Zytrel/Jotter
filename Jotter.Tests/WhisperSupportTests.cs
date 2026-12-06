@@ -1,0 +1,94 @@
+using System.Net;
+using System.Net.Http.Headers;
+using Jotter.Core;
+using Xunit;
+
+namespace Jotter.Tests;
+
+public class WhisperSupportTests
+{
+    [Theory]
+    [InlineData(null, "small")]
+    [InlineData(2048L, "base")]
+    [InlineData(4096L, "small")]
+    [InlineData(6144L, "medium")]
+    [InlineData(12288L, "large-v3-turbo")]
+    public void Recommends_model_by_vram(long? mb, string expected) => Assert.Equal(expected, WhisperModels.Recommend(mb));
+
+    [Fact]
+    public async Task Watchdog_returns_result()
+        => Assert.Equal(7, await Watchdog.RunAsync(_ => Task.FromResult(7), TimeSpan.FromSeconds(5), CancellationToken.None));
+
+    [Fact]
+    public async Task Watchdog_times_out_on_hang()
+        => await Assert.ThrowsAsync<TimeoutException>(() => Watchdog.RunAsync<int>(async ct => { await Task.Delay(Timeout.Infinite); return 1; }, TimeSpan.FromMilliseconds(100), CancellationToken.None));
+
+    [Fact]
+    public async Task Watchdog_honours_cancellation()
+    {
+        using var cts = new CancellationTokenSource(100);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Watchdog.RunAsync<int>(async ct => { await Task.Delay(Timeout.Infinite, ct); return 1; }, TimeSpan.FromSeconds(30), cts.Token));
+    }
+
+    sealed class Head(long len, string etag) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            var resp = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([]) };
+            resp.Content.Headers.ContentLength = len;
+            resp.Headers.ETag = new EntityTagHeaderValue(etag);
+            return Task.FromResult(resp);
+        }
+    }
+
+    [Fact]
+    public async Task Update_detected_by_size_and_etag_but_not_when_same()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "jotter-model-" + Guid.NewGuid() + ".bin");
+        File.WriteAllBytes(path, new byte[100]);
+        try
+        {
+            Assert.Null(await ModelUpdates.CheckAsync("m", "http://x/m", path, default, new Head(100, "\"a\"")));      // baseline stored
+            Assert.Null(await ModelUpdates.CheckAsync("m", "http://x/m", path, default, new Head(100, "\"a\"")));
+            Assert.NotNull(await ModelUpdates.CheckAsync("m", "http://x/m", path, default, new Head(100, "\"b\"")));   // etag changed
+            Assert.NotNull(await ModelUpdates.CheckAsync("m", "http://x/m", path, default, new Head(200, "\"a\"")));   // size changed
+        }
+        finally { File.Delete(path); File.Delete(path + ".etag"); }
+    }
+
+    [Theory]
+    [InlineData(true, false, false, true, true, true)]
+    [InlineData(true, true, false, true, false, true)]
+    [InlineData(true, false, true, true, true, false)]
+    [InlineData(true, true, true, true, false, false)]
+    [InlineData(true, false, false, false, true, false)]
+    [InlineData(false, false, false, true, false, false)]
+    public void Update_check_skips_models_replaced_by_api(bool check, bool apiT, bool apiX, bool llm, bool w, bool l)
+        => Assert.Equal((w, l), ModelUpdates.Wanted(check, apiT, apiX, llm));
+
+    [Theory]
+    [InlineData("NVIDIA GeForce GTX 970", 4096L, true)]
+    [InlineData("NVIDIA GeForce GTX 980 Ti", 6144L, true)]
+    [InlineData("NVIDIA GeForce GTX 1060", 3072L, true)]
+    [InlineData("NVIDIA GeForce GTX 1080", 8192L, false)]
+    [InlineData("NVIDIA GeForce RTX 3060", 12288L, false)]
+    [InlineData("NVIDIA GeForce GTX 750 Ti", 8192L, true)]
+    [InlineData(null, null, false)]
+    public void Old_or_small_cards_prefer_cpu(string? name, long? mb, bool expected) => Assert.Equal(expected, WhisperModels.PreferCpu(name, mb));
+}
+
+public class ModelErrorTests
+{
+    [Fact] public void Native_runtime_failures_are_not_blamed_on_the_model_file()
+    {
+        Assert.True(Jotter.Core.ModelErrors.IsNativeLibraryFailure(new TypeInitializationException("LLama.Native.NativeApi", new Exception("The native library cannot be correctly loaded."))));
+        Assert.True(Jotter.Core.ModelErrors.IsNativeLibraryFailure(new InvalidOperationException("outer", new DllNotFoundException("cublas64_12.dll"))));
+        Assert.True(Jotter.Core.ModelErrors.IsNativeLibraryFailure(new Exception("Failed to load native whisper library. Error: x")));
+    }
+
+    [Fact] public void Model_file_failures_still_offer_a_repair()
+    {
+        Assert.False(Jotter.Core.ModelErrors.IsNativeLibraryFailure(new Exception("Failed to load the whisper model.")));
+        Assert.False(Jotter.Core.ModelErrors.IsNativeLibraryFailure(new IOException("The file is incomplete.")));
+    }
+}

@@ -1,12 +1,19 @@
 # Jotter
 
+English | [Deutsch](README.de.md)
+
 Windows app (WPF, .NET 8) that tidies your voice notes automatically. When it opens, it processes every recording that has no proper name yet:
 
 1. Transcribes it locally with Whisper (Nvidia GPU via CUDA, otherwise CPU).
 2. Deletes recordings without speech.
 3. Normalizes the loudness.
-4. Creates a short title locally (rule-based, no cloud service).
-5. Renames the file to `YYYY-MM-DD HHmmh (n) - Title.m4a` and writes the transcript to a `.txt` file next to it. The first recording of a minute has no counter; further ones get `(2)`, `(3)`, ...
+4. Creates a short title locally with a small local AI model (Qwen2.5 3B via LLamaSharp, no cloud service). If the model is unavailable or switched off in the settings, a rule-based title is used.
+5. Marks words Whisper was unsure about as `("word"?)` in the transcript and the local AI model corrects them, keeping the original: `correctedword ("word"?)`. A correction is discarded if it differs too much from the original.
+6. Renames the file to `YYYY-MM-DD HHmmh (n) - Title.m4a` and writes the transcript to a `.txt` file next to it. The first recording of a minute has no counter; further ones get `(2)`, `(3)`, ...
+
+The default folder is `Documents\Documents\Audio Notes` and can be changed in the app.
+
+The gear button in the header opens the settings: interface language, speech recognition language, audio folder, theme (dark, light, follow system) and what happens when the window is closed (see Tray) and the model/device choice.
 
 The UI shows the list of notes, the transcript of the selected note, and Play / Rename / Delete buttons. The UI language is English or German (default: English); the speech language can be auto-detected or set.
 
@@ -16,7 +23,50 @@ The UI shows the list of notes, the transcript of the selected note, and Play / 
 
 - Windows x64, [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
 - Optional, for GPU speed: NVIDIA CUDA Toolkit 12 (otherwise Whisper runs on the CPU)
-- The first run downloads the Whisper model (large-v3-turbo, about 1.6 GB) once.
+- The first run downloads the Whisper model (by default chosen from your graphics card's video memory, e.g. "small" about 470 MB for a 4 GB card, "large-v3-turbo" about 1.6 GB for 8 GB or more) and the title/correction model (about 2 GB) once.
+- Settings: choose the speech model (tiny, base, small, medium, large-v3-turbo or automatic) and the compute device (automatic, graphics card only, CPU only). Transcription never blocks the window. If the graphics card does not answer within a time limit, Jotter switches to the CPU, tells you and remembers it.
+- Once a day at startup Jotter checks (a small header request, no download) whether newer versions of the chosen models exist and asks before downloading anything; the old model stays in use until the new one is complete. Can be switched off in the settings. It is skipped for any task where you chose an API backend: those local models are then neither checked nor downloaded.
+
+## Re-transcribe
+
+The **Re-transcribe** button creates the transcript of the selected note again (and runs the correction). The audio is not touched and the file is never renamed; renaming stays manual with the Rename button. If no speech is found, the old transcript is kept.
+
+## API providers (optional, off by default)
+
+Settings, "API (cloud) settings…": you can use an online provider instead of the local models, separately for transcription and for titles/corrections. Each provider has its own block (endpoint, models, key) with defaults you can override; a small **?** next to each property explains it on hover (what it is, cost / free tier, privacy).
+
+| Provider | Transcription | Titles/corrections | Notes |
+|---|---|---|---|
+| OpenAI | yes (`whisper-1`) | yes (`gpt-4o-mini`) | OpenAI-compatible API |
+| Groq | yes (`whisper-large-v3-turbo`) | yes (`llama-3.3-70b-versatile`) | OpenAI-compatible API |
+| Google Gemini | yes (`gemini-2.5-flash`) | yes (`gemini-2.5-flash`) | audio sent inline |
+| Deepgram | yes (`nova-3`) | no | transcription only |
+| AssemblyAI | yes (provider default model) | no | upload, then polling |
+| Anthropic | no (no speech-to-text) | yes (`claude-haiku-5-5`) | titles/corrections only |
+| Custom OpenAI-compatible | yes | yes | e.g. Azure OpenAI (paste the full deployment URL), LM Studio, Ollama |
+
+Defaults for endpoints and models can change over time; they are only presets and can be overwritten. Switching a provider on asks for confirmation: the audio (transcription) or the transcript text (titles/corrections) is then sent to that provider, and free tiers may use data to improve the provider's products. API keys are stored encrypted with Windows DPAPI for your user and are never logged. Only `https` endpoints are accepted (`http` only for localhost). If an API call fails, Jotter uses the local model and shows a warning. API transcripts have no "unclear word" marks. Long notes may exceed provider upload limits (then the local model is used).
+
+## Tray
+
+The tray icon is always shown while Jotter runs. Two settings control closing the window:
+
+1. **Move to the tray when the window is closed** (default: on). Off: closing ends the app.
+2. **Stay active in the tray** (only if 1 is on; default: off). On: Jotter keeps watching the audio folder and transcribes new recordings (after a short quiet period). Off: Jotter does nothing while hidden and processes new recordings when you open it again. If processing is running when you close in this mode, Jotter asks whether to finish in the background or keep the window open.
+
+The header has a **Stop/Resume auto-transcribe** button (also in the tray menu). Stopping aborts everything at once, including the file being processed; nothing is left half-done (the recording, its name and any existing transcript stay unchanged) and the file is processed again after you resume. Manual "Re-transcribe" still works while stopped. The stop lasts until you quit Jotter.
+
+If processing a recording fails, the error in the status strip has a **Retry** button that processes exactly the failed recordings again (a failed recording is never renamed, so it stays in the queue). A failed "Re-transcribe" is retried for the same note.
+
+Before Jotter replaces a failed online service (API) by the local model, it asks you (once per kind of task and run); if you decline, the recording stays queued and can be retried. Stored API keys are shown as `******` in the key field and stay encrypted; type a new key to replace one. Model files that are no longer needed (other Whisper models once the chosen one is complete, the AI model when the local AI is off) are deleted automatically and logged.
+
+Below the transcript there is an audio position bar with elapsed time and total length (for example `0:03 / 0:09`). It moves while the note plays; click or drag in the bar to jump to that place, also while stopped (Play then starts there). The Play/Stop button continues from where it was stopped.
+
+Minimizing always behaves as usual (taskbar). Click the icon (left click) or use the menu (right click) "Open"/"Exit". Starting Jotter a second time brings the running window to the front instead of opening another one.
+
+## Status and log
+
+While it works, the app shows the current phase with a progress bar (for example "Downloading speech model 45%", "Transcribing 3/13"). On the first start the models are downloaded once, which can take a few minutes. Errors stay visible in the app and are written to `%LocalAppData%\Jotter\jotter.log` (settings: "Open log file"). Errors and warnings in the status strip have an "Open log" link, and clicking the message opens the log too. If a model file is damaged or cannot be loaded, the app asks whether to delete it and download it again; nothing is deleted without your yes.
 
 ## Build
 
@@ -25,7 +75,7 @@ dotnet test Jotter.Tests
 dotnet publish Jotter.App -c Release -r win-x64 --self-contained false -o out
 ```
 
-The GitHub Actions workflow (`.github/workflows/build.yml`) does the same on every push, pull request and manually, and uploads the result as the `Jotter-win-x64` artifact.
+The GitHub Actions workflow (`.github/workflows/build.yml`) does the same, but **only when started manually** (to save Actions minutes): Actions tab, Build, Run workflow. It uploads `Jotter-win-x64.zip` as an artifact (kept 3 days). Nothing runs automatically on push or pull request, so verify changes locally with `dotnet build` and `dotnet test`. GPU transcription itself only runs on a PC with an Nvidia GPU.
 
 ## Layout
 

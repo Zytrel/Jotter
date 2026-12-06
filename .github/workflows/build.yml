@@ -1,13 +1,21 @@
 name: Build
 
+# Manual only (Actions tab > Build > Run workflow). No automatic triggers, to save Actions minutes
+# (Windows runners are billed at 2x).
 on:
   workflow_dispatch:
-  push:
-  pull_request:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -29,7 +37,12 @@ jobs:
           Get-ChildItem out/runtimes/cuda -Directory | Where-Object { $_.Name -ne 'win-x64' } | Remove-Item -Recurse -Force
           Remove-Item out/*.metal -ErrorAction SilentlyContinue
 
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path out/* -DestinationPath Jotter-win-x64.zip
+
       - uses: actions/upload-artifact@v4
         with:
           name: Jotter-win-x64
-          path: out
+          path: Jotter-win-x64.zip
+          retention-days: 3

@@ -1,0 +1,208 @@
+using Jotter.Core;
+using Xunit;
+
+public class ProcessorTests : IDisposable
+{
+    readonly string dir = Directory.CreateTempSubdirectory("jotter").FullName;
+    public void Dispose() => Directory.Delete(dir, true);
+
+    sealed class FakeAudio : IAudioTools
+    {
+        public int Normalized;
+        public Stream DecodeTo16kWav(string path) => new MemoryStream();
+        public void NormalizeInPlace(string path) => Normalized++;
+    }
+    sealed class FakeTranscriber(string text) : ITranscriber
+    {
+        public Task<string> TranscribeAsync(Stream s, CancellationToken ct = default) => Task.FromResult(text);
+    }
+
+    static readonly DateTime T = new(2026, 12, 3, 5, 5, 0);
+
+    string Make(string name)
+    {
+        var p = Path.Combine(dir, name);
+        File.WriteAllText(p, "x");
+        File.SetCreationTime(p, T); File.SetLastWriteTime(p, T);
+        return p;
+    }
+
+    sealed class CancelAfterTranscribe(CancellationTokenSource cts) : ITranscriber
+    {
+        public Task<string> TranscribeAsync(Stream s, CancellationToken ct = default) { cts.Cancel(); return Task.FromResult("Etwas Text hier."); }
+    }
+
+    [Fact] public async Task Cancel_leaves_original_name_content_and_no_transcript()
+    {
+        using var cts = new CancellationTokenSource();
+        var audio = new FakeAudio();
+        var proc = new NoteProcessor(audio, new CancelAfterTranscribe(cts), new HeuristicTitleGenerator());
+        var path = Make("Neue Aufnahme.m4a");
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => proc.ProcessAsync(path, cts.Token));
+        Assert.True(File.Exists(path));
+        Assert.Equal("x", File.ReadAllText(path));
+        Assert.Equal(0, audio.Normalized);
+        Assert.Equal([path], Directory.GetFiles(dir));   // no .txt, no .tmp, no renamed file
+    }
+
+    [Fact] public async Task Cancelled_retranscribe_keeps_old_transcript()
+    {
+        using var cts = new CancellationTokenSource();
+        var path = Make("2026-12-03 0505h - Alt.m4a");
+        var txt = Path.ChangeExtension(path, ".txt"); File.WriteAllText(txt, "alter Text");
+        var proc = new NoteProcessor(new FakeAudio(), new CancelAfterTranscribe(cts), new HeuristicTitleGenerator());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => proc.RetranscribeAsync(path, cts.Token));
+        Assert.Equal("alter Text", File.ReadAllText(txt));
+    }
+
+    sealed class FlakyTranscriber : ITranscriber
+    {
+        public bool Fail = true;
+        public Task<string> TranscribeAsync(Stream s, CancellationToken ct = default)
+            => Fail ? throw new IOException("boom") : Task.FromResult("Nochmal versucht, jetzt klappt es.");
+    }
+
+    [Fact] public async Task Failed_file_stays_unnamed_and_succeeds_on_retry()
+    {
+        var t = new FlakyTranscriber();
+        var proc = new NoteProcessor(new FakeAudio(), t, new HeuristicTitleGenerator());
+        var path = Make("Neue Aufnahme.m4a");
+        await Assert.ThrowsAsync<IOException>(() => proc.ProcessAsync(path));
+        Assert.Equal([path], NoteProcessor.FindNew(dir));   // still queued, so Retry (= scan again) picks it up
+        t.Fail = false;
+        var r = await proc.ProcessAsync(NoteProcessor.FindNew(dir).Single());
+        Assert.NotNull(r.NewPath);
+        Assert.Empty(NoteProcessor.FindNew(dir));
+    }
+
+    [Fact] public async Task RenamesAndWritesTranscript()
+    {
+        var audio = new FakeAudio();
+        var proc = new NoteProcessor(audio, new FakeTranscriber("Kratzen verstärkt Juckreiz."), new HeuristicTitleGenerator());
+        var r = await proc.ProcessAsync(Make("Neue Aufnahme.m4a"));
+        Assert.Equal(Path.Combine(dir, "2026-12-03 0505h - Kratzen verstärkt Juckreiz.m4a"), r.NewPath);
+        Assert.True(File.Exists(r.NewPath));
+        Assert.Equal("Kratzen verstärkt Juckreiz.", File.ReadAllText(Path.ChangeExtension(r.NewPath!, ".txt")));
+        Assert.Equal(1, audio.Normalized);
+    }
+
+    [Fact] public async Task SameMinuteGetsCounter()
+    {
+        var proc = new NoteProcessor(new FakeAudio(), new FakeTranscriber("Hello world today."), new HeuristicTitleGenerator());
+        await proc.ProcessAsync(Make("a.m4a"));
+        var r = await proc.ProcessAsync(Make("b.m4a"));
+        Assert.EndsWith("2026-12-03 0505h (2) - Hello world today.m4a", r.NewPath);
+    }
+
+    [Fact] public async Task NoSpeechIsDeleted()
+    {
+        var audio = new FakeAudio();
+        var p = Make("silence.m4a");
+        var r = await new NoteProcessor(audio, new FakeTranscriber(""), new HeuristicTitleGenerator()).ProcessAsync(p);
+        Assert.True(r.Deleted);
+        Assert.False(File.Exists(p));
+        Assert.Equal(0, audio.Normalized);
+    }
+
+    /// <summary>Simulates a recording that is still being synced: the file grows while it is transcribed.</summary>
+    sealed class GrowingFileTranscriber(string path, string text) : ITranscriber
+    {
+        public Task<string> TranscribeAsync(Stream s, CancellationToken ct = default) { File.AppendAllText(path, "more audio"); return Task.FromResult(text); }
+    }
+
+    [Theory]
+    [InlineData("")]                               // looked silent so far: must not be deleted
+    [InlineData("Erster Teil einer Aufnahme.")]    // partial transcript: must not be renamed
+    public async Task File_that_changes_during_processing_is_left_untouched(string text)
+    {
+        var audio = new FakeAudio();
+        var p = Make("Wird noch kopiert.m4a");
+        var proc = new NoteProcessor(audio, new GrowingFileTranscriber(p, text), new HeuristicTitleGenerator());
+        await Assert.ThrowsAsync<IOException>(() => proc.ProcessAsync(p));
+        Assert.True(File.Exists(p));
+        Assert.Equal("xmore audio", File.ReadAllText(p));
+        Assert.Equal(0, audio.Normalized);
+        Assert.Equal([p], Directory.GetFiles(dir));
+        Assert.Equal([p], NoteProcessor.FindNew(dir));   // still queued for the next scan
+    }
+
+    [Fact] public async Task Failed_transcript_write_restores_the_original_name()
+    {
+        var p = Make("Neue Aufnahme.m4a");
+        // Block the transcript's temp file with a folder of the same name, so writing the .txt fails after the rename.
+        Directory.CreateDirectory(Path.Combine(dir, "2026-12-03 0505h - Kratzen verstärkt Juckreiz.txt.tmp"));
+        var proc = new NoteProcessor(new FakeAudio(), new FakeTranscriber("Kratzen verstärkt Juckreiz."), new HeuristicTitleGenerator());
+        await Assert.ThrowsAnyAsync<Exception>(() => proc.ProcessAsync(p));
+        Assert.True(File.Exists(p));
+        Assert.Equal([p], Directory.GetFiles(dir));
+        Assert.Equal([p], NoteProcessor.FindNew(dir));
+    }
+
+    sealed class BrokenNormalizer : IAudioTools
+    {
+        public Stream DecodeTo16kWav(string path) => new MemoryStream();
+        public void NormalizeInPlace(string path) => throw new InvalidOperationException("unsupported sample rate");
+    }
+
+    [Fact] public async Task Failed_normalizing_still_renames_and_writes_transcript()
+    {
+        var p = Make("Neue Aufnahme.m4a");
+        var r = await new NoteProcessor(new BrokenNormalizer(), new FakeTranscriber("Kratzen verstärkt Juckreiz."), new HeuristicTitleGenerator()).ProcessAsync(p);
+        Assert.True(File.Exists(r.NewPath));
+        Assert.Equal("x", File.ReadAllText(r.NewPath!));   // original audio kept
+        Assert.True(File.Exists(Path.ChangeExtension(r.NewPath!, ".txt")));
+    }
+
+    [Fact] public void ExistingNamedFilesAreNotProcessedAgain()
+    {
+        Make("2026-12-03 0505h - Old.m4a"); Make("new.m4a");
+        Assert.Equal([Path.Combine(dir, "new.m4a")], NoteProcessor.FindNew(dir));
+    }
+
+    [Fact] public void UnclearWordsAreMarked()
+    {
+        var t = new (string, float)[] { (" Call", .9f), (" Dr", .8f), ("ewes", .2f), (" tomorrow", .9f), (".", .9f) };
+        Assert.Equal(" Call (\"Drewes\"?) tomorrow.", UnclearMarker.Render(t));
+    }
+}
+
+public class LlmHelperTests
+{
+    [Theory]
+    [InlineData("\"Kratzen verstärkt Juckreiz.\"", "Kratzen verstärkt Juckreiz")]
+    [InlineData("Title: Backup anstoßen\nExtra", "Backup anstoßen")]
+    public void CleansTitle(string raw, string expected) => Assert.Equal(expected, Jotter.Core.TextTasks.CleanTitle(raw));
+
+    [Fact] public void RejectsEmptyTitle() => Assert.Null(Jotter.Core.TextTasks.CleanTitle("  "));
+
+    [Fact] public void CorrectionMustStayCloseToOriginal()
+    {
+        var orig = "Kratzen verstärkt den Juckreiz (\"Neokreisextremen\"?), bringt ihn erst richtig in Gang.";
+        Assert.True(Jotter.Core.TextTasks.IsSafeCorrection(orig, orig.Replace("(\"N", "Zirkus (\"N")));
+        Assert.False(Jotter.Core.TextTasks.IsSafeCorrection(orig, "Kurz."));
+        Assert.False(Jotter.Core.TextTasks.IsSafeCorrection(orig, null));
+    }
+}
+
+public class CorrectorTests
+{
+    sealed class Fix : ITranscriptCorrector
+    {
+        public Task<string> CorrectAsync(string t, CancellationToken ct = default) => Task.FromResult(t.Replace("(\"x\"?)", "y (\"x\"?)"));
+    }
+    sealed class Audio : IAudioTools { public Stream DecodeTo16kWav(string p) => new MemoryStream(); public void NormalizeInPlace(string p) { } }
+    sealed class Tr : ITranscriber { public Task<string> TranscribeAsync(Stream s, CancellationToken ct = default) => Task.FromResult("Call (\"x\"?) tomorrow please."); }
+
+    [Fact] public async Task CorrectionIsWrittenAndTitleIgnoresMarks()
+    {
+        var dir = Directory.CreateTempSubdirectory("jotter").FullName;
+        try
+        {
+            var p = Path.Combine(dir, "a.m4a"); File.WriteAllText(p, "x");
+            var r = await new NoteProcessor(new Audio(), new Tr(), new HeuristicTitleGenerator(), new Fix()).ProcessAsync(p);
+            Assert.Equal("Call y (\"x\"?) tomorrow please.", File.ReadAllText(Path.ChangeExtension(r.NewPath!, ".txt")));
+            Assert.DoesNotContain("(\"", Path.GetFileName(r.NewPath!));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}

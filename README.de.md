@@ -1,0 +1,84 @@
+# Jotter
+
+[English](README.md) | Deutsch
+
+Windows-App (WPF, .NET 8), die deine Sprachnotizen automatisch aufräumt. Beim Öffnen verarbeitet sie jede Aufnahme, die noch keinen richtigen Namen hat:
+
+1. Transkribiert sie lokal mit Whisper (Nvidia-GPU über CUDA, sonst CPU).
+2. Löscht Aufnahmen ohne Sprache.
+3. Normalisiert die Lautstärke.
+4. Erzeugt lokal einen kurzen Titel mit einem kleinen lokalen KI-Modell (Qwen2.5 3B über LLamaSharp, kein Cloud-Dienst). Ist das Modell nicht verfügbar oder in den Einstellungen abgeschaltet, wird ein regelbasierter Titel verwendet.
+5. Markiert Wörter, bei denen sich Whisper unsicher war, im Transkript als `("Wort"?)` und das lokale KI-Modell korrigiert sie und behält das Original: `korrigiertesWort ("Wort"?)`. Weicht eine Korrektur zu stark vom Original ab, wird sie verworfen.
+6. Benennt die Datei in `JJJJ-MM-TT HHmmh (n) - Titel.m4a` um und schreibt das Transkript als `.txt` daneben. Die erste Aufnahme einer Minute hat keinen Zähler, weitere bekommen `(2)`, `(3)`, ...
+
+Der Standardordner ist `Documents\Documents\Audio Notes` und lässt sich in der App ändern.
+
+Das Zahnrad in der Kopfzeile öffnet die Einstellungen: Sprache der Oberfläche, Sprache der Erkennung, Audio-Ordner, Design (dunkel, hell, System folgen) und was beim Schließen des Fensters passiert (siehe Tray) sowie Modell- und Geräte-Wahl.
+
+Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz sowie die Buttons Abspielen / Umbenennen / Löschen. Die Oberflächensprache ist Englisch oder Deutsch (Standard: Englisch); die Sprache der Erkennung kann automatisch erkannt oder fest eingestellt werden.
+
+> Die App benennt Dateien um und löscht sie vollautomatisch. Probiere sie zuerst an einer Kopie deines Ordners aus.
+
+## Voraussetzungen
+
+- Windows x64, [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
+- Optional, für GPU-Tempo: NVIDIA CUDA Toolkit 12 (sonst läuft Whisper auf der CPU)
+- Beim ersten Start wird einmalig das Whisper-Modell geladen (standardmäßig passend zum Videospeicher deiner Grafikkarte gewählt, z. B. "small" mit etwa 470 MB bei 4 GB, "large-v3-turbo" mit etwa 1,6 GB ab 8 GB) sowie das Titel-/Korrekturmodell (etwa 2 GB).
+- Einstellungen: Sprachmodell (tiny, base, small, medium, large-v3-turbo oder automatisch) und Rechengerät (automatisch, nur Grafikkarte, nur CPU). Die Transkription blockiert das Fenster nie. Antwortet die Grafikkarte nicht innerhalb einer Zeitgrenze, wechselt Jotter auf die CPU, meldet das und merkt es sich.
+- Einmal täglich beim Start prüft Jotter (kleine Header-Anfrage, kein Download), ob es neuere Versionen der gewählten Modelle gibt, und fragt vor jedem Download nach; das alte Modell bleibt bis zum fertigen Download in Benutzung. In den Einstellungen abschaltbar. Für Aufgaben, bei denen du ein API-Backend gewählt hast, entfällt die Prüfung: Diese lokalen Modelle werden dann weder geprüft noch geladen.
+
+## Neu transkribieren
+
+Der Button **Neu transkribieren** erzeugt das Transkript der gewählten Notiz neu (inklusive Korrektur). Das Audio bleibt unverändert und die Datei wird nie umbenannt; Umbenennen bleibt manuell über den Button Umbenennen. Wird keine Sprache gefunden, bleibt das alte Transkript erhalten.
+
+## API-Anbieter (optional, standardmäßig aus)
+
+Einstellungen, "API-Einstellungen (Cloud)…": Du kannst statt der lokalen Modelle einen Online-Anbieter nutzen, getrennt für die Transkription und für Titel/Korrekturen. Jeder Anbieter hat einen eigenen Block (Endpunkt, Modelle, Schlüssel) mit Voreinstellungen, die du überschreiben kannst; ein kleines **?** neben jeder Eigenschaft erklärt sie beim Darüberfahren kurz (was es ist, was es kostet bzw. Gratis-Tarif, was mit den Daten passiert).
+
+| Anbieter | Transkription | Titel/Korrekturen | Hinweise |
+|---|---|---|---|
+| OpenAI | ja (`whisper-1`) | ja (`gpt-4o-mini`) | OpenAI-kompatible API |
+| Groq | ja (`whisper-large-v3-turbo`) | ja (`llama-3.3-70b-versatile`) | OpenAI-kompatible API |
+| Google Gemini | ja (`gemini-2.5-flash`) | ja (`gemini-2.5-flash`) | Audio wird direkt mitgesendet |
+| Deepgram | ja (`nova-3`) | nein | nur Transkription |
+| AssemblyAI | ja (Standardmodell des Anbieters) | nein | Upload, danach Abfrage des Ergebnisses |
+| Anthropic | nein (keine Spracherkennung) | ja (`claude-haiku-5-5`) | nur Titel/Korrekturen |
+| Eigener OpenAI-kompatibler Server | ja | ja | z. B. Azure OpenAI (vollständige Deployment-URL einfügen), LM Studio, Ollama |
+
+Standard-Endpunkte und -Modelle können sich mit der Zeit ändern; es sind nur Voreinstellungen, die du überschreiben kannst. Beim Einschalten eines Anbieters wird nachgefragt: Das Audio (Transkription) bzw. der Transkripttext (Titel/Korrekturen) wird dann an diesen Anbieter gesendet, und Gratis-Tarife dürfen Daten teils zur Produktverbesserung nutzen. API-Schlüssel werden mit Windows DPAPI für deinen Benutzer verschlüsselt gespeichert und nie geloggt. Es sind nur `https`-Endpunkte erlaubt (`http` nur für localhost). Schlägt ein API-Aufruf fehl, nutzt Jotter das lokale Modell und zeigt eine Warnung. API-Transkripte haben keine Markierungen für unklare Wörter. Lange Notizen können die Upload-Grenzen der Anbieter überschreiten (dann wird das lokale Modell genutzt).
+
+## Tray
+
+Das Tray-Symbol ist immer sichtbar, solange Jotter läuft. Zwei Einstellungen steuern das Schließen des Fensters:
+
+1. **Beim Schließen in den Tray verschieben** (Standard: an). Aus: Das Schließen beendet die App.
+2. **Im Tray aktiv bleiben** (nur wenn 1 an ist; Standard: aus). An: Jotter beobachtet weiter den Audio-Ordner und transkribiert neue Aufnahmen (nach kurzer Ruhezeit). Aus: Jotter tut im Tray nichts und verarbeitet neue Aufnahmen, wenn du es wieder öffnest. Läuft beim Schließen in diesem Modus gerade eine Verarbeitung, fragt Jotter, ob sie im Hintergrund fertig werden soll oder das Fenster offen bleibt.
+
+In der Kopfzeile gibt es einen Button **Auto-Transkription stoppen/fortsetzen** (auch im Tray-Menü). Stoppen bricht sofort alles ab, auch die gerade laufende Datei; es bleibt nichts halb fertig (Aufnahme, Name und vorhandenes Transkript bleiben unverändert) und die Datei wird nach dem Fortsetzen erneut verarbeitet. Manuelles "Neu transkribieren" funktioniert auch im gestoppten Zustand. Das Stoppen gilt, bis du Jotter beendest.
+
+Schlägt die Verarbeitung einer Aufnahme fehl, hat die Fehlermeldung im Statusstreifen einen Button **Erneut versuchen**, der genau die fehlgeschlagenen Aufnahmen noch einmal verarbeitet (eine fehlgeschlagene Aufnahme wird nie umbenannt und bleibt in der Warteschlange). Ein fehlgeschlagenes "Neu transkribieren" wird für dieselbe Notiz wiederholt.
+
+Bevor Jotter einen fehlgeschlagenen Online-Dienst (API) durch das lokale Modell ersetzt, fragt es nach (einmal pro Aufgabe und Lauf); bei Nein bleibt die Aufnahme in der Warteschlange und kann erneut versucht werden. Gespeicherte API-Schlüssel erscheinen im Feld als `******` und bleiben verschlüsselt; zum Ersetzen einen neuen Schlüssel eingeben. Nicht mehr benötigte Modelldateien (andere Whisper-Modelle, sobald das gewählte komplett ist, das KI-Modell bei abgeschalteter lokaler KI) werden automatisch gelöscht und im Log vermerkt.
+
+Unter dem Transkript gibt es einen Positionsbalken fürs Audio mit abgelaufener Zeit und Gesamtlänge (z. B. `0:03 / 0:09`). Er läuft beim Abspielen mit; ein Klick oder Ziehen im Balken springt an die Stelle, auch im gestoppten Zustand (Play startet dann dort). Der Play/Stop-Button macht dort weiter, wo gestoppt wurde.
+
+Minimieren funktioniert immer normal (Taskleiste). Linksklick auf das Symbol oder das Menü (Rechtsklick) "Öffnen"/"Beenden". Ein zweiter Start von Jotter holt das laufende Fenster nach vorn, statt ein weiteres zu öffnen.
+
+## Status und Log
+
+Während der Arbeit zeigt die App die aktuelle Phase mit Fortschrittsbalken (z. B. "Lade Sprachmodell 45%", "Transkribiere 3/13"). Beim ersten Start werden die Modelle einmalig geladen, das kann einige Minuten dauern. Fehler bleiben in der App sichtbar und werden in `%LocalAppData%\Jotter\jotter.log` geschrieben (Einstellungen: "Logdatei öffnen"). Fehler und Warnungen im Statusstreifen haben einen Link "Log öffnen", ein Klick auf die Meldung öffnet das Log ebenfalls. Ist eine Modelldatei beschädigt oder nicht ladbar, fragt die App, ob sie gelöscht und neu heruntergeladen werden soll; ohne dein Ja wird nichts gelöscht.
+
+## Bauen
+
+```
+dotnet test Jotter.Tests
+dotnet publish Jotter.App -c Release -r win-x64 --self-contained false -o out
+```
+
+Der GitHub-Actions-Workflow (`.github/workflows/build.yml`) macht dasselbe, läuft aber **nur manuell** (spart Actions-Minuten): Reiter Actions, Build, Run workflow. Er lädt `Jotter-win-x64.zip` als Artefakt hoch (3 Tage aufbewahrt). Bei Push oder Pull Request läuft nichts automatisch; Änderungen daher lokal mit `dotnet build` und `dotnet test` prüfen. Die GPU-Transkription selbst läuft nur auf einem PC mit Nvidia-GPU.
+
+## Aufbau
+
+- `Jotter.Core`: Namensschema, Titelerzeugung, Whisper-Anbindung, Verarbeitung der Notizen (plattformunabhängig)
+- `Jotter.App`: WPF-Oberfläche, Audio-Dekodierung und -Normalisierung mit NAudio
+- `Jotter.Tests`: Unit-Tests

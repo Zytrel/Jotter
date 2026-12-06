@@ -25,6 +25,11 @@ public class AudioTools : IAudioTools
     /// <summary>Normalizes to about -20 dBFS RMS while keeping peaks below -1 dBFS.</summary>
     public void NormalizeInPlace(string path)
     {
+        // The AAC encoder writes an MP4 container: only an .m4a may get that. A .wav is written as WAV again. Other formats
+        // (.mp3, .flac, .ogg, raw .aac) cannot be re-encoded in their own format here, so they are left as they are rather than
+        // getting AAC data under the wrong extension, which many players cannot open.
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        if (ext is not (".m4a" or ".wav")) { Log.Info($"Normalizing skipped for {ext} files (format kept): {path}"); return; }
         float[] data; WaveFormat fmt;
         using (var reader = new MediaFoundationReader(path))
         {
@@ -46,10 +51,15 @@ public class AudioTools : IAudioTools
         if (Math.Abs(gain - 1) < 0.05) return;
         for (int i = 0; i < data.Length; i++) data[i] *= (float)gain;
 
-        var tmp = path + ".tmp.m4a";
+        var tmp = path + ".tmp" + ext;
         var wave16 = new SampleToWaveProvider16(new FloatArrayProvider(data, fmt));
-        MediaFoundationEncoder.EncodeToAac(wave16, tmp, 96000);
-        File.Move(tmp, path, overwrite: true);
+        try
+        {
+            if (ext == ".wav") WaveFileWriter.CreateWaveFile(tmp, wave16);
+            else MediaFoundationEncoder.EncodeToAac(wave16, tmp, 96000);
+            File.Move(tmp, path, overwrite: true);
+        }
+        finally { if (File.Exists(tmp)) File.Delete(tmp); }   // the original is only replaced by a complete file
     }
 
     sealed class FloatArrayProvider(float[] d, WaveFormat f) : ISampleProvider

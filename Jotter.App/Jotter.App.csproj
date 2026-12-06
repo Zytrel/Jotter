@@ -3,14 +3,27 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <!-- WinForms is only used for the reliable NotifyIcon (tray); its namespaces are not imported globally to avoid clashes with WPF. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>Assets\Jotter.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
+    <!-- Shown in the settings window; the SDK appends the git commit hash to the informational version. -->
+    <Version>1.0.0</Version>
   </PropertyGroup>
   <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Resource Include="Assets\Jotter.ico" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Jotter.Core\Jotter.Core.csproj" />
+    <!-- Native assets are published from the App project: exclude the colliding CPU variants (see Jotter.Core.csproj). -->
+    <PackageReference Include="LLamaSharp.Backend.Cpu" Version="0.25.0" ExcludeAssets="all" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
     <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="Microsoft.VisualBasic" Version="10.3.0" />
   </ItemGroup>
