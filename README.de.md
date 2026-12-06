@@ -45,7 +45,7 @@ Einstellungen, "API-Einstellungen (Cloud)…": Du kannst statt der lokalen Model
 | Anbieter | Transkription | Titel/Korrekturen | Hinweise |
 |---|---|---|---|
 | OpenAI | ja (`whisper-1`) | ja (`gpt-4o-mini`) | OpenAI-kompatible API |
-| Groq | ja (`whisper-large-v3-turbo`) | ja (`llama-3.3-70b-versatile`) | OpenAI-kompatible API |
+| Groq | ja (`whisper-large-v3-turbo`) | ja (`llama-3.1-8b-instant`) | OpenAI-kompatible API |
 | Google Gemini | ja (`gemini-2.5-flash`) | ja (`gemini-2.5-flash`) | Audio wird direkt mitgesendet |
 | Deepgram | ja (`nova-3`) | nein | nur Transkription |
 | AssemblyAI | ja (Standardmodell des Anbieters) | nein | Upload, danach Abfrage des Ergebnisses |
