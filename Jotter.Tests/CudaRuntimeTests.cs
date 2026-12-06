@@ -19,4 +19,7 @@ public class CudaRuntimeTests : IDisposable
 
     [Fact] public void Explanation_names_the_missing_files()
         => Assert.Contains("cudart64_12.dll", CudaRuntime.Explain(["cudart64_12.dll"]));
+
+    [Fact] public void Explanation_links_to_the_cuda_archive()
+        => Assert.Contains("https://developer.nvidia.com/cuda-toolkit-archive", CudaRuntime.Explain(["cudart64_12.dll"]));
 }
