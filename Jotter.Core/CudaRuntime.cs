@@ -22,5 +22,8 @@ public static class CudaRuntime
 
     public static string Explain(IReadOnlyList<string> missing) =>
         $"the CUDA 12 runtime is not installed on this PC (missing: {string.Join(", ", missing)}). Install the NVIDIA CUDA Toolkit 12.x, " +
-        "or copy these DLLs next to Jotter.App.exe. (CUDA 13 does not work with older cards; an installed CUDA 8 does not help.)";
+        "or copy these DLLs next to Jotter.App.exe. (CUDA 13 does not work with older cards; an installed CUDA 8 does not help.) " +
+        "Download: " + ArchiveUrl;
+
+    public const string ArchiveUrl = "https://developer.nvidia.com/cuda-toolkit-archive";
 }
