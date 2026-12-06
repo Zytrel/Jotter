@@ -7,7 +7,8 @@ namespace Jotter.App;
 
 public class Settings
 {
-    public string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Documents", "Audio Notes");
+    /// <summary>Audio folder. Empty on a fresh install: nothing is scanned or processed until the user chooses one. An existing settings file keeps its folder.</summary>
+    public string Folder { get; set; } = "";
     /// <summary>UI language: "en" (default) or "de".</summary>
     public string UiLanguage { get; set; } = "en";
     /// <summary>Whisper language code ("auto", "en", "de", ...).</summary>

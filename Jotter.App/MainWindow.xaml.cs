@@ -105,7 +105,7 @@ public partial class MainWindow : Window
         FitFolder();
         FolderText.ToolTip = folder;
         SettingsBtn.ToolTip = Strings.Get("Settings");
-        var count = Directory.Exists(folder) ? Directory.EnumerateFiles(folder).Count(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant())) : 0;
+        var count = AudioFolder.IsUsable(folder) ? Directory.EnumerateFiles(folder).Count(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant())) : 0;
         CountText.Text = "  ·  " + Strings.Get("NoteCount", count) + "  ·  ";
         StatusText.Text = status.Length > 0 ? status
             : autoPaused && !scanning ? Strings.Get("PausedStatus")
@@ -163,6 +163,7 @@ public partial class MainWindow : Window
     /// <summary>Shows the complete folder path when it fits; otherwise cuts the beginning ("...\parent\folder") as far as needed.</summary>
     void FitFolder()
     {
+        if (!AudioFolder.IsSet(folder)) { FolderText.Text = Strings.Get("FolderNone"); return; }
         var parts = folder.TrimEnd('\\', '/').Split('\\', '/');
         double avail = FolderHost.ActualWidth;
         double Width(string t) => new System.Windows.Media.FormattedText(t, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
@@ -286,7 +287,7 @@ public partial class MainWindow : Window
     void StartWatching()
     {
         StopWatching();
-        if (!Directory.Exists(folder)) return;
+        if (!AudioFolder.IsUsable(folder)) return;
         quietTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         quietTimer.Tick += (_, _) => { quietTimer!.Stop(); _ = ScanAndProcessAsync(); };
         watcher = new FileSystemWatcher(folder) { EnableRaisingEvents = true, IncludeSubdirectories = false };
@@ -315,7 +316,8 @@ public partial class MainWindow : Window
     {
         if (settings.StartInTray && settings.CloseAction != "exit") HideToTray();   // "Start in the tray" option: begin hidden
         UpdateHeader();
-        // First run (or folder removed): let the user pick the audio folder right away.
+        // Fresh install: only a hint. Folder set but gone (removed or renamed): let the user pick a new one right away.
+        if (!AudioFolder.IsSet(folder)) { SetStatus(Strings.Get("FolderNotSet")); return; }   // fresh install: no folder yet, nothing is touched until the user picks one in the settings
         if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); await PickFolderAsync(); return; }
         await ScanAndProcessAsync();
         await CheckModelUpdatesAsync();
@@ -608,6 +610,7 @@ public partial class MainWindow : Window
     async Task ScanCoreAsync()
     {
         UpdateHeader();
+        if (!AudioFolder.IsSet(folder)) { SetStatus(Strings.Get("FolderNotSet")); return; }
         if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); return; }
         RefreshList();
         var todo = NoteProcessor.FindNew(folder).ToList();
@@ -707,6 +710,7 @@ public partial class MainWindow : Window
     void RefreshList()
     {
         var sel = Selected;
+        if (!AudioFolder.IsUsable(folder)) { if (NotesList.ItemsSource is List<string> { Count: > 0 }) NotesList.ItemsSource = new List<string>(); return; }
         var names = Directory.EnumerateFiles(folder)
             .Where(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
             .Select(f => Path.GetFileNameWithoutExtension(f)).OrderByDescending(n => n).ToList();
