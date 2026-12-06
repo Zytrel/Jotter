@@ -62,6 +62,7 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
                 report?.Invoke(new ProgressInfo(ProgressKind.LoadingModel));
                 try
                 {
+                    LlamaCpuBackend.Preload();   // must run before anything touches LLama.Native (ModelParams does)
                     weights = LLamaWeights.LoadFromFile(new ModelParams(modelPath) { ContextSize = 2048, GpuLayerCount = 99 });
                     return true;
                 }
