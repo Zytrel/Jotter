@@ -107,7 +107,7 @@
                 <Ellipse x:Name="CloudDot" Width="6" Height="6" Fill="{DynamicResource Danger}"/>
                 <TextBlock x:Name="CloudX" Text="✕" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource Danger}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
               </Grid>
-              <TextBlock Text="CLOUD" Margin="4,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+              <TextBlock Text="Cloud" Margin="4,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
             </StackPanel>
             </StackPanel>
             <Button x:Name="SettingsBtn" Style="{StaticResource LinkButton}" Margin="14,0,0,0" FontSize="16" Content="⚙" Click="Settings_Click" VerticalAlignment="Center"/>
