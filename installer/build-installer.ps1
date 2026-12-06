@@ -1,9 +1,9 @@
 <#
 Builds the Windows installer (Release, self-contained win-x64) with Inno Setup.
-Usage (from the repo root):  pwsh installer/build-installer.ps1 [-Version 1.0.0-alpha.1]
+Usage (from the repo root):  pwsh installer/build-installer.ps1 [-Version 1.0.0-Alpha1]
 Needs the .NET 8 SDK and Inno Setup 6 (winget install JRSoftware.InnoSetup). Output: installer/Output/Jotter-Setup-<version>.exe
 #>
-param([string]$Version = '1.0.0-alpha.1')
+param([string]$Version = '1.0.0-Alpha1')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $root 'out-installer'
