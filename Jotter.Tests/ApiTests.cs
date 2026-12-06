@@ -76,6 +76,57 @@ public class ApiTests
         Assert.Contains("403", ex.Message); Assert.Contains("VPN", ex.Message);
     }
 
+    /// <summary>Regression: PIA's split tunnel did not bypass .NET's dual-stack IPv6 sockets, so connections must use a plain IPv4 socket.</summary>
+    [Fact] public async Task Connects_with_a_plain_ipv4_socket()
+    {
+        var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            var accept = listener.AcceptSocketAsync();
+            using var s = await ApiHttp.ConnectAsync("127.0.0.1", port, default);
+            using var server = await accept;
+            Assert.Equal(System.Net.Sockets.AddressFamily.InterNetwork, s.AddressFamily);
+            Assert.False(s.LocalEndPoint is IPEndPoint ep && ep.Address.IsIPv4MappedToIPv6);
+        }
+        finally { listener.Stop(); }
+    }
+
+    [Fact] public async Task Default_client_sends_requests_through_the_ipv4_connect()
+    {
+        var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            var serve = Task.Run(async () =>
+            {
+                using var c = await listener.AcceptTcpClientAsync();
+                var family = c.Client.RemoteEndPoint!.AddressFamily;
+                var stream = c.GetStream();
+                var buf = new byte[4096];
+                await stream.ReadAsync(buf);
+                var reply = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+                await stream.WriteAsync(reply);
+                return family;
+            });
+            using var http = ApiHttp.Create(TimeSpan.FromSeconds(20));
+            Assert.Equal("ok", await http.GetStringAsync($"http://127.0.0.1:{port}/"));
+            Assert.Equal(System.Net.Sockets.AddressFamily.InterNetwork, await serve);
+        }
+        finally { listener.Stop(); }
+    }
+
+    [Fact] public async Task Connect_failure_is_a_socket_exception()
+    {
+        var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();   // nothing listens there any more
+        await Assert.ThrowsAnyAsync<System.Net.Sockets.SocketException>(() => ApiHttp.ConnectAsync("127.0.0.1", port, default));
+    }
+
     sealed class Throws : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
