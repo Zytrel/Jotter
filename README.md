@@ -24,6 +24,7 @@ The UI shows the list of notes, the transcript of the selected note, and Play / 
 - Windows x64, [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
 - Optional, for GPU speed: NVIDIA CUDA Toolkit 12 (otherwise Whisper runs on the CPU)
 - The first run downloads the Whisper model (by default chosen from your graphics card's video memory, e.g. "small" about 470 MB for a 4 GB card, "large-v3-turbo" about 1.6 GB for 8 GB or more) and the title/correction model (about 2 GB) once.
+- Settings, "Manage models…": lists the downloaded local models (speech models and the AI model) with **Re-download** and **Delete**. Delete asks first, and a model that is in use while recordings are processed cannot be deleted or re-downloaded.
 - Settings: choose the speech model (tiny, base, small, medium, large-v3-turbo or automatic) and the compute device (automatic, graphics card only, CPU only). Transcription never blocks the window. If the graphics card does not answer within a time limit, Jotter switches to the CPU, tells you and remembers it.
 - Once a day at startup Jotter checks (a small header request, no download) whether newer versions of the chosen models exist and asks before downloading anything; the old model stays in use until the new one is complete. Can be switched off in the settings. It is skipped for any task where you chose an API backend: those local models are then neither checked nor downloaded.
 

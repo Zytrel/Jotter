@@ -30,6 +30,7 @@
     <StackPanel x:Name="CloseLabelRow" Orientation="Horizontal" Margin="0,8,0,4"/>
     <CheckBox x:Name="CloseBox" Foreground="{DynamicResource Text}" Margin="0,0,0,6" Click="CloseBox_Click"/>
     <CheckBox x:Name="ActiveBox" Foreground="{DynamicResource Text}" Margin="24,0,0,18"/>
+    <Button x:Name="ModelsBtn" HorizontalAlignment="Left" Margin="0,0,0,8" Padding="12,4" Click="Models_Click"/>
     <Button x:Name="ApiBtn" HorizontalAlignment="Left" Margin="0,0,0,8" Padding="12,4" Click="Api_Click"/>
     <Button x:Name="DriveBtn" HorizontalAlignment="Left" Margin="0,0,0,8" Padding="12,4" Click="Drive_Click"/>
     <Button x:Name="LogBtn" HorizontalAlignment="Left" Margin="0,0,0,14" Padding="12,4" Click="Log_Click"/>

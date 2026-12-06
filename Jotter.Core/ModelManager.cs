@@ -1,0 +1,68 @@
+using Whisper.net.Ggml;
+
+namespace Jotter.Core;
+
+/// <summary>A local model file that Jotter can download: one of the Whisper models or the title/correction model.</summary>
+public sealed record LocalModel(string Id, string FileName, string Url, ProgressKind Kind);
+
+/// <summary>Lists, deletes and re-downloads the local model files (the explicit buttons in the settings).</summary>
+public static class ModelManager
+{
+    public const string LlmId = "llm";
+
+    /// <summary>All models Jotter knows, Whisper models first.</summary>
+    public static IReadOnlyList<LocalModel> Catalog { get; } =
+        WhisperModels.All
+            .Select(m => new LocalModel(m.Id, WhisperTranscriber.FileName(m.Type), WhisperTranscriber.ModelUrlBase + $"ggml-{WhisperTranscriber.Slug(m.Type)}.bin", ProgressKind.DownloadingWhisper))
+            .Append(new LocalModel(LlmId, LocalLlm.ModelFile, LocalLlm.ModelUrl, ProgressKind.DownloadingLlm))
+            .ToList();
+
+    public static string PathOf(string modelsDir, LocalModel m) => Path.Combine(modelsDir, m.FileName);
+
+    /// <summary>The models whose file exists in the models folder (partial downloads do not count).</summary>
+    public static IReadOnlyList<LocalModel> Downloaded(string modelsDir) =>
+        Catalog.Where(m => File.Exists(PathOf(modelsDir, m))).ToList();
+
+    public static long SizeOf(string modelsDir, LocalModel m)
+    {
+        var p = PathOf(modelsDir, m);
+        return File.Exists(p) ? new FileInfo(p).Length : 0;
+    }
+
+    /// <summary>Deletes the model file with its ETag and leftover partial download. Throws if the file is locked.</summary>
+    public static void Delete(string modelsDir, LocalModel m)
+    {
+        var p = PathOf(modelsDir, m);
+        var mb = SizeOf(modelsDir, m) / 1_000_000;
+        File.Delete(p);
+        foreach (var extra in new[] { p + ".etag", p + ".part" })
+            if (File.Exists(extra)) File.Delete(extra);
+        Log.Info($"Deleted model {m.FileName} ({mb} MB) by user request");
+    }
+
+    /// <summary>
+    /// Downloads the model again. The old file stays in place until the new one is complete (the download goes to a .part file
+    /// first); the remembered ETag is dropped so the next update check learns the new baseline.
+    /// </summary>
+    public static async Task RedownloadAsync(string modelsDir, LocalModel m, Action<ProgressInfo>? report, CancellationToken ct)
+    {
+        Directory.CreateDirectory(modelsDir);
+        var p = PathOf(modelsDir, m);
+        Log.Info($"Re-downloading model {m.FileName} by user request");
+        await ModelDownloader.EnsureAsync(m.Url, p, m.Kind, report, ct, replace: true);
+        if (File.Exists(p + ".etag")) File.Delete(p + ".etag");
+    }
+
+    /// <summary>
+    /// Models the running processing needs (and may have loaded): the chosen Whisper model, and the title model when the local AI is on.
+    /// Only while processing runs; otherwise nothing is in use.
+    /// </summary>
+    public static ISet<string> InUse(bool processing, string whisperModelId, bool useLlm)
+    {
+        var set = new HashSet<string>();
+        if (!processing) return set;
+        set.Add(whisperModelId);
+        if (useLlm) set.Add(LlmId);
+        return set;
+    }
+}
