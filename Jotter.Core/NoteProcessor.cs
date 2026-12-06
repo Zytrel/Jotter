@@ -79,7 +79,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
 
         var newPath = Path.Combine(folder, name + Path.GetExtension(path));
         File.Move(path, newPath);
-        try { WriteTextAtomically(Path.Combine(folder, name + ".txt"), text); }
+        try { AtomicFile.WriteAllText(Path.Combine(folder, name + ".txt"), text); }
         catch (Exception ex)
         {
             // A renamed recording counts as done and is never processed again, so without its transcript it would stay
@@ -90,22 +90,6 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         }
         Log.Info($"Renamed to {newPath}");
         return new(path, newPath, text, false);
-    }
-
-    /// <summary>Writes next to the target and moves it over, so an interrupted write never leaves a truncated transcript.</summary>
-    static void WriteTextAtomically(string path, string text)
-    {
-        var tmp = path + ".tmp";
-        try
-        {
-            File.WriteAllText(tmp, text);
-            File.Move(tmp, path, overwrite: true);
-        }
-        catch
-        {
-            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }   // do not leave a half-written .tmp behind
-            throw;
-        }
     }
 
     static (long Length, DateTime Written) Stamp(string path) { var f = new FileInfo(path); return (f.Length, f.LastWriteTimeUtc); }
@@ -135,7 +119,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         if (text.Count(char.IsLetter) < 3) throw new NoSpeechException("No speech found; the existing transcript was kept.");
         if (corrector != null) { report?.Invoke(new ProgressInfo(ProgressKind.Correcting)); text = await corrector.CorrectAsync(text, ct); }
         ct.ThrowIfCancellationRequested();   // the old transcript stays untouched when cancelled
-        WriteTextAtomically(Path.ChangeExtension(audioPath, ".txt"), text);
+        AtomicFile.WriteAllText(Path.ChangeExtension(audioPath, ".txt"), text);
         return text;
     }
 
@@ -166,13 +150,13 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
             .Where(n => !string.Equals(n, oldName, StringComparison.OrdinalIgnoreCase));
         var name = NoteNaming.RenamedFor(oldName, title, others, File.GetCreationTime(audioPath), File.GetLastWriteTime(audioPath));
         var oldTxt = Path.ChangeExtension(audioPath, ".txt");
-        if (name == oldName) { WriteTextAtomically(oldTxt, text); return new(text, audioPath); }
+        if (name == oldName) { AtomicFile.WriteAllText(oldTxt, text); return new(text, audioPath); }
 
         var newPath = Path.Combine(folder, name + Path.GetExtension(audioPath));
         var newTxt = Path.Combine(folder, name + ".txt");
-        if (File.Exists(newPath) || File.Exists(newTxt)) { WriteTextAtomically(oldTxt, text); return new(text, audioPath); }   // never overwrite another note
+        if (File.Exists(newPath) || File.Exists(newTxt)) { AtomicFile.WriteAllText(oldTxt, text); return new(text, audioPath); }   // never overwrite another note
         File.Move(audioPath, newPath);
-        try { WriteTextAtomically(newTxt, text); }
+        try { AtomicFile.WriteAllText(newTxt, text); }
         catch
         {
             try { File.Move(newPath, audioPath); } catch (Exception undo) { Log.Error("Could not restore the original name " + audioPath, undo); }
