@@ -11,16 +11,19 @@ public partial class SettingsWindow : Window
     public Settings Result { get; }
 
     readonly Action<ApiSettings>? apiSaved;
+    readonly Action<DriveSettings>? driveSaved;
 
     /// <param name="apiSaved">Called when the API dialog is confirmed, so keys are stored right away and not only when this window is confirmed as well.</param>
-    public SettingsWindow(Settings current, Action<ApiSettings>? apiSaved = null)
+    /// <param name="driveSaved">Same for the Google Drive dialog (the sign-in token must not be lost if this window is cancelled).</param>
+    public SettingsWindow(Settings current, Action<ApiSettings>? apiSaved = null, Action<DriveSettings>? driveSaved = null)
     {
         this.apiSaved = apiSaved;
+        this.driveSaved = driveSaved;
         InitializeComponent();
         Result = new Settings
         {
             Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
-            Api = current.Api.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction
+            Api = current.Api.Clone(), Drive = current.Drive.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction
         };
         Title = Strings.Get("Settings");
         UiLabel.Text = Strings.Get("UiLanguage");
@@ -34,6 +37,8 @@ public partial class SettingsWindow : Window
         FallbackLabelRow.Children.Add(UiHelp.Label(Strings.Get("FallbackMode"), Strings.Get("Tip.FallbackMode")));
         Fill(FallbackBox, [("ask", Strings.Get("FallbackAsk")), ("always", Strings.Get("FallbackAlways")), ("never", Strings.Get("FallbackNever"))], Result.FallbackMode);
         ApiBtn.Content = Strings.Get("ApiButton");
+        DriveBtn.Content = Strings.Get("DriveButton");
+        UpdateDriveHint();
         LogBtn.Content = Strings.Get("OpenLog");
         VersionText.Text = Strings.Get("VersionLabel", VersionInfo.Text);
         OkBtn.Content = Strings.Get("Ok");
@@ -93,6 +98,23 @@ public partial class SettingsWindow : Window
         Result.Api = dlg.Result;
         UpdateApiHint();
         apiSaved?.Invoke(dlg.Result.Clone());
+    }
+
+    /// <summary>With Drive on, the local audio folder above is not used; say so.</summary>
+    void UpdateDriveHint()
+    {
+        var d = Result.Drive;
+        DriveHintText.Visibility = d.Usable ? Visibility.Visible : Visibility.Collapsed;
+        if (d.Usable) DriveHintText.Text = Strings.Get("DriveOverridesFolder", d.FolderPath);
+    }
+
+    void Drive_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new DriveSettingsWindow(Result.Drive) { Owner = this };
+        if (dlg.ShowDialog() != true) return;
+        Result.Drive = dlg.Result;
+        UpdateDriveHint();
+        driveSaved?.Invoke(dlg.Result.Clone());
     }
 
     void Log_Click(object sender, RoutedEventArgs e) => LogOpener.Open();

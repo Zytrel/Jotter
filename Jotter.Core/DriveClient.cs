@@ -1,0 +1,179 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Jotter.Core;
+
+public record DriveFile(string Id, string Name, string MimeType, long Size, string Md5, DateTime Created, DateTime Modified)
+{
+    public const string FolderMime = "application/vnd.google-apps.folder";
+    public bool IsFolder => MimeType == FolderMime;
+    public bool IsGoogleDoc => MimeType.StartsWith("application/vnd.google-apps.", StringComparison.Ordinal) && !IsFolder;
+    /// <summary>Changes whenever the content changes (checksum when Drive has one).</summary>
+    public string Fingerprint => $"{Md5}|{Size}|{Modified.Ticks}";
+}
+
+/// <summary>What the sync needs from Google Drive; a fake in the tests.</summary>
+public interface IDriveApi
+{
+    /// <summary>All non-trashed items directly inside the folder.</summary>
+    Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default);
+    Task DownloadAsync(string fileId, string destPath, CancellationToken ct = default);
+    Task<DriveFile> CreateAsync(string folderId, string name, string localPath, CancellationToken ct = default);
+    Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default);
+    /// <summary>Moves the file to the Drive trash (recoverable), never deletes it for good.</summary>
+    Task TrashAsync(string fileId, CancellationToken ct = default);
+}
+
+/// <summary>Google Drive REST API v3 over plain HttpClient (no extra packages).</summary>
+public class DriveClient(Func<CancellationToken, Task<string>> accessToken, HttpClient? http = null, string baseUrl = "https://www.googleapis.com") : IDriveApi
+{
+    const string Fields = "id,name,mimeType,size,md5Checksum,createdTime,modifiedTime";
+    readonly HttpClient http = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+
+    public DriveClient(GoogleAuth auth) : this(auth.GetAccessTokenAsync) { }
+
+    async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, HttpContent? content, CancellationToken ct, HttpCompletionOption option = HttpCompletionOption.ResponseContentRead)
+    {
+        // Retries rate limits and short server hiccups a few times, with growing pauses.
+        for (var attempt = 0; ; attempt++)
+        {
+            using var req = new HttpRequestMessage(method, url) { Content = content };
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await accessToken(ct));
+            var resp = await http.SendAsync(req, option, ct);
+            var code = (int)resp.StatusCode;
+            if (resp.IsSuccessStatusCode) return resp;
+            var retry = (code == 429 || code >= 500) && attempt < 3 && content == null;   // only requests without a body: a used body cannot be sent twice
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            resp.Dispose();
+            if (!retry) throw Error(code, body);
+            await Task.Delay(TimeSpan.FromSeconds(Math.Pow(2, attempt)), ct);
+        }
+    }
+
+    static Exception Error(int code, string body)
+    {
+        string msg = body;
+        try { msg = JsonDocument.Parse(body).RootElement.GetProperty("error").GetProperty("message").GetString() ?? body; } catch { }
+        if (code == 401) return new DriveAuthException("Google Drive refused the sign-in: " + msg);
+        if (code == 403 && body.Contains("accessNotConfigured")) return new DriveAuthException("The Google Drive API is not switched on for your Google Cloud project (APIs & Services > Library > Google Drive API > Enable).");
+        return new IOException($"Google Drive error {code}: {msg}");
+    }
+
+    static string Q(string s) => Uri.EscapeDataString(s);
+
+    async Task<JsonElement> GetJsonAsync(string url, CancellationToken ct)
+    {
+        using var r = await SendAsync(HttpMethod.Get, url, null, ct);
+        return JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct)).RootElement.Clone();
+    }
+
+    public static DriveFile Parse(JsonElement f) => new(
+        f.GetProperty("id").GetString()!, f.GetProperty("name").GetString() ?? "", f.TryGetProperty("mimeType", out var m) ? m.GetString() ?? "" : "",
+        f.TryGetProperty("size", out var s) && long.TryParse(s.GetString(), out var n) ? n : 0,
+        f.TryGetProperty("md5Checksum", out var md) ? md.GetString() ?? "" : "",
+        f.TryGetProperty("createdTime", out var c) ? c.GetDateTime().ToUniversalTime() : DateTime.UtcNow,
+        f.TryGetProperty("modifiedTime", out var mt) ? mt.GetDateTime().ToUniversalTime() : DateTime.UtcNow);
+
+    public async Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default) => await ListAsync(folderId, null, ct);
+
+    /// <summary>Lists the items of a folder; with <paramref name="onlyFolders"/> only sub-folders (for the folder picker).</summary>
+    public async Task<List<DriveFile>> ListAsync(string folderId, bool? onlyFolders, CancellationToken ct = default)
+    {
+        var q = $"'{folderId.Replace("'", "\\'")}' in parents and trashed = false";
+        if (onlyFolders == true) q += $" and mimeType = '{DriveFile.FolderMime}'";
+        var result = new List<DriveFile>();
+        string? page = null;
+        do
+        {
+            var url = $"{baseUrl}/drive/v3/files?q={Q(q)}&fields={Q($"nextPageToken,files({Fields})")}&pageSize=1000&orderBy=name&supportsAllDrives=true&includeItemsFromAllDrives=true"
+                      + (page != null ? "&pageToken=" + Q(page) : "");
+            var j = await GetJsonAsync(url, ct);
+            foreach (var f in j.GetProperty("files").EnumerateArray()) result.Add(Parse(f));
+            page = j.TryGetProperty("nextPageToken", out var t) ? t.GetString() : null;
+        } while (page != null);
+        return result;
+    }
+
+    /// <summary>Name and type of one item ("root" is My Drive); used to check a pasted folder id/link.</summary>
+    public async Task<DriveFile> GetAsync(string id, CancellationToken ct = default) =>
+        Parse(await GetJsonAsync($"{baseUrl}/drive/v3/files/{Q(id)}?fields={Q(Fields)}&supportsAllDrives=true", ct));
+
+    /// <summary>E-mail address of the signed-in account (shown in the settings).</summary>
+    public async Task<string> AccountEmailAsync(CancellationToken ct = default)
+    {
+        var j = await GetJsonAsync($"{baseUrl}/drive/v3/about?fields=user(emailAddress)", ct);
+        return j.TryGetProperty("user", out var u) && u.TryGetProperty("emailAddress", out var e) ? e.GetString() ?? "" : "";
+    }
+
+    public async Task<DriveFile> CreateFolderAsync(string parentId, string name, CancellationToken ct = default)
+    {
+        var meta = JsonSerializer.Serialize(new { name, mimeType = DriveFile.FolderMime, parents = new[] { parentId } });
+        using var r = await SendAsync(HttpMethod.Post, $"{baseUrl}/drive/v3/files?fields={Q(Fields)}&supportsAllDrives=true", new StringContent(meta, Encoding.UTF8, "application/json"), ct);
+        return Parse(JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct)).RootElement);
+    }
+
+    public async Task DownloadAsync(string fileId, string destPath, CancellationToken ct = default)
+    {
+        var tmp = destPath + ".download";
+        try
+        {
+            using (var r = await SendAsync(HttpMethod.Get, $"{baseUrl}/drive/v3/files/{Q(fileId)}?alt=media&supportsAllDrives=true", null, ct, HttpCompletionOption.ResponseHeadersRead))
+            await using (var src = await r.Content.ReadAsStreamAsync(ct))
+            await using (var dst = File.Create(tmp))
+                await src.CopyToAsync(dst, ct);
+            File.Move(tmp, destPath, overwrite: true);   // never a half-downloaded file under the real name
+        }
+        finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
+    }
+
+    public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, CancellationToken ct = default) =>
+        UploadAsync(HttpMethod.Post, $"{baseUrl}/upload/drive/v3/files?uploadType=resumable&fields={Q(Fields)}&supportsAllDrives=true",
+            JsonSerializer.Serialize(new { name, parents = new[] { folderId } }), localPath, ct);
+
+    public Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default) =>
+        UploadAsync(HttpMethod.Patch, $"{baseUrl}/upload/drive/v3/files/{Q(fileId)}?uploadType=resumable&fields={Q(Fields)}&supportsAllDrives=true", "{}", localPath, ct);
+
+    /// <summary>Resumable upload in two steps (start, then send the whole content); works for any file size.</summary>
+    async Task<DriveFile> UploadAsync(HttpMethod method, string url, string metadata, string localPath, CancellationToken ct)
+    {
+        var mime = MimeFor(localPath);
+        var start = new StringContent(metadata, Encoding.UTF8, "application/json");
+        start.Headers.Add("X-Upload-Content-Type", mime);
+        using var init = await SendAsync(method, url, start, ct);
+        var session = init.Headers.Location ?? throw new IOException("Google Drive did not return an upload address.");
+        await using var file = File.OpenRead(localPath);
+        var content = new StreamContent(file);
+        content.Headers.ContentType = new MediaTypeHeaderValue(mime);
+        // The session URL carries its own authorization; a plain PUT, no retry of the stream.
+        using var put = await http.PutAsync(session, content, ct);
+        var body = await put.Content.ReadAsStringAsync(ct);
+        if (!put.IsSuccessStatusCode) throw Error((int)put.StatusCode, body);
+        return Parse(JsonDocument.Parse(body).RootElement);
+    }
+
+    public async Task TrashAsync(string fileId, CancellationToken ct = default)
+    {
+        using var r = await SendAsync(HttpMethod.Patch, $"{baseUrl}/drive/v3/files/{Q(fileId)}?supportsAllDrives=true&fields=id",
+            new StringContent("{\"trashed\":true}", Encoding.UTF8, "application/json"), ct);
+    }
+
+    public static string MimeFor(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".m4a" => "audio/mp4", ".mp3" => "audio/mpeg", ".wav" => "audio/wav", ".aac" => "audio/aac", ".ogg" => "audio/ogg", ".flac" => "audio/flac",
+        ".txt" => "text/plain", _ => "application/octet-stream"
+    };
+
+    /// <summary>Accepts a folder link ("…/folders/ID", "…?id=ID") or a bare id; null when it is neither.</summary>
+    public static string? ParseFolderId(string input)
+    {
+        input = input.Trim();
+        if (input.Length == 0) return null;
+        var m = Regex.Match(input, @"/folders/([A-Za-z0-9_-]+)");
+        if (m.Success) return m.Groups[1].Value;
+        m = Regex.Match(input, @"[?&]id=([A-Za-z0-9_-]+)");
+        if (m.Success) return m.Groups[1].Value;
+        return Regex.IsMatch(input, @"^[A-Za-z0-9_-]{10,}$") ? input : null;
+    }
+}

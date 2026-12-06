@@ -13,7 +13,7 @@ Windows-App (WPF, .NET 8), die deine Sprachnotizen automatisch aufräumt. Beim �
 
 Der Standardordner ist `Documents\Documents\Audio Notes` und lässt sich in der App ändern.
 
-Das Zahnrad in der Kopfzeile öffnet die Einstellungen: Sprache der Oberfläche, Sprache der Erkennung, Audio-Ordner, Design (dunkel, hell, System folgen) und was beim Schließen des Fensters passiert (siehe Tray) sowie Modell- und Geräte-Wahl.
+Das Zahnrad in der Kopfzeile öffnet die Einstellungen: Sprache der Oberfläche, Sprache der Erkennung, Audio-Ordner (oder Google-Drive-Ordner, siehe unten), Design (dunkel, hell, System folgen) und was beim Schließen des Fensters passiert (siehe Tray) sowie Modell- und Geräte-Wahl.
 
 Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz sowie die Buttons Abspielen / Umbenennen / Löschen. Die Oberflächensprache ist Englisch oder Deutsch (Standard: Englisch); die Sprache der Erkennung kann automatisch erkannt oder fest eingestellt werden.
 
@@ -46,6 +46,26 @@ Einstellungen, "API-Einstellungen (Cloud)…": Du kannst statt der lokalen Model
 | Eigener OpenAI-kompatibler Server | ja | ja | z. B. Azure OpenAI (vollständige Deployment-URL einfügen), LM Studio, Ollama |
 
 Standard-Endpunkte und -Modelle können sich mit der Zeit ändern; es sind nur Voreinstellungen, die du überschreiben kannst. Beim Einschalten eines Anbieters wird nachgefragt: Das Audio (Transkription) bzw. der Transkripttext (Titel/Korrekturen) wird dann an diesen Anbieter gesendet, und Gratis-Tarife dürfen Daten teils zur Produktverbesserung nutzen. API-Schlüssel werden mit Windows DPAPI für deinen Benutzer verschlüsselt gespeichert und nie geloggt. Es sind nur `https`-Endpunkte erlaubt (`http` nur für localhost). Schlägt ein API-Aufruf fehl, nutzt Jotter das lokale Modell und zeigt eine Warnung. API-Transkripte haben keine Markierungen für unklare Wörter. Lange Notizen können die Upload-Grenzen der Anbieter überschreiten (dann wird das lokale Modell genutzt).
+
+## Google Drive (optional, standardmäßig aus)
+
+Einstellungen, "Google Drive…": Nutze einen Ordner deines Google Drives statt eines lokalen Ordners. Du kannst **jeden** Ordner wählen (auch einen Unterordner oder einen mit dir geteilten, indem du seinen Link einfügst). Jotter hält eine lokale Arbeitskopie in `%LocalAppData%\Jotter\drive` und gleicht sie mit dem Drive-Ordner ab:
+
+- Zu Beginn jedes Durchlaufs (und alle 2 Minuten, solange Jotter offen ist oder im Hintergrund arbeitet) werden neue Aufnahmen aus dem Drive-Ordner geladen und wie gewohnt verarbeitet.
+- Danach werden die umbenannten/normalisierten Aufnahmen und die Transkripte in denselben Ordner hochgeladen. Umbenennen, Löschen und Neu-Transkribieren in Jotter werden ebenfalls abgeglichen.
+- Nichts wird endgültig gelöscht: Entfernte Notizen (und Aufnahmen ohne Sprache) landen im Drive-Papierkorb. Eine auf Drive gelöschte Datei bleibt auf deinem PC. Wurde eine Datei auf beiden Seiten geändert, gewinnt die Version auf deinem PC. Eine andere lokale Datei mit gleichem Namen wird nie überschrieben. Unterordner werden nicht durchsucht.
+- Schlägt der Abgleich fehl (offline, Anmeldung abgelaufen), läuft die lokale Verarbeitung weiter und eine Warnung mit Log-Link wird angezeigt.
+- Solange Drive an ist, ersetzt der Drive-Ordner den lokalen Audio-Ordner; zum Zurückwechseln einfach ausschalten.
+
+**Einmalige Einrichtung (kostenlos).** Google erlaubt nur geprüften Apps die Nutzung durch alle, deshalb legst du einmal deinen eigenen kleinen „Client“ an:
+
+1. Öffne die [Google Cloud Console](https://console.cloud.google.com/) und lege ein Projekt an (beliebiger Name).
+2. *APIs & Dienste > Bibliothek*: nach **Google Drive API** suchen und **Aktivieren** klicken.
+3. *APIs & Dienste > OAuth-Zustimmungsbildschirm* (bzw. „Google Auth Platform“): **Extern** wählen, einen Namen (z. B. „Jotter“) und deine E-Mail eintragen und dein eigenes Google-Konto als **Testnutzer** hinzufügen. Danach **App veröffentlichen** klicken (Status „In Produktion“): Im Status „Testing“ beendet Google die Anmeldung alle 7 Tage. Für eine private App ist keine Prüfung nötig; bei der Anmeldung zeigt Google „Google hat diese App nicht überprüft“, dort *Erweitert* klicken und fortfahren.
+4. *APIs & Dienste > Anmeldedaten > Anmeldedaten erstellen > OAuth-Client-ID*, Anwendungstyp **Desktop-App**. **Client-ID** und **Client-Secret** kopieren.
+5. In Jotter: Einstellungen > Google Drive…, „Google Drive verwenden“ anhaken, beides einfügen, **Mit Google anmelden** klicken und mit **Auswählen…** den Ordner wählen.
+
+Jotter fragt den Google-Drive-Zugriff (voller Zugriff) an, weil es Aufnahmen lesen muss, die andere Apps in den Ordner legen; der engere Zugriff „nur von der App erstellte Dateien“ würde das nicht erlauben. Client-Secret und Anmelde-Token werden mit Windows-DPAPI für deinen Benutzer verschlüsselt gespeichert und nie protokolliert. Aufnahmen werden nur zwischen deinem PC und deinem eigenen Drive ausgetauscht; mit den optionalen API-Anbietern gehen Audio/Text wie oben beschrieben an diese Anbieter.
 
 ## Tray
 

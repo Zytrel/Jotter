@@ -28,6 +28,8 @@ public class Settings
     public List<string> IgnoredModelUpdates { get; set; } = new();
     /// <summary>Optional cloud/API backends. Off by default; everything runs locally unless enabled here.</summary>
     public ApiSettings Api { get; set; } = new();
+    /// <summary>Optional Google Drive folder as the source of the recordings (and the place for results).</summary>
+    public DriveSettings Drive { get; set; } = new();
     /// <summary>Color theme: "dark" (default), "light" or "system" (follows Windows).</summary>
     public string Theme { get; set; } = "dark";
     /// <summary>What closing the window (X) does: "exit", "tray" (hide in the tray, inactive) or "background" (hide in the tray and keep processing new files).</summary>
@@ -114,4 +116,32 @@ public class ApiSettings
         c.Providers = Providers.ToDictionary(kv => kv.Key, kv => kv.Value.Clone());
         return c;
     }
+}
+
+/// <summary>
+/// Google Drive connection. With it switched on, Jotter keeps a local working copy of the chosen Drive folder and syncs it
+/// both ways. The client secret and the sign-in (refresh) token are DPAPI-encrypted, like the API keys.
+/// </summary>
+public class DriveSettings
+{
+    public bool Enabled { get; set; }
+    public string ClientId { get; set; } = "";
+    public string ClientSecretProtected { get; set; } = "";
+    public string RefreshTokenProtected { get; set; } = "";
+    /// <summary>Drive id of the chosen folder ("root" = My Drive) and its display path, e.g. "My Drive / Audio Notes".</summary>
+    public string FolderId { get; set; } = "";
+    public string FolderPath { get; set; } = "";
+    /// <summary>Account shown after signing in (informational).</summary>
+    public string AccountHint { get; set; } = "";
+
+    [JsonIgnore] public string ClientSecret { get => SecretStore.Unprotect(ClientSecretProtected); set => ClientSecretProtected = SecretStore.Protect(value); }
+    [JsonIgnore] public string RefreshToken { get => SecretStore.Unprotect(RefreshTokenProtected); set => RefreshTokenProtected = SecretStore.Protect(value); }
+    [JsonIgnore] public bool SignedIn => RefreshTokenProtected.Length > 0;
+    /// <summary>Ready to sync: switched on, signed in and a folder chosen.</summary>
+    [JsonIgnore] public bool Usable => Enabled && SignedIn && FolderId.Length > 0 && ClientId.Length > 0;
+
+    /// <summary>Local working copy of the Drive folder (one per folder id).</summary>
+    [JsonIgnore] public string CacheDir => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "drive", new string(FolderId.Where(char.IsLetterOrDigit).ToArray()));
+
+    public DriveSettings Clone() => (DriveSettings)MemberwiseClone();
 }

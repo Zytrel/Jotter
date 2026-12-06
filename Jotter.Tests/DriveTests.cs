@@ -1,0 +1,286 @@
+using System.Net;
+using System.Text;
+using Jotter.Core;
+using Xunit;
+
+public class DriveSyncTests : IDisposable
+{
+    readonly string dir = Directory.CreateTempSubdirectory("jotter-drive").FullName;
+    public void Dispose() => Directory.Delete(dir, true);
+
+    /// <summary>In-memory Drive folder.</summary>
+    sealed class FakeDrive : IDriveApi
+    {
+        public readonly Dictionary<string, (DriveFile Meta, byte[] Data, bool Trashed)> Items = new();
+        int next = 1;
+        public int Version = 1;
+
+        public string Add(string name, string content, string mime = "audio/mp4")
+        {
+            var id = "id" + next++;
+            Put(id, name, content, mime);
+            return id;
+        }
+
+        void Put(string id, string name, string content, string mime)
+        {
+            var data = Encoding.UTF8.GetBytes(content);
+            var meta = new DriveFile(id, name, mime, data.Length, "md5-" + content, new DateTime(2026, 12, 3, 5, 5, 0, DateTimeKind.Utc), new DateTime(2026, 12, 3, 5, 5, 0, DateTimeKind.Utc).AddSeconds(Version++));
+            Items[id] = (meta, data, false);
+        }
+
+        public Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default) =>
+            Task.FromResult(Items.Values.Where(i => !i.Trashed).Select(i => i.Meta).ToList());
+        public Task DownloadAsync(string fileId, string destPath, CancellationToken ct = default) { File.WriteAllBytes(destPath, Items[fileId].Data); return Task.CompletedTask; }
+        public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, CancellationToken ct = default)
+        {
+            var id = "id" + next++; Put(id, name, File.ReadAllText(localPath), DriveClient.MimeFor(localPath)); return Task.FromResult(Items[id].Meta);
+        }
+        public Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default)
+        {
+            Put(fileId, Items[fileId].Meta.Name, File.ReadAllText(localPath), Items[fileId].Meta.MimeType); return Task.FromResult(Items[fileId].Meta);
+        }
+        public Task TrashAsync(string fileId, CancellationToken ct = default) { Items[fileId] = Items[fileId] with { Trashed = true }; return Task.CompletedTask; }
+        public IEnumerable<string> LiveNames => Items.Values.Where(i => !i.Trashed).Select(i => i.Meta.Name).OrderBy(n => n);
+    }
+
+    DriveSync Sync(FakeDrive d) => new(d, "folder", dir);
+
+    [Fact] public async Task New_recordings_are_downloaded_with_drive_times()
+    {
+        var d = new FakeDrive(); d.Add("Recording 2026-12-03 05-05.m4a", "audio1");
+        var r = await Sync(d).SyncAsync();
+        Assert.Equal(1, r.Downloaded);
+        var p = Path.Combine(dir, "Recording 2026-12-03 05-05.m4a");
+        Assert.Equal("audio1", File.ReadAllText(p));
+        Assert.Equal(new DateTime(2026, 12, 3, 5, 5, 1, DateTimeKind.Utc), File.GetLastWriteTimeUtc(p));
+    }
+
+    [Fact] public async Task Second_sync_without_changes_does_nothing()
+    {
+        var d = new FakeDrive(); d.Add("a.m4a", "x");
+        await Sync(d).SyncAsync();
+        var r = await Sync(d).SyncAsync();
+        Assert.False(r.Changed);
+    }
+
+    [Fact] public async Task Ignores_folders_google_docs_unsupported_and_unsafe_names()
+    {
+        var d = new FakeDrive();
+        d.Add("sub", "", DriveFile.FolderMime); d.Add("doc.m4a", "x", "application/vnd.google-apps.document");
+        d.Add("photo.jpg", "x"); d.Add("..\\evil.m4a", "x"); d.Add(".hidden.m4a", "x"); d.Add("ok.m4a", "x");
+        await Sync(d).SyncAsync();
+        Assert.Equal(["ok.m4a"], Directory.EnumerateFiles(dir).Select(Path.GetFileName).Where(n => !n!.StartsWith('.')).ToArray());
+    }
+
+    [Fact] public async Task Rename_normalize_and_transcript_are_uploaded_and_old_name_is_trashed_not_deleted()
+    {
+        var d = new FakeDrive(); var id = d.Add("Recording.m4a", "raw");
+        await Sync(d).SyncAsync();
+        // what the processor does: normalize in place, rename, write the transcript
+        var old = Path.Combine(dir, "Recording.m4a");
+        File.WriteAllText(old, "normalized");
+        File.Move(old, Path.Combine(dir, "2026-12-03 0505h - Title.m4a"));
+        File.WriteAllText(Path.Combine(dir, "2026-12-03 0505h - Title.txt"), "text");
+        var r = await Sync(d).SyncAsync();
+        Assert.Equal(2, r.Uploaded); Assert.Equal(1, r.Trashed);
+        Assert.Equal(["2026-12-03 0505h - Title.m4a", "2026-12-03 0505h - Title.txt"], d.LiveNames);
+        Assert.True(d.Items[id].Trashed);   // trash, never a permanent delete
+        Assert.False((await Sync(d).SyncAsync()).Changed);
+    }
+
+    [Fact] public async Task Content_changed_locally_is_updated_on_drive()
+    {
+        var d = new FakeDrive(); var id = d.Add("a.m4a", "raw");
+        await Sync(d).SyncAsync();
+        File.WriteAllText(Path.Combine(dir, "a.m4a"), "louder");
+        var r = await Sync(d).SyncAsync();
+        Assert.Equal(1, r.Uploaded);
+        Assert.Equal("louder", Encoding.UTF8.GetString(d.Items[id].Data));
+        Assert.Single(d.Items);   // updated in place, no duplicate
+    }
+
+    [Fact] public async Task Local_delete_trashes_the_drive_file()
+    {
+        var d = new FakeDrive(); d.Add("a.m4a", "x"); d.Add("a.txt", "t", "text/plain");
+        await Sync(d).SyncAsync();
+        File.Delete(Path.Combine(dir, "a.m4a")); File.Delete(Path.Combine(dir, "a.txt"));
+        var r = await Sync(d).SyncAsync();
+        Assert.Equal(2, r.Trashed);
+        Assert.Empty(d.LiveNames);
+    }
+
+    [Fact] public async Task Changed_on_drive_is_downloaded_again()
+    {
+        var d = new FakeDrive(); var id = d.Add("a.txt", "old", "text/plain");
+        await Sync(d).SyncAsync();
+        d.Items[id] = (d.Items[id].Meta with { Md5 = "md5-new", Modified = d.Items[id].Meta.Modified.AddMinutes(1) }, Encoding.UTF8.GetBytes("new"), false);
+        var r = await Sync(d).SyncAsync();
+        Assert.Equal(1, r.Downloaded);
+        Assert.Equal("new", File.ReadAllText(Path.Combine(dir, "a.txt")));
+    }
+
+    [Fact] public async Task Changed_on_both_sides_keeps_the_local_version()
+    {
+        var d = new FakeDrive(); var id = d.Add("a.txt", "old", "text/plain");
+        await Sync(d).SyncAsync();
+        File.WriteAllText(Path.Combine(dir, "a.txt"), "mine");
+        d.Items[id] = (d.Items[id].Meta with { Md5 = "md5-theirs", Modified = d.Items[id].Meta.Modified.AddMinutes(1) }, Encoding.UTF8.GetBytes("theirs"), false);
+        await Sync(d).SyncAsync();
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(dir, "a.txt")));
+        Assert.Equal("mine", Encoding.UTF8.GetString(d.Items[id].Data));
+    }
+
+    [Fact] public async Task File_deleted_on_drive_stays_on_the_pc_and_is_uploaded_again()
+    {
+        var d = new FakeDrive(); var id = d.Add("a.m4a", "x");
+        await Sync(d).SyncAsync();
+        d.Items.Remove(id);
+        await Sync(d).SyncAsync();
+        Assert.True(File.Exists(Path.Combine(dir, "a.m4a")));
+        Assert.Equal(["a.m4a"], d.LiveNames);
+    }
+
+    [Fact] public async Task Different_untracked_local_file_with_same_name_is_never_overwritten()
+    {
+        File.WriteAllText(Path.Combine(dir, "a.m4a"), "local-only content");
+        var d = new FakeDrive(); d.Add("a.m4a", "x");
+        var r = await Sync(d).SyncAsync();
+        Assert.Equal(1, r.Skipped);
+        Assert.Equal("local-only content", File.ReadAllText(Path.Combine(dir, "a.m4a")));
+    }
+
+    [Fact] public async Task Lost_state_links_identical_files_instead_of_duplicating()
+    {
+        var d = new FakeDrive(); d.Add("a.m4a", "same");
+        await Sync(d).SyncAsync();
+        File.Delete(Path.Combine(dir, ".jotter-drive.json"));
+        var r = await Sync(d).SyncAsync();
+        Assert.False(r.Changed);
+        Assert.Single(d.Items);
+    }
+
+    [Fact] public async Task Other_folder_id_starts_with_fresh_state()
+    {
+        var d = new FakeDrive(); d.Add("a.m4a", "x");
+        await Sync(d).SyncAsync();
+        File.Delete(Path.Combine(dir, "a.m4a"));
+        await new DriveSync(d, "another-folder", dir).SyncAsync();   // not trashed: state of the first folder does not apply
+        Assert.Equal(["a.m4a"], d.LiveNames.Take(1));
+    }
+}
+
+public class DriveClientTests
+{
+    sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> f) : HttpMessageHandler
+    {
+        public readonly List<string> Urls = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct) { Urls.Add(r.Method + " " + r.RequestUri); return Task.FromResult(f(r)); }
+    }
+    static HttpResponseMessage Json(string body, HttpStatusCode c = HttpStatusCode.OK) => new(c) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+
+    [Theory]
+    [InlineData("https://drive.google.com/drive/folders/1AbC_dEf-123?usp=sharing", "1AbC_dEf-123")]
+    [InlineData("https://drive.google.com/drive/u/0/folders/1AbC_dEf-123", "1AbC_dEf-123")]
+    [InlineData("https://drive.google.com/open?id=1AbC_dEf-123", "1AbC_dEf-123")]
+    [InlineData("1AbC_dEf-123456", "1AbC_dEf-123456")]
+    [InlineData("  root-folder-id-1  ", "root-folder-id-1")]
+    public void Folder_links_and_ids_are_understood(string input, string id) => Assert.Equal(id, DriveClient.ParseFolderId(input));
+
+    [Theory] [InlineData("")] [InlineData("hello world")] [InlineData("short")]
+    public void Garbage_is_not_a_folder_id(string input) => Assert.Null(DriveClient.ParseFolderId(input));
+
+    [Fact] public async Task List_follows_pages_and_parses_files()
+    {
+        var h = new Handler(r => r.RequestUri!.Query.Contains("pageToken")
+            ? Json("""{"files":[{"id":"2","name":"b.txt","mimeType":"text/plain","size":"5","createdTime":"2026-12-03T05:05:00Z","modifiedTime":"2026-12-03T05:06:00Z"}]}""")
+            : Json("""{"nextPageToken":"p2","files":[{"id":"1","name":"a.m4a","mimeType":"audio/mp4","size":"10","md5Checksum":"abc","createdTime":"2026-12-03T05:05:00Z","modifiedTime":"2026-12-03T05:05:00Z"}]}"""));
+        var c = new DriveClient(_ => Task.FromResult("tok"), new HttpClient(h));
+        var files = await c.ListAsync("F");
+        Assert.Equal(["a.m4a", "b.txt"], files.Select(f => f.Name));
+        Assert.Equal(10, files[0].Size); Assert.Equal("abc", files[0].Md5);
+        Assert.Equal(2, h.Urls.Count);
+        Assert.Contains("in parents", h.Urls[0]);
+    }
+
+    [Fact] public async Task Trash_sends_trashed_true_and_never_deletes()
+    {
+        var h = new Handler(_ => Json("""{"id":"1"}"""));
+        await new DriveClient(_ => Task.FromResult("tok"), new HttpClient(h)).TrashAsync("1");
+        Assert.Single(h.Urls);
+        Assert.StartsWith("PATCH ", h.Urls[0]);
+    }
+
+    [Fact] public async Task Api_errors_become_readable_exceptions()
+    {
+        var h = new Handler(_ => Json("""{"error":{"message":"File not found: x"}}""", HttpStatusCode.NotFound));
+        var ex = await Assert.ThrowsAsync<IOException>(() => new DriveClient(_ => Task.FromResult("tok"), new HttpClient(h)).ListAsync("x"));
+        Assert.Contains("File not found", ex.Message);
+    }
+
+    [Fact] public async Task Unauthorized_is_an_auth_error()
+    {
+        var h = new Handler(_ => Json("""{"error":{"message":"Invalid Credentials"}}""", HttpStatusCode.Unauthorized));
+        await Assert.ThrowsAsync<DriveAuthException>(() => new DriveClient(_ => Task.FromResult("tok"), new HttpClient(h)).ListAsync("x"));
+    }
+
+    [Fact] public async Task Download_never_leaves_a_partial_file_under_the_real_name()
+    {
+        var dir = Directory.CreateTempSubdirectory("jotter-dl").FullName;
+        try
+        {
+            var h = new Handler(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent("{}") });
+            var c = new DriveClient(_ => Task.FromResult("tok"), new HttpClient(h));
+            await Assert.ThrowsAsync<IOException>(() => c.DownloadAsync("1", Path.Combine(dir, "a.m4a")));
+            Assert.Empty(Directory.EnumerateFiles(dir));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}
+
+public class GoogleAuthTests
+{
+    [Fact] public void Pkce_challenge_is_the_sha256_of_the_verifier()
+    {
+        var (v, c) = GoogleAuth.NewPkce();
+        Assert.Equal(GoogleAuth.Base64Url(System.Security.Cryptography.SHA256.HashData(Encoding.ASCII.GetBytes(v))), c);
+        Assert.True(v.Length >= 43 && !v.Contains('=') && !v.Contains('+') && !v.Contains('/'));
+    }
+
+    [Fact] public void Auth_url_asks_for_offline_access_with_pkce_and_loopback()
+    {
+        var url = GoogleAuth.BuildAuthUrl("cid", "http://127.0.0.1:5555/", "chal", "st");
+        Assert.StartsWith("https://accounts.google.com/o/oauth2/v2/auth?", url);
+        Assert.Contains("client_id=cid", url); Assert.Contains("access_type=offline", url);
+        Assert.Contains("code_challenge_method=S256", url);
+        Assert.Contains(Uri.EscapeDataString("http://127.0.0.1:5555/"), url);
+        Assert.Contains(Uri.EscapeDataString("https://www.googleapis.com/auth/drive"), url);
+    }
+
+    sealed class TokenHandler(Func<HttpRequestMessage, HttpResponseMessage> f) : HttpMessageHandler
+    {
+        public int Calls;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct) { Calls++; return Task.FromResult(f(r)); }
+    }
+
+    [Fact] public async Task Access_token_is_cached_until_it_expires()
+    {
+        var h = new TokenHandler(_ => new(HttpStatusCode.OK) { Content = new StringContent("""{"access_token":"A","expires_in":3600}""") });
+        var a = new GoogleAuth("c", "s", "refresh", new HttpClient(h));
+        Assert.Equal("A", await a.GetAccessTokenAsync());
+        Assert.Equal("A", await a.GetAccessTokenAsync());
+        Assert.Equal(1, h.Calls);
+    }
+
+    [Fact] public async Task Revoked_refresh_token_asks_for_a_new_sign_in()
+    {
+        var h = new TokenHandler(_ => new(HttpStatusCode.BadRequest) { Content = new StringContent("""{"error":"invalid_grant","error_description":"Token has been expired or revoked."}""") });
+        var ex = await Assert.ThrowsAsync<DriveAuthException>(() => new GoogleAuth("c", "s", "refresh", new HttpClient(h)).GetAccessTokenAsync());
+        Assert.Contains("sign in again", ex.Message);
+    }
+
+    [Fact] public async Task Without_sign_in_there_is_no_token()
+    {
+        await Assert.ThrowsAsync<DriveAuthException>(() => new GoogleAuth("c", "s").GetAccessTokenAsync());
+    }
+}

@@ -25,7 +25,8 @@ public partial class MainWindow : Window
         UpdateTray();
     }
 
-    string folder => settings.Folder;
+    /// <summary>The folder the app works on: the local working copy of the Drive folder when Google Drive is on, else the chosen audio folder.</summary>
+    string folder => settings.Drive.Usable ? settings.Drive.CacheDir : settings.Folder;
     string? Selected => NotesList.SelectedItem as string;
 
     string AudioPath(string name) =>
@@ -74,8 +75,8 @@ public partial class MainWindow : Window
     /// <summary>Header right side: folder · note count · processing status.</summary>
     void UpdateHeader()
     {
-        FolderText.Text = Strings.Get("FolderLabel", ShortFolder(folder));
-        FolderText.ToolTip = folder;
+        FolderText.Text = settings.Drive.Usable ? Strings.Get("DriveFolderLabel", settings.Drive.FolderPath) : Strings.Get("FolderLabel", ShortFolder(folder));
+        FolderText.ToolTip = settings.Drive.Usable ? settings.Drive.FolderPath + "\n" + folder : folder;
         SettingsBtn.ToolTip = Strings.Get("Settings");
         var count = Directory.Exists(folder) ? Directory.EnumerateFiles(folder).Count(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant())) : 0;
         CountText.Text = "  ·  " + Strings.Get("NoteCount", count) + "  ·  ";
@@ -105,12 +106,21 @@ public partial class MainWindow : Window
         catch (Exception ex) { Log.Error("API settings could not be saved", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
+    /// <summary>Stores the Google Drive settings (sign-in token included, DPAPI-encrypted) as soon as the Drive dialog is confirmed.</summary>
+    void SaveDriveNow(DriveSettings drive)
+    {
+        settings.Drive = drive;
+        try { settings.Save(); Log.Info($"Google Drive settings saved: enabled={drive.Enabled}, signed in={drive.SignedIn}, folder={drive.FolderPath}"); }
+        catch (Exception ex) { Log.Error("Google Drive settings could not be saved", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+
     void Settings_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new SettingsWindow(settings, SaveApiNow) { Owner = this };
+        var dlg = new SettingsWindow(settings, SaveApiNow, SaveDriveNow) { Owner = this };
         if (dlg.ShowDialog() != true) return;
         var r = dlg.Result;
-        var folderChanged = r.Folder != settings.Folder;
+        var oldFolder = folder;
+        settings.Drive = r.Drive;
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
         settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction;
         settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
@@ -119,7 +129,8 @@ public partial class MainWindow : Window
         Theme.Apply(settings.Theme);
         UpdateTray();
         ApplyLanguage();
-        if (folderChanged) { StopPlayback(); TranscriptBox.Text = ""; _ = ScanAndProcessAsync(); }
+        UpdateDrivePoll();
+        if (folder != oldFolder) { StopPlayback(); TranscriptBox.Text = ""; _ = ScanAndProcessAsync(); }
     }
 
     /// <summary>
@@ -224,8 +235,9 @@ public partial class MainWindow : Window
     async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         UpdateHeader();
-        // First run (or folder removed): let the user pick the audio folder right away.
-        if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); await PickFolderAsync(); return; }
+        UpdateDrivePoll();
+        // First run (or folder removed): let the user pick the audio folder right away (the Drive working copy is created by the sync).
+        if (!settings.Drive.Usable && !Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); await PickFolderAsync(); return; }
         await ScanAndProcessAsync();
         await CheckModelUpdatesAsync();
     }
@@ -266,7 +278,7 @@ public partial class MainWindow : Window
         }
     }
 
-    void Window_Closed(object? sender, EventArgs e) { StopWatching(); StopPlayback(); tray?.Dispose(); }
+    void Window_Closed(object? sender, EventArgs e) { drivePoll?.Stop(); StopWatching(); StopPlayback(); tray?.Dispose(); }
 
     /// <summary>Processes all recordings that are not named yet (runs when the app opens or the folder changes).</summary>
     bool scanning;
@@ -277,8 +289,77 @@ public partial class MainWindow : Window
         if (autoPaused) { RefreshList(); UpdateHeader(); return; }
         scanning = true;
         runCts = new CancellationTokenSource();
-        try { await ScanCoreAsync(); } finally { scanning = false; runCts.Dispose(); runCts = null; }
+        string? driveWarning = null;
+        try
+        {
+            driveWarning = await SyncDriveAsync();   // new recordings from Drive first
+            await ScanCoreAsync();
+            driveWarning ??= await SyncDriveAsync();   // then the results (renamed audio, transcripts, removals) back
+        }
+        finally { scanning = false; runCts.Dispose(); runCts = null; }
+        if (driveWarning != null) ShowDriveWarning(driveWarning);
         CleanupModels();
+    }
+
+    // ---- Google Drive ----
+
+    /// <summary>Syncs the local working copy with the Drive folder. Returns a warning text when it failed (local work is never blocked by it), else null. Call only while holding <see cref="scanning"/>.</summary>
+    async Task<string?> SyncDriveAsync()
+    {
+        var d = settings.Drive;
+        if (!d.Usable) return null;
+        try
+        {
+            StatusKey = "SyncingDrive"; SetStatus("");
+            var sync = new DriveSync(new DriveClient(new GoogleAuth(d.ClientId, d.ClientSecret, d.RefreshToken)), d.FolderId, d.CacheDir);
+            var token = runCts?.Token ?? CancellationToken.None;
+            await Task.Run(() => sync.SyncAsync(token));
+            RefreshList();
+            return null;
+        }
+        catch (OperationCanceledException) { return null; }
+        catch (Exception ex)
+        {
+            Log.Error("Google Drive sync failed", ex);
+            return Strings.Get("DriveSyncFailed", ex.Message);
+        }
+        finally { StatusKey = "Working"; SetStatus(""); }
+    }
+
+    /// <summary>Syncs right after a manual change (rename, delete, re-transcribe) so that Drive follows; skipped while a run is active (that run syncs at its end).</summary>
+    async Task SyncNowAsync()
+    {
+        if (!settings.Drive.Usable || scanning) return;
+        scanning = true; runCts = new CancellationTokenSource();
+        string? warning;
+        try { warning = await SyncDriveAsync(); }
+        finally { scanning = false; runCts.Dispose(); runCts = null; SetReady(); }
+        if (warning != null) ShowDriveWarning(warning);
+    }
+
+    void ShowDriveWarning(string text)
+    {
+        if (ProgressStrip.Visibility == Visibility.Visible) return;   // an error of the processing run is shown there already; this one is in the log
+        ShowStrip(false);
+        FinishStrip(0, "", [text]);
+    }
+
+    System.Windows.Threading.DispatcherTimer? drivePoll;
+
+    /// <summary>With Drive on, looks for new recordings in the Drive folder every 2 minutes (window open, or hidden in "keep processing" mode).</summary>
+    void UpdateDrivePoll()
+    {
+        drivePoll?.Stop();
+        if (!settings.Drive.Usable) { drivePoll = null; return; }
+        drivePoll ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
+        drivePoll.Tick -= DrivePoll_Tick; drivePoll.Tick += DrivePoll_Tick;
+        drivePoll.Start();
+    }
+
+    void DrivePoll_Tick(object? sender, EventArgs e)
+    {
+        if (!IsVisible && settings.CloseAction != "background") return;   // hidden in the tray as "inactive": no processing
+        _ = ScanAndProcessAsync();
     }
 
     int curIndex, curTotal;
@@ -535,6 +616,7 @@ public partial class MainWindow : Window
         if (autoPaused) { ProgressStrip.Visibility = Visibility.Collapsed; SetReady(); return; }
         if (errors > 0) retryAction = () => _ = RetranscribeAsync(name);
         FinishStrip(errors, lastError, warnings);
+        _ = SyncNowAsync();
     }
 
     void RefreshList()
@@ -668,6 +750,7 @@ public partial class MainWindow : Window
         if (File.Exists(txt)) File.Move(txt, Path.Combine(folder, name + ".txt"));
         RefreshList();
         NotesList.SelectedItem = name;
+        _ = SyncNowAsync();
     }
 
     void Delete_Click(object sender, RoutedEventArgs e)
@@ -679,6 +762,7 @@ public partial class MainWindow : Window
         var txt = Path.Combine(folder, Selected + ".txt");
         if (File.Exists(txt)) File.Delete(txt);
         RefreshList();
+        _ = SyncNowAsync();
     }
 
 

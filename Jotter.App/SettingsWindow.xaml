@@ -25,11 +25,13 @@
       <Button x:Name="BrowseBtn" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="12,4" Click="Browse_Click"/>
       <TextBox x:Name="FolderBox" Padding="6,4" IsReadOnly="True"/>
     </DockPanel>
+    <TextBlock x:Name="DriveHintText" Margin="0,-8,0,14" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Accent}" Visibility="Collapsed"/>
     <CheckBox x:Name="LlmBox" Foreground="{DynamicResource Text}" Margin="0,0,0,6"/>
     <StackPanel x:Name="CloseLabelRow" Orientation="Horizontal" Margin="0,8,0,4"/>
     <CheckBox x:Name="CloseBox" Foreground="{DynamicResource Text}" Margin="0,0,0,6" Click="CloseBox_Click"/>
     <CheckBox x:Name="ActiveBox" Foreground="{DynamicResource Text}" Margin="24,0,0,18"/>
     <Button x:Name="ApiBtn" HorizontalAlignment="Left" Margin="0,0,0,8" Padding="12,4" Click="Api_Click"/>
+    <Button x:Name="DriveBtn" HorizontalAlignment="Left" Margin="0,0,0,8" Padding="12,4" Click="Drive_Click"/>
     <Button x:Name="LogBtn" HorizontalAlignment="Left" Margin="0,0,0,14" Padding="12,4" Click="Log_Click"/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
       <Button x:Name="OkBtn" Padding="18,5" Margin="0,0,8,0" IsDefault="True" Click="Ok_Click"/>

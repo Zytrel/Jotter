@@ -1,0 +1,160 @@
+using System.Text.Json;
+
+namespace Jotter.Core;
+
+public record DriveSyncReport(int Downloaded, int Uploaded, int Trashed, int Skipped)
+{
+    public bool Changed => Downloaded + Uploaded + Trashed > 0;
+}
+
+/// <summary>What was synced for one Drive file the last time: its name, remote fingerprint and the local file's size/time.</summary>
+public class DriveSyncEntry
+{
+    public string Name { get; set; } = "";
+    public string Remote { get; set; } = "";
+    public long LocalLength { get; set; }
+    public long LocalWriteTicks { get; set; }
+}
+
+public class DriveSyncState
+{
+    public string FolderId { get; set; } = "";
+    public Dictionary<string, DriveSyncEntry> Files { get; set; } = new();
+}
+
+/// <summary>
+/// Two-way mirror between a Drive folder and a local working folder. Jotter itself only ever works on the local folder; this
+/// brings new recordings down before a run, and uploads results (renamed and normalized audio, transcripts) and removals after.
+/// Nothing is ever deleted for good: removals go to the Drive trash, and a file that disappeared from Drive stays on the PC.
+/// </summary>
+public class DriveSync(IDriveApi api, string folderId, string localDir)
+{
+    string StatePath => Path.Combine(localDir, ".jotter-drive.json");
+
+    static readonly string[] Supported = [.. NoteProcessor.Extensions, ".txt"];
+    public static bool IsSupported(string name) => Supported.Contains(Path.GetExtension(name).ToLowerInvariant());
+
+    DriveSyncState LoadState()
+    {
+        try
+        {
+            if (File.Exists(StatePath))
+            {
+                var s = JsonSerializer.Deserialize<DriveSyncState>(File.ReadAllText(StatePath));
+                if (s != null && s.FolderId == folderId) return s;
+            }
+        }
+        catch (Exception ex) { Log.Error("Drive sync state unreadable, starting it fresh", ex); }
+        return new DriveSyncState { FolderId = folderId };
+    }
+
+    void SaveState(DriveSyncState s) => AtomicFile.WriteAllText(StatePath, JsonSerializer.Serialize(s));
+
+    static (long, long) Stamp(string path) { var f = new FileInfo(path); return (f.Length, f.LastWriteTimeUtc.Ticks); }
+    static bool LocalChanged(DriveSyncEntry e, string path) { var (l, t) = Stamp(path); return l != e.LocalLength || t != e.LocalWriteTicks; }
+
+    void Remember(DriveSyncEntry e, DriveFile remote, string path)
+    {
+        e.Name = remote.Name; e.Remote = remote.Fingerprint;
+        (e.LocalLength, e.LocalWriteTicks) = Stamp(path);
+    }
+
+    /// <summary>A name coming from Drive may contain anything; only plain file names are accepted.</summary>
+    static bool SafeName(string name) => name.Length > 0 && name == Path.GetFileName(name) && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && !name.StartsWith('.');
+
+    public async Task<DriveSyncReport> SyncAsync(CancellationToken ct = default)
+    {
+        Directory.CreateDirectory(localDir);
+        var state = LoadState();
+        int down = 0, up = 0, trashed = 0, skipped = 0;
+
+        var remote = (await api.ListAsync(folderId, ct))
+            .Where(f => !f.IsFolder && !f.IsGoogleDoc && SafeName(f.Name) && IsSupported(f.Name))
+            .GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderBy(f => f.Created).First()).ToList();   // Drive allows duplicate names; the oldest wins
+        var remoteIds = remote.Select(f => f.Id).ToHashSet();
+
+        // Files that vanished from Drive (deleted there): drop the link, keep the local copy; it is uploaded again below.
+        foreach (var id in state.Files.Keys.Where(id => !remoteIds.Contains(id)).ToList())
+        {
+            Log.Info($"Drive: {state.Files[id].Name} is gone from Drive; keeping the local copy");
+            state.Files.Remove(id);
+        }
+
+        // Pull: new or changed files from Drive.
+        foreach (var r in remote)
+        {
+            ct.ThrowIfCancellationRequested();
+            var path = Path.Combine(localDir, r.Name);
+            if (state.Files.TryGetValue(r.Id, out var e))
+            {
+                if (!e.Name.Equals(r.Name, StringComparison.Ordinal))
+                {
+                    var old = Path.Combine(localDir, e.Name);
+                    if (File.Exists(old) && !File.Exists(path)) { File.Move(old, path); Log.Info($"Drive: renamed {e.Name} to {r.Name}"); }
+                    e.Name = r.Name;
+                }
+                if (e.Remote == r.Fingerprint) continue;
+                if (File.Exists(path) && LocalChanged(e, path)) { Log.Info($"Drive: {r.Name} changed on both sides; the local version wins"); continue; }
+                await DownloadAsync(r, path, ct);
+                Remember(e, r, path); down++;
+            }
+            else if (File.Exists(path))
+            {
+                if (new FileInfo(path).Length == r.Size) { state.Files[r.Id] = new DriveSyncEntry(); Remember(state.Files[r.Id], r, path); }   // same file already here (e.g. state lost): just link it
+                else { Log.Info($"Drive: a different local file named {r.Name} exists; the Drive copy is not downloaded"); skipped++; }
+            }
+            else
+            {
+                await DownloadAsync(r, path, ct);
+                var ne = new DriveSyncEntry(); Remember(ne, r, path); state.Files[r.Id] = ne; down++;
+            }
+            SaveState(state);
+        }
+
+        // Push, part 1: new local files and local changes.
+        var tracked = state.Files.Values.Select(v => v.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in Directory.EnumerateFiles(localDir).Where(p => IsSupported(p) && SafeName(Path.GetFileName(p))).OrderBy(p => p).ToList())
+        {
+            ct.ThrowIfCancellationRequested();
+            var name = Path.GetFileName(path);
+            if (tracked.Contains(name)) continue;
+            var created = await api.CreateAsync(folderId, name, path, ct);
+            var ne = new DriveSyncEntry(); Remember(ne, created, path); state.Files[created.Id] = ne; up++;
+            Log.Info("Drive: uploaded " + name);
+            SaveState(state);
+        }
+        foreach (var (id, e) in state.Files.ToList())
+        {
+            ct.ThrowIfCancellationRequested();
+            var path = Path.Combine(localDir, e.Name);
+            if (!File.Exists(path) || !LocalChanged(e, path)) continue;
+            var updated = await api.UpdateContentAsync(id, path, ct);
+            Remember(e, updated, path); up++;
+            Log.Info("Drive: updated " + e.Name);
+            SaveState(state);
+        }
+
+        // Push, part 2: files removed (or renamed) locally go to the Drive trash. Done last so that nothing is trashed before its replacement is uploaded.
+        foreach (var (id, e) in state.Files.ToList())
+        {
+            ct.ThrowIfCancellationRequested();
+            if (File.Exists(Path.Combine(localDir, e.Name))) continue;
+            await api.TrashAsync(id, ct);
+            state.Files.Remove(id); trashed++;
+            Log.Info("Drive: moved to the Drive trash: " + e.Name);
+            SaveState(state);
+        }
+
+        SaveState(state);
+        Log.Info($"Drive sync: {down} downloaded, {up} uploaded, {trashed} moved to trash, {skipped} skipped");
+        return new DriveSyncReport(down, up, trashed, skipped);
+    }
+
+    async Task DownloadAsync(DriveFile r, string path, CancellationToken ct)
+    {
+        await api.DownloadAsync(r.Id, path, ct);
+        // Keep Drive's times: the processor falls back to them when the file name carries no recording time.
+        try { File.SetCreationTimeUtc(path, r.Created); File.SetLastWriteTimeUtc(path, r.Modified); } catch (Exception ex) { Log.Info("Setting file times failed: " + ex.Message); }
+        Log.Info("Drive: downloaded " + r.Name);
+    }
+}
