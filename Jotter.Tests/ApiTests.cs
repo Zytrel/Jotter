@@ -181,7 +181,7 @@ public class RetranscribeTests : IDisposable
         var a = Path.Combine(dir, "2026-12-03 0505h - Old.m4a"); File.WriteAllText(a, "x");
         File.WriteAllText(Path.ChangeExtension(a, ".txt"), "old");
         var p = new NoteProcessor(new Audio(), new Tr(""), new HeuristicTitleGenerator());
-        await Assert.ThrowsAsync<InvalidOperationException>(() => p.RetranscribeAsync(a));
+        await Assert.ThrowsAsync<NoSpeechException>(() => p.RetranscribeAsync(a));
         Assert.Equal("old", File.ReadAllText(Path.ChangeExtension(a, ".txt")));
     }
 
