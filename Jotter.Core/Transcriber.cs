@@ -133,7 +133,9 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
                     Log.Error($"Loading the Whisper model failed (gpu={useGpu})", ex);
                 }
             }
-            if (round == 1 || !await DeleteIfUserAgreesAsync($"{first?.Message} ({SizeOf(modelPath)})")) break;
+            // A native runtime problem (missing DLLs) is not fixed by downloading the model again: do not offer to delete it.
+            if (round == 1 || (first != null && ModelErrors.IsNativeLibraryFailure(first))
+                || !await DeleteIfUserAgreesAsync($"{first?.Message} ({SizeOf(modelPath)})")) break;
             await DownloadAsync(ct);
         }
         throw new InvalidOperationException(

@@ -76,3 +76,19 @@ public class WhisperSupportTests
     [InlineData(null, null, false)]
     public void Old_or_small_cards_prefer_cpu(string? name, long? mb, bool expected) => Assert.Equal(expected, WhisperModels.PreferCpu(name, mb));
 }
+
+public class ModelErrorTests
+{
+    [Fact] public void Native_runtime_failures_are_not_blamed_on_the_model_file()
+    {
+        Assert.True(Jotter.Core.ModelErrors.IsNativeLibraryFailure(new TypeInitializationException("LLama.Native.NativeApi", new Exception("The native library cannot be correctly loaded."))));
+        Assert.True(Jotter.Core.ModelErrors.IsNativeLibraryFailure(new InvalidOperationException("outer", new DllNotFoundException("cublas64_12.dll"))));
+        Assert.True(Jotter.Core.ModelErrors.IsNativeLibraryFailure(new Exception("Failed to load native whisper library. Error: x")));
+    }
+
+    [Fact] public void Model_file_failures_still_offer_a_repair()
+    {
+        Assert.False(Jotter.Core.ModelErrors.IsNativeLibraryFailure(new Exception("Failed to load the whisper model.")));
+        Assert.False(Jotter.Core.ModelErrors.IsNativeLibraryFailure(new IOException("The file is incomplete.")));
+    }
+}
