@@ -29,6 +29,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     public async Task<ProcessResult> ProcessAsync(string path, CancellationToken ct = default)
     {
         Log.Info($"Processing {path}");
+        var before = Stamp(path);
         string text;
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
         await using (var wav = (Stream)audio.DecodeTo16kWav(path))
@@ -36,7 +37,11 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
 
         // No (meaningful) speech: delete the recording.
         ct.ThrowIfCancellationRequested();
-        if (text.Count(char.IsLetter) < 3) { Log.Info("No speech, deleting " + path); File.Delete(path); return new(path, null, text, true); }
+        if (text.Count(char.IsLetter) < 3)
+        {
+            EnsureUnchanged(path, before);   // a file that is still being written may only look silent so far
+            Log.Info("No speech, deleting " + path); File.Delete(path); return new(path, null, text, true);
+        }
 
         if (corrector != null) report?.Invoke(new ProgressInfo(ProgressKind.Correcting));
         if (corrector != null) text = await corrector.CorrectAsync(text, ct);
@@ -50,6 +55,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
 
         // Point of no return: from here on nothing is cancelled any more.
         ct.ThrowIfCancellationRequested();
+        EnsureUnchanged(path, before);   // the transcript would only cover part of a recording that grew meanwhile
         report?.Invoke(new ProgressInfo(ProgressKind.Normalizing));
         audio.NormalizeInPlace(path);
         var existing = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>();
@@ -57,7 +63,15 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
 
         var newPath = Path.Combine(folder, name + Path.GetExtension(path));
         File.Move(path, newPath);
-        WriteTextAtomically(Path.Combine(folder, name + ".txt"), text);
+        try { WriteTextAtomically(Path.Combine(folder, name + ".txt"), text); }
+        catch (Exception ex)
+        {
+            // A renamed recording counts as done and is never processed again, so without its transcript it would stay
+            // without one: give it back its old name, then it is picked up again by the next scan (Retry).
+            Log.Error("Writing the transcript failed, restoring the original name of " + path, ex);
+            try { File.Move(newPath, path); } catch (Exception undo) { Log.Error("Could not restore the original name " + path, undo); }
+            throw;
+        }
         Log.Info($"Renamed to {newPath}");
         return new(path, newPath, text, false);
     }
@@ -66,8 +80,29 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     static void WriteTextAtomically(string path, string text)
     {
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, text);
-        File.Move(tmp, path, overwrite: true);
+        try
+        {
+            File.WriteAllText(tmp, text);
+            File.Move(tmp, path, overwrite: true);
+        }
+        catch
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }   // do not leave a half-written .tmp behind
+            throw;
+        }
+    }
+
+    static (long Length, DateTime Written) Stamp(string path) { var f = new FileInfo(path); return (f.Length, f.LastWriteTimeUtc); }
+
+    /// <summary>
+    /// Recordings are often still being written or synced when they show up. If the file changed while it was transcribed,
+    /// nothing is deleted or renamed; the error leaves it queued, so the next scan (or Retry) processes the complete file.
+    /// </summary>
+    static void EnsureUnchanged(string path, (long Length, DateTime Written) before)
+    {
+        if (Stamp(path) == before) return;
+        Log.Info($"{path} changed while it was processed (still being written or synced?); left untouched for the next scan");
+        throw new IOException($"{Path.GetFileName(path)} changed while it was processed (probably still being copied). It was left untouched; please try again.");
     }
 
     /// <summary>
