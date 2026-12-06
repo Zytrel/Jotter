@@ -45,6 +45,9 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     readonly List<WhisperFactory> abandoned = [];   // contexts of timed-out runs stay alive: disposing them while native code still runs could crash
     WhisperFactory? factory;
     bool usingGpu;
+    /// <summary>True once the model is loaded and runs on the GPU (the CUDA runtime was really loaded).</summary>
+    public bool UsingGpu => usingGpu;
+    public bool Loaded => factory != null;
 
     // Same files as Whisper.net's own downloader, but with progress reporting.
     public const string ModelUrlBase = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/";

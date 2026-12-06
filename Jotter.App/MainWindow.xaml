@@ -79,6 +79,18 @@
             <TextBlock x:Name="CountText" Foreground="{DynamicResource Muted}"/>
             <TextBlock x:Name="StatusText" Foreground="{DynamicResource Muted}" MaxWidth="320" TextTrimming="CharacterEllipsis"/>
             <Button x:Name="PauseBtn" Style="{StaticResource LinkButton}" Margin="14,0,0,0" FontSize="12" Click="Pause_Click"/>
+            <StackPanel x:Name="GpuLight" Orientation="Horizontal" Margin="14,0,0,0" Background="Transparent" VerticalAlignment="Center">
+              <Ellipse x:Name="GpuDot" Width="9" Height="9" Fill="{DynamicResource Danger}" VerticalAlignment="Center"/>
+              <TextBlock Text="GPU" Margin="5,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+            </StackPanel>
+            <StackPanel x:Name="CpuLight" Orientation="Horizontal" Margin="14,0,0,0" Background="Transparent" VerticalAlignment="Center">
+              <Ellipse x:Name="CpuDot" Width="9" Height="9" Fill="{DynamicResource Danger}" VerticalAlignment="Center"/>
+              <TextBlock Text="CPU" Margin="5,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+            </StackPanel>
+            <StackPanel x:Name="CloudLight" Orientation="Horizontal" Margin="14,0,0,0" Background="Transparent" VerticalAlignment="Center">
+              <Ellipse x:Name="CloudDot" Width="9" Height="9" Fill="{DynamicResource Danger}" VerticalAlignment="Center"/>
+              <TextBlock Text="CLOUD" Margin="5,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+            </StackPanel>
             <Button x:Name="SettingsBtn" Style="{StaticResource LinkButton}" Margin="14,0,0,0" FontSize="16" Content="⚙" Click="Settings_Click"/>
           </StackPanel>
         </DockPanel>
