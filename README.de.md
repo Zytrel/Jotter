@@ -24,6 +24,7 @@ Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz
 - Windows x64, [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
 - Optional, für GPU-Tempo: NVIDIA CUDA Toolkit 12 (sonst läuft Whisper auf der CPU)
 - Beim ersten Start wird einmalig das Whisper-Modell geladen (standardmäßig passend zum Videospeicher deiner Grafikkarte gewählt, z. B. "small" mit etwa 470 MB bei 4 GB, "large-v3-turbo" mit etwa 1,6 GB ab 8 GB) sowie das Titel-/Korrekturmodell (etwa 2 GB).
+- Einstellungen, "Modelle verwalten…": zeigt die geladenen lokalen Modelle (Sprachmodelle und KI-Modell) mit **Neu laden** und **Löschen**. Löschen fragt vorher nach, und ein Modell, das während der Verarbeitung gerade benutzt wird, lässt sich weder löschen noch neu laden.
 - Einstellungen: Sprachmodell (tiny, base, small, medium, large-v3-turbo oder automatisch) und Rechengerät (automatisch, nur Grafikkarte, nur CPU). Die Transkription blockiert das Fenster nie. Antwortet die Grafikkarte nicht innerhalb einer Zeitgrenze, wechselt Jotter auf die CPU, meldet das und merkt es sich.
 - Einmal täglich beim Start prüft Jotter (kleine Header-Anfrage, kein Download), ob es neuere Versionen der gewählten Modelle gibt, und fragt vor jedem Download nach; das alte Modell bleibt bis zum fertigen Download in Benutzung. In den Einstellungen abschaltbar. Für Aufgaben, bei denen du ein API-Backend gewählt hast, entfällt die Prüfung: Diese lokalen Modelle werden dann weder geprüft noch geladen.
 

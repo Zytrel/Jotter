@@ -11,11 +11,15 @@ public partial class SettingsWindow : Window
     public Settings Result { get; }
 
     readonly Action<ApiSettings>? apiSaved;
+    readonly string modelsDir;
+    readonly Func<ISet<string>> modelsInUse;
 
     /// <param name="apiSaved">Called when the API dialog is confirmed, so keys are stored right away and not only when this window is confirmed as well.</param>
-    public SettingsWindow(Settings current, Action<ApiSettings>? apiSaved = null)
+    public SettingsWindow(Settings current, Action<ApiSettings>? apiSaved = null, string modelsDir = "", Func<ISet<string>>? modelsInUse = null)
     {
         this.apiSaved = apiSaved;
+        this.modelsDir = modelsDir;
+        this.modelsInUse = modelsInUse ?? (() => new HashSet<string>());
         InitializeComponent();
         Result = new Settings
         {
@@ -33,6 +37,7 @@ public partial class SettingsWindow : Window
         UpdateApiHint();
         FallbackLabelRow.Children.Add(UiHelp.Label(Strings.Get("FallbackMode"), Strings.Get("Tip.FallbackMode")));
         Fill(FallbackBox, [("ask", Strings.Get("FallbackAsk")), ("always", Strings.Get("FallbackAlways")), ("never", Strings.Get("FallbackNever"))], Result.FallbackMode);
+        ModelsBtn.Content = Strings.Get("ModelsButton");
         ApiBtn.Content = Strings.Get("ApiButton");
         LogBtn.Content = Strings.Get("OpenLog");
         VersionText.Text = Strings.Get("VersionLabel", VersionInfo.Text);
@@ -94,6 +99,8 @@ public partial class SettingsWindow : Window
         UpdateApiHint();
         apiSaved?.Invoke(dlg.Result.Clone());
     }
+
+    void Models_Click(object sender, RoutedEventArgs e) => new ModelsWindow(modelsDir, modelsInUse) { Owner = this }.ShowDialog();
 
     void Log_Click(object sender, RoutedEventArgs e) => LogOpener.Open();
 
