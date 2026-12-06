@@ -86,23 +86,48 @@ public partial class MainWindow : Window
     }
 
     bool plannedGpu;   // set when the services are created: the device the local speech model will use
+    ProgressKind? activity;   // what the run is doing right now (null: nothing that uses a backend)
+    bool gpuFailed, cpuFailed, cloudFailed;   // something failed on that backend during the last run: shown as a red x
 
-    /// <summary>Green = this backend is doing work right now, red = not in use (idle, paused, not set up or not chosen).</summary>
+    /// <summary>Marks the backend that was working when something failed.</summary>
+    void MarkFailed()
+    {
+        var api = settings.Api;
+        var text = activity is ProgressKind.Correcting or ProgressKind.Titling;
+        if (text ? api.TextEnabled : api.TranscribeEnabled) { cloudFailed = true; }
+        else if (LocalOnGpu()) gpuFailed = true;
+        else cpuFailed = true;
+        UpdateLights();
+    }
+
+    bool LocalOnGpu() => whisperCache is { } w && (w.Loaded ? w.UsingGpu : plannedGpu);
+
+    /// <summary>Green = this backend is doing work right now, red = not in use, red x = something failed on it in the last run.</summary>
     void UpdateLights()
     {
         var api = settings.Api;
-        var localWork = scanning && !api.TranscribeEnabled;
-        var gpu = localWork && (whisperCache is { } w && w.UsingGpu || whisperCache is { Loaded: false } && plannedGpu);
-        var cpu = localWork && !gpu;
-        var cloud = scanning && (api.TranscribeEnabled || api.TextEnabled);
-        void Set(System.Windows.Shapes.Ellipse dot, FrameworkElement host, bool on, string name, string key)
+        bool gpu = false, cpu = false, cloud = false;
+        if (scanning && activity is { } a)
         {
-            dot.Fill = (System.Windows.Media.Brush)FindResource(on ? "StatusOn" : "Danger");
-            host.ToolTip = Strings.Get("LightTip", name, Strings.Get(on ? "LightOn" : "LightOff"), Strings.Get(key));
+            var text = a is ProgressKind.Correcting or ProgressKind.Titling;
+            var work = a is ProgressKind.Transcribing or ProgressKind.Correcting or ProgressKind.Titling or ProgressKind.LoadingModel;
+            if (work)
+            {
+                if (a != ProgressKind.LoadingModel && (text ? api.TextEnabled : api.TranscribeEnabled)) cloud = true;
+                else if (LocalOnGpu()) gpu = true;
+                else cpu = true;
+            }
         }
-        Set(GpuDot, GpuLight, gpu, "GPU", "LightGpuInfo");
-        Set(CpuDot, CpuLight, cpu, "CPU", "LightCpuInfo");
-        Set(CloudDot, CloudLight, cloud, Strings.Get("LightCloudName"), "LightCloudInfo");
+        void Set(System.Windows.Shapes.Ellipse dot, FrameworkElement x, FrameworkElement host, bool on, bool failed, string name, string key)
+        {
+            dot.Fill = (System.Windows.Media.Brush)FindResource(on && !failed ? "StatusOn" : "Danger");
+            dot.Visibility = failed ? Visibility.Collapsed : Visibility.Visible;
+            x.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
+            host.ToolTip = Strings.Get("LightTip", name, Strings.Get(failed ? "LightFailed" : on ? "LightOn" : "LightOff"), Strings.Get(key));
+        }
+        Set(GpuDot, GpuX, GpuLight, gpu, gpuFailed, "GPU", "LightGpuInfo");
+        Set(CpuDot, CpuX, CpuLight, cpu, cpuFailed, "CPU", "LightCpuInfo");
+        Set(CloudDot, CloudX, CloudLight, cloud, cloudFailed, Strings.Get("LightCloudName"), "LightCloudInfo");
     }
 
     static string ShortFolder(string f)
@@ -293,7 +318,19 @@ public partial class MainWindow : Window
     void Window_Closed(object? sender, EventArgs e) { StopWatching(); StopPlayback(); tray?.Dispose(); DisposeModels(); }
 
     /// <summary>Processes all recordings that are not named yet (runs when the app opens or the folder changes).</summary>
-    bool scanning;
+    bool scanningFlag;
+    /// <summary>True while a run is in progress. Changing it refreshes the status lights (they show activity only).</summary>
+    bool scanning
+    {
+        get => scanningFlag;
+        set
+        {
+            if (value && !scanningFlag) gpuFailed = cpuFailed = cloudFailed = false;   // a new run: forget the failures of the last one
+            scanningFlag = value;
+            if (!value) activity = null;
+            UpdateLights();
+        }
+    }
 
     async Task ScanAndProcessAsync()
     {
@@ -313,6 +350,7 @@ public partial class MainWindow : Window
 
     void Report(ProgressInfo p) => Dispatcher.InvokeAsync(() =>
     {
+        if (scanning) { activity = p.Kind; }
         var pct = p.Percent >= 0 ? $"{p.Percent}%" : "…";
         PhaseText.Text = p.Kind switch
         {
@@ -396,6 +434,8 @@ public partial class MainWindow : Window
 
     bool cpuNoticeShown;
 
+    void CloudFailed() => Dispatcher.InvokeAsync(() => { cloudFailed = true; UpdateLights(); });
+
     Services CreateServices()
     {
         var s = new Services();
@@ -425,6 +465,7 @@ public partial class MainWindow : Window
             whisperCache = new WhisperTranscriber(ModelsDir, settings.SpeechLanguage, WhisperModels.Get(modelId).Type, Report, AskRepair, device,
                 onGpuFailed: _ =>
                 {
+                    Dispatcher.InvokeAsync(() => { gpuFailed = true; UpdateLights(); });
                     if (!autoDevice) currentWarn?.Invoke(Strings.Get("GpuFellBack"));   // in "Auto" the fallback is expected
                     settings.WhisperDevice = "cpu"; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); }
                     whisperKey = $"{modelId}|{WhisperDevice.Cpu}|{settings.SpeechLanguage}";   // it runs on the CPU now: no reload because of the changed setting
@@ -449,9 +490,9 @@ public partial class MainWindow : Window
             try
             {
                 var ep = api.ToEndpoint(api.TranscribeProvider, true);
-                transcriber = new FallbackTranscriber(ApiTranscriber.Create(ep, settings.SpeechLanguage, report: Report), s.Whisper, Warn, policy);
+                transcriber = new FallbackTranscriber(ApiTranscriber.Create(ep, settings.SpeechLanguage, report: Report), s.Whisper, w => { CloudFailed(); Warn(w); }, policy);
             }
-            catch (Exception ex) { Log.Error("API transcription is not usable", ex); Warn("API transcription is not usable (" + ex.Message + "). Using local Whisper."); }
+            catch (Exception ex) { Log.Error("API transcription is not usable", ex); CloudFailed(); Warn("API transcription is not usable (" + ex.Message + "). Using local Whisper."); }
         }
 
         ITitleGenerator localTitles = s.Llm != null ? s.Llm : new HeuristicTitleGenerator();
@@ -460,7 +501,7 @@ public partial class MainWindow : Window
         if (api.TextEnabled)
         {
             var tasks = new TextTasks(new ApiTextClient(api.ToEndpoint(api.TextProvider, false)).AskAsync, new HeuristicTitleGenerator());
-            var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, Warn, policy);
+            var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, w => { CloudFailed(); Warn(w); }, policy);
             titles = fb; corrector = fb;
         }
         s.Proc = new NoteProcessor(new AudioTools(), transcriber, titles, corrector, Report);
@@ -540,7 +581,7 @@ public partial class MainWindow : Window
             catch (OperationCanceledException) when (autoPaused) { Log.Info("Stopped by the user during " + todo[i]); break; }
             catch (Exception ex)
             {
-                errors++; lastError = $"{curFile}: {ex.Message}";
+                errors++; lastError = $"{curFile}: {ex.Message}"; MarkFailed();
                 Log.Error("Processing failed for " + todo[i], ex);
                 if (FindModelLoadFailure(ex) is { } load)
                 {
@@ -585,7 +626,7 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) when (autoPaused) { Log.Info("Re-transcribe stopped by the user: " + audio); }
         catch (Exception ex)
         {
-            errors = 1; lastError = Strings.Get("RetranscribeFailed", ex.Message);
+            errors = 1; lastError = Strings.Get("RetranscribeFailed", ex.Message); MarkFailed();
             Log.Error("Re-transcribe failed for " + audio, ex);
         }
         finally
