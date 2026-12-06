@@ -19,6 +19,8 @@ The UI shows the list of notes, the transcript of the selected note, and Play / 
 
 > The app renames and deletes files fully automatically. Try it on a copy of your folder first.
 
+![Jotter main window](docs/screenshot.png)
+
 ## Requirements
 
 - Windows x64, [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
