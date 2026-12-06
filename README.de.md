@@ -2,7 +2,7 @@
 
 [English](README.md) | Deutsch
 
-Windows-App (WPF, .NET 8), die deine Sprachnotizen automatisch aufräumt. Beim Öffnen verarbeitet sie jede Aufnahme, die noch keinen richtigen Namen hat:
+Windows-App (WPF, .NET 8), die deine Sprachnotizen automatisch aufräumt. Sobald du einen Audio-Ordner gewählt hast, verarbeitet sie beim Öffnen jede Aufnahme darin, die noch keinen richtigen Namen hat:
 
 1. Transkribiert sie lokal mit Whisper (Nvidia-GPU über CUDA, sonst CPU).
 2. Löscht Aufnahmen ohne Sprache.
@@ -11,11 +11,11 @@ Windows-App (WPF, .NET 8), die deine Sprachnotizen automatisch aufräumt. Beim �
 5. Markiert Wörter, bei denen sich Whisper unsicher war, im Transkript als `("Wort"?)` und das lokale KI-Modell korrigiert sie und behält das Original: `korrigiertesWort ("Wort"?)`. Weicht eine Korrektur zu stark vom Original ab, wird sie verworfen.
 6. Benennt die Datei in `JJJJ-MM-TT HHmmh (n) - Titel.m4a` um und schreibt das Transkript als `.txt` daneben. Die erste Aufnahme einer Minute hat keinen Zähler, weitere bekommen `(2)`, `(3)`, ...
 
-Der Standardordner ist `Documents\Documents\Audio Notes` und lässt sich in der App ändern.
+Es gibt keinen Standard-Audio-Ordner, eine frische Installation rührt also nichts an: Die Statuszeile bittet dich, die Einstellungen (Zahnrad) zu öffnen und deinen Ordner zu wählen, und die Ordnerzeile zeigt "Ordner: nicht gewählt". Bis du einen Ordner gewählt hast, wird nichts gescannt, überwacht, umbenannt, normalisiert oder gelöscht. Ein früher gewählter Ordner bleibt erhalten; verschwindet er später, bittet Jotter dich, einen neuen zu wählen.
 
-Das Zahnrad in der Kopfzeile öffnet die Einstellungen: Sprache der Oberfläche, Sprache der Erkennung, Audio-Ordner, Design (dunkel, hell, System folgen) und was beim Schließen des Fensters passiert (siehe Tray) sowie Modell- und Geräte-Wahl.
+Das Zahnrad in der Kopfzeile öffnet die Einstellungen: Sprache der Oberfläche, Sprache der Erkennung, Audio-Ordner, Design (dunkel, hell, System folgen) was beim Schließen des Fensters passiert und ob Jotter im Tray oder mit Windows startet (siehe Tray) sowie Modell- und Geräte-Wahl. Die drei kleinen Statuslichter in der Kopfzeile (GPU, CPU, Cloud) leuchten grün, solange dieser Teil arbeitet, und zeigen ein rotes x, wenn im letzten Durchlauf etwas fehlgeschlagen ist.
 
-Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz sowie die Buttons Abspielen / Umbenennen / Löschen. Die Oberflächensprache ist Englisch oder Deutsch (Standard: Englisch); die Sprache der Erkennung kann automatisch erkannt oder fest eingestellt werden.
+Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz (du kannst es bearbeiten; es wird gespeichert, sobald du das Feld verlässt) sowie die Buttons Abspielen / Neu transkribieren / Umbenennen / Löschen. Benannte Aufnahmen ohne Transkript bekommen ein Transkript, ohne umbenannt zu werden. Die Oberflächensprache ist Englisch oder Deutsch (Standard: Englisch); die Sprache der Erkennung kann automatisch erkannt oder fest eingestellt werden.
 
 > Die App benennt Dateien um und löscht sie vollautomatisch. Probiere sie zuerst an einer Kopie deines Ordners aus.
 
@@ -23,7 +23,7 @@ Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz
 
 ## Voraussetzungen
 
-- Windows x64, [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
+- Windows x64. Der Installer enthält die .NET-Laufzeit; nur eine selbst gebaute oder gezippte Version braucht die [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
 - Optional, für GPU-Tempo: NVIDIA CUDA Toolkit 12 (sonst läuft Whisper auf der CPU)
 - Beim ersten Start wird einmalig das Whisper-Modell geladen (standardmäßig passend zum Videospeicher deiner Grafikkarte gewählt, z. B. "small" mit etwa 470 MB bei 4 GB, "large-v3-turbo" mit etwa 1,6 GB ab 8 GB) sowie das Titel-/Korrekturmodell (etwa 2 GB).
 - Einstellungen, "Modelle verwalten…": zeigt die geladenen lokalen Modelle (Sprachmodelle und KI-Modell) mit **Neu laden** und **Löschen**. Löschen fragt vorher nach, und ein Modell, das während der Verarbeitung gerade benutzt wird, lässt sich weder löschen noch neu laden.
@@ -56,10 +56,13 @@ Standard-Endpunkte und -Modelle können sich mit der Zeit ändern; es sind nur V
 
 ## Tray
 
-Das Tray-Symbol ist immer sichtbar, solange Jotter läuft. Zwei Einstellungen steuern das Schließen des Fensters:
+Das Tray-Symbol ist immer sichtbar, solange Jotter läuft. Einstellungen für das Tray und für den Start von Jotter:
 
 1. **Beim Schließen in den Tray verschieben** (Standard: an). Aus: Das Schließen beendet die App.
 2. **Im Tray aktiv bleiben** (nur wenn 1 an ist; Standard: aus). An: Jotter beobachtet weiter den Audio-Ordner und transkribiert neue Aufnahmen (nach kurzer Ruhezeit). Aus: Jotter tut im Tray nichts und verarbeitet neue Aufnahmen, wenn du es wieder öffnest. Läuft beim Schließen in diesem Modus gerade eine Verarbeitung, fragt Jotter, ob sie im Hintergrund fertig werden soll oder das Fenster offen bleibt.
+
+3. **Minimiert im Tray starten** (nur wenn 1 an ist; Standard: aus). An: Jotter startet bei jedem Start versteckt im Tray; aus: das Fenster ist sichtbar. Unabhängig von der nächsten Option.
+4. **Beim Windows-Start starten** (Standard: aus). Startet Jotter bei der Anmeldung an Windows (ein Wert unter `HKCU\...\Run`, keine Adminrechte). Die Debug-Version hat einen eigenen Eintrag.
 
 In der Kopfzeile gibt es einen Button **Auto-Transkription stoppen/fortsetzen** (auch im Tray-Menü). Stoppen bricht sofort alles ab, auch die gerade laufende Datei; es bleibt nichts halb fertig (Aufnahme, Name und vorhandenes Transkript bleiben unverändert) und die Datei wird nach dem Fortsetzen erneut verarbeitet. Manuelles "Neu transkribieren" funktioniert auch im gestoppten Zustand. Das Stoppen gilt, bis du Jotter beendest.
 
