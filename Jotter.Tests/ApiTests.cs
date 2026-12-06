@@ -76,6 +76,19 @@ public class ApiTests
         Assert.Contains("403", ex.Message); Assert.Contains("VPN", ex.Message);
     }
 
+    sealed class Throws : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+            => throw new HttpRequestException("name resolution failed", new System.Net.Sockets.SocketException(11001));
+    }
+
+    [Fact] public async Task Connection_failure_is_rethrown_unchanged_after_being_logged()
+    {
+        var t = ApiTranscriber.Create(Ep(ApiProvider.Groq), "auto", new HttpClient(new Throws()));
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => t.TranscribeAsync(new MemoryStream([1])));
+        Assert.Equal("name resolution failed", ex.Message);
+    }
+
     [Fact] public async Task TranscriptionPostsMultipart()
     {
         var h = new Fake((_, _) => (HttpStatusCode.OK, """{"text":" Hallo Welt "}"""));

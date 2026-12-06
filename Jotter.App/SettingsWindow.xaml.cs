@@ -20,7 +20,7 @@ public partial class SettingsWindow : Window
         Result = new Settings
         {
             Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
-            Api = current.Api.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction
+            Api = current.Api.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction
         };
         Title = Strings.Get("Settings");
         UiLabel.Text = Strings.Get("UiLanguage");
@@ -30,6 +30,8 @@ public partial class SettingsWindow : Window
         BrowseBtn.Content = Strings.Get("Browse");
         LlmBox.Content = Strings.Get("UseLlm");
         UpdateBox.Content = Strings.Get("CheckModelUpdates");
+        FallbackLabelRow.Children.Add(UiHelp.Label(Strings.Get("FallbackMode"), Strings.Get("Tip.FallbackMode")));
+        Fill(FallbackBox, [("ask", Strings.Get("FallbackAsk")), ("always", Strings.Get("FallbackAlways")), ("never", Strings.Get("FallbackNever"))], Result.FallbackMode);
         ApiBtn.Content = Strings.Get("ApiButton");
         LogBtn.Content = Strings.Get("OpenLog");
         VersionText.Text = Strings.Get("VersionLabel", VersionInfo.Text);
@@ -96,6 +98,7 @@ public partial class SettingsWindow : Window
         Result.UseLlm = LlmBox.IsChecked == true;
         Result.CloseAction = CloseBox.IsChecked != true ? "exit" : ActiveBox.IsChecked == true ? "background" : "tray";
         Result.CheckModelUpdates = UpdateBox.IsChecked == true;
+        Result.FallbackMode = (string)((ComboBoxItem)FallbackBox.SelectedItem).Tag;
         DialogResult = true;
     }
 }

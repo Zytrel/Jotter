@@ -109,7 +109,7 @@ public partial class MainWindow : Window
         var folderChanged = r.Folder != settings.Folder;
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
         settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction;
-        settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates;
+        settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
         settings.Save();
         Strings.Language = settings.UiLanguage;
         Theme.Apply(settings.Theme);
@@ -385,7 +385,12 @@ public partial class MainWindow : Window
             });
         s.Llm = settings.UseLlm ? new LocalLlm(ModelsDir, Report, AskRepair) : null;
         var api = settings.Api;
-        var policy = new FallbackPolicy(AskFallback);
+        var policy = new FallbackPolicy(settings.FallbackMode switch
+        {
+            "always" => (_, _) => Task.FromResult(true),
+            "never" => (_, _) => Task.FromResult(false),
+            _ => AskFallback
+        });
 
         ITranscriber transcriber = s.Whisper;
         if (api.TranscribeEnabled)

@@ -78,14 +78,46 @@ public static class ApiTranscriber
         return ms.ToArray();
     }
 
+    static string DescribeChain(Exception ex)
+    {
+        var parts = new List<string>();
+        for (var e = ex; e != null; e = e.InnerException) parts.Add(e.GetType().Name + ": " + e.Message);
+        return string.Join(" -> ", parts);
+    }
+
+    /// <summary>The proxy .NET would use for the address (system/VPN proxy settings), without credentials; "none" if direct.</summary>
+    static string ProxyFor(Uri? uri)
+    {
+        try
+        {
+            if (uri == null) return "?";
+            var p = System.Net.WebRequest.DefaultWebProxy?.GetProxy(uri);
+            return p == null || p.Host == uri.Host ? "none" : p.GetLeftPart(UriPartial.Authority);
+        }
+        catch { return "unknown"; }
+    }
+
     internal static async Task<string> SendAsync(HttpClient client, HttpRequestMessage req, ApiEndpoint ep, string what, CancellationToken ct)
     {
         using (req)
         {
-            using var resp = await client.SendAsync(req, ct);
+            var host = req.RequestUri?.Host ?? "?";
+            HttpResponseMessage resp;
+            try { resp = await client.SendAsync(req, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // No HTTP answer at all: record the real reason (DNS, TLS, proxy, connection reset ...) instead of guessing.
+                Log.Info($"{what}: request to {host} failed before any answer ({DescribeChain(ex)}); proxy: {ProxyFor(req.RequestUri)}");
+                throw;
+            }
+            using var _ = resp;
             var body = await resp.Content.ReadAsStringAsync(ct);
             if (!resp.IsSuccessStatusCode)
             {
+                var hdr = string.Join(", ", new[] { "Server", "CF-RAY", "Via", "Retry-After", "X-Request-Id" }
+                    .Select(n => resp.Headers.TryGetValues(n, out var v) ? $"{n}={string.Join("|", v)}" : null).OfType<string>());
+                var snippet = ep.Safe(body.Length > 500 ? body[..500] : body).ReplaceLineEndings(" ");
+                Log.Info($"{what}: {host} answered {(int)resp.StatusCode} {resp.ReasonPhrase}; headers: {(hdr.Length == 0 ? "-" : hdr)}; proxy: {ProxyFor(req.RequestUri)}; body: {snippet}");
                 var hint = (int)resp.StatusCode == 403 ? " Hint: 403 usually means the provider (or a firewall/VPN/proxy in front of it) blocks this connection; try without VPN/proxy or from another network." : "";
                 throw new HttpRequestException($"{what} returned {(int)resp.StatusCode}: {ep.Safe(body)}{hint}");
             }
@@ -307,7 +339,7 @@ public sealed class FallbackTranscriber(ITranscriber primary, ITranscriber fallb
         {
             Log.Error("API transcription failed", ex);
             if (policy != null && !await policy.AllowAsync("transcription", ex.Message))
-                throw new InvalidOperationException("API transcription failed (" + ex.Message + "). The local model was not used because you declined.", ex);
+                throw new InvalidOperationException("API transcription failed (" + ex.Message + "). The local model was not used (declined or switched off in the settings); the recording stays queued, use Retry.", ex);
             warn("API transcription failed (" + ex.Message + "). Used local Whisper instead.");
             return await fallback.TranscribeAsync(new MemoryStream(bytes), ct);
         }
@@ -328,7 +360,7 @@ public sealed class FallbackText(IAsyncTitleGenerator primaryTitles, ITranscript
         {
             Log.Error("API title failed", ex);
             if (policy != null && !await policy.AllowAsync("text", ex.Message))
-                throw new InvalidOperationException("API title failed (" + ex.Message + "). The local model was not used because you declined.", ex);
+                throw new InvalidOperationException("API title failed (" + ex.Message + "). The local model was not used (declined or switched off in the settings); the recording stays queued, use Retry.", ex);
             warn("API title failed (" + ex.Message + "). Used the local title instead.");
             return fallbackTitles is IAsyncTitleGenerator a ? await a.GenerateAsync(transcript, ct) : fallbackTitles.Generate(transcript);
         }
@@ -342,7 +374,7 @@ public sealed class FallbackText(IAsyncTitleGenerator primaryTitles, ITranscript
         {
             Log.Error("API correction failed", ex);
             if (policy != null && !await policy.AllowAsync("text", ex.Message))
-                throw new InvalidOperationException("API correction failed (" + ex.Message + "). The local model was not used because you declined.", ex);
+                throw new InvalidOperationException("API correction failed (" + ex.Message + "). The local model was not used (declined or switched off in the settings); the recording stays queued, use Retry.", ex);
             warn("API correction failed (" + ex.Message + "). Used the local correction instead.");
             return fallbackCorrector != null ? await fallbackCorrector.CorrectAsync(transcript, ct) : transcript;
         }
