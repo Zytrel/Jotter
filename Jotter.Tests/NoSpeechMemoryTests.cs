@@ -1,4 +1,5 @@
 using Jotter.Core;
+using Xunit;
 
 namespace Jotter.Tests;
 
