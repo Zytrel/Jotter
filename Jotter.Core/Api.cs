@@ -44,6 +44,21 @@ public sealed record ApiEndpoint(ApiProvider Provider, string BaseUrl, string Ke
     }
 }
 
+/// <summary>
+/// HTTP client for all online requests. .NET sends no User-Agent by default, and Groq's Cloudflare front rejects such
+/// requests with 403 "Access denied. Please check your network settings." (found on a real PC), so every request identifies itself.
+/// </summary>
+public static class ApiHttp
+{
+    public static HttpClient Create(TimeSpan timeout, HttpMessageHandler? handler = null)
+    {
+        var c = handler == null ? new HttpClient() : new HttpClient(handler, false);
+        c.Timeout = timeout;
+        c.DefaultRequestHeaders.UserAgent.ParseAdd("Jotter/1.0 (+https://github.com/Zytrel/Jotter)");
+        return c;
+    }
+}
+
 public static class ApiTranscriber
 {
     /// <summary>Creates the speech-to-text client for the endpoint's provider. All of them send the audio to the provider.</summary>
@@ -69,7 +84,11 @@ public static class ApiTranscriber
         {
             using var resp = await client.SendAsync(req, ct);
             var body = await resp.Content.ReadAsStringAsync(ct);
-            if (!resp.IsSuccessStatusCode) throw new HttpRequestException($"{what} returned {(int)resp.StatusCode}: {ep.Safe(body)}");
+            if (!resp.IsSuccessStatusCode)
+            {
+                var hint = (int)resp.StatusCode == 403 ? " Hint: 403 usually means the provider (or a firewall/VPN/proxy in front of it) blocks this connection; try without VPN/proxy or from another network." : "";
+                throw new HttpRequestException($"{what} returned {(int)resp.StatusCode}: {ep.Safe(body)}{hint}");
+            }
             return body;
         }
     }
@@ -78,7 +97,7 @@ public static class ApiTranscriber
 /// <summary>OpenAI, Groq and any OpenAI-compatible server (/audio/transcriptions, multipart).</summary>
 public sealed class OpenAiTranscriber(ApiEndpoint ep, string language, HttpClient? http = null, Action<ProgressInfo>? report = null) : ITranscriber
 {
-    readonly HttpClient client = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+    readonly HttpClient client = http ?? ApiHttp.Create(TimeSpan.FromMinutes(5));
 
     public async Task<string> TranscribeAsync(Stream wav16kMono, CancellationToken ct = default)
     {
@@ -101,7 +120,7 @@ public sealed class OpenAiTranscriber(ApiEndpoint ep, string language, HttpClien
 /// <summary>Google Gemini: the audio is sent inline to generateContent with a "transcribe" instruction.</summary>
 public sealed class GeminiTranscriber(ApiEndpoint ep, string language, HttpClient? http = null, Action<ProgressInfo>? report = null) : ITranscriber
 {
-    readonly HttpClient client = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+    readonly HttpClient client = http ?? ApiHttp.Create(TimeSpan.FromMinutes(5));
 
     public async Task<string> TranscribeAsync(Stream wav16kMono, CancellationToken ct = default)
     {
@@ -130,7 +149,7 @@ public sealed class GeminiTranscriber(ApiEndpoint ep, string language, HttpClien
 /// <summary>Deepgram pre-recorded audio: raw audio body to /listen.</summary>
 public sealed class DeepgramTranscriber(ApiEndpoint ep, string language, HttpClient? http = null, Action<ProgressInfo>? report = null) : ITranscriber
 {
-    readonly HttpClient client = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+    readonly HttpClient client = http ?? ApiHttp.Create(TimeSpan.FromMinutes(5));
 
     public async Task<string> TranscribeAsync(Stream wav16kMono, CancellationToken ct = default)
     {
@@ -150,7 +169,7 @@ public sealed class DeepgramTranscriber(ApiEndpoint ep, string language, HttpCli
 /// <summary>AssemblyAI: upload the audio, create a transcript job and poll until it is done.</summary>
 public sealed class AssemblyAiTranscriber(ApiEndpoint ep, string language, HttpClient? http = null, Action<ProgressInfo>? report = null, TimeSpan? pollEvery = null) : ITranscriber
 {
-    readonly HttpClient client = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+    readonly HttpClient client = http ?? ApiHttp.Create(TimeSpan.FromMinutes(5));
     readonly TimeSpan poll = pollEvery ?? TimeSpan.FromSeconds(2);
 
     public async Task<string> TranscribeAsync(Stream wav16kMono, CancellationToken ct = default)
@@ -188,7 +207,7 @@ public sealed class AssemblyAiTranscriber(ApiEndpoint ep, string language, HttpC
 /// <summary>Chat/messages APIs for titles and corrections: OpenAI-compatible (OpenAI, Groq, custom), Anthropic, Gemini.</summary>
 public sealed class ApiTextClient(ApiEndpoint ep, HttpClient? http = null)
 {
-    readonly HttpClient client = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
+    readonly HttpClient client = http ?? ApiHttp.Create(TimeSpan.FromMinutes(2));
 
     /// <summary>Throws on any failure so that the caller can fall back to the local model.</summary>
     public async Task<string?> AskAsync(string system, string user, int maxTokens, CancellationToken ct)

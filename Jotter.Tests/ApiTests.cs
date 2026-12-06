@@ -59,6 +59,23 @@ public class ApiTests
 
     [Fact] public void AllowsLocalhostHttp() => Ep(ApiProvider.OpenAi, "http://localhost:1234/v1").RequireSafeUri();
 
+    /// <summary>Regression: without a User-Agent Groq answered 403 "Access denied" (Cloudflare), so the app silently used the local model.</summary>
+    [Fact] public async Task RequestsCarryAUserAgent()
+    {
+        var h = new Fake((_, _) => (HttpStatusCode.OK, """{"text":"x"}"""));
+        var t = ApiTranscriber.Create(Ep(ApiProvider.Groq), "auto", ApiHttp.Create(TimeSpan.FromSeconds(30), h));
+        await t.TranscribeAsync(new MemoryStream([1]));
+        Assert.Contains("Jotter", h.Calls.Single().Req.Headers.UserAgent.ToString());
+    }
+
+    [Fact] public async Task Forbidden_error_explains_network_cause()
+    {
+        var h = new Fake((_, _) => (HttpStatusCode.Forbidden, """{"error":{"message":"Access denied. Please check your network settings."}}"""));
+        var t = ApiTranscriber.Create(Ep(ApiProvider.Groq), "auto", new HttpClient(h));
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => t.TranscribeAsync(new MemoryStream([1])));
+        Assert.Contains("403", ex.Message); Assert.Contains("VPN", ex.Message);
+    }
+
     [Fact] public async Task TranscriptionPostsMultipart()
     {
         var h = new Fake((_, _) => (HttpStatusCode.OK, """{"text":" Hallo Welt "}"""));

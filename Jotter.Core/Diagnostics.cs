@@ -52,7 +52,7 @@ public static class ModelDownloader
         if (File.Exists(path) && !replace) return;   // size/consistency is checked by the caller, which may ask the user before replacing it
         Log.Info($"Downloading {url}");
         var tmp = path + ".part";
-        using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        using var http = ApiHttp.Create(Timeout.InfiniteTimeSpan);
         using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         resp.EnsureSuccessStatusCode();
         var total = resp.Content.Headers.ContentLength ?? -1;
