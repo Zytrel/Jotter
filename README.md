@@ -83,7 +83,7 @@ dotnet test Jotter.Tests
 dotnet publish Jotter.App -c Release -r win-x64 --self-contained false -o out
 ```
 
-The GitHub Actions workflow (`.github/workflows/build.yml`) does the same, but **only when started manually** (to save Actions minutes): Actions tab, Build, Run workflow. It uploads `Jotter-win-x64.zip` as an artifact (kept 3 days). Nothing runs automatically on push or pull request, so verify changes locally with `dotnet build` and `dotnet test`. GPU transcription itself only runs on a PC with an Nvidia GPU.
+The GitHub Actions workflow (`.github/workflows/build.yml`) does the same (test, publish, zip) on every push to `main` and on every pull request, and can also be started manually: Actions tab, Build, Run workflow. It uploads `Jotter-win-x64.zip` as an artifact (kept 3 days). It never creates tags or releases. GPU transcription itself only runs on a PC with an Nvidia GPU.
 
 ## Layout
 
