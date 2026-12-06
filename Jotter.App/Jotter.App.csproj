@@ -22,9 +22,19 @@
   <ItemGroup>
     <ProjectReference Include="..\Jotter.Core\Jotter.Core.csproj" />
     <!-- Native assets are published from the App project: exclude the colliding CPU variants (see Jotter.Core.csproj). -->
-    <PackageReference Include="LLamaSharp.Backend.Cpu" Version="0.25.0" ExcludeAssets="all" />
+    <PackageReference Include="LLamaSharp.Backend.Cpu" Version="0.25.0" ExcludeAssets="all" GeneratePathProperty="true" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
     <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="Microsoft.VisualBasic" Version="10.3.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <!--
+      The CUDA backend's ggml.dll imports ggml-cpu.dll, which only the (excluded) CPU backend ships. Without it llama.dll never
+      loads ("The native library cannot be correctly loaded"). Ship every CPU variant in its own folder; LlamaCpuBackend preloads
+      the one this CPU supports before LLamaSharp starts.
+    -->
+    <None Include="$(PkgLLamaSharp_Backend_Cpu)\runtimes\win-x64\native\**\ggml-cpu.dll"
+          Link="llama-cpu\%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 </Project>
