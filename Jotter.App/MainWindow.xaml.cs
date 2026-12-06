@@ -12,6 +12,10 @@ public partial class MainWindow : Window
     readonly Settings settings = Settings.Load();
     WaveOutEvent? player;
     MediaFoundationReader? reader;
+    TimeSpan total;      // length of the selected note
+    TimeSpan startAt;    // where Play starts (set by seeking while stopped, or where it was stopped)
+    System.Windows.Threading.DispatcherTimer? posTimer;
+    bool dragging;
 
     public MainWindow()
     {
@@ -547,8 +551,9 @@ public partial class MainWindow : Window
     void NotesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         var name = Selected;
+        StopPlayback();   // position and length belong to the selected note
         PlayBtn.IsEnabled = RetranscribeBtn.IsEnabled = RenameBtn.IsEnabled = DeleteBtn.IsEnabled = name != null;
-        if (name == null) { TitleText.Text = MetaText.Text = TranscriptBox.Text = ""; return; }
+        if (name == null) { TitleText.Text = MetaText.Text = TranscriptBox.Text = ""; total = TimeSpan.Zero; UpdateSeekUi(); return; }
         var txt = Path.Combine(folder, name + ".txt");
         TranscriptBox.Text = File.Exists(txt) ? File.ReadAllText(txt) : "";
 
@@ -557,33 +562,94 @@ public partial class MainWindow : Window
         TitleText.Text = m.Success ? m.Groups[4].Value : name;
         var meta = new List<string>();
         if (m.Success) { meta.Add(m.Groups[1].Value); meta.Add($"{m.Groups[2].Value}{m.Groups[3].Value}h"); }
+        total = TimeSpan.Zero;
         try
         {
             using var r = new MediaFoundationReader(AudioPath(name));
-            meta.Add($"{(int)r.TotalTime.TotalMinutes}:{r.TotalTime.Seconds:00}");
+            total = r.TotalTime;
+            meta.Add(AudioTime.Format(r.TotalTime));
         }
         catch { /* duration is optional */ }
+        UpdateSeekUi();
         if (m.Success) meta.Add(Strings.Get("Normalized"));
         MetaText.Text = string.Join(" · ", meta);
     }
 
-    void StopPlayback()
+    /// <param name="keepPosition">true for the Stop/Pause button: Play continues from there; otherwise the position goes back to 0.</param>
+    void StopPlayback(bool keepPosition = false)
     {
+        var pos = reader?.CurrentTime ?? TimeSpan.Zero;
         player?.Stop(); player?.Dispose(); player = null;
         reader?.Dispose(); reader = null;
+        posTimer?.Stop();
+        startAt = keepPosition && pos < total ? pos : TimeSpan.Zero;
         PlayBtn.Content = Strings.Get("PlayIcon");
+        UpdateSeekUi();
     }
 
     void Play_Click(object sender, RoutedEventArgs e)
     {
-        if (player != null) { StopPlayback(); return; }
+        if (player != null) { StopPlayback(keepPosition: true); return; }
         if (Selected == null) return;
         reader = new MediaFoundationReader(AudioPath(Selected));
+        if (startAt > TimeSpan.Zero && startAt < reader.TotalTime - TimeSpan.FromMilliseconds(200)) reader.CurrentTime = startAt;
         player = new WaveOutEvent();
         player.Init(reader);
-        player.PlaybackStopped += (_, _) => Dispatcher.Invoke(StopPlayback);
+        player.PlaybackStopped += (_, _) => Dispatcher.Invoke(() => StopPlayback());   // end of file: back to the start
         player.Play();
         PlayBtn.Content = Strings.Get("StopIcon");
+        posTimer ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        posTimer.Tick -= PosTimer_Tick; posTimer.Tick += PosTimer_Tick; posTimer.Start();
+        UpdateSeekUi();
+    }
+
+    void PosTimer_Tick(object? sender, EventArgs e) { if (!dragging) UpdateSeekUi(); }
+
+    TimeSpan CurrentPosition => reader != null ? reader.CurrentTime : startAt;
+
+    /// <summary>Refreshes elapsed time, total length and the bar (fill and thumb).</summary>
+    void UpdateSeekUi(TimeSpan? overridePos = null)
+    {
+        var pos = overridePos ?? CurrentPosition;
+        var has = total > TimeSpan.Zero;
+        SeekRow.IsEnabled = has; SeekRow.Opacity = has ? 1 : 0.4;
+        PosText.Text = AudioTime.Format(has ? pos : TimeSpan.Zero);
+        TotalText.Text = AudioTime.Format(total);
+        var w = SeekBar.ActualWidth;
+        var x = AudioTime.Fraction(pos, total) * w;
+        SeekFill.Width = Math.Max(0, x);
+        SeekThumb.Margin = new Thickness(Math.Clamp(x - SeekThumb.Width / 2, 0, Math.Max(0, w - SeekThumb.Width)), 0, 0, 0);
+    }
+
+    void SeekBar_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateSeekUi();
+
+    /// <summary>Jumps to the clicked place; works while playing and while stopped (Play then starts there).</summary>
+    void SeekTo(TimeSpan t)
+    {
+        if (total <= TimeSpan.Zero) return;
+        if (reader != null) { try { reader.CurrentTime = t; } catch (Exception ex) { Log.Error("Seeking failed", ex); } }
+        else startAt = t;
+        UpdateSeekUi(t);
+    }
+
+    void SeekBar_Down(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (total <= TimeSpan.Zero) return;
+        dragging = true; SeekBar.CaptureMouse();
+        UpdateSeekUi(AudioTime.FromBar(e.GetPosition(SeekBar).X, SeekBar.ActualWidth, total));   // preview while dragging
+        e.Handled = true;
+    }
+
+    void SeekBar_Move(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (dragging) UpdateSeekUi(AudioTime.FromBar(e.GetPosition(SeekBar).X, SeekBar.ActualWidth, total));
+    }
+
+    void SeekBar_Up(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (!dragging) return;
+        dragging = false; SeekBar.ReleaseMouseCapture();
+        SeekTo(AudioTime.FromBar(e.GetPosition(SeekBar).X, SeekBar.ActualWidth, total));
     }
 
     void Rename_Click(object sender, RoutedEventArgs e)
