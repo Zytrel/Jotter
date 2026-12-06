@@ -47,6 +47,20 @@ public enum ProgressKind { DownloadingWhisper, DownloadingLlm, LoadingModel, Tra
 /// <summary>Current processing phase; <see cref="Percent"/> is -1 when unknown. The UI turns it into a localized text.</summary>
 public record ProgressInfo(ProgressKind Kind, int Percent = -1);
 
+/// <summary>Decides which progress texts go to the log: no repeated identical lines, and downloads only every 10 percent.</summary>
+public sealed class PhaseLogFilter
+{
+    string? last;
+
+    public bool ShouldLog(ProgressInfo p, string text)
+    {
+        var key = p.Kind is ProgressKind.DownloadingWhisper or ProgressKind.DownloadingLlm ? $"{p.Kind}:{(p.Percent < 0 ? -1 : p.Percent / 10)}" : text;
+        if (key == last) return false;
+        last = key;
+        return true;
+    }
+}
+
 /// <summary>Downloads a model file with percent progress; the file appears only when complete.</summary>
 public static class ModelDownloader
 {

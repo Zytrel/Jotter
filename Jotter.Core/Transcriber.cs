@@ -83,9 +83,29 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         catch (Exception ex) { Log.Error("Could not delete " + modelPath, ex); return false; }
     }
 
+    ModelLoadException? setupFailure;
+
+    /// <summary>True once downloading or loading the model failed: this instance never tries again, so one bad model cannot cause a retry storm.</summary>
+    public bool Failed => setupFailure != null;
+
+    /// <summary>
+    /// Makes the model ready once. A failure (download, missing CUDA, damaged file) is remembered and thrown again for every later call
+    /// without touching the disk, network or GPU again. A new instance (the Retry button) tries again.
+    /// </summary>
     async Task EnsureAsync(CancellationToken ct)
     {
         if (factory != null) return;
+        if (setupFailure != null) throw setupFailure;
+        try { await EnsureCoreAsync(ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            setupFailure = ex as ModelLoadException ?? new ModelLoadException(ex.Message, ex);
+            throw setupFailure;
+        }
+    }
+
+    async Task EnsureCoreAsync(CancellationToken ct)
+    {
         var min = MinBytes(type);
         if (File.Exists(modelPath) && new FileInfo(modelPath).Length < min)
         {

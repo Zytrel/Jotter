@@ -24,6 +24,9 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
     LLamaWeights? weights;
     bool failed;
 
+    /// <summary>True once the model could not be loaded: this instance uses the fallbacks from then on, a new one tries again.</summary>
+    public bool Failed => failed;
+
     readonly Action<ProgressInfo>? report;
     readonly ModelRepairPrompt? askRepair;
 
