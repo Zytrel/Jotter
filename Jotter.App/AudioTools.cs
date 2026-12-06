@@ -30,46 +30,38 @@ public class AudioTools : IAudioTools
         // getting AAC data under the wrong extension, which many players cannot open.
         var ext = Path.GetExtension(path).ToLowerInvariant();
         if (ext is not (".m4a" or ".wav")) { Log.Info($"Normalizing skipped for {ext} files (format kept): {path}"); return; }
-        float[] data; WaveFormat fmt;
+        // Two passes over the file instead of holding every sample in memory: a long recording would otherwise need several GB
+        // of RAM. The gain and the written samples are the same as before.
+        double sum = 0; float peak = 0; long count = 0;
         using (var reader = new MediaFoundationReader(path))
         {
             var sp = reader.ToSampleProvider();
-            fmt = sp.WaveFormat;
-            var list = new List<float>();
-            var buf = new float[fmt.SampleRate * fmt.Channels];
+            var buf = new float[sp.WaveFormat.SampleRate * sp.WaveFormat.Channels];
             int n;
-            while ((n = sp.Read(buf, 0, buf.Length)) > 0) list.AddRange(buf.AsSpan(0, n).ToArray());
-            data = list.ToArray();
+            while ((n = sp.Read(buf, 0, buf.Length)) > 0)
+            {
+                for (int i = 0; i < n; i++) { var s = buf[i]; sum += s * s; peak = Math.Max(peak, Math.Abs(s)); }
+                count += n;
+            }
         }
-        if (data.Length == 0) return;
-        double sum = 0; float peak = 0;
-        foreach (var s in data) { sum += s * s; peak = Math.Max(peak, Math.Abs(s)); }
-        var rms = Math.Sqrt(sum / data.Length);
+        if (count == 0) return;
+        var rms = Math.Sqrt(sum / count);
         if (rms < 1e-6 || peak < 1e-6) return;
         var gain = Math.Min(0.1 / rms, 0.89 / peak);          // -20 dBFS RMS target, peak max -1 dBFS
         gain = Math.Min(gain, 10);
         if (Math.Abs(gain - 1) < 0.05) return;
-        for (int i = 0; i < data.Length; i++) data[i] *= (float)gain;
 
         var tmp = path + ".tmp" + ext;
-        var wave16 = new SampleToWaveProvider16(new FloatArrayProvider(data, fmt));
         try
         {
-            if (ext == ".wav") WaveFileWriter.CreateWaveFile(tmp, wave16);
-            else MediaFoundationEncoder.EncodeToAac(wave16, tmp, 96000);
+            using (var reader = new MediaFoundationReader(path))   // closed before the original is replaced
+            {
+                var wave16 = new SampleToWaveProvider16(new VolumeSampleProvider(reader.ToSampleProvider()) { Volume = (float)gain });
+                if (ext == ".wav") WaveFileWriter.CreateWaveFile(tmp, wave16);
+                else MediaFoundationEncoder.EncodeToAac(wave16, tmp, 96000);
+            }
             File.Move(tmp, path, overwrite: true);
         }
         finally { if (File.Exists(tmp)) File.Delete(tmp); }   // the original is only replaced by a complete file
-    }
-
-    sealed class FloatArrayProvider(float[] d, WaveFormat f) : ISampleProvider
-    {
-        int pos;
-        public WaveFormat WaveFormat => f;
-        public int Read(float[] buffer, int offset, int count)
-        {
-            var n = Math.Min(count, d.Length - pos);
-            Array.Copy(d, pos, buffer, offset, n); pos += n; return n;
-        }
     }
 }

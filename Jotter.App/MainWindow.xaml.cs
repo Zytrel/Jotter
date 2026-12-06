@@ -191,6 +191,7 @@ public partial class MainWindow : Window
 
     void Settings_Click(object sender, RoutedEventArgs e)
     {
+        SaveTranscript();   // while the transcript path still points to the current folder
         var dlg = new SettingsWindow(settings, SaveApiNow, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm)) { Owner = this };
         // The window may delete or replace model files: release the loaded models first (they are loaded again at the next run).
         if (!scanning) DisposeModels();
@@ -201,12 +202,13 @@ public partial class MainWindow : Window
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
         settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction;
         settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
-        settings.Save();
+        try { settings.Save(); }
+        catch (Exception ex) { Log.Error("Settings could not be saved", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
         Strings.Language = settings.UiLanguage;
         Theme.Apply(settings.Theme);
         UpdateTray();
         ApplyLanguage();
-        if (folderChanged) { SaveTranscript(); StopPlayback(); SetTranscript(null, ""); _ = ScanAndProcessAsync(); }
+        if (folderChanged) { StopPlayback(); SetTranscript(null, ""); _ = ScanAndProcessAsync(); }
     }
 
     /// <summary>
@@ -379,7 +381,16 @@ public partial class MainWindow : Window
         if (modelLoadBlocked) return;   // the model could not be loaded: no new attempt for every folder change, only after Retry or a settings change
         scanning = true;
         runCts = new CancellationTokenSource();
-        try { await ScanCoreAsync(); } finally { scanning = false; runCts.Dispose(); runCts = null; }
+        try { await ScanCoreAsync(); }
+        catch (Exception ex)
+        {
+            // E.g. the folder vanished during the run: show it like any other failed run instead of crashing or staying on "working".
+            Log.Error("Scan failed", ex);
+            ShowStrip(false);
+            retryAction = () => _ = ScanAndProcessAsync();
+            FinishStrip(1, ex.Message, Array.Empty<string>());
+        }
+        finally { scanning = false; runCts.Dispose(); runCts = null; }
     }
 
     int curIndex, curTotal;
@@ -699,6 +710,19 @@ public partial class MainWindow : Window
         var names = Directory.EnumerateFiles(folder)
             .Where(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
             .Select(f => Path.GetFileNameWithoutExtension(f)).OrderByDescending(n => n).ToList();
+        if (NotesList.ItemsSource is List<string> current && current.SequenceEqual(names))
+        {
+            // Same notes as shown: re-setting the list would stop playback and reload the transcript (caret jumps) after every
+            // processed file. Only pick up a transcript that was written meanwhile for the shown note.
+            if (sel != null && shownNote == sel && !transcriptDirty)
+            {
+                var txt = Path.Combine(folder, sel + ".txt");
+                var text = File.Exists(txt) ? File.ReadAllText(txt) : "";
+                if (text != TranscriptBox.Text) SetTranscript(sel, text);
+            }
+            UpdateHeader();
+            return;
+        }
         NotesList.ItemsSource = names;
         if (sel != null && names.Contains(sel)) NotesList.SelectedItem = sel;
         UpdateHeader();
@@ -748,12 +772,24 @@ public partial class MainWindow : Window
     {
         if (player != null) { StopPlayback(keepPosition: true); return; }
         if (Selected == null) return;
-        reader = new MediaFoundationReader(AudioPath(Selected));
-        if (startAt > TimeSpan.Zero && startAt < reader.TotalTime - TimeSpan.FromMilliseconds(200)) reader.CurrentTime = startAt;
-        player = new WaveOutEvent();
-        player.Init(reader);
-        player.PlaybackStopped += (_, _) => Dispatcher.Invoke(() => StopPlayback());   // end of file: back to the start
-        player.Play();
+        try
+        {
+            reader = new MediaFoundationReader(AudioPath(Selected));
+            if (startAt > TimeSpan.Zero && startAt < reader.TotalTime - TimeSpan.FromMilliseconds(200)) reader.CurrentTime = startAt;
+            var p = player = new WaveOutEvent();
+            p.Init(reader);
+            // End of file: back to the start. The event also arrives after Stop/Dispose; then it belongs to an old player and must
+            // not reset the position the user stopped at (or stop a newer playback).
+            p.PlaybackStopped += (_, _) => Dispatcher.Invoke(() => { if (player == p) StopPlayback(); });
+            p.Play();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Playback failed for " + Selected, ex);
+            StopPlayback();
+            MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         PlayBtn.Content = Strings.Get("StopIcon");
         posTimer ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         posTimer.Tick -= PosTimer_Tick; posTimer.Tick += PosTimer_Tick; posTimer.Start();
@@ -818,12 +854,26 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(input) || input == old) return;
         StopPlayback();
         var name = NoteNaming.SanitizeTitle(input);
-        var audio = AudioPath(old);
-        var target = Path.Combine(folder, name + Path.GetExtension(audio));
-        if (File.Exists(target)) { MessageBox.Show(Strings.Get("NameExists")); return; }
-        File.Move(audio, target);
-        var txt = Path.Combine(folder, old + ".txt");
-        if (File.Exists(txt)) File.Move(txt, Path.Combine(folder, name + ".txt"));
+        if (name == old) return;
+        try
+        {
+            var audio = AudioPath(old);
+            var target = Path.Combine(folder, name + Path.GetExtension(audio));
+            var txt = Path.Combine(folder, old + ".txt");
+            var txtTarget = Path.Combine(folder, name + ".txt");
+            // Only the case changes: Windows reports the target as existing, but it is the same file.
+            var sameFile = string.Equals(name, old, StringComparison.OrdinalIgnoreCase);
+            // Checked before anything moves, so a taken transcript name cannot leave the note half renamed.
+            if (!sameFile && (File.Exists(target) || (File.Exists(txt) && File.Exists(txtTarget)))) { MessageBox.Show(Strings.Get("NameExists")); return; }
+            File.Move(audio, target);
+            if (File.Exists(txt)) File.Move(txt, txtTarget);
+            if (editedNotes.Remove(old)) editedNotes.Add(name);   // keep asking before Re-transcribe replaces hand edits
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Renaming failed for " + old, ex);
+            MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
         RefreshList();
         NotesList.SelectedItem = name;
     }
@@ -834,9 +884,18 @@ public partial class MainWindow : Window
         if (MessageBox.Show(Strings.Get("DeleteConfirm", Selected), Strings.Get("Delete"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         StopPlayback();
         transcriptDirty = false;
-        File.Delete(AudioPath(Selected));
-        var txt = Path.Combine(folder, Selected + ".txt");
-        if (File.Exists(txt)) File.Delete(txt);
+        try
+        {
+            File.Delete(AudioPath(Selected));
+            var txt = Path.Combine(folder, Selected + ".txt");
+            if (File.Exists(txt)) File.Delete(txt);
+        }
+        catch (Exception ex)
+        {
+            // E.g. the file is open in another program.
+            Log.Error("Deleting failed for " + Selected, ex);
+            MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
         RefreshList();
     }
 
@@ -847,9 +906,10 @@ public partial class MainWindow : Window
         if (scanning) { SetStatus(Strings.Get("Busy")); return; }
         var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = Directory.Exists(folder) ? folder : null };
         if (dlg.ShowDialog() != true) return;
+        SaveTranscript();   // before the folder changes, so edits go to the right file
         settings.Folder = dlg.FolderName; settings.Save();
         StopPlayback();
-        SaveTranscript(); SetTranscript(null, "");
+        SetTranscript(null, "");
         await ScanAndProcessAsync();
     }
 }
