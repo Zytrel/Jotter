@@ -1,7 +1,7 @@
 ; Inno Setup script for the Jotter installer (free tool: https://jrsoftware.org/isinfo.php).
 ; Built by installer/build-installer.ps1, which passes AppVersion and SourceDir.
 #ifndef AppVersion
-  #define AppVersion "1.0.0-Alpha1"
+  #define AppVersion "1.0.0-Alpha2"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\out-installer"
