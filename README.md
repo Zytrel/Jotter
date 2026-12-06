@@ -46,7 +46,7 @@ Settings, "API (cloud) settings…": you can use an online provider instead of t
 | Provider | Transcription | Titles/corrections | Notes |
 |---|---|---|---|
 | OpenAI | yes (`whisper-1`) | yes (`gpt-4o-mini`) | OpenAI-compatible API |
-| Groq | yes (`whisper-large-v3-turbo`) | yes (`llama-3.3-70b-versatile`) | OpenAI-compatible API |
+| Groq | yes (`whisper-large-v3-turbo`) | yes (`llama-3.1-8b-instant`) | OpenAI-compatible API |
 | Google Gemini | yes (`gemini-2.5-flash`) | yes (`gemini-2.5-flash`) | audio sent inline |
 | Deepgram | yes (`nova-3`) | no | transcription only |
 | AssemblyAI | yes (provider default model) | no | upload, then polling |
