@@ -106,7 +106,7 @@ public partial class MainWindow : Window
         FitFolder();
         FolderText.ToolTip = settings.Drive.Usable ? settings.Drive.FolderPath + "\n" + folder : folder;
         SettingsBtn.ToolTip = Strings.Get("Settings");
-        var count = Directory.Exists(folder) ? Directory.EnumerateFiles(folder).Count(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant())) : 0;
+        var count = AudioFolder.IsUsable(folder) ? Directory.EnumerateFiles(folder).Count(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant())) : 0;
         CountText.Text = "  ·  " + Strings.Get("NoteCount", count) + "  ·  ";
         StatusText.Text = status.Length > 0 ? status
             : autoPaused && !scanning ? Strings.Get("PausedStatus")
@@ -165,6 +165,7 @@ public partial class MainWindow : Window
     void FitFolder()
     {
         if (settings.Drive.Usable) { FolderText.Text = Strings.Get("DriveFolderLabel", settings.Drive.FolderPath); return; }
+        if (!AudioFolder.IsSet(folder)) { FolderText.Text = Strings.Get("FolderNone"); return; }
         var parts = folder.TrimEnd('\\', '/').Split('\\', '/');
         double avail = FolderHost.ActualWidth;
         double Width(string t) => new System.Windows.Media.FormattedText(t, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
@@ -298,7 +299,7 @@ public partial class MainWindow : Window
     void StartWatching()
     {
         StopWatching();
-        if (!Directory.Exists(folder)) return;
+        if (!AudioFolder.IsUsable(folder)) return;
         quietTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         quietTimer.Tick += (_, _) => { quietTimer!.Stop(); _ = ScanAndProcessAsync(); };
         watcher = new FileSystemWatcher(folder) { EnableRaisingEvents = true, IncludeSubdirectories = false };
@@ -328,8 +329,12 @@ public partial class MainWindow : Window
         if (settings.StartInTray && settings.CloseAction != "exit") HideToTray();   // "Start in the tray" option: begin hidden
         UpdateHeader();
         UpdateDrivePoll();
-        // First run (or folder removed): let the user pick the audio folder right away (the Drive working copy is created by the sync).
-        if (!settings.Drive.Usable && !Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); await PickFolderAsync(); return; }
+        // Drive: the local working copy is created by the sync. Otherwise: fresh install = only a hint; folder set but gone = pick a new one right away.
+        if (!settings.Drive.Usable)
+        {
+            if (!AudioFolder.IsSet(folder)) { SetStatus(Strings.Get("FolderNotSet")); return; }   // fresh install: no folder yet, nothing is touched until the user picks one in the settings
+            if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); await PickFolderAsync(); return; }
+        }
         await ScanAndProcessAsync();
         await CheckModelUpdatesAsync();
     }
@@ -689,6 +694,7 @@ public partial class MainWindow : Window
     async Task ScanCoreAsync()
     {
         UpdateHeader();
+        if (!AudioFolder.IsSet(folder)) { SetStatus(Strings.Get("FolderNotSet")); return; }
         if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); return; }
         RefreshList();
         var todo = NoteProcessor.FindNew(folder).ToList();
@@ -789,6 +795,7 @@ public partial class MainWindow : Window
     void RefreshList()
     {
         var sel = Selected;
+        if (!AudioFolder.IsUsable(folder)) { if (NotesList.ItemsSource is List<string> { Count: > 0 }) NotesList.ItemsSource = new List<string>(); return; }
         var names = Directory.EnumerateFiles(folder)
             .Where(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
             .Select(f => Path.GetFileNameWithoutExtension(f)).OrderByDescending(n => n).ToList();

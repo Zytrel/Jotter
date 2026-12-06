@@ -19,6 +19,8 @@ Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz
 
 > Die App benennt Dateien um und löscht sie vollautomatisch. Probiere sie zuerst an einer Kopie deines Ordners aus.
 
+![Jotter main window](docs/screenshot.png)
+
 ## Voraussetzungen
 
 - Windows x64, [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)

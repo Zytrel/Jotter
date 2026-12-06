@@ -46,6 +46,7 @@ public partial class SettingsWindow : Window
         UpdateDriveHint();
         LogBtn.Content = Strings.Get("OpenLog");
         VersionText.Text = Strings.Get("VersionLabel", VersionInfo.Text);
+        VersionText.ToolTip = VersionText.Text;
         OkBtn.Content = Strings.Get("Ok");
         CancelBtn.Content = Strings.Get("Cancel");
 

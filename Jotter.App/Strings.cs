@@ -48,6 +48,8 @@ public static class Strings
         ["RenameIcon"] = ("✎  Rename", "✎  Umbenennen"),
         ["DeleteIcon"] = ("🗑  Delete", "🗑  Löschen"),
         ["ListHeader"] = ("Date / Time · Title", "Datum / Uhrzeit · Titel"),
+        ["FolderNone"] = ("Folder: not set", "Ordner: nicht gewählt"),
+        ["FolderNotSet"] = ("No audio folder chosen yet. Open the settings (gear icon) and choose your audio folder; until then Jotter does nothing.", "Noch kein Audio-Ordner gewählt. Öffne die Einstellungen (Zahnrad) und wähle deinen Audio-Ordner; bis dahin tut Jotter nichts."),
         ["FolderLabel"] = ("Folder: {0}", "Ordner: {0}"),
         ["NoteCount"] = ("{0} Notes", "{0} Notes"),
         ["Processing"] = ("Processing:", "Verarbeitung:"),

@@ -43,6 +43,6 @@
   </StackPanel>
   <!-- Version: in the very bottom-left corner of the window, level with the buttons -->
   <TextBlock x:Name="VersionText" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="10,0,0,19" FontSize="12"
-             Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" MaxWidth="240"/>
+             Foreground="{DynamicResource Muted}" TextWrapping="NoWrap"/>
   </Grid>
 </Window>
