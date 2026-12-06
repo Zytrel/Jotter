@@ -102,7 +102,7 @@ public partial class MainWindow : Window
     /// <summary>Header right side: folder · note count · processing status.</summary>
     void UpdateHeader()
     {
-        FolderText.Text = Strings.Get("FolderLabel", ShortFolder(folder));
+        FitFolder();
         FolderText.ToolTip = folder;
         SettingsBtn.ToolTip = Strings.Get("Settings");
         var count = Directory.Exists(folder) ? Directory.EnumerateFiles(folder).Count(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant())) : 0;
@@ -158,10 +158,20 @@ public partial class MainWindow : Window
         Set(CloudDot, CloudX, CloudLight, cloud, cloudFailed, Strings.Get("LightCloudName"), "LightCloudInfo");
     }
 
-    static string ShortFolder(string f)
+    void FolderHost_SizeChanged(object sender, SizeChangedEventArgs e) => FitFolder();
+
+    /// <summary>Shows the complete folder path when it fits; otherwise cuts the beginning ("...\parent\folder") as far as needed.</summary>
+    void FitFolder()
     {
-        var parts = f.TrimEnd('\\', '/').Split('\\', '/');
-        return parts.Length > 3 ? "...\\" + string.Join('\\', parts[^2..]) : f;
+        var parts = folder.TrimEnd('\\', '/').Split('\\', '/');
+        double avail = FolderHost.ActualWidth;
+        double Width(string t) => new System.Windows.Media.FormattedText(t, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            new System.Windows.Media.Typeface(FolderText.FontFamily, FolderText.FontStyle, FolderText.FontWeight, FolderText.FontStretch), FolderText.FontSize,
+            System.Windows.Media.Brushes.Black, System.Windows.Media.VisualTreeHelper.GetDpi(this).PixelsPerDip).Width;
+        var text = Strings.Get("FolderLabel", folder);
+        for (int keep = parts.Length - 1; avail > 0 && Width(text) > avail && keep >= 1; keep--)
+            text = Strings.Get("FolderLabel", "...\\" + string.Join('\\', parts[^keep..]));
+        FolderText.Text = text;
     }
 
     void SetStatus(string text) { status = text; UpdateHeader(); }
