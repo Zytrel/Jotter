@@ -53,14 +53,18 @@ public class Settings
                 return s;
             }
         }
-        catch { /* fall back to defaults */ }
+        catch (Exception ex)
+        {
+            // Fall back to defaults, but keep the unreadable file: the next save would otherwise overwrite folder and API keys for good.
+            Log.Error($"Settings could not be read, using defaults; the old file was kept as {AtomicFile.KeepBrokenCopy(PathOnDisk) ?? "(no copy)"}", ex);
+        }
         return new();
     }
 
     public void Save()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(PathOnDisk)!);
-        File.WriteAllText(PathOnDisk, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        AtomicFile.WriteAllText(PathOnDisk, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));   // a crash mid-write must not wipe the settings
     }
 }
 
