@@ -98,11 +98,27 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
 
         // Per round: try the preferred device(s). If all fail, ask the user whether the file should be deleted and downloaded
         // again (one retry); nothing is deleted without a yes.
+        // The GPU build of Whisper needs the CUDA 12 runtime DLLs on this PC (they are not shipped). Check first, so the user gets the
+        // real reason instead of a silent CPU run or a misleading "model damaged" question.
+        var tryGpu = device != WhisperDevice.Cpu;
+        if (tryGpu)
+        {
+            var missing = CudaRuntime.FindMissing(CudaRuntime.SearchDirectories());
+            if (missing.Count > 0)
+            {
+                var msg = CudaRuntime.Explain(missing);
+                Log.Info("CUDA check: " + msg);
+                if (device == WhisperDevice.Gpu) throw new InvalidOperationException("\"Graphics card only\" is selected, but " + msg);
+                tryGpu = false;
+                onGpuFailed?.Invoke(msg + " Jotter uses the CPU instead.");
+            }
+            else Log.Info("CUDA check: the CUDA 12 runtime DLLs were found");
+        }
         Exception? first = null;
         for (var round = 0; round < 2; round++)
         {
             report?.Invoke(new ProgressInfo(ProgressKind.LoadingModel));
-            foreach (var useGpu in device switch { WhisperDevice.Cpu => new[] { false }, WhisperDevice.Gpu => new[] { true }, _ => new[] { true, false } })
+            foreach (var useGpu in !tryGpu ? new[] { false } : device == WhisperDevice.Gpu ? new[] { true } : new[] { true, false })
             {
                 try
                 {
