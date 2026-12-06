@@ -1,4 +1,6 @@
+using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -52,10 +54,50 @@ public static class ApiHttp
 {
     public static HttpClient Create(TimeSpan timeout, HttpMessageHandler? handler = null)
     {
-        var c = handler == null ? new HttpClient() : new HttpClient(handler, false);
+        var c = handler == null ? new HttpClient(CreateHandler(), true) : new HttpClient(handler, false);
         c.Timeout = timeout;
         c.DefaultRequestHeaders.UserAgent.ParseAdd("Jotter/1.0 (+https://github.com/Zytrel/Jotter)");
         return c;
+    }
+
+    /// <summary>
+    /// The default handler opens one dual-stack IPv6 socket for every connection, IPv4 included (as an IPv4-mapped address).
+    /// VPN split tunnels such as PIA's "Bypass VPN" do not redirect such sockets when they block IPv6, so the request still went
+    /// through the VPN and Groq refused the VPN's exit address with 403 (found on a real PC). Connecting with a socket of the
+    /// address's own family, IPv4 first, makes the split tunnel see a normal IPv4 connection.
+    /// </summary>
+    public static SocketsHttpHandler CreateHandler() => new()
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        ConnectCallback = async (ctx, ct) =>
+            new NetworkStream(await ConnectAsync(ctx.DnsEndPoint.Host, ctx.DnsEndPoint.Port, ct), ownsSocket: true),
+    };
+
+    /// <summary>Connects to the host's IPv4 addresses first, then IPv6, each with a single-family (not dual-stack) socket.</summary>
+    public static async Task<Socket> ConnectAsync(string host, int port, CancellationToken ct)
+    {
+        var addresses = IPAddress.TryParse(host, out var ip) ? [ip] : await Dns.GetHostAddressesAsync(host, ct);
+        Exception? last = null;
+        foreach (var a in addresses.OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1))
+        {
+            var s = new Socket(a.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            try
+            {
+                await s.ConnectAsync(new IPEndPoint(a, port), ct);
+                return s;
+            }
+            catch (SocketException e)
+            {
+                s.Dispose();
+                last = e;
+            }
+            catch
+            {
+                s.Dispose();
+                throw;
+            }
+        }
+        throw last ?? new SocketException((int)SocketError.HostNotFound);
     }
 }
 
