@@ -117,7 +117,10 @@ public partial class MainWindow : Window
     void Settings_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new SettingsWindow(settings, SaveApiNow, SaveDriveNow, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm)) { Owner = this };
+        // The window may delete or replace model files: release the loaded models first (they are loaded again at the next run).
+        if (!scanning) DisposeModels();
         if (dlg.ShowDialog() != true) return;
+        modelLoadBlocked = false;
         var r = dlg.Result;
         var oldFolder = folder;
         settings.Drive = r.Drive;
@@ -278,7 +281,7 @@ public partial class MainWindow : Window
         }
     }
 
-    void Window_Closed(object? sender, EventArgs e) { drivePoll?.Stop(); StopWatching(); StopPlayback(); tray?.Dispose(); }
+    void Window_Closed(object? sender, EventArgs e) { drivePoll?.Stop(); StopWatching(); StopPlayback(); tray?.Dispose(); DisposeModels(); }
 
     /// <summary>Processes all recordings that are not named yet (runs when the app opens or the folder changes).</summary>
     bool scanning;
@@ -287,6 +290,7 @@ public partial class MainWindow : Window
     {
         if (scanning) return; // a run is already in progress
         if (autoPaused) { RefreshList(); UpdateHeader(); return; }
+        if (modelLoadBlocked) return;   // the model could not be loaded: no new attempt for every folder change, only after Retry or a settings change
         scanning = true;
         runCts = new CancellationTokenSource();
         string? driveWarning = null;
@@ -366,6 +370,8 @@ public partial class MainWindow : Window
     string curFile = "";
 
     /// <summary>Shows the current phase (and percent) in the progress strip. Safe to call from any thread.</summary>
+    readonly PhaseLogFilter phaseLog = new();
+
     void Report(ProgressInfo p) => Dispatcher.InvokeAsync(() =>
     {
         var pct = p.Percent >= 0 ? $"{p.Percent}%" : "…";
@@ -381,7 +387,7 @@ public partial class MainWindow : Window
         };
         Bar.IsIndeterminate = p.Percent < 0;
         if (p.Percent >= 0) Bar.Value = p.Percent;
-        Log.Info("Phase: " + PhaseText.Text);
+        if (phaseLog.ShouldLog(p, PhaseText.Text)) Log.Info("Phase: " + PhaseText.Text);
     });
 
     static string ModelsDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "models");
@@ -393,7 +399,22 @@ public partial class MainWindow : Window
         public WhisperTranscriber Whisper = null!;
         public LocalLlm? Llm;
         public readonly List<string> Warnings = [];
-        public async ValueTask DisposeAsync() { await Whisper.DisposeAsync(); Llm?.Dispose(); }
+        // Whisper and the AI model are shared between runs (see CreateServices) and are not disposed with the run.
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    // The loaded models live across runs: loading takes seconds (Whisper) to much longer (AI model), so a run reuses them.
+    WhisperTranscriber? whisperCache; string? whisperKey;
+    LocalLlm? llmCache;
+    Action<string>? currentWarn;
+    bool modelLoadBlocked;
+
+    void DisposeModels()
+    {
+        var w = whisperCache; var l = llmCache;
+        whisperCache = null; whisperKey = null; llmCache = null;
+        try { w?.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(5)); } catch (Exception ex) { Log.Error("Releasing the speech model failed", ex); }
+        try { l?.Dispose(); } catch (Exception ex) { Log.Error("Releasing the AI model failed", ex); }
     }
 
     /// <summary>Asks before the local model replaces a failed online backend. Runs on the UI thread.</summary>
@@ -453,6 +474,7 @@ public partial class MainWindow : Window
     {
         var s = new Services();
         void Warn(string w) { lock (s.Warnings) s.Warnings.Add(w); }
+        currentWarn = Warn;
         var modelId = settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel;
         var device = settings.WhisperDevice switch { "gpu" => WhisperDevice.Gpu, "cpu" => WhisperDevice.Cpu, _ => WhisperDevice.Auto };
         if (device == WhisperDevice.Auto && WhisperModels.PreferCpu(Gpu?.Name, Gpu?.VramMb))
@@ -462,13 +484,28 @@ public partial class MainWindow : Window
             if (!cpuNoticeShown) { cpuNoticeShown = true; Warn(Strings.Get("GpuNotUsable")); }
         }
         Log.Info($"Whisper model: {modelId} (setting '{settings.WhisperModel}'), device setting: {device}, GPU: {(Gpu == null ? "unknown" : Gpu.Name + ", " + Gpu.VramMb + " MB")}");
-        s.Whisper = new WhisperTranscriber(ModelsDir, settings.SpeechLanguage, WhisperModels.Get(modelId).Type, Report, AskRepair, device,
-            onGpuFailed: _ =>
-            {
-                Warn(Strings.Get("GpuFellBack"));
-                settings.WhisperDevice = "cpu"; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); }
-            });
-        s.Llm = settings.UseLlm ? new LocalLlm(ModelsDir, Report, AskRepair) : null;
+        var key = $"{modelId}|{device}|{settings.SpeechLanguage}";
+        if (whisperCache != null && (whisperKey != key || whisperCache.Failed))
+        {
+            Log.Info(whisperKey != key ? "Speech model settings changed: loading the model again" : "The last attempt to load the speech model failed: trying again");
+            var old = whisperCache; whisperCache = null;
+            _ = old.DisposeAsync();
+        }
+        if (whisperCache == null)
+        {
+            whisperKey = key;
+            whisperCache = new WhisperTranscriber(ModelsDir, settings.SpeechLanguage, WhisperModels.Get(modelId).Type, Report, AskRepair, device,
+                onGpuFailed: _ =>
+                {
+                    currentWarn?.Invoke(Strings.Get("GpuFellBack"));
+                    settings.WhisperDevice = "cpu"; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); }
+                    whisperKey = $"{modelId}|{WhisperDevice.Cpu}|{settings.SpeechLanguage}";   // it runs on the CPU now: no reload because of the changed setting
+                });
+        }
+        s.Whisper = whisperCache;
+        if (llmCache != null && (!settings.UseLlm || llmCache.Failed)) { llmCache.Dispose(); llmCache = null; }
+        if (settings.UseLlm) llmCache ??= new LocalLlm(ModelsDir, Report, AskRepair);
+        s.Llm = llmCache;
         var api = settings.Api;
         Log.Info(api.TranscribeEnabled ? $"Transcription backend: online ({api.TranscribeProvider}); local {modelId} on {device} is used only as fallback (mode {settings.FallbackMode})" : $"Transcription backend: local {modelId} on {device}");
         var policy = new FallbackPolicy(settings.FallbackMode switch
@@ -505,8 +542,15 @@ public partial class MainWindow : Window
     /// <summary>What the Retry button does for the error currently shown (null: no retry offered).</summary>
     Action? retryAction;
 
+    static ModelLoadException? FindModelLoadFailure(Exception? ex)
+    {
+        for (; ex != null; ex = ex.InnerException) if (ex is ModelLoadException m) return m;
+        return null;
+    }
+
     void Retry_Click(object sender, RoutedEventArgs e)
     {
+        modelLoadBlocked = false;
         var a = retryAction; retryAction = null; RetryBtn.Visibility = Visibility.Collapsed;
         Log.Info("Retry requested by the user");
         a?.Invoke();
@@ -570,6 +614,14 @@ public partial class MainWindow : Window
             {
                 errors++; lastError = $"{curFile}: {ex.Message}";
                 Log.Error("Processing failed for " + todo[i], ex);
+                if (FindModelLoadFailure(ex) is { } load)
+                {
+                    // The same model would fail for every remaining recording: stop here with one error; Retry tries again.
+                    lastError = load.Message;
+                    modelLoadBlocked = true;
+                    Log.Info($"Speech model unavailable: stopping this run, {todo.Count - i - 1} recording(s) left for Retry");
+                    break;
+                }
             }
             RefreshList();
         }

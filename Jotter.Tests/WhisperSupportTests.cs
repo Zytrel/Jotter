@@ -92,3 +92,40 @@ public class ModelErrorTests
         Assert.False(Jotter.Core.ModelErrors.IsNativeLibraryFailure(new IOException("The file is incomplete.")));
     }
 }
+
+public class ModelLoadFailureTests
+{
+    [Fact]
+    public async Task Failed_model_setup_is_reported_once_and_not_retried_for_every_recording()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "jotter-model-" + Guid.NewGuid());
+        Directory.CreateDirectory(dir);
+        // An incomplete model file and no repair prompt: setup fails at once, without any download.
+        File.WriteAllBytes(Path.Combine(dir, "ggml-Small.bin"), new byte[1000]);
+        try
+        {
+            await using var t = new WhisperTranscriber(dir, "en", Whisper.net.Ggml.GgmlType.Small);
+            var first = await Assert.ThrowsAsync<ModelLoadException>(() => t.TranscribeAsync(new MemoryStream()));
+            Assert.True(t.Failed);
+            File.Delete(Path.Combine(dir, "ggml-Small.bin"));   // a second attempt would now try to download: it must not
+            var second = await Assert.ThrowsAsync<ModelLoadException>(() => t.TranscribeAsync(new MemoryStream()));
+            Assert.Same(first, second);
+            Assert.False(File.Exists(Path.Combine(dir, "ggml-Small.bin")));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Phase_log_skips_repeated_lines_and_logs_downloads_every_ten_percent()
+    {
+        var f = new PhaseLogFilter();
+        Assert.True(f.ShouldLog(new(ProgressKind.Transcribing), "Transcribing 1/7: a.m4a"));
+        Assert.False(f.ShouldLog(new(ProgressKind.Transcribing), "Transcribing 1/7: a.m4a"));
+        Assert.True(f.ShouldLog(new(ProgressKind.Transcribing), "Transcribing 2/7: b.m4a"));
+        Assert.True(f.ShouldLog(new(ProgressKind.DownloadingWhisper, 0), "Downloading 0%"));
+        Assert.False(f.ShouldLog(new(ProgressKind.DownloadingWhisper, 5), "Downloading 5%"));
+        Assert.True(f.ShouldLog(new(ProgressKind.DownloadingWhisper, 10), "Downloading 10%"));
+        Assert.False(f.ShouldLog(new(ProgressKind.DownloadingWhisper, 19), "Downloading 19%"));
+        Assert.True(f.ShouldLog(new(ProgressKind.DownloadingWhisper, 20), "Downloading 20%"));
+    }
+}
