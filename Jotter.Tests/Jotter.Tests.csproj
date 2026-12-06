@@ -29,5 +29,6 @@
   <ItemGroup>
     <!-- Pure helper from the WPF project, compiled into the tests so it can be checked on any platform. -->
     <Compile Include="..\Jotter.App\VersionInfo.cs" Link="VersionInfo.cs" />
+    <Compile Include="..\Jotter.App\AudioTime.cs" Link="AudioTime.cs" />
   </ItemGroup>
 </Project>

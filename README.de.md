@@ -60,6 +60,8 @@ Schlägt die Verarbeitung einer Aufnahme fehl, hat die Fehlermeldung im Statusst
 
 Bevor Jotter einen fehlgeschlagenen Online-Dienst (API) durch das lokale Modell ersetzt, fragt es nach (einmal pro Aufgabe und Lauf); bei Nein bleibt die Aufnahme in der Warteschlange und kann erneut versucht werden. Gespeicherte API-Schlüssel erscheinen im Feld als `******` und bleiben verschlüsselt; zum Ersetzen einen neuen Schlüssel eingeben. Nicht mehr benötigte Modelldateien (andere Whisper-Modelle, sobald das gewählte komplett ist, das KI-Modell bei abgeschalteter lokaler KI) werden automatisch gelöscht und im Log vermerkt.
 
+Unter dem Transkript gibt es einen Positionsbalken fürs Audio mit abgelaufener Zeit und Gesamtlänge (z. B. `0:03 / 0:09`). Er läuft beim Abspielen mit; ein Klick oder Ziehen im Balken springt an die Stelle, auch im gestoppten Zustand (Play startet dann dort). Der Play/Stop-Button macht dort weiter, wo gestoppt wurde.
+
 Minimieren funktioniert immer normal (Taskleiste). Linksklick auf das Symbol oder das Menü (Rechtsklick) "Öffnen"/"Beenden". Ein zweiter Start von Jotter holt das laufende Fenster nach vorn, statt ein weiteres zu öffnen.
 
 ## Status und Log

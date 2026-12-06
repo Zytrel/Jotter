@@ -60,6 +60,8 @@ If processing a recording fails, the error in the status strip has a **Retry** b
 
 Before Jotter replaces a failed online service (API) by the local model, it asks you (once per kind of task and run); if you decline, the recording stays queued and can be retried. Stored API keys are shown as `******` in the key field and stay encrypted; type a new key to replace one. Model files that are no longer needed (other Whisper models once the chosen one is complete, the AI model when the local AI is off) are deleted automatically and logged.
 
+Below the transcript there is an audio position bar with elapsed time and total length (for example `0:03 / 0:09`). It moves while the note plays; click or drag in the bar to jump to that place, also while stopped (Play then starts there). The Play/Stop button continues from where it was stopped.
+
 Minimizing always behaves as usual (taskbar). Click the icon (left click) or use the menu (right click) "Open"/"Exit". Starting Jotter a second time brings the running window to the front instead of opening another one.
 
 ## Status and log
