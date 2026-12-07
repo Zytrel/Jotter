@@ -35,6 +35,10 @@ public class Settings
     public string CloseAction { get; set; } = "tray";
     /// <summary>Start hidden in the tray instead of showing the window (every start, not only the Windows autostart). Only applies while the tray is enabled (CloseAction is not "exit").</summary>
     public bool StartInTray { get; set; } = false;
+    /// <summary>Copy each recording to the backup folder before Jotter normalizes (replaces) or deletes it. On by default.</summary>
+    public bool BackupOriginals { get; set; } = true;
+    /// <summary>Backup folder; empty = a "Backup" subfolder of the audio folder.</summary>
+    public string BackupFolder { get; set; } = "";
     /// <summary>True once the "this is an alpha, back up your folder" notice was shown (only on the very first start).</summary>
     public bool AlphaNoticeShown { get; set; }
     /// <summary>Settings file generation; used to apply changed defaults once to existing files.</summary>

@@ -228,6 +228,7 @@ public partial class MainWindow : Window
         settings.Drive = r.Drive;
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
         settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction; settings.StartInTray = r.StartInTray;
+        settings.BackupOriginals = r.BackupOriginals; settings.BackupFolder = r.BackupFolder;
         settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
         try { settings.Save(); }
         catch (Exception ex) { Log.Error("Settings could not be saved", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
@@ -727,7 +728,7 @@ public partial class MainWindow : Window
             var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, w => { CloudFailed(true); Warn(w); }, policy);
             titles = fb; corrector = fb;
         }
-        s.Proc = new NoteProcessor(new AudioTools(), transcriber, titles, corrector, Report);
+        s.Proc = new NoteProcessor(new AudioTools(), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder));
         return s;
     }
 
@@ -1035,14 +1036,21 @@ public partial class MainWindow : Window
         if (Selected == null) return;
         SaveTranscript();
         var old = Selected;
-        var input = Interaction.InputBox(Strings.Get("RenamePrompt"), Strings.Get("Rename"), old);
-        if (string.IsNullOrWhiteSpace(input) || input == old) return;
-        StopPlayback();
-        var name = NoteNaming.SanitizeTitle(input);
-        if (name == old) return;
+        // Named notes: only the title can be changed. Date, time and counter stay, so the note never looks new to the next scan
+        // (it would be transcribed, normalized and renamed again, or even deleted when silent).
+        var named = NoteNaming.IsAlreadyNamed(old);
+        var input = Interaction.InputBox(Strings.Get(named ? "RenameTitlePrompt" : "RenamePrompt"), Strings.Get("Rename"), named ? NoteNaming.TitleOf(old) : old);
+        if (string.IsNullOrWhiteSpace(input)) return;
+        var name = old;
         try
         {
             var audio = AudioPath(old);
+            name = named
+                ? NoteNaming.RenamedFor(old, input, Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>()
+                    .Where(n => !string.Equals(n, old, StringComparison.OrdinalIgnoreCase)), File.GetCreationTime(audio), File.GetLastWriteTime(audio))
+                : NoteNaming.SanitizeTitle(input);
+            if (name == old) return;
+            StopPlayback();
             var target = Path.Combine(folder, name + Path.GetExtension(audio));
             var txt = Path.Combine(folder, old + ".txt");
             var txtTarget = Path.Combine(folder, name + ".txt");

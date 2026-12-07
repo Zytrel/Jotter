@@ -39,6 +39,12 @@ public class LegacyNamingTests
     public void OldNotesCountAsNamed(string n) => Assert.True(NoteNaming.IsAlreadyNamed(n));
 
     [Theory]
+    [InlineData("2026-12-07 06-15 - Recording")]
+    [InlineData("2026-12-07 06-15 - Recording 2")]
+    [InlineData("2026-12-07 06-15 - Aufnahme")]
+    public void RecorderPlaceholderNamesAreNotNamed(string n) => Assert.False(NoteNaming.IsAlreadyNamed(n));
+
+    [Theory]
     [InlineData("Recording 2026-12-05 15-52")]
     [InlineData("Recording 2026-12-05 05-58 (1)")]
     public void NewRecordingsAreNotNamed(string n) => Assert.False(NoteNaming.IsAlreadyNamed(n));
@@ -47,4 +53,23 @@ public class LegacyNamingTests
         Assert.Equal(new DateTime(2026, 12, 5, 15, 52, 0), NoteNaming.TimeFromFileName("Recording 2026-12-05 15-52"));
 
     [Fact] public void NoTimeInName() => Assert.Null(NoteNaming.TimeFromFileName("Neue Aufnahme 12"));
+}
+
+public class RenameTitleTests
+{
+    [Theory]
+    [InlineData("2026-12-03 0505h - Kratzen verstärkt Juckreiz", "Kratzen verstärkt Juckreiz")]
+    [InlineData("2026-12-03 0505h (2) - Titel - mit Strich", "Titel - mit Strich")]
+    [InlineData("2026-12-03 0505h Alter Titel", "Alter Titel")]
+    [InlineData("2026-12-03 05-05 Juckreiz Kniekehlen", "Juckreiz Kniekehlen")]
+    [InlineData("Einkaufsliste", "Einkaufsliste")]
+    public void TitleOfStripsDateAndCounter(string name, string title) => Assert.Equal(title, NoteNaming.TitleOf(name));
+
+    [Fact]
+    public void NewTitleKeepsTimeAndCounterSoTheNoteStaysNamed()
+    {
+        var name = NoteNaming.RenamedFor("2026-12-03 0505h (2) - Alt", "Einkaufsliste", ["2026-12-03 0505h - Andere"], DateTime.Now, DateTime.Now);
+        Assert.Equal("2026-12-03 0505h (2) - Einkaufsliste", name);
+        Assert.True(NoteNaming.IsAlreadyNamed(name));
+    }
 }

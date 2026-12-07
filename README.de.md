@@ -6,12 +6,14 @@ Windows-App (WPF, .NET 8), die deine Sprachnotizen automatisch aufräumt. Sobald
 
 1. Transkribiert sie lokal mit Whisper (Nvidia-GPU über CUDA, sonst CPU).
 2. Löscht Aufnahmen ohne Sprache.
-3. Normalisiert die Lautstärke.
+3. Sichert die Original-Aufnahme (Option in den Einstellungen, standardmäßig an; siehe unten) und normalisiert dann die Lautstärke.
 4. Erzeugt lokal einen kurzen Titel mit einem kleinen lokalen KI-Modell (Qwen2.5 3B über LLamaSharp, kein Cloud-Dienst). Ist das Modell nicht verfügbar oder in den Einstellungen abgeschaltet, wird ein regelbasierter Titel verwendet.
 5. Markiert Wörter, bei denen sich Whisper unsicher war, im Transkript als `("Wort"?)` und das lokale KI-Modell korrigiert sie und behält das Original: `korrigiertesWort ("Wort"?)`. Weicht eine Korrektur zu stark vom Original ab, wird sie verworfen.
 6. Benennt die Datei in `JJJJ-MM-TT HHmmh (n) - Titel.m4a` um und schreibt das Transkript als `.txt` daneben. Die erste Aufnahme einer Minute hat keinen Zähler, weitere bekommen `(2)`, `(3)`, ...
 
 Es gibt keinen Standard-Audio-Ordner, eine frische Installation rührt also nichts an: Die Statuszeile bittet dich, die Einstellungen (Zahnrad) zu öffnen und deinen Ordner zu wählen, und die Ordnerzeile zeigt "Ordner: nicht gewählt". Bis du einen Ordner gewählt hast, wird nichts gescannt, überwacht, umbenannt, normalisiert oder gelöscht. Ein früher gewählter Ordner bleibt erhalten; verschwindet er später, bittet Jotter dich, einen neuen zu wählen.
+
+**Backup:** Ist "Original-Aufnahmen sichern" an (Standard), wird jede Aufnahme unverändert in einen Ordner `Backup` im Audio-Ordner (oder einen selbst gewählten Ordner) kopiert, bevor ihre Lautstärke normalisiert oder sie wegen fehlender Sprache gelöscht wird. Schlägt die Kopie fehl, bleibt die Aufnahme unangetastet und wird erneut versucht. Dateien im Backup-Ordner werden nie verarbeitet. Das braucht etwa so viel zusätzlichen Speicher wie die Aufnahmen; in den Einstellungen abschaltbar.
 
 Das Zahnrad in der Kopfzeile öffnet die Einstellungen: Sprache der Oberfläche, Sprache der Erkennung, Audio-Ordner (oder Google-Drive-Ordner, siehe unten), Design (dunkel, hell, System folgen) was beim Schließen des Fensters passiert und ob Jotter im Tray oder mit Windows startet (siehe Tray) sowie Modell- und Geräte-Wahl. Die drei kleinen Statuslichter in der Kopfzeile (GPU, CPU, Cloud) leuchten grün, solange dieser Teil arbeitet, und zeigen ein rotes x, wenn im letzten Durchlauf etwas fehlgeschlagen ist.
 
