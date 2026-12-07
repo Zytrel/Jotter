@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Jotter</string>
+    <string name="back">Back</string>
+    <string name="settings">Settings</string>
+    <string name="process_now">Process now</string>
+    <string name="processing">Processing %1$d of %2$d…</string>
+    <string name="no_folder">Choose the folder that holds your voice notes. Jotter transcribes, titles and renames the recordings in it while the app is open.</string>
+    <string name="folder_lost">The audio folder is no longer available. Please choose it again.</string>
+    <string name="choose_folder">Choose folder</string>
+    <string name="no_notes">No recordings in this folder yet.</string>
+    <string name="not_processed">Not processed yet</string>
+    <string name="key_missing">No API key for %1$s. Tap to open the settings.</string>
+    <string name="play">Play</string>
+    <string name="stop">Stop</string>
+    <string name="rename">Rename</string>
+    <string name="new_title">New title</string>
+    <string name="delete">Delete</string>
+    <string name="delete_confirm">Delete \"%1$s\" and its transcript?</string>
+    <string name="retranscribe">Re-transcribe</string>
+    <string name="transcript">Transcript</string>
+    <string name="save">Save</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="folder">Audio folder</string>
+    <string name="folder_not_set">Not set</string>
+    <string name="cloud">Cloud service</string>
+    <string name="cloud_note">Recordings are sent to this provider for transcription and titles. The phone app does not run models itself.</string>
+    <string name="provider">Provider</string>
+    <string name="endpoint">Endpoint URL (https)</string>
+    <string name="api_key">API key</string>
+    <string name="key_saved">Saved</string>
+    <string name="save_key">Save key</string>
+    <string name="remove_key">Remove key</string>
+    <string name="transcribe_model">Speech model (empty = default)</string>
+    <string name="text_model">Title model (empty = default)</string>
+    <string name="speech_language">Speech language</string>
+    <string name="lang_auto">Detect automatically</string>
+    <string name="lang_en">English</string>
+    <string name="lang_de">German</string>
+    <string name="ai_titles">Titles from the provider (off: simple rule-based titles)</string>
+    <string name="backup_originals">Back up originals before deleting</string>
+    <string name="backup_note">With this on, a recording without speech is first copied into a \"Backup\" folder inside the audio folder before it is deleted.</string>
+</resources>

@@ -94,6 +94,33 @@ public class ProcessorTests : IDisposable
         Assert.Equal(["Recording 2026-12-06 06-32"], NoteProcessor.FindOrphanTranscripts(dir));
     }
 
+    [Fact] public async Task Transcript_only_notes_are_renamed_by_their_text_with_date_and_counter()
+    {
+        var proc = new NoteProcessor(new FakeAudio(), new FakeTranscriber(""), new HeuristicTitleGenerator());
+        File.WriteAllText(Path.Combine(dir, "Recording 2026-12-06 06-21.txt"), "Kratzen verstärkt Juckreiz.");
+        File.WriteAllText(Path.Combine(dir, "Recording 2026-12-06 06-21 (1).txt"), "Kratzen verstärkt Juckreiz.");
+        File.WriteAllText(Path.Combine(dir, "2026-12-06 0621h - Kratzen verstärkt Juckreiz.txt"), "keep");
+        File.WriteAllText(Path.Combine(dir, "2026-12-03 0505h - Fertig.txt"), "named orphan stays");
+        var todo = NoteProcessor.FindUnnamedOrphanTranscripts(dir).ToList();
+        Assert.Equal(2, todo.Count);
+        foreach (var t in todo) await proc.RetitleTranscriptAsync(t);
+        var names = Directory.EnumerateFiles(dir).Select(Path.GetFileName).OrderBy(n => n).ToList();
+        Assert.Equal(4, names.Count);
+        Assert.Contains("2026-12-06 0621h (2) - Kratzen verstärkt Juckreiz.txt", names);
+        Assert.Contains("2026-12-06 0621h (3) - Kratzen verstärkt Juckreiz.txt", names);
+        Assert.Equal("keep", File.ReadAllText(Path.Combine(dir, "2026-12-06 0621h - Kratzen verstärkt Juckreiz.txt")));
+        Assert.Empty(NoteProcessor.FindUnnamedOrphanTranscripts(dir));
+    }
+
+    [Fact] public async Task Empty_transcript_only_note_is_not_renamed()
+    {
+        var proc = new NoteProcessor(new FakeAudio(), new FakeTranscriber(""), new HeuristicTitleGenerator());
+        var p = Path.Combine(dir, "Recording 2026-12-06 06-32.txt");
+        File.WriteAllText(p, " ");
+        await Assert.ThrowsAsync<NoSpeechException>(() => proc.RetitleTranscriptAsync(p));
+        Assert.True(File.Exists(p));
+    }
+
     [Fact] public async Task RenamesAndWritesTranscript()
     {
         var audio = new FakeAudio();

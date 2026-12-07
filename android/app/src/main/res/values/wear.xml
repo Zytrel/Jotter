@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The watch app looks for this capability to find the phone (docs/wear-protocol.md). -->
+    <string-array name="android_wear_capabilities">
+        <item>jotter_phone_receiver</item>
+    </string-array>
+</resources>

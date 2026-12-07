@@ -1,0 +1,43 @@
+name: Wear OS
+
+# Builds the watch app in wear/ (debug APK only, unsigned, no release). Runs only when wear/ or this file changes.
+on:
+  push:
+    branches: [main]
+    paths: ['wear/**', 'signing/**', '.github/workflows/wear.yml']
+  pull_request:
+    paths: ['wear/**', 'signing/**', '.github/workflows/wear.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: wear-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test (Wear OS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: wear
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit tests and debug APK
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jotter-wear-debug-apk
+          path: wear/app/build/outputs/apk/debug/*.apk
