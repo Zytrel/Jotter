@@ -48,6 +48,35 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
             .Where(n => !audioNames.Contains(n));
     }
 
+    /// <summary>Transcript-only notes whose name is not in the note format yet ("Recording 2026-12-06 06-21.txt"): they get a title and a date.</summary>
+    public static IEnumerable<string> FindUnnamedOrphanTranscripts(string folder) =>
+        FindOrphanTranscripts(folder).Where(n => !NoteNaming.IsAlreadyNamed(n)).Select(n => Path.Combine(folder, n + ".txt"));
+
+    /// <summary>
+    /// Makes a title from the text of a transcript-only note and renames the .txt to "yyyy-MM-dd HHmmh (n) - Title.txt" (date and time
+    /// from the name, e.g. "Recording 2026-12-06 06-21", otherwise from the file times). Never overwrites: a taken name gets the next counter.
+    /// Returns the new path. Throws <see cref="NoSpeechException"/> when the text is empty.
+    /// </summary>
+    public async Task<string> RetitleTranscriptAsync(string txtPath, CancellationToken ct = default)
+    {
+        Log.Info($"Titling transcript-only note {txtPath}");
+        var text = File.ReadAllText(txtPath);
+        if (text.Count(char.IsLetter) < 3) throw new NoSpeechException("The transcript has no text to make a title from.");
+        report?.Invoke(new ProgressInfo(ProgressKind.Titling));
+        var title = await TitleAsync(text, ct);
+        ct.ThrowIfCancellationRequested();
+        var folder = Path.GetDirectoryName(txtPath)!;
+        var oldName = Path.GetFileNameWithoutExtension(txtPath);
+        var others = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>()
+            .Where(n => !string.Equals(n, oldName, StringComparison.OrdinalIgnoreCase));
+        var name = NoteNaming.RenamedFor(oldName, title, others, File.GetCreationTime(txtPath), File.GetLastWriteTime(txtPath));
+        var newPath = Path.Combine(folder, name + ".txt");
+        if (name == oldName || File.Exists(newPath)) return txtPath;   // never overwrite another note
+        File.Move(txtPath, newPath);
+        Log.Info($"Renamed to {newPath}");
+        return newPath;
+    }
+
     /// <summary>
     /// Everything that can take long (transcribe, correct, title) is cancellable and changes nothing on disk. Only when the
     /// result is complete, the short "commit" part runs (normalize, rename, write .txt) and is no longer cancelled, so a

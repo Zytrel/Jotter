@@ -719,6 +719,8 @@ public partial class MainWindow : Window
         var todo = NoteProcessor.FindNew(folder).ToList();
         var transcribeOnly = NoteProcessor.FindUntranscribed(folder).Where(f => !noSpeech.Contains(f)).ToList();   // named recordings without a transcript: transcript only, never renamed
         todo.AddRange(transcribeOnly);
+        var retitle = NoteProcessor.FindUnnamedOrphanTranscripts(folder).Where(f => !noSpeech.Contains(f)).ToList();   // transcript-only notes: title and date from the text
+        todo.AddRange(retitle);
         Log.Info($"Scan of {folder}: {todo.Count} new recording(s)" + (transcribeOnly.Count > 0 ? $" ({transcribeOnly.Count} named without transcript)" : ""));
         if (todo.Count == 0) { SetReady(); ProgressStrip.Visibility = Visibility.Collapsed; return; }
 
@@ -739,10 +741,11 @@ public partial class MainWindow : Window
             try
             {
                 var path = todo[i]; var token = runCts!.Token;
-                if (transcribeOnly.Contains(path)) await Task.Run(() => svc.Proc.RetranscribeAsync(path, token));
+                if (retitle.Contains(path)) await Task.Run(() => svc.Proc.RetitleTranscriptAsync(path, token));
+                else if (transcribeOnly.Contains(path)) await Task.Run(() => svc.Proc.RetranscribeAsync(path, token));
                 else { await Task.Run(() => svc.Proc.ProcessAsync(path, token)); if (!IsVisible) { hiddenProcessed++; SetBadge(true); } }
             }
-            catch (NoSpeechException) { Log.Info("No speech in " + todo[i] + ": no transcript written"); if (transcribeOnly.Contains(todo[i])) noSpeech.Add(todo[i]); }
+            catch (NoSpeechException) { Log.Info("No speech in " + todo[i] + ": no transcript written"); if (transcribeOnly.Contains(todo[i]) || retitle.Contains(todo[i])) noSpeech.Add(todo[i]); }
             catch (OperationCanceledException) when (autoPaused) { Log.Info("Stopped by the user during " + todo[i]); break; }
             catch (Exception ex)
             {
@@ -771,7 +774,35 @@ public partial class MainWindow : Window
         if (Selected == null) return;
         if (editedNotes.Contains(Selected) && MessageBox.Show(this, Strings.Get("EditedRetranscribe"), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         transcriptDirty = false;   // the user agreed to replace the edits
-        _ = RetranscribeAsync(Selected);
+        _ = HasAudio(Selected) ? RetranscribeAsync(Selected) : RetitleOrphanAsync(Selected);
+    }
+
+    /// <summary>Transcript-only note: new title (and date) from its text, the .txt is renamed.</summary>
+    async Task RetitleOrphanAsync(string name)
+    {
+        if (scanning) { SetStatus(Strings.Get("Busy")); return; }
+        SaveTranscript();
+        scanning = true;
+        runCts = new CancellationTokenSource();
+        string? renamedTo = null; string error = "";
+        try
+        {
+            await using var svc = CreateServices();
+            var token = runCts.Token;
+            var path = Path.Combine(folder, name + ".txt");
+            var result = await Task.Run(() => svc.Proc.RetitleTranscriptAsync(path, token));
+            var newName = Path.GetFileNameWithoutExtension(result);
+            if (newName != name) renamedTo = newName;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { error = ex.Message; Log.Error("Titling failed for " + name, ex); }
+        finally
+        {
+            scanning = false; runCts?.Dispose(); runCts = null;
+            if (renamedTo != null) { if (editedNotes.Remove(name)) editedNotes.Add(renamedTo); unread.Rename(name, renamedTo); RefreshList(); NotesList.SelectedItem = renamedTo; }
+            NotesList_SelectionChanged(null!, null!);
+        }
+        if (error != "") SetStatus(error);
     }
 
     async Task RetranscribeAsync(string name)
@@ -856,9 +887,10 @@ public partial class MainWindow : Window
         SaveTranscript();   // keep edits of the note that was shown before
         StopPlayback();   // position and length belong to the selected note
         var orphan = name != null && !HasAudio(name);   // transcript without a recording: read-only, can only be deleted
-        PlayBtn.IsEnabled = RetranscribeBtn.IsEnabled = RenameBtn.IsEnabled = name != null && !orphan;
+        PlayBtn.IsEnabled = name != null && !orphan;
+        RetranscribeBtn.IsEnabled = RenameBtn.IsEnabled = name != null;   // for transcript-only notes: title from the text / rename the .txt
         DeleteBtn.IsEnabled = name != null;
-        TranscriptBox.IsReadOnly = orphan;
+        TranscriptBox.IsReadOnly = false;
         if (name == null) { TitleText.Text = MetaText.Text = ""; SetTranscript(null, ""); total = TimeSpan.Zero; UpdateSeekUi(); return; }
         var txt = Path.Combine(folder, name + ".txt");
         SetTranscript(name, File.Exists(txt) ? File.ReadAllText(txt) : "");
@@ -984,7 +1016,8 @@ public partial class MainWindow : Window
         var name = old;
         try
         {
-            var audio = AudioPath(old);
+            var hasAudio = HasAudio(old);
+            var audio = hasAudio ? AudioPath(old) : Path.Combine(folder, old + ".txt");   // transcript-only notes: only the .txt
             name = named
                 ? NoteNaming.RenamedFor(old, input, Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>()
                     .Where(n => !string.Equals(n, old, StringComparison.OrdinalIgnoreCase)), File.GetCreationTime(audio), File.GetLastWriteTime(audio))
@@ -998,8 +1031,8 @@ public partial class MainWindow : Window
             var sameFile = string.Equals(name, old, StringComparison.OrdinalIgnoreCase);
             // Checked before anything moves, so a taken transcript name cannot leave the note half renamed.
             if (!sameFile && (File.Exists(target) || (File.Exists(txt) && File.Exists(txtTarget)))) { MessageBox.Show(Strings.Get("NameExists")); return; }
-            File.Move(audio, target);
-            if (File.Exists(txt)) File.Move(txt, txtTarget);
+            if (hasAudio) { File.Move(audio, target); if (File.Exists(txt)) File.Move(txt, txtTarget); }
+            else { if (File.Exists(txtTarget) && !sameFile) { MessageBox.Show(Strings.Get("NameExists")); return; } File.Move(txt, txtTarget); }
             if (editedNotes.Remove(old)) editedNotes.Add(name);   // keep asking before Re-transcribe replaces hand edits
             unread.Rename(old, name);
         }
