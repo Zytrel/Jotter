@@ -4,9 +4,9 @@ name: Wear OS
 on:
   push:
     branches: [main]
-    paths: ['wear/**', '.github/workflows/wear.yml']
+    paths: ['wear/**', 'signing/**', '.github/workflows/wear.yml']
   pull_request:
-    paths: ['wear/**', '.github/workflows/wear.yml']
+    paths: ['wear/**', 'signing/**', '.github/workflows/wear.yml']
   workflow_dispatch:
 
 concurrency:

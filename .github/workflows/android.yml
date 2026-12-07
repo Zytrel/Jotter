@@ -6,10 +6,12 @@ on:
     branches: [main]
     paths:
       - 'android/**'
+      - 'signing/**'
       - '.github/workflows/android.yml'
   pull_request:
     paths:
       - 'android/**'
+      - 'signing/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 

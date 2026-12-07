@@ -18,6 +18,16 @@ android {
         resourceConfigurations += listOf("en", "de")
     }
 
+    // Shared public debug key (see signing/README.md): phone and watch must be signed alike for the Data Layer.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = rootProject.file("../signing/jotter-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
