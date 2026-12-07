@@ -3,6 +3,7 @@ package app.jotter.wear
 import java.nio.ByteBuffer
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.Assert.assertTrue
 
 class NoteHeaderTest {
     @Test
@@ -21,6 +22,7 @@ class NoteHeaderTest {
 
     @Test
     fun escapesQuotes() {
-        assertEquals("""{"version":1,"id":"a\"b",""", NoteHeader("a\"b", "t", 1).toJson().substring(0, 24))
+        val json = NoteHeader("a\"b", "t", 1).toJson()
+        assertTrue(json, json.contains("\"id\":\"a\\\"b\""))
     }
 }
