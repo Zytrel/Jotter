@@ -2,7 +2,7 @@ namespace Jotter.Core;
 
 /// <summary>
 /// Protects secrets (API keys) before they are written to settings.json. The platform decides how: Windows uses DPAPI;
-/// macOS Keychain, Linux libsecret and the Android Keystore are planned. The protected value is an opaque string.
+/// Linux libsecret and the Android Keystore are planned. The protected value is an opaque string.
 /// </summary>
 public interface ISecretStore
 {

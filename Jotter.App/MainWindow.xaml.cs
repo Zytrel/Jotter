@@ -27,6 +27,16 @@ public partial class MainWindow : Window
 
     /// <summary>The folder the app works on: the local working copy of the Drive folder when Google Drive is on, else the chosen audio folder.</summary>
     string folder => settings.Drive.Usable ? settings.Drive.CacheDir : settings.Folder;
+    readonly UnreadTracker unread = new(UnreadTracker.DefaultPath);
+
+    /// <summary>Redraws the list entries (green "new" dots, tooltip language) without touching the selection.</summary>
+    void RefreshDots()
+    {
+        UnreadDot.IsUnread = unread.IsUnread;
+        refreshingDots = true;
+        try { NotesList.Items.Refresh(); } finally { refreshingDots = false; }
+    }
+    bool refreshingDots;
     // Transcript editing: the text box is editable; changes are written to the .txt when focus leaves, when another note is chosen, on rename and on exit.
     string? shownNote;        // note whose transcript is in the box
     bool transcriptDirty, settingTranscript;
@@ -47,7 +57,7 @@ public partial class MainWindow : Window
         try
         {
             var txt = Path.Combine(folder, shownNote + ".txt");
-            if (!File.Exists(AudioPath(shownNote))) { transcriptDirty = false; return; }   // note was deleted or renamed meanwhile
+            if (!HasAudio(shownNote)) { transcriptDirty = false; return; }   // note was deleted or renamed meanwhile
             AtomicFile.WriteAllText(txt, TranscriptBox.Text);
             transcriptDirty = false;
             Log.Info("Transcript edited and saved: " + shownNote);
@@ -56,6 +66,9 @@ public partial class MainWindow : Window
     }
 
     string? Selected => NotesList.SelectedItem as string;
+
+    bool HasAudio(string name) =>
+        Directory.EnumerateFiles(folder, name + ".*").Any(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()));
 
     string AudioPath(string name) =>
         Directory.EnumerateFiles(folder, name + ".*").First(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()));
@@ -74,6 +87,7 @@ public partial class MainWindow : Window
         UpdateHeader();
         UpdatePauseUi();
         NotesList_SelectionChanged(null!, null!);
+        RefreshDots();
     }
 
     /// <summary>Auto-transcribe is paused by the user (this session only). Manual re-transcribe still works.</summary>
@@ -880,7 +894,7 @@ public partial class MainWindow : Window
         finally
         {
             scanning = false; runCts?.Dispose(); runCts = null;
-            if (renamedTo != null) { RefreshList(); NotesList.SelectedItem = renamedTo; }   // the note has a new name now
+            if (renamedTo != null) { unread.Rename(name, renamedTo); RefreshList(); NotesList.SelectedItem = renamedTo; }   // the note has a new name now
             NotesList_SelectionChanged(null!, null!);
         }
         if (autoPaused) { ProgressStrip.Visibility = Visibility.Collapsed; SetReady(); return; }
@@ -893,11 +907,15 @@ public partial class MainWindow : Window
     {
         var sel = Selected;
         if (!AudioFolder.IsUsable(folder)) { if (NotesList.ItemsSource is List<string> { Count: > 0 }) NotesList.ItemsSource = new List<string>(); return; }
+        // (the unread state is synced below, once the names are known)
         var names = Directory.EnumerateFiles(folder)
             .Where(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
-            .Select(f => Path.GetFileNameWithoutExtension(f)).OrderByDescending(n => n).ToList();
+            .Select(f => Path.GetFileNameWithoutExtension(f)).Concat(NoteProcessor.FindOrphanTranscripts(folder)).OrderByDescending(n => n).ToList();
+        var dotsChanged = unread.Sync(folder, names);
+        if (sel != null && IsVisible && unread.MarkRead(sel)) dotsChanged = true;   // the note on screen is not "new" any more
         if (NotesList.ItemsSource is List<string> current && current.SequenceEqual(names))
         {
+            if (dotsChanged) RefreshDots();
             // Same notes as shown: re-setting the list would stop playback and reload the transcript (caret jumps) after every
             // processed file. Only pick up a transcript that was written meanwhile for the shown note.
             if (sel != null && shownNote == sel && !transcriptDirty)
@@ -909,6 +927,7 @@ public partial class MainWindow : Window
             UpdateHeader();
             return;
         }
+        UnreadDot.IsUnread = unread.IsUnread;
         NotesList.ItemsSource = names;
         if (sel != null && names.Contains(sel)) NotesList.SelectedItem = sel;
         UpdateHeader();
@@ -916,10 +935,15 @@ public partial class MainWindow : Window
 
     void NotesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (refreshingDots) return;
         var name = Selected;
+        if (name != null && IsVisible && unread.MarkRead(name)) RefreshDots();   // opening a note clears its dot
         SaveTranscript();   // keep edits of the note that was shown before
         StopPlayback();   // position and length belong to the selected note
-        PlayBtn.IsEnabled = RetranscribeBtn.IsEnabled = RenameBtn.IsEnabled = DeleteBtn.IsEnabled = name != null;
+        var orphan = name != null && !HasAudio(name);   // transcript without a recording: read-only, can only be deleted
+        PlayBtn.IsEnabled = RetranscribeBtn.IsEnabled = RenameBtn.IsEnabled = name != null && !orphan;
+        DeleteBtn.IsEnabled = name != null;
+        TranscriptBox.IsReadOnly = orphan;
         if (name == null) { TitleText.Text = MetaText.Text = ""; SetTranscript(null, ""); total = TimeSpan.Zero; UpdateSeekUi(); return; }
         var txt = Path.Combine(folder, name + ".txt");
         SetTranscript(name, File.Exists(txt) ? File.ReadAllText(txt) : "");
@@ -930,6 +954,7 @@ public partial class MainWindow : Window
         var meta = new List<string>();
         if (m.Success) { meta.Add(m.Groups[1].Value); meta.Add($"{m.Groups[2].Value}{m.Groups[3].Value}h"); }
         total = TimeSpan.Zero;
+        if (orphan) { UpdateSeekUi(); MetaText.Text = Strings.Get("TranscriptOnly"); return; }
         try
         {
             using var r = new MediaFoundationReader(AudioPath(name));
@@ -1061,6 +1086,7 @@ public partial class MainWindow : Window
             File.Move(audio, target);
             if (File.Exists(txt)) File.Move(txt, txtTarget);
             if (editedNotes.Remove(old)) editedNotes.Add(name);   // keep asking before Re-transcribe replaces hand edits
+            unread.Rename(old, name);
         }
         catch (Exception ex)
         {
@@ -1080,7 +1106,7 @@ public partial class MainWindow : Window
         transcriptDirty = false;
         try
         {
-            File.Delete(AudioPath(Selected));
+            if (HasAudio(Selected)) File.Delete(AudioPath(Selected));
             var txt = Path.Combine(folder, Selected + ".txt");
             if (File.Exists(txt)) File.Delete(txt);
         }

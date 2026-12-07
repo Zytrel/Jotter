@@ -75,6 +75,25 @@ public class ProcessorTests : IDisposable
         Assert.Empty(NoteProcessor.FindNew(dir));
     }
 
+    [Fact] public async Task Processing_removes_the_superseded_transcript_under_the_old_name()
+    {
+        var proc = new NoteProcessor(new FakeAudio(), new FakeTranscriber("Kratzen verstärkt Juckreiz."), new HeuristicTitleGenerator());
+        var path = Make("Recording 2026-12-06 06-21.m4a");
+        File.WriteAllText(Path.ChangeExtension(path, ".txt"), "old");
+        var r = await proc.ProcessAsync(path);
+        Assert.False(File.Exists(Path.ChangeExtension(path, ".txt")));
+        Assert.True(File.Exists(Path.ChangeExtension(r.NewPath!, ".txt")));
+        Assert.Empty(NoteProcessor.FindOrphanTranscripts(dir));
+    }
+
+    [Fact] public void Transcripts_without_recording_are_found_as_orphans()
+    {
+        Make("2026-12-03 0505h - A.m4a");
+        File.WriteAllText(Path.Combine(dir, "2026-12-03 0505h - A.txt"), "t");
+        File.WriteAllText(Path.Combine(dir, "Recording 2026-12-06 06-32.txt"), "t");
+        Assert.Equal(["Recording 2026-12-06 06-32"], NoteProcessor.FindOrphanTranscripts(dir));
+    }
+
     [Fact] public async Task RenamesAndWritesTranscript()
     {
         var audio = new FakeAudio();

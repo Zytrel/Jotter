@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Jotter.Core;
 
 /// <summary>
-/// <see cref="IAudioTools"/> on top of the FFmpeg command line tool: decoding and normalization on Linux, macOS and Windows
+/// <see cref="IAudioTools"/> on top of the FFmpeg command line tool: decoding and normalization on Linux and Windows
 /// without platform audio APIs. FFmpeg is looked up next to the app, then on the PATH (or set <c>JOTTER_FFMPEG</c>).
 /// </summary>
 public class FfmpegAudioTools(string? ffmpegPath = null) : IAudioTools

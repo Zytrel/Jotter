@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: [windows-latest, ubuntu-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -36,14 +36,11 @@ jobs:
       - name: Install FFmpeg (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - name: Install FFmpeg (macOS)
-        if: runner.os == 'macOS'
-        run: brew install ffmpeg
 
       - name: Test
         run: dotnet test Jotter.Tests -c Release
 
-      # The shared Avalonia UI must compile on every desktop OS.
+      # The shared Avalonia UI must compile on Windows and Linux.
       - name: Build Avalonia UI
         run: dotnet build Jotter.Avalonia -c Release
 
