@@ -112,6 +112,7 @@ public static class Strings
         ["Ok"] = ("OK", "OK"),
         ["Cancel"] = ("Cancel", "Abbrechen"),
         ["TrayOpen"] = ("Open", "Öffnen"),
+        ["TrayNewNotes"] = ("Jotter - new notes", "Jotter - neue Notizen"),
         ["TrayExit"] = ("Exit", "Beenden"),
         ["Theme"] = ("Design", "Design"),
         ["ThemeDark"] = ("Dark", "Dunkel"),

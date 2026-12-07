@@ -194,6 +194,9 @@ public partial class MainWindow : Window
 
     System.Windows.Forms.NotifyIcon? tray;
     bool trayTipShown;
+    System.Drawing.Icon? trayIconPlain, trayIconBadge;
+    int hiddenProcessed;   // recordings finished while the window was hidden
+    System.Windows.Threading.DispatcherTimer? notifyTimer;
     bool exiting;
 
     /// <summary>Stores the API settings (including the DPAPI-encrypted keys) as soon as the API dialog is confirmed.</summary>
@@ -271,14 +274,74 @@ public partial class MainWindow : Window
             icon = new System.Drawing.Icon(s);
         }
         catch (Exception ex) { Log.Error("Tray icon resource missing, using the default icon", ex); icon = System.Drawing.SystemIcons.Application; }
+        trayIconPlain = icon;
+        try { trayIconBadge = MakeBadgedIcon(icon); } catch (Exception ex) { Log.Error("Tray badge icon could not be created", ex); }
         var t = new System.Windows.Forms.NotifyIcon { Icon = icon, Text = "Jotter", Visible = true };
         t.MouseClick += (_, e) => { if (e.Button == System.Windows.Forms.MouseButtons.Left) Dispatcher.Invoke(ShowFromTray); };   // single left click opens; right click keeps the menu
         Log.Info($"Tray icon created ({icon.Width}x{icon.Height})");
         return t;
     }
 
+    /// <summary>The tray icon with a small green dot in its lower right corner ("new notes").</summary>
+    static System.Drawing.Icon MakeBadgedIcon(System.Drawing.Icon plain)
+    {
+        var size = System.Windows.Forms.SystemInformation.SmallIconSize;
+        using var small = new System.Drawing.Icon(plain, size);
+        using var bmp = small.ToBitmap();
+        using (var g = System.Drawing.Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var d = Math.Max(6, size.Width * 5 / 11);
+            var r = new System.Drawing.Rectangle(size.Width - d, size.Height - d, d - 1, d - 1);
+            using var ring = new System.Drawing.SolidBrush(System.Drawing.Color.White);
+            using var dot = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(34, 197, 94));
+            g.FillEllipse(ring, r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2);
+            g.FillEllipse(dot, r);
+        }
+        var h = bmp.GetHicon();
+        try { using var tmp = System.Drawing.Icon.FromHandle(h); return (System.Drawing.Icon)tmp.Clone(); }
+        finally { DestroyIcon(h); }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr handle);
+
+    bool badgeOn;
+
+    /// <summary>Shows or clears the "new notes" dot on the tray icon.</summary>
+    void SetBadge(bool on)
+    {
+        if (tray == null || trayIconPlain == null || badgeOn == on) return;
+        if (on && trayIconBadge == null) return;
+        badgeOn = on;
+        tray.Icon = on ? trayIconBadge : trayIconPlain;
+        tray.Text = on ? Strings.Get("TrayNewNotes") : "Jotter";
+        Log.Info("Tray badge " + (on ? "on" : "off"));
+    }
+
+    /// <summary>While the window is hidden: look for new recordings every few minutes (also when nothing else runs) and show the dot.</summary>
+    void StartNotifyCheck()
+    {
+        notifyTimer ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
+        notifyTimer.Tick -= NotifyTick; notifyTimer.Tick += NotifyTick;
+        notifyTimer.Start();
+        NotifyTick(null, EventArgs.Empty);
+    }
+
+    void StopNotifyCheck() { notifyTimer?.Stop(); hiddenProcessed = 0; SetBadge(false); }
+
+    void NotifyTick(object? sender, EventArgs e)
+    {
+        if (IsVisible) return;
+        if (hiddenProcessed > 0) { SetBadge(true); return; }
+        if (!AudioFolder.IsUsable(folder)) return;
+        var f = folder;
+        _ = Task.Run(() => { try { return NoteProcessor.FindNew(f).Any(); } catch { return false; } })
+            .ContinueWith(t => Dispatcher.BeginInvoke(() => { if (!IsVisible && t.Result) SetBadge(true); }), TaskContinuationOptions.OnlyOnRanToCompletion);
+    }
+
     public void ShowFromTray()
     {
+        StopNotifyCheck();
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
@@ -294,6 +357,7 @@ public partial class MainWindow : Window
     {
         if (tray is not { Visible: true }) { Log.Error("Not hiding the window: there is no tray icon"); return false; }
         Hide();
+        StartNotifyCheck();
         if (settings.CloseAction == "background") StartWatching();
         if (!trayTipShown)
         {
@@ -397,7 +461,7 @@ public partial class MainWindow : Window
         }
     }
 
-    void Window_Closed(object? sender, EventArgs e) { drivePoll?.Stop(); StopWatching(); StopPlayback(); tray?.Dispose(); DisposeModels(); }
+    void Window_Closed(object? sender, EventArgs e) { drivePoll?.Stop(); StopWatching(); notifyTimer?.Stop(); StopPlayback(); tray?.Dispose(); trayIconBadge?.Dispose(); DisposeModels(); }
 
     /// <summary>Processes all recordings that are not named yet (runs when the app opens or the folder changes).</summary>
     bool scanningFlag;
@@ -745,7 +809,7 @@ public partial class MainWindow : Window
             {
                 var path = todo[i]; var token = runCts!.Token;
                 if (transcribeOnly.Contains(path)) await Task.Run(() => svc.Proc.RetranscribeAsync(path, token));
-                else await Task.Run(() => svc.Proc.ProcessAsync(path, token));
+                else { await Task.Run(() => svc.Proc.ProcessAsync(path, token)); if (!IsVisible) { hiddenProcessed++; SetBadge(true); } }
             }
             catch (NoSpeechException) { Log.Info("No speech in " + todo[i] + ": no transcript written"); if (transcribeOnly.Contains(todo[i])) noSpeech.Add(todo[i]); }
             catch (OperationCanceledException) when (autoPaused) { Log.Info("Stopped by the user during " + todo[i]); break; }

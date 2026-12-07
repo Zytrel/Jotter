@@ -43,6 +43,10 @@ jobs:
       - name: Test
         run: dotnet test Jotter.Tests -c Release
 
+      # The shared Avalonia UI must compile on every desktop OS.
+      - name: Build Avalonia UI
+        run: dotnet build Jotter.Avalonia -c Release
+
   build:
     needs: test
     runs-on: windows-latest
