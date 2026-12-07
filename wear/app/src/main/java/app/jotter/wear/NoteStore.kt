@@ -34,7 +34,7 @@ class NoteStore private constructor(context: Context) {
     fun commit(id: String, recording: File, durationMs: Long) {
         val header = NoteHeader(
             id = id,
-            recordedAt = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
+            startedAt = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
             durationMs = durationMs,
         )
         val audio = File(dir, "$id.m4a")
@@ -57,14 +57,14 @@ class NoteStore private constructor(context: Context) {
                     val audio = File(dir, "$id.m4a")
                     if (!audio.exists()) return@runCatching null
                     PendingNote(
-                        NoteHeader(id, json.getString("recordedAt"), json.getLong("durationMs")),
+                        NoteHeader(id, json.getString("startedAt"), json.getLong("durationMs")),
                         audio,
                         meta,
                         json.optLong("lastSentAt", 0L),
                     )
                 }.getOrNull()
             }
-            .sortedBy { it.header.recordedAt }
+            .sortedBy { it.header.startedAt }
 
     fun markSent(note: PendingNote) {
         note.meta.writeText(metaJson(note.header, System.currentTimeMillis()))
@@ -83,7 +83,7 @@ class NoteStore private constructor(context: Context) {
 
     private fun metaJson(header: NoteHeader, lastSentAt: Long) = JSONObject()
         .put("id", header.id)
-        .put("recordedAt", header.recordedAt)
+        .put("startedAt", header.startedAt)
         .put("durationMs", header.durationMs)
         .put("lastSentAt", lastSentAt)
         .toString()

@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
         val store = NoteStore.get(this)
         recorder = VoiceRecorder(this, store)
         SendWorker.enqueue(this)
+        SendWorker.schedulePeriodic(this)
         setContent {
             MaterialTheme {
                 Screen(recorder, store)

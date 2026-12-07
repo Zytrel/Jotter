@@ -7,9 +7,9 @@ import kotlinx.coroutines.tasks.await
 import java.io.IOException
 
 object Protocol {
-    const val PHONE_CAPABILITY = "jotter_phone"
-    const val NOTE_PATH = "/jotter/note/v1"
-    const val ACK_PATH = "/jotter/note-ack/v1"
+    const val PHONE_CAPABILITY = "jotter_phone_receiver"
+    const val NOTE_PATH = "/jotter/recording/v1"
+    const val ACK_PATH = "/jotter/ack/v1"
 }
 
 /** Sends queued notes to the phone over a Data Layer channel (docs/wear-protocol.md). */
@@ -52,7 +52,7 @@ class NoteSender(private val context: Context) {
         val channel = channels.openChannel(node.id, Protocol.NOTE_PATH).await()
         try {
             channels.getOutputStream(channel).await().use { out ->
-                out.write(note.header.encode())
+                out.write(note.header.encode(note.audio.length()))
                 note.audio.inputStream().use { it.copyTo(out) }
                 out.flush()
             }

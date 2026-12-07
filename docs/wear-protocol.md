@@ -1,49 +1,73 @@
-# Wear OS ⇄ phone hand-off protocol (version 1)
+# Wear OS to phone hand-off protocol (version 1)
 
-How the Jotter watch app (`wear/`) hands a voice note to the Jotter Android app. Both sides implement this document;
-change it first, then the code. The watch never talks to the cloud: the phone does all transcription and titling.
+The watch app (Pixel Watch 1, Wear OS 3.5, API 30+) only **records** and **delivers**. It never transcribes. The phone app ([android/](../android)) receives the recording, stores it in the user's audio folder and processes it like any other note.
+
+Transport: the Wearable Data Layer (Google Play services, `com.google.android.gms:play-services-wearable`). Large payloads use `ChannelClient` (a stream), small control messages use `MessageClient`.
+
+Both apps must use the same **application id** (`app.jotter` on the phone, `app.jotter` on the watch) and be signed with the same key (the debug key is fine for the prototype), otherwise the Data Layer does not route between them.
 
 ## Identifiers
 
-| Item | Value |
-| --- | --- |
-| Application ID | the same on phone and watch (required by the Data Layer): `app.jotter` |
-| Phone capability | `jotter_phone` (declared in the phone app's `res/values/wear.xml`, `android_wear_capabilities`) |
-| Channel path | `/jotter/note/v1` |
-| Ack message path | `/jotter/note-ack/v1` |
+| Name | Value |
+|---|---|
+| Phone capability (declared by the phone app in `res/values/wear.xml`) | `jotter_phone_receiver` |
+| Channel path (watch to phone) | `/jotter/recording/v1` |
+| Ack message path (phone to watch) | `/jotter/ack/v1` |
+| Status message path (watch to phone, optional) | `/jotter/ping/v1` |
 
-The watch and the phone app must share the application ID and be signed with the same key (debug keystores are
-different per machine, so for sideloaded debug builds both are built on the same machine/CI with the same keystore).
+## Recording format
 
-## Discovery
+- Container MPEG-4 audio, extension `m4a`, MIME `audio/mp4`; AAC-LC, mono, 16 kHz, 64 kbit/s (`MediaRecorder.OutputFormat.MPEG_4`, `AudioEncoder.AAC`, sampling rate 16000, channels 1, bit rate 64000). Roughly 0.5 MB per minute.
+- Speech-only. No loudness normalization on the watch (the phone side decides).
 
-The watch calls `CapabilityClient.getCapability("jotter_phone", FILTER_REACHABLE)`. No node with the capability means
-the phone is out of reach or the app is not installed: the note stays queued.
+## Delivery
 
-## Transfer (watch → phone)
+1. The watch keeps every finished recording in its app-private storage together with a small sidecar (`<id>.json`) holding the header below, until the phone has acknowledged it.
+2. To deliver, the watch looks up nodes with `CapabilityClient.getCapability("jotter_phone_receiver", FILTER_REACHABLE)` and picks the nearby node (the first one is fine; there is normally exactly one).
+3. It opens `ChannelClient.openChannel(nodeId, "/jotter/recording/v1")` and writes to the channel's output stream:
+   1. One UTF-8 JSON line (the header), terminated by `\n`.
+   2. Exactly `size` bytes of the audio file.
+4. It closes the output stream and the channel.
+5. The phone answers with a `MessageClient` message to the watch node on `/jotter/ack/v1`, payload = the recording `id` as UTF-8, **after** the file is durably stored on the phone. The watch deletes the recording and its sidecar only after receiving this ack.
+6. No ack within 60 s, or no reachable phone: keep the file and retry later (when the phone connects, when the app starts, or from a periodic `WorkManager` job, at most every 15 minutes). Sending the same recording twice is safe: the phone ignores ids it has already stored and just acks again.
 
-The watch opens a `ChannelClient` channel to the node at path `/jotter/note/v1` and writes one stream:
+### Header (one JSON line)
 
-1. 4 bytes, big-endian: length `N` of the header.
-2. `N` bytes: UTF-8 JSON header, for example
-   `{"version":1,"id":"6f1c…","recordedAt":"2026-12-07T09:02:11+01:00","durationMs":8420,"mimeType":"audio/mp4","extension":"m4a"}`
-   - `id`: random UUID, unique per note, also used for de-duplication on the phone.
-   - `recordedAt`: ISO-8601 with the watch's local UTC offset; the phone uses it for the file name.
-   - `durationMs`: length of the recording in milliseconds.
-3. The audio bytes (AAC in an MP4 container, mono, 16 kHz, about 32 kbit/s) until the stream is closed.
+```json
+{"v":1,"id":"3f2b7c0e-6c1f-4f2e-9a43-1f0f7d3b5a10","startedAt":"2026-12-07T06:15:30+01:00","durationMs":48210,"ext":"m4a","size":412345,"source":"wear"}
+```
 
-The watch closes the channel after the last byte. Any error means the transfer failed; the watch retries later.
+| Field | Type | Meaning |
+|---|---|---|
+| `v` | int | Protocol version, currently `1`. The phone rejects other versions (it closes the channel without an ack). |
+| `id` | string | Random UUID per recording, the idempotency key. |
+| `startedAt` | string | Recording start, ISO-8601 with the watch's UTC offset. The phone derives the file name from it. |
+| `durationMs` | int | Length in milliseconds (informational). |
+| `ext` | string | File extension without dot. Version 1: `m4a`. |
+| `size` | int | Byte length of the audio that follows the header line. |
+| `source` | string | Always `wear`. |
 
-## Confirmation (phone → watch)
+## What the phone does
 
-Only after the audio is completely written to the phone's storage does the phone send a message to the originating
-node on `/jotter/note-ack/v1`. The payload is the note `id` as UTF-8. If the phone already has that `id`, it sends the
-ack again without storing a second copy (idempotent). The watch deletes its local file only after receiving the ack.
+1. `JotterWearListenerService` (a `WearableListenerService`) receives `onChannelOpened`, reads the header line, then `size` bytes.
+2. It checks the id against its list of received ids (kept for 30 days).
+3. It saves the audio as `Recording YYYY-MM-DD HH-mm.m4a` (local time of `startedAt`, with ` (2)` etc. if that name exists) into the **audio folder** that the user chose in the app. That is a placeholder name; the normal pipeline (transcribe, title, rename to `YYYY-MM-DD HHmmh (n) - Title.m4a`) renames it later. If no folder is chosen yet, or it is not writable, the file goes to the app's private `inbox/` and is moved into the folder as soon as one is available. Either place counts as durably stored.
+4. Sends the ack, then starts processing in the background (the green "new note" dot appears for it like for any other note).
 
-## Watch behaviour
+## Errors
 
-- Notes are stored in the app's private storage with a small queue index; they survive reboots.
-- The watch tries to send when a recording finishes, when the phone connects (capability change), when the app
-  starts, and periodically with backoff while notes are pending.
-- A note with no ack is sent again; the phone de-duplicates by `id`.
-- Unknown header fields must be ignored; a `version` greater than the phone supports is not acked.
+| Situation | Watch | Phone |
+|---|---|---|
+| Phone app not installed | Capability lookup returns no node. Show "Phone app not found", keep the file. | n/a |
+| Phone out of range | Keep and retry later. | n/a |
+| Channel breaks mid-transfer | Keep and retry the whole file. | Delete the partial file, send no ack. |
+| Header has an unknown `v` or `size` does not match | n/a | Close the channel, no ack. The watch keeps the file and shows "Update the phone app". |
+
+## Optional status ping
+
+The watch may send an empty `MessageClient` message on `/jotter/ping/v1` to find out if the phone app is reachable; the phone answers with `/jotter/ack/v1` and an empty payload. Not needed for delivery.
+
+## Compatibility rules for later versions
+
+- New optional header fields may be added without changing `v`; both sides ignore unknown fields.
+- Anything that changes the stream layout gets `v: 2` and the path `/jotter/recording/v2`; the phone then keeps listening on both paths.
