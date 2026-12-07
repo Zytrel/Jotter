@@ -44,6 +44,38 @@
       </Setter>
     </Style>
 
+    <!-- On/off switch with a label (theme colors, so it follows Light/Dark/System). -->
+    <Style x:Key="SwitchToggle" TargetType="ToggleButton">
+      <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <StackPanel Orientation="Horizontal" Background="Transparent">
+              <Border x:Name="Track" Width="30" Height="16" CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource Muted}" Background="Transparent" VerticalAlignment="Center">
+                <Ellipse x:Name="Knob" Width="10" Height="10" Fill="{DynamicResource Muted}" HorizontalAlignment="Left" Margin="2,0,0,0"/>
+              </Border>
+              <ContentPresenter Margin="7,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Track" Property="Background" Value="{DynamicResource Accent}"/>
+                <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                <Setter TargetName="Knob" Property="Fill" Value="White"/>
+                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                <Setter TargetName="Knob" Property="Margin" Value="0,0,2,0"/>
+                <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <!-- List entries with a blue bar on the left for the selected one. -->
     <Style TargetType="ListBoxItem">
       <Setter Property="Foreground" Value="{DynamicResource Text}"/>
@@ -82,7 +114,7 @@
               <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <TextBlock x:Name="CountText" Foreground="{DynamicResource Muted}"/>
                 <TextBlock x:Name="StatusText" Foreground="{DynamicResource Muted}" MaxWidth="320" TextTrimming="CharacterEllipsis"/>
-                <Button x:Name="PauseBtn" Style="{StaticResource LinkButton}" Margin="14,0,0,0" FontSize="12" Click="Pause_Click"/>
+                <ToggleButton x:Name="AutoSwitch" Style="{StaticResource SwitchToggle}" Margin="14,0,0,0" FontSize="12" Click="Pause_Click"/>
               </StackPanel>
               <TextBlock x:Name="FolderText" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right" Margin="0,2,0,0"/>
             </StackPanel>
