@@ -1,0 +1,14 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Jotter.Avalonia.MainWindow" Title="Jotter (Avalonia proof)" Width="900" Height="560">
+  <Grid RowDefinitions="Auto,*">
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="8">
+      <TextBlock x:Name="FolderText" VerticalAlignment="Center" />
+      <Button Grid.Column="1" x:Name="ChooseButton" Content="Choose folder..." />
+    </Grid>
+    <Grid Grid.Row="1" ColumnDefinitions="320,Auto,*">
+      <ListBox x:Name="NotesList" Margin="8,0,0,8" />
+      <GridSplitter Grid.Column="1" Width="4" />
+      <TextBox x:Name="TranscriptBox" Grid.Column="2" Margin="0,0,8,8" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" />
+    </Grid>
+  </Grid>
+</Window>

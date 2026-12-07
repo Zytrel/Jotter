@@ -9,6 +9,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jotter.Tests", "Jotter.Test
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jotter.App", "Jotter.App\Jotter.App.csproj", "{23E70850-3E86-41C8-80B2-68A8B1C08F37}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jotter.Avalonia", "Jotter.Avalonia\Jotter.Avalonia.csproj", "{777AB731-1711-4D74-8A55-E32F66DD2E68}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -30,5 +32,9 @@ Global
 		{23E70850-3E86-41C8-80B2-68A8B1C08F37}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{23E70850-3E86-41C8-80B2-68A8B1C08F37}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{23E70850-3E86-41C8-80B2-68A8B1C08F37}.Release|Any CPU.Build.0 = Release|Any CPU
+		{777AB731-1711-4D74-8A55-E32F66DD2E68}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{777AB731-1711-4D74-8A55-E32F66DD2E68}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{777AB731-1711-4D74-8A55-E32F66DD2E68}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{777AB731-1711-4D74-8A55-E32F66DD2E68}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
