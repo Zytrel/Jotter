@@ -217,6 +217,7 @@ public partial class MainWindow : Window
         var folderChanged = r.Folder != settings.Folder;
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
         settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction; settings.StartInTray = r.StartInTray;
+        settings.BackupOriginals = r.BackupOriginals; settings.BackupFolder = r.BackupFolder;
         settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
         try { settings.Save(); }
         catch (Exception ex) { Log.Error("Settings could not be saved", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
@@ -643,7 +644,7 @@ public partial class MainWindow : Window
             var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, w => { CloudFailed(true); Warn(w); }, policy);
             titles = fb; corrector = fb;
         }
-        s.Proc = new NoteProcessor(new AudioTools(), transcriber, titles, corrector, Report);
+        s.Proc = new NoteProcessor(new AudioTools(), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder));
         return s;
     }
 

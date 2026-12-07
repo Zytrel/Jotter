@@ -25,6 +25,12 @@
       <Button x:Name="BrowseBtn" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="12,4" Click="Browse_Click"/>
       <TextBox x:Name="FolderBox" Padding="6,4" IsReadOnly="True"/>
     </DockPanel>
+    <CheckBox x:Name="BackupBox" Foreground="{DynamicResource Text}" Margin="0,0,0,4" Click="BackupBox_Click"/>
+    <DockPanel x:Name="BackupFolderRow" Margin="24,0,0,4">
+      <Button x:Name="BackupBrowseBtn" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="12,4" Click="BackupBrowse_Click"/>
+      <TextBox x:Name="BackupFolderBox" Padding="6,4" IsReadOnly="True"/>
+    </DockPanel>
+    <TextBlock x:Name="BackupHint" Margin="24,0,0,14" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
     <CheckBox x:Name="LlmBox" Foreground="{DynamicResource Text}" Margin="0,0,0,6"/>
     <StackPanel x:Name="CloseLabelRow" Orientation="Horizontal" Margin="0,8,0,4"/>
     <CheckBox x:Name="CloseBox" Foreground="{DynamicResource Text}" Margin="0,0,0,6" Click="CloseBox_Click"/>

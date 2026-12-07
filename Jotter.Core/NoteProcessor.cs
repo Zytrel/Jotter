@@ -13,7 +13,7 @@ public record ProcessResult(string OriginalPath, string? NewPath, string Transcr
 public sealed class NoSpeechException(string message) : InvalidOperationException(message);
 
 /// <summary>Fully automatic processing of new recordings: transcribe, delete if no speech, normalize, title, rename, write .txt.</summary>
-public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGenerator titles, ITranscriptCorrector? corrector = null, Action<ProgressInfo>? report = null)
+public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGenerator titles, ITranscriptCorrector? corrector = null, Action<ProgressInfo>? report = null, OriginalBackup? backup = null)
 {
     public static readonly string[] Extensions = [".m4a", ".mp3", ".wav", ".aac", ".ogg", ".flac"];
 
@@ -53,6 +53,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         if (text.Count(char.IsLetter) < 3)
         {
             EnsureUnchanged(path, before);   // a file that is still being written may only look silent so far
+            backup?.Backup(path);
             Log.Info("No speech, deleting " + path); File.Delete(path); return new(path, null, text, true);
         }
 
@@ -69,6 +70,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         // Point of no return: from here on nothing is cancelled any more.
         ct.ThrowIfCancellationRequested();
         EnsureUnchanged(path, before);   // the transcript would only cover part of a recording that grew meanwhile
+        backup?.Backup(path);   // if the copy fails, the error leaves the recording untouched and queued for Retry
         report?.Invoke(new ProgressInfo(ProgressKind.Normalizing));
         // Loudness is a nicety: if it fails (unusual sample rate, codec problem), the recording keeps its original audio and is still
         // transcribed and renamed, instead of failing again on every scan.

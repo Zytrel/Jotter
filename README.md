@@ -6,12 +6,14 @@ Windows app (WPF, .NET 8) that tidies your voice notes automatically. Once you h
 
 1. Transcribes it locally with Whisper (Nvidia GPU via CUDA, otherwise CPU).
 2. Deletes recordings without speech.
-3. Normalizes the loudness.
+3. Backs up the original recording (settings option, on by default; see below), then normalizes the loudness.
 4. Creates a short title locally with a small local AI model (Qwen2.5 3B via LLamaSharp, no cloud service). If the model is unavailable or switched off in the settings, a rule-based title is used.
 5. Marks words Whisper was unsure about as `("word"?)` in the transcript and the local AI model corrects them, keeping the original: `correctedword ("word"?)`. A correction is discarded if it differs too much from the original.
 6. Renames the file to `YYYY-MM-DD HHmmh (n) - Title.m4a` and writes the transcript to a `.txt` file next to it. The first recording of a minute has no counter; further ones get `(2)`, `(3)`, ...
 
 There is no default audio folder, so a fresh install touches nothing: the status line asks you to open the settings (gear icon) and choose your folder, and the folder row shows "Folder: not set". Nothing is scanned, watched, renamed, normalized or deleted until you have chosen one. A folder you chose earlier is kept; if it disappears later, Jotter asks you to pick a new one.
+
+**Backup:** with "Back up original recordings" on (default), each recording is copied unchanged to a `Backup` folder inside the audio folder (or a folder you choose) before its loudness is normalized or it is deleted for having no speech. If the copy fails, the recording is left untouched and retried. Files in the backup folder are never processed. This needs about as much extra disk space as the recordings; switch it off in the settings if you do not want it.
 
 The gear button in the header opens the settings: interface language, speech recognition language, audio folder, theme (dark, light, follow system), what happens when the window is closed and whether Jotter starts in the tray or with Windows (see Tray), and the model/device choice. The three small status lights in the header (GPU, CPU, Cloud) are green while that part is working and show a red x if something failed in the last run.
 
