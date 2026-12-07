@@ -191,9 +191,9 @@ public static class Strings
         ["LightFailed"] = ("something failed in the last run", "im letzten Durchlauf ist etwas fehlgeschlagen"),
         ["LightOff"] = ("not in use", "nicht in Benutzung"),
         ["LightCloudName"] = ("Cloud", "Cloud"),
-        ["LightGpuInfo"] = ("Green while this backend is working, red x if something failed there in the last run. The speech model on the graphics card.", "Grün, solange dieser Teil arbeitet, rotes x bei einem Fehler im letzten Durchlauf. Das Sprachmodell auf der Grafikkarte."),
-        ["LightCpuInfo"] = ("Green while the speech model runs on the processor.", "Grün, solange das Sprachmodell auf dem Prozessor läuft."),
-        ["LightCloudInfo"] = ("Green while an online (API) service is doing work.", "Grün, solange ein Online-Dienst (API) arbeitet."),
+        ["LightGpuInfo"] = ("Green while a local model works on the graphics card (speech model, or the AI model for titles and corrections), red x if something failed there in the last run.", "Grün, solange ein lokales Modell auf der Grafikkarte arbeitet (Sprachmodell oder KI-Modell für Titel und Korrekturen), rotes x bei einem Fehler im letzten Durchlauf."),
+        ["LightCpuInfo"] = ("Green while a local model works on the processor, red x if something failed there in the last run.", "Grün, solange ein lokales Modell auf dem Prozessor arbeitet, rotes x bei einem Fehler im letzten Durchlauf."),
+        ["LightCloudInfo"] = ("Green while an online (API) service is doing work, red x if it failed in the last run (the local model then takes over).", "Grün, solange ein Online-Dienst (API) arbeitet, rotes x bei einem Fehler im letzten Durchlauf (dann übernimmt das lokale Modell)."),
         ["GpuFellBack"] = ("The graphics card did not answer in time, so Jotter switched to the CPU (setting changed to \"CPU only\"). You can change this in the settings.", "Die Grafikkarte hat nicht rechtzeitig geantwortet, Jotter ist deshalb auf die CPU gewechselt (Einstellung auf \"Nur CPU\" gesetzt). Das lässt sich in den Einstellungen ändern."),
         ["CheckModelUpdates"] = ("Check for newer models at startup (once a day)", "Beim Start nach neueren Modellen suchen (einmal täglich)"),
         ["ModelUpdateQuestion"] = ("A newer version of the model \"{0}\" is available ({1} MB download).\n\nYes = update now\nNo = do not ask again for this version\nCancel = ask again later\n\nThe old model stays in use until the download is complete.", "Es gibt eine neuere Version des Modells \"{0}\" ({1} MB Download).\n\nJa = jetzt aktualisieren\nNein = für diese Version nicht mehr fragen\nAbbrechen = später wieder fragen\n\nDas alte Modell bleibt in Benutzung, bis der Download komplett ist."),
@@ -204,6 +204,10 @@ public static class Strings
         ["DeleteConfirm"] = ("Permanently delete \"{0}\"?", "„{0}“ endgültig löschen?"),
         ["SpeechLanguage"] = ("Speech recognition language", "Sprache der Erkennung"),
         ["Auto"] = ("Auto-detect", "Automatisch"),
+        ["AlphaNotice"] = ("Jotter is an alpha version.\n\nIt renames, normalizes (overwrites) and deletes recordings in your audio folder automatically. Please back up your audio folder before you use it.",
+            "Jotter ist eine Alpha-Version.\n\nDie App benennt Aufnahmen in deinem Audio-Ordner automatisch um, normalisiert sie (überschreibt sie dabei) und löscht Aufnahmen ohne Sprache. Bitte sichere deinen Audio-Ordner, bevor du sie benutzt."),
+        ["CrashMessage"] = ("Jotter hit an unexpected error and will close.\n\n{0}\n\nDetails are in the log file:\n{1}",
+            "Jotter hatte einen unerwarteten Fehler und wird beendet.\n\n{0}\n\nDetails stehen in der Logdatei:\n{1}"),
     };
 
     public static string Get(string key, params object[] args)

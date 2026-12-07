@@ -36,7 +36,7 @@ Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz
 
 ## Neu transkribieren
 
-Der Button **Neu transkribieren** erzeugt das Transkript der gewählten Notiz neu (inklusive Korrektur). Das Audio bleibt unverändert und die Datei wird nie umbenannt; Umbenennen bleibt manuell über den Button Umbenennen. Wird keine Sprache gefunden, bleibt das alte Transkript erhalten.
+Der Button **Neu transkribieren** erzeugt das Transkript der gewählten Notiz neu (inklusive Korrektur), erzeugt einen neuen Titel und benennt Aufnahme und Transkript passend um (Datum und Uhrzeit im Namen bleiben; ältere Namensformate werden ins aktuelle Format gebracht). Das Audio selbst bleibt unverändert. Wird keine Sprache gefunden, bleiben das alte Transkript und der Name erhalten. Benannte Aufnahmen, denen nur das Transkript fehlt, bekommen weiterhin nur das Transkript, ohne Umbenennung.
 
 ## API-Anbieter (optional, standardmäßig aus)
 
@@ -45,7 +45,7 @@ Einstellungen, "API-Einstellungen (Cloud)…": Du kannst statt der lokalen Model
 | Anbieter | Transkription | Titel/Korrekturen | Hinweise |
 |---|---|---|---|
 | OpenAI | ja (`whisper-1`) | ja (`gpt-4o-mini`) | OpenAI-kompatible API |
-| Groq | ja (`whisper-large-v3-turbo`) | ja (`llama-3.3-70b-versatile`) | OpenAI-kompatible API |
+| Groq | ja (`whisper-large-v3-turbo`) | ja (`llama-3.1-8b-instant`) | OpenAI-kompatible API |
 | Google Gemini | ja (`gemini-2.5-flash`) | ja (`gemini-2.5-flash`) | Audio wird direkt mitgesendet |
 | Deepgram | ja (`nova-3`) | nein | nur Transkription |
 | AssemblyAI | ja (Standardmodell des Anbieters) | nein | Upload, danach Abfrage des Ergebnisses |

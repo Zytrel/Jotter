@@ -59,10 +59,12 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
             for (var round = 0; ; round++)
             {
                 await ModelDownloader.EnsureAsync(ModelUrl, modelPath, ProgressKind.DownloadingLlm, report, ct);
-                report?.Invoke(new ProgressInfo(ProgressKind.LoadingModel));
+                report?.Invoke(new ProgressInfo(ProgressKind.LoadingLlm));
                 try
                 {
+                    LlamaCpuBackend.Preload();   // must run before anything touches LLama.Native (ModelParams does)
                     weights = LLamaWeights.LoadFromFile(new ModelParams(modelPath) { ContextSize = 2048, GpuLayerCount = 99 });
+                    Log.Info("AI model loaded (GPU layers requested: 99; the CUDA backend uses the graphics card when it can)");
                     return true;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException && round == 0)

@@ -37,7 +37,7 @@ Download `Jotter-Setup-<version>.exe` from the [Releases](https://github.com/Zyt
 
 ## Re-transcribe
 
-The **Re-transcribe** button creates the transcript of the selected note again (and runs the correction). The audio is not touched and the file is never renamed; renaming stays manual with the Rename button. If no speech is found, the old transcript is kept.
+The **Re-transcribe** button creates the transcript of the selected note again (and runs the correction), makes a new title and renames the recording and its transcript to match (the date and time in the name stay; older name formats are converted to the current one). The audio itself is not touched. If no speech is found, the old transcript and the name are kept. Named recordings that only lack a transcript still get just the transcript, without renaming.
 
 ## API providers (optional, off by default)
 
@@ -46,7 +46,7 @@ Settings, "API (cloud) settings…": you can use an online provider instead of t
 | Provider | Transcription | Titles/corrections | Notes |
 |---|---|---|---|
 | OpenAI | yes (`whisper-1`) | yes (`gpt-4o-mini`) | OpenAI-compatible API |
-| Groq | yes (`whisper-large-v3-turbo`) | yes (`llama-3.3-70b-versatile`) | OpenAI-compatible API |
+| Groq | yes (`whisper-large-v3-turbo`) | yes (`llama-3.1-8b-instant`) | OpenAI-compatible API |
 | Google Gemini | yes (`gemini-2.5-flash`) | yes (`gemini-2.5-flash`) | audio sent inline |
 | Deepgram | yes (`nova-3`) | no | transcription only |
 | AssemblyAI | yes (provider default model) | no | upload, then polling |

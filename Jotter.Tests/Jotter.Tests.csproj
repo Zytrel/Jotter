@@ -31,5 +31,7 @@
     <Compile Include="..\Jotter.App\VersionInfo.cs" Link="VersionInfo.cs" />
     <Compile Include="..\Jotter.App\AudioTime.cs" Link="AudioTime.cs" />
     <Compile Include="..\Jotter.App\AudioFolder.cs" Link="AudioFolder.cs" />
+    <Compile Include="..\Jotter.App\Strings.cs" Link="Strings.cs" />
+    <Compile Include="..\Jotter.App\CrashReport.cs" Link="CrashReport.cs" />
   </ItemGroup>
 </Project>

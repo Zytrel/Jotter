@@ -42,7 +42,7 @@ public static class Log
 /// </summary>
 public delegate Task<bool> ModelRepairPrompt(string modelPath, string reason);
 
-public enum ProgressKind { DownloadingWhisper, DownloadingLlm, LoadingModel, Transcribing, Normalizing, Correcting, Titling, Renaming }
+public enum ProgressKind { DownloadingWhisper, DownloadingLlm, LoadingModel, LoadingLlm, Transcribing, Normalizing, Correcting, Titling, Renaming }
 
 /// <summary>Current processing phase; <see cref="Percent"/> is -1 when unknown. The UI turns it into a localized text.</summary>
 public record ProgressInfo(ProgressKind Kind, int Percent = -1);

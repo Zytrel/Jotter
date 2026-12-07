@@ -33,8 +33,8 @@ public static class NoteNaming
         return $"{Prefix(t)}{c} - {SanitizeTitle(title)}";
     }
 
-    /// <summary>Next free counter for this minute (1 = no counter shown).</summary>
-    public static int NextCounter(DateTime t, IEnumerable<string> existingNamesWithoutExtension)
+    /// <summary>Counters already used in this minute (1 = the name without a counter).</summary>
+    static HashSet<int> UsedCounters(DateTime t, IEnumerable<string> existingNamesWithoutExtension)
     {
         var p = Prefix(t);
         var used = new HashSet<int>();
@@ -45,9 +45,40 @@ public static class NoteNaming
             if (m.Success) used.Add(int.Parse(m.Groups[1].Value));
             else if (n[p.Length..].StartsWith(" - ") || n[p.Length..].StartsWith(" ")) used.Add(1);
         }
+        return used;
+    }
+
+    /// <summary>Next free counter for this minute (1 = no counter shown).</summary>
+    public static int NextCounter(DateTime t, IEnumerable<string> existingNamesWithoutExtension)
+    {
+        var used = UsedCounters(t, existingNamesWithoutExtension);
         var i = 1;
         while (used.Contains(i)) i++;
         return i;
+    }
+
+    static readonly Regex Current = new(@"^(\d{4})-(\d{2})-(\d{2}) (\d{2})(\d{2})h(?: \((\d+)\))?(?: - | ).*$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// The new name of an existing note whose title changed: keeps the time (and the counter, when the name is already in the
+    /// current format), otherwise takes the time from the name or the file times and the next free counter.
+    /// </summary>
+    public static string RenamedFor(string oldName, string title, IEnumerable<string> otherNames, DateTime created, DateTime written)
+    {
+        var m = Current.Match(oldName);
+        if (m.Success)
+        {
+            try
+            {
+                var t = new DateTime(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), int.Parse(m.Groups[4].Value), int.Parse(m.Groups[5].Value), 0);
+                var counter = m.Groups[6].Success ? int.Parse(m.Groups[6].Value) : 1;
+                if (!UsedCounters(t, otherNames).Contains(counter)) return Build(t, counter, title);
+                return Build(t, NextCounter(t, otherNames), title);
+            }
+            catch (ArgumentOutOfRangeException) { /* not a real date: fall through */ }
+        }
+        var when = TimeFromFileName(oldName) ?? (created < written ? created : written);
+        return Build(when, NextCounter(when, otherNames), title);
     }
 
     public static string SanitizeTitle(string title)
