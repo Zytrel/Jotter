@@ -1,0 +1,54 @@
+package app.jotter.data
+
+import app.jotter.core.HeuristicTitle
+import app.jotter.core.NoteNaming
+import app.jotter.core.OpenAiCompatClient
+
+sealed interface Outcome {
+    /** The note now has a title name; [newBase] is its name without extension. */
+    data class Renamed(val oldBase: String, val newBase: String) : Outcome
+    data object DeletedNoSpeech : Outcome
+}
+
+class MissingKeyException : Exception("No API key set. Open the settings and enter the key of your provider.")
+
+/** One recording through the cloud pipeline: transcribe, delete if there is no speech, title, rename, write the transcript. */
+class Pipeline(private val settings: JotterSettings, private val secrets: SecretStore) {
+    private val endpoint = settings.endpoint(secrets)
+    private val client by lazy { OpenAiCompatClient(endpoint) }
+
+    fun process(store: NoteStore, note: Note, allowDeleteWithoutSpeech: Boolean, renameToTitle: Boolean = true): Outcome {
+        if (endpoint.key.isBlank() && !endpoint.baseUrl.contains("localhost")) throw MissingKeyException()
+        if (store.sizeOf(note) > MAX_BYTES) throw IllegalStateException("${note.fileName} is larger than 25 MB, which providers do not accept.")
+        val text = client.transcribe(store.readAudio(note), note.fileName, store.mimeOf(note), settings.language).trim()
+
+        if (isNoSpeech(text)) {
+            if (!allowDeleteWithoutSpeech) throw IllegalStateException("No speech found in ${note.fileName}.")
+            if (settings.backupOriginals) store.backup(note)   // throws on failure: the original then stays
+            store.delete(note)
+            return Outcome.DeletedNoSpeech
+        }
+
+        if (!renameToTitle) {
+            store.writeTranscript(note.baseName, note.transcript, text)
+            return Outcome.Renamed(note.baseName, note.baseName)
+        }
+
+        val title = (if (settings.aiTitles) runCatching { client.title(text) }.getOrNull() else null) ?: HeuristicTitle.generate(text)
+        val others = store.existingBaseNames().filter { it != note.baseName }
+        val newBase = NoteNaming.renamedFor(note.baseName, title, others, store.fallbackTime(note))
+
+        // Transcript first: if the rename fails, the note keeps its old name but has a transcript.
+        val transcriptFile = store.writeTranscript(note.baseName, note.transcript, text)
+        if (newBase == note.baseName) return Outcome.Renamed(note.baseName, newBase)
+        val renamed = store.rename(note.copy(transcript = transcriptFile), newBase)
+        if (!renamed) throw IllegalStateException("The storage provider refused to rename ${note.fileName}.")
+        return Outcome.Renamed(note.baseName, newBase)
+    }
+
+    companion object {
+        const val MAX_BYTES = 25L * 1024 * 1024
+
+        fun isNoSpeech(text: String) = text.none { it.isLetterOrDigit() }
+    }
+}
