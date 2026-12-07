@@ -65,7 +65,6 @@
                 <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource Text}"/>
                 <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
                 <Setter TargetName="Knob" Property="Margin" Value="0,0,2,0"/>
-                <Setter Property="Foreground" Value="{DynamicResource Text}"/>
               </Trigger>
               <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Muted}"/>
