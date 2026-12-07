@@ -27,8 +27,7 @@ public partial class App : Application
         if (!first)
         {
             showEvent.Set();
-            Shutdown();
-            return;
+            Environment.Exit(0);   // Shutdown() alone still creates the StartupUri window, which then fails without a theme
         }
         var t = new Thread(() =>
         {
@@ -40,6 +39,9 @@ public partial class App : Application
         Theme.Apply(Settings.Load(Autostart.IsEnabled).Theme);
         Theme.WatchSystem();
         base.OnStartup(e);
+        // Created here, not via StartupUri: WPF also builds that window for a second instance that is shutting down,
+        // before any theme is loaded, and the missing brushes crashed it ('Danger' resource not found).
+        new MainWindow().Show();
     }
 
     int crashing;
