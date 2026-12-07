@@ -1,0 +1,143 @@
+using Jotter.Core;
+using Xunit;
+
+namespace Jotter.Tests;
+
+public class LoudnessTests
+{
+    [Fact] public void Silence_is_left_alone() => Assert.Equal(1, Loudness.ComputeGain(0, 0, 1000));
+    [Fact] public void Empty_is_left_alone() => Assert.Equal(1, Loudness.ComputeGain(0, 0, 0));
+    [Fact] public void Quiet_audio_is_raised_to_minus_20_dBFS() => Assert.Equal(10, Loudness.ComputeGain(1000 * 0.01 * 0.01, 0.05f, 1000), 3); // rms 0.01 -> x10 (cap)
+    [Fact] public void Peaks_limit_the_gain() => Assert.Equal(0.89 / 0.5, Loudness.ComputeGain(1000 * 0.05 * 0.05, 0.5f, 1000), 3);
+    [Fact] public void Nearly_right_audio_is_not_touched() => Assert.Equal(1, Loudness.ComputeGain(1000 * 0.1 * 0.1, 0.4f, 1000));
+    [Theory] [InlineData("a.m4a", true)] [InlineData("a.WAV", true)] [InlineData("a.mp3", false)] [InlineData("a.flac", false)]
+    public void Only_m4a_and_wav_are_normalized(string name, bool expected) => Assert.Equal(expected, Loudness.CanNormalize(name));
+}
+
+public class SecretStoreTests
+{
+    sealed class Reverse : ISecretStore
+    {
+        public string Protect(string plain) => plain.Length == 0 ? "" : new string(plain.Reverse().ToArray());
+        public string Unprotect(string value) => value.Length == 0 ? "" : new string(value.Reverse().ToArray());
+    }
+
+    [Fact]
+    public void Default_store_never_keeps_a_key()
+    {
+        var c = new ProviderConfig { Key = "secret" };
+        Assert.Equal("", c.KeyProtected);
+        Assert.Equal("", c.Key);
+    }
+
+    [Fact]
+    public void Provider_config_uses_the_registered_store()
+    {
+        var old = SecretStores.Current;
+        try
+        {
+            SecretStores.Current = new Reverse();
+            var c = new ProviderConfig { Key = "abc" };
+            Assert.Equal("cba", c.KeyProtected);
+            Assert.Equal("abc", c.Key);
+            Assert.DoesNotContain("abc", System.Text.Json.JsonSerializer.Serialize(c));
+        }
+        finally { SecretStores.Current = old; }
+    }
+}
+
+public class FfmpegAudioToolsTests
+{
+    static readonly bool Have = FfmpegAudioTools.IsAvailable();
+
+    static string MakeTone(string dir, string ext, double amplitude)
+    {
+        var path = Path.Combine(dir, "tone" + ext);
+        var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ffmpeg",
+            $"-v error -y -f lavfi -i sine=frequency=440:duration=1 -af volume={amplitude.ToString(System.Globalization.CultureInfo.InvariantCulture)} -ac 2 -ar 44100 \"{path}\"") { UseShellExecute = false })!;
+        p.WaitForExit();
+        return path;
+    }
+
+    static (double rms, float peak) Measure(string path)
+    {
+        using var s = new FfmpegAudioTools().DecodeTo16kWav(path);
+        var b = ((MemoryStream)s).ToArray();
+        double sum = 0; float peak = 0; int off = System.Text.Encoding.ASCII.GetString(b).IndexOf("data", StringComparison.Ordinal) + 8; int n = (b.Length - off) / 2;
+        for (int i = 0; i < n; i++) { var v = BitConverter.ToInt16(b, off + i * 2) / 32768f; sum += v * v; peak = Math.Max(peak, Math.Abs(v)); }
+        return (Math.Sqrt(sum / n), peak);
+    }
+
+    [Fact]
+    public void Decodes_to_16k_mono_wav()
+    {
+        if (!Have) return;   // FFmpeg not installed here
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            using var wav = new FfmpegAudioTools().DecodeTo16kWav(MakeTone(dir, ".wav", 0.5));
+            var b = ((MemoryStream)wav).ToArray();
+            Assert.Equal("RIFF", System.Text.Encoding.ASCII.GetString(b, 0, 4));
+            Assert.Equal(1, BitConverter.ToInt16(b, 22));        // mono
+            Assert.Equal(16000, BitConverter.ToInt32(b, 24));    // 16 kHz
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Normalizes_quiet_wav_in_place()
+    {
+        if (!Have) return;
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var path = MakeTone(dir, ".wav", 0.02);
+            var before = Measure(path).rms;
+            new FfmpegAudioTools().NormalizeInPlace(path);
+            Assert.True(Measure(path).rms > before * 3);
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp*"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Other_formats_are_left_untouched()
+    {
+        if (!Have) return;
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var path = MakeTone(dir, ".flac", 0.02);
+            var bytes = File.ReadAllBytes(path);
+            new FfmpegAudioTools().NormalizeInPlace(path);
+            Assert.Equal(bytes, File.ReadAllBytes(path));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Decoding_garbage_throws()
+    {
+        if (!Have) return;
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var path = Path.Combine(dir, "bad.m4a"); File.WriteAllText(path, "not audio");
+            Assert.Throws<InvalidOperationException>(() => new FfmpegAudioTools().DecodeTo16kWav(path));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}
+
+public class SettingsMigrationTests
+{
+    [Fact]
+    public void Settings_round_trip_has_no_plain_key()
+    {
+        var s = new Settings();
+        s.Api.For("openai").Endpoint = "https://example.test";
+        var json = System.Text.Json.JsonSerializer.Serialize(s);
+        Assert.DoesNotContain("\"Key\"", json);
+        Assert.Contains("KeyProtected", json);
+    }
+}

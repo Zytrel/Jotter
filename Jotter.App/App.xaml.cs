@@ -1,4 +1,5 @@
 using System.Threading;
+using Jotter.Core;
 using System.Windows;
 
 namespace Jotter.App;
@@ -10,6 +11,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        SecretStores.Current = new DpapiSecretStore();
         Jotter.Core.Log.Init(Settings.LogPath);
         Jotter.Core.Log.Info("Jotter " + VersionInfo.Text);
         // Unexpected errors: log, tell the user what happened, then close cleanly (tray icon removed, models released).
@@ -35,7 +37,7 @@ public partial class App : Application
         }) { IsBackground = true };
         t.Start();
 
-        Theme.Apply(Settings.Load().Theme);
+        Theme.Apply(Settings.Load(Autostart.IsEnabled).Theme);
         Theme.WatchSystem();
         base.OnStartup(e);
     }

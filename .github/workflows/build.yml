@@ -16,7 +16,35 @@ permissions:
   contents: read
 
 jobs:
+  # Core logic and tests must work on every desktop platform.
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      # FFmpeg backs the cross-platform audio tools; its tests skip themselves where it is missing (Windows).
+      - name: Install FFmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install FFmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+
+      - name: Test
+        run: dotnet test Jotter.Tests -c Release
+
   build:
+    needs: test
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -25,9 +53,6 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-
-      - name: Test
-        run: dotnet test Jotter.Tests -c Release
 
       - name: Publish (win-x64)
         run: dotnet publish Jotter.App -c Release -r win-x64 --self-contained false -o out

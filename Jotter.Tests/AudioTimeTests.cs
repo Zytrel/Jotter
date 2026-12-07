@@ -1,4 +1,4 @@
-using Jotter.App;
+using Jotter.Core;
 using Xunit;
 
 public class AudioTimeTests

@@ -9,7 +9,7 @@ namespace Jotter.App;
 
 public partial class MainWindow : Window
 {
-    readonly Settings settings = Settings.Load();
+    readonly Settings settings = Settings.Load(Autostart.IsEnabled);
     WaveOutEvent? player;
     MediaFoundationReader? reader;
     TimeSpan total;      // length of the selected note
