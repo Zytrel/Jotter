@@ -46,7 +46,7 @@ public partial class MainWindow : Window
         try
         {
             var txt = Path.Combine(folder, shownNote + ".txt");
-            if (!File.Exists(AudioPath(shownNote))) { transcriptDirty = false; return; }   // note was deleted or renamed meanwhile
+            if (!HasAudio(shownNote)) { transcriptDirty = false; return; }   // note was deleted or renamed meanwhile
             AtomicFile.WriteAllText(txt, TranscriptBox.Text);
             transcriptDirty = false;
             Log.Info("Transcript edited and saved: " + shownNote);
@@ -55,6 +55,9 @@ public partial class MainWindow : Window
     }
 
     string? Selected => NotesList.SelectedItem as string;
+
+    bool HasAudio(string name) =>
+        Directory.EnumerateFiles(folder, name + ".*").Any(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()));
 
     string AudioPath(string name) =>
         Directory.EnumerateFiles(folder, name + ".*").First(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()));
@@ -810,7 +813,7 @@ public partial class MainWindow : Window
         if (!AudioFolder.IsUsable(folder)) { if (NotesList.ItemsSource is List<string> { Count: > 0 }) NotesList.ItemsSource = new List<string>(); return; }
         var names = Directory.EnumerateFiles(folder)
             .Where(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
-            .Select(f => Path.GetFileNameWithoutExtension(f)).OrderByDescending(n => n).ToList();
+            .Select(f => Path.GetFileNameWithoutExtension(f)).Concat(NoteProcessor.FindOrphanTranscripts(folder)).OrderByDescending(n => n).ToList();
         if (NotesList.ItemsSource is List<string> current && current.SequenceEqual(names))
         {
             // Same notes as shown: re-setting the list would stop playback and reload the transcript (caret jumps) after every
@@ -834,7 +837,10 @@ public partial class MainWindow : Window
         var name = Selected;
         SaveTranscript();   // keep edits of the note that was shown before
         StopPlayback();   // position and length belong to the selected note
-        PlayBtn.IsEnabled = RetranscribeBtn.IsEnabled = RenameBtn.IsEnabled = DeleteBtn.IsEnabled = name != null;
+        var orphan = name != null && !HasAudio(name);   // transcript without a recording: read-only, can only be deleted
+        PlayBtn.IsEnabled = RetranscribeBtn.IsEnabled = RenameBtn.IsEnabled = name != null && !orphan;
+        DeleteBtn.IsEnabled = name != null;
+        TranscriptBox.IsReadOnly = orphan;
         if (name == null) { TitleText.Text = MetaText.Text = ""; SetTranscript(null, ""); total = TimeSpan.Zero; UpdateSeekUi(); return; }
         var txt = Path.Combine(folder, name + ".txt");
         SetTranscript(name, File.Exists(txt) ? File.ReadAllText(txt) : "");
@@ -845,6 +851,7 @@ public partial class MainWindow : Window
         var meta = new List<string>();
         if (m.Success) { meta.Add(m.Groups[1].Value); meta.Add($"{m.Groups[2].Value}{m.Groups[3].Value}h"); }
         total = TimeSpan.Zero;
+        if (orphan) { UpdateSeekUi(); MetaText.Text = Strings.Get("TranscriptOnly"); return; }
         try
         {
             using var r = new MediaFoundationReader(AudioPath(name));
@@ -994,7 +1001,7 @@ public partial class MainWindow : Window
         transcriptDirty = false;
         try
         {
-            File.Delete(AudioPath(Selected));
+            if (HasAudio(Selected)) File.Delete(AudioPath(Selected));
             var txt = Path.Combine(folder, Selected + ".txt");
             if (File.Exists(txt)) File.Delete(txt);
         }

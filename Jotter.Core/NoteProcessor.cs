@@ -35,6 +35,20 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
             .OrderBy(File.GetLastWriteTime);
 
     /// <summary>
+    /// Transcripts (.txt) whose recording is gone (renamed by an older version, deleted by hand, moved away). They are listed read-only
+    /// so the text is not lost from sight. Returns the names without extension.
+    /// </summary>
+    public static IEnumerable<string> FindOrphanTranscripts(string folder)
+    {
+        var audioNames = Directory.EnumerateFiles(folder)
+            .Where(f => Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
+            .Select(f => Path.GetFileNameWithoutExtension(f)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Directory.EnumerateFiles(folder, "*.txt")
+            .Select(f => Path.GetFileNameWithoutExtension(f))
+            .Where(n => !audioNames.Contains(n));
+    }
+
+    /// <summary>
     /// Everything that can take long (transcribe, correct, title) is cancellable and changes nothing on disk. Only when the
     /// result is complete, the short "commit" part runs (normalize, rename, write .txt) and is no longer cancelled, so a
     /// cancelled run never leaves a half-finished file, a half-renamed recording or a changed original behind.
@@ -89,6 +103,14 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
             Log.Error("Writing the transcript failed, restoring the original name of " + path, ex);
             try { File.Move(newPath, path); } catch (Exception undo) { Log.Error("Could not restore the original name " + path, undo); }
             throw;
+        }
+        // An earlier version may have written a transcript under the old name (e.g. "Recording 2026-12-06 06-21.txt"); the new one replaces it,
+        // otherwise it would stay behind without a recording.
+        var staleTxt = Path.ChangeExtension(path, ".txt");
+        if (!string.Equals(staleTxt, Path.Combine(folder, name + ".txt"), StringComparison.OrdinalIgnoreCase) && File.Exists(staleTxt))
+        {
+            try { File.Delete(staleTxt); Log.Info("Removed the superseded transcript " + staleTxt); }
+            catch (Exception ex) { Log.Error("Could not delete the old transcript " + staleTxt, ex); }
         }
         Log.Info($"Renamed to {newPath}");
         return new(path, newPath, text, false);
