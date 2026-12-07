@@ -3,5 +3,5 @@ obj/
 out/
 .vs/
 *.user
-out-installer/
+out-installer*/
 installer/Output/
