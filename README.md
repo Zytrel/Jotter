@@ -86,7 +86,7 @@ The tray icon is always shown while Jotter runs. Settings for the tray and for s
 3. **Start minimized in the tray** (only if 1 is on; default: off). On: Jotter starts hidden in the tray on every start; off: the window is shown. It is independent of the next option.
 4. **Run at startup** (default: off). Starts Jotter when you sign in to Windows (a value under `HKCU\...\Run`, no admin rights). The Debug build uses its own entry.
 
-The header has a **Stop/Resume auto-transcribe** button (also in the tray menu). Stopping aborts everything at once, including the file being processed; nothing is left half-done (the recording, its name and any existing transcript stay unchanged) and the file is processed again after you resume. Manual "Re-transcribe" still works while stopped. The stop lasts until you quit Jotter.
+The header has an **Auto-transcribe** switch (also in the tray menu). It is **off on the very first start**; switch it on to process new recordings automatically. The setting is saved. Switching it off aborts everything at once, including the file being processed; nothing is left half-done (the recording, its name and any existing transcript stay unchanged) and the file is processed again when you switch it back on. Manual "Re-transcribe" still works while it is off. If you already used Jotter before this switch existed, it stays on.
 
 If processing a recording fails, the error in the status strip has a **Retry** button that processes exactly the failed recordings again (a failed recording is never renamed, so it stays in the queue). A failed "Re-transcribe" is retried for the same note.
 
