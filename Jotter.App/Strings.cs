@@ -169,6 +169,10 @@ public static class Strings
         ["DeleteConfirm"] = ("Permanently delete \"{0}\"?", "„{0}“ endgültig löschen?"),
         ["SpeechLanguage"] = ("Speech recognition language", "Sprache der Erkennung"),
         ["Auto"] = ("Auto-detect", "Automatisch"),
+        ["AlphaNotice"] = ("Jotter is an alpha version.\n\nIt renames, normalizes (overwrites) and deletes recordings in your audio folder automatically. Please back up your audio folder before you use it.",
+            "Jotter ist eine Alpha-Version.\n\nDie App benennt Aufnahmen in deinem Audio-Ordner automatisch um, normalisiert sie (überschreibt sie dabei) und löscht Aufnahmen ohne Sprache. Bitte sichere deinen Audio-Ordner, bevor du sie benutzt."),
+        ["CrashMessage"] = ("Jotter hit an unexpected error and will close.\n\n{0}\n\nDetails are in the log file:\n{1}",
+            "Jotter hatte einen unerwarteten Fehler und wird beendet.\n\n{0}\n\nDetails stehen in der Logdatei:\n{1}"),
     };
 
     public static string Get(string key, params object[] args)
