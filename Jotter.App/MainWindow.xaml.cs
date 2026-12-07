@@ -315,6 +315,9 @@ public partial class MainWindow : Window
         quietTimer?.Stop(); quietTimer = null;
     }
 
+    /// <summary>Closes the app for good (used after an unexpected error), ignoring the tray option.</summary>
+    public void ExitNow() { exiting = true; Close(); }
+
     void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         SaveTranscript();
@@ -328,6 +331,13 @@ public partial class MainWindow : Window
     {
         if (settings.StartInTray && settings.CloseAction != "exit") HideToTray();   // "Start in the tray" option: begin hidden
         UpdateHeader();
+        if (!settings.AlphaNoticeShown)
+        {
+            // Alpha: recordings are renamed, normalized (overwritten) and deleted automatically, so ask for a backup once.
+            MessageBox.Show(Strings.Get("AlphaNotice"), "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+            settings.AlphaNoticeShown = true;
+            try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
+        }
         // Fresh install: only a hint. Folder set but gone (removed or renamed): let the user pick a new one right away.
         if (!AudioFolder.IsSet(folder)) { SetStatus(Strings.Get("FolderNotSet")); return; }   // fresh install: no folder yet, nothing is touched until the user picks one in the settings
         if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); await PickFolderAsync(); return; }

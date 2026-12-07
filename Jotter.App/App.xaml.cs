@@ -14,7 +14,12 @@ public partial class App : Application
         SecretStores.Current = new DpapiSecretStore();
         Jotter.Core.Log.Init(Settings.LogPath);
         Jotter.Core.Log.Info("Jotter " + VersionInfo.Text);
-        DispatcherUnhandledException += (_, a) => Jotter.Core.Log.Error("Unhandled UI exception", a.Exception);
+        // Unexpected errors: log, tell the user what happened, then close cleanly (tray icon removed, models released).
+        DispatcherUnhandledException += (_, a) => { a.Handled = true; Crash("Unhandled UI exception", a.Exception); };
+        AppDomain.CurrentDomain.UnhandledException += (_, a) =>
+        {
+            if (a.ExceptionObject is Exception ex) Crash("Unhandled background exception", ex);   // the runtime ends the process afterwards
+        };
 
         // Single instance: a second start only asks the running one (maybe hidden in the tray) to show itself, then exits.
         single = new Mutex(true, "Jotter.SingleInstance", out var first);
@@ -35,5 +40,23 @@ public partial class App : Application
         Theme.Apply(Settings.Load(Autostart.IsEnabled).Theme);
         Theme.WatchSystem();
         base.OnStartup(e);
+    }
+
+    int crashing;
+
+    void Crash(string what, Exception ex)
+    {
+        Jotter.Core.Log.Error(what, ex);
+        if (Interlocked.Exchange(ref crashing, 1) == 1) return;   // only one message, even if closing fails as well
+        try { MessageBox.Show(CrashReport.Text(ex, Settings.LogPath), "Jotter", MessageBoxButton.OK, MessageBoxImage.Error); } catch { }
+        try
+        {
+            Dispatcher.Invoke(() =>
+            {
+                try { (MainWindow as MainWindow)?.ExitNow(); } catch (Exception closeEx) { Jotter.Core.Log.Error("Closing after the error failed", closeEx); }
+                Shutdown(1);
+            });
+        }
+        catch { Environment.Exit(1); }
     }
 }
