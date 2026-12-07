@@ -23,9 +23,21 @@ The UI shows the list of notes, the transcript of the selected note (you can edi
 
 ![Jotter main window](docs/screenshot.png)
 
+## Features at a glance
+
+- Fully automatic pipeline: local Whisper transcription, silence removal, loudness normalization, local or cloud title and correction, renaming to `YYYY-MM-DD HHmmh (n) - Title.m4a` (see above).
+- Model manager (download, re-download, delete) and a daily update check for the local models (it asks before downloading anything).
+- Optional cloud backends (OpenAI, Groq, Google Gemini, Deepgram, AssemblyAI, Anthropic, custom OpenAI-compatible), off by default; keys are stored encrypted (DPAPI).
+- Three status lights (GPU, CPU, Cloud) show which part is working and show a red x on failure.
+- Backups of original recordings, with an optional automatic prune period.
+- Tray icon with optional background watching, start minimized and autostart with Windows.
+- Editable transcript, unread indicator (green dot) for new notes, audio position bar, Re-transcribe, Rename and Delete.
+- Dark, light or system theme; English and German interface.
+- Android prototype and Wear OS recorder in the same repository (see Other platforms).
+
 ## Other platforms
 
-An Android prototype (cloud-only, debug builds) lives in [`android/`](android), see [docs/android.md](docs/android.md); the Wear OS recorder is in [`wear/`](wear). Platform plan: [docs/cross-platform.md](docs/cross-platform.md).
+An Android prototype (cloud-only, debug builds) lives in [`android/`](android), see [docs/android.md](docs/android.md); the Wear OS recorder in [`wear/`](wear) records on the watch and sends the recordings to the phone app ([protocol](docs/wear-protocol.md)). Both are prototypes and are built by GitHub Actions as debug APKs; mobile has no local transcription yet. Platform plan: [docs/cross-platform.md](docs/cross-platform.md).
 
 ## Requirements
 
@@ -33,6 +45,9 @@ An Android prototype (cloud-only, debug builds) lives in [`android/`](android), 
 - Optional, for GPU speed: NVIDIA CUDA Toolkit 12 (otherwise Whisper runs on the CPU)
 - The first run downloads the Whisper model (by default chosen from your graphics card's video memory, e.g. "small" about 470 MB for a 4 GB card, "large-v3-turbo" about 1.6 GB for 8 GB or more) and the title/correction model (about 2 GB) once.
 - Debug and Release builds keep separate settings and logs (Debug: `%APPDATA%\Jotter\Debug\settings.json` and `%LOCALAPPDATA%\Jotter\Debug\jotter.log`; Release: the original files). On its first start the Debug build copies the existing settings once. Downloaded models are shared.
+
+## Models and settings
+
 - Settings, "Manage models…": lists the downloaded local models (speech models and the AI model) with **Re-download** and **Delete**. Delete asks first, and a model that is in use while recordings are processed cannot be deleted or re-downloaded.
 - Settings: choose the speech model (tiny, base, small, medium, large-v3-turbo or automatic) and the compute device (automatic, graphics card only, CPU only). Transcription never blocks the window. If the graphics card does not answer within a time limit, Jotter switches to the CPU, tells you and remembers it.
 - Once a day at startup Jotter checks (a small header request, no download) whether newer versions of the chosen models exist and asks before downloading anything; the old model stays in use until the new one is complete. Can be switched off in the settings. It is skipped for any task where you chose an API backend: those local models are then neither checked nor downloaded.
@@ -96,9 +111,17 @@ The GitHub Actions workflow (`.github/workflows/build.yml`) does the same (test,
 
 ## Layout
 
-- `Jotter.Core`: naming scheme, title generation, Whisper wrapper, note processing (platform independent)
-- `Jotter.App`: WPF UI, audio decoding/normalization with NAudio
+One repository, several apps:
+
+- `Jotter.Core`: naming scheme, title generation, Whisper wrapper, API backends, note processing (platform independent)
+- `Jotter.App`: the Windows app (WPF UI, tray, audio decoding/normalization with NAudio, DPAPI)
+- `Jotter.Avalonia`: minimal cross-platform UI proof (list and transcript, runs on Linux)
 - `Jotter.Tests`: unit tests
+- `android/`: Android prototype (Kotlin, Jetpack Compose, cloud-only)
+- `wear/`: Wear OS recorder that hands recordings to the Android app
+- `installer/`: Inno Setup script and build script for the Windows installer
+- `signing/`: shared public debug key for the Android and Wear OS debug builds
+- `docs/`: screenshots and design notes
 
 ## License
 

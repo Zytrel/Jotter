@@ -23,11 +23,30 @@ Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz
 
 ![Jotter main window](docs/screenshot.png)
 
+## Funktionen im Überblick
+
+- Vollautomatische Verarbeitung: lokale Whisper-Transkription, Entfernen von Aufnahmen ohne Sprache, Lautstärke-Normalisierung, lokaler oder Cloud-Titel samt Korrektur, Umbenennen in `JJJJ-MM-TT HHmmh (n) - Titel.m4a` (siehe oben).
+- Modellverwaltung (laden, neu laden, löschen) und täglicher Update-Check der lokalen Modelle (Download nur nach Rückfrage).
+- Optionale Cloud-Anbieter (OpenAI, Groq, Google Gemini, Deepgram, AssemblyAI, Anthropic, eigener OpenAI-kompatibler Server), standardmäßig aus; Schlüssel werden verschlüsselt gespeichert (DPAPI).
+- Drei Statuslichter (GPU, CPU, Cloud) zeigen, welcher Teil arbeitet, und bei Fehlern ein rotes x.
+- Backups der Original-Aufnahmen, optional mit automatischer Löschfrist.
+- Tray-Symbol mit optionalem Beobachten im Hintergrund, minimiertem Start und Autostart mit Windows.
+- Bearbeitbares Transkript, Ungelesen-Punkt (grün) für neue Notizen, Positionsbalken, Neu transkribieren, Umbenennen und Löschen.
+- Dunkles, helles oder System-Design; Oberfläche auf Englisch und Deutsch.
+- Android-Prototyp und Wear-OS-Rekorder im selben Repository (siehe Andere Plattformen).
+
+## Andere Plattformen
+
+Ein Android-Prototyp (nur Cloud, Debug-Builds) liegt in [`android/`](android), siehe [docs/android.md](docs/android.md) (englisch). Der Wear-OS-Rekorder in [`wear/`](wear) nimmt auf der Uhr auf und sendet die Aufnahmen an die Handy-App ([Protokoll](docs/wear-protocol.md)). Beides sind Prototypen, die GitHub Actions als Debug-APK baut; mobil gibt es noch keine lokale Transkription. Plattform-Plan: [docs/cross-platform.md](docs/cross-platform.md).
+
 ## Voraussetzungen
 
 - Windows x64. Der Installer enthält die .NET-Laufzeit; nur eine selbst gebaute oder gezippte Version braucht die [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
 - Optional, für GPU-Tempo: NVIDIA CUDA Toolkit 12 (sonst läuft Whisper auf der CPU)
 - Beim ersten Start wird einmalig das Whisper-Modell geladen (standardmäßig passend zum Videospeicher deiner Grafikkarte gewählt, z. B. "small" mit etwa 470 MB bei 4 GB, "large-v3-turbo" mit etwa 1,6 GB ab 8 GB) sowie das Titel-/Korrekturmodell (etwa 2 GB).
+
+## Modelle und Einstellungen
+
 - Einstellungen, "Modelle verwalten…": zeigt die geladenen lokalen Modelle (Sprachmodelle und KI-Modell) mit **Neu laden** und **Löschen**. Löschen fragt vorher nach, und ein Modell, das während der Verarbeitung gerade benutzt wird, lässt sich weder löschen noch neu laden.
 - Einstellungen: Sprachmodell (tiny, base, small, medium, large-v3-turbo oder automatisch) und Rechengerät (automatisch, nur Grafikkarte, nur CPU). Die Transkription blockiert das Fenster nie. Antwortet die Grafikkarte nicht innerhalb einer Zeitgrenze, wechselt Jotter auf die CPU, meldet das und merkt es sich.
 - Einmal täglich beim Start prüft Jotter (kleine Header-Anfrage, kein Download), ob es neuere Versionen der gewählten Modelle gibt, und fragt vor jedem Download nach; das alte Modell bleibt bis zum fertigen Download in Benutzung. In den Einstellungen abschaltbar. Für Aufgaben, bei denen du ein API-Backend gewählt hast, entfällt die Prüfung: Diese lokalen Modelle werden dann weder geprüft noch geladen.
@@ -91,9 +110,17 @@ Der GitHub-Actions-Workflow (`.github/workflows/build.yml`) macht dasselbe (Test
 
 ## Aufbau
 
-- `Jotter.Core`: Namensschema, Titelerzeugung, Whisper-Anbindung, Verarbeitung der Notizen (plattformunabhängig)
-- `Jotter.App`: WPF-Oberfläche, Audio-Dekodierung und -Normalisierung mit NAudio
+Ein Repository, mehrere Apps:
+
+- `Jotter.Core`: Namensschema, Titelerzeugung, Whisper-Anbindung, API-Anbieter, Verarbeitung der Notizen (plattformunabhängig)
+- `Jotter.App`: die Windows-App (WPF-Oberfläche, Tray, Audio-Dekodierung und -Normalisierung mit NAudio, DPAPI)
+- `Jotter.Avalonia`: minimaler plattformübergreifender UI-Beweis (Liste und Transkript, läuft unter Linux)
 - `Jotter.Tests`: Unit-Tests
+- `android/`: Android-Prototyp (Kotlin, Jetpack Compose, nur Cloud)
+- `wear/`: Wear-OS-Rekorder, der Aufnahmen an die Android-App übergibt
+- `installer/`: Inno-Setup-Skript und Build-Skript für den Windows-Installer
+- `signing/`: gemeinsamer öffentlicher Debug-Schlüssel für die Debug-Builds von Android und Wear OS
+- `docs/`: Screenshots und Entwurfsnotizen
 
 ## Lizenz
 
