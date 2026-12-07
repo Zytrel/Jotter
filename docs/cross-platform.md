@@ -4,7 +4,7 @@ Status: Phase 0 (foundation). The WPF app is unchanged and stays the Windows app
 
 ## Goals and decisions
 
-- Order of platforms: Android, Wear OS, Linux, macOS, iPhone (Linux and macOS may move earlier because they come almost free once Phase 0 is done).
+- Order of platforms: Android, Wear OS, Linux (Linux may move earlier because it comes almost free once Phase 0 is done). Apple platforms (macOS, iOS) are deliberately not supported: closed ecosystems.
 - **Mobile is cloud-only for now**: no local Whisper or LLM on phones. Transcription and titles use the optional API backends.
 - Behaviour stays identical everywhere: file name format `YYYY-MM-DD 0902h (n) - Title`, the counter rule, Re-transcribe renames, status lights CPU, GPU, Cloud.
 - Code, comments and file names are English; the UI is English/German (default English).
@@ -15,13 +15,13 @@ Status: Phase 0 (foundation). The WPF app is unchanged and stays the Windows app
 |---|---|---|---|
 | Core | `Jotter.Core` | naming, scan, pipeline (`NoteProcessor`), API backends, settings model, `ISecretStore`, `IAudioTools`, `FfmpegAudioTools`, `Loudness` | any .NET 8 target |
 | Windows UI | `Jotter.App` (WPF) | UI, tray, autostart, NAudio (`AudioTools`), DPAPI (`DpapiSecretStore`) | Windows |
-| Shared UI | `Jotter.Avalonia` | list of notes + transcript (proof today) | Windows, Linux, macOS |
+| Shared UI | `Jotter.Avalonia` | list of notes + transcript (proof today) | Windows, Linux |
 | Mobile | planned | Android app (Kotlin or .NET MAUI/Avalonia, to decide), Wear OS in native Kotlin | later |
 
 ### Platform seams (interfaces)
 
 - `IAudioTools` (decode to 16 kHz WAV, normalize in place). Windows: NAudio. Everywhere else: `FfmpegAudioTools` (FFmpeg command line, looked up next to the app, on the PATH, or via `JOTTER_FFMPEG`). Both use the same gain rule (`Loudness`), so results match. Android will need its own implementation (MediaCodec) or a bundled FFmpeg.
-- `ISecretStore` (protect/unprotect API keys). Windows: DPAPI. Planned: macOS Keychain, Linux libsecret, Android Keystore. The default store keeps nothing, so a missing platform store never writes a key in plain text.
+- `ISecretStore` (protect/unprotect API keys). Windows: DPAPI. Planned: Linux libsecret, Android Keystore. The default store keeps nothing, so a missing platform store never writes a key in plain text.
 - Autostart is injected into `Settings.Load(...)` instead of being referenced.
 - Transcription: `ITranscriber`. Local `WhisperTranscriber` (desktop) or an API transcriber (all platforms).
 
@@ -29,14 +29,14 @@ Status: Phase 0 (foundation). The WPF app is unchanged and stays the Windows app
 
 1. `Settings`, `ApiSettings`, `ProviderConfig`, `AudioFolder`, `AudioTime` moved into Core.
 2. Secret store and audio tools behind interfaces; FFmpeg implementation added; tests for both (they skip FFmpeg tests when it is not installed).
-3. CI builds and tests on Windows, Linux and macOS.
+3. CI builds and tests on Windows and Linux.
 4. This design and a minimal Avalonia window (`Jotter.Avalonia`): list of notes on the left, transcript on the right, folder chooser. It runs on Linux (screenshot: `docs/avalonia-proof.png`); set `JOTTER_FOLDER` to point it at a folder without touching settings.
 
 ## Open items for the next phases
 
 - **Split Core**: `Jotter.Core` still carries the native Whisper/LLamaSharp runtimes (CUDA, CPU) that mobile does not want. Move local inference (`WhisperTranscriber`, `LocalLlm`, `LlamaCpuBackend`, `CudaRuntime`, `ModelManager`) into a `Jotter.Local` project and keep Core free of native packages.
 - **Status lights and app state**: the light logic and processing queue live in `MainWindow.xaml.cs`; extract them into a UI-independent view model so Avalonia and mobile reuse them.
-- **Paths**: `Settings` already uses `Environment.SpecialFolder`, which maps to `~/.config`, `~/Library/Application Support` etc. Android needs an app-specific path provider.
+- **Paths**: `Settings` already uses `Environment.SpecialFolder`, which maps to `~/.config` on Linux. Android needs an app-specific path provider.
 - **Avalonia parity**: playback, rename/delete, settings, theme, tray (Avalonia `TrayIcon`), then retire WPF once nothing is missing.
-- **Packaging**: AppImage/deb (Linux), notarized app (macOS), APK/AAB (Android). Signing and store accounts are decisions for later.
+- **Packaging**: AppImage/deb (Linux), APK/AAB (Android). Signing and store accounts are decisions for later.
 - **Wear OS** sends recordings to the phone app; it never transcribes itself.
