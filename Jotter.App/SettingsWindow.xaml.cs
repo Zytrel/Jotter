@@ -24,7 +24,7 @@ public partial class SettingsWindow : Window
         Result = new Settings
         {
             Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
-            Api = current.Api.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction, StartInTray = current.StartInTray, BackupOriginals = current.BackupOriginals, BackupFolder = current.BackupFolder
+            Api = current.Api.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction, StartInTray = current.StartInTray, BackupOriginals = current.BackupOriginals, BackupFolder = current.BackupFolder, BackupPrune = current.BackupPrune, BackupPruneValue = current.BackupPruneValue, BackupPruneUnit = current.BackupPruneUnit
         };
         Title = Strings.Get("Settings");
         UiLabel.Text = Strings.Get("UiLanguage");
@@ -62,6 +62,11 @@ public partial class SettingsWindow : Window
         BackupBox.IsChecked = Result.BackupOriginals;
         BackupBrowseBtn.Content = Strings.Get("Browse");
         BackupHint.Text = Strings.Get("BackupHint");
+        PruneBox.Content = Strings.Get("PruneBackups");
+        PruneBox.IsChecked = Result.BackupPrune;
+        PruneValueBox.Text = Result.BackupPruneValue.ToString();
+        Fill(PruneUnitBox, BackupPruner.Units.Select(u => (u, Strings.Get("Unit." + u))).ToArray(), Result.BackupPruneUnit);
+        PruneHint.Text = Strings.Get("PruneHint");
         UpdateBackupFolderBox();
         CloseLabelRow.Children.Add(UiHelp.Label(Strings.Get("CloseAction"), Strings.Get("Tip.CloseAction")));
         CloseBox.Content = Strings.Get("CloseToTray");
@@ -91,7 +96,10 @@ public partial class SettingsWindow : Window
     {
         BackupFolderBox.Text = Result.BackupFolder.Length > 0 ? Result.BackupFolder : Strings.Get("BackupDefaultFolder");
         BackupFolderRow.IsEnabled = BackupBox.IsChecked == true;
+        PruneValueBox.IsEnabled = PruneUnitBox.IsEnabled = PruneBox.IsChecked == true;
     }
+
+    void PruneBox_Click(object sender, RoutedEventArgs e) => UpdateBackupFolderBox();
 
     void BackupBox_Click(object sender, RoutedEventArgs e) => UpdateBackupFolderBox();
 
@@ -142,6 +150,9 @@ public partial class SettingsWindow : Window
         Result.UseLlm = LlmBox.IsChecked == true;
         Result.CloseAction = CloseBox.IsChecked != true ? "exit" : ActiveBox.IsChecked == true ? "background" : "tray";
         Result.BackupOriginals = BackupBox.IsChecked == true;
+        Result.BackupPrune = PruneBox.IsChecked == true && int.TryParse(PruneValueBox.Text.Trim(), out var pv) && pv >= 1;   // an invalid number never enables deleting
+        if (int.TryParse(PruneValueBox.Text.Trim(), out var pv2) && pv2 >= 1) Result.BackupPruneValue = pv2;
+        Result.BackupPruneUnit = (string)((ComboBoxItem)PruneUnitBox.SelectedItem).Tag;
         Result.StartInTray = TrayStartBox.IsChecked == true;
         Result.CheckModelUpdates = UpdateBox.IsChecked == true;
         Result.FallbackMode = (string)((ComboBoxItem)FallbackBox.SelectedItem).Tag;

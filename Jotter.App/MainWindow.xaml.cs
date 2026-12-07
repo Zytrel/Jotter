@@ -232,10 +232,12 @@ public partial class MainWindow : Window
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
         settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction; settings.StartInTray = r.StartInTray;
         settings.BackupOriginals = r.BackupOriginals; settings.BackupFolder = r.BackupFolder;
+        settings.BackupPrune = r.BackupPrune; settings.BackupPruneValue = r.BackupPruneValue; settings.BackupPruneUnit = r.BackupPruneUnit;
         settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
         try { settings.Save(); }
         catch (Exception ex) { Log.Error("Settings could not be saved", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
         Strings.Language = settings.UiLanguage;
+        PruneTick(null, EventArgs.Empty);   // enabling the option takes effect right away
         Theme.Apply(settings.Theme);
         UpdateTray();
         ApplyLanguage();
@@ -406,10 +408,32 @@ public partial class MainWindow : Window
         if (HideToTray()) e.Cancel = true;
     }
 
+    System.Windows.Threading.DispatcherTimer? pruneTimer;
+
+    /// <summary>Optional clean-up of old backups: once now, then daily while the app runs. Does nothing unless the user enabled it.</summary>
+    void StartBackupPrune()
+    {
+        pruneTimer ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromHours(24) };
+        pruneTimer.Tick -= PruneTick; pruneTimer.Tick += PruneTick;
+        pruneTimer.Start();
+        PruneTick(null, EventArgs.Empty);
+    }
+
+    async void PruneTick(object? sender, EventArgs e)
+    {
+        if (!settings.BackupPrune) return;
+        var dir = OriginalBackup.ResolveFolder(settings.BackupFolder, settings.Folder);
+        if (dir == null) return;
+        var (audio, value, unit) = (settings.Folder, settings.BackupPruneValue, settings.BackupPruneUnit);
+        try { await Task.Run(() => BackupPruner.Prune(dir, audio, value, unit, DateTime.UtcNow)); }
+        catch (Exception ex) { Log.Error("Backup prune failed", ex); }
+    }
+
     async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         if (settings.StartInTray && settings.CloseAction != "exit") HideToTray();   // "Start in the tray" option: begin hidden
         UpdateHeader();
+        StartBackupPrune();
         if (!settings.AlphaNoticeShown)
         {
             // Alpha: recordings are renamed, normalized (overwritten) and deleted automatically, so ask for a backup once.

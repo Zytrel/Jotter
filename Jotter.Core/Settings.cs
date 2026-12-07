@@ -37,6 +37,11 @@ public class Settings
     public bool BackupOriginals { get; set; } = true;
     /// <summary>Backup folder; empty = a "Backup" subfolder of the audio folder.</summary>
     public string BackupFolder { get; set; } = "";
+    /// <summary>Delete backups older than BackupPruneValue BackupPruneUnit (permanent). Off by default: backups are kept forever.</summary>
+    public bool BackupPrune { get; set; } = false;
+    public int BackupPruneValue { get; set; } = 90;
+    /// <summary>"days", "weeks" or "months".</summary>
+    public string BackupPruneUnit { get; set; } = "days";
     /// <summary>True once the "this is an alpha, back up your folder" notice was shown (only on the very first start).</summary>
     public bool AlphaNoticeShown { get; set; }
     /// <summary>Settings file generation; used to apply changed defaults once to existing files.</summary>
