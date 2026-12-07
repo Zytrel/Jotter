@@ -24,7 +24,7 @@ public partial class SettingsWindow : Window
         Result = new Settings
         {
             Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
-            Api = current.Api.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction, StartInTray = current.StartInTray
+            Api = current.Api.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction, StartInTray = current.StartInTray, BackupOriginals = current.BackupOriginals, BackupFolder = current.BackupFolder
         };
         Title = Strings.Get("Settings");
         UiLabel.Text = Strings.Get("UiLanguage");
@@ -58,6 +58,11 @@ public partial class SettingsWindow : Window
         Fill(DeviceBox, [("auto", Strings.Get("DeviceAuto")), ("gpu", Strings.Get("DeviceGpu")), ("cpu", Strings.Get("DeviceCpu"))], Result.WhisperDevice);
         FolderBox.Text = Result.Folder;
         LlmBox.IsChecked = Result.UseLlm;
+        BackupBox.Content = Strings.Get("BackupOriginals"); BackupBox.ToolTip = Strings.Get("Tip.BackupOriginals");
+        BackupBox.IsChecked = Result.BackupOriginals;
+        BackupBrowseBtn.Content = Strings.Get("Browse");
+        BackupHint.Text = Strings.Get("BackupHint");
+        UpdateBackupFolderBox();
         CloseLabelRow.Children.Add(UiHelp.Label(Strings.Get("CloseAction"), Strings.Get("Tip.CloseAction")));
         CloseBox.Content = Strings.Get("CloseToTray");
         ActiveBox.Content = Strings.Get("TrayActive");
@@ -80,6 +85,21 @@ public partial class SettingsWindow : Window
             box.Items.Add(item);
             if (code == selected) box.SelectedItem = item;
         }
+    }
+
+    void UpdateBackupFolderBox()
+    {
+        BackupFolderBox.Text = Result.BackupFolder.Length > 0 ? Result.BackupFolder : Strings.Get("BackupDefaultFolder");
+        BackupFolderRow.IsEnabled = BackupBox.IsChecked == true;
+    }
+
+    void BackupBox_Click(object sender, RoutedEventArgs e) => UpdateBackupFolderBox();
+
+    void BackupBrowse_Click(object sender, RoutedEventArgs e)
+    {
+        var start = OriginalBackup.ResolveFolder(Result.BackupFolder, Result.Folder);
+        var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = start != null && Directory.Exists(start) ? start : null };
+        if (dlg.ShowDialog(this) == true) { Result.BackupFolder = dlg.FolderName; UpdateBackupFolderBox(); }
     }
 
     void Browse_Click(object sender, RoutedEventArgs e)
@@ -121,6 +141,7 @@ public partial class SettingsWindow : Window
         Result.Theme = (string)((ComboBoxItem)ThemeBox.SelectedItem).Tag;
         Result.UseLlm = LlmBox.IsChecked == true;
         Result.CloseAction = CloseBox.IsChecked != true ? "exit" : ActiveBox.IsChecked == true ? "background" : "tray";
+        Result.BackupOriginals = BackupBox.IsChecked == true;
         Result.StartInTray = TrayStartBox.IsChecked == true;
         Result.CheckModelUpdates = UpdateBox.IsChecked == true;
         Result.FallbackMode = (string)((ComboBoxItem)FallbackBox.SelectedItem).Tag;
