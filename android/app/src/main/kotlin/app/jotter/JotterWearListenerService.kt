@@ -1,0 +1,82 @@
+package app.jotter
+
+import android.util.Log
+import app.jotter.core.WearHeader
+import app.jotter.data.WearInbox
+import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.wearable.ChannelClient
+import com.google.android.gms.wearable.Wearable
+import com.google.android.gms.wearable.WearableListenerService
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+
+/** Receives recordings from the Wear OS app, see docs/wear-protocol.md. */
+class JotterWearListenerService : WearableListenerService() {
+
+    override fun onChannelOpened(channel: ChannelClient.Channel) {
+        if (channel.path != PATH) return
+        // Callbacks run on a worker thread of the service; blocking here is the documented way to read the stream.
+        val client = Wearable.getChannelClient(this)
+        val inbox = WearInbox(this)
+        var partial: File? = null
+        try {
+            val input = Tasks.await(client.getInputStream(channel))
+            input.use {
+                val header = WearHeader.parse(readLine(it))
+                if (inbox.alreadyReceived(header.id)) {
+                    ack(channel.nodeId, header.id)   // a retry of something already stored
+                    return
+                }
+                val part = inbox.tempFile(header.id).also { f -> partial = f }
+                copyExactly(it, part, header.size)
+                inbox.store(header, part)
+                partial = null
+                ack(channel.nodeId, header.id)
+            }
+        } catch (e: Exception) {
+            // No ack: the watch keeps the recording and retries.
+            Log.w(TAG, "Receiving a recording failed: ${e.message}")
+            partial?.delete()
+        } finally {
+            runCatching { Tasks.await(client.close(channel)) }
+        }
+    }
+
+    private fun ack(nodeId: String, id: String) {
+        Tasks.await(Wearable.getMessageClient(this).sendMessage(nodeId, ACK_PATH, id.toByteArray(Charsets.UTF_8)))
+    }
+
+    private fun readLine(input: InputStream): String {
+        val buf = java.io.ByteArrayOutputStream()
+        while (true) {
+            val b = input.read()
+            require(b >= 0) { "Channel ended inside the header" }
+            if (b == '\n'.code) break
+            buf.write(b)
+            require(buf.size() <= MAX_HEADER) { "Header too long" }
+        }
+        return buf.toString(Charsets.UTF_8.name())
+    }
+
+    private fun copyExactly(input: InputStream, target: File, size: Long) {
+        FileOutputStream(target).use { out ->
+            val buffer = ByteArray(64 * 1024)
+            var left = size
+            while (left > 0) {
+                val n = input.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
+                require(n >= 0) { "Channel ended after ${size - left} of $size bytes" }
+                out.write(buffer, 0, n)
+                left -= n
+            }
+            out.fd.sync()
+        }
+    }
+
+    companion object {
+        const val PATH = "/jotter/recording/v1"
+        const val ACK_PATH = "/jotter/ack/v1"
+        private const val MAX_HEADER = 4096
+        private const val TAG = "JotterWear"
+    }
+}

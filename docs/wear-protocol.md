@@ -52,7 +52,7 @@ Both apps must use the same **application id** (`app.jotter` on the phone, `app.
 1. `JotterWearListenerService` (a `WearableListenerService`) receives `onChannelOpened`, reads the header line, then `size` bytes.
 2. It checks the id against its list of received ids (kept for 30 days).
 3. It saves the audio as `Recording YYYY-MM-DD HH-mm.m4a` (local time of `startedAt`, with ` (2)` etc. if that name exists) into the **audio folder** that the user chose in the app. That is a placeholder name; the normal pipeline (transcribe, title, rename to `YYYY-MM-DD HHmmh (n) - Title.m4a`) renames it later. If no folder is chosen yet, or it is not writable, the file goes to the app's private `inbox/` and is moved into the folder as soon as one is available. Either place counts as durably stored.
-4. Sends the ack, then starts processing in the background (the green "new note" dot appears for it like for any other note).
+4. Sends the ack. Transcription, titles and renaming happen the next time the phone app is open (the prototype processes only while the app is open, like the desktop app); the green "new note" dot appears for the recording like for any other new note.
 
 ## Errors
 
