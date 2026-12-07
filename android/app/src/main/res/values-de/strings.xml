@@ -1,4 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hello">Jotter für Android (Prototyp)</string>
+    <string name="back">Zurück</string>
+    <string name="settings">Einstellungen</string>
+    <string name="process_now">Jetzt verarbeiten</string>
+    <string name="processing">Verarbeite %1$d von %2$d…</string>
+    <string name="no_folder">Wähle den Ordner mit deinen Sprachnotizen. Jotter transkribiert, betitelt und benennt die Aufnahmen darin um, solange die App geöffnet ist.</string>
+    <string name="folder_lost">Der Audio-Ordner ist nicht mehr verfügbar. Bitte wähle ihn erneut.</string>
+    <string name="choose_folder">Ordner wählen</string>
+    <string name="no_notes">Noch keine Aufnahmen in diesem Ordner.</string>
+    <string name="not_processed">Noch nicht verarbeitet</string>
+    <string name="key_missing">Kein API-Schlüssel für %1$s. Tippen, um die Einstellungen zu öffnen.</string>
+    <string name="play">Abspielen</string>
+    <string name="stop">Stopp</string>
+    <string name="rename">Umbenennen</string>
+    <string name="new_title">Neuer Titel</string>
+    <string name="delete">Löschen</string>
+    <string name="delete_confirm">„%1$s“ und das Transkript löschen?</string>
+    <string name="retranscribe">Neu transkribieren</string>
+    <string name="transcript">Transkript</string>
+    <string name="save">Speichern</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="folder">Audio-Ordner</string>
+    <string name="folder_not_set">Nicht gesetzt</string>
+    <string name="cloud">Cloud-Dienst</string>
+    <string name="cloud_note">Aufnahmen werden zur Transkription und für Titel an diesen Anbieter gesendet. Die Handy-App führt selbst keine Modelle aus.</string>
+    <string name="provider">Anbieter</string>
+    <string name="endpoint">Endpunkt-URL (https)</string>
+    <string name="api_key">API-Schlüssel</string>
+    <string name="key_saved">Gespeichert</string>
+    <string name="save_key">Schlüssel speichern</string>
+    <string name="remove_key">Schlüssel entfernen</string>
+    <string name="transcribe_model">Sprachmodell (leer = Standard)</string>
+    <string name="text_model">Titelmodell (leer = Standard)</string>
+    <string name="speech_language">Sprache der Aufnahmen</string>
+    <string name="lang_auto">Automatisch erkennen</string>
+    <string name="lang_en">Englisch</string>
+    <string name="lang_de">Deutsch</string>
+    <string name="ai_titles">Titel vom Anbieter (aus: einfache regelbasierte Titel)</string>
+    <string name="backup_originals">Originale vor dem Löschen sichern</string>
+    <string name="backup_note">Ist das an, wird eine Aufnahme ohne Sprache zuerst in einen „Backup“-Ordner im Audio-Ordner kopiert und dann gelöscht.</string>
 </resources>
