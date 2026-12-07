@@ -1,0 +1,118 @@
+package app.jotter.core
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/** Providers that speak the OpenAI HTTP API (the mobile prototype supports these; the desktop app has more). */
+enum class ApiProvider(val id: String, val displayName: String, val defaultUrl: String, val transcribeModel: String, val textModel: String) {
+    OPENAI("openai", "OpenAI", "https://api.openai.com/v1", "whisper-1", "gpt-4o-mini"),
+    GROQ("groq", "Groq", "https://api.groq.com/openai/v1", "whisper-large-v3-turbo", "llama-3.1-8b-instant"),
+    CUSTOM("custom", "OpenAI-compatible (custom)", "https://", "whisper-1", "gpt-4o-mini");
+
+    companion object {
+        fun fromId(id: String): ApiProvider = entries.firstOrNull { it.id == id } ?: GROQ
+    }
+}
+
+/** Connection data for one backend. The key lives in memory only while a request runs; it is never logged. */
+data class ApiEndpoint(val baseUrl: String, val key: String, val transcribeModel: String, val textModel: String) {
+    fun url(path: String): okhttp3.HttpUrl {
+        val u = baseUrl.trim().toHttpUrl()
+        require(u.isHttps) { "The API endpoint must use https." }
+        if (u.encodedPath.contains("/" + path.trimEnd('/'))) return u
+        return u.newBuilder().encodedPath(u.encodedPath.trimEnd('/') + "/" + path.trimStart('/')).build()
+    }
+
+    fun safe(body: String): String {
+        var b = body
+        if (key.isNotEmpty()) b = b.replace(key, "***")
+        return if (b.length > 300) b.substring(0, 300) else b
+    }
+}
+
+class ApiException(message: String, val code: Int = 0) : IOException(message)
+
+/** Speech-to-text and titles over an OpenAI-compatible API. Blocking: call from a background dispatcher. */
+class OpenAiCompatClient(
+    private val endpoint: ApiEndpoint,
+    private val http: OkHttpClient = defaultHttp(),
+) {
+    /** [audio] is sent as it is (m4a/mp3/wav/ogg/flac are accepted by OpenAI and Groq, up to 25 MB). */
+    fun transcribe(audio: ByteArray, fileName: String, mime: String, language: String = "auto"): String {
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", fileName, audio.toRequestBody(mime.toMediaType()))
+            .addFormDataPart("model", endpoint.transcribeModel)
+            .addFormDataPart("response_format", "json")
+        if (language != "auto") form.addFormDataPart("language", language)
+        val body = send(request("audio/transcriptions").post(form.build()), "Transcription API")
+        return parseObject(body)["text"]?.jsonPrimitive?.contentOrNull?.trim()
+            ?: throw ApiException("Transcription API returned no text.")
+    }
+
+    /** A short title, or null when the model fails or answers nonsense (the caller then uses [HeuristicTitle]). */
+    fun title(transcript: String): String? {
+        val text = if (transcript.length > 3000) transcript.substring(0, 3000) else transcript
+        val payload = buildJsonObject {
+            put("model", endpoint.textModel)
+            put("max_tokens", 24)
+            put("temperature", 0.2)
+            put("messages", buildJsonArray {
+                add(buildJsonObject { put("role", "system"); put("content", TextTasks.TITLE_PROMPT) })
+                add(buildJsonObject { put("role", "user"); put("content", text) })
+            })
+        }
+        val body = send(
+            request("chat/completions").post(payload.toString().toRequestBody("application/json".toMediaType())),
+            "Title API",
+        )
+        val content = parseObject(body)["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+            ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
+        return TextTasks.cleanTitle(content)
+    }
+
+    private fun request(path: String): Request.Builder {
+        val b = Request.Builder().url(endpoint.url(path)).header("User-Agent", USER_AGENT)
+        if (endpoint.key.isNotEmpty()) b.header("Authorization", "Bearer ${endpoint.key}")
+        return b
+    }
+
+    private fun send(req: Request.Builder, what: String): String {
+        http.newCall(req.build()).execute().use { resp ->
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                val hint = if (resp.code == 403) " Hint: 403 usually means the provider or a VPN/proxy in front of it blocks this connection." else ""
+                throw ApiException("$what returned ${resp.code}: ${endpoint.safe(body)}$hint", resp.code)
+            }
+            return body
+        }
+    }
+
+    private fun parseObject(body: String): JsonObject = Json.parseToJsonElement(body).jsonObject
+
+    companion object {
+        const val USER_AGENT = "Jotter/1.0 (+https://github.com/Zytrel/Jotter)"
+        fun defaultHttp(): OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(5, TimeUnit.MINUTES)
+            .readTimeout(5, TimeUnit.MINUTES)
+            .build()
+    }
+}
