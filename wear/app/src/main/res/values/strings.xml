@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Jotter</string>
+    <string name="tap_to_record">Tap to record</string>
+    <string name="recording">Recording %1$s</string>
+    <string name="record">Record</string>
+    <string name="stop">Stop</string>
+    <string name="waiting_to_send">%1$d waiting to send</string>
+    <string name="all_sent">All notes sent</string>
+    <string name="send_now">Send now</string>
+    <string name="mic_permission_needed">Microphone permission is needed</string>
+    <string name="grant_permission">Allow</string>
+    <string name="recording_failed">Recording failed</string>
+</resources>
