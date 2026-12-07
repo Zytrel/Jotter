@@ -16,8 +16,18 @@ android {
         versionName = "0.1.0-android-prototype"
     }
 
+    // Shared public debug key (see signing/README.md): phone and watch must be signed alike for the Data Layer.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = rootProject.file("../signing/jotter-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
-        // Debug APK only for now: signed with the debug key, no release signing.
+        // Debug APK only for now: signed with the shared debug key, no release signing.
         debug { }
     }
 
