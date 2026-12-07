@@ -12,5 +12,5 @@ public class CrashReportTests
     }
 
     [Fact]
-    public void AlphaNoticeIsNotShownYetForNewSettings() => Assert.False(new Settings().AlphaNoticeShown);
+    public void AlphaNoticeAsksForABackup() => Assert.Contains("back up", Strings.Get("AlphaNotice"));
 }
