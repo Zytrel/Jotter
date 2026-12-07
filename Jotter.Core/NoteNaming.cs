@@ -11,8 +11,14 @@ public static class NoteNaming
     // Older notes renamed by hand or before the " - " scheme ("2026-12-03 0505h Title", "2026-12-03 05-05 Title") also count as named.
     static readonly Regex Legacy = new(@"^\d{4}-\d{2}-\d{2} (\d{4}h|\d{2}-\d{2})( \(\d+\))? .+$", RegexOptions.Compiled);
 
-    public static bool IsAlreadyNamed(string fileNameWithoutExtension) =>
-        Done.IsMatch(fileNameWithoutExtension) || Legacy.IsMatch(fileNameWithoutExtension);
+    // Recorder placeholders ("2026-12-07 06-15 - Recording", "... Aufnahme 3"): these still need a real title.
+    static readonly Regex Placeholder = new(@"^(neue )?(recording|aufnahme|voice|sprachaufnahme)( \d+)?$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    public static bool IsAlreadyNamed(string fileNameWithoutExtension)
+    {
+        if (Done.IsMatch(fileNameWithoutExtension)) return true;
+        return Legacy.IsMatch(fileNameWithoutExtension) && !Placeholder.IsMatch(TitleOf(fileNameWithoutExtension).Trim());
+    }
 
     static readonly Regex Recorded = new(@"(\d{4})-(\d{2})-(\d{2})[ _T](\d{2})[-.:](\d{2})", RegexOptions.Compiled);
 
