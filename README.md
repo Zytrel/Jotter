@@ -54,7 +54,7 @@ An Android prototype (cloud-only, debug builds) lives in [`android/`](android), 
 
 ## Installation
 
-Download `Jotter-Setup-<version>-Release.exe` from the [Releases](https://github.com/Zytrel/Jotter/releases) page and run it. It installs per user by default (no admin rights needed) and includes the .NET runtime, so nothing else has to be installed. Settings, models and logs are kept when you uninstall. To build the installer yourself: `pwsh installer/build-installer.ps1 [-Configuration Release|Debug]` (needs the .NET 8 SDK and [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
+Download `Jotter-Setup-v<version>-Release.exe` from the [Releases](https://github.com/Zytrel/Jotter/releases) page and run it. It installs per user by default (no admin rights needed) and includes the .NET runtime, so nothing else has to be installed. Settings, models and logs are kept when you uninstall. To build the installer yourself: `pwsh installer/build-installer.ps1 [-Configuration Release|Debug]` (needs the .NET 8 SDK and [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
 
 ## Re-transcribe
 
