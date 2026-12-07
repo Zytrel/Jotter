@@ -1,4 +1,4 @@
-namespace Jotter.App;
+namespace Jotter.Core;
 
 /// <summary>Pure helpers for the audio position display and the seek bar.</summary>
 public static class AudioTime

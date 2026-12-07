@@ -29,7 +29,7 @@ public class AudioTools : IAudioTools
         // (.mp3, .flac, .ogg, raw .aac) cannot be re-encoded in their own format here, so they are left as they are rather than
         // getting AAC data under the wrong extension, which many players cannot open.
         var ext = Path.GetExtension(path).ToLowerInvariant();
-        if (ext is not (".m4a" or ".wav")) { Log.Info($"Normalizing skipped for {ext} files (format kept): {path}"); return; }
+        if (!Loudness.CanNormalize(path)) { Log.Info($"Normalizing skipped for {ext} files (format kept): {path}"); return; }
         // Two passes over the file instead of holding every sample in memory: a long recording would otherwise need several GB
         // of RAM. The gain and the written samples are the same as before.
         double sum = 0; float peak = 0; long count = 0;
@@ -44,12 +44,8 @@ public class AudioTools : IAudioTools
                 count += n;
             }
         }
-        if (count == 0) return;
-        var rms = Math.Sqrt(sum / count);
-        if (rms < 1e-6 || peak < 1e-6) return;
-        var gain = Math.Min(0.1 / rms, 0.89 / peak);          // -20 dBFS RMS target, peak max -1 dBFS
-        gain = Math.Min(gain, 10);
-        if (Math.Abs(gain - 1) < 0.05) return;
+        var gain = Loudness.ComputeGain(sum, peak, count);
+        if (gain == 1) return;
 
         var tmp = path + ".tmp" + ext;
         try

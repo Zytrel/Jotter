@@ -1,6 +1,5 @@
-using System.IO;
 
-namespace Jotter.App;
+namespace Jotter.Core;
 
 /// <summary>The audio folder is empty on a fresh install; nothing is scanned, watched or processed until the user chooses one.</summary>
 public static class AudioFolder
