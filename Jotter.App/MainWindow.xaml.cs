@@ -26,6 +26,16 @@ public partial class MainWindow : Window
     }
 
     string folder => settings.Folder;
+    readonly UnreadTracker unread = new(UnreadTracker.DefaultPath);
+
+    /// <summary>Redraws the list entries (green "new" dots, tooltip language) without touching the selection.</summary>
+    void RefreshDots()
+    {
+        UnreadDot.IsUnread = unread.IsUnread;
+        refreshingDots = true;
+        try { NotesList.Items.Refresh(); } finally { refreshingDots = false; }
+    }
+    bool refreshingDots;
     // Transcript editing: the text box is editable; changes are written to the .txt when focus leaves, when another note is chosen, on rename and on exit.
     string? shownNote;        // note whose transcript is in the box
     bool transcriptDirty, settingTranscript;
@@ -76,6 +86,7 @@ public partial class MainWindow : Window
         UpdateHeader();
         UpdatePauseUi();
         NotesList_SelectionChanged(null!, null!);
+        RefreshDots();
     }
 
     /// <summary>Auto-transcribe is paused by the user (this session only). Manual re-transcribe still works.</summary>
@@ -799,7 +810,7 @@ public partial class MainWindow : Window
         finally
         {
             scanning = false; runCts?.Dispose(); runCts = null;
-            if (renamedTo != null) { RefreshList(); NotesList.SelectedItem = renamedTo; }   // the note has a new name now
+            if (renamedTo != null) { unread.Rename(name, renamedTo); RefreshList(); NotesList.SelectedItem = renamedTo; }   // the note has a new name now
             NotesList_SelectionChanged(null!, null!);
         }
         if (autoPaused) { ProgressStrip.Visibility = Visibility.Collapsed; SetReady(); return; }
@@ -811,11 +822,15 @@ public partial class MainWindow : Window
     {
         var sel = Selected;
         if (!AudioFolder.IsUsable(folder)) { if (NotesList.ItemsSource is List<string> { Count: > 0 }) NotesList.ItemsSource = new List<string>(); return; }
+        // (the unread state is synced below, once the names are known)
         var names = Directory.EnumerateFiles(folder)
             .Where(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
             .Select(f => Path.GetFileNameWithoutExtension(f)).Concat(NoteProcessor.FindOrphanTranscripts(folder)).OrderByDescending(n => n).ToList();
+        var dotsChanged = unread.Sync(folder, names);
+        if (sel != null && IsVisible && unread.MarkRead(sel)) dotsChanged = true;   // the note on screen is not "new" any more
         if (NotesList.ItemsSource is List<string> current && current.SequenceEqual(names))
         {
+            if (dotsChanged) RefreshDots();
             // Same notes as shown: re-setting the list would stop playback and reload the transcript (caret jumps) after every
             // processed file. Only pick up a transcript that was written meanwhile for the shown note.
             if (sel != null && shownNote == sel && !transcriptDirty)
@@ -827,6 +842,7 @@ public partial class MainWindow : Window
             UpdateHeader();
             return;
         }
+        UnreadDot.IsUnread = unread.IsUnread;
         NotesList.ItemsSource = names;
         if (sel != null && names.Contains(sel)) NotesList.SelectedItem = sel;
         UpdateHeader();
@@ -834,7 +850,9 @@ public partial class MainWindow : Window
 
     void NotesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (refreshingDots) return;
         var name = Selected;
+        if (name != null && IsVisible && unread.MarkRead(name)) RefreshDots();   // opening a note clears its dot
         SaveTranscript();   // keep edits of the note that was shown before
         StopPlayback();   // position and length belong to the selected note
         var orphan = name != null && !HasAudio(name);   // transcript without a recording: read-only, can only be deleted
@@ -983,6 +1001,7 @@ public partial class MainWindow : Window
             File.Move(audio, target);
             if (File.Exists(txt)) File.Move(txt, txtTarget);
             if (editedNotes.Remove(old)) editedNotes.Add(name);   // keep asking before Re-transcribe replaces hand edits
+            unread.Rename(old, name);
         }
         catch (Exception ex)
         {
