@@ -950,14 +950,21 @@ public partial class MainWindow : Window
         if (Selected == null) return;
         SaveTranscript();
         var old = Selected;
-        var input = Interaction.InputBox(Strings.Get("RenamePrompt"), Strings.Get("Rename"), old);
-        if (string.IsNullOrWhiteSpace(input) || input == old) return;
-        StopPlayback();
-        var name = NoteNaming.SanitizeTitle(input);
-        if (name == old) return;
+        // Named notes: only the title can be changed. Date, time and counter stay, so the note never looks new to the next scan
+        // (it would be transcribed, normalized and renamed again, or even deleted when silent).
+        var named = NoteNaming.IsAlreadyNamed(old);
+        var input = Interaction.InputBox(Strings.Get(named ? "RenameTitlePrompt" : "RenamePrompt"), Strings.Get("Rename"), named ? NoteNaming.TitleOf(old) : old);
+        if (string.IsNullOrWhiteSpace(input)) return;
+        var name = old;
         try
         {
             var audio = AudioPath(old);
+            name = named
+                ? NoteNaming.RenamedFor(old, input, Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>()
+                    .Where(n => !string.Equals(n, old, StringComparison.OrdinalIgnoreCase)), File.GetCreationTime(audio), File.GetLastWriteTime(audio))
+                : NoteNaming.SanitizeTitle(input);
+            if (name == old) return;
+            StopPlayback();
             var target = Path.Combine(folder, name + Path.GetExtension(audio));
             var txt = Path.Combine(folder, old + ".txt");
             var txtTarget = Path.Combine(folder, name + ".txt");

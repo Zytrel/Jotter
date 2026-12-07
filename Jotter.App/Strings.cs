@@ -166,6 +166,7 @@ public static class Strings
         ["GpuNotUsable"] = ("GPU not usable, using CPU (graphics card too old or too small for the speech model). You can change this in the settings.", "GPU nicht nutzbar, verwende CPU (Grafikkarte zu alt oder zu klein für das Sprachmodell). Das lässt sich in den Einstellungen ändern."),
         ["Done"] = ("{0} recording(s) processed.", "{0} Aufnahme(n) verarbeitet."),
         ["RenamePrompt"] = ("New name (without extension):", "Neuer Name (ohne Endung):"),
+        ["RenameTitlePrompt"] = ("New title (date and time stay):", "Neuer Titel (Datum und Uhrzeit bleiben):"),
         ["NameExists"] = ("A note with this name already exists.", "Name existiert bereits."),
         ["DeleteConfirm"] = ("Permanently delete \"{0}\"?", "„{0}“ endgültig löschen?"),
         ["SpeechLanguage"] = ("Speech recognition language", "Sprache der Erkennung"),

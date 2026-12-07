@@ -81,6 +81,15 @@ public static class NoteNaming
         return Build(when, NextCounter(when, otherNames), title);
     }
 
+    static readonly Regex TitlePart = new(@"^\d{4}-\d{2}-\d{2} (?:\d{4}h|\d{2}-\d{2})(?: \(\d+\))?(?: - | )(.+)$", RegexOptions.Compiled);
+
+    /// <summary>The title of a named note ("2026-12-03 0505h (2) - Title" gives "Title"); the whole name if it has no date part.</summary>
+    public static string TitleOf(string nameWithoutExtension)
+    {
+        var m = TitlePart.Match(nameWithoutExtension);
+        return m.Success ? m.Groups[1].Value : nameWithoutExtension;
+    }
+
     public static string SanitizeTitle(string title)
     {
         var sb = new StringBuilder();
