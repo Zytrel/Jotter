@@ -1,7 +1,7 @@
 <#
 Builds the Windows installer (self-contained win-x64) with Inno Setup, for the Debug or Release configuration.
 Usage (from the repo root):  pwsh installer/build-installer.ps1 [-Configuration Release|Debug] [-Version 1.0.0-Alpha1]
-Needs the .NET 8 SDK and Inno Setup 6 (winget install JRSoftware.InnoSetup). Output: installer/Output/Jotter-Setup-<version>-<Configuration>.exe
+Needs the .NET 8 SDK and Inno Setup 6 (winget install JRSoftware.InnoSetup). Output: installer/Output/Jotter-Setup-v<version>-<Configuration>.exe
 #>
 param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Release', [string]$Version = '1.0.0-Alpha1')
 $ErrorActionPreference = 'Stop'

@@ -53,7 +53,7 @@ Ein Android-Prototyp (nur Cloud, Debug-Builds) liegt in [`android/`](android), s
 
 ## Installation
 
-`Jotter-Setup-<Version>-Release.exe` von der [Releases](https://github.com/Zytrel/Jotter/releases)-Seite laden und starten. Standardmäßig wird pro Benutzer installiert (keine Adminrechte nötig); die .NET-Laufzeit ist enthalten, es muss nichts weiter installiert werden. Einstellungen, Modelle und Logs bleiben beim Deinstallieren erhalten. Den Installer selbst bauen: `pwsh installer/build-installer.ps1 [-Configuration Release|Debug]` (braucht das .NET-8-SDK und [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
+`Jotter-Setup-v<Version>-Release.exe` von der [Releases](https://github.com/Zytrel/Jotter/releases)-Seite laden und starten. Standardmäßig wird pro Benutzer installiert (keine Adminrechte nötig); die .NET-Laufzeit ist enthalten, es muss nichts weiter installiert werden. Einstellungen, Modelle und Logs bleiben beim Deinstallieren erhalten. Den Installer selbst bauen: `pwsh installer/build-installer.ps1 [-Configuration Release|Debug]` (braucht das .NET-8-SDK und [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
 
 ## Neu transkribieren
 
