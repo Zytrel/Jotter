@@ -53,6 +53,7 @@ public static class Strings
         ["ModelClose"] = ("Close", "Schließen"),
         ["Working"] = ("working…", "läuft…"),
         ["Normalized"] = ("Volume normalized", "Lautstärke normalisiert"),
+        ["TranscriptOnly"] = ("Transcript only (the recording is missing)", "Nur Transkript (die Aufnahme fehlt)"),
         ["FolderMissing"] = ("Folder not found. Please select your audio folder.", "Ordner nicht gefunden. Bitte wähle deinen Audio-Ordner."),
         ["NoNew"] = ("No new recordings.", "Keine neuen Aufnahmen."),
         ["ProcessingFile"] = ("Processing {0}/{1}: {2} (the first run downloads the Whisper model)", "Verarbeite {0}/{1}: {2} (der erste Start lädt das Whisper-Modell)"),
