@@ -23,6 +23,10 @@ The UI shows the list of notes, the transcript of the selected note (you can edi
 
 ![Jotter main window](docs/screenshot.png)
 
+## Other platforms
+
+An Android prototype (cloud-only, debug builds) lives in [`android/`](android), see [docs/android.md](docs/android.md); the Wear OS recorder is in [`wear/`](wear). Platform plan: [docs/cross-platform.md](docs/cross-platform.md).
+
 ## Requirements
 
 - Windows x64. The installer includes the .NET runtime; only a self-built or zipped version needs the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
