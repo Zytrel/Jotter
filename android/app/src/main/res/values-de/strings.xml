@@ -37,6 +37,11 @@
     <string name="lang_de">Deutsch</string>
     <string name="ai_titles">Titel vom Anbieter (aus: einfache regelbasierte Titel)</string>
     <string name="backup_originals">Originale vor dem Löschen sichern</string>
+    <string name="prune_backups">Backups löschen, die älter sind als</string>
+    <string name="prune_note">Standardmäßig aus: Backups bleiben für immer erhalten. Wenn an, werden Backups, die älter sind (gezählt ab dem Zeitpunkt der Kopie), DAUERHAFT gelöscht, bei jeder Aktualisierung der App. Betroffen sind nur Audiodateien direkt im Backup-Ordner.</string>
+    <string name="unit_days">Tage</string>
+    <string name="unit_weeks">Wochen</string>
+    <string name="unit_months">Monate</string>
     <string name="backup_note">Ist das an, wird eine Aufnahme ohne Sprache zuerst in einen „Backup“-Ordner im Audio-Ordner kopiert und dann gelöscht.</string>
     <string name="tab_record">Aufnehmen</string>
     <string name="tab_listen">Anhören</string>
