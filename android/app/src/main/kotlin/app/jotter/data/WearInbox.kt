@@ -1,0 +1,62 @@
+package app.jotter.data
+
+import android.content.Context
+import app.jotter.core.WearHeader
+import java.io.File
+
+/**
+ * Recordings from the watch. They go straight into the audio folder when one is usable; otherwise they wait in the app-private
+ * inbox until [flush] can move them. Both places count as durably stored (docs/wear-protocol.md).
+ */
+class WearInbox(private val context: Context) {
+    private val dir = File(context.filesDir, "inbox").apply { mkdirs() }
+    private val prefs = context.getSharedPreferences("jotter_wear", Context.MODE_PRIVATE)
+
+    fun alreadyReceived(id: String): Boolean {
+        val cutoff = System.currentTimeMillis() - KEEP_IDS_MS
+        return prefs.all.entries.any { it.key == id && ((it.value as? Long) ?: 0L) > cutoff }
+    }
+
+    fun tempFile(id: String) = File(dir, "$id.part")
+
+    /** Stores a fully received recording. Returns normally only when it is durably stored. */
+    fun store(header: WearHeader, received: File) {
+        val settings = SettingsStore(context).load()
+        val store = if (settings.folderSet) NoteStore(context, settings.folderUri).takeIf { it.available } else null
+        val placeholder = WearHeader.placeholderName(header.localStart, store?.existingBaseNames().orEmpty() + pendingNames())
+        if (store != null) {
+            received.inputStream().use { store.createAudio(placeholder, header.ext, it) }
+            received.delete()
+        } else {
+            check(received.renameTo(File(dir, "$placeholder.${header.ext}"))) { "Cannot move the recording into the inbox" }
+        }
+        prefs.edit().putLong(header.id, System.currentTimeMillis()).apply()
+        prune()
+    }
+
+    /** Moves inbox files into the audio folder. Call when the folder is known to work. */
+    fun flush(store: NoteStore) {
+        for (f in dir.listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(".part") }) {
+            val base = f.nameWithoutExtension
+            val ext = f.extension
+            val existing = store.existingBaseNames()
+            val name = if (base !in existing) base
+            else WearHeader.placeholderName(app.jotter.core.NoteNaming.timeFromFileName(base) ?: java.time.LocalDateTime.now(), existing)
+            runCatching { f.inputStream().use { store.createAudio(name, ext, it) } }.onSuccess { f.delete() }
+        }
+    }
+
+    private fun pendingNames() = dir.listFiles().orEmpty().map { it.nameWithoutExtension }
+
+    private fun prune() {
+        val cutoff = System.currentTimeMillis() - KEEP_IDS_MS
+        val e = prefs.edit()
+        prefs.all.forEach { (k, v) -> if (((v as? Long) ?: 0L) < cutoff) e.remove(k) }
+        e.apply()
+        dir.listFiles().orEmpty().filter { it.name.endsWith(".part") && it.lastModified() < System.currentTimeMillis() - 60 * 60 * 1000 }.forEach { it.delete() }
+    }
+
+    companion object {
+        const val KEEP_IDS_MS = 30L * 24 * 60 * 60 * 1000
+    }
+}

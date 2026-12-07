@@ -93,6 +93,19 @@ class NoteStore(private val context: Context, treeUri: String) {
         } ?: error("Cannot read ${note.fileName}")
     }
 
+    /** Writes a new recording "<baseName>.<ext>" into the audio folder from [input]. */
+    fun createAudio(baseName: String, ext: String, input: java.io.InputStream) {
+        val dir = root ?: error("No audio folder")
+        val mime = when (ext) { "m4a", "mp4", "aac" -> "audio/mp4"; "mp3" -> "audio/mpeg"; "wav" -> "audio/wav"; else -> "application/octet-stream" }
+        val file = dir.createFile(mime, "$baseName.$ext") ?: error("Cannot create $baseName.$ext")
+        try {
+            resolver.openOutputStream(file.uri)?.use { input.copyTo(it) } ?: error("Cannot write $baseName.$ext")
+        } catch (e: Exception) {
+            file.delete()
+            throw e
+        }
+    }
+
     /** All base names in the folder, for the counter rule. */
     fun existingBaseNames(): List<String> = list().map { it.baseName }
 
