@@ -1,3 +1,4 @@
+using Jotter.Core;
 using Microsoft.Win32;
 
 namespace Jotter.App;

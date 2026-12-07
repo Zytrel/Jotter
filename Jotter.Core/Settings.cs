@@ -1,9 +1,7 @@
-using System.IO;
 using System.Text.Json;
-using Jotter.Core;
 using System.Text.Json.Serialization;
 
-namespace Jotter.App;
+namespace Jotter.Core;
 
 public class Settings
 {
@@ -74,7 +72,8 @@ public class Settings
         catch (Exception ex) { Log.Error("Copying the existing settings failed", ex); }
     }
 
-    public static Settings Load()
+    /// <param name="autostartEnabled">Platform hook for the v4 migration (was "run at startup" on?); the Windows app passes its registry check.</param>
+    public static Settings Load(Func<bool>? autostartEnabled = null)
     {
         MigrateOnce();
         try
@@ -83,7 +82,7 @@ public class Settings
             {
                 var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(PathOnDisk)) ?? new();
                 if (s.Version < 3) { s.CloseAction = "tray"; s.Version = 3; try { s.Save(); } catch { } }   // v3: tray options became one choice; default is hiding in the tray
-                if (s.Version < 4) { s.StartInTray = Autostart.IsEnabled(); s.Version = 4; try { s.Save(); } catch { } }   // v4: separate option; keeps the old behaviour (hidden start) for people who had autostart on
+                if (s.Version < 4) { s.StartInTray = autostartEnabled?.Invoke() ?? false; s.Version = 4; try { s.Save(); } catch { } }   // v4: separate option; keeps the old behaviour (hidden start) for people who had autostart on
                 Log.Info("Settings loaded; API: " + s.Api.KeySummary());
                 return s;
             }
@@ -103,7 +102,7 @@ public class Settings
     }
 }
 
-/// <summary>One provider block: optional overrides of the defaults plus the DPAPI-encrypted key. Empty values mean "use the default".</summary>
+/// <summary>One provider block: optional overrides of the defaults plus the encrypted key (see ISecretStore). Empty values mean "use the default".</summary>
 public class ProviderConfig
 {
     public string Endpoint { get; set; } = "";
@@ -111,7 +110,7 @@ public class ProviderConfig
     public string TextModel { get; set; } = "";
     public string KeyProtected { get; set; } = "";
 
-    [JsonIgnore] public string Key { get => SecretStore.Unprotect(KeyProtected); set => KeyProtected = SecretStore.Protect(value); }
+    [JsonIgnore] public string Key { get => SecretStores.Current.Unprotect(KeyProtected); set => KeyProtected = SecretStores.Current.Protect(value); }
     public ProviderConfig Clone() => (ProviderConfig)MemberwiseClone();
 }
 
