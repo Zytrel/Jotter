@@ -31,6 +31,12 @@
       <TextBox x:Name="BackupFolderBox" Padding="6,4" IsReadOnly="True"/>
     </DockPanel>
     <TextBlock x:Name="BackupHint" Margin="24,0,0,14" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+    <StackPanel x:Name="PruneRow" Orientation="Horizontal" Margin="24,0,0,4">
+      <CheckBox x:Name="PruneBox" Foreground="{DynamicResource Text}" VerticalAlignment="Center" Click="PruneBox_Click"/>
+      <TextBox x:Name="PruneValueBox" Width="50" Margin="8,0,8,0" Padding="4,2" MaxLength="4" TextAlignment="Right"/>
+      <ComboBox x:Name="PruneUnitBox" Width="100" Padding="6,2"/>
+    </StackPanel>
+    <TextBlock x:Name="PruneHint" Margin="24,0,0,14" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Accent}"/>
     <CheckBox x:Name="LlmBox" Foreground="{DynamicResource Text}" Margin="0,0,0,6"/>
     <StackPanel x:Name="CloseLabelRow" Orientation="Horizontal" Margin="0,8,0,4"/>
     <CheckBox x:Name="CloseBox" Foreground="{DynamicResource Text}" Margin="0,0,0,6" Click="CloseBox_Click"/>
