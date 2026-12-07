@@ -170,8 +170,8 @@ public class DriveSettings
     /// <summary>Account shown after signing in (informational).</summary>
     public string AccountHint { get; set; } = "";
 
-    [JsonIgnore] public string ClientSecret { get => SecretStore.Unprotect(ClientSecretProtected); set => ClientSecretProtected = SecretStore.Protect(value); }
-    [JsonIgnore] public string RefreshToken { get => SecretStore.Unprotect(RefreshTokenProtected); set => RefreshTokenProtected = SecretStore.Protect(value); }
+    [JsonIgnore] public string ClientSecret { get => SecretStores.Current.Unprotect(ClientSecretProtected); set => ClientSecretProtected = SecretStores.Current.Protect(value); }
+    [JsonIgnore] public string RefreshToken { get => SecretStores.Current.Unprotect(RefreshTokenProtected); set => RefreshTokenProtected = SecretStores.Current.Protect(value); }
     [JsonIgnore] public bool SignedIn => RefreshTokenProtected.Length > 0;
     /// <summary>Ready to sync: switched on, signed in and a folder chosen.</summary>
     [JsonIgnore] public bool Usable => Enabled && SignedIn && FolderId.Length > 0 && ClientId.Length > 0;
