@@ -7,7 +7,7 @@ change it first, then the code. The watch never talks to the cloud: the phone do
 
 | Item | Value |
 | --- | --- |
-| Application ID (both apps) | `app.jotter` for the phone, `app.jotter` for the watch (same ID is **required** by the Data Layer) |
+| Application ID | the same on phone and watch (required by the Data Layer): `app.jotter` |
 | Phone capability | `jotter_phone` (declared in the phone app's `res/values/wear.xml`, `android_wear_capabilities`) |
 | Channel path | `/jotter/note/v1` |
 | Ack message path | `/jotter/note-ack/v1` |
