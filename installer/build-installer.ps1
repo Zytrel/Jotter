@@ -36,4 +36,4 @@ $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFile
 if (-not $iscc) { throw 'Inno Setup 6 not found. Install it with: winget install JRSoftware.InnoSetup' }
 & $iscc "/DAppVersion=$Version" "/DConfiguration=$Configuration" "/DSourceDir=$out" (Join-Path $PSScriptRoot 'Jotter.iss')
 if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
-Get-Item (Join-Path $PSScriptRoot "Output\Jotter-Setup-$Version-$Configuration.exe") | Select-Object FullName, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
+Get-Item (Join-Path $PSScriptRoot "Output\Jotter-Setup-v$Version-$Configuration.exe") | Select-Object FullName, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
