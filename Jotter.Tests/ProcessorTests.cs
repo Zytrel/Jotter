@@ -251,4 +251,29 @@ public class CorrectorTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    const string Lower = "ich habe heute mit dem entropic support gesprochen und die quota wurde noch nicht erhoeht deshalb warte ich auf eine antwort von denen";
+
+    [Fact] public void DetectsUncasedTranscripts()
+    {
+        Assert.True(Jotter.Core.TextTasks.IsUncased(Lower));
+        Assert.False(Jotter.Core.TextTasks.IsUncased("Ich habe heute mit dem Entropic-Support gesprochen. Die Quota wurde noch nicht erhöht, deshalb warte ich."));
+        Assert.False(Jotter.Core.TextTasks.IsUncased("kurz"));
+    }
+
+    [Fact] public async Task RestoresCaseAndPunctuationWithoutChangingWords()
+    {
+        var good = "Ich habe heute mit dem Entropic Support gesprochen und die Quota wurde noch nicht erhoeht, deshalb warte ich auf eine Antwort von denen.";
+        var tasks = new Jotter.Core.TextTasks((_, _, _, _) => Task.FromResult<string?>(good), new Jotter.Core.HeuristicTitleGenerator());
+        Assert.Equal(good, await tasks.CorrectAsync(Lower));
+        var bad = new Jotter.Core.TextTasks((_, _, _, _) => Task.FromResult<string?>("Etwas ganz anderes."), new Jotter.Core.HeuristicTitleGenerator());
+        Assert.Equal(Lower, await bad.CorrectAsync(Lower));
+    }
+
+    [Fact] public void StylePromptOnlyForKnownLanguages()
+    {
+        Assert.NotNull(Jotter.Core.TextTasks.StylePrompt("de"));
+        Assert.NotNull(Jotter.Core.TextTasks.StylePrompt("en"));
+        Assert.Null(Jotter.Core.TextTasks.StylePrompt("auto"));
+    }
 }
