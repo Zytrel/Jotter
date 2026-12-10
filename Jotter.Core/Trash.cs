@@ -1,9 +1,22 @@
 namespace Jotter.Core;
 
-/// <summary>
-/// How the user's files are removed. The platform app replaces this with its recycle bin (Windows); the default deletes.
-/// </summary>
+/// <summary>Removes the user's files. Windows moves them to the Recycle Bin; Linux will use the freedesktop Trash.</summary>
+public interface ITrash
+{
+    /// <summary>Removes the file. Throws when it cannot be removed.</summary>
+    void Remove(string path);
+}
+
+/// <summary>Deletes for good: the default until an app registers its platform trash.</summary>
+public sealed class DeletingTrash : ITrash
+{
+    public void Remove(string path) => File.Delete(path);
+}
+
+/// <summary>The trash used for the user's files. Each app sets its platform trash once at startup.</summary>
 public static class Trash
 {
-    public static Action<string> Remove { get; set; } = File.Delete;
+    public static ITrash Current { get; set; } = new DeletingTrash();
+
+    public static void Remove(string path) => Current.Remove(path);
 }

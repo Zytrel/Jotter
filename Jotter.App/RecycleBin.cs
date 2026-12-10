@@ -1,10 +1,11 @@
 using System.IO;
 using System.Runtime.InteropServices;
+using Jotter.Core;
 
 namespace Jotter.App;
 
 /// <summary>Moves files to the Windows Recycle Bin.</summary>
-public static class RecycleBin
+public sealed class RecycleBin : ITrash
 {
     const uint Delete_ = 3;   // FO_DELETE
     const ushort Silent = 0x4, NoConfirmation = 0x10, AllowUndo = 0x40, NoErrorUi = 0x400, WantNukeWarning = 0x4000;
@@ -29,7 +30,7 @@ public static class RecycleBin
     /// Moves the file to the Recycle Bin. Where Windows has none (some network drives), it asks before deleting for good
     /// instead of doing so silently.
     /// </summary>
-    public static void Delete(string path)
+    public void Remove(string path)
     {
         var op = new FileOperation
         {

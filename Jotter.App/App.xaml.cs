@@ -11,8 +11,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        SecretStores.Current = new DpapiSecretStore();
-        Trash.Remove = RecycleBin.Delete;
+        PlatformServices.Register();
         Jotter.Core.Log.Init(Settings.LogPath);
         Jotter.Core.Log.Info("Jotter " + VersionInfo.Text);
         // Unexpected errors: log, tell the user what happened, then close cleanly (tray icon removed, models released).
@@ -44,7 +43,7 @@ public partial class App : Application
         }) { IsBackground = true };
         t.Start();
 
-        Theme.Apply(Settings.Load(Autostart.IsEnabled).Theme);
+        Theme.Apply(Settings.Load(PlatformServices.Autostart.IsEnabled).Theme);
         Theme.WatchSystem();
         base.OnStartup(e);
         // Created here, not via StartupUri: WPF also builds that window for a second instance that is shutting down,

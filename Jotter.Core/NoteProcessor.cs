@@ -51,7 +51,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     {
         var audioNames = Directory.EnumerateFiles(folder)
             .Where(f => Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
-            .Select(f => Path.GetFileNameWithoutExtension(f)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .Select(f => Path.GetFileNameWithoutExtension(f)).ToHashSet(FileNames.Comparer);
         return Directory.EnumerateFiles(folder, "*.txt")
             .Select(f => Path.GetFileNameWithoutExtension(f))
             .Where(n => !audioNames.Contains(n));
@@ -77,7 +77,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         var folder = Path.GetDirectoryName(txtPath)!;
         var oldName = Path.GetFileNameWithoutExtension(txtPath);
         var others = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>()
-            .Where(n => !string.Equals(n, oldName, StringComparison.OrdinalIgnoreCase));
+            .Where(n => !FileNames.Same(n, oldName));
         var name = NoteNaming.RenamedFor(oldName, title, others, File.GetCreationTime(txtPath), File.GetLastWriteTime(txtPath));
         var newPath = Path.Combine(folder, name + ".txt");
         if (name == oldName || File.Exists(newPath)) return txtPath;   // never overwrite another note
@@ -149,7 +149,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         // An earlier version may have written a transcript under the old name (e.g. "Recording 2026-12-06 06-21.txt"); the new one replaces it,
         // otherwise it would stay behind without a recording.
         var staleTxt = Path.ChangeExtension(path, ".txt");
-        if (!string.Equals(staleTxt, Path.Combine(folder, name + ".txt"), StringComparison.OrdinalIgnoreCase) && File.Exists(staleTxt))
+        if (!FileNames.Same(staleTxt, Path.Combine(folder, name + ".txt")) && File.Exists(staleTxt))
         {
             try { File.Delete(staleTxt); Log.Info("Removed the superseded transcript " + staleTxt); }
             catch (Exception ex) { Log.Error("Could not delete the old transcript " + staleTxt, ex); }
@@ -215,7 +215,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         var folder = Path.GetDirectoryName(audioPath)!;
         var oldName = Path.GetFileNameWithoutExtension(audioPath);
         var others = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>()
-            .Where(n => !string.Equals(n, oldName, StringComparison.OrdinalIgnoreCase));
+            .Where(n => !FileNames.Same(n, oldName));
         var name = NoteNaming.RenamedFor(oldName, title, others, File.GetCreationTime(audioPath), File.GetLastWriteTime(audioPath));
         var oldTxt = Path.ChangeExtension(audioPath, ".txt");
         if (name == oldName) { AtomicFile.WriteAllText(oldTxt, text); return new(text, audioPath); }

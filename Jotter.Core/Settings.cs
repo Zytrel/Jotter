@@ -73,6 +73,9 @@ public class Settings
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "Debug", "jotter.log")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "jotter.log");
 
+    /// <summary>Downloaded local models, shared by the Debug and Release builds.</summary>
+    public static string ModelsDir { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "models");
+
     /// <summary>First start of the Debug build: take over the existing settings once (folder, theme, DPAPI-protected API keys), so nothing is lost.</summary>
     static void MigrateOnce()
     {

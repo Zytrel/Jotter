@@ -13,7 +13,7 @@ Status: Phase 0 (foundation) is done; the Android prototype and the Wear OS reco
 
 | Layer | Project | Contents | Platforms |
 |---|---|---|---|
-| Core | `Jotter.Core` | naming, scan, pipeline (`NoteProcessor`), API backends, settings model, `ISecretStore`, `IAudioTools`, `FfmpegAudioTools`, `Loudness` | any .NET 10 target |
+| Core | `Jotter.Core` | naming, scan, pipeline (`NoteProcessor`), API backends, settings model, `ISecretStore`, `IAudioTools`, the platform interfaces, `NoteFiles`, `FfmpegAudioTools`, `Loudness` | any .NET 10 target |
 | Windows UI | `Jotter.App` (WPF) | UI, tray, autostart, NAudio (`AudioTools`), DPAPI (`DpapiSecretStore`) | Windows |
 | Shared UI | `Jotter.Avalonia` | list of notes + transcript (proof today) | Windows, Linux |
 | Mobile | planned | Android app (Kotlin or .NET MAUI/Avalonia, to decide), Wear OS in native Kotlin | later |
@@ -22,7 +22,8 @@ Status: Phase 0 (foundation) is done; the Android prototype and the Wear OS reco
 
 - `IAudioTools` (decode to 16 kHz WAV, normalize in place). Windows: NAudio. Everywhere else: `FfmpegAudioTools` (FFmpeg command line, looked up next to the app, on the PATH, or via `JOTTER_FFMPEG`). Both use the same gain rule (`Loudness`), so results match. Android will need its own implementation (MediaCodec) or a bundled FFmpeg.
 - `ISecretStore` (protect/unprotect API keys). Windows: DPAPI. Planned: Linux libsecret, Android Keystore. The default store keeps nothing, so a missing platform store never writes a key in plain text.
-- Autostart is injected into `Settings.Load(...)` instead of being referenced.
+- `ITrash`, `IAutostart`, `IAudioPlayer`, `ITray`, `IGpuDetector`: Windows implements them in `Jotter.App` (Recycle Bin, registry Run key, NAudio, NotifyIcon, driver registry), collected in `PlatformServices`. Linux has no implementations yet.
+- File names are compared through `FileNames` (ignoring case on Windows only); listing, renaming and deleting notes are in `NoteFiles`.
 - Transcription: `ITranscriber`. Local `WhisperTranscriber` (desktop) or an API transcriber (all platforms).
 
 ## Done in Phase 0
