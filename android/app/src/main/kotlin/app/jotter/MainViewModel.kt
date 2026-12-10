@@ -2,12 +2,14 @@ package app.jotter
 
 import android.app.Application
 import android.content.Intent
-import android.media.MediaPlayer
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.jotter.audio.AudioPlayer
+import app.jotter.audio.Recorder
 import app.jotter.core.ApiProvider
 import app.jotter.core.NoteNaming
+import app.jotter.data.AudioInfoCache
 import app.jotter.data.JotterSettings
 import app.jotter.data.Note
 import app.jotter.data.NoteStore
@@ -21,13 +23,22 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.time.ZoneId
 
-data class NoteItem(val key: String, val title: String, val named: Boolean, val unread: Boolean, val hasTranscript: Boolean, val error: String?)
+data class NoteItem(val key: String, val title: String, val named: Boolean, val unread: Boolean, val error: String?,
+    val fileName: String,
+    /** Recording time from the name, otherwise the file's modification time; epoch millis. */
+    val recordedAt: Long,
+    /** Duration and size are null until read from the file. */
+    val durationMs: Long?,
+    val size: Long?,
+)
 
 sealed interface Status {
     data object Idle : Status
@@ -41,7 +52,6 @@ data class UiState(
     val selectedKey: String? = null,
     val transcript: String = "",
     val status: Status = Status.Idle,
-    val playing: Boolean = false,
     /** A one-off message for a snackbar (already worded, English: provider errors are not translated). */
     val message: String? = null,
     val folderLost: Boolean = false,
@@ -57,7 +67,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var all: List<Note> = emptyList()
     private val errors = mutableMapOf<String, String>()
     private var job: Job? = null
-    private var player: MediaPlayer? = null
+    private var rerun = false
+    private var infoJob: Job? = null
+    private val info = AudioInfoCache(app)
+    val player = AudioPlayer(app, viewModelScope) { message -> _state.update { it.copy(message = "Cannot play this file: $message") } }
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -65,6 +78,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         reloadSettings()
         refresh(process = true)
+        // A recording made on the phone was saved: list and process it.
+        viewModelScope.launch { Recorder.saved.drop(1).collect { refresh(process = true) } }
     }
 
     private fun reloadSettings() {
@@ -80,7 +95,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Lists the folder; with [process] also runs the cloud pipeline for notes that have no proper name yet. */
     fun refresh(process: Boolean = false) {
-        if (job?.isActive == true) return
+        if (job?.isActive == true) {
+            rerun = rerun || process
+            return
+        }
         job = viewModelScope.launch {
             lock.withLock {
                 val s = _state.value.settings
@@ -97,7 +115,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 publish(all)
                 if (process) runPipeline(store, all.filter { !it.named || it.transcript == null })
             }
+            runPendingRefresh()
         }
+    }
+
+    /** Runs the refresh that was asked for while another job was busy. */
+    private fun runPendingRefresh() {
+        if (!rerun) return
+        rerun = false
+        job = null
+        refresh(process = true)
     }
 
     private suspend fun runPipeline(store: NoteStore, pending: List<Note>) {
@@ -119,6 +146,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             errors.remove(note.baseName)
             if (outcome is Outcome.Renamed && outcome.newBase != outcome.oldBase) {
                 unread.rename(outcome.oldBase, outcome.newBase)
+                player.renamed(outcome.oldBase, outcome.newBase, NoteNaming.titleOf(outcome.newBase))
                 if (_state.value.selectedKey == outcome.oldBase) _state.update { it.copy(selectedKey = outcome.newBase) }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -129,25 +157,51 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun publish(notes: List<Note>) {
+        publishItems(notes)
+        // Duration and size are slow to read through the storage framework: fill them in afterwards.
+        infoJob?.cancel()
+        infoJob = viewModelScope.launch {
+            notes.filter { info.cached(it) == null }.chunked(10).forEach { chunk ->
+                withContext(Dispatchers.IO) { chunk.forEach { info.read(it) } }
+                publishItems(notes)
+            }
+        }
+    }
+
+    private fun publishItems(notes: List<Note>) {
         val items = notes.map {
+            val details = info.cached(it)
             NoteItem(
                 key = it.baseName,
                 title = if (it.named) NoteNaming.titleOf(it.baseName) else it.baseName,
                 named = it.named,
                 unread = unread.isUnread(it.baseName),
-                hasTranscript = it.transcript != null,
                 error = errors[it.baseName],
+                fileName = it.fileName,
+                recordedAt = NoteNaming.recordedAt(it.baseName)?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli() ?: it.modifiedAt,
+                durationMs = details?.durationMs,
+                size = details?.size,
             )
         }
         _state.update { it.copy(notes = items) }
     }
 
+    /** Puts a note into the player; with [start] it plays right away and counts as read. */
+    fun play(key: String, start: Boolean = true) {
+        val note = all.firstOrNull { it.baseName == key } ?: return
+        if (start) {
+            unread.markRead(key)
+            publishItems(all)
+        }
+        player.load(key, if (note.named) NoteNaming.titleOf(key) else key, note.audio.uri, start)
+    }
+
     fun select(key: String?) {
-        stopPlayback()
         if (key == null) { _state.update { it.copy(selectedKey = null, transcript = "") }; return }
         unread.markRead(key)
         _state.update { it.copy(selectedKey = key, transcript = "") }
-        publish(all)
+        publishItems(all)
+        if (player.state.value.key != key) play(key, start = false)
         viewModelScope.launch {
             val note = all.firstOrNull { it.baseName == key } ?: return@launch
             val text = withContext(Dispatchers.IO) { store()?.readTranscript(note).orEmpty() }
@@ -178,62 +232,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 publish(all)
                 _state.value.selectedKey?.let { select(it) }
             }
+            runPendingRefresh()
         }
     }
 
-    fun rename(newTitle: String) {
-        val key = _state.value.selectedKey ?: return
+    fun rename(key: String, newTitle: String) {
         val note = all.firstOrNull { it.baseName == key } ?: return
         val store = store() ?: return
         viewModelScope.launch {
+            var newBase = note.baseName
             val ok = withContext(Dispatchers.IO) {
                 val others = store.existingBaseNames().filter { it != note.baseName }
-                val newBase = NoteNaming.renamedFor(note.baseName, newTitle, others, store.fallbackTime(note))
+                newBase = NoteNaming.renamedFor(note.baseName, newTitle, others, store.fallbackTime(note))
                 (newBase == note.baseName || store.rename(note, newBase)).also { if (it) unread.rename(note.baseName, newBase) }
             }
             if (!ok) _state.update { it.copy(message = "The storage provider refused to rename the file.") }
             withContext(Dispatchers.IO) { all = store.list() }
             publish(all)
-            // The old key is gone after a rename: select the note with the same recording time and new title.
-            val sameTime = all.firstOrNull { NoteNaming.titleOf(it.baseName) == NoteNaming.sanitizeTitle(newTitle) }
-            select(sameTime?.baseName)
+            if (ok) player.renamed(key, newBase, NoteNaming.titleOf(newBase))
+            if (_state.value.selectedKey == key) select(if (ok) newBase else key)
         }
     }
 
-    fun delete() {
-        val key = _state.value.selectedKey ?: return
+    fun delete(key: String) {
         val note = all.firstOrNull { it.baseName == key } ?: return
         val store = store() ?: return
-        stopPlayback()
+        if (player.state.value.key == key) player.release()
         viewModelScope.launch {
             withContext(Dispatchers.IO) { store.delete(note) }
-            select(null)
+            if (_state.value.selectedKey == key) select(null)
             withContext(Dispatchers.IO) { all = store.list(); unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
             publish(all)
         }
-    }
-
-    fun togglePlayback() {
-        if (player != null) { stopPlayback(); return }
-        val note = all.firstOrNull { it.baseName == _state.value.selectedKey } ?: return
-        runCatching {
-            player = MediaPlayer().apply {
-                setDataSource(getApplication(), note.audio.uri)
-                setOnCompletionListener { stopPlayback() }
-                prepare()
-                start()
-            }
-            _state.update { it.copy(playing = true) }
-        }.onFailure {
-            stopPlayback()
-            _state.update { s -> s.copy(message = "Cannot play this file: ${it.message}") }
-        }
-    }
-
-    private fun stopPlayback() {
-        player?.runCatching { stop(); release() }
-        player = null
-        _state.update { it.copy(playing = false) }
     }
 
     // --- settings ---
@@ -259,6 +289,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun consumeMessage() = _state.update { it.copy(message = null) }
 
     override fun onCleared() {
-        stopPlayback()
+        player.release()
     }
 }

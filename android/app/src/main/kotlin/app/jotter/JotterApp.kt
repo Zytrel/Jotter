@@ -13,21 +13,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -40,6 +32,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -53,58 +47,106 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.jotter.core.ApiProvider
+import app.jotter.ui.DeleteDialog
+import app.jotter.ui.ListenTab
+import app.jotter.ui.ListenTopBar
+import app.jotter.ui.PlayerBar
+import app.jotter.ui.RecordTab
+import app.jotter.ui.RenameDialog
+import app.jotter.ui.SortOrder
 
-private enum class Screen { List, Detail, Settings }
+private enum class Screen { Main, Detail, Settings }
+private enum class MainTab { Record, Listen }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JotterApp(vm: MainViewModel) {
     val state by vm.state.collectAsState()
-    var screen by remember { mutableStateOf(Screen.List) }
+    var screen by rememberSaveable { mutableStateOf(Screen.Main) }
+    var tab by rememberSaveable { mutableStateOf(MainTab.Record) }
+    var query by rememberSaveable { mutableStateOf<String?>(null) }
+    var sort by rememberSaveable { mutableStateOf(SortOrder.Newest) }
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(state.message) {
         state.message?.let { snackbar.showSnackbar(it); vm.consumeMessage() }
     }
-    // A deleted or renamed note clears the selection: leave the detail screen.
-    LaunchedEffect(state.selectedKey) { if (state.selectedKey == null && screen == Screen.Detail) screen = Screen.List }
+    // A deleted note clears the selection: leave the detail screen.
+    LaunchedEffect(state.selectedKey) { if (state.selectedKey == null && screen == Screen.Detail) screen = Screen.Main }
 
-    BackHandler(enabled = screen != Screen.List) {
+    fun back() {
         if (screen == Screen.Detail) vm.select(null)
-        screen = Screen.List
+        screen = Screen.Main
     }
+    BackHandler(enabled = screen != Screen.Main) { back() }
+    BackHandler(enabled = screen == Screen.Main && tab == MainTab.Listen && query != null) { query = null }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
-                navigationIcon = {
-                    if (screen != Screen.List) IconButton(onClick = {
-                        if (screen == Screen.Detail) vm.select(null)
-                        screen = Screen.List
-                    }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-                },
-                actions = {
-                    if (screen == Screen.List) {
-                        IconButton(onClick = { vm.refresh(process = true) }) { Icon(Icons.Filled.Refresh, stringResource(R.string.process_now)) }
-                        IconButton(onClick = { screen = Screen.Settings }) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
+            Column {
+                when {
+                    screen != Screen.Main -> TopAppBar(
+                        title = { Text(stringResource(if (screen == Screen.Settings) R.string.settings else R.string.open_transcript)) },
+                        navigationIcon = {
+                            IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+                        },
+                    )
+                    tab == MainTab.Record -> TopAppBar(
+                        title = { Text(stringResource(R.string.new_recording)) },
+                        actions = {
+                            IconButton(onClick = { screen = Screen.Settings }) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
+                        },
+                    )
+                    else -> ListenTopBar(
+                        count = state.notes.size,
+                        query = query,
+                        onQuery = { query = it },
+                        sort = sort,
+                        onSort = { sort = it },
+                        onProcess = { vm.refresh(process = true) },
+                        onSettings = { screen = Screen.Settings },
+                    )
+                }
+                if (screen == Screen.Main) {
+                    PrimaryTabRow(selectedTabIndex = tab.ordinal) {
+                        MainTab.entries.forEach { t ->
+                            Tab(
+                                selected = tab == t,
+                                onClick = { tab = t },
+                                text = { Text(stringResource(if (t == MainTab.Record) R.string.tab_record else R.string.tab_listen)) },
+                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
-                },
-            )
+                    ProcessingBar(state.status)
+                }
+            }
+        },
+        bottomBar = {
+            if (screen == Screen.Detail || (screen == Screen.Main && tab == MainTab.Listen)) {
+                PlayerBar(
+                    vm.player,
+                    onTranscript = if (screen == Screen.Main) { key -> vm.select(key); screen = Screen.Detail } else null,
+                )
+            }
         },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (screen) {
-                Screen.List -> NoteList(state, onOpen = { vm.select(it); screen = Screen.Detail }, onSettings = { screen = Screen.Settings })
+                Screen.Main -> Column(Modifier.fillMaxSize()) {
+                    FolderHints(state, onSettings = { screen = Screen.Settings })
+                    if (tab == MainTab.Record) RecordTab(vm.player)
+                    else ListenTab(state, vm, query.orEmpty(), sort, onOpen = { vm.select(it); screen = Screen.Detail })
+                }
                 Screen.Detail -> NoteDetail(state, vm)
                 Screen.Settings -> SettingsScreen(state, vm)
             }
@@ -113,51 +155,28 @@ fun JotterApp(vm: MainViewModel) {
 }
 
 @Composable
-private fun NoteList(state: UiState, onOpen: (String) -> Unit, onSettings: () -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        when (val s = state.status) {
-            is Status.Working -> Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.size(12.dp))
-                Text(stringResource(R.string.processing, s.done + 1, s.total))
-            }
-            Status.Idle -> {}
+private fun ProcessingBar(status: Status) {
+    if (status !is Status.Working) return
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+        Spacer(Modifier.size(12.dp))
+        Text(stringResource(R.string.processing, status.done + 1, status.total), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun FolderHints(state: UiState, onSettings: () -> Unit) {
+    if (!state.settings.folderSet || state.folderLost) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(if (state.folderLost) R.string.folder_lost else R.string.no_folder))
+            Button(onClick = onSettings) { Text(stringResource(R.string.choose_folder)) }
         }
-        if (!state.settings.folderSet || state.folderLost) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(if (state.folderLost) R.string.folder_lost else R.string.no_folder))
-                Button(onClick = onSettings) { Text(stringResource(R.string.choose_folder)) }
-            }
-            return
-        }
-        if (!state.hasKey && state.settings.provider != ApiProvider.CUSTOM) {
-            Text(
-                stringResource(R.string.key_missing, state.settings.provider.displayName),
-                Modifier.fillMaxWidth().clickable { onSettings() }.padding(16.dp),
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-        if (state.notes.isEmpty()) {
-            Text(stringResource(R.string.no_notes), Modifier.padding(16.dp))
-            return
-        }
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(state.notes, key = { it.key }) { n ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { onOpen(n.key) }.padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(10.dp).background(if (n.unread) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent, CircleShape))
-                    Spacer(Modifier.size(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(n.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-                        if (!n.named) Text(stringResource(R.string.not_processed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-                        n.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis) }
-                    }
-                }
-                HorizontalDivider()
-            }
-        }
+    } else if (!state.hasKey && state.settings.provider != ApiProvider.CUSTOM) {
+        Text(
+            stringResource(R.string.key_missing, state.settings.provider.displayName),
+            Modifier.fillMaxWidth().clickable { onSettings() }.padding(16.dp),
+            color = MaterialTheme.colorScheme.error,
+        )
     }
 }
 
@@ -171,10 +190,6 @@ private fun NoteDetail(state: UiState, vm: MainViewModel) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(note?.title.orEmpty(), style = MaterialTheme.typography.titleLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { vm.togglePlayback() }) {
-                Icon(if (state.playing) Icons.Filled.Stop else Icons.Filled.PlayArrow, null)
-                Text(stringResource(if (state.playing) R.string.stop else R.string.play))
-            }
             OutlinedButton(onClick = { renameOpen = true }) { Icon(Icons.Filled.Edit, null); Text(stringResource(R.string.rename)) }
             OutlinedButton(onClick = { deleteOpen = true }) { Icon(Icons.Filled.Delete, null); Text(stringResource(R.string.delete)) }
         }
@@ -192,25 +207,9 @@ private fun NoteDetail(state: UiState, vm: MainViewModel) {
         Button(onClick = { vm.saveTranscript(text) }, enabled = text != state.transcript) { Text(stringResource(R.string.save)) }
     }
 
-    if (renameOpen) {
-        var title by remember { mutableStateOf(note?.title.orEmpty()) }
-        AlertDialog(
-            onDismissRequest = { renameOpen = false },
-            title = { Text(stringResource(R.string.rename)) },
-            text = { OutlinedTextField(title, { title = it }, label = { Text(stringResource(R.string.new_title)) }, singleLine = true) },
-            confirmButton = { TextButton(onClick = { renameOpen = false; vm.rename(title) }, enabled = title.isNotBlank()) { Text(stringResource(R.string.ok)) } },
-            dismissButton = { TextButton(onClick = { renameOpen = false }) { Text(stringResource(R.string.cancel)) } },
-        )
-    }
-    if (deleteOpen) {
-        AlertDialog(
-            onDismissRequest = { deleteOpen = false },
-            title = { Text(stringResource(R.string.delete)) },
-            text = { Text(stringResource(R.string.delete_confirm, note?.title.orEmpty())) },
-            confirmButton = { TextButton(onClick = { deleteOpen = false; vm.delete() }) { Text(stringResource(R.string.delete)) } },
-            dismissButton = { TextButton(onClick = { deleteOpen = false }) { Text(stringResource(R.string.cancel)) } },
-        )
-    }
+    val key = state.selectedKey ?: return
+    if (renameOpen) RenameDialog(note?.title.orEmpty(), onDismiss = { renameOpen = false }) { vm.rename(key, it) }
+    if (deleteOpen) DeleteDialog(note?.title.orEmpty(), onDismiss = { deleteOpen = false }) { vm.delete(key) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

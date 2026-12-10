@@ -8,6 +8,14 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class NoteNamingTest {
+    @Test
+    fun recordedAtReadsBothNameFormats() {
+        val expected = java.time.LocalDateTime.of(2026, 12, 7, 6, 15)
+        assertEquals(expected, NoteNaming.recordedAt("2026-12-07 0615h (2) - Small change"))
+        assertEquals(expected, NoteNaming.recordedAt("Recording 2026-12-07 06-15"))
+        assertEquals(null, NoteNaming.recordedAt("Interview"))
+    }
+
     private val t = LocalDateTime.of(2026, 12, 3, 5, 5)
 
     @Test fun firstRecordingOfAMinuteHasNoCounter() {

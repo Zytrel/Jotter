@@ -29,6 +29,16 @@ object NoteNaming {
         }
     }
 
+    /** Recording time of a name in the current format or with a recorder timestamp; null when the name has none. */
+    fun recordedAt(nameWithoutExtension: String): LocalDateTime? {
+        val g = current.find(nameWithoutExtension)?.groupValues ?: return timeFromFileName(nameWithoutExtension)
+        return try {
+            LocalDateTime.of(g[1].toInt(), g[2].toInt(), g[3].toInt(), g[4].toInt(), g[5].toInt())
+        } catch (e: java.time.DateTimeException) {
+            null
+        }
+    }
+
     fun prefix(t: LocalDateTime): String = t.format(prefixFormat) + "h"
 
     fun build(t: LocalDateTime, counter: Int, title: String): String {
