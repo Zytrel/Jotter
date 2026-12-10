@@ -13,7 +13,7 @@ Status: Phase 0 (foundation) is done; the Android prototype and the Wear OS reco
 
 | Layer | Project | Contents | Platforms |
 |---|---|---|---|
-| Core | `Jotter.Core` | naming, scan, pipeline (`NoteProcessor`), API backends, settings model, `ISecretStore`, `IAudioTools`, `FfmpegAudioTools`, `Loudness` | any .NET 8 target |
+| Core | `Jotter.Core` | naming, scan, pipeline (`NoteProcessor`), API backends, settings model, `ISecretStore`, `IAudioTools`, `FfmpegAudioTools`, `Loudness` | any .NET 10 target |
 | Windows UI | `Jotter.App` (WPF) | UI, tray, autostart, NAudio (`AudioTools`), DPAPI (`DpapiSecretStore`) | Windows |
 | Shared UI | `Jotter.Avalonia` | list of notes + transcript (proof today) | Windows, Linux |
 | Mobile | planned | Android app (Kotlin or .NET MAUI/Avalonia, to decide), Wear OS in native Kotlin | later |
