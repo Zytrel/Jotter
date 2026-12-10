@@ -597,7 +597,7 @@ public partial class MainWindow : Window
         var modelId = settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel;
         var autoDevice = settings.WhisperDevice == "auto";
         var device = settings.WhisperDevice switch { "gpu" => WhisperDevice.Gpu, "cpu" => WhisperDevice.Cpu, _ => WhisperDevice.Auto };
-        if (device == WhisperDevice.Auto && WhisperModels.PreferCpu(Gpu?.Name, Gpu?.VramMb))
+        if (device == WhisperDevice.Auto && PlatformServices.GpuBackend.PreferCpu(Gpu))
         {
             device = WhisperDevice.Cpu;   // old or small cards: CPU is the reliable default (the user can still force the GPU in the settings)
             Log.Info("Graphics card is old or has less than 6 GB: using the CPU for transcription (setting 'Graphics card only' overrides this)");
@@ -622,11 +622,12 @@ public partial class MainWindow : Window
                     if (!autoDevice) currentWarn?.Invoke(Strings.Get("GpuFellBack"));   // in "Auto" the fallback is expected
                     settings.WhisperDevice = "cpu"; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); }
                     whisperKey = $"{modelId}|{WhisperDevice.Cpu}|{settings.SpeechLanguage}";   // it runs on the CPU now: no reload because of the changed setting
-                });
+                },
+                gpuBackend: PlatformServices.GpuBackend);
         }
         s.Whisper = whisperCache;
         if (llmCache != null && (!settings.UseLlm || llmCache.Failed)) { llmCache.Dispose(); llmCache = null; }
-        if (settings.UseLlm) llmCache ??= new LocalLlm(ModelsDir, Report, AskRepair);
+        if (settings.UseLlm) llmCache ??= new LocalLlm(ModelsDir, Report, AskRepair, PlatformServices.GpuBackend);
         s.Llm = llmCache;
         var api = settings.Api;
         Log.Info(api.TranscribeEnabled ? $"Transcription backend: online ({api.TranscribeProvider}); local {modelId} on {device} is used only as fallback (mode {settings.FallbackMode})" : $"Transcription backend: local {modelId} on {device}");

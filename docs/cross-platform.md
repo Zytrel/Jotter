@@ -25,6 +25,7 @@ Status: Phase 0 (foundation) is done; the Android prototype and the Wear OS reco
 - `ITrash`, `IAutostart`, `IAudioPlayer`, `ITray`, `IGpuDetector`: Windows implements them in `Jotter.App` (Recycle Bin, registry Run key, NAudio, NotifyIcon, driver registry), collected in `PlatformServices`. Linux has no implementations yet.
 - File names are compared through `FileNames` (ignoring case on Windows only); listing, renaming and deleting notes are in `NoteFiles`.
 - Transcription: `ITranscriber`. Local `WhisperTranscriber` (desktop) or an API transcriber (all platforms).
+- GPU runtime of the local models: `IGpuBackend`, injected into `WhisperTranscriber` and `LocalLlm`. `CudaBackend` is the only one; a Vulkan backend also needs the Vulkan native packages.
 
 ## Done in Phase 0
 
