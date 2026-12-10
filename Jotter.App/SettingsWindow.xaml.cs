@@ -83,10 +83,10 @@ public partial class SettingsWindow : Window
         page.Row(Strings.Get("Theme"), ThemeBox);
 
         page.Group(Strings.Get("GroupStartTray"));
-        page.Check(AutoBox, Strings.Get("RunAtStartup"), Strings.Get("Tip.RunAtStartup"));
-        page.Check(CloseBox, Strings.Get("CloseToTray"), Strings.Get("Tip.CloseAction"));
+        page.Check(AutoBox, Strings.Get("RunAtStartup"));
+        page.Check(CloseBox, Strings.Get("CloseToTray"));
         page.Check(ActiveBox, Strings.Get("TrayActive"), indent: SettingsLayout.Indent);
-        page.Check(TrayStartBox, Strings.Get("StartInTray"), Strings.Get("Tip.StartInTray"), SettingsLayout.Indent);
+        page.Check(TrayStartBox, Strings.Get("StartInTray"), indent: SettingsLayout.Indent);
         AutoBox.IsChecked = Autostart.IsEnabled();
         CloseBox.IsChecked = Result.CloseAction != "exit";
         ActiveBox.IsChecked = Result.CloseAction == "background";
@@ -105,7 +105,7 @@ public partial class SettingsWindow : Window
         page.Children.Add(SettingsLayout.WithButton(FolderBox, browse));
 
         page.Group(Strings.Get("GroupBackup"));
-        page.Check(BackupBox, Strings.Get("BackupOriginals"), Strings.Get("Tip.BackupOriginals") + "\n\n" + Strings.Get("BackupHint"));
+        page.Check(BackupBox, Strings.Get("BackupOriginals"));
         var backupBrowse = new Button { Content = Strings.Get("Browse") };
         backupBrowse.Click += BackupBrowse_Click;
         backupFolderRow = SettingsLayout.WithButton(BackupFolderBox, backupBrowse);
@@ -116,7 +116,7 @@ public partial class SettingsWindow : Window
         PruneBox.VerticalAlignment = VerticalAlignment.Center;
         PruneValueBox.Text = Result.BackupPruneValue.ToString();
         Fill(PruneUnitBox, BackupPruner.Units.Select(u => (u, Strings.Get("Unit." + u))).ToArray(), Result.BackupPruneUnit);
-        page.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(SettingsLayout.Indent, 4, 0, 2), Children = { PruneBox, PruneValueBox, PruneUnitBox, UiHelp.Icon(Strings.Get("PruneHint")) } });
+        page.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(SettingsLayout.Indent, 4, 0, 2), Children = { PruneBox, PruneValueBox, PruneUnitBox } });
         pruneWarning = page.Note(Strings.Get("PruneWarning"), "Danger", SettingsLayout.Indent);
 
         BackupBox.IsChecked = Result.BackupOriginals;

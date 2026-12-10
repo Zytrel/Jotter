@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using Jotter.Core;
@@ -16,7 +17,7 @@ sealed class ApiPage : StackPanel
     readonly ApiSettings original;
 
     // Controls of one provider, read back on OK.
-    sealed record Block(ProviderInfo Info, StackPanel Panel, TextBox Endpoint, TextBox? TModel, TextBox? XModel, PasswordBox Key);
+    sealed record Block(ProviderInfo Info, StackPanel Panel, TextBox Endpoint, ComboBox? TModel, ComboBox? XModel, PasswordBox Key);
     readonly List<Block> blocks = [];
     readonly CheckBox tEnabled = new(), xEnabled = new();
     readonly ComboBox tProvider = new(), xProvider = new(), edit = new(), fallback = new();
@@ -36,8 +37,8 @@ sealed class ApiPage : StackPanel
 
         this.Group(Strings.Get("GroupUse"));
         this.Note(Strings.Get("ApiNotice"), "Danger");
-        TaskRow(tEnabled, tProvider, "ApiSecTranscribe", "Tip.Transcribe", Result.TranscribeEnabled, Result.TranscribeProvider, p => p.Transcribes);
-        TaskRow(xEnabled, xProvider, "ApiSecText", "Tip.Text", Result.TextEnabled, Result.TextProvider, p => p.Texts);
+        TaskRow(tEnabled, tProvider, "ApiSecTranscribe", Result.TranscribeEnabled, Result.TranscribeProvider, p => p.Transcribes);
+        TaskRow(xEnabled, xProvider, "ApiSecText", Result.TextEnabled, Result.TextProvider, p => p.Texts);
         foreach (var (mode, label) in new[] { ("ask", "FallbackAsk"), ("always", "FallbackAlways"), ("never", "FallbackNever") })
         {
             var item = new ComboBoxItem { Content = Strings.Get(label), Tag = mode };
@@ -45,7 +46,7 @@ sealed class ApiPage : StackPanel
             if (mode == fallbackMode) fallback.SelectedItem = item;
         }
         if (fallback.SelectedItem == null) fallback.SelectedIndex = 0;
-        this.Row(Strings.Get("FallbackMode"), fallback, Strings.Get("Tip.FallbackMode"));
+        this.Row(Strings.Get("FallbackMode"), fallback);
 
         this.Note(Strings.Get("ApiAccessHint"));
 
@@ -55,7 +56,7 @@ sealed class ApiPage : StackPanel
             var abilities = (info.Transcribes ? Strings.Get("AbilityTranscribe") : "") + (info.Transcribes && info.Texts ? " + " : "") + (info.Texts ? Strings.Get("AbilityText") : "");
             edit.Items.Add(new ComboBoxItem { Content = $"{info.Name}   ·   {abilities}", Tag = info.Id, ToolTip = UiHelp.Tip(Strings.Get("ProvTip." + info.Id)) });
         }
-        Access.Row(Strings.Get("ApiProvider"), edit, Strings.Get("Tip.Providers"));
+        Access.Row(Strings.Get("ApiProvider"), edit, icon: UiHelp.Icon(ApiProviders.All.Select(p => (p.Name, Strings.Get("ProvShort." + p.Id)))));
         foreach (var info in ApiProviders.All) Access.Children.Add(BuildBlock(info).Panel);
         Access.Note(Strings.Get("ApiFallbackNote"));
 
@@ -72,8 +73,8 @@ sealed class ApiPage : StackPanel
 
     void Edit(string providerId) => edit.SelectedItem = edit.Items.Cast<ComboBoxItem>().First(i => (string)i.Tag == providerId);
 
-    /// <summary>"[x] Transcription ?  [provider]"</summary>
-    void TaskRow(CheckBox check, ComboBox combo, string textKey, string tipKey, bool enabled, string selected, Func<ProviderInfo, bool> filter)
+    /// <summary>"[x] Transcription  [provider]"</summary>
+    void TaskRow(CheckBox check, ComboBox combo, string textKey, bool enabled, string selected, Func<ProviderInfo, bool> filter)
     {
         foreach (var p in ApiProviders.All.Where(filter))
         {
@@ -82,13 +83,22 @@ sealed class ApiPage : StackPanel
             if (p.Id == selected) combo.SelectedItem = item;
         }
         if (combo.SelectedItem == null) combo.SelectedIndex = 0;
-        check.Content = new TextBlock { Text = Strings.Get(textKey), TextWrapping = TextWrapping.Wrap, MaxWidth = SettingsLayout.LabelWidth - 54 };
+        check.Content = new TextBlock { Text = Strings.Get(textKey), TextWrapping = TextWrapping.Wrap, MaxWidth = SettingsLayout.LabelWidth - 30 };
         check.IsChecked = enabled;
         check.VerticalAlignment = VerticalAlignment.Center;
-        var left = new StackPanel { Orientation = Orientation.Horizontal, Width = SettingsLayout.LabelWidth, Children = { check, UiHelp.Icon(Strings.Get(tipKey)) } };
+        var left = new StackPanel { Orientation = Orientation.Horizontal, Width = SettingsLayout.LabelWidth, Children = { check } };
         DockPanel.SetDock(left, Dock.Left);
         Children.Add(new DockPanel { Margin = new Thickness(0, 3, 0, 3), Children = { left, combo } });
     }
+
+    /// <summary>One entry of a model dropdown.</summary>
+    sealed record Entry(string Id, string Note)
+    {
+        public override string ToString() => Id;
+    }
+
+    static List<Entry> Known(ApiProvider provider, bool transcription) =>
+        ModelCatalog.Known(provider, transcription).Select(m => new Entry(m.Id, Strings.Language == "de" ? m.De : m.En)).ToList();
 
     Block BuildBlock(ProviderInfo info)
     {
@@ -97,17 +107,31 @@ sealed class ApiPage : StackPanel
         var endpoint = new TextBox { Text = cfg.Endpoint.Length > 0 ? cfg.Endpoint : info.DefaultUrl };
         panel.Row(Strings.Get("ApiEndpoint"), endpoint, Strings.Get("Tip.Endpoint"));
 
-        TextBox? tModel = null, xModel = null;
+        ComboBox? tModel = null, xModel = null;
+        // Model dropdowns: the explained models at once, plus what the provider offers for the key when first opened.
+        var lists = new List<(ComboBox Box, ObservableCollection<Entry> Items, bool Transcription)>();
+        ComboBox ModelBox(bool transcription, string value, string label)
+        {
+            var items = new ObservableCollection<Entry>(Known(info.Provider, transcription));
+            var box = new ComboBox
+            {
+                IsEditable = true, IsTextSearchEnabled = false, ItemsSource = items,
+                MaxDropDownHeight = 320
+            };
+            box.SetResourceReference(ItemsControl.ItemTemplateProperty, "ModelItem");
+            TextSearch.SetTextPath(box, "Id");
+            box.Text = value;
+            lists.Add((box, items, transcription));
+            var known = items.Select(m => (m.Id, m.Note)).Append(("", Strings.Get("ModelsDefault"))).ToList();
+            panel.Row(label, box, icon: UiHelp.Icon(known));
+            return box;
+        }
         if (info.Transcribes)
-        {
-            tModel = new TextBox { Text = cfg.TranscribeModel.Length > 0 ? cfg.TranscribeModel : info.TranscribeModel };
-            panel.Row(Strings.Get("ApiModelTranscribe"), tModel, Strings.Get("Tip.ModelT"));
-        }
+            tModel = ModelBox(true, cfg.TranscribeModel.Length > 0 ? cfg.TranscribeModel : info.TranscribeModel, Strings.Get("ApiModelTranscribe"));
         if (info.Texts)
-        {
-            xModel = new TextBox { Text = cfg.TextModel.Length > 0 ? cfg.TextModel : info.TextModel };
-            panel.Row(Strings.Get("ApiModelText"), xModel, Strings.Get("Tip.ModelX"));
-        }
+            xModel = ModelBox(false, cfg.TextModel.Length > 0 ? cfg.TextModel : info.TextModel, Strings.Get("ApiModelText"));
+        var models = panel.Note("", indent: SettingsLayout.LabelWidth);
+        models.Visibility = Visibility.Collapsed;
 
         var key = new PasswordBox { ToolTip = UiHelp.Tip(Strings.Get("Tip.Key")) };
         if (cfg.KeyProtected.Length > 0) key.Password = KeyPlaceholder;   // the real key is never shown, only that one is stored
@@ -118,6 +142,42 @@ sealed class ApiPage : StackPanel
         RefreshState();
         key.PasswordChanged += (_, _) => { if (key.Password.Length > 0 && key.Password != KeyPlaceholder) state.Text = Strings.Get("ApiKeyPending"); else RefreshState(); };
         remove.Click += (_, _) => { cfg.KeyProtected = ""; key.Clear(); RefreshState(); };
+
+        // Ask the provider for its current models the first time a dropdown is opened (again after another key or endpoint).
+        var loadedFor = "";
+        async void LoadModels()
+        {
+            if (!ModelCatalog.CanList(info.Provider)) return;
+            void Say(string text) { models.Text = text; models.Visibility = Visibility.Visible; }
+            var secret = key.Password.Length > 0 && key.Password != KeyPlaceholder ? key.Password : cfg.Key;
+            if (secret.Length == 0 && info.Provider != ApiProvider.Custom) { Say(Strings.Get("ModelsNeedKey")); return; }
+            var ep = new ApiEndpoint(info.Provider, endpoint.Text.Trim(), secret, "");
+            var wanted = ep.BaseUrl + "\n" + secret;
+            if (wanted == loadedFor) return;
+            loadedFor = wanted;
+            Say(Strings.Get("ModelsLoading"));
+            try
+            {
+                foreach (var (box, items, transcription) in lists)
+                {
+                    var offered = await ModelCatalog.ListAsync(ep, transcription);
+                    if (wanted != loadedFor) return;   // key or endpoint changed meanwhile
+                    var typed = box.Text;
+                    var known = Known(info.Provider, transcription);
+                    items.Clear();
+                    foreach (var m in known.Concat(offered.Where(id => known.All(k => k.Id != id)).Select(id => new Entry(id, "")))) items.Add(m);
+                    box.Text = typed;
+                }
+                Say(Strings.Get("ModelsLoaded", info.Name));
+            }
+            catch (Exception ex)
+            {
+                if (wanted == loadedFor) loadedFor = "";   // try again next time
+                Log.Error("Loading the model list of " + info.Name + " failed", ex);
+                Say(Strings.Get("ModelsFailed"));
+            }
+        }
+        foreach (var list in lists) list.Box.DropDownOpened += (_, _) => LoadModels();
 
         var block = new Block(info, panel, endpoint, tModel, xModel, key);
         blocks.Add(block);

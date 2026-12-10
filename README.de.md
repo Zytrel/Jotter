@@ -66,8 +66,8 @@ Einstellungen, Seite "Online-Dienste": Du kannst statt der lokalen Modelle einen
 | Anbieter | Transkription | Titel/Korrekturen | Hinweise |
 |---|---|---|---|
 | OpenAI | ja (`whisper-1`) | ja (`gpt-4o-mini`) | OpenAI-kompatible API |
-| Groq | ja (`whisper-large-v3-turbo`) | ja (`llama-3.1-8b-instant`) | OpenAI-kompatible API |
-| Google Gemini | ja (`gemini-2.5-flash`) | ja (`gemini-2.5-flash`) | Audio wird direkt mitgesendet |
+| Groq | ja (`whisper-large-v3-turbo`) | ja (`qwen/qwen3.8-27b`) | OpenAI-kompatible API |
+| Google Gemini | ja (`gemini-3.5-flash-lite`) | ja (`gemini-3.5-flash-lite`) | Audio wird direkt mitgesendet |
 | Deepgram | ja (`nova-3`) | nein | nur Transkription |
 | AssemblyAI | ja (Standardmodell des Anbieters) | nein | Upload, danach Abfrage des Ergebnisses |
 | Anthropic | nein (keine Spracherkennung) | ja (`claude-haiku-5-5`) | nur Titel/Korrekturen |

@@ -17,14 +17,15 @@ static class SettingsLayout
     }
 
     /// <summary>One setting: the label (with an optional "?" tooltip) on the left, the control on the right.</summary>
-    public static void Row(this Panel page, string label, FrameworkElement control, string? tip = null)
+    public static void Row(this Panel page, string label, FrameworkElement control, string? tip = null, FrameworkElement? icon = null)
     {
         var row = new Grid { Margin = new Thickness(0, 3, 0, 3) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(LabelWidth) });
         row.ColumnDefinitions.Add(new ColumnDefinition());
         var text = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, MaxWidth = LabelWidth - 30, VerticalAlignment = VerticalAlignment.Center };
         var head = new StackPanel { Orientation = Orientation.Horizontal, Children = { text } };
-        if (tip != null) head.Children.Add(UiHelp.Icon(tip));
+        if (tip != null) icon ??= UiHelp.Icon(tip);
+        if (icon != null) head.Children.Add(icon);
         Grid.SetColumn(control, 1);
         row.Children.Add(head); row.Children.Add(control);
         page.Children.Add(row);

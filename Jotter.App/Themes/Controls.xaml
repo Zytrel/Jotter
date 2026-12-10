@@ -133,8 +133,10 @@
                 </ControlTemplate>
               </ToggleButton.Template>
             </ToggleButton>
-            <ContentPresenter Margin="8,3,26,3" VerticalAlignment="Center" HorizontalAlignment="Left" IsHitTestVisible="False"
+            <ContentPresenter x:Name="Shown" Margin="8,3,26,3" VerticalAlignment="Center" HorizontalAlignment="Left" IsHitTestVisible="False"
                               Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+            <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed" Margin="1,1,26,1" Padding="5,2" MinHeight="0" BorderThickness="0" Background="Transparent" BorderBrush="Transparent"
+                     IsReadOnly="{TemplateBinding IsReadOnly}"/>
             <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False">
               <Border Background="{DynamicResource Field}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="4" Padding="0,3"
                       MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
@@ -145,6 +147,10 @@
             </Popup>
           </Grid>
           <ControlTemplate.Triggers>
+            <Trigger Property="IsEditable" Value="True">
+              <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
+              <Setter TargetName="Shown" Property="Visibility" Value="Collapsed"/>
+            </Trigger>
             <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
           </ControlTemplate.Triggers>
@@ -152,4 +158,15 @@
       </Setter.Value>
     </Setter>
   </Style>
+
+  <!-- One entry of a model dropdown: the name and below it a short explanation. -->
+  <DataTemplate x:Key="ModelItem">
+    <StackPanel>
+      <TextBlock Text="{Binding Id}" Foreground="{DynamicResource Text}"/>
+      <TextBlock x:Name="Note" Text="{Binding Note}" FontSize="11" Foreground="{DynamicResource Muted}"/>
+    </StackPanel>
+    <DataTemplate.Triggers>
+      <DataTrigger Binding="{Binding Note}" Value=""><Setter TargetName="Note" Property="Visibility" Value="Collapsed"/></DataTrigger>
+    </DataTemplate.Triggers>
+  </DataTemplate>
 </ResourceDictionary>
