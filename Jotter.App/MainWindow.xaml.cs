@@ -90,15 +90,16 @@ public partial class MainWindow : Window
         RefreshDots();
     }
 
-    /// <summary>Auto-transcribe is paused by the user (this session only). Manual re-transcribe still works.</summary>
-    bool autoPaused;
+    /// <summary>Auto-transcribe is switched off (saved setting; off on a fresh install). Manual re-transcribe still works.</summary>
+    bool autoPaused => !settings.AutoTranscribe;
     /// <summary>Token of the run in progress (scan or manual re-transcribe); "Stop" cancels it.</summary>
     CancellationTokenSource? runCts;
 
     void UpdatePauseUi()
     {
-        PauseBtn.Content = Strings.Get(autoPaused ? "ResumeAuto" : "PauseAuto");
-        PauseBtn.ToolTip = Strings.Get("Tip.PauseAuto");
+        AutoSwitch.Content = Strings.Get("AutoTranscribe");
+        AutoSwitch.IsChecked = !autoPaused;
+        AutoSwitch.ToolTip = Strings.Get("Tip.PauseAuto");
         UpdateHeader();
         if (tray != null) UpdateTray();   // the tray menu has the same toggle
     }
@@ -107,8 +108,9 @@ public partial class MainWindow : Window
 
     void TogglePause()
     {
-        autoPaused = !autoPaused;
-        Log.Info(autoPaused ? "Auto-transcribe paused by the user" : "Auto-transcribe resumed by the user");
+        settings.AutoTranscribe = !settings.AutoTranscribe;
+        try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
+        Log.Info(autoPaused ? "Auto-transcribe switched off by the user" : "Auto-transcribe switched on by the user");
         if (autoPaused && scanning) { StatusKey = "Pausing"; SetStatus(""); runCts?.Cancel(); }   // abort at once; nothing half-done is left behind
         UpdatePauseUi();
         if (!autoPaused) _ = ScanAndProcessAsync();
@@ -267,7 +269,7 @@ public partial class MainWindow : Window
             tray ??= CreateTray();
             var menu = new System.Windows.Forms.ContextMenuStrip();
             menu.Items.Add(Strings.Get("TrayOpen"), null, (_, _) => Dispatcher.Invoke(ShowFromTray));
-            menu.Items.Add(Strings.Get(autoPaused ? "ResumeAuto" : "PauseAuto"), null, (_, _) => Dispatcher.Invoke(TogglePause));
+            menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(Strings.Get("AutoTranscribe"), null, (_, _) => Dispatcher.Invoke(TogglePause)) { Checked = !autoPaused });
             menu.Items.Add(Strings.Get("TrayExit"), null, (_, _) => Dispatcher.Invoke(() => { exiting = true; Close(); }));
             tray.ContextMenuStrip?.Dispose();
             tray.ContextMenuStrip = menu;

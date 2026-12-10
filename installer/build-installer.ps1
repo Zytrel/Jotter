@@ -1,9 +1,9 @@
 <#
 Builds the Windows installer (self-contained win-x64) with Inno Setup, for the Debug or Release configuration.
-Usage (from the repo root):  pwsh installer/build-installer.ps1 [-Configuration Release|Debug] [-Version 1.0.0-Alpha1]
-Needs the .NET 8 SDK and Inno Setup 6 (winget install JRSoftware.InnoSetup). Output: installer/Output/Jotter-Setup-<version>-<Configuration>.exe
+Usage (from the repo root):  pwsh installer/build-installer.ps1 [-Configuration Release|Debug] [-Version 1.0.0-Alpha2]
+Needs the .NET 8 SDK and Inno Setup 6 (winget install JRSoftware.InnoSetup). Output: installer/Output/Jotter-Setup-v<version>-<Configuration>.exe
 #>
-param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Release', [string]$Version = '1.0.0-Alpha1')
+param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Release', [string]$Version = '1.0.0-Alpha2')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $root "out-installer-$Configuration"
@@ -36,4 +36,4 @@ $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFile
 if (-not $iscc) { throw 'Inno Setup 6 not found. Install it with: winget install JRSoftware.InnoSetup' }
 & $iscc "/DAppVersion=$Version" "/DConfiguration=$Configuration" "/DSourceDir=$out" (Join-Path $PSScriptRoot 'Jotter.iss')
 if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
-Get-Item (Join-Path $PSScriptRoot "Output\Jotter-Setup-$Version-$Configuration.exe") | Select-Object FullName, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
+Get-Item (Join-Path $PSScriptRoot "Output\Jotter-Setup-v$Version-$Configuration.exe") | Select-Object FullName, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}

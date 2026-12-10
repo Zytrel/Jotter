@@ -1,7 +1,7 @@
 ; Inno Setup script for the Jotter installer (free tool: https://jrsoftware.org/isinfo.php).
 ; Built by installer/build-installer.ps1, which passes AppVersion, Configuration (Debug or Release) and SourceDir.
 #ifndef AppVersion
-  #define AppVersion "1.0.0-Alpha1"
+  #define AppVersion "1.0.0-Alpha2"
 #endif
 #ifndef Configuration
   #error Configuration must be passed with /DConfiguration=Debug or /DConfiguration=Release (use installer/build-installer.ps1)
@@ -24,7 +24,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 LicenseFile=..\LICENSE
 OutputDir=Output
-OutputBaseFilename=Jotter-Setup-{#AppVersion}-{#Configuration}
+OutputBaseFilename=Jotter-Setup-v{#AppVersion}-{#Configuration}
 SetupIconFile=..\Jotter.App\Assets\Jotter.ico
 UninstallDisplayIcon={app}\Jotter.App.exe
 Compression=lzma2/normal

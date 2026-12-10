@@ -1,6 +1,6 @@
 # Jotter on more platforms: design
 
-Status: Phase 0 (foundation). The WPF app is unchanged and stays the Windows app until the Avalonia UI can replace it.
+Status: Phase 0 (foundation) is done; the Android prototype and the Wear OS recorder exist (see [android.md](android.md) and [wear-protocol.md](wear-protocol.md)). The WPF app stays the Windows app until the Avalonia UI can replace it.
 
 ## Goals and decisions
 

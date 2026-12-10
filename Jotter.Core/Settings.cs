@@ -47,7 +47,10 @@ public class Settings
     /// <summary>True once the "this is an alpha, back up your folder" notice was shown (only on the very first start).</summary>
     public bool AlphaNoticeShown { get; set; }
     /// <summary>Settings file generation; used to apply changed defaults once to existing files.</summary>
-    public int Version { get; set; } = 4;
+    public int Version { get; set; } = CurrentVersion;
+    public const int CurrentVersion = 5;
+    /// <summary>Process new recordings automatically. Off on a fresh install (the user switches it on); existing settings files keep the old behaviour (on) through the v5 migration.</summary>
+    public bool AutoTranscribe { get; set; } = false;
 
     // (Whisper code, English label, German label)
     public static readonly (string Code, string En, string De)[] SpeechLanguages =
@@ -94,8 +97,7 @@ public class Settings
             if (File.Exists(PathOnDisk))
             {
                 var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(PathOnDisk)) ?? new();
-                if (s.Version < 3) { s.CloseAction = "tray"; s.Version = 3; try { s.Save(); } catch { } }   // v3: tray options became one choice; default is hiding in the tray
-                if (s.Version < 4) { s.StartInTray = autostartEnabled?.Invoke() ?? false; s.Version = 4; try { s.Save(); } catch { } }   // v4: separate option; keeps the old behaviour (hidden start) for people who had autostart on
+                if (s.Migrate(autostartEnabled)) { try { s.Save(); } catch { } }
                 Log.Info("Settings loaded; API: " + s.Api.KeySummary());
                 return s;
             }
@@ -106,6 +108,16 @@ public class Settings
             Log.Error($"Settings could not be read, using defaults; the old file was kept as {AtomicFile.KeepBrokenCopy(PathOnDisk) ?? "(no copy)"}", ex);
         }
         return new();
+    }
+
+    /// <summary>Applies changed defaults once to a settings file written by an older version. Returns true when something changed.</summary>
+    public bool Migrate(Func<bool>? autostartEnabled = null)
+    {
+        var old = Version;
+        if (Version < 3) { CloseAction = "tray"; Version = 3; }   // v3: tray options became one choice; default is hiding in the tray
+        if (Version < 4) { StartInTray = autostartEnabled?.Invoke() ?? false; Version = 4; }   // v4: separate option; keeps the old behaviour (hidden start) for people who had autostart on
+        if (Version < 5) { AutoTranscribe = true; Version = 5; }   // v5: auto-transcribe became a saved switch (off on a fresh install); people who already used Jotter had it always on
+        return Version != old;
     }
 
     public void Save()

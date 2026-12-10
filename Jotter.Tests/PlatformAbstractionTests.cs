@@ -132,6 +132,36 @@ public class FfmpegAudioToolsTests
 public class SettingsMigrationTests
 {
     [Fact]
+    public void Fresh_settings_have_auto_transcribe_off()
+    {
+        var s = new Settings();
+        Assert.False(s.AutoTranscribe);
+        Assert.Equal(Settings.CurrentVersion, s.Version);
+        Assert.False(s.Migrate());   // nothing to migrate on a fresh file
+        Assert.False(s.AutoTranscribe);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void Existing_settings_keep_auto_transcribe_on(int oldVersion)
+    {
+        var s = new Settings { Version = oldVersion, AutoTranscribe = false };
+        Assert.True(s.Migrate());
+        Assert.True(s.AutoTranscribe);
+        Assert.Equal(Settings.CurrentVersion, s.Version);
+    }
+
+    [Fact]
+    public void Saved_auto_transcribe_choice_is_kept()
+    {
+        var s = System.Text.Json.JsonSerializer.Deserialize<Settings>("{\"Version\":5,\"AutoTranscribe\":false}")!;
+        Assert.False(s.Migrate());
+        Assert.False(s.AutoTranscribe);
+    }
+
+    [Fact]
     public void Settings_round_trip_has_no_plain_key()
     {
         var s = new Settings();

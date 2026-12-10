@@ -184,6 +184,8 @@ public sealed class OpenAiTranscriber(ApiEndpoint ep, string language, HttpClien
         form.Add(new StringContent(ep.Model), "model");
         form.Add(new StringContent("json"), "response_format");
         if (language != "auto") form.Add(new StringContent(language), "language");
+        // Style hint: Whisper continues the style of this text, which avoids all-lowercase output without punctuation.
+        if (TextTasks.StylePrompt(language) is { } style) form.Add(new StringContent(style), "prompt");
         var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
         ep.AddOpenAiAuth(req);
         var body = await ApiTranscriber.SendAsync(client, req, ep, "Transcription API", ct);
