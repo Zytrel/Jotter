@@ -1,0 +1,43 @@
+package app.jotter.audio
+
+import android.content.Context
+import android.content.Intent
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.flow.MutableStateFlow
+
+data class RecorderState(
+    val active: Boolean = false,
+    val paused: Boolean = false,
+    val elapsedMs: Long = 0,
+    /** The latest microphone levels, 0..1, oldest first. */
+    val levels: List<Float> = emptyList(),
+    /** Start of the running recording, epoch millis. */
+    val startedAt: Long = 0,
+)
+
+/** What the UI sees of [RecordingService], and the commands it takes. */
+object Recorder {
+    const val BIT_RATE = 64_000
+
+    val state = MutableStateFlow(RecorderState())
+
+    /** Counts the saved recordings, so the app can list them. */
+    val saved = MutableStateFlow(0)
+
+    /** Set when a recording could not be started or saved; the UI clears it. */
+    val failed = MutableStateFlow(false)
+
+    fun start(context: Context) {
+        ContextCompat.startForegroundService(context, intent(context, RecordingService.ACTION_START))
+    }
+
+    fun togglePause(context: Context) = send(context, RecordingService.ACTION_PAUSE)
+    fun stop(context: Context) = send(context, RecordingService.ACTION_STOP)
+    fun discard(context: Context) = send(context, RecordingService.ACTION_DISCARD)
+
+    private fun send(context: Context, action: String) {
+        context.startService(intent(context, action))
+    }
+
+    private fun intent(context: Context, action: String) = Intent(context, RecordingService::class.java).setAction(action)
+}
