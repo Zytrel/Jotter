@@ -7,7 +7,11 @@ import android.os.SystemClock
 import java.io.File
 
 /** Records mono AAC (MP4 container) at a size that is cheap to send over Bluetooth. */
-class VoiceRecorder(private val context: Context, private val store: NoteStore) {
+class VoiceRecorder(
+    private val context: Context,
+    private val store: NoteStore,
+    private val onLimitReached: () -> Unit,
+) {
     private var recorder: MediaRecorder? = null
     private var file: File? = null
     private var id: String? = null
@@ -29,6 +33,11 @@ class VoiceRecorder(private val context: Context, private val store: NoteStore) 
             r.setAudioSamplingRate(16_000)
             r.setAudioEncodingBitRate(64_000)
             r.setOutputFile(target.absolutePath)
+            // A forgotten recording must not run until the battery is empty.
+            r.setMaxDuration(MAX_DURATION_MS)
+            r.setOnInfoListener { _, what, _ ->
+                if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) onLimitReached()
+            }
             r.prepare()
             r.start()
             recorder = r
@@ -66,5 +75,9 @@ class VoiceRecorder(private val context: Context, private val store: NoteStore) 
             store.discard(target)
             false
         }
+    }
+
+    private companion object {
+        const val MAX_DURATION_MS = 60 * 60 * 1000
     }
 }
