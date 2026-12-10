@@ -35,6 +35,15 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
             .OrderBy(File.GetLastWriteTime);
 
     /// <summary>
+    /// True when a scan would have something to do: a recording or transcript-only note that is neither known to be silent nor
+    /// known to have failed (and unchanged since). Used to pick up files that arrive while Jotter is running.
+    /// </summary>
+    public static bool HasPending(string folder, NoSpeechMemory noSpeech, NoSpeechMemory failed) =>
+        FindNew(folder)
+            .Concat(FindUntranscribed(folder).Concat(FindUnnamedOrphanTranscripts(folder)).Where(f => !noSpeech.Contains(f)))
+            .Any(f => !failed.Contains(f));
+
+    /// <summary>
     /// Transcripts (.txt) whose recording is gone (renamed by an older version, deleted by hand, moved away). They are listed read-only
     /// so the text is not lost from sight. Returns the names without extension.
     /// </summary>
@@ -97,7 +106,11 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         {
             EnsureUnchanged(path, before);   // a file that is still being written may only look silent so far
             backup?.Backup(path);
-            Log.Info("No speech, deleting " + path); File.Delete(path); return new(path, null, text, true);
+            Log.Info("No speech, moving to the recycle bin: " + path);
+            Trash.Remove(path);
+            var silentTxt = Path.ChangeExtension(path, ".txt");   // unless another recording of the same name still uses it
+            if (File.Exists(silentTxt) && !Extensions.Any(x => File.Exists(Path.ChangeExtension(path, x)))) Trash.Remove(silentTxt);
+            return new(path, null, text, true);
         }
 
         if (corrector != null) report?.Invoke(new ProgressInfo(ProgressKind.Correcting));
@@ -166,12 +179,14 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     {
         Log.Info($"Re-transcribing {audioPath}");
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
+        var before = Stamp(audioPath);
         string text;
         await using (var wav = (Stream)audio.DecodeTo16kWav(audioPath))
             text = await transcriber.TranscribeAsync(wav, ct);
         if (text.Count(char.IsLetter) < 3) throw new NoSpeechException("No speech found; the existing transcript was kept.");
         if (corrector != null) { report?.Invoke(new ProgressInfo(ProgressKind.Correcting)); text = await corrector.CorrectAsync(text, ct); }
         ct.ThrowIfCancellationRequested();   // the old transcript stays untouched when cancelled
+        EnsureUnchanged(audioPath, before);   // never keep a transcript of a recording that is still being synced
         AtomicFile.WriteAllText(Path.ChangeExtension(audioPath, ".txt"), text);
         return text;
     }

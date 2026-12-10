@@ -124,8 +124,7 @@ public partial class MainWindow : Window
         var count = AudioFolder.IsUsable(folder) ? Directory.EnumerateFiles(folder).Count(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant())) : 0;
         CountText.Text = "  ·  " + Strings.Get("NoteCount", count) + "  ·  ";
         StatusText.Text = status.Length > 0 ? status
-            : autoPaused && !scanning ? Strings.Get("PausedStatus")
-            : Strings.Get("Processing") + " " + Strings.Get(StatusKey);
+            : Strings.Get("Processing") + " " + Strings.Get(autoPaused && !scanning ? "ProcessingOff" : StatusKey);
         UpdateLights();
     }
 
@@ -209,6 +208,7 @@ public partial class MainWindow : Window
     System.Windows.Forms.NotifyIcon? tray;
     bool trayTipShown;
     System.Drawing.Icon? trayIconPlain, trayIconBadge;
+    bool trayIconDark;
     int hiddenProcessed;   // recordings finished while the window was hidden
     System.Windows.Threading.DispatcherTimer? notifyTimer;
     bool exiting;
@@ -243,6 +243,7 @@ public partial class MainWindow : Window
         Theme.Apply(settings.Theme);
         UpdateTray();
         ApplyLanguage();
+        UpdateWatching();
         if (folderChanged) { StopPlayback(); SetTranscript(null, ""); _ = ScanAndProcessAsync(); }
     }
 
@@ -273,22 +274,36 @@ public partial class MainWindow : Window
 
     System.Windows.Forms.NotifyIcon CreateTray()
     {
-        // Windows Forms NotifyIcon: the most dependable tray icon; the icon is the one embedded in the app.
-        System.Drawing.Icon icon;
-        try
-        {
-            using var s = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/Jotter.ico"))!.Stream;
-            icon = new System.Drawing.Icon(s);
-        }
-        catch (Exception ex) { Log.Error("Tray icon resource missing, using the default icon", ex); icon = System.Drawing.SystemIcons.Application; }
-        trayIconPlain = icon;
-        try { trayIconBadge = MakeBadgedIcon(icon); } catch (Exception ex) { Log.Error("Tray badge icon could not be created", ex); }
+        // Windows Forms NotifyIcon: the most dependable tray icon; the icons are the ones embedded in the app.
+        BuildTrayIcons();
+        Theme.Changed += RefreshTrayTheme;
+        var icon = trayIconPlain!;
         var t = new System.Windows.Forms.NotifyIcon { Icon = icon, Text = "Jotter", Visible = true };
         t.MouseClick += (_, e) => { if (e.Button == System.Windows.Forms.MouseButtons.Left) Dispatcher.Invoke(ShowFromTray); };   // single left click opens; right click keeps the menu
         Log.Info($"Tray icon created ({icon.Width}x{icon.Height})");
         return t;
     }
 
+    /// <summary>Loads the tray icon of the current theme and makes its "new notes" variant.</summary>
+    void BuildTrayIcons()
+    {
+        trayIconDark = Theme.IsDark;
+        try
+        {
+            using var s = Application.GetResourceStream(Theme.IconUri)!.Stream;
+            trayIconPlain = new System.Drawing.Icon(s, System.Windows.Forms.SystemInformation.SmallIconSize);
+        }
+        catch (Exception ex) { Log.Error("Tray icon resource missing, using the default icon", ex); trayIconPlain = System.Drawing.SystemIcons.Application; }
+        trayIconBadge = null;
+        try { trayIconBadge = MakeBadgedIcon(trayIconPlain); } catch (Exception ex) { Log.Error("Tray badge icon could not be created", ex); }
+    }
+
+    void RefreshTrayTheme()
+    {
+        if (tray == null || Theme.IsDark == trayIconDark) return;
+        BuildTrayIcons();
+        tray.Icon = badgeOn && trayIconBadge != null ? trayIconBadge : trayIconPlain!;
+    }
     /// <summary>The tray icon with a small green dot in its lower right corner ("new notes").</summary>
     static System.Drawing.Icon MakeBadgedIcon(System.Drawing.Icon plain)
     {
@@ -352,7 +367,7 @@ public partial class MainWindow : Window
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
-        StopWatching();
+        UpdateWatching();
         _ = ScanAndProcessAsync();   // paused mode: catch up on what arrived meanwhile (no-op when nothing is new or a run is active)
     }
 
@@ -365,7 +380,8 @@ public partial class MainWindow : Window
         if (tray is not { Visible: true }) { Log.Error("Not hiding the window: there is no tray icon"); return false; }
         Hide();
         StartNotifyCheck();
-        if (settings.CloseAction == "background") StartWatching();
+        UpdateWatching();
+        if (settings.CloseAction == "background") _ = ScanAndProcessAsync();   // files that arrived before hiding
         if (!trayTipShown)
         {
             trayTipShown = true;
@@ -374,30 +390,66 @@ public partial class MainWindow : Window
         return true;
     }
 
-    // Background mode: while the window is hidden, watch the audio folder and process new recordings after a short quiet period
-    // (recordings are often still being written/synced when they appear).
+    // The audio folder is watched while the window is shown and, in background mode, while it is hidden. New recordings (made,
+    // copied or synced while Jotter runs, also during a run) are processed after a short quiet period, because they are often
+    // still being written when they appear.
     FileSystemWatcher? watcher;
     System.Windows.Threading.DispatcherTimer? quietTimer;
 
-    void StartWatching()
+    /// <summary>Starts, moves or stops the folder watcher to match the window state, the settings and the folder.</summary>
+    void UpdateWatching()
     {
+        var wanted = AudioFolder.IsUsable(folder) && (IsVisible || settings.CloseAction == "background");
+        if (!wanted) { StopWatching(); return; }
+        if (watcher?.Path == folder) return;
         StopWatching();
-        if (!AudioFolder.IsUsable(folder)) return;
-        quietTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
-        quietTimer.Tick += (_, _) => { quietTimer!.Stop(); _ = ScanAndProcessAsync(); };
-        watcher = new FileSystemWatcher(folder) { EnableRaisingEvents = true, IncludeSubdirectories = false };
-        void Changed(object? s, FileSystemEventArgs e) => Dispatcher.BeginInvoke(() => { quietTimer?.Stop(); quietTimer?.Start(); });
-        watcher.Created += Changed; watcher.Renamed += Changed; watcher.Changed += Changed;
-        Log.Info("Background mode: watching " + folder);
-        _ = ScanAndProcessAsync();   // files that arrived before hiding
+        try
+        {
+            quietTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+            quietTimer.Tick += (_, _) => FolderQuiet();
+            watcher = new FileSystemWatcher(folder) { IncludeSubdirectories = false };
+            void Changed(object? s, FileSystemEventArgs e) => Dispatcher.BeginInvoke(() => { quietTimer?.Stop(); quietTimer?.Start(); });
+            watcher.Created += Changed; watcher.Renamed += Changed; watcher.Changed += Changed;
+            watcher.EnableRaisingEvents = true;
+            Log.Info("Watching " + folder);
+        }
+        catch (Exception ex) { Log.Error("The audio folder cannot be watched: " + folder, ex); StopWatching(); }
+    }
+
+    /// <summary>The folder was quiet for a while after a change: show what is there and process what is new.</summary>
+    void FolderQuiet()
+    {
+        quietTimer?.Stop();
+        if (scanning || OwnedWindows.Count > 0) { quietTimer?.Start(); return; }   // not during a run or while a dialog is open: later
+        try
+        {
+            if (!AudioFolder.IsUsable(folder)) return;
+            RefreshList();
+            if (!autoPaused && NoteProcessor.HasPending(folder, noSpeech, failedFiles)) _ = ScanAndProcessAsync();
+        }
+        catch (Exception ex) { Log.Error("Looking for new recordings failed", ex); }
     }
 
     void StopWatching()
     {
-        if (watcher != null) { watcher.Dispose(); watcher = null; Log.Info("Background mode: stopped watching"); }
+        if (watcher != null) { watcher.Dispose(); watcher = null; Log.Info("Stopped watching the audio folder"); }
         quietTimer?.Stop(); quietTimer = null;
     }
 
+    bool quitting;
+
+    /// <summary>Asked to end from outside (the installer): cancels a run, waits for it to finish cleanly and closes.</summary>
+    public async Task QuitAsync()
+    {
+        if (quitting) return;
+        Log.Info("Closing on request (installer)");
+        quitting = exiting = true;
+        StopWatching();
+        runCts?.Cancel();
+        for (var i = 0; scanning && i < 200; i++) await Task.Delay(100);
+        Close();
+        Application.Current.Shutdown();
+    }
     /// <summary>Closes the app for good (used after an unexpected error), ignoring the tray option.</summary>
     public void ExitNow() { exiting = true; Close(); }
 
@@ -446,6 +498,7 @@ public partial class MainWindow : Window
         // Fresh install: only a hint. Folder set but gone (removed or renamed): let the user pick a new one right away.
         if (!AudioFolder.IsSet(folder)) { SetStatus(Strings.Get("FolderNotSet")); return; }   // fresh install: no folder yet, nothing is touched until the user picks one in the settings
         if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); await PickFolderAsync(); return; }
+        UpdateWatching();
         await ScanAndProcessAsync();
         await CheckModelUpdatesAsync();
     }
@@ -505,7 +558,7 @@ public partial class MainWindow : Window
 
     async Task ScanAndProcessAsync()
     {
-        if (scanning) return; // a run is already in progress
+        if (scanning || quitting) return; // a run is already in progress
         if (autoPaused) { RefreshList(); UpdateHeader(); return; }
         if (modelLoadBlocked) return;   // the model could not be loaded: no new attempt for every folder change, only after Retry or a settings change
         scanning = true;
@@ -735,6 +788,7 @@ public partial class MainWindow : Window
     }
 
     readonly NoSpeechMemory noSpeech = new();   // named recordings without speech: not transcribed again on every scan
+    readonly NoSpeechMemory failedFiles = new();   // failed files: a folder change alone does not start a run for them
 
     async Task ScanCoreAsync()
     {
@@ -761,7 +815,7 @@ public partial class MainWindow : Window
         curTotal = todo.Count;
         for (int i = 0; i < todo.Count; i++)
         {
-            if (autoPaused) { Log.Info($"Paused: {todo.Count - i} recording(s) left for later"); break; }
+            if (autoPaused || quitting) { Log.Info($"Paused: {todo.Count - i} recording(s) left for later"); break; }
             curIndex = i + 1; curFile = Path.GetFileName(todo[i]);
             Report(new ProgressInfo(ProgressKind.Transcribing));
             try
@@ -772,10 +826,11 @@ public partial class MainWindow : Window
                 else { await Task.Run(() => svc.Proc.ProcessAsync(path, token)); if (!IsVisible) { hiddenProcessed++; SetBadge(true); } }
             }
             catch (NoSpeechException) { Log.Info("No speech in " + todo[i] + ": no transcript written"); if (transcribeOnly.Contains(todo[i]) || retitle.Contains(todo[i])) noSpeech.Add(todo[i]); }
-            catch (OperationCanceledException) when (autoPaused) { Log.Info("Stopped by the user during " + todo[i]); break; }
+            catch (OperationCanceledException) when (autoPaused || quitting) { Log.Info("Stopped during " + todo[i]); break; }
             catch (Exception ex)
             {
                 errors++; lastError = $"{curFile}: {ex.Message}"; MarkFailed();
+                if (ex is not IOException) failedFiles.Add(todo[i]);   // file errors (still syncing, locked) are tried again
                 Log.Error("Processing failed for " + todo[i], ex);
                 if (FindModelLoadFailure(ex) is { } load)
                 {
@@ -858,7 +913,7 @@ public partial class MainWindow : Window
             }
             else if (Selected == name) SetTranscript(name, result.Text);
         }
-        catch (OperationCanceledException) when (autoPaused) { Log.Info("Re-transcribe stopped by the user: " + audio); }
+        catch (OperationCanceledException) when (autoPaused || quitting) { Log.Info("Re-transcribe stopped: " + audio); }
         catch (Exception ex)
         {
             errors = 1; lastError = Strings.Get("RetranscribeFailed", ex.Message); MarkFailed();
@@ -1073,20 +1128,21 @@ public partial class MainWindow : Window
 
     void Delete_Click(object sender, RoutedEventArgs e)
     {
-        if (Selected == null) return;
-        if (MessageBox.Show(Strings.Get("DeleteConfirm", Selected), Strings.Get("Delete"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        var name = Selected;   // kept: the list can be refreshed while the question is open
+        if (name == null) return;
+        if (MessageBox.Show(this, Strings.Get("DeleteConfirm", name), Strings.Get("Delete"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         StopPlayback();
         transcriptDirty = false;
         try
         {
-            if (HasAudio(Selected)) File.Delete(AudioPath(Selected));
-            var txt = Path.Combine(folder, Selected + ".txt");
-            if (File.Exists(txt)) File.Delete(txt);
+            if (HasAudio(name)) Trash.Remove(AudioPath(name));
+            var txt = Path.Combine(folder, name + ".txt");
+            if (File.Exists(txt)) Trash.Remove(txt);
         }
         catch (Exception ex)
         {
             // E.g. the file is open in another program.
-            Log.Error("Deleting failed for " + Selected, ex);
+            Log.Error("Deleting failed for " + name, ex);
             MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         RefreshList();
@@ -1103,6 +1159,7 @@ public partial class MainWindow : Window
         settings.Folder = dlg.FolderName; settings.Save();
         StopPlayback();
         SetTranscript(null, "");
+        UpdateWatching();
         await ScanAndProcessAsync();
     }
 }

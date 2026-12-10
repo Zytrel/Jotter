@@ -18,6 +18,7 @@
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
     <Resource Include="Assets\Jotter.ico" />
+    <Resource Include="Assets\JotterDark.ico" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Jotter.Core\Jotter.Core.csproj" />
