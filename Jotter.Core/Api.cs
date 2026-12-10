@@ -302,7 +302,7 @@ public sealed class ApiTextClient(ApiEndpoint ep, HttpClient? http = null)
             if (alt == null || alt == ep.Model) throw;
             var result = await AskCoreAsync(alt, system, user, maxTokens, ct);
             discoveredModel = alt;
-            Log.Info($"Text model '{ep.Model}' is not available for this key; using '{alt}' instead (change it in the API settings to make it permanent)");
+            Log.Info($"Text model '{ep.Model}' is not available for this key; using '{alt}' instead (change it in Settings, Online services, to make it permanent)");
             return result;
         }
     }

@@ -213,18 +213,10 @@ public partial class MainWindow : Window
     System.Windows.Threading.DispatcherTimer? notifyTimer;
     bool exiting;
 
-    /// <summary>Stores the API settings (including the DPAPI-encrypted keys) as soon as the API dialog is confirmed.</summary>
-    void SaveApiNow(ApiSettings api)
-    {
-        settings.Api = api;
-        try { settings.Save(); Log.Info("API settings saved: " + settings.Api.KeySummary()); }
-        catch (Exception ex) { Log.Error("API settings could not be saved", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
-    }
-
     void Settings_Click(object sender, RoutedEventArgs e)
     {
         SaveTranscript();   // while the transcript path still points to the current folder
-        var dlg = new SettingsWindow(settings, SaveApiNow, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm)) { Owner = this };
+        var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm)) { Owner = this };
         // The window may delete or replace model files: release the loaded models first (they are loaded again at the next run).
         if (!scanning) DisposeModels();
         if (dlg.ShowDialog() != true) return;
@@ -236,7 +228,7 @@ public partial class MainWindow : Window
         settings.BackupOriginals = r.BackupOriginals; settings.BackupFolder = r.BackupFolder;
         settings.BackupPrune = r.BackupPrune; settings.BackupPruneValue = r.BackupPruneValue; settings.BackupPruneUnit = r.BackupPruneUnit;
         settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
-        try { settings.Save(); }
+        try { settings.Save(); Log.Info("Settings saved. " + settings.Api.KeySummary()); }
         catch (Exception ex) { Log.Error("Settings could not be saved", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
         Strings.Language = settings.UiLanguage;
         PruneTick(null, EventArgs.Empty);   // enabling the option takes effect right away
