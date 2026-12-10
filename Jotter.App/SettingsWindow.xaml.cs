@@ -29,6 +29,7 @@ public partial class SettingsWindow : Window
         this.modelsDir = modelsDir;
         this.modelsInUse = modelsInUse ?? (() => new HashSet<string>());
         InitializeComponent();
+        NoWhiteFlash.Apply(this);
         Result = new Settings
         {
             Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
