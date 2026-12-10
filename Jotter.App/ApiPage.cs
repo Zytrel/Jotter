@@ -19,6 +19,7 @@ sealed class ApiPage : StackPanel
     // Controls of one provider, read back on OK.
     sealed record Block(ProviderInfo Info, StackPanel Panel, TextBox Endpoint, ComboBox? TModel, ComboBox? XModel, PasswordBox Key);
     readonly List<Block> blocks = [];
+    TextBlock modelStatus = null!;
     readonly CheckBox tEnabled = new(), xEnabled = new();
     readonly ComboBox tProvider = new(), xProvider = new(), edit = new(), fallback = new();
 
@@ -56,11 +57,12 @@ sealed class ApiPage : StackPanel
             var abilities = (info.Transcribes ? Strings.Get("AbilityTranscribe") : "") + (info.Transcribes && info.Texts ? " + " : "") + (info.Texts ? Strings.Get("AbilityText") : "");
             edit.Items.Add(new ComboBoxItem { Content = $"{info.Name}   ·   {abilities}", Tag = info.Id, ToolTip = UiHelp.Tip(Strings.Get("ProvTip." + info.Id)) });
         }
-        Access.Row(Strings.Get("ApiProvider"), edit, icon: UiHelp.Icon(ApiProviders.All.Select(p => (p.Name, Strings.Get("ProvShort." + p.Id)))));
+        Access.Row(Strings.Get("ApiProvider"), edit, icon: UiHelp.Icon(ProviderList(_ => true)));
         foreach (var info in ApiProviders.All) Access.Children.Add(BuildBlock(info).Panel);
         Access.Note(Strings.Get("ApiFallbackNote"));
+        modelStatus = Access.Note("");   // last on the page: appearing text moves nothing
 
-        edit.SelectionChanged += (_, _) => { foreach (var b in blocks) b.Panel.Visibility = b.Info.Id == Pick(edit) ? Visibility.Visible : Visibility.Collapsed; };
+        edit.SelectionChanged += (_, _) => { modelStatus.Text = ""; foreach (var b in blocks) b.Panel.Visibility = b.Info.Id == Pick(edit) ? Visibility.Visible : Visibility.Collapsed; };
         // Choosing a provider shows its access data right below.
         tProvider.SelectionChanged += (_, _) => { Edit(Pick(tProvider)); TranscribeChanged?.Invoke(); };
         xProvider.SelectionChanged += (_, _) => Edit(Pick(xProvider));
@@ -69,11 +71,14 @@ sealed class ApiPage : StackPanel
         Edit(Result.TextEnabled && !Result.TranscribeEnabled ? Pick(xProvider) : Pick(tProvider));
     }
 
+    static IEnumerable<(string, string)> ProviderList(Func<ProviderInfo, bool> filter) =>
+        ApiProviders.All.Where(filter).Select(p => (p.Name, Strings.Get("ProvShort." + p.Id)));
+
     static string Pick(ComboBox c) => (string)((ComboBoxItem)c.SelectedItem).Tag;
 
     void Edit(string providerId) => edit.SelectedItem = edit.Items.Cast<ComboBoxItem>().First(i => (string)i.Tag == providerId);
 
-    /// <summary>"[x] Transcription  [provider]"</summary>
+    /// <summary>"[x] Transcription ?  [provider]"</summary>
     void TaskRow(CheckBox check, ComboBox combo, string textKey, bool enabled, string selected, Func<ProviderInfo, bool> filter)
     {
         foreach (var p in ApiProviders.All.Where(filter))
@@ -83,10 +88,10 @@ sealed class ApiPage : StackPanel
             if (p.Id == selected) combo.SelectedItem = item;
         }
         if (combo.SelectedItem == null) combo.SelectedIndex = 0;
-        check.Content = new TextBlock { Text = Strings.Get(textKey), TextWrapping = TextWrapping.Wrap, MaxWidth = SettingsLayout.LabelWidth - 30 };
+        check.Content = new TextBlock { Text = Strings.Get(textKey), TextWrapping = TextWrapping.Wrap, MaxWidth = SettingsLayout.LabelWidth - 54 };
         check.IsChecked = enabled;
         check.VerticalAlignment = VerticalAlignment.Center;
-        var left = new StackPanel { Orientation = Orientation.Horizontal, Width = SettingsLayout.LabelWidth, Children = { check } };
+        var left = new StackPanel { Orientation = Orientation.Horizontal, Width = SettingsLayout.LabelWidth, Children = { check, UiHelp.Icon(ProviderList(filter)) } };
         DockPanel.SetDock(left, Dock.Left);
         Children.Add(new DockPanel { Margin = new Thickness(0, 3, 0, 3), Children = { left, combo } });
     }
@@ -130,8 +135,6 @@ sealed class ApiPage : StackPanel
             tModel = ModelBox(true, cfg.TranscribeModel.Length > 0 ? cfg.TranscribeModel : info.TranscribeModel, Strings.Get("ApiModelTranscribe"));
         if (info.Texts)
             xModel = ModelBox(false, cfg.TextModel.Length > 0 ? cfg.TextModel : info.TextModel, Strings.Get("ApiModelText"));
-        var models = panel.Note("", indent: SettingsLayout.LabelWidth);
-        models.Visibility = Visibility.Collapsed;
 
         var key = new PasswordBox { ToolTip = UiHelp.Tip(Strings.Get("Tip.Key")) };
         if (cfg.KeyProtected.Length > 0) key.Password = KeyPlaceholder;   // the real key is never shown, only that one is stored
@@ -148,7 +151,7 @@ sealed class ApiPage : StackPanel
         async void LoadModels()
         {
             if (!ModelCatalog.CanList(info.Provider)) return;
-            void Say(string text) { models.Text = text; models.Visibility = Visibility.Visible; }
+            void Say(string text) { if (panel.Visibility == Visibility.Visible) modelStatus.Text = text; }   // not for a provider no longer shown
             var secret = key.Password.Length > 0 && key.Password != KeyPlaceholder ? key.Password : cfg.Key;
             if (secret.Length == 0 && info.Provider != ApiProvider.Custom) { Say(Strings.Get("ModelsNeedKey")); return; }
             var ep = new ApiEndpoint(info.Provider, endpoint.Text.Trim(), secret, "");
