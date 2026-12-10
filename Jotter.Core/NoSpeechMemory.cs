@@ -7,7 +7,7 @@ namespace Jotter.Core;
 /// </summary>
 public sealed class NoSpeechMemory
 {
-    readonly Dictionary<string, (long Length, DateTime Written)> known = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, (long Length, DateTime Written)> known = new(FileNames.Comparer);
 
     static (long, DateTime) Stamp(string path) { var f = new FileInfo(path); return (f.Length, f.LastWriteTimeUtc); }
 

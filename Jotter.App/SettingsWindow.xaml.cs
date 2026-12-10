@@ -87,7 +87,7 @@ public partial class SettingsWindow : Window
         page.Check(CloseBox, Strings.Get("CloseToTray"));
         page.Check(ActiveBox, Strings.Get("TrayActive"), indent: SettingsLayout.Indent);
         page.Check(TrayStartBox, Strings.Get("StartInTray"), indent: SettingsLayout.Indent);
-        AutoBox.IsChecked = Autostart.IsEnabled();
+        AutoBox.IsChecked = PlatformServices.Autostart.IsEnabled();
         CloseBox.IsChecked = Result.CloseAction != "exit";
         ActiveBox.IsChecked = Result.CloseAction == "background";
         TrayStartBox.IsChecked = Result.StartInTray;
@@ -131,7 +131,7 @@ public partial class SettingsWindow : Window
     {
         var page = new StackPanel();
         var de = Strings.Language == "de";
-        var gpu = GpuInfo.Detect();
+        var gpu = PlatformServices.Gpu.Detect();
         var rec = WhisperModels.Recommend(gpu?.VramMb);
 
         page.Group(Strings.Get("GroupSpeech"));
@@ -222,7 +222,7 @@ public partial class SettingsWindow : Window
         Result.BackupPruneUnit = Pick(PruneUnitBox);
         Result.StartInTray = TrayStartBox.IsChecked == true;
         Result.CheckModelUpdates = UpdateBox.IsChecked == true;
-        try { Autostart.Set(AutoBox.IsChecked == true); }
+        try { PlatformServices.Autostart.Set(AutoBox.IsChecked == true); }
         catch (Exception ex) { Log.Error("Run at startup could not be changed", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
         DialogResult = true;
     }

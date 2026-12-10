@@ -16,8 +16,8 @@ public sealed class UnreadTracker
     }
 
     readonly string path;
-    readonly HashSet<string> known = new(StringComparer.OrdinalIgnoreCase);
-    readonly HashSet<string> unread = new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<string> known = new(FileNames.Comparer);
+    readonly HashSet<string> unread = new(FileNames.Comparer);
     string folder = "";
     bool initialized;
 
@@ -35,12 +35,12 @@ public sealed class UnreadTracker
     {
         var changed = false;
         if (!initialized) { Load(); initialized = true; }
-        var first = !string.Equals(folder, audioFolder, StringComparison.OrdinalIgnoreCase);
+        var first = !FileNames.Same(folder, audioFolder);
         if (first) { folder = audioFolder; known.Clear(); unread.Clear(); changed = true; }
         foreach (var n in names)
             if (known.Add(n)) { if (!first) unread.Add(n); changed = true; }
         // Forget notes that are gone, so the file does not grow forever.
-        var present = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+        var present = new HashSet<string>(names, FileNames.Comparer);
         changed |= known.RemoveWhere(n => !present.Contains(n)) > 0;
         changed |= unread.RemoveWhere(n => !present.Contains(n)) > 0;
         if (changed) Save();
@@ -58,7 +58,7 @@ public sealed class UnreadTracker
     /// <summary>A note the app renamed keeps its read/unread state.</summary>
     public void Rename(string oldName, string newName)
     {
-        if (string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase)) return;
+        if (FileNames.Same(oldName, newName)) return;
         var was = unread.Remove(oldName);
         known.Remove(oldName);
         known.Add(newName);
