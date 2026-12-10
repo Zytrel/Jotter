@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        NoWhiteFlash.Apply(this);
         Strings.Language = settings.UiLanguage;
         ApplyLanguage();
         UpdateTray();

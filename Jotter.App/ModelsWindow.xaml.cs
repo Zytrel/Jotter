@@ -17,6 +17,7 @@ public partial class ModelsWindow : Window
         this.modelsDir = modelsDir;
         this.inUse = inUse;
         InitializeComponent();
+        NoWhiteFlash.Apply(this);
         Title = Strings.Get("ModelsTitle");
         IntroText.Text = Strings.Get("ModelsIntro");
         NoneText.Text = Strings.Get("ModelsNone");
