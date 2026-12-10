@@ -1,13 +1,15 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace Jotter.App;
 
 /// <summary>
-/// Windows shows a new window before WPF has drawn into it: a short white flash, glaring with the dark theme. The window
-/// stays cloaked (there, but not shown by the desktop window manager) until its first frame is drawn.
+/// Windows shows a window before WPF has drawn into it: a short white flash, glaring with the dark theme. This happens when
+/// a window opens and again when a hidden one is shown (from the tray). The window stays cloaked (there, but not shown by
+/// the desktop window manager) until it is drawn.
 /// </summary>
 static class NoWhiteFlash
 {
@@ -18,16 +20,45 @@ static class NoWhiteFlash
     /// <summary>Call in the window's constructor.</summary>
     public static void Apply(Window window)
     {
+        var handle = IntPtr.Zero;
+        var hidden = false;
+        EventHandler? frame = null;
+        // Fallback: a window must never stay invisible, even if the expected event does not come.
+        var fallback = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+
+        void StopWaiting()
+        {
+            fallback.Stop();
+            if (frame != null) CompositionTarget.Rendering -= frame;
+            frame = null;
+        }
+        void Reveal() { StopWaiting(); Cloak(handle, false); }
+        fallback.Tick += (_, _) => Reveal();
+
         window.SourceInitialized += (_, _) =>
         {
-            var handle = new WindowInteropHelper(window).Handle;
+            handle = new WindowInteropHelper(window).Handle;
             Cloak(handle, true);
-            // Fallback: a window must never stay invisible, even if the event below does not come (e.g. hidden to the tray at once).
-            var fallback = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            void Reveal() { fallback.Stop(); Cloak(handle, false); }
-            fallback.Tick += (_, _) => Reveal();
-            window.ContentRendered += (_, _) => Reveal();
             fallback.Start();
+        };
+        window.ContentRendered += (_, _) => Reveal();   // first time only
+        window.IsVisibleChanged += (_, _) =>
+        {
+            if (handle == IntPtr.Zero) return;
+            StopWaiting();
+            if (!window.IsVisible)
+            {
+                hidden = true;
+                Cloak(handle, true);   // stays cloaked while hidden, so showing it again starts cloaked
+            }
+            else if (hidden)
+            {
+                // Shown again: ContentRendered does not come a second time. Wait until two frames were drawn.
+                var frames = 0;
+                frame = (_, _) => { if (++frames >= 3) Reveal(); };
+                CompositionTarget.Rendering += frame;
+                fallback.Start();
+            }
         };
     }
 
