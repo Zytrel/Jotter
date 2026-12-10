@@ -13,7 +13,7 @@ Windows app (WPF, .NET 8) that tidies your voice notes automatically. Once you h
 
 There is no default audio folder, so a fresh install touches nothing: the status line asks you to open the settings (gear icon) and choose your folder, and the folder row shows "Folder: not set". Nothing is scanned, watched, renamed, normalized or deleted until you have chosen one. A folder you chose earlier is kept; if it disappears later, Jotter asks you to pick a new one.
 
-**Backup:** with "Back up original recordings" on (default), each recording is copied unchanged to a `Backup` folder inside the audio folder (or a folder you choose) before its loudness is normalized or it is deleted for having no speech. If the copy fails, the recording is left untouched and retried. Files in the backup folder are never processed. This needs about as much extra disk space as the recordings; switch it off in the settings if you do not want it. Optionally, "Delete backups older than N days/weeks/months" removes old backups permanently (off by default; counted from when the copy was made; checked at start and daily; only audio files directly in the backup folder).
+**Backup:** with "Back up original recordings" on (default), each recording is copied unchanged to a `Backup` folder inside the audio folder (or a folder you choose) before its loudness is normalized or it is deleted for having no speech. Whatever Jotter deletes (also with the Delete button, including the transcript) goes to the Recycle Bin. If the copy fails, the recording is left untouched and retried. Files in the backup folder are never processed. This needs about as much extra disk space as the recordings; switch it off in the settings if you do not want it. Optionally, "Delete backups older than N days/weeks/months" removes old backups permanently (off by default; counted from when the copy was made; checked at start and daily; only audio files directly in the backup folder).
 
 The gear button in the header opens the settings: interface language, speech recognition language, audio folder, theme (dark, light, follow system), what happens when the window is closed and whether Jotter starts in the tray or with Windows (see Tray), and the model/device choice. The three small status lights in the header (GPU, CPU, Cloud) are green while that part is working and show a red x if something failed in the last run.
 
@@ -62,13 +62,13 @@ The **Re-transcribe** button creates the transcript of the selected note again (
 
 ## API providers (optional, off by default)
 
-Settings, "API (cloud) settings…": you can use an online provider instead of the local models, separately for transcription and for titles/corrections. Each provider has its own block (endpoint, models, key) with defaults you can override; a small **?** next to each property explains it on hover (what it is, cost / free tier, privacy).
+Settings, page "Online services": you can use an online provider instead of the local models, separately for transcription and for titles/corrections. Each provider has its own endpoint, models and key (shown for the one you pick), with defaults you can override; a small **?** next to each property explains it on hover (what it is, cost / free tier, privacy).
 
 | Provider | Transcription | Titles/corrections | Notes |
 |---|---|---|---|
 | OpenAI | yes (`whisper-1`) | yes (`gpt-4o-mini`) | OpenAI-compatible API |
-| Groq | yes (`whisper-large-v3-turbo`) | yes (`llama-3.1-8b-instant`) | OpenAI-compatible API |
-| Google Gemini | yes (`gemini-2.5-flash`) | yes (`gemini-2.5-flash`) | audio sent inline |
+| Groq | yes (`whisper-large-v3-turbo`) | yes (`qwen/qwen3.8-27b`) | OpenAI-compatible API |
+| Google Gemini | yes (`gemini-3.5-flash-lite`) | yes (`gemini-3.5-flash-lite`) | audio sent inline |
 | Deepgram | yes (`nova-3`) | no | transcription only |
 | AssemblyAI | yes (provider default model) | no | upload, then polling |
 | Anthropic | no (no speech-to-text) | yes (`claude-haiku-5-5`) | titles/corrections only |
@@ -78,7 +78,7 @@ Defaults for endpoints and models can change over time; they are only presets an
 
 ## Tray
 
-The tray icon is always shown while Jotter runs. Settings for the tray and for starting Jotter:
+The tray icon is always shown while Jotter runs; like the window and taskbar icon it is dark while the dark theme is shown. While the window is open, the audio folder is watched, so recordings that are copied or synced in later are processed too. Settings for the tray and for starting Jotter:
 
 1. **Move to the tray when the window is closed** (default: on). Off: closing ends the app.
 2. **Stay active in the tray** (only if 1 is on; default: off). On: Jotter keeps watching the audio folder and transcribes new recordings (after a short quiet period). Off: Jotter does nothing while hidden and processes new recordings when you open it again. If processing is running when you close in this mode, Jotter asks whether to finish in the background or keep the window open.

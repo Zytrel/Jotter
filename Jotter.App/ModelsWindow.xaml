@@ -3,6 +3,13 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Width="560" SizeToContent="Height" MaxHeight="640" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
         Background="{DynamicResource Panel}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" ShowInTaskbar="False" Icon="Assets/Jotter.ico">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Themes/Controls.xaml"/>
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Window.Resources>
   <StackPanel Margin="20,20,20,14">
     <TextBlock x:Name="IntroText" TextWrapping="Wrap" Margin="0,0,0,14" Foreground="{DynamicResource Muted}"/>
     <StackPanel x:Name="Rows"/>

@@ -1,4 +1,4 @@
-; Inno Setup script for the Jotter installer (free tool: https://jrsoftware.org/isinfo.php).
+﻿; Inno Setup script for the Jotter installer (free tool: https://jrsoftware.org/isinfo.php).
 ; Built by installer/build-installer.ps1, which passes AppVersion, Configuration (Debug or Release) and SourceDir.
 #ifndef AppVersion
   #define AppVersion "1.0.0-Alpha3"
@@ -36,6 +36,12 @@ CloseApplications=yes
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 
+[CustomMessages]
+english.JotterRunning=Jotter is running (possibly in the notification area) and will be closed now.
+german.JotterRunning=Jotter läuft noch (eventuell im Infobereich) und wird jetzt beendet.
+english.JotterStillRunning=Jotter could not be closed. Exit it (right-click the tray icon, then Exit) and try again.
+german.JotterStillRunning=Jotter konnte nicht beendet werden. Beende es (Rechtsklick auf das Tray-Symbol, dann Beenden) und versuche es erneut.
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
@@ -49,4 +55,68 @@ Name: "{autodesktop}\Jotter"; Filename: "{app}\Jotter.App.exe"; Tasks: desktopic
 [Run]
 Filename: "{app}\Jotter.App.exe"; Description: "{cm:LaunchProgram,Jotter}"; Flags: nowait postinstall skipifsilent
 
-; Settings, models and logs under %AppData% / %LocalAppData% are kept on uninstall.
+[Code]
+function OpenEvent(dwDesiredAccess: DWORD; bInheritHandle: BOOL; lpName: String): THandle;
+  external 'OpenEventW@kernel32.dll stdcall';
+function SetEvent(hEvent: THandle): BOOL;
+  external 'SetEvent@kernel32.dll stdcall';
+function CloseHandle(hObject: THandle): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function JotterRunning(): Boolean;
+begin
+  Result := CheckForMutexes('Jotter.SingleInstance');
+end;
+
+procedure WaitForJotterExit(Seconds: Integer);
+var
+  I: Integer;
+begin
+  for I := 1 to Seconds * 4 do
+  begin
+    if not JotterRunning() then exit;
+    Sleep(250);
+  end;
+end;
+
+// Asks a running Jotter to quit (it finishes cleanly), and ends the process if that does not work: versions before
+// Alpha3 do not listen for the request, and closing their window only hides it in the tray.
+function CloseJotter(): Boolean;
+var
+  Handle: THandle;
+  ResultCode: Integer;
+begin
+  Result := True;
+  if not JotterRunning() then exit;
+  if SuppressibleMsgBox(CustomMessage('JotterRunning'), mbInformation, MB_OKCANCEL, IDOK) <> IDOK then
+  begin
+    Result := False;
+    exit;
+  end;
+  Handle := OpenEvent($0002, False, 'Jotter.Quit');
+  if Handle <> 0 then
+  begin
+    SetEvent(Handle);
+    CloseHandle(Handle);
+    WaitForJotterExit(30);
+  end;
+  if JotterRunning() then
+  begin
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Jotter.App.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    WaitForJotterExit(10);
+  end;
+  Sleep(500);   // let Windows release the program files
+  Result := not JotterRunning();
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  if CloseJotter() then Result := '' else Result := CustomMessage('JotterStillRunning');
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  Result := CloseJotter();
+end;
+
+// Settings, models and logs under %AppData% / %LocalAppData% are kept on uninstall.

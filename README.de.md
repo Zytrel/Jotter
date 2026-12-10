@@ -13,7 +13,7 @@ Windows-App (WPF, .NET 8), die deine Sprachnotizen automatisch aufräumt. Sobald
 
 Es gibt keinen Standard-Audio-Ordner, eine frische Installation rührt also nichts an: Die Statuszeile bittet dich, die Einstellungen (Zahnrad) zu öffnen und deinen Ordner zu wählen, und die Ordnerzeile zeigt "Ordner: nicht gewählt". Bis du einen Ordner gewählt hast, wird nichts gescannt, überwacht, umbenannt, normalisiert oder gelöscht. Ein früher gewählter Ordner bleibt erhalten; verschwindet er später, bittet Jotter dich, einen neuen zu wählen.
 
-**Backup:** Ist "Original-Aufnahmen sichern" an (Standard), wird jede Aufnahme unverändert in einen Ordner `Backup` im Audio-Ordner (oder einen selbst gewählten Ordner) kopiert, bevor ihre Lautstärke normalisiert oder sie wegen fehlender Sprache gelöscht wird. Schlägt die Kopie fehl, bleibt die Aufnahme unangetastet und wird erneut versucht. Dateien im Backup-Ordner werden nie verarbeitet. Das braucht etwa so viel zusätzlichen Speicher wie die Aufnahmen; in den Einstellungen abschaltbar. Optional löscht "Backups löschen, die älter sind als N Tage/Wochen/Monate" alte Backups dauerhaft (Standard: aus; gezählt ab dem Zeitpunkt der Kopie; Prüfung beim Start und täglich; nur Audiodateien direkt im Backup-Ordner).
+**Backup:** Ist "Original-Aufnahmen sichern" an (Standard), wird jede Aufnahme unverändert in einen Ordner `Backup` im Audio-Ordner (oder einen selbst gewählten Ordner) kopiert, bevor ihre Lautstärke normalisiert oder sie wegen fehlender Sprache gelöscht wird. Was Jotter löscht (auch über den Löschen-Button, samt Transkript), landet im Papierkorb. Schlägt die Kopie fehl, bleibt die Aufnahme unangetastet und wird erneut versucht. Dateien im Backup-Ordner werden nie verarbeitet. Das braucht etwa so viel zusätzlichen Speicher wie die Aufnahmen; in den Einstellungen abschaltbar. Optional löscht "Backups löschen, die älter sind als N Tage/Wochen/Monate" alte Backups dauerhaft (Standard: aus; gezählt ab dem Zeitpunkt der Kopie; Prüfung beim Start und täglich; nur Audiodateien direkt im Backup-Ordner).
 
 Das Zahnrad in der Kopfzeile öffnet die Einstellungen: Sprache der Oberfläche, Sprache der Erkennung, Audio-Ordner, Design (dunkel, hell, System folgen) was beim Schließen des Fensters passiert und ob Jotter im Tray oder mit Windows startet (siehe Tray) sowie Modell- und Geräte-Wahl. Die drei kleinen Statuslichter in der Kopfzeile (GPU, CPU, Cloud) leuchten grün, solange dieser Teil arbeitet, und zeigen ein rotes x, wenn im letzten Durchlauf etwas fehlgeschlagen ist.
 
@@ -61,13 +61,13 @@ Der Button **Neu transkribieren** erzeugt das Transkript der gewählten Notiz ne
 
 ## API-Anbieter (optional, standardmäßig aus)
 
-Einstellungen, "API-Einstellungen (Cloud)…": Du kannst statt der lokalen Modelle einen Online-Anbieter nutzen, getrennt für die Transkription und für Titel/Korrekturen. Jeder Anbieter hat einen eigenen Block (Endpunkt, Modelle, Schlüssel) mit Voreinstellungen, die du überschreiben kannst; ein kleines **?** neben jeder Eigenschaft erklärt sie beim Darüberfahren kurz (was es ist, was es kostet bzw. Gratis-Tarif, was mit den Daten passiert).
+Einstellungen, Seite "Online-Dienste": Du kannst statt der lokalen Modelle einen Online-Anbieter nutzen, getrennt für die Transkription und für Titel/Korrekturen. Jeder Anbieter hat eigene Angaben (Endpunkt, Modelle, Schlüssel; angezeigt für den gewählten) mit Voreinstellungen, die du überschreiben kannst; ein kleines **?** neben jeder Eigenschaft erklärt sie beim Darüberfahren kurz (was es ist, was es kostet bzw. Gratis-Tarif, was mit den Daten passiert).
 
 | Anbieter | Transkription | Titel/Korrekturen | Hinweise |
 |---|---|---|---|
 | OpenAI | ja (`whisper-1`) | ja (`gpt-4o-mini`) | OpenAI-kompatible API |
-| Groq | ja (`whisper-large-v3-turbo`) | ja (`llama-3.1-8b-instant`) | OpenAI-kompatible API |
-| Google Gemini | ja (`gemini-2.5-flash`) | ja (`gemini-2.5-flash`) | Audio wird direkt mitgesendet |
+| Groq | ja (`whisper-large-v3-turbo`) | ja (`qwen/qwen3.8-27b`) | OpenAI-kompatible API |
+| Google Gemini | ja (`gemini-3.5-flash-lite`) | ja (`gemini-3.5-flash-lite`) | Audio wird direkt mitgesendet |
 | Deepgram | ja (`nova-3`) | nein | nur Transkription |
 | AssemblyAI | ja (Standardmodell des Anbieters) | nein | Upload, danach Abfrage des Ergebnisses |
 | Anthropic | nein (keine Spracherkennung) | ja (`claude-haiku-5-5`) | nur Titel/Korrekturen |
@@ -77,7 +77,7 @@ Standard-Endpunkte und -Modelle können sich mit der Zeit ändern; es sind nur V
 
 ## Tray
 
-Das Tray-Symbol ist immer sichtbar, solange Jotter läuft. Einstellungen für das Tray und für den Start von Jotter:
+Das Tray-Symbol ist immer sichtbar, solange Jotter läuft; wie das Fenster- und Taskleisten-Symbol ist es im dunklen Design dunkel. Solange das Fenster offen ist, wird der Audio-Ordner beobachtet, sodass auch später kopierte oder synchronisierte Aufnahmen verarbeitet werden. Einstellungen für das Tray und für den Start von Jotter:
 
 1. **Beim Schließen in den Tray verschieben** (Standard: an). Aus: Das Schließen beendet die App.
 2. **Im Tray aktiv bleiben** (nur wenn 1 an ist; Standard: aus). An: Jotter beobachtet weiter den Audio-Ordner und transkribiert neue Aufnahmen (nach kurzer Ruhezeit). Aus: Jotter tut im Tray nichts und verarbeitet neue Aufnahmen, wenn du es wieder öffnest. Läuft beim Schließen in diesem Modus gerade eine Verarbeitung, fragt Jotter, ob sie im Hintergrund fertig werden soll oder das Fenster offen bleibt.

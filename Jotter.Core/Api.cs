@@ -182,8 +182,10 @@ public sealed class OpenAiTranscriber(ApiEndpoint ep, string language, HttpClien
         file.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
         form.Add(file, "file", "audio.wav");
         form.Add(new StringContent(ep.Model), "model");
-        form.Add(new StringContent("json"), "response_format");
-        if (language != "auto") form.Add(new StringContent(language), "language");
+        // gpt-transcribe replaces "language" with its own field and answers JSON by default: send neither.
+        var ownLanguage = ep.Model.StartsWith("gpt-transcribe", StringComparison.OrdinalIgnoreCase);
+        if (!ownLanguage) form.Add(new StringContent("json"), "response_format");
+        if (language != "auto" && !ownLanguage) form.Add(new StringContent(language), "language");
         // Style hint: Whisper continues the style of this text, which avoids all-lowercase output without punctuation.
         if (TextTasks.StylePrompt(language) is { } style) form.Add(new StringContent(style), "prompt");
         var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
@@ -258,7 +260,7 @@ public sealed class AssemblyAiTranscriber(ApiEndpoint ep, string language, HttpC
 
         var job = new JsonObject { ["audio_url"] = audioUrl };
         if (language == "auto") job["language_detection"] = true; else job["language_code"] = language;
-        if (ep.Model.Length > 0) job["speech_model"] = ep.Model;
+        if (ep.Model.Length > 0) job["speech_models"] = new JsonArray(ep.Model);
         var create = new HttpRequestMessage(HttpMethod.Post, ep.Url("transcript")) { Content = JsonContent.Create(job) };
         create.Headers.TryAddWithoutValidation("authorization", ep.Key);
         var id = JsonNode.Parse(await ApiTranscriber.SendAsync(client, create, ep, "AssemblyAI", ct))?["id"]?.GetValue<string>()
@@ -302,7 +304,7 @@ public sealed class ApiTextClient(ApiEndpoint ep, HttpClient? http = null)
             if (alt == null || alt == ep.Model) throw;
             var result = await AskCoreAsync(alt, system, user, maxTokens, ct);
             discoveredModel = alt;
-            Log.Info($"Text model '{ep.Model}' is not available for this key; using '{alt}' instead (change it in the API settings to make it permanent)");
+            Log.Info($"Text model '{ep.Model}' is not available for this key; using '{alt}' instead (change it in Settings, Online services, to make it permanent)");
             return result;
         }
     }
