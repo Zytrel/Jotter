@@ -11,4 +11,9 @@
     <string name="mic_permission_needed">Microphone permission is needed</string>
     <string name="grant_permission">Allow</string>
     <string name="recording_failed">Recording failed</string>
+    <string name="recording_running">Recording</string>
+    <string name="since">Since %1$s</string>
+    <string name="tile_label">Quick note</string>
+    <string name="tile_description">Record a voice note with one tap</string>
+    <string name="channel_recording">Running recording</string>
 </resources>
