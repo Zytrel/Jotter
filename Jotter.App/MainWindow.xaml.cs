@@ -555,7 +555,7 @@ public partial class MainWindow : Window
         try
         {
             StatusKey = "SyncingDrive"; SetStatus("");
-            var sync = new DriveSync(new DriveClient(new GoogleAuth(d.ClientId, d.ClientSecret, d.RefreshToken)), d.FolderId, d.CacheDir);
+            var sync = new DriveSync(new DriveClient(new GoogleAuth(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)), d.FolderId, d.CacheDir);
             var token = runCts?.Token ?? CancellationToken.None;
             await Task.Run(() => sync.SyncAsync(token));
             RefreshList();

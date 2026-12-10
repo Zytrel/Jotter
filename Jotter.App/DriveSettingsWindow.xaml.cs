@@ -49,6 +49,11 @@ public partial class DriveSettingsWindow : Window
         help.Inlines.Add(link);
         Root.Children.Add(help);
 
+        var builtIn = GoogleClientConfig.HasDefault;
+        Root.Children.Add(new TextBlock { Text = Strings.Get(builtIn ? "DriveBuiltIn" : "DriveNoBuiltIn"), TextWrapping = TextWrapping.Wrap, Foreground = builtIn ? Res("Accent") : Res("Muted"), FontSize = 12, Margin = new Thickness(0, 0, 0, 8) });
+        var import = new Button { Content = Strings.Get("DriveImportJson"), Padding = new Thickness(12, 4, 12, 4), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) };
+        import.Click += Import_Click;
+        Root.Children.Add(import);
         Root.Children.Add(UiHelp.Label(Strings.Get("DriveClientId"), Strings.Get("Tip.DriveClient")));
         clientId = new TextBox { Text = Result.ClientId, Padding = Pad, Margin = new Thickness(0, 2, 0, 8) };
         Root.Children.Add(clientId);
@@ -97,24 +102,26 @@ public partial class DriveSettingsWindow : Window
         folderText.Text = Result.FolderId.Length > 0 ? Result.FolderPath : Strings.Get("DriveNoFolder");
     }
 
-    string CurrentSecret => secret.Password == SecretPlaceholder ? Result.ClientSecret : secret.Password;
+    /// <summary>Typed secret, else the stored one, else the built-in client's.</summary>
+    string CurrentSecret => secret.Password == SecretPlaceholder ? Result.EffectiveClientSecret : secret.Password.Length > 0 ? secret.Password : GoogleClientConfig.Default.Secret;
+    string CurrentClientId => clientId.Text.Trim().Length > 0 ? clientId.Text.Trim() : GoogleClientConfig.Default.Id;
 
     void ShowError(string? text) { error.Text = text ?? ""; error.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible; }
 
-    GoogleAuth MakeAuth() => new(clientId.Text.Trim(), CurrentSecret, Result.RefreshToken);
+    GoogleAuth MakeAuth() => new(CurrentClientId, CurrentSecret, Result.RefreshToken);
 
     async void SignIn_Click(object sender, RoutedEventArgs e)
     {
         ShowError(null);
-        if (clientId.Text.Trim().Length == 0 || CurrentSecret.Length == 0) { ShowError(Strings.Get("DriveNeedClient")); return; }
-        var auth = new GoogleAuth(clientId.Text.Trim(), CurrentSecret);
+        if (CurrentClientId.Length == 0 || CurrentSecret.Length == 0) { ShowError(Strings.Get("DriveNeedClient")); return; }
+        var auth = new GoogleAuth(CurrentClientId, CurrentSecret);
         signInCts = new CancellationTokenSource();
         signInBtn.IsEnabled = signOutBtn.IsEnabled = folderBtn.IsEnabled = false;
         signState.Text = Strings.Get("DriveWaitingBrowser");
         try
         {
             var token = await auth.SignInAsync(url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }), signInCts.Token);
-            Result.ClientId = clientId.Text.Trim(); Result.ClientSecret = CurrentSecret; Result.RefreshToken = token;
+            Result.ClientId = clientId.Text.Trim(); if (secret.Password.Length > 0 && secret.Password != SecretPlaceholder) Result.ClientSecret = secret.Password; Result.RefreshToken = token;
             signedInHere = true;
             try { Result.AccountHint = await new DriveClient(auth).AccountEmailAsync(); } catch (Exception ex) { Log.Info("Reading the Drive account failed: " + ex.Message); }
             Log.Info("Signed in to Google Drive");
@@ -132,6 +139,21 @@ public partial class DriveSettingsWindow : Window
         Refresh();
     }
 
+    /// <summary>Takes id and secret from the JSON file that Google Cloud offers as download for the client.</summary>
+    void Import_Click(object sender, RoutedEventArgs e)
+    {
+        ShowError(null);
+        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "JSON (*.json)|*.json", Title = Strings.Get("DriveImportJson") };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            var (id, sec) = GoogleClientConfig.Parse(System.IO.File.ReadAllText(dlg.FileName));
+            if (id.Length == 0 || sec.Length == 0) { ShowError(Strings.Get("DriveBadJson")); return; }
+            clientId.Text = id; secret.Password = sec;
+        }
+        catch (Exception ex) { Log.Error("Reading the client file failed", ex); ShowError(ex.Message); }
+    }
+
     void Folder_Click(object sender, RoutedEventArgs e)
     {
         ShowError(null);
@@ -146,7 +168,9 @@ public partial class DriveSettingsWindow : Window
         var id = clientId.Text.Trim();
         // A sign-in belongs to the client it was made with: a changed id invalidates it.
         if (!signedInHere && id != original.ClientId) Result.RefreshTokenProtected = "";
-        Result.ClientId = id; Result.ClientSecret = CurrentSecret;
+        Result.ClientId = id;
+        if (secret.Password.Length > 0 && secret.Password != SecretPlaceholder) Result.ClientSecret = secret.Password;
+        else if (secret.Password.Length == 0) Result.ClientSecretProtected = "";   // emptied: use the built-in client again
         Result.Enabled = enabled.IsChecked == true;
         if (Result.Enabled && !(Result.SignedIn && Result.FolderId.Length > 0)) { ShowError(Strings.Get("DriveIncomplete")); return; }
         DialogResult = true;

@@ -120,15 +120,28 @@ public class DriveSyncTests : IDisposable
         Assert.Equal("new", File.ReadAllText(Path.Combine(dir, "a.txt")));
     }
 
-    [Fact] public async Task Changed_on_both_sides_keeps_the_local_version()
+    [Fact] public async Task Changed_on_both_sides_newer_local_version_wins_and_is_uploaded()
     {
         var d = new FakeDrive(); var id = d.Add("a.txt", "old", "text/plain");
         await Sync(d).SyncAsync();
-        File.WriteAllText(Path.Combine(dir, "a.txt"), "mine");
-        d.Items[id] = (d.Items[id].Meta with { Md5 = "md5-theirs", Modified = d.Items[id].Meta.Modified.AddMinutes(1) }, Encoding.UTF8.GetBytes("theirs"), false);
+        File.WriteAllText(Path.Combine(dir, "a.txt"), "mine");   // modified now: newer than the Drive version
+        d.Items[id] = (d.Items[id].Meta with { Md5 = "md5-theirs", Modified = DateTime.UtcNow.AddDays(-1) }, Encoding.UTF8.GetBytes("theirs"), false);
         await Sync(d).SyncAsync();
         Assert.Equal("mine", File.ReadAllText(Path.Combine(dir, "a.txt")));
         Assert.Equal("mine", Encoding.UTF8.GetString(d.Items[id].Data));
+    }
+
+    [Fact] public async Task Changed_on_both_sides_newer_drive_version_wins_and_old_local_is_kept_aside()
+    {
+        var d = new FakeDrive(); var id = d.Add("a.txt", "old", "text/plain");
+        await Sync(d).SyncAsync();
+        var p = Path.Combine(dir, "a.txt");
+        File.WriteAllText(p, "mine"); File.SetLastWriteTimeUtc(p, DateTime.UtcNow.AddDays(-1));
+        d.Items[id] = (d.Items[id].Meta with { Md5 = "md5-theirs", Modified = DateTime.UtcNow }, Encoding.UTF8.GetBytes("theirs"), false);
+        await Sync(d).SyncAsync();
+        Assert.Equal("theirs", File.ReadAllText(p));
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(dir, ".replaced", "a.txt")));
+        Assert.False((await Sync(d).SyncAsync()).Changed);
     }
 
     [Fact] public async Task File_deleted_on_drive_stays_on_the_pc_and_is_uploaded_again()
@@ -141,13 +154,25 @@ public class DriveSyncTests : IDisposable
         Assert.Equal(["a.m4a"], d.LiveNames);
     }
 
-    [Fact] public async Task Different_untracked_local_file_with_same_name_is_never_overwritten()
+    [Fact] public async Task Different_untracked_local_file_newer_than_drive_replaces_the_drive_content_without_duplicate()
     {
         File.WriteAllText(Path.Combine(dir, "a.m4a"), "local-only content");
-        var d = new FakeDrive(); d.Add("a.m4a", "x");
-        var r = await Sync(d).SyncAsync();
-        Assert.Equal(1, r.Skipped);
+        var d = new FakeDrive(); var id = d.Add("a.m4a", "x");
+        await Sync(d).SyncAsync();
         Assert.Equal("local-only content", File.ReadAllText(Path.Combine(dir, "a.m4a")));
+        Assert.Equal("local-only content", Encoding.UTF8.GetString(d.Items[id].Data));
+        Assert.Single(d.Items);
+    }
+
+    [Fact] public async Task Different_untracked_local_file_older_than_drive_is_replaced_but_kept_aside()
+    {
+        var p = Path.Combine(dir, "a.m4a");
+        File.WriteAllText(p, "old local"); File.SetLastWriteTimeUtc(p, DateTime.UtcNow.AddDays(-5));
+        var d = new FakeDrive(); var id = d.Add("a.m4a", "x");
+        d.Items[id] = (d.Items[id].Meta with { Modified = DateTime.UtcNow }, d.Items[id].Data, false);
+        await Sync(d).SyncAsync();
+        Assert.Equal("x", File.ReadAllText(p));
+        Assert.Equal("old local", File.ReadAllText(Path.Combine(dir, ".replaced", "a.m4a")));
     }
 
     [Fact] public async Task Lost_state_links_identical_files_instead_of_duplicating()
@@ -282,5 +307,34 @@ public class GoogleAuthTests
     [Fact] public async Task Without_sign_in_there_is_no_token()
     {
         await Assert.ThrowsAsync<DriveAuthException>(() => new GoogleAuth("c", "s").GetAccessTokenAsync());
+    }
+}
+
+public class GoogleClientConfigTests
+{
+    [Fact] public void Reads_the_file_that_google_cloud_offers_for_download()
+    {
+        var (id, sec) = GoogleClientConfig.Parse("""{"installed":{"client_id":"abc.apps.googleusercontent.com","client_secret":"GOCSPX-xyz","redirect_uris":["http://localhost"]}}""");
+        Assert.Equal("abc.apps.googleusercontent.com", id); Assert.Equal("GOCSPX-xyz", sec);
+    }
+
+    [Fact] public void Reads_the_simple_format()
+    {
+        var (id, sec) = GoogleClientConfig.Parse("""{"clientId":" a ","clientSecret":"b"}""");
+        Assert.Equal(("a", "b"), (id, sec));
+    }
+
+    [Theory] [InlineData("not json")] [InlineData("{}")] [InlineData("""{"installed":{}}""")]
+    public void Anything_else_gives_empty(string json) => Assert.Equal(("", ""), GoogleClientConfig.Parse(json));
+
+    [Fact] public void Loads_google_client_json_from_a_folder()
+    {
+        var dir = Directory.CreateTempSubdirectory("jotter-gc").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, GoogleClientConfig.FileName), """{"clientId":"i","clientSecret":"s"}""");
+            Assert.Equal(("i", "s"), GoogleClientConfig.Load(dir));
+        }
+        finally { Directory.Delete(dir, true); }
     }
 }

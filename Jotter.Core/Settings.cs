@@ -194,8 +194,11 @@ public class DriveSettings
     [JsonIgnore] public string ClientSecret { get => SecretStores.Current.Unprotect(ClientSecretProtected); set => ClientSecretProtected = SecretStores.Current.Protect(value); }
     [JsonIgnore] public string RefreshToken { get => SecretStores.Current.Unprotect(RefreshTokenProtected); set => RefreshTokenProtected = SecretStores.Current.Protect(value); }
     [JsonIgnore] public bool SignedIn => RefreshTokenProtected.Length > 0;
+    /// <summary>The client in use: the one entered here, else the built-in one (google-client.json next to the program).</summary>
+    [JsonIgnore] public string EffectiveClientId => ClientId.Length > 0 ? ClientId : GoogleClientConfig.Default.Id;
+    [JsonIgnore] public string EffectiveClientSecret => ClientSecretProtected.Length > 0 && ClientSecret.Length > 0 ? ClientSecret : GoogleClientConfig.Default.Secret;
     /// <summary>Ready to sync: switched on, signed in and a folder chosen.</summary>
-    [JsonIgnore] public bool Usable => Enabled && SignedIn && FolderId.Length > 0 && ClientId.Length > 0;
+    [JsonIgnore] public bool Usable => Enabled && SignedIn && FolderId.Length > 0 && EffectiveClientId.Length > 0;
 
     /// <summary>Local working copy of the Drive folder (one per folder id).</summary>
     [JsonIgnore] public string CacheDir => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "drive", new string(FolderId.Where(char.IsLetterOrDigit).ToArray()));

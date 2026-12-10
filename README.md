@@ -82,7 +82,7 @@ Settings, "Google Drive…": use a folder of your Google Drive instead of a loca
 
 - At the start of every run (and every 2 minutes while Jotter is open or processing in the background) new recordings are downloaded from the Drive folder and processed as usual.
 - Afterwards the renamed/normalized recordings and the transcripts are uploaded to the same folder. Renaming, deleting and re-transcribing in Jotter are synced as well.
-- Nothing is deleted for good: notes you remove (and recordings without speech) go to the Drive trash. A file deleted on Drive stays on your PC. If a file was changed on both sides, the version on your PC wins. A different local file with the same name is never overwritten. Sub-folders are not scanned.
+- Nothing is deleted for good: notes you remove (and recordings without speech) go to the Drive trash. A file deleted on Drive stays on your PC. If a file was changed on both sides (or a different local file with the same name exists), the **newer version wins**; the older local version is kept in `.replaced` inside the working copy (never synced). Sub-folders are not scanned.
 - If the sync fails (offline, sign-in expired), local processing continues and a warning with a log link is shown.
 - The Drive folder replaces the local audio folder while it is switched on; switch it off to go back.
 
@@ -92,7 +92,9 @@ Settings, "Google Drive…": use a folder of your Google Drive instead of a loca
 2. *APIs & Services > Library*: search for **Google Drive API** and click **Enable**.
 3. *APIs & Services > OAuth consent screen* (or "Google Auth Platform"): choose **External**, give it a name (e.g. "Jotter") and your e-mail, and add your own Google account as **test user**. Afterwards click **Publish app** (status "In production"): in "Testing" status Google ends the sign-in every 7 days. For a personal app no verification is needed; at sign-in Google shows "Google hasn't verified this app", click *Advanced* and continue.
 4. *APIs & Services > Credentials > Create credentials > OAuth client ID*, application type **Desktop app**. Copy the **client ID** and **client secret**.
-5. In Jotter: Settings > Google Drive…, tick "Use Google Drive", paste both, click **Sign in with Google**, then **Choose…** for the folder.
+5. In Jotter: Settings > Google Drive…, tick "Use Google Drive", click **Import client file (.json)…** and pick the file you can download for the client in step 4 (or paste id and secret), click **Sign in with Google**, then **Choose…** for the folder.
+
+**Without typing anything:** put that downloaded file next to `Jotter.App.exe` and rename it to `google-client.json` (or set the environment variables `JOTTER_GOOGLE_CLIENT_ID` and `JOTTER_GOOGLE_CLIENT_SECRET`). Jotter then uses it as its built-in client, and the dialog only needs **Sign in with Google** and the folder. Google still requires a client for every app that signs in with Google, so someone has to create it once; with the file shipped alongside the program, nobody else has to. A desktop client's secret is not confidential in Google's model, but do not commit it to a public repository anyway.
 
 Jotter asks for the Google Drive scope (full access), because it has to read recordings that other apps put into the folder; the narrower "app-created files only" scope would not allow that. The client secret and the sign-in token are stored encrypted with Windows DPAPI for your user and are never logged. Recordings are only exchanged between your PC and your own Drive; with the optional API backends switched on, audio/text goes to those providers as described above.
 

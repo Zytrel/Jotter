@@ -94,14 +94,32 @@ public class DriveSync(IDriveApi api, string folderId, string localDir)
                     e.Name = r.Name;
                 }
                 if (e.Remote == r.Fingerprint) continue;
-                if (File.Exists(path) && LocalChanged(e, path)) { Log.Info($"Drive: {r.Name} changed on both sides; the local version wins"); continue; }
+                if (File.Exists(path) && LocalChanged(e, path))
+                {
+                    // Changed on both sides: the newer version wins. A local winner stays marked as changed and is uploaded below.
+                    if (!RemoteIsNewer(r, path)) { Log.Info($"Drive: {r.Name} changed on both sides; the local version is newer and wins"); continue; }
+                    Log.Info($"Drive: {r.Name} changed on both sides; the Drive version is newer and wins");
+                    KeepReplaced(path);
+                }
                 await DownloadAsync(r, path, ct);
                 Remember(e, r, path); down++;
             }
             else if (File.Exists(path))
             {
                 if (new FileInfo(path).Length == r.Size) { state.Files[r.Id] = new DriveSyncEntry(); Remember(state.Files[r.Id], r, path); }   // same file already here (e.g. state lost): just link it
-                else { Log.Info($"Drive: a different local file named {r.Name} exists; the Drive copy is not downloaded"); skipped++; }
+                else if (RemoteIsNewer(r, path))
+                {
+                    Log.Info($"Drive: a different local file named {r.Name} exists; the Drive version is newer and wins");
+                    KeepReplaced(path);
+                    await DownloadAsync(r, path, ct);
+                    var ne = new DriveSyncEntry(); Remember(ne, r, path); state.Files[r.Id] = ne; down++;
+                }
+                else
+                {
+                    // The local file is newer: link it to the Drive file and mark it as changed, so it replaces the Drive content below.
+                    Log.Info($"Drive: a different local file named {r.Name} exists; the local version is newer and wins");
+                    state.Files[r.Id] = new DriveSyncEntry { Name = r.Name, Remote = r.Fingerprint, LocalLength = -1 };
+                }
             }
             else
             {
@@ -148,6 +166,21 @@ public class DriveSync(IDriveApi api, string folderId, string localDir)
         SaveState(state);
         Log.Info($"Drive sync: {down} downloaded, {up} uploaded, {trashed} moved to trash, {skipped} skipped");
         return new DriveSyncReport(down, up, trashed, skipped);
+    }
+
+    /// <summary>True when the Drive version was modified after the local file.</summary>
+    static bool RemoteIsNewer(DriveFile r, string path) => r.Modified > File.GetLastWriteTimeUtc(path);
+
+    /// <summary>The older local version that loses is kept in ".replaced" (ignored by the sync), never just thrown away.</summary>
+    void KeepReplaced(string path)
+    {
+        try
+        {
+            var dir = Path.Combine(localDir, ".replaced");
+            Directory.CreateDirectory(dir);
+            File.Copy(path, Path.Combine(dir, Path.GetFileName(path)), overwrite: true);
+        }
+        catch (Exception ex) { Log.Info("Keeping the replaced local file failed: " + ex.Message); }
     }
 
     async Task DownloadAsync(DriveFile r, string path, CancellationToken ct)
