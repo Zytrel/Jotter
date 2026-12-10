@@ -2,7 +2,7 @@
 
 [English](README.md) | Deutsch
 
-Windows-App (WPF, .NET 8), die deine Sprachnotizen automatisch aufräumt. Sobald du einen Audio-Ordner gewählt hast, verarbeitet sie beim Öffnen jede Aufnahme darin, die noch keinen richtigen Namen hat:
+Windows-App (WPF, .NET 10), die deine Sprachnotizen automatisch aufräumt. Sobald du einen Audio-Ordner gewählt hast, verarbeitet sie beim Öffnen jede Aufnahme darin, die noch keinen richtigen Namen hat:
 
 1. Transkribiert sie lokal mit Whisper (Nvidia-GPU über CUDA, sonst CPU).
 2. Löscht Aufnahmen ohne Sprache.
@@ -41,7 +41,7 @@ Ein Android-Prototyp (nur Cloud, Debug-Builds) liegt in [`android/`](android), s
 
 ## Voraussetzungen
 
-- Windows x64. Der Installer enthält die .NET-Laufzeit; nur eine selbst gebaute oder gezippte Version braucht die [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
+- Windows x64. Der Installer enthält die .NET-Laufzeit; nur eine selbst gebaute oder gezippte Version braucht die [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
 - Optional, für GPU-Tempo: NVIDIA CUDA Toolkit 12 (sonst läuft Whisper auf der CPU)
 - Beim ersten Start wird einmalig das Whisper-Modell geladen (standardmäßig passend zum Videospeicher deiner Grafikkarte gewählt, z. B. "small" mit etwa 470 MB bei 4 GB, "large-v3-turbo" mit etwa 1,6 GB ab 8 GB) sowie das Titel-/Korrekturmodell (etwa 2 GB).
 

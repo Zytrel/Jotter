@@ -2,7 +2,7 @@
 
 English | [Deutsch](README.de.md)
 
-Windows app (WPF, .NET 8) that tidies your voice notes automatically. Once you have chosen an audio folder, it processes every recording in it that has no proper name yet when the app opens:
+Windows app (WPF, .NET 10) that tidies your voice notes automatically. Once you have chosen an audio folder, it processes every recording in it that has no proper name yet when the app opens:
 
 1. Transcribes it locally with Whisper (Nvidia GPU via CUDA, otherwise CPU).
 2. Deletes recordings without speech.
@@ -41,7 +41,7 @@ An Android prototype (cloud-only, debug builds) lives in [`android/`](android), 
 
 ## Requirements
 
-- Windows x64. The installer includes the .NET runtime; only a self-built or zipped version needs the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
+- Windows x64. The installer includes the .NET runtime; only a self-built or zipped version needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
 - Optional, for GPU speed: NVIDIA CUDA Toolkit 12 (otherwise Whisper runs on the CPU)
 - The first run downloads the Whisper model (by default chosen from your graphics card's video memory, e.g. "small" about 470 MB for a 4 GB card, "large-v3-turbo" about 1.6 GB for 8 GB or more) and the title/correction model (about 2 GB) once.
 - Debug and Release builds keep separate settings and logs (Debug: `%APPDATA%\Jotter\Debug\settings.json` and `%LOCALAPPDATA%\Jotter\Debug\jotter.log`; Release: the original files). On its first start the Debug build copies the existing settings once. Downloaded models are shared.
@@ -54,7 +54,7 @@ An Android prototype (cloud-only, debug builds) lives in [`android/`](android), 
 
 ## Installation
 
-Download `Jotter-Setup-v<version>-Release.exe` from the [Releases](https://github.com/Zytrel/Jotter/releases) page and run it. It installs per user by default (no admin rights needed) and includes the .NET runtime, so nothing else has to be installed. Settings, models and logs are kept when you uninstall. To build the installer yourself: `pwsh installer/build-installer.ps1 [-Configuration Release|Debug]` (needs the .NET 8 SDK and [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
+Download `Jotter-Setup-v<version>-Release.exe` from the [Releases](https://github.com/Zytrel/Jotter/releases) page and run it. It installs per user by default (no admin rights needed) and includes the .NET runtime, so nothing else has to be installed. Settings, models and logs are kept when you uninstall. To build the installer yourself: `pwsh installer/build-installer.ps1 [-Configuration Release|Debug]` (needs the .NET 10 SDK and [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
 
 ## Re-transcribe
 
