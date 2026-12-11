@@ -23,8 +23,9 @@ import java.util.concurrent.TimeUnit
 
 /** Providers that speak the OpenAI HTTP API (the mobile prototype supports these; the desktop app has more). */
 enum class ApiProvider(val id: String, val displayName: String, val defaultUrl: String, val transcribeModel: String, val textModel: String) {
-    OPENAI("openai", "OpenAI", "https://api.openai.com/v1", "whisper-1", "gpt-4o-mini"),
-    GROQ("groq", "Groq", "https://api.groq.com/openai/v1", "whisper-large-v3-turbo", "llama-3.1-8b-instant"),
+    // OpenAI retires whisper-1 (2027-02-26) and gpt-4o-mini (2027-01-14); Groq no longer offers llama-3.1-8b-instant to new keys.
+    OPENAI("openai", "OpenAI", "https://api.openai.com/v1", "gpt-transcribe", "gpt-6-luna"),
+    GROQ("groq", "Groq", "https://api.groq.com/openai/v1", "whisper-large-v3-turbo", "qwen/qwen3.8-27b"),
     CUSTOM("custom", "OpenAI-compatible (custom)", "https://", "whisper-1", "gpt-4o-mini");
 
     companion object {
@@ -60,8 +61,10 @@ class OpenAiCompatClient(
         val form = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file", fileName, audio.toRequestBody(mime.toMediaType()))
             .addFormDataPart("model", endpoint.transcribeModel)
-            .addFormDataPart("response_format", "json")
-        if (language != "auto") form.addFormDataPart("language", language)
+        // gpt-transcribe has its own language field and answers JSON by default: send neither (same as the desktop app).
+        val ownLanguage = endpoint.transcribeModel.startsWith("gpt-transcribe", ignoreCase = true)
+        if (!ownLanguage) form.addFormDataPart("response_format", "json")
+        if (language != "auto" && !ownLanguage) form.addFormDataPart("language", language)
         val body = send(request("audio/transcriptions").post(form.build()), "Transcription API")
         return parseObject(body)["text"]?.jsonPrimitive?.contentOrNull?.trim()
             ?: throw ApiException("Transcription API returned no text.")
@@ -70,15 +73,7 @@ class OpenAiCompatClient(
     /** A short title, or null when the model fails or answers nonsense (the caller then uses [HeuristicTitle]). */
     fun title(transcript: String): String? {
         val text = if (transcript.length > 3000) transcript.substring(0, 3000) else transcript
-        val payload = buildJsonObject {
-            put("model", endpoint.textModel)
-            put("max_tokens", 24)
-            put("temperature", 0.2)
-            put("messages", buildJsonArray {
-                add(buildJsonObject { put("role", "system"); put("content", TextTasks.TITLE_PROMPT) })
-                add(buildJsonObject { put("role", "user"); put("content", text) })
-            })
-        }
+        val payload = chatBody(endpoint.textModel, TextTasks.TITLE_PROMPT, text, 24)
         val body = send(
             request("chat/completions").post(payload.toString().toRequestBody("application/json".toMediaType())),
             "Title API",
@@ -108,6 +103,24 @@ class OpenAiCompatClient(
     private fun parseObject(body: String): JsonObject = Json.parseToJsonElement(body).jsonObject
 
     companion object {
+        /**
+         * OpenAI's reasoning models (gpt-5, gpt-6, o-series) refuse "max_tokens"; gpt-6 also refuses a temperature unless reasoning is
+         * off. Same rule as the desktop app (ApiTextClient.ChatBody); other models keep the classic fields.
+         */
+        fun chatBody(model: String, system: String, user: String, maxTokens: Int): JsonObject = buildJsonObject {
+            val m = model.lowercase()
+            put("model", model)
+            when {
+                m.startsWith("gpt-6") -> { put("max_completion_tokens", maxTokens); put("reasoning_effort", "none"); put("temperature", 0.2) }
+                m.startsWith("gpt-5") || Regex("^o\\d").containsMatchIn(m) -> put("max_completion_tokens", maxTokens)
+                else -> { put("max_tokens", maxTokens); put("temperature", 0.2) }
+            }
+            put("messages", buildJsonArray {
+                add(buildJsonObject { put("role", "system"); put("content", system) })
+                add(buildJsonObject { put("role", "user"); put("content", user) })
+            })
+        }
+
         const val USER_AGENT = "Jotter/1.0 (+https://github.com/Zytrel/Jotter)"
         fun defaultHttp(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)

@@ -18,12 +18,13 @@ public static class ModelCatalog
     {
         (ApiProvider.OpenAi, true) =>
         [
-            new("whisper-1", "classic Whisper, OpenAI ends it on 2027-02-26", "klassisches Whisper, OpenAI stellt es am 26.02.2027 ein"),
             new("gpt-transcribe", "current model, detects the language itself", "aktuelles Modell, erkennt die Sprache selbst"),
+            new("whisper-1", "classic Whisper, OpenAI ends it on 2027-02-26", "klassisches Whisper, OpenAI stellt es am 26.02.2027 ein"),
         ],
         (ApiProvider.OpenAi, false) =>
         [
-            new("gpt-4o-mini", "small and cheap, OpenAI ends it on 2027-01-14", "klein und günstig, OpenAI stellt es am 14.01.2027 ein"),
+            new("gpt-6-luna", "small and cheap, successor of gpt-4o-mini", "klein und günstig, Nachfolger von gpt-4o-mini"),
+            new("gpt-4o-mini", "OpenAI ends it on 2027-01-14", "OpenAI stellt es am 14.01.2027 ein"),
             new("gpt-4.1-mini", "a bit stronger, OpenAI ends it on 2027-01-14", "etwas stärker, OpenAI stellt es am 14.01.2027 ein"),
         ],
         (ApiProvider.Groq, true) =>
