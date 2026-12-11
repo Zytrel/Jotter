@@ -63,4 +63,11 @@ class NoteNamingTest {
         assertEquals("My title", TextTasks.cleanTitle("Title: \"My title.\""))
         assertNull(TextTasks.cleanTitle(" "))
     }
+
+    @Test fun placeholderNameIsNotNamedAndKeepsItsTime() {
+        assertFalse(NoteNaming.isAlreadyNamed("2026-12-07 0615h"))
+        assertFalse(NoteNaming.isAlreadyNamed("2026-12-07 0615h (2)"))
+        assertEquals(LocalDateTime.of(2026, 12, 7, 6, 15), NoteNaming.recordedAt("2026-12-07 0615h (2)"))
+        assertEquals("2026-12-07 0615h (2) - New", NoteNaming.renamedFor("2026-12-07 0615h (2)", "New", emptyList(), LocalDateTime.now()))
+    }
 }

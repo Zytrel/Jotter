@@ -10,7 +10,7 @@
     <string name="choose_folder">Choose folder</string>
     <string name="no_notes">No recordings in this folder yet.</string>
     <string name="not_processed">Not processed yet</string>
-    <string name="key_missing">No API key for %1$s. Tap to open the settings.</string>
+    <string name="key_missing">No API key for %1$s yet. Recordings are processed once you add one.</string>
     <string name="rename">Rename</string>
     <string name="new_title">New title</string>
     <string name="delete">Delete</string>
@@ -38,7 +38,7 @@
     <string name="lang_de">German</string>
     <string name="ai_titles">Titles from the provider (off: simple rule-based titles)</string>
     <string name="backup_originals">Back up originals before deleting</string>
-    <string name="prune_backups">Delete backups older than</string>
+    <string name="prune_backups">Auto delete backups</string>
     <string name="prune_note">Off by default: backups are kept forever. When on, backups older than this (counted from when the copy was made) are deleted PERMANENTLY, whenever the app refreshes. Only audio files directly in the Backup folder are touched.</string>
     <string name="unit_days">days</string>
     <string name="unit_weeks">weeks</string>

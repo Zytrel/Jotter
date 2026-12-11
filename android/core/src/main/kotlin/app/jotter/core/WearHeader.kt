@@ -7,7 +7,6 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.long
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
 
 /** Header line of the Wear OS hand-off (docs/wear-protocol.md, version 1). */
 data class WearHeader(val id: String, val startedAt: OffsetDateTime, val durationMs: Long, val ext: String, val size: Long) {
@@ -35,16 +34,7 @@ data class WearHeader(val id: String, val startedAt: OffsetDateTime, val duratio
             return WearHeader(id, started, duration, ext, size)
         }
 
-        private val nameFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH-mm")
-
-        /** Placeholder name "Recording YYYY-MM-DD HH-mm" (+ " (2)" ...) that the pipeline later replaces by a title name. */
-        fun placeholderName(start: LocalDateTime, taken: Collection<String>): String {
-            val base = "Recording " + start.format(nameFormat)
-            val lower = taken.map { it.lowercase() }.toSet()
-            var name = base
-            var i = 2
-            while (name.lowercase() in lower) name = "$base ($i)".also { i++ }
-            return name
-        }
+        /** Placeholder name "YYYY-MM-DD HHmmh" (+ " (2)" ...) that the pipeline later replaces by a title name. */
+        fun placeholderName(start: LocalDateTime, taken: Collection<String>): String = NoteNaming.placeholderName(start, taken)
     }
 }

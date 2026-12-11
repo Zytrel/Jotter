@@ -45,6 +45,8 @@ public class LegacyNamingTests
     public void RecorderPlaceholderNamesAreNotNamed(string n) => Assert.False(NoteNaming.IsAlreadyNamed(n));
 
     [Theory]
+    [InlineData("2026-12-11 1930h")]
+    [InlineData("2026-12-11 1930h (2)")]
     [InlineData("Recording 2026-12-05 15-52")]
     [InlineData("Recording 2026-12-05 05-58 (1)")]
     public void NewRecordingsAreNotNamed(string n) => Assert.False(NoteNaming.IsAlreadyNamed(n));

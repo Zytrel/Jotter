@@ -11,6 +11,7 @@ import app.jotter.core.ApiProvider
 import app.jotter.core.NoteNaming
 import app.jotter.data.AudioInfoCache
 import app.jotter.data.JotterSettings
+import app.jotter.data.MissingKeyException
 import app.jotter.data.Note
 import app.jotter.data.NoteStore
 import app.jotter.data.Outcome
@@ -152,6 +153,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
+        } catch (e: MissingKeyException) {
+            // Not an error to shout about: the list just shows "Not processed yet"; the hint lives in Settings and the detail view.
+            errors.remove(note.baseName)
         } catch (e: Exception) {
             errors[note.baseName] = e.message ?: e.javaClass.simpleName
         }

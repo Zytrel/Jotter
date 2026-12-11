@@ -9,7 +9,7 @@
     <string name="choose_folder">Ordner wählen</string>
     <string name="no_notes">Noch keine Aufnahmen in diesem Ordner.</string>
     <string name="not_processed">Noch nicht verarbeitet</string>
-    <string name="key_missing">Kein API-Schlüssel für %1$s. Tippen, um die Einstellungen zu öffnen.</string>
+    <string name="key_missing">Noch kein API-Schlüssel für %1$s. Aufnahmen werden verarbeitet, sobald einer hinterlegt ist.</string>
     <string name="rename">Umbenennen</string>
     <string name="new_title">Neuer Titel</string>
     <string name="delete">Löschen</string>
@@ -37,7 +37,7 @@
     <string name="lang_de">Deutsch</string>
     <string name="ai_titles">Titel vom Anbieter (aus: einfache regelbasierte Titel)</string>
     <string name="backup_originals">Originale vor dem Löschen sichern</string>
-    <string name="prune_backups">Backups löschen, die älter sind als</string>
+    <string name="prune_backups">Backups automatisch löschen</string>
     <string name="prune_note">Standardmäßig aus: Backups bleiben für immer erhalten. Wenn an, werden Backups, die älter sind (gezählt ab dem Zeitpunkt der Kopie), DAUERHAFT gelöscht, bei jeder Aktualisierung der App. Betroffen sind nur Audiodateien direkt im Backup-Ordner.</string>
     <string name="unit_days">Tage</string>
     <string name="unit_weeks">Wochen</string>

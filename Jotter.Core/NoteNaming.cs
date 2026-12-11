@@ -14,8 +14,12 @@ public static class NoteNaming
     // Recorder placeholders ("2026-12-07 06-15 - Recording", "... Aufnahme 3"): these still need a real title.
     static readonly Regex Placeholder = new(@"^(neue )?(recording|aufnahme|voice|sprachaufnahme)( \d+)?$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+    // Untitled recordings from the Android app ("2026-12-11 1930h", "2026-12-11 1930h (2)"): no title yet.
+    static readonly Regex Untitled = new(@"^\d{4}-\d{2}-\d{2} \d{4}h( \(\d+\))?$", RegexOptions.Compiled);
+
     public static bool IsAlreadyNamed(string fileNameWithoutExtension)
     {
+        if (Untitled.IsMatch(fileNameWithoutExtension)) return false;
         if (Done.IsMatch(fileNameWithoutExtension)) return true;
         return Legacy.IsMatch(fileNameWithoutExtension) && !Placeholder.IsMatch(TitleOf(fileNameWithoutExtension).Trim());
     }
