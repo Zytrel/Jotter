@@ -1,4 +1,8 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF" android:pathData="M34,30h40v6h-40z M34,46h40v6h-40z M34,62h24v6h-24z" />
+    <!-- The Jotter "J" (rounded strokes), kept inside the 66dp adaptive-icon safe zone. -->
+    <group android:scaleX="0.3" android:scaleY="0.3" android:translateX="15" android:translateY="16.5">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="26" android:strokeLineCap="round"
+            android:strokeLineJoin="round" android:pathData="M84,65 H175 M149,65 V152.5 A32.5,32.5 0 0 1 84,152.5 V140" />
+    </group>
 </vector>
