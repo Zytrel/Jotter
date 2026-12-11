@@ -17,7 +17,7 @@ Es gibt keinen Standard-Audio-Ordner, eine frische Installation rührt also nich
 
 Das Zahnrad in der Kopfzeile öffnet die Einstellungen: Sprache der Oberfläche, Sprache der Erkennung, Audio-Ordner, Design (dunkel, hell, System folgen) was beim Schließen des Fensters passiert und ob Jotter im Tray oder mit Windows startet (siehe Tray) sowie Modell- und Geräte-Wahl. Die drei kleinen Statuslichter in der Kopfzeile (GPU, CPU, Cloud) leuchten grün, solange dieser Teil arbeitet, und zeigen ein rotes x, wenn im letzten Durchlauf etwas fehlgeschlagen ist.
 
-Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz (du kannst es bearbeiten; es wird gespeichert, sobald du das Feld verlässt) sowie die Buttons Abspielen / Neu transkribieren / Umbenennen / Löschen. Benannte Aufnahmen ohne Transkript bekommen ein Transkript, ohne umbenannt zu werden. Die Oberflächensprache ist Englisch oder Deutsch (Standard: Englisch); die Sprache der Erkennung kann automatisch erkannt oder fest eingestellt werden.
+Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz (du kannst es bearbeiten; es wird gespeichert, sobald du das Feld verlässt) sowie die Buttons Abspielen / Retranskribieren / Umbenennen / Löschen. Benannte Aufnahmen ohne Transkript bekommen ein Transkript, ohne umbenannt zu werden. Die Oberflächensprache ist Englisch oder Deutsch (Standard: Englisch); die Sprache der Erkennung kann automatisch erkannt oder fest eingestellt werden.
 
 > Die App benennt Dateien um und löscht sie vollautomatisch. Probiere sie zuerst an einer Kopie deines Ordners aus.
 
@@ -32,7 +32,7 @@ Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz
 - Drei Statuslichter (GPU, CPU, Cloud) zeigen, welcher Teil arbeitet, und bei Fehlern ein rotes x.
 - Backups der Original-Aufnahmen, optional mit automatischer Löschfrist.
 - Tray-Symbol mit optionalem Beobachten im Hintergrund, minimiertem Start und Autostart mit Windows.
-- Bearbeitbares Transkript, Ungelesen-Punkt (grün) für neue Notizen, Positionsbalken, Neu transkribieren, Umbenennen und Löschen.
+- Bearbeitbares Transkript, Ungelesen-Punkt (grün) für neue Notizen, Positionsbalken, Retranskribieren, Umbenennen und Löschen.
 - Dunkles, helles oder System-Design; Oberfläche auf Englisch und Deutsch.
 - Android-Prototyp und Wear-OS-Rekorder im selben Repository (siehe Andere Plattformen).
 
@@ -56,9 +56,9 @@ Ein Android-Prototyp (nur Cloud, Debug-Builds) liegt in [`android/`](android), s
 
 `Jotter-Setup-v<Version>-Release.exe` von der [Releases](https://github.com/Zytrel/Jotter/releases)-Seite laden und starten. Standardmäßig wird pro Benutzer installiert (keine Adminrechte nötig); die .NET-Laufzeit ist enthalten, es muss nichts weiter installiert werden. Einstellungen, Modelle und Logs bleiben beim Deinstallieren erhalten. Den Installer selbst bauen: `pwsh installer/build-installer.ps1 [-Configuration Release|Debug]` (braucht das .NET-8-SDK und [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
 
-## Neu transkribieren
+## Retranskribieren
 
-Der Button **Neu transkribieren** erzeugt das Transkript der gewählten Notiz neu (inklusive Korrektur), erzeugt einen neuen Titel und benennt Aufnahme und Transkript passend um (Datum und Uhrzeit im Namen bleiben; ältere Namensformate werden ins aktuelle Format gebracht). Das Audio selbst bleibt unverändert. Wird keine Sprache gefunden, bleiben das alte Transkript und der Name erhalten. Benannte Aufnahmen, denen nur das Transkript fehlt, bekommen weiterhin nur das Transkript, ohne Umbenennung.
+Der Button **Retranskribieren** erzeugt das Transkript der gewählten Notiz neu (inklusive Korrektur), erzeugt einen neuen Titel und benennt Aufnahme und Transkript passend um (Datum und Uhrzeit im Namen bleiben; ältere Namensformate werden ins aktuelle Format gebracht). Das Audio selbst bleibt unverändert. Wird keine Sprache gefunden, bleiben das alte Transkript und der Name erhalten. Benannte Aufnahmen, denen nur das Transkript fehlt, bekommen weiterhin nur das Transkript, ohne Umbenennung.
 
 ## API-Anbieter (optional, standardmäßig aus)
 
@@ -94,9 +94,9 @@ Das Tray-Symbol ist immer sichtbar, solange Jotter läuft; wie das Fenster- und 
 3. **Minimiert im Tray starten** (nur wenn 1 an ist; Standard: aus). An: Jotter startet bei jedem Start versteckt im Tray; aus: das Fenster ist sichtbar. Unabhängig von der nächsten Option.
 4. **Beim Windows-Start starten** (Standard: aus). Startet Jotter bei der Anmeldung an Windows (ein Wert unter `HKCU\...\Run`, keine Adminrechte). Die Debug-Version hat einen eigenen Eintrag.
 
-In der Kopfzeile gibt es einen Schalter **Auto-Transkription** (auch im Tray-Menü). Beim **allerersten Start ist er aus**; einschalten, um neue Aufnahmen automatisch zu verarbeiten. Die Einstellung wird gespeichert. Ausschalten bricht sofort alles ab, auch die gerade laufende Datei; es bleibt nichts halb fertig (Aufnahme, Name und vorhandenes Transkript bleiben unverändert) und die Datei wird beim erneuten Einschalten verarbeitet. Manuelles "Neu transkribieren" funktioniert auch bei ausgeschaltetem Schalter. Wer Jotter schon vorher benutzt hat, behält ihn eingeschaltet.
+In der Kopfzeile gibt es einen Schalter **Auto-Transkription** (auch im Tray-Menü). Beim **allerersten Start ist er aus**; einschalten, um neue Aufnahmen automatisch zu verarbeiten. Die Einstellung wird gespeichert. Ausschalten bricht sofort alles ab, auch die gerade laufende Datei; es bleibt nichts halb fertig (Aufnahme, Name und vorhandenes Transkript bleiben unverändert) und die Datei wird beim erneuten Einschalten verarbeitet. Manuelles "Retranskribieren" funktioniert auch bei ausgeschaltetem Schalter. Wer Jotter schon vorher benutzt hat, behält ihn eingeschaltet.
 
-Schlägt die Verarbeitung einer Aufnahme fehl, hat die Fehlermeldung im Statusstreifen einen Button **Erneut versuchen**, der genau die fehlgeschlagenen Aufnahmen noch einmal verarbeitet (eine fehlgeschlagene Aufnahme wird nie umbenannt und bleibt in der Warteschlange). Ein fehlgeschlagenes "Neu transkribieren" wird für dieselbe Notiz wiederholt.
+Schlägt die Verarbeitung einer Aufnahme fehl, hat die Fehlermeldung im Statusstreifen einen Button **Erneut versuchen**, der genau die fehlgeschlagenen Aufnahmen noch einmal verarbeitet (eine fehlgeschlagene Aufnahme wird nie umbenannt und bleibt in der Warteschlange). Ein fehlgeschlagenes "Retranskribieren" wird für dieselbe Notiz wiederholt.
 
 Bevor Jotter einen fehlgeschlagenen Online-Dienst (API) durch das lokale Modell ersetzt, fragt es nach (einmal pro Aufgabe und Lauf); bei Nein bleibt die Aufnahme in der Warteschlange und kann erneut versucht werden. Gespeicherte API-Schlüssel erscheinen im Feld als `******` und bleiben verschlüsselt; zum Ersetzen einen neuen Schlüssel eingeben. Nicht mehr benötigte Modelldateien (andere Whisper-Modelle, sobald das gewählte komplett ist, das KI-Modell bei abgeschalteter lokaler KI) werden automatisch gelöscht und im Log vermerkt.
 

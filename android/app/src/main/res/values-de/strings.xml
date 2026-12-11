@@ -14,7 +14,7 @@
     <string name="new_title">Neuer Titel</string>
     <string name="delete">Löschen</string>
     <string name="delete_confirm">„%1$s“ und das Transkript löschen?</string>
-    <string name="retranscribe">Neu transkribieren</string>
+    <string name="retranscribe">Retranskribieren</string>
     <string name="transcript">Transkript</string>
     <string name="save">Speichern</string>
     <string name="ok">OK</string>
