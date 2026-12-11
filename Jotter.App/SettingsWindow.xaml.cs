@@ -137,6 +137,7 @@ public partial class SettingsWindow : Window
     void ShowUpdate(UpdateInfo? u)
     {
         updatePageUrl = u?.PageUrl;
+        updateStatus.Foreground = SettingsLayout.Res("Accent");
         updateStatus.Text = u == null ? "" : Strings.Get("UpdateAvailable", u.Version);
         updatePageBtn.Visibility = u == null ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -155,7 +156,7 @@ public partial class SettingsWindow : Window
         try
         {
             var r = await checkNow!(PreBox.IsChecked == true);
-            if (r.Error != null) { ShowUpdate(null); updateStatus.Text = Strings.Get("UpdateCheckFailed", r.Error); }
+            if (r.Error != null) { ShowUpdate(null); updateStatus.Foreground = SettingsLayout.Res("Danger"); updateStatus.Text = Strings.Get("UpdateCheckFailed", r.Error); }   // errors in red
             else if (r.Update == null) { ShowUpdate(null); updateStatus.Text = Strings.Get("UpdateUpToDate"); }
             else ShowUpdate(r.Update);
         }
