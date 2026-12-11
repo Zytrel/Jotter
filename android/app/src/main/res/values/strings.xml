@@ -10,7 +10,7 @@
     <string name="choose_folder">Choose folder</string>
     <string name="no_notes">No recordings in this folder yet.</string>
     <string name="not_processed">Not processed yet</string>
-    <string name="key_missing">No API key for %1$s. Tap to open the settings.</string>
+    <string name="key_missing">No API key for %1$s yet. Recordings are processed once you add one.</string>
     <string name="rename">Rename</string>
     <string name="new_title">New title</string>
     <string name="delete">Delete</string>

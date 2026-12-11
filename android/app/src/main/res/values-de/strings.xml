@@ -9,7 +9,7 @@
     <string name="choose_folder">Ordner wählen</string>
     <string name="no_notes">Noch keine Aufnahmen in diesem Ordner.</string>
     <string name="not_processed">Noch nicht verarbeitet</string>
-    <string name="key_missing">Kein API-Schlüssel für %1$s. Tippen, um die Einstellungen zu öffnen.</string>
+    <string name="key_missing">Noch kein API-Schlüssel für %1$s. Aufnahmen werden verarbeitet, sobald einer hinterlegt ist.</string>
     <string name="rename">Umbenennen</string>
     <string name="new_title">Neuer Titel</string>
     <string name="delete">Löschen</string>

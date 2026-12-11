@@ -175,12 +175,6 @@ private fun FolderHints(state: UiState, onSettings: () -> Unit) {
             Text(stringResource(if (state.folderLost) R.string.folder_lost else R.string.no_folder))
             Button(onClick = onSettings) { Text(stringResource(R.string.choose_folder)) }
         }
-    } else if (!state.hasKey && state.settings.provider != ApiProvider.CUSTOM) {
-        Text(
-            stringResource(R.string.key_missing, state.settings.provider.displayName),
-            Modifier.fillMaxWidth().clickable { onSettings() }.padding(16.dp),
-            color = MaterialTheme.colorScheme.error,
-        )
     }
 }
 
@@ -202,6 +196,9 @@ private fun NoteDetail(state: UiState, vm: MainViewModel) {
             if (state.status is Status.Working) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         }
         note?.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        if (note != null && !note.named && !state.hasKey && state.settings.provider != ApiProvider.CUSTOM) {
+            Text(stringResource(R.string.key_missing, state.settings.provider.displayName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
@@ -252,6 +249,7 @@ private fun SettingsScreen(state: UiState, vm: MainViewModel) {
             value = key, onValueChange = { key = it }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
             label = { Text(stringResource(R.string.api_key)) },
             placeholder = { if (state.hasKey) Text(stringResource(R.string.key_saved)) },
+            supportingText = { if (!state.hasKey && s.provider != ApiProvider.CUSTOM) Text(stringResource(R.string.key_missing, s.provider.displayName)) },
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
