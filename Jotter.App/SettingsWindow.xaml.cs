@@ -113,16 +113,15 @@ public partial class SettingsWindow : Window
     {
         var page = new StackPanel();
         page.Group(Strings.Get("PageUpdates"));
-        page.Check(UpdateCheckBox, Strings.Get("CheckForUpdates"), Strings.Get("Tip.CheckForUpdates"));
+        page.Check(UpdateCheckBox, Strings.Get("CheckForUpdates"));
         page.Check(PreBox, Strings.Get("UpdatePrereleases"), indent: SettingsLayout.Indent);
-        page.Check(AutoUpdateBox, Strings.Get("AutoUpdate"), Strings.Get("Tip.AutoUpdate"), indent: SettingsLayout.Indent);
+        page.Check(AutoUpdateBox, Strings.Get("AutoUpdate"), indent: SettingsLayout.Indent);
         page.Check(PopupBox, Strings.Get("UpdatePopup"), indent: SettingsLayout.Indent);
         UpdateCheckBox.IsChecked = Result.CheckForUpdates;
         PreBox.IsChecked = Result.UpdatePrereleases;
         AutoUpdateBox.IsChecked = Result.AutoUpdate && !VersionInfo.IsDebug;
         PopupBox.IsChecked = Result.UpdatePopup;
         UpdateCheckBox.Click += (_, _) => UpdateEnabled();
-        if (VersionInfo.IsDebug) AutoUpdateBox.ToolTip = UiHelp.Tip(Strings.Get("UpdateDebugNote"));
         var now = new Button { Content = Strings.Get("CheckNow"), MinWidth = 90, Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(8, 2, 8, 2) };
         updatePageBtn = new Button { Content = Strings.Get("UpdateOpenPage"), Padding = new Thickness(8, 2, 8, 2), Visibility = Visibility.Collapsed };
         updatePageBtn.Click += (_, _) => OpenUpdatePage();
@@ -130,6 +129,7 @@ public partial class SettingsWindow : Window
         now.IsEnabled = checkNow != null;
         page.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0), Children = { now, updatePageBtn } });
         updateStatus = page.Note("", "Accent");
+        if (VersionInfo.IsDebug) page.Note(Strings.Get("UpdateDebugNote"));   // visible, not a tooltip: this build only reports updates
         ShowUpdate(available);
         return page;
     }
