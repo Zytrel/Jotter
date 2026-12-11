@@ -25,8 +25,8 @@ class WearHeaderTest {
     @Test fun placeholderNamesAreUnique() {
         val t = LocalDateTime.of(2026, 12, 7, 6, 15)
         assertEquals("2026-12-07 0615h", WearHeader.placeholderName(t, emptyList()))
-        assertEquals("2026-12-07 0615h (2)", WearHeader.placeholderName(t, listOf("2026-12-07 0615h"))
+        assertEquals("2026-12-07 0615h (2)", WearHeader.placeholderName(t, listOf("2026-12-07 0615h")))
         assertEquals("2026-12-07 0615h (3)", WearHeader.placeholderName(t, listOf("2026-12-07 0615h", "2026-12-07 0615h (2)")))
-        assertEquals("2026-12-07 0615h (2)", WearHeader.placeholderName(t, listOf("2026-12-07 0615h - Title"))))
+        assertEquals("2026-12-07 0615h (2)", WearHeader.placeholderName(t, listOf("2026-12-07 0615h - Title")))
     }
 }
