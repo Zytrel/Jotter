@@ -51,6 +51,7 @@ public sealed class NotifyIconTray : ITray
         Theme.Changed -= RefreshTheme;
         icon.Dispose();
         badge?.Dispose();
+        if (plain != System.Drawing.SystemIcons.Application) plain.Dispose();
     }
 
     /// <summary>Loads the tray icon of the current theme and makes its "new notes" variant.</summary>
@@ -70,8 +71,12 @@ public sealed class NotifyIconTray : ITray
     void RefreshTheme()
     {
         if (Theme.IsDark == dark) return;
+        var (oldPlain, oldBadge) = (plain, badge);
         BuildIcons();
         icon.Icon = badgeOn && badge != null ? badge : plain;
+        // The icons of the other theme hold GDI handles: release them once the tray shows the new ones.
+        oldBadge?.Dispose();
+        if (oldPlain != System.Drawing.SystemIcons.Application) oldPlain.Dispose();
     }
 
     /// <summary>The tray icon with a small green dot in its lower right corner ("new notes").</summary>
