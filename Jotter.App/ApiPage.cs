@@ -60,7 +60,11 @@ sealed class ApiPage : StackPanel
         Access.Row(Strings.Get("ApiProvider"), edit, icon: UiHelp.Icon(ProviderList(_ => true)));
         foreach (var info in ApiProviders.All) Access.Children.Add(BuildBlock(info).Panel);
         Access.Note(Strings.Get("ApiFallbackNote"));
-        modelStatus = Access.Note("");   // last on the page: appearing text moves nothing
+        // Last on the page, with room for two lines from the start: the texts that appear while a model list loads must not change
+        // the height of the page. Otherwise the scroll bar of the settings can come and go, which shifts every row (seen as a jump
+        // of the key row below an open model dropdown).
+        modelStatus = Access.Note("");
+        modelStatus.MinHeight = 2 * modelStatus.FontSize * 1.4;
 
         edit.SelectionChanged += (_, _) => { modelStatus.Text = ""; foreach (var b in blocks) b.Panel.Visibility = b.Info.Id == Pick(edit) ? Visibility.Visible : Visibility.Collapsed; };
         // Choosing a provider shows its access data right below.
@@ -165,11 +169,12 @@ sealed class ApiPage : StackPanel
                 {
                     var offered = await ModelCatalog.ListAsync(ep, transcription);
                     if (wanted != loadedFor) return;   // key or endpoint changed meanwhile
+                    // Only add what is new: clearing the list of an open dropdown makes it collapse and grow again, and resets the
+                    // typed text for a moment.
                     var typed = box.Text;
-                    var known = Known(info.Provider, transcription);
-                    items.Clear();
-                    foreach (var m in known.Concat(offered.Where(id => known.All(k => k.Id != id)).Select(id => new Entry(id, "")))) items.Add(m);
-                    box.Text = typed;
+                    foreach (var stale in items.Where(k => k.Note.Length == 0 && !offered.Contains(k.Id)).ToList()) items.Remove(stale);   // from another key
+                    foreach (var id in offered.Where(id => items.All(k => k.Id != id))) items.Add(new Entry(id, ""));
+                    if (box.Text != typed) box.Text = typed;
                 }
                 Say(Strings.Get("ModelsLoaded", info.Name));
             }

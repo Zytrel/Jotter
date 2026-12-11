@@ -67,7 +67,7 @@ Settings, page "Online services": you can use an online provider instead of the 
 
 | Provider | Transcription | Titles/corrections | Notes |
 |---|---|---|---|
-| OpenAI | yes (`whisper-1`) | yes (`gpt-4o-mini`) | OpenAI-compatible API |
+| OpenAI | yes (`gpt-transcribe`) | yes (`gpt-6-luna`) | OpenAI-compatible API |
 | Groq | yes (`whisper-large-v3-turbo`) | yes (`qwen/qwen3.8-27b`) | OpenAI-compatible API |
 | Google Gemini | yes (`gemini-3.5-flash-lite`) | yes (`gemini-3.5-flash-lite`) | audio sent inline |
 | Deepgram | yes (`nova-3`) | no | transcription only |

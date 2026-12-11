@@ -8,11 +8,14 @@ public static class NoteFiles
     public static int CountRecordings(string folder) => Directory.EnumerateFiles(folder).Count(IsAudio);
 
     /// <summary>Names of all notes (recordings and transcript-only ones), newest name first.</summary>
-    public static List<string> Names(string folder) =>
-        Directory.EnumerateFiles(folder)
+    public static List<string> Names(string folder) => Names(NoteProcessor.ListFiles(folder));
+
+    /// <summary>The same from a listing that was already made (see <see cref="NoteProcessor.ListFiles"/>).</summary>
+    public static List<string> Names(IReadOnlyCollection<string> files) =>
+        files
             .Where(IsAudio)
             .Select(f => Path.GetFileNameWithoutExtension(f))
-            .Concat(NoteProcessor.FindOrphanTranscripts(folder))
+            .Concat(NoteProcessor.FindOrphanTranscripts(files))
             .OrderByDescending(n => n)
             .ToList();
 

@@ -9,7 +9,7 @@ public static class ApiProviders
 {
     public static readonly IReadOnlyList<ProviderInfo> All =
     [
-        new(ApiProvider.OpenAi, "openai", "OpenAI", true, true, "https://api.openai.com/v1", "whisper-1", "gpt-4o-mini"),
+        new(ApiProvider.OpenAi, "openai", "OpenAI", true, true, "https://api.openai.com/v1", "gpt-transcribe", "gpt-6-luna"),
         new(ApiProvider.Groq, "groq", "Groq", true, true, "https://api.groq.com/openai/v1", "whisper-large-v3-turbo", "qwen/qwen3.8-27b"),
         new(ApiProvider.Gemini, "gemini", "Google Gemini", true, true, "https://generativelanguage.googleapis.com/v1beta", "gemini-3.5-flash-lite", "gemini-3.5-flash-lite"),
         new(ApiProvider.Deepgram, "deepgram", "Deepgram", true, false, "https://api.deepgram.com/v1", "nova-3", ""),
