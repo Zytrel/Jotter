@@ -117,7 +117,8 @@ public partial class MainWindow : Window
         FitFolder();
         FolderText.ToolTip = folder;
         SettingsBtn.ToolTip = Strings.Get("Settings");
-        var count = AudioFolder.IsUsable(folder) ? NoteFiles.CountRecordings(folder) : 0;
+        // The count comes from the last listing of the folder (RefreshList); the header is redrawn far more often than files change.
+        var count = AudioFolder.IsUsable(folder) ? recordingCount ??= NoteFiles.CountRecordings(folder) : 0;
         CountText.Text = "  ·  " + Strings.Get("NoteCount", count) + "  ·  ";
         StatusText.Text = status.Length > 0 ? status
             : Strings.Get("Processing") + " " + Strings.Get(autoPaused && !scanning ? "ProcessingOff" : StatusKey);
@@ -194,6 +195,8 @@ public partial class MainWindow : Window
         FolderText.Text = FolderDisplay.Shorten(folder, p => Strings.Get("FolderLabel", p), t => avail <= 0 || Width(t) <= avail);
     }
 
+    int? recordingCount;   // recordings in the folder at the last listing; null: not known yet
+
     void SetStatus(string text) { status = text; UpdateHeader(); }
     void SetReady() { status = ""; StatusKey = "Ready"; UpdateHeader(); }
 
@@ -213,6 +216,7 @@ public partial class MainWindow : Window
         modelLoadBlocked = false;
         var r = dlg.Result;
         var folderChanged = r.Folder != settings.Folder;
+        if (folderChanged) recordingCount = null;
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
         settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction; settings.StartInTray = r.StartInTray;
         settings.BackupOriginals = r.BackupOriginals; settings.BackupFolder = r.BackupFolder;
@@ -320,6 +324,9 @@ public partial class MainWindow : Window
     // still being written when they appear.
     FileSystemWatcher? watcher;
     System.Windows.Threading.DispatcherTimer? quietTimer;
+    // Safety net while watching: change notifications can be lost (buffer overflow when a sync client drops many files at once,
+    // network or virtual drives that report nothing), so the folder is also looked at every few minutes. Cheap: one directory listing.
+    System.Windows.Threading.DispatcherTimer? pollTimer;
 
     /// <summary>Starts, moves or stops the folder watcher to match the window state, the settings and the folder.</summary>
     void UpdateWatching()
@@ -335,7 +342,18 @@ public partial class MainWindow : Window
             watcher = new FileSystemWatcher(folder) { IncludeSubdirectories = false };
             void Changed(object? s, FileSystemEventArgs e) => Dispatcher.BeginInvoke(() => { quietTimer?.Stop(); quietTimer?.Start(); });
             watcher.Created += Changed; watcher.Renamed += Changed; watcher.Changed += Changed;
+            // Lost events (buffer overflow) or a folder that went away for a moment (drive reconnected): start watching again and look now.
+            watcher.Error += (_, e) => Dispatcher.BeginInvoke(() =>
+            {
+                Log.Error("Watching the audio folder failed, starting again", e.GetException());
+                StopWatching();
+                UpdateWatching();
+                quietTimer?.Start();
+            });
             watcher.EnableRaisingEvents = true;
+            pollTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
+            pollTimer.Tick += (_, _) => { if (quietTimer is { IsEnabled: false }) FolderQuiet(); };   // a pending quiet period does it anyway
+            pollTimer.Start();
             Log.Info("Watching " + folder);
         }
         catch (Exception ex) { Log.Error("The audio folder cannot be watched: " + folder, ex); StopWatching(); }
@@ -359,6 +377,7 @@ public partial class MainWindow : Window
     {
         if (watcher != null) { watcher.Dispose(); watcher = null; Log.Info("Stopped watching the audio folder"); }
         quietTimer?.Stop(); quietTimer = null;
+        pollTimer?.Stop(); pollTimer = null;
     }
 
     bool quitting;
@@ -828,10 +847,11 @@ public partial class MainWindow : Window
         if (!AudioFolder.IsSet(folder)) { SetStatus(Strings.Get("FolderNotSet")); return; }
         if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); return; }
         RefreshList();
-        var todo = NoteProcessor.FindNew(folder).ToList();
-        var transcribeOnly = NoteProcessor.FindUntranscribed(folder).Where(f => !noSpeech.Contains(f)).ToList();   // named recordings without a transcript: transcript only, never renamed
+        var files = NoteProcessor.ListFiles(folder);   // one listing for all three kinds of work
+        var todo = NoteProcessor.FindNew(files).ToList();
+        var transcribeOnly = NoteProcessor.FindUntranscribed(files).Where(f => !noSpeech.Contains(f)).ToList();   // named recordings without a transcript: transcript only, never renamed
         todo.AddRange(transcribeOnly);
-        var retitle = NoteProcessor.FindUnnamedOrphanTranscripts(folder).Where(f => !noSpeech.Contains(f)).ToList();   // transcript-only notes: title and date from the text
+        var retitle = NoteProcessor.FindUnnamedOrphanTranscripts(files).Where(f => !noSpeech.Contains(f)).ToList();   // transcript-only notes: title and date from the text
         todo.AddRange(retitle);
         Log.Info($"Scan of {folder}: {todo.Count} new recording(s)" + (transcribeOnly.Count > 0 ? $" ({transcribeOnly.Count} named without transcript)" : ""));
         if (todo.Count == 0) { SetReady(); ProgressStrip.Visibility = Visibility.Collapsed; return; }
@@ -965,9 +985,11 @@ public partial class MainWindow : Window
     void RefreshList()
     {
         var sel = Selected;
-        if (!AudioFolder.IsUsable(folder)) { if (NotesList.ItemsSource is List<string> { Count: > 0 }) NotesList.ItemsSource = new List<string>(); return; }
+        if (!AudioFolder.IsUsable(folder)) { recordingCount = null; if (NotesList.ItemsSource is List<string> { Count: > 0 }) NotesList.ItemsSource = new List<string>(); return; }
         // (the unread state is synced below, once the names are known)
-        var names = NoteFiles.Names(folder);
+        var files = NoteProcessor.ListFiles(folder);
+        recordingCount = files.Count(NoteFiles.IsAudio);
+        var names = NoteFiles.Names(files);
         var dotsChanged = unread.Sync(folder, names);
         if (sel != null && IsVisible && unread.MarkRead(sel)) dotsChanged = true;   // the note on screen is not "new" any more
         if (NotesList.ItemsSource is List<string> current && current.SequenceEqual(names))
@@ -1231,6 +1253,7 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog() != true) return;
         SaveTranscript();   // before the folder changes, so edits go to the right file
         settings.Folder = dlg.FolderName; settings.Save();
+        recordingCount = null;
         StopPlayback();
         SetTranscript(null, "");
         UpdateWatching();

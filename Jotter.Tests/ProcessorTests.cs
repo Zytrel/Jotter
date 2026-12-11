@@ -55,6 +55,37 @@ public class ProcessorTests : IDisposable
         Assert.Equal("alter Text", File.ReadAllText(txt));
     }
 
+    /// <summary>Simulates a recording that is still being synced: the file grows while it is transcribed.</summary>
+    sealed class GrowingTranscriber(string path, string text) : ITranscriber
+    {
+        public Task<string> TranscribeAsync(Stream s, CancellationToken ct = default)
+        {
+            File.AppendAllText(path, "more audio");
+            return Task.FromResult(text);
+        }
+    }
+
+    [Fact] public async Task Named_recording_that_grows_and_looks_silent_is_an_error_not_no_speech()
+    {
+        var path = Make("2026-12-03 0505h - Synced.m4a");
+        var proc = new NoteProcessor(new FakeAudio(), new GrowingTranscriber(path, ""), new HeuristicTitleGenerator());
+        // NoSpeechException would make the scan remember the file as silent; an IOException leaves it queued.
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() => proc.RetranscribeAsync(path));
+        Assert.IsType<IOException>(ex);
+        Assert.False(File.Exists(Path.ChangeExtension(path, ".txt")));
+    }
+
+    [Fact] public async Task Retranscribe_and_rename_leaves_a_growing_recording_untouched()
+    {
+        var path = Make("2026-12-03 0505h - Alt.m4a");
+        var txt = Path.ChangeExtension(path, ".txt"); File.WriteAllText(txt, "alter Text");
+        var proc = new NoteProcessor(new FakeAudio(), new GrowingTranscriber(path, "Ganz neuer Inhalt der Notiz."), new HeuristicTitleGenerator());
+        await Assert.ThrowsAsync<IOException>(() => proc.RetranscribeAndRenameAsync(path));
+        Assert.True(File.Exists(path));
+        Assert.Equal("alter Text", File.ReadAllText(txt));
+        Assert.Equal(2, Directory.GetFiles(dir).Length);
+    }
+
     sealed class FlakyTranscriber : ITranscriber
     {
         public bool Fail = true;
