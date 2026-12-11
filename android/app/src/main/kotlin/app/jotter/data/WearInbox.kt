@@ -49,7 +49,7 @@ class WearInbox(private val context: Context) {
             val ext = f.extension
             val existing = store.existingBaseNames()
             val name = if (base !in existing) base
-            else WearHeader.placeholderName(app.jotter.core.NoteNaming.timeFromFileName(base) ?: java.time.LocalDateTime.now(), existing)
+            else WearHeader.placeholderName(app.jotter.core.NoteNaming.recordedAt(base) ?: java.time.LocalDateTime.now(), existing)
             runCatching { f.inputStream().use { store.createAudio(name, ext, it) } }.onSuccess { f.delete() }
         }
     }

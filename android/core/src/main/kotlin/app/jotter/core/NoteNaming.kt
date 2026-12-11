@@ -9,7 +9,7 @@ object NoteNaming {
     private val legacy = Regex("""^\d{4}-\d{2}-\d{2} (\d{4}h|\d{2}-\d{2})( \(\d+\))? .+$""")
     private val placeholder = Regex("""^(neue )?(recording|aufnahme|voice|sprachaufnahme)( \d+)?$""", RegexOption.IGNORE_CASE)
     private val recorded = Regex("""(\d{4})-(\d{2})-(\d{2})[ _T](\d{2})[-.:](\d{2})""")
-    private val current = Regex("""^(\d{4})-(\d{2})-(\d{2}) (\d{2})(\d{2})h(?: \((\d+)\))?(?: - | ).*$""")
+    private val current = Regex("""^(\d{4})-(\d{2})-(\d{2}) (\d{2})(\d{2})h(?: \((\d+)\))?(?:(?: - | ).*)?$""")
     private val titlePart = Regex("""^\d{4}-\d{2}-\d{2} (?:\d{4}h|\d{2}-\d{2})(?: \(\d+\))?(?: - | )(.+)$""")
     private val prefixFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HHmm")
 
@@ -20,7 +20,7 @@ object NoteNaming {
 
     /** Recording time from names like "Recording 2026-12-05 15-52"; null when the name has none. */
     fun timeFromFileName(nameWithoutExtension: String): LocalDateTime? {
-        val m = recorded.find(nameWithoutExtension) ?: return null
+        val m = recorded.find(nameWithoutExtension) ?: return currentTime(nameWithoutExtension)
         return try {
             val g = m.groupValues
             LocalDateTime.of(g[1].toInt(), g[2].toInt(), g[3].toInt(), g[4].toInt(), g[5].toInt())
@@ -30,13 +30,22 @@ object NoteNaming {
     }
 
     /** Recording time of a name in the current format or with a recorder timestamp; null when the name has none. */
-    fun recordedAt(nameWithoutExtension: String): LocalDateTime? {
-        val g = current.find(nameWithoutExtension)?.groupValues ?: return timeFromFileName(nameWithoutExtension)
+    fun recordedAt(nameWithoutExtension: String): LocalDateTime? =
+        currentTime(nameWithoutExtension) ?: timeFromFileName(nameWithoutExtension)
+
+    private fun currentTime(name: String): LocalDateTime? {
+        val g = current.find(name)?.groupValues ?: return null
         return try {
             LocalDateTime.of(g[1].toInt(), g[2].toInt(), g[3].toInt(), g[4].toInt(), g[5].toInt())
         } catch (e: java.time.DateTimeException) {
             null
         }
+    }
+
+    /** Name of a not yet titled recording: "2026-12-11 1930h", with " (2)" ... when the minute is taken. Same scheme as the Windows app. */
+    fun placeholderName(t: LocalDateTime, existing: Collection<String>): String {
+        val c = nextCounter(t, existing)
+        return prefix(t) + if (c <= 1) "" else " ($c)"
     }
 
     fun prefix(t: LocalDateTime): String = t.format(prefixFormat) + "h"
@@ -52,9 +61,9 @@ object NoteNaming {
         for (n in existing) {
             if (!n.startsWith(p)) continue
             val rest = n.substring(p.length)
-            val m = Regex("""^ \((\d+)\) - """).find(rest)
+            val m = Regex("""^ \((\d+)\)( - .*)?$""").find(rest)
             if (m != null) used.add(m.groupValues[1].toInt())
-            else if (rest.startsWith(" - ") || rest.startsWith(" ")) used.add(1)
+            else if (rest.isEmpty() || rest.startsWith(" - ") || rest.startsWith(" ")) used.add(1)
         }
         return used
     }
