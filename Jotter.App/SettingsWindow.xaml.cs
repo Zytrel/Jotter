@@ -23,6 +23,7 @@ public partial class SettingsWindow : Window
     DockPanel? backupFolderRow;
     TextBlock pruneWarning = null!, apiHint = null!;
     readonly ApiPage api;
+    int accessPageIndex;
 
     readonly Func<bool, Task<UpdateResult>>? checkNow;
     readonly UpdateInfo? available;
@@ -58,6 +59,8 @@ public partial class SettingsWindow : Window
         AddPage("PageTranscription", TranscriptionPage());
         AddPage("PageOnline", api);
         AddPage("PageAccess", api.Access, sub: true);
+        accessPageIndex = Nav.Items.Count - 1;
+        AddPage("PageUpdates", UpdatesPage());
         api.TranscribeChanged += UpdateApiHint;
         UpdateApiHint();
         UpdateEnabled();
@@ -103,7 +106,13 @@ public partial class SettingsWindow : Window
         TrayStartBox.IsChecked = Result.StartInTray;
         CloseBox.Click += (_, _) => UpdateEnabled();
 
-        page.Group(Strings.Get("GroupUpdates"));
+        return page;
+    }
+
+    StackPanel UpdatesPage()
+    {
+        var page = new StackPanel();
+        page.Group(Strings.Get("PageUpdates"));
         page.Check(UpdateCheckBox, Strings.Get("CheckForUpdates"), Strings.Get("Tip.CheckForUpdates"));
         page.Check(PreBox, Strings.Get("UpdatePrereleases"), indent: SettingsLayout.Indent);
         page.Check(AutoUpdateBox, Strings.Get("AutoUpdate"), Strings.Get("Tip.AutoUpdate"), indent: SettingsLayout.Indent);
@@ -266,7 +275,7 @@ public partial class SettingsWindow : Window
     void Ok_Click(object sender, RoutedEventArgs e)
     {
         // First the page that can refuse (missing key, no consent to send data): nothing else has been changed then.
-        if (!api.TryApply(this, () => ShowPage(Nav.Items.Count - 1))) return;
+        if (!api.TryApply(this, () => ShowPage(accessPageIndex))) return;
         Result.Api = api.Result;
         Result.FallbackMode = api.FallbackMode;
         Result.UiLanguage = Pick(UiBox);

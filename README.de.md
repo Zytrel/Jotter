@@ -78,7 +78,7 @@ Standard-Endpunkte und -Modelle können sich mit der Zeit ändern; es sind nur V
 
 ## Updates
 
-Jotter sucht einmal täglich nach einer neueren Version (ein GET der öffentlichen GitHub-Release-Liste von `Zytrel/Jotter`; es werden keine Daten über dich gesendet). Eine neue Version erscheint als Popup (mit „Nicht mehr anzeigen“ für diese Version), als Hinweis in den Einstellungen und als Eintrag im Tray-Menü. In den Einstellungen (Allgemein) kannst du
+Jotter sucht einmal täglich nach einer neueren Version (ein GET der öffentlichen GitHub-Release-Liste von `Zytrel/Jotter`; es werden keine Daten über dich gesendet). Eine neue Version erscheint als Popup (mit „Nicht mehr anzeigen“ für diese Version), als Hinweis in den Einstellungen und als Eintrag im Tray-Menü. In den Einstellungen (Seite „Updates“) kannst du
 
 - die Suche abschalten und mit „Jetzt prüfen“ sofort prüfen,
 - den Kanal wählen: Ist „Auch Alpha-/Vorabversionen berücksichtigen“ aus, zählen nur stabile Versionen,

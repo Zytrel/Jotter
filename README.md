@@ -79,7 +79,7 @@ Defaults for endpoints and models can change over time; they are only presets an
 
 ## Updates
 
-Jotter looks once a day for a newer version (one GET of the public GitHub release list of `Zytrel/Jotter`; nothing about you is sent). A new version is shown as a popup (with "Don't show again" for that version), as a hint in the settings and as an entry in the tray menu. In the settings (General) you can
+Jotter looks once a day for a newer version (one GET of the public GitHub release list of `Zytrel/Jotter`; nothing about you is sent). A new version is shown as a popup (with "Don't show again" for that version), as a hint in the settings and as an entry in the tray menu. In the settings (the "Updates" page) you can
 
 - switch the check off, and press "Check now" for an immediate check,
 - choose the channel: with "Include alpha / pre-release versions" off, only stable releases count,
