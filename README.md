@@ -2,7 +2,7 @@
 
 English | [Deutsch](README.de.md)
 
-Windows app (WPF, .NET 8) that tidies your voice notes automatically. Once you have chosen an audio folder, it processes every recording in it that has no proper name yet when the app opens:
+Windows app (WPF, .NET 10) that tidies your voice notes automatically. Once you have chosen an audio folder, it processes every recording in it that has no proper name yet when the app opens:
 
 1. Transcribes it locally with Whisper (Nvidia GPU via CUDA, otherwise CPU).
 2. Deletes recordings without speech.
@@ -13,7 +13,7 @@ Windows app (WPF, .NET 8) that tidies your voice notes automatically. Once you h
 
 There is no default audio folder, so a fresh install touches nothing: the status line asks you to open the settings (gear icon) and choose your folder, and the folder row shows "Folder: not set". Nothing is scanned, watched, renamed, normalized or deleted until you have chosen one. A folder you chose earlier is kept; if it disappears later, Jotter asks you to pick a new one.
 
-**Backup:** with "Back up original recordings" on (default), each recording is copied unchanged to a `Backup` folder inside the audio folder (or a folder you choose) before its loudness is normalized or it is deleted for having no speech. If the copy fails, the recording is left untouched and retried. Files in the backup folder are never processed. This needs about as much extra disk space as the recordings; switch it off in the settings if you do not want it. Optionally, "Delete backups older than N days/weeks/months" removes old backups permanently (off by default; counted from when the copy was made; checked at start and daily; only audio files directly in the backup folder).
+**Backup:** with "Back up original recordings" on (default), each recording is copied unchanged to a `Backup` folder inside the audio folder (or a folder you choose) before its loudness is normalized or it is deleted for having no speech. Whatever Jotter deletes (also with the Delete button, including the transcript) goes to the Recycle Bin. If the copy fails, the recording is left untouched and retried. Files in the backup folder are never processed. This needs about as much extra disk space as the recordings; switch it off in the settings if you do not want it. Optionally, "Delete backups older than N days/weeks/months" removes old backups permanently (off by default; counted from when the copy was made; checked at start and daily; only audio files directly in the backup folder).
 
 The gear button in the header opens the settings: interface language, speech recognition language, audio folder (or a Google Drive folder, see below), theme (dark, light, follow system), what happens when the window is closed and whether Jotter starts in the tray or with Windows (see Tray), and the model/device choice. The three small status lights in the header (GPU, CPU, Cloud) are green while that part is working and show a red x if something failed in the last run.
 
@@ -25,6 +25,7 @@ The UI shows the list of notes, the transcript of the selected note (you can edi
 
 ## Features at a glance
 
+- Daily check for new Jotter versions (alpha or stable channel) with automatic update (on by default, can be switched off in the settings).
 - Fully automatic pipeline: local Whisper transcription, silence removal, loudness normalization, local or cloud title and correction, renaming to `YYYY-MM-DD HHmmh (n) - Title.m4a` (see above).
 - Model manager (download, re-download, delete) and a daily update check for the local models (it asks before downloading anything).
 - Optional cloud backends (OpenAI, Groq, Google Gemini, Deepgram, AssemblyAI, Anthropic, custom OpenAI-compatible), off by default; keys are stored encrypted (DPAPI).
@@ -41,7 +42,7 @@ An Android prototype (cloud-only, debug builds) lives in [`android/`](android), 
 
 ## Requirements
 
-- Windows x64. The installer includes the .NET runtime; only a self-built or zipped version needs the [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
+- Windows x64. The installer includes the .NET runtime; only a self-built or zipped version needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
 - Optional, for GPU speed: NVIDIA CUDA Toolkit 12 (otherwise Whisper runs on the CPU)
 - The first run downloads the Whisper model (by default chosen from your graphics card's video memory, e.g. "small" about 470 MB for a 4 GB card, "large-v3-turbo" about 1.6 GB for 8 GB or more) and the title/correction model (about 2 GB) once.
 - Debug and Release builds keep separate settings and logs (Debug: `%APPDATA%\Jotter\Debug\settings.json` and `%LOCALAPPDATA%\Jotter\Debug\jotter.log`; Release: the original files). On its first start the Debug build copies the existing settings once. Downloaded models are shared.
@@ -54,7 +55,7 @@ An Android prototype (cloud-only, debug builds) lives in [`android/`](android), 
 
 ## Installation
 
-Download `Jotter-Setup-v<version>-Release.exe` from the [Releases](https://github.com/Zytrel/Jotter/releases) page and run it. It installs per user by default (no admin rights needed) and includes the .NET runtime, so nothing else has to be installed. Settings, models and logs are kept when you uninstall. To build the installer yourself: `pwsh installer/build-installer.ps1 [-Configuration Release|Debug]` (needs the .NET 8 SDK and [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
+Download `Jotter-Setup-v<version>-Release.exe` from the [Releases](https://github.com/Zytrel/Jotter/releases) page and run it. It installs per user by default (no admin rights needed) and includes the .NET runtime, so nothing else has to be installed. Settings, models and logs are kept when you uninstall. To build the installer yourself: `pwsh installer/build-installer.ps1 [-Configuration Release|Debug]` (needs the .NET 10 SDK and [Inno Setup 6](https://jrsoftware.org/isinfo.php)).
 
 ## Re-transcribe
 
@@ -62,13 +63,13 @@ The **Re-transcribe** button creates the transcript of the selected note again (
 
 ## API providers (optional, off by default)
 
-Settings, "API (cloud) settings…": you can use an online provider instead of the local models, separately for transcription and for titles/corrections. Each provider has its own block (endpoint, models, key) with defaults you can override; a small **?** next to each property explains it on hover (what it is, cost / free tier, privacy).
+Settings, page "Online services": you can use an online provider instead of the local models, separately for transcription and for titles/corrections. Each provider has its own endpoint, models and key (shown for the one you pick), with defaults you can override; a small **?** next to each property explains it on hover (what it is, cost / free tier, privacy).
 
 | Provider | Transcription | Titles/corrections | Notes |
 |---|---|---|---|
-| OpenAI | yes (`whisper-1`) | yes (`gpt-4o-mini`) | OpenAI-compatible API |
-| Groq | yes (`whisper-large-v3-turbo`) | yes (`llama-3.1-8b-instant`) | OpenAI-compatible API |
-| Google Gemini | yes (`gemini-2.5-flash`) | yes (`gemini-2.5-flash`) | audio sent inline |
+| OpenAI | yes (`gpt-transcribe`) | yes (`gpt-6-luna`) | OpenAI-compatible API |
+| Groq | yes (`whisper-large-v3-turbo`) | yes (`qwen/qwen3.8-27b`) | OpenAI-compatible API |
+| Google Gemini | yes (`gemini-3.5-flash-lite`) | yes (`gemini-3.5-flash-lite`) | audio sent inline |
 | Deepgram | yes (`nova-3`) | no | transcription only |
 | AssemblyAI | yes (provider default model) | no | upload, then polling |
 | Anthropic | no (no speech-to-text) | yes (`claude-haiku-5-5`) | titles/corrections only |
@@ -98,9 +99,17 @@ Settings, "Google Drive…": use a folder of your Google Drive instead of a loca
 
 Jotter asks for the Google Drive scope (full access), because it has to read recordings that other apps put into the folder; the narrower "app-created files only" scope would not allow that. The client secret and the sign-in token are stored encrypted with Windows DPAPI for your user and are never logged. Recordings are only exchanged between your PC and your own Drive; with the optional API backends switched on, audio/text goes to those providers as described above.
 
+## Updates
+
+Jotter looks once a day for a newer version (one GET of the public GitHub release list of `Zytrel/Jotter`; nothing about you is sent). A new version is shown as a popup (with "Don't show again" for that version), as a hint in the settings and as an entry in the tray menu. In the settings (the "Updates" page) you can
+
+- switch the check off, and press "Check now" for an immediate check,
+- choose the channel: with "Include alpha / pre-release versions" off, only stable releases count,
+- "Install updates automatically" (on by default, switch it off here): Jotter downloads the installer (`Jotter-Setup-v<Version>-Release.exe`), verifies size and SHA-256 checksum against GitHub, closes itself, installs silently and starts again. Without a checksum from GitHub nothing is installed automatically (the release page opens instead). The Debug build only notifies.
+
 ## Tray
 
-The tray icon is always shown while Jotter runs. Settings for the tray and for starting Jotter:
+The tray icon is always shown while Jotter runs; like the window and taskbar icon it is dark while the dark theme is shown. While the window is open, the audio folder is watched, so recordings that are copied or synced in later are processed too. Settings for the tray and for starting Jotter:
 
 1. **Move to the tray when the window is closed** (default: on). Off: closing ends the app.
 2. **Stay active in the tray** (only if 1 is on; default: off). On: Jotter keeps watching the audio folder and transcribes new recordings (after a short quiet period). Off: Jotter does nothing while hidden and processes new recordings when you open it again. If processing is running when you close in this mode, Jotter asks whether to finish in the background or keep the window open.

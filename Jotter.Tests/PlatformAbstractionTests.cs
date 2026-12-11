@@ -157,8 +157,35 @@ public class SettingsMigrationTests
     public void Saved_auto_transcribe_choice_is_kept()
     {
         var s = System.Text.Json.JsonSerializer.Deserialize<Settings>("{\"Version\":5,\"AutoTranscribe\":false}")!;
-        Assert.False(s.Migrate());
+        s.Migrate();
         Assert.False(s.AutoTranscribe);
+    }
+
+    [Theory]
+    [InlineData("gpt-4o-mini", "whisper-1")]
+    [InlineData("gpt-4o-mini-2024-07-18", "gpt-4o-transcribe")]
+    [InlineData("GPT-4.1-mini", "gpt-4o-mini-transcribe")]
+    public void Retired_openai_models_go_back_to_the_default(string text, string transcription)
+    {
+        var s = new Settings { Version = 5 };
+        s.Api.For("openai").TextModel = text;
+        s.Api.For("openai").TranscribeModel = transcription;
+        Assert.True(s.Migrate());
+        Assert.Equal("gpt-6-luna", s.Api.ToEndpoint("openai", false).Model);
+        Assert.Equal("gpt-transcribe", s.Api.ToEndpoint("openai", true).Model);
+    }
+
+    [Fact]
+    public void Other_models_and_providers_are_kept_by_the_openai_migration()
+    {
+        var s = new Settings { Version = 5 };
+        s.Api.For("openai").TextModel = "gpt-4o";   // not retired by this notice
+        s.Api.For("custom").TranscribeModel = "whisper-1";   // a local server: its own names
+        s.Migrate();
+        Assert.Equal("gpt-4o", s.Api.For("openai").TextModel);
+        Assert.Equal("whisper-1", s.Api.For("custom").TranscribeModel);
+        Assert.Equal(Settings.CurrentVersion, s.Version);
+        Assert.False(s.Migrate());   // only once
     }
 
     [Fact]

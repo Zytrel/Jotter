@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 
 namespace Jotter.App;
@@ -9,6 +11,20 @@ public static class Theme
     static ResourceDictionary? current;
     static string mode = "dark";
 
+    /// <summary>True while the dark theme is shown.</summary>
+    public static bool IsDark { get; private set; } = true;
+
+    /// <summary>Raised after a theme was applied (for what is not styled by the dictionaries, like the tray icon).</summary>
+    public static event Action? Changed;
+
+    /// <summary>The app icon that goes with the theme (window, taskbar and tray).</summary>
+    public static Uri IconUri => new($"pack://application:,,,/Assets/{(IsDark ? "JotterDark" : "Jotter")}.ico");
+
+    static ImageSource? windowIcon;
+
+    static Theme() => EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
+        new RoutedEventHandler((sender, _) => { if (sender is Window w && windowIcon != null) w.Icon = windowIcon; }));
+
     public static void Apply(string newMode)
     {
         mode = newMode;
@@ -18,6 +34,10 @@ public static class Theme
         if (current != null) merged.Remove(current);
         merged.Add(dict);
         current = dict;
+        IsDark = name == "Dark";
+        windowIcon = BitmapFrame.Create(IconUri);
+        foreach (Window w in Application.Current.Windows) w.Icon = windowIcon;
+        Changed?.Invoke();
     }
 
     static string Resolve(string m) => m switch { "light" => "Light", "system" => SystemUsesLight() ? "Light" : "Dark", _ => "Dark" };

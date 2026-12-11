@@ -11,4 +11,9 @@
     <string name="mic_permission_needed">Mikrofonzugriff erforderlich</string>
     <string name="grant_permission">Erlauben</string>
     <string name="recording_failed">Aufnahme fehlgeschlagen</string>
+    <string name="recording_running">Aufnahme läuft</string>
+    <string name="since">Seit %1$s</string>
+    <string name="tile_label">Schnellnotiz</string>
+    <string name="tile_description">Sprachnotiz mit einem Tipp aufnehmen</string>
+    <string name="channel_recording">Laufende Aufnahme</string>
 </resources>

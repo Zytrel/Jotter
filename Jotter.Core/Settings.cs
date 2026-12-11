@@ -25,6 +25,19 @@ public class Settings
     public DateTime LastModelCheck { get; set; } = DateTime.MinValue;
     /// <summary>Update offers the user declined with "don't ask again", as "file|tag".</summary>
     public List<string> IgnoredModelUpdates { get; set; } = new();
+    /// <summary>Look at the GitHub releases (one GET, at most once a day) for a newer Jotter version. On by default.</summary>
+    public bool CheckForUpdates { get; set; } = true;
+    /// <summary>Download and install a found update by itself (Release builds only). On by default; can be switched off in the settings.</summary>
+    public bool AutoUpdate { get; set; } = true;
+    /// <summary>True: alpha/pre-releases count as updates too; false: stable releases only. On by default while Jotter only has pre-releases.</summary>
+    public bool UpdatePrereleases { get; set; } = true;
+    /// <summary>Show a popup when a new version is found. "Don't show again" in the popup switches this off (the hint in the settings and the tray stays).</summary>
+    public bool UpdatePopup { get; set; } = true;
+    /// <summary>Version tag the user dismissed with "Don't show again" for that version only.</summary>
+    public string DismissedUpdate { get; set; } = "";
+    public DateTime LastUpdateCheck { get; set; } = DateTime.MinValue;
+    /// <summary>The newer release found by the last check (kept so the hint survives a restart); null when up to date.</summary>
+    public UpdateInfo? PendingUpdate { get; set; }
     /// <summary>Optional cloud/API backends. Off by default; everything runs locally unless enabled here.</summary>
     public ApiSettings Api { get; set; } = new();
     /// <summary>Optional Google Drive folder as the source of the recordings (and the place for results).</summary>
@@ -48,7 +61,7 @@ public class Settings
     public bool AlphaNoticeShown { get; set; }
     /// <summary>Settings file generation; used to apply changed defaults once to existing files.</summary>
     public int Version { get; set; } = CurrentVersion;
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 6;
     /// <summary>Process new recordings automatically. Off on a fresh install (the user switches it on); existing settings files keep the old behaviour (on) through the v5 migration.</summary>
     public bool AutoTranscribe { get; set; } = false;
 
@@ -74,6 +87,9 @@ public class Settings
     public static string LogPath { get; } = ConfigName == "Debug"
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "Debug", "jotter.log")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "jotter.log");
+
+    /// <summary>Downloaded local models, shared by the Debug and Release builds.</summary>
+    public static string ModelsDir { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "models");
 
     /// <summary>First start of the Debug build: take over the existing settings once (folder, theme, DPAPI-protected API keys), so nothing is lost.</summary>
     static void MigrateOnce()
@@ -117,6 +133,7 @@ public class Settings
         if (Version < 3) { CloseAction = "tray"; Version = 3; }   // v3: tray options became one choice; default is hiding in the tray
         if (Version < 4) { StartInTray = autostartEnabled?.Invoke() ?? false; Version = 4; }   // v4: separate option; keeps the old behaviour (hidden start) for people who had autostart on
         if (Version < 5) { AutoTranscribe = true; Version = 5; }   // v5: auto-transcribe became a saved switch (off on a fresh install); people who already used Jotter had it always on
+        if (Version < 6) { Api.ForgetRetiredOpenAiModels(); Version = 6; }   // v6: OpenAI retires gpt-4o-mini, gpt-4.1-mini (2027-01-14) and whisper-1, gpt-4o(-mini)-transcribe (2027-02-26)
         return Version != old;
     }
 
@@ -153,6 +170,20 @@ public class ApiSettings
     {
         var ids = Providers.Where(kv => kv.Value.KeyProtected.Length > 0).Select(kv => kv.Key).ToList();
         return ids.Count == 0 ? "no keys stored" : "keys stored for " + string.Join(", ", ids);
+    }
+
+    /// <summary>OpenAI models that OpenAI switches off (January and February 2027); a setting naming one goes back to the default (their successors).</summary>
+    public static readonly string[] RetiredOpenAiModels = ["gpt-4o-mini", "gpt-4.1-mini", "whisper-1", "gpt-4o-transcribe", "gpt-4o-mini-transcribe"];
+
+    /// <summary>Clears an OpenAI model that was chosen by hand but is being retired, so the current default is used. True if something changed.</summary>
+    public bool ForgetRetiredOpenAiModels()
+    {
+        if (!Providers.TryGetValue("openai", out var c)) return false;
+        static bool Retired(string m) => RetiredOpenAiModels.Any(r => m.Trim().StartsWith(r, StringComparison.OrdinalIgnoreCase) && (m.Trim().Length == r.Length || m.Trim()[r.Length] == '-'));
+        var changed = false;
+        if (Retired(c.TranscribeModel)) { Log.Info($"OpenAI transcription model '{c.TranscribeModel}' is being retired by OpenAI: using the default from now on"); c.TranscribeModel = ""; changed = true; }
+        if (Retired(c.TextModel)) { Log.Info($"OpenAI text model '{c.TextModel}' is being retired by OpenAI: using the default from now on"); c.TextModel = ""; changed = true; }
+        return changed;
     }
 
     public ProviderConfig For(string id) => Providers.TryGetValue(id, out var c) ? c : Providers[id] = new ProviderConfig();

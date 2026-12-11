@@ -9,7 +9,7 @@ namespace Jotter.Core;
 public interface ITranscriptCorrector { Task<string> CorrectAsync(string transcript, CancellationToken ct = default); }
 
 /// <summary>
-/// Small local LLM (GGUF via LLamaSharp, CUDA with CPU fallback). Generates titles and corrects unclear passages.
+/// Small local LLM (GGUF via LLamaSharp, graphics card with CPU fallback). Generates titles and corrects unclear passages.
 /// The model is downloaded on first use. Every failure falls back to the plain transcript / heuristic title.
 /// </summary>
 public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisposable
@@ -29,11 +29,13 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
 
     readonly Action<ProgressInfo>? report;
     readonly ModelRepairPrompt? askRepair;
+    readonly IGpuBackend gpuBackend;
 
-    public LocalLlm(string modelDir, Action<ProgressInfo>? report = null, ModelRepairPrompt? askRepair = null)
+    public LocalLlm(string modelDir, Action<ProgressInfo>? report = null, ModelRepairPrompt? askRepair = null, IGpuBackend? gpuBackend = null)
     {
         this.report = report;
         this.askRepair = askRepair;
+        this.gpuBackend = gpuBackend ?? new CudaBackend();
         Directory.CreateDirectory(modelDir);
         modelPath = Path.Combine(modelDir, ModelFile);
     }
@@ -62,9 +64,9 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
                 report?.Invoke(new ProgressInfo(ProgressKind.LoadingLlm));
                 try
                 {
-                    LlamaCpuBackend.Preload();   // must run before anything touches LLama.Native (ModelParams does)
+                    gpuBackend.PrepareTextModel();   // must run before anything touches LLama.Native (ModelParams does)
                     weights = LLamaWeights.LoadFromFile(new ModelParams(modelPath) { ContextSize = 2048, GpuLayerCount = 99 });
-                    Log.Info("AI model loaded (GPU layers requested: 99; the CUDA backend uses the graphics card when it can)");
+                    Log.Info("AI model loaded (GPU layers requested: 99; the GPU build uses the graphics card when it can)");
                     return true;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException && round == 0)
@@ -72,9 +74,8 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
                     Log.Error("Loading the AI model failed", ex);
                     if (ModelErrors.IsNativeLibraryFailure(ex))
                     {
-                        // Not the file's fault (the GPU build needs the CUDA 12 runtime): never offer to delete and re-download it.
-                        var missing = CudaRuntime.FindMissing(CudaRuntime.SearchDirectories());
-                        if (missing.Count > 0) Log.Info("CUDA check for the AI model: " + CudaRuntime.Explain(missing));
+                        // Not the file's fault (the GPU build needs its runtime): never offer to delete and re-download it.
+                        if (gpuBackend.FindProblem() is { } problem) Log.Info($"{gpuBackend.Name} check for the AI model: {problem}");
                         throw;
                     }
                     if (!await DeleteIfUserAgreesAsync(ex.Message)) throw;

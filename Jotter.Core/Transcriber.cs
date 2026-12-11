@@ -32,7 +32,7 @@ public static class Watchdog
 
 public interface ITranscriber { Task<string> TranscribeAsync(Stream wav16kMono, CancellationToken ct = default); }
 
-/// <summary>Local Whisper; uses the Nvidia GPU (CUDA) and falls back to the CPU automatically. The model is downloaded on first use.</summary>
+/// <summary>Local Whisper; uses the graphics card through an <see cref="IGpuBackend"/> and falls back to the CPU automatically. The model is downloaded on first use.</summary>
 public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
 {
     readonly string modelPath;
@@ -42,6 +42,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     readonly ModelRepairPrompt? askRepair;
     readonly WhisperDevice device;
     readonly Action<string>? onGpuFailed;
+    readonly IGpuBackend gpuBackend;
     readonly List<WhisperFactory> abandoned = [];   // contexts of timed-out runs stay alive: disposing them while native code still runs could crash
     WhisperFactory? factory;
     bool usingGpu;
@@ -56,7 +57,8 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     /// <param name="device">Auto: GPU if possible, CPU if the GPU fails or hangs. Gpu: GPU only. Cpu: CPU only.</param>
     /// <param name="onGpuFailed">Called (with a message) when the GPU run timed out and Jotter switched to the CPU.</param>
     public WhisperTranscriber(string modelDir, string language = "auto", GgmlType type = GgmlType.LargeV3Turbo, Action<ProgressInfo>? report = null,
-        ModelRepairPrompt? askRepair = null, WhisperDevice device = WhisperDevice.Auto, Action<string>? onGpuFailed = null)
+        ModelRepairPrompt? askRepair = null, WhisperDevice device = WhisperDevice.Auto, Action<string>? onGpuFailed = null,
+        IGpuBackend? gpuBackend = null)
     {
         this.report = report;
         this.askRepair = askRepair;
@@ -64,6 +66,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         this.type = type;
         this.device = device;
         this.onGpuFailed = onGpuFailed;
+        this.gpuBackend = gpuBackend ?? new CudaBackend();
         Directory.CreateDirectory(modelDir);
         modelPath = Path.Combine(modelDir, $"ggml-{type}.bin");
     }
@@ -121,21 +124,19 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
 
         // Per round: try the preferred device(s). If all fail, ask the user whether the file should be deleted and downloaded
         // again (one retry); nothing is deleted without a yes.
-        // The GPU build of Whisper needs the CUDA 12 runtime DLLs on this PC (they are not shipped). Check first, so the user gets the
+        // The GPU build of Whisper needs a runtime on this PC that is not shipped. Check first, so the user gets the
         // real reason instead of a silent CPU run or a misleading "model damaged" question.
         var tryGpu = device != WhisperDevice.Cpu;
         if (tryGpu)
         {
-            var missing = CudaRuntime.FindMissing(CudaRuntime.SearchDirectories());
-            if (missing.Count > 0)
+            if (gpuBackend.FindProblem() is { } msg)
             {
-                var msg = CudaRuntime.Explain(missing);
-                Log.Info("CUDA check: " + msg);
+                Log.Info($"{gpuBackend.Name} check: {msg}");
                 if (device == WhisperDevice.Gpu) throw new InvalidOperationException("\"Graphics card only\" is selected, but " + msg);
                 tryGpu = false;
                 onGpuFailed?.Invoke(msg + " Jotter uses the CPU instead.");
             }
-            else Log.Info("CUDA check: the CUDA 12 runtime DLLs were found");
+            else Log.Info($"{gpuBackend.Name} check passed");
         }
         Exception? first = null;
         for (var round = 0; round < 2; round++)
@@ -146,7 +147,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
                 try
                 {
                     Load(useGpu);
-                    if (useGpu && !usingGpu && device == WhisperDevice.Auto) onGpuFailed?.Invoke($"The CUDA runtime is not usable on this PC (loaded: {RuntimeOptions.LoadedLibrary}). Jotter uses the CPU instead. Model: {type}.");
+                    if (useGpu && !usingGpu && device == WhisperDevice.Auto) onGpuFailed?.Invoke($"The {gpuBackend.Name} runtime is not usable on this PC (loaded: {RuntimeOptions.LoadedLibrary}). Jotter uses the CPU instead. Model: {type}.");
                     else if (!useGpu && device == WhisperDevice.Auto) onGpuFailed?.Invoke($"The model could not be loaded on the graphics card (see log). Jotter uses the CPU instead. Model: {type}.");
                     return;
                 }
@@ -172,8 +173,8 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         Log.Info($"Loading Whisper model {Path.GetFileName(modelPath)} ({SizeOf(modelPath)}), requested device: {(useGpu ? "GPU" : "CPU")}");
         // Flash attention is switched off explicitly: it is the least tested path on older GPUs.
         factory = WhisperFactory.FromPath(modelPath, new WhisperFactoryOptions { UseGpu = useGpu, UseFlashAttention = false });
-        // Whisper.net silently falls back to the CPU library when CUDA cannot be loaded (missing DLLs, old card/driver).
-        usingGpu = useGpu && (RuntimeOptions.LoadedLibrary?.ToString() ?? "").Contains("Cuda", StringComparison.OrdinalIgnoreCase);
+        // Whisper.net silently falls back to the CPU library when the GPU runtime cannot be loaded (missing DLLs, old card/driver).
+        usingGpu = useGpu && gpuBackend.IsLoadedRuntime(RuntimeOptions.LoadedLibrary?.ToString() ?? "");
         if (useGpu && !usingGpu) Log.Info($"GPU requested but the loaded native runtime is {RuntimeOptions.LoadedLibrary}: running on CPU");
         Log.Info($"Whisper model loaded in {sw.Elapsed.TotalSeconds:0.0} s; native runtime: {RuntimeOptions.LoadedLibrary}; running on {(usingGpu ? "GPU" : "CPU")}");
     }

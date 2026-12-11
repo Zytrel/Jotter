@@ -7,6 +7,7 @@ import org.json.JSONObject
 import java.io.File
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /** A recorded note that has not been acknowledged by the phone yet. */
@@ -34,7 +35,7 @@ class NoteStore private constructor(context: Context) {
     fun commit(id: String, recording: File, durationMs: Long) {
         val header = NoteHeader(
             id = id,
-            startedAt = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
+            startedAt = OffsetDateTime.now().minus(durationMs, ChronoUnit.MILLIS).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
             durationMs = durationMs,
         )
         val audio = File(dir, "$id.m4a")

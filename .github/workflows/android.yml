@@ -3,7 +3,7 @@ name: Android
 # Separate from the desktop build: runs only when something under android/ (or this file) changes.
 on:
   push:
-    branches: [main]
+    branches: [main, v1.0.0-Alpha3]
     paths:
       - 'android/**'
       - 'signing/**'

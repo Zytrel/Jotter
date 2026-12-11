@@ -34,8 +34,16 @@ class WearInbox(private val context: Context) {
         prune()
     }
 
+    /** Takes over a finished recording made on this phone and moves it into the audio folder when that is usable. */
+    fun storeLocal(start: java.time.LocalDateTime, recorded: File) {
+        val name = WearHeader.placeholderName(start, pendingNames())
+        check(recorded.renameTo(File(dir, "$name.${recorded.extension}"))) { "Cannot move the recording into the inbox" }
+        val settings = SettingsStore(context).load()
+        if (settings.folderSet) NoteStore(context, settings.folderUri).takeIf { it.available }?.let { flush(it) }
+    }
+
     /** Moves inbox files into the audio folder. Call when the folder is known to work. */
-    fun flush(store: NoteStore) {
+    fun flush(store: NoteStore): Unit = synchronized(FLUSH_LOCK) {
         for (f in dir.listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(".part") }) {
             val base = f.nameWithoutExtension
             val ext = f.extension
@@ -57,6 +65,9 @@ class WearInbox(private val context: Context) {
     }
 
     companion object {
+        /** The recording service and the app may flush at the same time; without the lock a file would be copied twice. */
+        private val FLUSH_LOCK = Any()
+
         const val KEEP_IDS_MS = 30L * 24 * 60 * 60 * 1000
     }
 }

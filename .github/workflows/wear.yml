@@ -3,7 +3,7 @@ name: Wear OS
 # Builds the watch app in wear/ (debug APK only, unsigned, no release). Runs only when wear/ or this file changes.
 on:
   push:
-    branches: [main]
+    branches: [main, v1.0.0-Alpha3]
     paths: ['wear/**', 'signing/**', '.github/workflows/wear.yml']
   pull_request:
     paths: ['wear/**', 'signing/**', '.github/workflows/wear.yml']

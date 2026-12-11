@@ -96,6 +96,15 @@ public static class NoteNaming
         return m.Success ? m.Groups[1].Value : nameWithoutExtension;
     }
 
+    static readonly Regex Dated = new(@"^(\d{4}-\d{2}-\d{2}) (\d{2})(\d{2})h(?: \(\d+\))? - (.+)$", RegexOptions.Compiled);
+
+    /// <summary>Title, date and time of a name in the current format; null for any other name.</summary>
+    public static (string Title, string Date, string Time)? Parts(string nameWithoutExtension)
+    {
+        var m = Dated.Match(nameWithoutExtension);
+        return m.Success ? (m.Groups[4].Value, m.Groups[1].Value, m.Groups[2].Value + m.Groups[3].Value) : null;
+    }
+
     public static string SanitizeTitle(string title)
     {
         var sb = new StringBuilder();

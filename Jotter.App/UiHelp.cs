@@ -10,14 +10,30 @@ public static class UiHelp
 
     public static ToolTip Tip(string text) => new() { Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 380 } };
 
-    public static Border Icon(string tip)
+    public static Border Icon(string tip) => Icon(Tip(tip));
+
+    /// <summary>"?" whose tooltip is a list of names, each with a short explanation.</summary>
+    public static Border Icon(IEnumerable<(string Name, string Text)> entries)
+    {
+        var list = new StackPanel { MaxWidth = 380 };
+        foreach (var (name, text) in entries)
+        {
+            var line = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) };
+            line.Inlines.Add(new System.Windows.Documents.Run(name) { FontWeight = FontWeights.SemiBold });
+            if (text.Length > 0) line.Inlines.Add((name.Length > 0 ? ": " : "") + text);
+            list.Children.Add(line);
+        }
+        return Icon(new ToolTip { Content = list });
+    }
+
+    static Border Icon(ToolTip tip)
     {
         var tb = new TextBlock { Text = "?", FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Res("Muted"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         var icon = new Border
         {
             Width = 16, Height = 16, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), BorderBrush = Res("Muted"),
             Background = System.Windows.Media.Brushes.Transparent, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-            Cursor = System.Windows.Input.Cursors.Help, Child = tb, ToolTip = Tip(tip)
+            Cursor = System.Windows.Input.Cursors.Help, Child = tb, ToolTip = tip
         };
         ToolTipService.SetInitialShowDelay(icon, 100);
         ToolTipService.SetShowDuration(icon, 40000);

@@ -2,16 +2,13 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Jotter.Core;
-using Microsoft.VisualBasic;
-using NAudio.Wave;
 
 namespace Jotter.App;
 
 public partial class MainWindow : Window
 {
-    readonly Settings settings = Settings.Load(Autostart.IsEnabled);
-    WaveOutEvent? player;
-    MediaFoundationReader? reader;
+    readonly Settings settings = Settings.Load(PlatformServices.Autostart.IsEnabled);
+    IAudioPlayback? playback;   // set while playing
     TimeSpan total;      // length of the selected note
     TimeSpan startAt;    // where Play starts (set by seeking while stopped, or where it was stopped)
     System.Windows.Threading.DispatcherTimer? posTimer;
@@ -20,6 +17,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        NoWhiteFlash.Apply(this);
         Strings.Language = settings.UiLanguage;
         ApplyLanguage();
         UpdateTray();
@@ -67,11 +65,9 @@ public partial class MainWindow : Window
 
     string? Selected => NotesList.SelectedItem as string;
 
-    bool HasAudio(string name) =>
-        Directory.EnumerateFiles(folder, name + ".*").Any(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()));
+    bool HasAudio(string name) => NoteFiles.FindAudio(folder, name) != null;
 
-    string AudioPath(string name) =>
-        Directory.EnumerateFiles(folder, name + ".*").First(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()));
+    string AudioPath(string name) => NoteFiles.FindAudio(folder, name) ?? throw new FileNotFoundException("No recording for " + name);
 
     string status = "";
     string StatusKey = "Ready";
@@ -79,7 +75,7 @@ public partial class MainWindow : Window
     /// <summary>Applies the current UI language to all static texts.</summary>
     void ApplyLanguage()
     {
-        PlayBtn.Content = player == null ? Strings.Get("PlayIcon") : Strings.Get("StopIcon");
+        PlayBtn.Content = playback == null ? Strings.Get("PlayIcon") : Strings.Get("StopIcon");
         RenameBtn.Content = Strings.Get("RenameIcon");
         RetranscribeBtn.Content = Strings.Get("RetranscribeIcon");
         DeleteBtn.Content = Strings.Get("DeleteIcon");
@@ -122,11 +118,11 @@ public partial class MainWindow : Window
         FitFolder();
         FolderText.ToolTip = settings.Drive.Usable ? settings.Drive.FolderPath + "\n" + folder : folder;
         SettingsBtn.ToolTip = Strings.Get("Settings");
-        var count = AudioFolder.IsUsable(folder) ? Directory.EnumerateFiles(folder).Count(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant())) : 0;
+        // The count comes from the last listing of the folder (RefreshList); the header is redrawn far more often than files change.
+        var count = AudioFolder.IsUsable(folder) ? recordingCount ??= NoteFiles.CountRecordings(folder) : 0;
         CountText.Text = "  ·  " + Strings.Get("NoteCount", count) + "  ·  ";
         StatusText.Text = status.Length > 0 ? status
-            : autoPaused && !scanning ? Strings.Get("PausedStatus")
-            : Strings.Get("Processing") + " " + Strings.Get(StatusKey);
+            : Strings.Get("Processing") + " " + Strings.Get(autoPaused && !scanning ? "ProcessingOff" : StatusKey);
         UpdateLights();
     }
 
@@ -194,34 +190,23 @@ public partial class MainWindow : Window
     {
         if (settings.Drive.Usable) { FolderText.Text = Strings.Get("DriveFolderLabel", settings.Drive.FolderPath); return; }
         if (!AudioFolder.IsSet(folder)) { FolderText.Text = Strings.Get("FolderNone"); return; }
-        var parts = folder.TrimEnd('\\', '/').Split('\\', '/');
         double avail = FolderHost.ActualWidth;
         double Width(string t) => new System.Windows.Media.FormattedText(t, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
             new System.Windows.Media.Typeface(FolderText.FontFamily, FolderText.FontStyle, FolderText.FontWeight, FolderText.FontStretch), FolderText.FontSize,
             System.Windows.Media.Brushes.Black, System.Windows.Media.VisualTreeHelper.GetDpi(this).PixelsPerDip).Width;
-        var text = Strings.Get("FolderLabel", folder);
-        for (int keep = parts.Length - 1; avail > 0 && Width(text) > avail && keep >= 1; keep--)
-            text = Strings.Get("FolderLabel", "...\\" + string.Join('\\', parts[^keep..]));
-        FolderText.Text = text;
+        FolderText.Text = FolderDisplay.Shorten(folder, p => Strings.Get("FolderLabel", p), t => avail <= 0 || Width(t) <= avail);
     }
+
+    int? recordingCount;   // recordings in the folder at the last listing; null: not known yet
 
     void SetStatus(string text) { status = text; UpdateHeader(); }
     void SetReady() { status = ""; StatusKey = "Ready"; UpdateHeader(); }
 
-    System.Windows.Forms.NotifyIcon? tray;
+    ITray? tray;
     bool trayTipShown;
-    System.Drawing.Icon? trayIconPlain, trayIconBadge;
     int hiddenProcessed;   // recordings finished while the window was hidden
     System.Windows.Threading.DispatcherTimer? notifyTimer;
     bool exiting;
-
-    /// <summary>Stores the API settings (including the DPAPI-encrypted keys) as soon as the API dialog is confirmed.</summary>
-    void SaveApiNow(ApiSettings api)
-    {
-        settings.Api = api;
-        try { settings.Save(); Log.Info("API settings saved: " + settings.Api.KeySummary()); }
-        catch (Exception ex) { Log.Error("API settings could not be saved", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
-    }
 
     /// <summary>Stores the Google Drive settings (sign-in token included, DPAPI-encrypted) as soon as the Drive dialog is confirmed.</summary>
     void SaveDriveNow(DriveSettings drive)
@@ -234,7 +219,7 @@ public partial class MainWindow : Window
     void Settings_Click(object sender, RoutedEventArgs e)
     {
         SaveTranscript();   // while the transcript path still points to the current folder
-        var dlg = new SettingsWindow(settings, SaveApiNow, SaveDriveNow, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm)) { Owner = this };
+        var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm), update, pre => CheckUpdatesAsync(manual: true, includePrereleases: pre), SaveDriveNow) { Owner = this };
         // The window may delete or replace model files: release the loaded models first (they are loaded again at the next run).
         if (!scanning) DisposeModels();
         if (dlg.ShowDialog() != true) return;
@@ -242,20 +227,27 @@ public partial class MainWindow : Window
         var r = dlg.Result;
         var oldFolder = folder;
         settings.Drive = r.Drive;
+        var folderChanged = r.Folder != settings.Folder || folder != oldFolder;
+        if (folderChanged) recordingCount = null;
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
         settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction; settings.StartInTray = r.StartInTray;
         settings.BackupOriginals = r.BackupOriginals; settings.BackupFolder = r.BackupFolder;
         settings.BackupPrune = r.BackupPrune; settings.BackupPruneValue = r.BackupPruneValue; settings.BackupPruneUnit = r.BackupPruneUnit;
         settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
-        try { settings.Save(); }
+        var channelChanged = settings.UpdatePrereleases != r.UpdatePrereleases;
+        settings.CheckForUpdates = r.CheckForUpdates; settings.AutoUpdate = r.AutoUpdate; settings.UpdatePrereleases = r.UpdatePrereleases; settings.UpdatePopup = r.UpdatePopup;
+        if (channelChanged) { settings.LastUpdateCheck = DateTime.MinValue; update = null; settings.PendingUpdate = null; }   // another channel: look again
+        try { settings.Save(); Log.Info("Settings saved. " + settings.Api.KeySummary()); }
         catch (Exception ex) { Log.Error("Settings could not be saved", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
         Strings.Language = settings.UiLanguage;
         PruneTick(null, EventArgs.Empty);   // enabling the option takes effect right away
         Theme.Apply(settings.Theme);
         UpdateTray();
         ApplyLanguage();
+        UpdateWatching();
         UpdateDrivePoll();
-        if (folder != oldFolder) { StopPlayback(); SetTranscript(null, ""); _ = ScanAndProcessAsync(); }
+        _ = UpdateTickAsync();
+        if (folderChanged) { StopPlayback(); SetTranscript(null, ""); _ = ScanAndProcessAsync(); }
     }
 
     /// <summary>
@@ -266,15 +258,19 @@ public partial class MainWindow : Window
     {
         try
         {
-            tray ??= CreateTray();
-            var menu = new System.Windows.Forms.ContextMenuStrip();
-            menu.Items.Add(Strings.Get("TrayOpen"), null, (_, _) => Dispatcher.Invoke(ShowFromTray));
-            menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(Strings.Get("AutoTranscribe"), null, (_, _) => Dispatcher.Invoke(TogglePause)) { Checked = !autoPaused });
-            menu.Items.Add(Strings.Get("TrayExit"), null, (_, _) => Dispatcher.Invoke(() => { exiting = true; Close(); }));
-            tray.ContextMenuStrip?.Dispose();
-            tray.ContextMenuStrip = menu;
-            tray.Visible = true;
-            Log.Info($"Tray: icon visible={tray.Visible}, closeAction={settings.CloseAction}");
+            if (tray == null)
+            {
+                tray = PlatformServices.CreateTray();
+                tray.Activated += () => Dispatcher.Invoke(ShowFromTray);
+            }
+            tray.SetMenu(
+            [
+                new(Strings.Get("TrayOpen"), () => Dispatcher.Invoke(ShowFromTray)),
+                new(Strings.Get("AutoTranscribe"), () => Dispatcher.Invoke(TogglePause), Checked: !autoPaused),
+                .. update == null ? Array.Empty<TrayMenuItem>() : [new TrayMenuItem(Strings.Get("TrayUpdate", update.Version), () => Dispatcher.Invoke(() => _ = OfferUpdateAsync(update, userAsked: true)))],
+                new(Strings.Get("TrayExit"), () => Dispatcher.Invoke(() => { exiting = true; Close(); })),
+            ]);
+            Log.Info($"Tray: icon visible={tray.IsVisible}, closeAction={settings.CloseAction}");
         }
         catch (Exception ex)
         {
@@ -283,59 +279,8 @@ public partial class MainWindow : Window
         }
     }
 
-    System.Windows.Forms.NotifyIcon CreateTray()
-    {
-        // Windows Forms NotifyIcon: the most dependable tray icon; the icon is the one embedded in the app.
-        System.Drawing.Icon icon;
-        try
-        {
-            using var s = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/Jotter.ico"))!.Stream;
-            icon = new System.Drawing.Icon(s);
-        }
-        catch (Exception ex) { Log.Error("Tray icon resource missing, using the default icon", ex); icon = System.Drawing.SystemIcons.Application; }
-        trayIconPlain = icon;
-        try { trayIconBadge = MakeBadgedIcon(icon); } catch (Exception ex) { Log.Error("Tray badge icon could not be created", ex); }
-        var t = new System.Windows.Forms.NotifyIcon { Icon = icon, Text = "Jotter", Visible = true };
-        t.MouseClick += (_, e) => { if (e.Button == System.Windows.Forms.MouseButtons.Left) Dispatcher.Invoke(ShowFromTray); };   // single left click opens; right click keeps the menu
-        Log.Info($"Tray icon created ({icon.Width}x{icon.Height})");
-        return t;
-    }
-
-    /// <summary>The tray icon with a small green dot in its lower right corner ("new notes").</summary>
-    static System.Drawing.Icon MakeBadgedIcon(System.Drawing.Icon plain)
-    {
-        var size = System.Windows.Forms.SystemInformation.SmallIconSize;
-        using var small = new System.Drawing.Icon(plain, size);
-        using var bmp = small.ToBitmap();
-        using (var g = System.Drawing.Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            var d = Math.Max(6, size.Width * 5 / 11);
-            var r = new System.Drawing.Rectangle(size.Width - d, size.Height - d, d - 1, d - 1);
-            using var ring = new System.Drawing.SolidBrush(System.Drawing.Color.White);
-            using var dot = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(34, 197, 94));
-            g.FillEllipse(ring, r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2);
-            g.FillEllipse(dot, r);
-        }
-        var h = bmp.GetHicon();
-        try { using var tmp = System.Drawing.Icon.FromHandle(h); return (System.Drawing.Icon)tmp.Clone(); }
-        finally { DestroyIcon(h); }
-    }
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr handle);
-
-    bool badgeOn;
-
     /// <summary>Shows or clears the "new notes" dot on the tray icon.</summary>
-    void SetBadge(bool on)
-    {
-        if (tray == null || trayIconPlain == null || badgeOn == on) return;
-        if (on && trayIconBadge == null) return;
-        badgeOn = on;
-        tray.Icon = on ? trayIconBadge : trayIconPlain;
-        tray.Text = on ? Strings.Get("TrayNewNotes") : "Jotter";
-        Log.Info("Tray badge " + (on ? "on" : "off"));
-    }
+    void SetBadge(bool on) => tray?.SetBadge(on, on ? Strings.Get("TrayNewNotes") : "Jotter");
 
     /// <summary>While the window is hidden: look for new recordings every few minutes (also when nothing else runs) and show the dot.</summary>
     void StartNotifyCheck()
@@ -364,7 +309,7 @@ public partial class MainWindow : Window
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
-        StopWatching();
+        UpdateWatching();
         _ = ScanAndProcessAsync();   // paused mode: catch up on what arrived meanwhile (no-op when nothing is new or a run is active)
     }
 
@@ -374,42 +319,94 @@ public partial class MainWindow : Window
     /// </summary>
     bool HideToTray()
     {
-        if (tray is not { Visible: true }) { Log.Error("Not hiding the window: there is no tray icon"); return false; }
+        if (tray is not { IsVisible: true }) { Log.Error("Not hiding the window: there is no tray icon"); return false; }
         Hide();
         StartNotifyCheck();
-        if (settings.CloseAction == "background") StartWatching();
+        UpdateWatching();
+        if (settings.CloseAction == "background") _ = ScanAndProcessAsync();   // files that arrived before hiding
         if (!trayTipShown)
         {
             trayTipShown = true;
-            tray.ShowBalloonTip(3000, "Jotter", Strings.Get(settings.CloseAction == "background" ? "TrayHintBackground" : "TrayHint"), System.Windows.Forms.ToolTipIcon.Info);
+            tray.ShowHint("Jotter", Strings.Get(settings.CloseAction == "background" ? "TrayHintBackground" : "TrayHint"));
         }
         return true;
     }
 
-    // Background mode: while the window is hidden, watch the audio folder and process new recordings after a short quiet period
-    // (recordings are often still being written/synced when they appear).
+    // The audio folder is watched while the window is shown and, in background mode, while it is hidden. New recordings (made,
+    // copied or synced while Jotter runs, also during a run) are processed after a short quiet period, because they are often
+    // still being written when they appear.
     FileSystemWatcher? watcher;
     System.Windows.Threading.DispatcherTimer? quietTimer;
+    // Safety net while watching: change notifications can be lost (buffer overflow when a sync client drops many files at once,
+    // network or virtual drives that report nothing), so the folder is also looked at every few minutes. Cheap: one directory listing.
+    System.Windows.Threading.DispatcherTimer? pollTimer;
 
-    void StartWatching()
+    /// <summary>Starts, moves or stops the folder watcher to match the window state, the settings and the folder.</summary>
+    void UpdateWatching()
     {
+        var wanted = AudioFolder.IsUsable(folder) && (IsVisible || settings.CloseAction == "background");
+        if (!wanted) { StopWatching(); return; }
+        if (watcher?.Path == folder) return;
         StopWatching();
-        if (!AudioFolder.IsUsable(folder)) return;
-        quietTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
-        quietTimer.Tick += (_, _) => { quietTimer!.Stop(); _ = ScanAndProcessAsync(); };
-        watcher = new FileSystemWatcher(folder) { EnableRaisingEvents = true, IncludeSubdirectories = false };
-        void Changed(object? s, FileSystemEventArgs e) => Dispatcher.BeginInvoke(() => { quietTimer?.Stop(); quietTimer?.Start(); });
-        watcher.Created += Changed; watcher.Renamed += Changed; watcher.Changed += Changed;
-        Log.Info("Background mode: watching " + folder);
-        _ = ScanAndProcessAsync();   // files that arrived before hiding
+        try
+        {
+            quietTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+            quietTimer.Tick += (_, _) => FolderQuiet();
+            watcher = new FileSystemWatcher(folder) { IncludeSubdirectories = false };
+            void Changed(object? s, FileSystemEventArgs e) => Dispatcher.BeginInvoke(() => { quietTimer?.Stop(); quietTimer?.Start(); });
+            watcher.Created += Changed; watcher.Renamed += Changed; watcher.Changed += Changed;
+            // Lost events (buffer overflow) or a folder that went away for a moment (drive reconnected): start watching again and look now.
+            watcher.Error += (_, e) => Dispatcher.BeginInvoke(() =>
+            {
+                Log.Error("Watching the audio folder failed, starting again", e.GetException());
+                StopWatching();
+                UpdateWatching();
+                quietTimer?.Start();
+            });
+            watcher.EnableRaisingEvents = true;
+            pollTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
+            pollTimer.Tick += (_, _) => { if (quietTimer is { IsEnabled: false }) FolderQuiet(); };   // a pending quiet period does it anyway
+            pollTimer.Start();
+            Log.Info("Watching " + folder);
+        }
+        catch (Exception ex) { Log.Error("The audio folder cannot be watched: " + folder, ex); StopWatching(); }
+    }
+
+    /// <summary>The folder was quiet for a while after a change: show what is there and process what is new.</summary>
+    void FolderQuiet()
+    {
+        quietTimer?.Stop();
+        if (scanning || OwnedWindows.Count > 0) { quietTimer?.Start(); return; }   // not during a run or while a dialog is open: later
+        try
+        {
+            if (!AudioFolder.IsUsable(folder)) return;
+            RefreshList();
+            if (!autoPaused && NoteProcessor.HasPending(folder, noSpeech, failedFiles)) _ = ScanAndProcessAsync();
+        }
+        catch (Exception ex) { Log.Error("Looking for new recordings failed", ex); }
     }
 
     void StopWatching()
     {
-        if (watcher != null) { watcher.Dispose(); watcher = null; Log.Info("Background mode: stopped watching"); }
+        if (watcher != null) { watcher.Dispose(); watcher = null; Log.Info("Stopped watching the audio folder"); }
         quietTimer?.Stop(); quietTimer = null;
+        pollTimer?.Stop(); pollTimer = null;
     }
 
+    bool quitting;
+
+    /// <summary>Asked to end from outside (the installer): cancels a run, waits for it to finish cleanly and closes.</summary>
+    public async Task QuitAsync()
+    {
+        if (quitting) return;
+        Log.Info("Closing on request (installer)");
+        quitting = exiting = true;
+        StopWatching();
+        runCts?.Cancel();
+        for (var i = 0; scanning && i < 200; i++) await Task.Delay(100);
+        Close();
+        Application.Current.Shutdown();
+    }
     /// <summary>Closes the app for good (used after an unexpected error), ignoring the tray option.</summary>
     public void ExitNow() { exiting = true; Close(); }
 
@@ -446,6 +443,7 @@ public partial class MainWindow : Window
     async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         if (settings.StartInTray && settings.CloseAction != "exit") HideToTray();   // "Start in the tray" option: begin hidden
+        StartUpdateChecks();
         UpdateHeader();
         UpdateDrivePoll();
         StartBackupPrune();
@@ -462,6 +460,7 @@ public partial class MainWindow : Window
             if (!AudioFolder.IsSet(folder)) { SetStatus(Strings.Get("FolderNotSet")); return; }   // fresh install: no folder yet, nothing is touched until the user picks one in the settings
             if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); await PickFolderAsync(); return; }
         }
+        UpdateWatching();
         await ScanAndProcessAsync();
         await CheckModelUpdatesAsync();
     }
@@ -502,7 +501,112 @@ public partial class MainWindow : Window
         }
     }
 
-    void Window_Closed(object? sender, EventArgs e) { drivePoll?.Stop(); StopWatching(); notifyTimer?.Stop(); StopPlayback(); tray?.Dispose(); trayIconBadge?.Dispose(); DisposeModels(); }
+    // ---- Updates ----
+
+    /// <summary>The newer release found by the last check (also kept in the settings, so the hint survives a restart).</summary>
+    UpdateInfo? update;
+    System.Windows.Threading.DispatcherTimer? updateTimer;
+    bool installingUpdate;
+
+    void StartUpdateChecks()
+    {
+        // A kept offer counts only while it is still newer than this version (the user may have updated by hand).
+        var kept = settings.PendingUpdate;
+        update = kept != null && IsNewer(kept.Tag) ? kept : null;
+        if (update == null && settings.PendingUpdate != null) { settings.PendingUpdate = null; try { settings.Save(); } catch { } }
+        UpdateTray();
+        updateTimer ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromHours(3) };
+        updateTimer.Tick += async (_, _) => await UpdateTickAsync();
+        updateTimer.Start();
+        _ = UpdateTickAsync();
+    }
+
+    static bool IsNewer(string tag) => AppVersion.TryParse(tag) is { } v && AppVersion.TryParse(VersionInfo.Current) is { } me && v.CompareTo(me) > 0;
+
+    /// <summary>The automatic check: only when switched on and a day has passed since the last one.</summary>
+    async Task UpdateTickAsync()
+    {
+        if (!settings.CheckForUpdates || installingUpdate || !UpdateChecker.Due(settings.LastUpdateCheck, DateTime.Now)) { await MaybeAutoUpdateAsync(); return; }
+        await CheckUpdatesAsync(manual: false, settings.UpdatePrereleases);
+    }
+
+    /// <summary>One request to GitHub. Manual checks (the "Check now" button) ignore the daily limit and never open the popup.</summary>
+    async Task<UpdateResult> CheckUpdatesAsync(bool manual, bool includePrereleases)
+    {
+        var r = await Task.Run(() => UpdateChecker.CheckAsync(VersionInfo.Current, includePrereleases, CancellationToken.None));
+        if (r.Error != null) { Log.Info("Update check: " + r.Error); return r; }
+        settings.LastUpdateCheck = DateTime.Now;
+        var isNew = r.Update != null && r.Update.Tag != update?.Tag;
+        update = r.Update;
+        settings.PendingUpdate = r.Update;
+        try { settings.Save(); } catch { }
+        Log.Info(r.Update == null ? "Update check: up to date" : $"Update check: {r.Update.Tag} is available");
+        UpdateTray();
+        if (!manual && isNew) await AnnounceUpdateAsync(r.Update!);
+        return r;
+    }
+
+    async Task AnnounceUpdateAsync(UpdateInfo u)
+    {
+        if (await MaybeAutoUpdateAsync()) return;
+        if (!settings.UpdatePopup || settings.DismissedUpdate == u.Tag) return;
+        if (!IsVisible) { tray?.ShowHint("Jotter", Strings.Get("TrayUpdateHint", u.Version)); return; }   // hidden in the tray: no popup out of nowhere
+        await OfferUpdateAsync(u, userAsked: false);
+    }
+
+    /// <summary>With "Install updates automatically" on: installs a found update as soon as nothing is being processed. True when it started.</summary>
+    async Task<bool> MaybeAutoUpdateAsync()
+    {
+        if (update == null || !settings.CheckForUpdates || !settings.AutoUpdate || VersionInfo.IsDebug || scanning || installingUpdate || !UpdateChecker.CanInstall(update)) return false;
+        await InstallUpdateAsync(update);
+        return installingUpdate;
+    }
+
+    async Task OfferUpdateAsync(UpdateInfo u, bool userAsked)
+    {
+        var canInstall = !VersionInfo.IsDebug && UpdateChecker.CanInstall(u);
+        var note = VersionInfo.IsDebug ? Strings.Get("UpdateDebugNote") : canInstall ? null : Strings.Get("UpdateNoInstaller");
+        var w = new UpdateWindow(u, canInstall, note) { Owner = IsVisible ? this : null };
+        w.ShowDialog();
+        if (w.DontShowAgain) { settings.DismissedUpdate = u.Tag; try { settings.Save(); } catch { } }   // no more popup for this version; the hint in the settings and the tray stays
+        if (w.Choice == UpdateChoice.OpenPage)
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u.PageUrl) { UseShellExecute = true }); }
+            catch (Exception ex) { Log.Error("Could not open the release page", ex); }
+        }
+        else if (w.Choice == UpdateChoice.Install) await InstallUpdateAsync(u);
+    }
+
+    /// <summary>Downloads and verifies the installer, starts it silently and closes Jotter; the installer starts the new version afterwards.</summary>
+    async Task InstallUpdateAsync(UpdateInfo u)
+    {
+        if (installingUpdate || VersionInfo.IsDebug) return;
+        installingUpdate = true;
+        try
+        {
+            SetStatus(Strings.Get("UpdateDownloading", 0));
+            var lastPercent = -1;
+            var path = await Task.Run(() => UpdateChecker.DownloadAsync(u, Path.Combine(Path.GetTempPath(), "Jotter-update"), (done, total) =>
+            {
+                var p = total > 0 ? (int)(done * 100 / total) : 0;
+                if (p == lastPercent) return;
+                lastPercent = p;
+                Dispatcher.BeginInvoke(() => SetStatus(Strings.Get("UpdateDownloading", p)));
+            }, CancellationToken.None));
+            Log.Info("Starting the installer of " + u.Tag);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path, "/SILENT /SUPPRESSMSGBOXES /NORESTART /RESTARTJOTTER") { UseShellExecute = true });
+            await QuitAsync();
+        }
+        catch (Exception ex)
+        {
+            installingUpdate = false;
+            Log.Error("Update failed", ex);
+            SetReady();
+            MessageBox.Show(this, Strings.Get("UpdateFailed", ex.Message), "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    void Window_Closed(object? sender, EventArgs e) { drivePoll?.Stop(); StopWatching(); notifyTimer?.Stop(); StopPlayback(); tray?.Dispose(); DisposeModels(); }
 
     /// <summary>Processes all recordings that are not named yet (runs when the app opens or the folder changes).</summary>
     bool scanningFlag;
@@ -521,7 +625,7 @@ public partial class MainWindow : Window
 
     async Task ScanAndProcessAsync()
     {
-        if (scanning) return; // a run is already in progress
+        if (scanning || quitting) return; // a run is already in progress
         if (autoPaused) { RefreshList(); UpdateHeader(); return; }
         if (modelLoadBlocked) return;   // the model could not be loaded: no new attempt for every folder change, only after Retry or a settings change
         scanning = true;
@@ -632,7 +736,7 @@ public partial class MainWindow : Window
         if (phaseLog.ShouldLog(p, PhaseText.Text)) Log.Info("Phase: " + PhaseText.Text);
     });
 
-    static string ModelsDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "models");
+    static string ModelsDir => Settings.ModelsDir;
 
     /// <summary>Everything a run needs. Local models load lazily; API backends (if enabled) wrap them and fall back to them with a warning.</summary>
     sealed class Services : IAsyncDisposable
@@ -694,7 +798,7 @@ public partial class MainWindow : Window
         if (LogLink.Visibility == Visibility.Visible) LogOpener.Open();   // error/warning texts open the log when clicked
     }
 
-    static readonly GpuInfo? Gpu = GpuInfo.Detect();
+    static readonly GpuInfo? Gpu = PlatformServices.Gpu.Detect();
 
     bool cpuNoticeShown;
 
@@ -708,7 +812,7 @@ public partial class MainWindow : Window
         var modelId = settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel;
         var autoDevice = settings.WhisperDevice == "auto";
         var device = settings.WhisperDevice switch { "gpu" => WhisperDevice.Gpu, "cpu" => WhisperDevice.Cpu, _ => WhisperDevice.Auto };
-        if (device == WhisperDevice.Auto && WhisperModels.PreferCpu(Gpu?.Name, Gpu?.VramMb))
+        if (device == WhisperDevice.Auto && PlatformServices.GpuBackend.PreferCpu(Gpu))
         {
             device = WhisperDevice.Cpu;   // old or small cards: CPU is the reliable default (the user can still force the GPU in the settings)
             Log.Info("Graphics card is old or has less than 6 GB: using the CPU for transcription (setting 'Graphics card only' overrides this)");
@@ -733,11 +837,12 @@ public partial class MainWindow : Window
                     if (!autoDevice) currentWarn?.Invoke(Strings.Get("GpuFellBack"));   // in "Auto" the fallback is expected
                     settings.WhisperDevice = "cpu"; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); }
                     whisperKey = $"{modelId}|{WhisperDevice.Cpu}|{settings.SpeechLanguage}";   // it runs on the CPU now: no reload because of the changed setting
-                });
+                },
+                gpuBackend: PlatformServices.GpuBackend);
         }
         s.Whisper = whisperCache;
         if (llmCache != null && (!settings.UseLlm || llmCache.Failed)) { llmCache.Dispose(); llmCache = null; }
-        if (settings.UseLlm) llmCache ??= new LocalLlm(ModelsDir, Report, AskRepair);
+        if (settings.UseLlm) llmCache ??= new LocalLlm(ModelsDir, Report, AskRepair, PlatformServices.GpuBackend);
         s.Llm = llmCache;
         var api = settings.Api;
         Log.Info(api.TranscribeEnabled ? $"Transcription backend: online ({api.TranscribeProvider}); local {modelId} on {device} is used only as fallback (mode {settings.FallbackMode})" : $"Transcription backend: local {modelId} on {device}");
@@ -768,7 +873,7 @@ public partial class MainWindow : Window
             var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, w => { CloudFailed(true); Warn(w); }, policy);
             titles = fb; corrector = fb;
         }
-        s.Proc = new NoteProcessor(new AudioTools(), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder));
+        s.Proc = new NoteProcessor(PlatformServices.CreateAudioTools(), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder));
         return s;
     }
 
@@ -819,6 +924,7 @@ public partial class MainWindow : Window
     }
 
     readonly NoSpeechMemory noSpeech = new();   // named recordings without speech: not transcribed again on every scan
+    readonly NoSpeechMemory failedFiles = new();   // failed files: a folder change alone does not start a run for them
 
     async Task ScanCoreAsync()
     {
@@ -826,10 +932,11 @@ public partial class MainWindow : Window
         if (!AudioFolder.IsSet(folder)) { SetStatus(Strings.Get("FolderNotSet")); return; }
         if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); return; }
         RefreshList();
-        var todo = NoteProcessor.FindNew(folder).ToList();
-        var transcribeOnly = NoteProcessor.FindUntranscribed(folder).Where(f => !noSpeech.Contains(f)).ToList();   // named recordings without a transcript: transcript only, never renamed
+        var files = NoteProcessor.ListFiles(folder);   // one listing for all three kinds of work
+        var todo = NoteProcessor.FindNew(files).ToList();
+        var transcribeOnly = NoteProcessor.FindUntranscribed(files).Where(f => !noSpeech.Contains(f)).ToList();   // named recordings without a transcript: transcript only, never renamed
         todo.AddRange(transcribeOnly);
-        var retitle = NoteProcessor.FindUnnamedOrphanTranscripts(folder).Where(f => !noSpeech.Contains(f)).ToList();   // transcript-only notes: title and date from the text
+        var retitle = NoteProcessor.FindUnnamedOrphanTranscripts(files).Where(f => !noSpeech.Contains(f)).ToList();   // transcript-only notes: title and date from the text
         todo.AddRange(retitle);
         Log.Info($"Scan of {folder}: {todo.Count} new recording(s)" + (transcribeOnly.Count > 0 ? $" ({transcribeOnly.Count} named without transcript)" : ""));
         if (todo.Count == 0) { SetReady(); ProgressStrip.Visibility = Visibility.Collapsed; return; }
@@ -845,7 +952,7 @@ public partial class MainWindow : Window
         curTotal = todo.Count;
         for (int i = 0; i < todo.Count; i++)
         {
-            if (autoPaused) { Log.Info($"Paused: {todo.Count - i} recording(s) left for later"); break; }
+            if (autoPaused || quitting) { Log.Info($"Paused: {todo.Count - i} recording(s) left for later"); break; }
             curIndex = i + 1; curFile = Path.GetFileName(todo[i]);
             Report(new ProgressInfo(ProgressKind.Transcribing));
             try
@@ -856,10 +963,11 @@ public partial class MainWindow : Window
                 else { await Task.Run(() => svc.Proc.ProcessAsync(path, token)); if (!IsVisible) { hiddenProcessed++; SetBadge(true); } }
             }
             catch (NoSpeechException) { Log.Info("No speech in " + todo[i] + ": no transcript written"); if (transcribeOnly.Contains(todo[i]) || retitle.Contains(todo[i])) noSpeech.Add(todo[i]); }
-            catch (OperationCanceledException) when (autoPaused) { Log.Info("Stopped by the user during " + todo[i]); break; }
+            catch (OperationCanceledException) when (autoPaused || quitting) { Log.Info("Stopped during " + todo[i]); break; }
             catch (Exception ex)
             {
                 errors++; lastError = $"{curFile}: {ex.Message}"; MarkFailed();
+                if (ex is not IOException) failedFiles.Add(todo[i]);   // file errors (still syncing, locked) are tried again
                 Log.Error("Processing failed for " + todo[i], ex);
                 if (FindModelLoadFailure(ex) is { } load)
                 {
@@ -942,7 +1050,7 @@ public partial class MainWindow : Window
             }
             else if (Selected == name) SetTranscript(name, result.Text);
         }
-        catch (OperationCanceledException) when (autoPaused) { Log.Info("Re-transcribe stopped by the user: " + audio); }
+        catch (OperationCanceledException) when (autoPaused || quitting) { Log.Info("Re-transcribe stopped: " + audio); }
         catch (Exception ex)
         {
             errors = 1; lastError = Strings.Get("RetranscribeFailed", ex.Message); MarkFailed();
@@ -963,11 +1071,11 @@ public partial class MainWindow : Window
     void RefreshList()
     {
         var sel = Selected;
-        if (!AudioFolder.IsUsable(folder)) { if (NotesList.ItemsSource is List<string> { Count: > 0 }) NotesList.ItemsSource = new List<string>(); return; }
+        if (!AudioFolder.IsUsable(folder)) { recordingCount = null; if (NotesList.ItemsSource is List<string> { Count: > 0 }) NotesList.ItemsSource = new List<string>(); return; }
         // (the unread state is synced below, once the names are known)
-        var names = Directory.EnumerateFiles(folder)
-            .Where(f => NoteProcessor.Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
-            .Select(f => Path.GetFileNameWithoutExtension(f)).Concat(NoteProcessor.FindOrphanTranscripts(folder)).OrderByDescending(n => n).ToList();
+        var files = NoteProcessor.ListFiles(folder);
+        recordingCount = files.Count(NoteFiles.IsAudio);
+        var names = NoteFiles.Names(files);
         var dotsChanged = unread.Sync(folder, names);
         if (sel != null && IsVisible && unread.MarkRead(sel)) dotsChanged = true;   // the note on screen is not "new" any more
         if (NotesList.ItemsSource is List<string> current && current.SequenceEqual(names))
@@ -985,6 +1093,7 @@ public partial class MainWindow : Window
             return;
         }
         UnreadDot.IsUnread = unread.IsUnread;
+        if (InlineRename.Current != null && !names.Contains(InlineRename.Current)) InlineRename.Current = null;   // the note vanished while its title was edited
         NotesList.ItemsSource = names;
         if (sel != null && names.Contains(sel)) NotesList.SelectedItem = sel;
         UpdateHeader();
@@ -1007,30 +1116,28 @@ public partial class MainWindow : Window
         SetTranscript(name, File.Exists(txt) ? File.ReadAllText(txt) : "");
 
         // "2026-12-03 0505h (1) - Title": show the title, then date · time · duration · normalized.
-        var m = System.Text.RegularExpressions.Regex.Match(name, @"^(\d{4}-\d{2}-\d{2}) (\d{2})(\d{2})h(?: \(\d+\))? - (.+)$");
-        TitleText.Text = m.Success ? m.Groups[4].Value : name;
+        var parts = NoteNaming.Parts(name);
+        TitleText.Text = parts?.Title ?? name;
         var meta = new List<string>();
-        if (m.Success) { meta.Add(m.Groups[1].Value); meta.Add($"{m.Groups[2].Value}{m.Groups[3].Value}h"); }
+        if (parts is { } p) { meta.Add(p.Date); meta.Add($"{p.Time}h"); }
         total = TimeSpan.Zero;
         if (orphan) { UpdateSeekUi(); MetaText.Text = Strings.Get("TranscriptOnly"); return; }
         try
         {
-            using var r = new MediaFoundationReader(AudioPath(name));
-            total = r.TotalTime;
-            meta.Add(AudioTime.Format(r.TotalTime));
+            total = PlatformServices.AudioPlayer.Duration(AudioPath(name));
+            meta.Add(AudioTime.Format(total));
         }
         catch { /* duration is optional */ }
         UpdateSeekUi();
-        if (m.Success) meta.Add(Strings.Get("Normalized"));
+        if (parts != null) meta.Add(Strings.Get("Normalized"));
         MetaText.Text = string.Join(" · ", meta);
     }
 
     /// <param name="keepPosition">true for the Stop/Pause button: Play continues from there; otherwise the position goes back to 0.</param>
     void StopPlayback(bool keepPosition = false)
     {
-        var pos = reader?.CurrentTime ?? TimeSpan.Zero;
-        player?.Stop(); player?.Dispose(); player = null;
-        reader?.Dispose(); reader = null;
+        var pos = playback?.Position ?? TimeSpan.Zero;
+        playback?.Stop(); playback?.Dispose(); playback = null;
         posTimer?.Stop();
         startAt = keepPosition && pos < total ? pos : TimeSpan.Zero;
         PlayBtn.Content = Strings.Get("PlayIcon");
@@ -1039,17 +1146,15 @@ public partial class MainWindow : Window
 
     void Play_Click(object sender, RoutedEventArgs e)
     {
-        if (player != null) { StopPlayback(keepPosition: true); return; }
+        if (playback != null) { StopPlayback(keepPosition: true); return; }
         if (Selected == null) return;
         try
         {
-            reader = new MediaFoundationReader(AudioPath(Selected));
-            if (startAt > TimeSpan.Zero && startAt < reader.TotalTime - TimeSpan.FromMilliseconds(200)) reader.CurrentTime = startAt;
-            var p = player = new WaveOutEvent();
-            p.Init(reader);
-            // End of file: back to the start. The event also arrives after Stop/Dispose; then it belongs to an old player and must
+            var p = playback = PlatformServices.AudioPlayer.Open(AudioPath(Selected));
+            if (startAt > TimeSpan.Zero && startAt < p.Duration - TimeSpan.FromMilliseconds(200)) p.Position = startAt;
+            // End of file: back to the start. The event also arrives after Stop/Dispose; then it belongs to an old playback and must
             // not reset the position the user stopped at (or stop a newer playback).
-            p.PlaybackStopped += (_, _) => Dispatcher.Invoke(() => { if (player == p) StopPlayback(); });
+            p.Stopped += () => Dispatcher.Invoke(() => { if (playback == p) StopPlayback(); });
             p.Play();
         }
         catch (Exception ex)
@@ -1067,7 +1172,7 @@ public partial class MainWindow : Window
 
     void PosTimer_Tick(object? sender, EventArgs e) { if (!dragging) UpdateSeekUi(); }
 
-    TimeSpan CurrentPosition => reader != null ? reader.CurrentTime : startAt;
+    TimeSpan CurrentPosition => playback?.Position ?? startAt;
 
     /// <summary>Refreshes elapsed time, total length and the bar (fill and thumb).</summary>
     void UpdateSeekUi(TimeSpan? overridePos = null)
@@ -1089,7 +1194,7 @@ public partial class MainWindow : Window
     void SeekTo(TimeSpan t)
     {
         if (total <= TimeSpan.Zero) return;
-        if (reader != null) { try { reader.CurrentTime = t; } catch (Exception ex) { Log.Error("Seeking failed", ex); } }
+        if (playback != null) { try { playback.Position = t; } catch (Exception ex) { Log.Error("Seeking failed", ex); } }
         else startAt = t;
         UpdateSeekUi(t);
     }
@@ -1114,65 +1219,113 @@ public partial class MainWindow : Window
         SeekTo(AudioTime.FromBar(e.GetPosition(SeekBar).X, SeekBar.ActualWidth, total));
     }
 
-    void Rename_Click(object sender, RoutedEventArgs e)
+    /// <summary>Rename button / F2 / double-click: the title in the list turns into a text box (date and time stay fixed).</summary>
+    void Rename_Click(object sender, RoutedEventArgs e) => BeginRename();
+
+    void BeginRename()
     {
-        if (Selected == null) return;
+        if (Selected == null || InlineRename.Current != null) return;
         SaveTranscript();
-        var old = Selected;
-        // Named notes: only the title can be changed. Date, time and counter stay, so the note never looks new to the next scan
-        // (it would be transcribed, normalized and renamed again, or even deleted when silent).
-        var named = NoteNaming.IsAlreadyNamed(old);
-        var input = Interaction.InputBox(Strings.Get(named ? "RenameTitlePrompt" : "RenamePrompt"), Strings.Get("Rename"), named ? NoteNaming.TitleOf(old) : old);
-        if (string.IsNullOrWhiteSpace(input)) return;
+        InlineRename.Current = Selected;
+        RefreshRenameRow();
+    }
+
+    void RefreshRenameRow()
+    {
+        refreshingDots = true;   // rebuilding the rows must not count as a new selection
+        try { NotesList.Items.Refresh(); } finally { refreshingDots = false; }
+    }
+
+    void TitleEdit_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not TextBox box || box.DataContext is not string name || name != InlineRename.Current) return;
+        // Named notes: only the title is edited (see NoteFiles.RenameTarget). Others: the whole name.
+        box.Text = NoteNaming.IsAlreadyNamed(name) ? NoteNaming.TitleOf(name) : name;
+        Dispatcher.BeginInvoke(new Action(() => { box.Focus(); box.SelectAll(); }), System.Windows.Threading.DispatcherPriority.Input);
+    }
+
+    void TitleEdit_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (sender is not TextBox box) return;
+        if (e.Key == System.Windows.Input.Key.Enter) { e.Handled = true; CommitRename(box.Text); }
+        else if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; EndRename(); }
+    }
+
+    void TitleEdit_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox box && InlineRename.Current != null) CommitRename(box.Text);
+    }
+
+    void NotesList_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.F2 && InlineRename.Current == null) { e.Handled = true; BeginRename(); }
+    }
+
+    void NotesList_DoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (InlineRename.Current != null || e.OriginalSource is not DependencyObject d) return;
+        for (; d != null; d = System.Windows.Media.VisualTreeHelper.GetParent(d))
+            if (d is ListBoxItem) { e.Handled = true; BeginRename(); return; }
+    }
+
+    void EndRename()
+    {
+        InlineRename.Current = null;
+        RefreshRenameRow();
+        NotesList.Focus();
+    }
+
+    void CommitRename(string input)
+    {
+        var old = InlineRename.Current;
+        if (old == null) return;
+        InlineRename.Current = null;   // first: the refresh below removes the box and its focus-lost event must not commit again
         var name = old;
-        try
+        if (!string.IsNullOrWhiteSpace(input))
         {
-            var hasAudio = HasAudio(old);
-            var audio = hasAudio ? AudioPath(old) : Path.Combine(folder, old + ".txt");   // transcript-only notes: only the .txt
-            name = named
-                ? NoteNaming.RenamedFor(old, input, Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>()
-                    .Where(n => !string.Equals(n, old, StringComparison.OrdinalIgnoreCase)), File.GetCreationTime(audio), File.GetLastWriteTime(audio))
-                : NoteNaming.SanitizeTitle(input);
-            if (name == old) return;
-            StopPlayback();
-            var target = Path.Combine(folder, name + Path.GetExtension(audio));
-            var txt = Path.Combine(folder, old + ".txt");
-            var txtTarget = Path.Combine(folder, name + ".txt");
-            // Only the case changes: Windows reports the target as existing, but it is the same file.
-            var sameFile = string.Equals(name, old, StringComparison.OrdinalIgnoreCase);
-            // Checked before anything moves, so a taken transcript name cannot leave the note half renamed.
-            if (!sameFile && (File.Exists(target) || (File.Exists(txt) && File.Exists(txtTarget)))) { MessageBox.Show(Strings.Get("NameExists")); return; }
-            if (hasAudio) { File.Move(audio, target); if (File.Exists(txt)) File.Move(txt, txtTarget); }
-            else { if (File.Exists(txtTarget) && !sameFile) { MessageBox.Show(Strings.Get("NameExists")); return; } File.Move(txt, txtTarget); }
-            if (editedNotes.Remove(old)) editedNotes.Add(name);   // keep asking before Re-transcribe replaces hand edits
-            unread.Rename(old, name);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Renaming failed for " + old, ex);
-            MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+            try
+            {
+                var target = NoteFiles.RenameTarget(folder, old, input);
+                if (target != old)
+                {
+                    StopPlayback();
+                    if (!NoteFiles.Rename(folder, old, target)) MessageBox.Show(this, Strings.Get("NameExists"));
+                    else
+                    {
+                        name = target;
+                        if (editedNotes.Remove(old)) editedNotes.Add(name);   // keep asking before Re-transcribe replaces hand edits
+                        unread.Rename(old, name);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Renaming failed for " + old, ex);
+                MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
         RefreshList();
+        RefreshRenameRow();
         NotesList.SelectedItem = name;
         _ = SyncNowAsync();
+        NotesList.Focus();
     }
 
     void Delete_Click(object sender, RoutedEventArgs e)
     {
-        if (Selected == null) return;
-        if (MessageBox.Show(Strings.Get("DeleteConfirm", Selected), Strings.Get("Delete"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        var name = Selected;   // kept: the list can be refreshed while the question is open
+        if (name == null) return;
+        if (MessageBox.Show(this, Strings.Get("DeleteConfirm", name), Strings.Get("Delete"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         StopPlayback();
         transcriptDirty = false;
         try
         {
-            if (HasAudio(Selected)) File.Delete(AudioPath(Selected));
-            var txt = Path.Combine(folder, Selected + ".txt");
-            if (File.Exists(txt)) File.Delete(txt);
+            NoteFiles.Delete(folder, name);
         }
         catch (Exception ex)
         {
             // E.g. the file is open in another program.
-            Log.Error("Deleting failed for " + Selected, ex);
+            Log.Error("Deleting failed for " + name, ex);
             MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         RefreshList();
@@ -1188,8 +1341,10 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog() != true) return;
         SaveTranscript();   // before the folder changes, so edits go to the right file
         settings.Folder = dlg.FolderName; settings.Save();
+        recordingCount = null;
         StopPlayback();
         SetTranscript(null, "");
+        UpdateWatching();
         await ScanAndProcessAsync();
     }
 }

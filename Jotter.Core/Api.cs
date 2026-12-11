@@ -182,8 +182,10 @@ public sealed class OpenAiTranscriber(ApiEndpoint ep, string language, HttpClien
         file.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
         form.Add(file, "file", "audio.wav");
         form.Add(new StringContent(ep.Model), "model");
-        form.Add(new StringContent("json"), "response_format");
-        if (language != "auto") form.Add(new StringContent(language), "language");
+        // gpt-transcribe replaces "language" with its own field and answers JSON by default: send neither.
+        var ownLanguage = ep.Model.StartsWith("gpt-transcribe", StringComparison.OrdinalIgnoreCase);
+        if (!ownLanguage) form.Add(new StringContent("json"), "response_format");
+        if (language != "auto" && !ownLanguage) form.Add(new StringContent(language), "language");
         // Style hint: Whisper continues the style of this text, which avoids all-lowercase output without punctuation.
         if (TextTasks.StylePrompt(language) is { } style) form.Add(new StringContent(style), "prompt");
         var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
@@ -258,7 +260,7 @@ public sealed class AssemblyAiTranscriber(ApiEndpoint ep, string language, HttpC
 
         var job = new JsonObject { ["audio_url"] = audioUrl };
         if (language == "auto") job["language_detection"] = true; else job["language_code"] = language;
-        if (ep.Model.Length > 0) job["speech_model"] = ep.Model;
+        if (ep.Model.Length > 0) job["speech_models"] = new JsonArray(ep.Model);
         var create = new HttpRequestMessage(HttpMethod.Post, ep.Url("transcript")) { Content = JsonContent.Create(job) };
         create.Headers.TryAddWithoutValidation("authorization", ep.Key);
         var id = JsonNode.Parse(await ApiTranscriber.SendAsync(client, create, ep, "AssemblyAI", ct))?["id"]?.GetValue<string>()
@@ -302,7 +304,7 @@ public sealed class ApiTextClient(ApiEndpoint ep, HttpClient? http = null)
             if (alt == null || alt == ep.Model) throw;
             var result = await AskCoreAsync(alt, system, user, maxTokens, ct);
             discoveredModel = alt;
-            Log.Info($"Text model '{ep.Model}' is not available for this key; using '{alt}' instead (change it in the API settings to make it permanent)");
+            Log.Info($"Text model '{ep.Model}' is not available for this key; using '{alt}' instead (change it in Settings, Online services, to make it permanent)");
             return result;
         }
     }
@@ -311,7 +313,7 @@ public sealed class ApiTextClient(ApiEndpoint ep, HttpClient? http = null)
     public static int ModelRank(string id)
     {
         var m = id.ToLowerInvariant();
-        string[] good = ["llama-3.1-8b", "gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1-nano", "llama-3.3-70b", "llama-4", "mistral", "qwen", "gemma"];
+        string[] good = ["llama-3.1-8b", "gpt-6-luna", "gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1-nano", "llama-3.3-70b", "llama-4", "mistral", "qwen", "gemma"];
         for (var i = 0; i < good.Length; i++) if (m.Contains(good[i])) return i;
         return m.Contains("gpt-oss") || m.Contains("o1") || m.Contains("o3") || m.Contains("o4") ? 100 : 50;
     }
@@ -332,6 +334,25 @@ public sealed class ApiTextClient(ApiEndpoint ep, HttpClient? http = null)
         var chat = ids.Where(IsChatModel).OrderBy(ModelRank).ThenBy(i => i, StringComparer.Ordinal).ToList();
         Log.Info($"Models this key can list: {ids.Count}; usable for text: {(chat.Count == 0 ? "none" : string.Join(", ", chat.Take(12)))}");
         return chat.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Body of an OpenAI-style chat request. OpenAI's reasoning models (gpt-5, gpt-6, o1/o3/o4) refuse "max_tokens" and count their
+    /// thinking against the limit; gpt-6 also refuses a temperature unless reasoning is off. So: gpt-6 runs without reasoning (short
+    /// answers need none), gpt-5 and o-models get the new limit field without temperature, everything else (gpt-4o, Groq, local
+    /// servers) keeps the classic fields that every OpenAI-compatible server understands.
+    /// </summary>
+    public static JsonObject ChatBody(string model, string system, string user, int maxTokens)
+    {
+        var m = model.ToLowerInvariant();
+        var body = new JsonObject { ["model"] = model };
+        if (m.StartsWith("gpt-6")) { body["max_completion_tokens"] = maxTokens; body["reasoning_effort"] = "none"; body["temperature"] = 0.2; }
+        else if (m.StartsWith("gpt-5") || System.Text.RegularExpressions.Regex.IsMatch(m, @"^o\d")) body["max_completion_tokens"] = maxTokens;
+        else { body["max_tokens"] = maxTokens; body["temperature"] = 0.2; }
+        body["messages"] = new JsonArray(
+            new JsonObject { ["role"] = "system", ["content"] = system },
+            new JsonObject { ["role"] = "user", ["content"] = user });
+        return body;
     }
 
     async Task<string?> AskCoreAsync(string model, string system, string user, int maxTokens, CancellationToken ct)
@@ -364,16 +385,7 @@ public sealed class ApiTextClient(ApiEndpoint ep, HttpClient? http = null)
                 req.Headers.Add("x-goog-api-key", ep.Key);
                 break;
             case ApiProvider.OpenAi or ApiProvider.Groq or ApiProvider.Custom:
-                req = new HttpRequestMessage(HttpMethod.Post, ep.Url("chat/completions"))
-                {
-                    Content = JsonContent.Create(new JsonObject
-                    {
-                        ["model"] = model, ["max_tokens"] = maxTokens, ["temperature"] = 0.2,
-                        ["messages"] = new JsonArray(
-                            new JsonObject { ["role"] = "system", ["content"] = system },
-                            new JsonObject { ["role"] = "user", ["content"] = user })
-                    })
-                };
+                req = new HttpRequestMessage(HttpMethod.Post, ep.Url("chat/completions")) { Content = JsonContent.Create(ChatBody(model, system, user, maxTokens)) };
                 ep.AddOpenAiAuth(req);
                 break;
             default: throw new NotSupportedException($"{ep.Provider} does not offer text generation.");

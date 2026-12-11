@@ -15,6 +15,25 @@ public static class VersionInfo
 #endif
     );
 
+    /// <summary>Plain version for the update check, for example "1.0.0-Alpha3" (without the commit).</summary>
+    public static string Current
+    {
+        get
+        {
+            var v = typeof(VersionInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
+            var plus = v.IndexOf('+');
+            return plus < 0 ? v : v[..plus];
+        }
+    }
+
+    /// <summary>True in the Debug build, which never installs updates (the installer puts the Release build in Program Files).</summary>
+    public const bool IsDebug =
+#if DEBUG
+        true;
+#else
+        false;
+#endif
+
     /// <summary>Informational version is "1.0.0+commithash" when built from a git checkout.</summary>
     public static string Format(string? informational, string buildType)
     {
