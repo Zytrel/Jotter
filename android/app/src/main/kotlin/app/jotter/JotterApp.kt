@@ -62,6 +62,10 @@ import app.jotter.ui.PlayerBar
 import app.jotter.ui.RecordTab
 import app.jotter.ui.RenameDialog
 import app.jotter.ui.SortOrder
+import app.jotter.core.BackupPrune
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 
 private enum class Screen { Main, Detail, Settings }
 private enum class MainTab { Record, Listen }
@@ -274,7 +278,37 @@ private fun SettingsScreen(state: UiState, vm: MainViewModel) {
         SwitchRow(stringResource(R.string.ai_titles), s.aiTitles) { v -> vm.updateSettings { it.copy(aiTitles = v) } }
         SwitchRow(stringResource(R.string.backup_originals), s.backupOriginals) { v -> vm.updateSettings { it.copy(backupOriginals = v) } }
         Text(stringResource(R.string.backup_note), style = MaterialTheme.typography.bodySmall)
+        SwitchRow(stringResource(R.string.prune_backups), s.backupPrune) { v -> vm.updateSettings { it.copy(backupPrune = v) } }
+        if (s.backupPrune) {
+            var unitOpen by remember { mutableStateOf(false) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    s.backupPruneValue.toString(),
+                    { v -> v.filter { it.isDigit() }.take(4).toIntOrNull()?.takeIf { it >= 1 }?.let { n -> vm.updateSettings { it.copy(backupPruneValue = n) } } },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(96.dp),
+                )
+                ExposedDropdownMenuBox(expanded = unitOpen, onExpandedChange = { unitOpen = it }, modifier = Modifier.weight(1f)) {
+                    OutlinedTextField(
+                        value = unitName(s.backupPruneUnit), onValueChange = {}, readOnly = true,
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(unitOpen) }, modifier = Modifier.menuAnchor().fillMaxWidth(),
+                    )
+                    ExposedDropdownMenu(expanded = unitOpen, onDismissRequest = { unitOpen = false }) {
+                        BackupPrune.UNITS.forEach { u ->
+                            DropdownMenuItem(text = { Text(unitName(u)) }, onClick = { unitOpen = false; vm.updateSettings { it.copy(backupPruneUnit = u) } })
+                        }
+                    }
+                }
+            }
+            Text(stringResource(R.string.prune_note), style = MaterialTheme.typography.bodySmall)
+        }
     }
+}
+
+@Composable
+private fun unitName(u: String) = when (u) {
+    "weeks" -> stringResource(R.string.unit_weeks)
+    "months" -> stringResource(R.string.unit_months)
+    else -> stringResource(R.string.unit_days)
 }
 
 @Composable

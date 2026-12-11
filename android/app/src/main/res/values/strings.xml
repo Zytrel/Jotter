@@ -38,6 +38,11 @@
     <string name="lang_de">German</string>
     <string name="ai_titles">Titles from the provider (off: simple rule-based titles)</string>
     <string name="backup_originals">Back up originals before deleting</string>
+    <string name="prune_backups">Delete backups older than</string>
+    <string name="prune_note">Off by default: backups are kept forever. When on, backups older than this (counted from when the copy was made) are deleted PERMANENTLY, whenever the app refreshes. Only audio files directly in the Backup folder are touched.</string>
+    <string name="unit_days">days</string>
+    <string name="unit_weeks">weeks</string>
+    <string name="unit_months">months</string>
     <string name="backup_note">With this on, a recording without speech is first copied into a \"Backup\" folder inside the audio folder before it is deleted.</string>
     <string name="tab_record">Record</string>
     <string name="tab_listen">Listen</string>

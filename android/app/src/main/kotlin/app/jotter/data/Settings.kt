@@ -6,6 +6,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import app.jotter.core.ApiEndpoint
 import app.jotter.core.ApiProvider
+import app.jotter.core.BackupPrune
 
 data class JotterSettings(
     /** Persisted tree URI of the audio folder (Storage Access Framework); empty = not chosen. */
@@ -18,6 +19,11 @@ data class JotterSettings(
     val language: String = "auto",
     /** Copy a recording to the Backup folder before the app deletes it (default on). */
     val backupOriginals: Boolean = true,
+    /** Delete backups older than [backupPruneValue] [backupPruneUnit] (permanent). Off by default: backups are kept forever. */
+    val backupPrune: Boolean = false,
+    val backupPruneValue: Int = 90,
+    /** "days", "weeks" or "months". */
+    val backupPruneUnit: String = "days",
     /** Ask the provider for a title; off = rule-based title only. */
     val aiTitles: Boolean = true,
 ) {
@@ -37,6 +43,9 @@ class SettingsStore(context: Context) {
         language = prefs.getString("language", "auto") ?: "auto",
         backupOriginals = prefs.getBoolean("backupOriginals", true),
         aiTitles = prefs.getBoolean("aiTitles", true),
+        backupPrune = prefs.getBoolean("backupPrune", false),
+        backupPruneValue = prefs.getInt("backupPruneValue", 90).coerceAtLeast(1),
+        backupPruneUnit = prefs.getString("backupPruneUnit", "days")?.takeIf { it in BackupPrune.UNITS } ?: "days",
     )
 
     fun save(s: JotterSettings) {
@@ -49,6 +58,9 @@ class SettingsStore(context: Context) {
             .putString("language", s.language)
             .putBoolean("backupOriginals", s.backupOriginals)
             .putBoolean("aiTitles", s.aiTitles)
+            .putBoolean("backupPrune", s.backupPrune)
+            .putInt("backupPruneValue", s.backupPruneValue)
+            .putString("backupPruneUnit", s.backupPruneUnit)
             .apply()
     }
 }

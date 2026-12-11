@@ -3,6 +3,7 @@ package app.jotter.data
 import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
+import app.jotter.core.BackupPrune
 import app.jotter.core.NoteNaming
 import java.time.Instant
 import java.time.LocalDateTime
@@ -91,6 +92,20 @@ class NoteStore(private val context: Context, treeUri: String) {
         resolver.openInputStream(note.audio.uri)?.use { input ->
             resolver.openOutputStream(target.uri)?.use { out -> input.copyTo(out) } ?: error("Cannot write backup")
         } ?: error("Cannot read ${note.fileName}")
+    }
+
+    /** Deletes audio files directly inside the "Backup" folder whose copy is older than the period (file modified time = when the copy was made). Returns how many were removed. */
+    fun pruneBackups(value: Int, unit: String, nowMillis: Long = System.currentTimeMillis()): Int {
+        val backupDir = root?.findFile(BACKUP_FOLDER)?.takeIf { it.isDirectory } ?: return 0
+        var removed = 0
+        for (f in backupDir.listFiles()) {
+            try {
+                val ext = f.name?.substringAfterLast('.', "")?.lowercase() ?: continue
+                if (!f.isFile || ext !in AUDIO_EXTENSIONS) continue
+                if (BackupPrune.isOld(f.lastModified(), value, unit, nowMillis) && f.delete()) removed++
+            } catch (_: Exception) { }
+        }
+        return removed
     }
 
     /** Writes a new recording "<baseName>.<ext>" into the audio folder from [input]. */

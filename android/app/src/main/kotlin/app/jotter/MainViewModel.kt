@@ -110,6 +110,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 _state.update { it.copy(folderLost = false) }
                 withContext(Dispatchers.IO) { runCatching { app.jotter.data.WearInbox(getApplication()).flush(store) } }
+                if (s.backupPrune) withContext(Dispatchers.IO) { runCatching { store.pruneBackups(s.backupPruneValue, s.backupPruneUnit) } }
                 withContext(Dispatchers.IO) { all = store.list() }
                 withContext(Dispatchers.IO) { unread.sync(s.folderUri, all.map { it.baseName }) }
                 publish(all)
