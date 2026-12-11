@@ -123,3 +123,14 @@ public class UpdateTests
         Assert.False(UpdateChecker.CanInstall(Info(d, "setup.exe")));
     }
 }
+
+public class UpdateDefaultsTests
+{
+    [Fact] public void Auto_update_is_on_by_default_and_a_settings_file_can_switch_it_off()
+    {
+        Assert.True(new Settings().AutoUpdate);
+        var s = System.Text.Json.JsonSerializer.Deserialize<Settings>("""{"AutoUpdate":false}""")!;
+        Assert.False(s.AutoUpdate);
+        Assert.True(System.Text.Json.JsonSerializer.Deserialize<Settings>("{}")!.AutoUpdate);
+    }
+}

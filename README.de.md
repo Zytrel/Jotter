@@ -25,7 +25,7 @@ Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz
 
 ## Funktionen im Überblick
 
-- Tägliche Suche nach neuen Jotter-Versionen (Alpha- oder Stable-Kanal) mit optionalem automatischem Update.
+- Tägliche Suche nach neuen Jotter-Versionen (Alpha- oder Stable-Kanal) mit automatischem Update (standardmäßig an, in den Einstellungen abschaltbar).
 - Vollautomatische Verarbeitung: lokale Whisper-Transkription, Entfernen von Aufnahmen ohne Sprache, Lautstärke-Normalisierung, lokaler oder Cloud-Titel samt Korrektur, Umbenennen in `JJJJ-MM-TT HHmmh (n) - Titel.m4a` (siehe oben).
 - Modellverwaltung (laden, neu laden, löschen) und täglicher Update-Check der lokalen Modelle (Download nur nach Rückfrage).
 - Optionale Cloud-Anbieter (OpenAI, Groq, Google Gemini, Deepgram, AssemblyAI, Anthropic, eigener OpenAI-kompatibler Server), standardmäßig aus; Schlüssel werden verschlüsselt gespeichert (DPAPI).
@@ -82,7 +82,7 @@ Jotter sucht einmal täglich nach einer neueren Version (ein GET der öffentlich
 
 - die Suche abschalten und mit „Jetzt prüfen“ sofort prüfen,
 - den Kanal wählen: Ist „Auch Alpha-/Vorabversionen berücksichtigen“ aus, zählen nur stabile Versionen,
-- „Updates automatisch installieren“ einschalten: Jotter lädt den Installer (`Jotter-Setup-v<Version>-Release.exe`), prüft Größe und SHA-256-Prüfsumme gegen GitHub, beendet sich, installiert still und startet neu. Ohne Prüfsumme von GitHub wird nichts automatisch installiert (stattdessen öffnet sich die Release-Seite). Der Debug-Build meldet nur.
+- „Updates automatisch installieren“ (standardmäßig an, hier abschaltbar): Jotter lädt den Installer (`Jotter-Setup-v<Version>-Release.exe`), prüft Größe und SHA-256-Prüfsumme gegen GitHub, beendet sich, installiert still und startet neu. Ohne Prüfsumme von GitHub wird nichts automatisch installiert (stattdessen öffnet sich die Release-Seite). Der Debug-Build meldet nur.
 
 ## Tray
 

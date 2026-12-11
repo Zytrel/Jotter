@@ -214,8 +214,8 @@ public static class Strings
         ["DeleteConfirm"] = ("Move \"{0}\" to the Recycle Bin?", "„{0}“ in den Papierkorb verschieben?"),
         ["SpeechLanguage"] = ("Speech recognition language", "Sprache der Erkennung"),
         ["Auto"] = ("Auto-detect", "Automatisch"),
-        ["AlphaNotice"] = ("Jotter is an alpha version.\n\nIt renames, normalizes (overwrites) and deletes recordings in your audio folder automatically. Please back up your audio folder before you use it.",
-            "Jotter ist eine Alpha-Version.\n\nDie App benennt Aufnahmen in deinem Audio-Ordner automatisch um, normalisiert sie (überschreibt sie dabei) und löscht Aufnahmen ohne Sprache. Bitte sichere deinen Audio-Ordner, bevor du sie benutzt."),
+        ["AlphaNotice"] = ("Jotter is an alpha version.\n\nIt renames, normalizes (overwrites) and deletes recordings in your audio folder automatically. Please back up your audio folder before you use it.\n\nJotter checks for new versions once a day and installs them automatically (Release build). You can switch this off under Settings > General > Updates.",
+            "Jotter ist eine Alpha-Version.\n\nDie App benennt Aufnahmen in deinem Audio-Ordner automatisch um, normalisiert sie (überschreibt sie dabei) und löscht Aufnahmen ohne Sprache. Bitte sichere deinen Audio-Ordner, bevor du sie benutzt.\n\nJotter sucht einmal täglich nach neuen Versionen und installiert sie automatisch (Release-Build). Das lässt sich unter Einstellungen > Allgemein > Updates abschalten."),
         ["CrashMessage"] = ("Jotter hit an unexpected error and will close.\n\n{0}\n\nDetails are in the log file:\n{1}",
             "Jotter hatte einen unerwarteten Fehler und wird beendet.\n\n{0}\n\nDetails stehen in der Logdatei:\n{1}"),
     };

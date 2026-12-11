@@ -25,7 +25,7 @@ The UI shows the list of notes, the transcript of the selected note (you can edi
 
 ## Features at a glance
 
-- Daily check for new Jotter versions (alpha or stable channel) with an optional automatic update.
+- Daily check for new Jotter versions (alpha or stable channel) with automatic update (on by default, can be switched off in the settings).
 - Fully automatic pipeline: local Whisper transcription, silence removal, loudness normalization, local or cloud title and correction, renaming to `YYYY-MM-DD HHmmh (n) - Title.m4a` (see above).
 - Model manager (download, re-download, delete) and a daily update check for the local models (it asks before downloading anything).
 - Optional cloud backends (OpenAI, Groq, Google Gemini, Deepgram, AssemblyAI, Anthropic, custom OpenAI-compatible), off by default; keys are stored encrypted (DPAPI).
@@ -83,7 +83,7 @@ Jotter looks once a day for a newer version (one GET of the public GitHub releas
 
 - switch the check off, and press "Check now" for an immediate check,
 - choose the channel: with "Include alpha / pre-release versions" off, only stable releases count,
-- switch on "Install updates automatically": Jotter downloads the installer (`Jotter-Setup-v<Version>-Release.exe`), verifies size and SHA-256 checksum against GitHub, closes itself, installs silently and starts again. Without a checksum from GitHub nothing is installed automatically (the release page opens instead). The Debug build only notifies.
+- "Install updates automatically" (on by default, switch it off here): Jotter downloads the installer (`Jotter-Setup-v<Version>-Release.exe`), verifies size and SHA-256 checksum against GitHub, closes itself, installs silently and starts again. Without a checksum from GitHub nothing is installed automatically (the release page opens instead). The Debug build only notifies.
 
 ## Tray
 

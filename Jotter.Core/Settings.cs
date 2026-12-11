@@ -27,8 +27,8 @@ public class Settings
     public List<string> IgnoredModelUpdates { get; set; } = new();
     /// <summary>Look at the GitHub releases (one GET, at most once a day) for a newer Jotter version. On by default.</summary>
     public bool CheckForUpdates { get; set; } = true;
-    /// <summary>Download and install a found update by itself (Release builds only). Off by default.</summary>
-    public bool AutoUpdate { get; set; } = false;
+    /// <summary>Download and install a found update by itself (Release builds only). On by default; can be switched off in the settings.</summary>
+    public bool AutoUpdate { get; set; } = true;
     /// <summary>True: alpha/pre-releases count as updates too; false: stable releases only. On by default while Jotter only has pre-releases.</summary>
     public bool UpdatePrereleases { get; set; } = true;
     /// <summary>Show a popup when a new version is found. "Don't show again" in the popup switches this off (the hint in the settings and the tray stays).</summary>
