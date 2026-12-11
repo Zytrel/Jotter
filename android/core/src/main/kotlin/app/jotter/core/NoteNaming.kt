@@ -13,7 +13,10 @@ object NoteNaming {
     private val titlePart = Regex("""^\d{4}-\d{2}-\d{2} (?:\d{4}h|\d{2}-\d{2})(?: \(\d+\))?(?: - | )(.+)$""")
     private val prefixFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HHmm")
 
+    private val untitled = Regex("""^\d{4}-\d{2}-\d{2} \d{4}h( \(\d+\))?$""")
+
     fun isAlreadyNamed(nameWithoutExtension: String): Boolean {
+        if (untitled.matches(nameWithoutExtension)) return false
         if (done.matches(nameWithoutExtension)) return true
         return legacy.matches(nameWithoutExtension) && !placeholder.matches(titleOf(nameWithoutExtension).trim())
     }
