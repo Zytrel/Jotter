@@ -207,7 +207,7 @@ public partial class MainWindow : Window
     void Settings_Click(object sender, RoutedEventArgs e)
     {
         SaveTranscript();   // while the transcript path still points to the current folder
-        var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm)) { Owner = this };
+        var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm), update, pre => CheckUpdatesAsync(manual: true, includePrereleases: pre)) { Owner = this };
         // The window may delete or replace model files: release the loaded models first (they are loaded again at the next run).
         if (!scanning) DisposeModels();
         if (dlg.ShowDialog() != true) return;
@@ -219,6 +219,9 @@ public partial class MainWindow : Window
         settings.BackupOriginals = r.BackupOriginals; settings.BackupFolder = r.BackupFolder;
         settings.BackupPrune = r.BackupPrune; settings.BackupPruneValue = r.BackupPruneValue; settings.BackupPruneUnit = r.BackupPruneUnit;
         settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
+        var channelChanged = settings.UpdatePrereleases != r.UpdatePrereleases;
+        settings.CheckForUpdates = r.CheckForUpdates; settings.AutoUpdate = r.AutoUpdate; settings.UpdatePrereleases = r.UpdatePrereleases; settings.UpdatePopup = r.UpdatePopup;
+        if (channelChanged) { settings.LastUpdateCheck = DateTime.MinValue; update = null; settings.PendingUpdate = null; }   // another channel: look again
         try { settings.Save(); Log.Info("Settings saved. " + settings.Api.KeySummary()); }
         catch (Exception ex) { Log.Error("Settings could not be saved", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
         Strings.Language = settings.UiLanguage;
@@ -227,6 +230,7 @@ public partial class MainWindow : Window
         UpdateTray();
         ApplyLanguage();
         UpdateWatching();
+        _ = UpdateTickAsync();
         if (folderChanged) { StopPlayback(); SetTranscript(null, ""); _ = ScanAndProcessAsync(); }
     }
 
@@ -247,6 +251,7 @@ public partial class MainWindow : Window
             [
                 new(Strings.Get("TrayOpen"), () => Dispatcher.Invoke(ShowFromTray)),
                 new(Strings.Get("AutoTranscribe"), () => Dispatcher.Invoke(TogglePause), Checked: !autoPaused),
+                .. update == null ? Array.Empty<TrayMenuItem>() : [new TrayMenuItem(Strings.Get("TrayUpdate", update.Version), () => Dispatcher.Invoke(() => _ = OfferUpdateAsync(update, userAsked: true)))],
                 new(Strings.Get("TrayExit"), () => Dispatcher.Invoke(() => { exiting = true; Close(); })),
             ]);
             Log.Info($"Tray: icon visible={tray.IsVisible}, closeAction={settings.CloseAction}");
@@ -407,6 +412,7 @@ public partial class MainWindow : Window
     async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         if (settings.StartInTray && settings.CloseAction != "exit") HideToTray();   // "Start in the tray" option: begin hidden
+        StartUpdateChecks();
         UpdateHeader();
         StartBackupPrune();
         if (!settings.AlphaNoticeShown)
@@ -457,6 +463,111 @@ public partial class MainWindow : Window
             catch (Exception ex) { errors = 1; last = ex.Message; Log.Error("Model update failed for " + c.Name, ex); }
             finally { scanning = false; }
             FinishStrip(errors, last, new List<string>());
+        }
+    }
+
+    // ---- Updates ----
+
+    /// <summary>The newer release found by the last check (also kept in the settings, so the hint survives a restart).</summary>
+    UpdateInfo? update;
+    System.Windows.Threading.DispatcherTimer? updateTimer;
+    bool installingUpdate;
+
+    void StartUpdateChecks()
+    {
+        // A kept offer counts only while it is still newer than this version (the user may have updated by hand).
+        var kept = settings.PendingUpdate;
+        update = kept != null && IsNewer(kept.Tag) ? kept : null;
+        if (update == null && settings.PendingUpdate != null) { settings.PendingUpdate = null; try { settings.Save(); } catch { } }
+        UpdateTray();
+        updateTimer ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromHours(3) };
+        updateTimer.Tick += async (_, _) => await UpdateTickAsync();
+        updateTimer.Start();
+        _ = UpdateTickAsync();
+    }
+
+    static bool IsNewer(string tag) => AppVersion.TryParse(tag) is { } v && AppVersion.TryParse(VersionInfo.Current) is { } me && v.CompareTo(me) > 0;
+
+    /// <summary>The automatic check: only when switched on and a day has passed since the last one.</summary>
+    async Task UpdateTickAsync()
+    {
+        if (!settings.CheckForUpdates || installingUpdate || !UpdateChecker.Due(settings.LastUpdateCheck, DateTime.Now)) { await MaybeAutoUpdateAsync(); return; }
+        await CheckUpdatesAsync(manual: false, settings.UpdatePrereleases);
+    }
+
+    /// <summary>One request to GitHub. Manual checks (the "Check now" button) ignore the daily limit and never open the popup.</summary>
+    async Task<UpdateResult> CheckUpdatesAsync(bool manual, bool includePrereleases)
+    {
+        var r = await Task.Run(() => UpdateChecker.CheckAsync(VersionInfo.Current, includePrereleases, CancellationToken.None));
+        if (r.Error != null) { Log.Info("Update check: " + r.Error); return r; }
+        settings.LastUpdateCheck = DateTime.Now;
+        var isNew = r.Update != null && r.Update.Tag != update?.Tag;
+        update = r.Update;
+        settings.PendingUpdate = r.Update;
+        try { settings.Save(); } catch { }
+        Log.Info(r.Update == null ? "Update check: up to date" : $"Update check: {r.Update.Tag} is available");
+        UpdateTray();
+        if (!manual && isNew) await AnnounceUpdateAsync(r.Update!);
+        return r;
+    }
+
+    async Task AnnounceUpdateAsync(UpdateInfo u)
+    {
+        if (await MaybeAutoUpdateAsync()) return;
+        if (!settings.UpdatePopup || settings.DismissedUpdate == u.Tag) return;
+        if (!IsVisible) { tray?.ShowHint("Jotter", Strings.Get("TrayUpdateHint", u.Version)); return; }   // hidden in the tray: no popup out of nowhere
+        await OfferUpdateAsync(u, userAsked: false);
+    }
+
+    /// <summary>With "Install updates automatically" on: installs a found update as soon as nothing is being processed. True when it started.</summary>
+    async Task<bool> MaybeAutoUpdateAsync()
+    {
+        if (update == null || !settings.CheckForUpdates || !settings.AutoUpdate || VersionInfo.IsDebug || scanning || installingUpdate || !UpdateChecker.CanInstall(update)) return false;
+        await InstallUpdateAsync(update);
+        return installingUpdate;
+    }
+
+    async Task OfferUpdateAsync(UpdateInfo u, bool userAsked)
+    {
+        var canInstall = !VersionInfo.IsDebug && UpdateChecker.CanInstall(u);
+        var note = VersionInfo.IsDebug ? Strings.Get("UpdateDebugNote") : canInstall ? null : Strings.Get("UpdateNoInstaller");
+        var w = new UpdateWindow(u, canInstall, note) { Owner = IsVisible ? this : null };
+        w.ShowDialog();
+        if (w.DontShowAgain) { settings.DismissedUpdate = u.Tag; try { settings.Save(); } catch { } }   // no more popup for this version; the hint in the settings and the tray stays
+        if (w.Choice == UpdateChoice.OpenPage)
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u.PageUrl) { UseShellExecute = true }); }
+            catch (Exception ex) { Log.Error("Could not open the release page", ex); }
+        }
+        else if (w.Choice == UpdateChoice.Install) await InstallUpdateAsync(u);
+    }
+
+    /// <summary>Downloads and verifies the installer, starts it silently and closes Jotter; the installer starts the new version afterwards.</summary>
+    async Task InstallUpdateAsync(UpdateInfo u)
+    {
+        if (installingUpdate || VersionInfo.IsDebug) return;
+        installingUpdate = true;
+        try
+        {
+            SetStatus(Strings.Get("UpdateDownloading", 0));
+            var lastPercent = -1;
+            var path = await Task.Run(() => UpdateChecker.DownloadAsync(u, Path.Combine(Path.GetTempPath(), "Jotter-update"), (done, total) =>
+            {
+                var p = total > 0 ? (int)(done * 100 / total) : 0;
+                if (p == lastPercent) return;
+                lastPercent = p;
+                Dispatcher.BeginInvoke(() => SetStatus(Strings.Get("UpdateDownloading", p)));
+            }, CancellationToken.None));
+            Log.Info("Starting the installer of " + u.Tag);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path, "/SILENT /SUPPRESSMSGBOXES /NORESTART /RESTARTJOTTER") { UseShellExecute = true });
+            await QuitAsync();
+        }
+        catch (Exception ex)
+        {
+            installingUpdate = false;
+            Log.Error("Update failed", ex);
+            SetReady();
+            MessageBox.Show(this, Strings.Get("UpdateFailed", ex.Message), "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 

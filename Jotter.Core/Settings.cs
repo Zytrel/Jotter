@@ -25,6 +25,19 @@ public class Settings
     public DateTime LastModelCheck { get; set; } = DateTime.MinValue;
     /// <summary>Update offers the user declined with "don't ask again", as "file|tag".</summary>
     public List<string> IgnoredModelUpdates { get; set; } = new();
+    /// <summary>Look at the GitHub releases (one GET, at most once a day) for a newer Jotter version. On by default.</summary>
+    public bool CheckForUpdates { get; set; } = true;
+    /// <summary>Download and install a found update by itself (Release builds only). Off by default.</summary>
+    public bool AutoUpdate { get; set; } = false;
+    /// <summary>True: alpha/pre-releases count as updates too; false: stable releases only. On by default while Jotter only has pre-releases.</summary>
+    public bool UpdatePrereleases { get; set; } = true;
+    /// <summary>Show a popup when a new version is found. "Don't show again" in the popup switches this off (the hint in the settings and the tray stays).</summary>
+    public bool UpdatePopup { get; set; } = true;
+    /// <summary>Version tag the user dismissed with "Don't show again" for that version only.</summary>
+    public string DismissedUpdate { get; set; } = "";
+    public DateTime LastUpdateCheck { get; set; } = DateTime.MinValue;
+    /// <summary>The newer release found by the last check (kept so the hint survives a restart); null when up to date.</summary>
+    public UpdateInfo? PendingUpdate { get; set; }
     /// <summary>Optional cloud/API backends. Off by default; everything runs locally unless enabled here.</summary>
     public ApiSettings Api { get; set; } = new();
     /// <summary>Color theme: "dark" (default), "light" or "system" (follows Windows).</summary>
