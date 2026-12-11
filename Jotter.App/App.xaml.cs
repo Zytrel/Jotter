@@ -11,7 +11,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        SecretStores.Current = new DpapiSecretStore();
+        PlatformServices.Register();
         Jotter.Core.Log.Init(Settings.LogPath);
         Jotter.Core.Log.Info("Jotter " + VersionInfo.Text);
         // Unexpected errors: log, tell the user what happened, then close cleanly (tray icon removed, models released).
@@ -29,14 +29,21 @@ public partial class App : Application
             showEvent.Set();
             Environment.Exit(0);   // Shutdown() alone still creates the StartupUri window, which then fails without a theme
         }
+        // The installer sets this event to end a running Jotter (closing the window may only hide it in the tray).
+        var quitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Jotter.Quit");
         var t = new Thread(() =>
         {
-            while (showEvent.WaitOne())
-                Dispatcher.BeginInvoke(() => (MainWindow as MainWindow)?.ShowFromTray());
+            while (true)
+            {
+                if (WaitHandle.WaitAny([showEvent, quitEvent]) == 0)
+                    Dispatcher.BeginInvoke(() => (MainWindow as MainWindow)?.ShowFromTray());
+                else
+                    Dispatcher.BeginInvoke(async () => { if (MainWindow is MainWindow w) await w.QuitAsync(); else Shutdown(); });
+            }
         }) { IsBackground = true };
         t.Start();
 
-        Theme.Apply(Settings.Load(Autostart.IsEnabled).Theme);
+        Theme.Apply(Settings.Load(PlatformServices.Autostart.IsEnabled).Theme);
         Theme.WatchSystem();
         base.OnStartup(e);
         // Created here, not via StartupUri: WPF also builds that window for a second instance that is shutting down,

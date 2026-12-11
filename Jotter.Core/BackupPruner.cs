@@ -42,7 +42,7 @@ public static class BackupPruner
             if (AudioFolder.IsSet(audioFolder))
             {
                 var audio = Path.TrimEndingDirectorySeparator(Path.GetFullPath(audioFolder));
-                var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                var cmp = FileNames.Comparison;
                 if (audio.Equals(root, cmp) || audio.StartsWith(root + Path.DirectorySeparatorChar, cmp))
                 { Log.Info("Backup prune skipped: the backup folder is, or contains, the audio folder"); return removed; }
             }

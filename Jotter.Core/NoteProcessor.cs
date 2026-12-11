@@ -17,9 +17,19 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
 {
     public static readonly string[] Extensions = [".m4a", ".mp3", ".wav", ".aac", ".ogg", ".flac"];
 
-    public static IEnumerable<string> FindNew(string folder) =>
-        Directory.EnumerateFiles(folder)
-            .Where(f => Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
+    /// <summary>
+    /// One listing of the folder (full paths). The Find* helpers take it, so a scan reads the directory once instead of once per
+    /// helper and per file (which matters for big, synced folders).
+    /// </summary>
+    public static string[] ListFiles(string folder) => Directory.GetFiles(folder);
+
+    static bool IsAudio(string path) => Extensions.Contains(Path.GetExtension(path).ToLowerInvariant());
+
+    public static IEnumerable<string> FindNew(string folder) => FindNew(ListFiles(folder));
+
+    public static IEnumerable<string> FindNew(IReadOnlyCollection<string> files) =>
+        files
+            .Where(IsAudio)
             .Where(f => !NoteNaming.IsAlreadyNamed(Path.GetFileNameWithoutExtension(f)))
             .OrderBy(File.GetLastWriteTime);
 
@@ -27,30 +37,53 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     /// Recordings that already have a final-looking name (made by hand, by an older version or by the recorder app) but no transcript.
     /// They are transcribed without being renamed or deleted.
     /// </summary>
-    public static IEnumerable<string> FindUntranscribed(string folder) =>
-        Directory.EnumerateFiles(folder)
-            .Where(f => Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
+    public static IEnumerable<string> FindUntranscribed(string folder) => FindUntranscribed(ListFiles(folder));
+
+    public static IEnumerable<string> FindUntranscribed(IReadOnlyCollection<string> files)
+    {
+        var all = files.ToHashSet(FileNames.Comparer);
+        return files
+            .Where(IsAudio)
             .Where(f => NoteNaming.IsAlreadyNamed(Path.GetFileNameWithoutExtension(f)))
-            .Where(f => !File.Exists(Path.ChangeExtension(f, ".txt")))
+            .Where(f => !all.Contains(Path.ChangeExtension(f, ".txt")))
             .OrderBy(File.GetLastWriteTime);
+    }
+
+    /// <summary>
+    /// True when a scan would have something to do: a recording or transcript-only note that is neither known to be silent nor
+    /// known to have failed (and unchanged since). Used to pick up files that arrive while Jotter is running.
+    /// </summary>
+    public static bool HasPending(string folder, NoSpeechMemory noSpeech, NoSpeechMemory failed)
+    {
+        var files = ListFiles(folder);
+        return FindNew(files)
+            .Concat(FindUntranscribed(files).Concat(FindUnnamedOrphanTranscripts(files)).Where(f => !noSpeech.Contains(f)))
+            .Any(f => !failed.Contains(f));
+    }
 
     /// <summary>
     /// Transcripts (.txt) whose recording is gone (renamed by an older version, deleted by hand, moved away). They are listed read-only
     /// so the text is not lost from sight. Returns the names without extension.
     /// </summary>
-    public static IEnumerable<string> FindOrphanTranscripts(string folder)
+    public static IEnumerable<string> FindOrphanTranscripts(string folder) => FindOrphanTranscripts(ListFiles(folder));
+
+    public static IEnumerable<string> FindOrphanTranscripts(IReadOnlyCollection<string> files)
     {
-        var audioNames = Directory.EnumerateFiles(folder)
-            .Where(f => Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
-            .Select(f => Path.GetFileNameWithoutExtension(f)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return Directory.EnumerateFiles(folder, "*.txt")
+        var audioNames = files.Where(IsAudio).Select(f => Path.GetFileNameWithoutExtension(f)).ToHashSet(FileNames.Comparer);
+        return files
+            .Where(f => Path.GetExtension(f).Equals(".txt", StringComparison.OrdinalIgnoreCase))
             .Select(f => Path.GetFileNameWithoutExtension(f))
             .Where(n => !audioNames.Contains(n));
     }
 
     /// <summary>Transcript-only notes whose name is not in the note format yet ("Recording 2026-12-06 06-21.txt"): they get a title and a date.</summary>
-    public static IEnumerable<string> FindUnnamedOrphanTranscripts(string folder) =>
-        FindOrphanTranscripts(folder).Where(n => !NoteNaming.IsAlreadyNamed(n)).Select(n => Path.Combine(folder, n + ".txt"));
+    public static IEnumerable<string> FindUnnamedOrphanTranscripts(string folder) => FindUnnamedOrphanTranscripts(ListFiles(folder));
+
+    public static IEnumerable<string> FindUnnamedOrphanTranscripts(IReadOnlyCollection<string> files)
+    {
+        var orphans = FindOrphanTranscripts(files).Where(n => !NoteNaming.IsAlreadyNamed(n)).ToHashSet(FileNames.Comparer);
+        return files.Where(f => Path.GetExtension(f).Equals(".txt", StringComparison.OrdinalIgnoreCase) && orphans.Contains(Path.GetFileNameWithoutExtension(f)));
+    }
 
     /// <summary>
     /// Makes a title from the text of a transcript-only note and renames the .txt to "yyyy-MM-dd HHmmh (n) - Title.txt" (date and time
@@ -68,7 +101,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         var folder = Path.GetDirectoryName(txtPath)!;
         var oldName = Path.GetFileNameWithoutExtension(txtPath);
         var others = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>()
-            .Where(n => !string.Equals(n, oldName, StringComparison.OrdinalIgnoreCase));
+            .Where(n => !FileNames.Same(n, oldName));
         var name = NoteNaming.RenamedFor(oldName, title, others, File.GetCreationTime(txtPath), File.GetLastWriteTime(txtPath));
         var newPath = Path.Combine(folder, name + ".txt");
         if (name == oldName || File.Exists(newPath)) return txtPath;   // never overwrite another note
@@ -97,7 +130,11 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         {
             EnsureUnchanged(path, before);   // a file that is still being written may only look silent so far
             backup?.Backup(path);
-            Log.Info("No speech, deleting " + path); File.Delete(path); return new(path, null, text, true);
+            Log.Info("No speech, moving to the recycle bin: " + path);
+            Trash.Remove(path);
+            var silentTxt = Path.ChangeExtension(path, ".txt");   // unless another recording of the same name still uses it
+            if (File.Exists(silentTxt) && !Extensions.Any(x => File.Exists(Path.ChangeExtension(path, x)))) Trash.Remove(silentTxt);
+            return new(path, null, text, true);
         }
 
         if (corrector != null) report?.Invoke(new ProgressInfo(ProgressKind.Correcting));
@@ -136,7 +173,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         // An earlier version may have written a transcript under the old name (e.g. "Recording 2026-12-06 06-21.txt"); the new one replaces it,
         // otherwise it would stay behind without a recording.
         var staleTxt = Path.ChangeExtension(path, ".txt");
-        if (!string.Equals(staleTxt, Path.Combine(folder, name + ".txt"), StringComparison.OrdinalIgnoreCase) && File.Exists(staleTxt))
+        if (!FileNames.Same(staleTxt, Path.Combine(folder, name + ".txt")) && File.Exists(staleTxt))
         {
             try { File.Delete(staleTxt); Log.Info("Removed the superseded transcript " + staleTxt); }
             catch (Exception ex) { Log.Error("Could not delete the old transcript " + staleTxt, ex); }
@@ -166,12 +203,16 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     {
         Log.Info($"Re-transcribing {audioPath}");
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
+        var before = Stamp(audioPath);
         string text;
         await using (var wav = (Stream)audio.DecodeTo16kWav(audioPath))
             text = await transcriber.TranscribeAsync(wav, ct);
-        if (text.Count(char.IsLetter) < 3) throw new NoSpeechException("No speech found; the existing transcript was kept.");
+        // A recording that is still being written or synced can look silent so far: that must not count as "no speech" (the scan
+        // would then remember it as silent and never try again), it is an error that leaves the file queued for the next scan.
+        if (text.Count(char.IsLetter) < 3) { EnsureUnchanged(audioPath, before); throw new NoSpeechException("No speech found; the existing transcript was kept."); }
         if (corrector != null) { report?.Invoke(new ProgressInfo(ProgressKind.Correcting)); text = await corrector.CorrectAsync(text, ct); }
         ct.ThrowIfCancellationRequested();   // the old transcript stays untouched when cancelled
+        EnsureUnchanged(audioPath, before);   // never keep a transcript of a recording that is still being synced
         AtomicFile.WriteAllText(Path.ChangeExtension(audioPath, ".txt"), text);
         return text;
     }
@@ -188,6 +229,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     {
         Log.Info($"Re-transcribing and renaming {audioPath}");
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
+        var before = Stamp(audioPath);
         string text;
         await using (var wav = (Stream)audio.DecodeTo16kWav(audioPath))
             text = await transcriber.TranscribeAsync(wav, ct);
@@ -196,14 +238,15 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         report?.Invoke(new ProgressInfo(ProgressKind.Titling));
         var title = await TitleAsync(text, ct);
         ct.ThrowIfCancellationRequested();   // nothing has changed on disk yet
+        EnsureUnchanged(audioPath, before);   // a recording that grew meanwhile would get a transcript of only its first part
 
         var folder = Path.GetDirectoryName(audioPath)!;
         var oldName = Path.GetFileNameWithoutExtension(audioPath);
         var others = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>()
-            .Where(n => !string.Equals(n, oldName, StringComparison.OrdinalIgnoreCase));
+            .Where(n => !FileNames.Same(n, oldName));
         var name = NoteNaming.RenamedFor(oldName, title, others, File.GetCreationTime(audioPath), File.GetLastWriteTime(audioPath));
         var oldTxt = Path.ChangeExtension(audioPath, ".txt");
-        if (name == oldName) { AtomicFile.WriteAllText(oldTxt, text); return new(text, audioPath); }
+        if (name == oldName) { AtomicFile.WriteAllText(oldTxt, text); Log.Info("Transcript replaced, the name stays " + oldName); return new(text, audioPath); }
 
         var newPath = Path.Combine(folder, name + Path.GetExtension(audioPath));
         var newTxt = Path.Combine(folder, name + ".txt");

@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Jotter" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Dark only; the background matches the dark theme of the desktop app. -->
+    <color name="jotter_background">#141414</color>
+    <style name="Theme.Jotter" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/jotter_background</item>
+    </style>
 </resources>

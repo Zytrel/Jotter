@@ -1,14 +1,14 @@
+using Jotter.Core;
 using Microsoft.Win32;
 
 namespace Jotter.App;
 
-/// <summary>Graphics card name and video memory, read from the Windows driver registry (the same place Device Manager uses).</summary>
-public sealed record GpuInfo(string Name, long VramMb)
+/// <summary>Reads the graphics card from the Windows driver registry (the same place Device Manager uses).</summary>
+public sealed class WindowsGpuDetector : IGpuDetector
 {
     const string ClassKey = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
 
-    /// <summary>The adapter with the most video memory; null if nothing can be read. Never throws.</summary>
-    public static GpuInfo? Detect()
+    public GpuInfo? Detect()
     {
         try
         {

@@ -291,6 +291,23 @@ public class TextModelDiscoveryTests
     [InlineData("openai/gpt-oss-20b", true)]
     public void Chat_models_are_told_apart(string id, bool chat) => Assert.Equal(chat, ApiTextClient.IsChatModel(id));
 
+    [Theory]
+    [InlineData("gpt-6-luna", "max_completion_tokens", true, true)]
+    [InlineData("gpt-5-mini", "max_completion_tokens", false, false)]
+    [InlineData("o4-mini", "max_completion_tokens", false, false)]
+    [InlineData("gpt-4o-mini", "max_tokens", true, false)]
+    [InlineData("qwen/qwen3.8-27b", "max_tokens", true, false)]
+    [InlineData("openai/gpt-oss-20b", "max_tokens", true, false)]
+    public void Chat_body_uses_the_fields_the_model_accepts(string model, string limit, bool temperature, bool noReasoning)
+    {
+        var b = ApiTextClient.ChatBody(model, "sys", "user", 24);
+        Assert.Equal(24, (int)b[limit]!);
+        Assert.False(b.ContainsKey(limit == "max_tokens" ? "max_completion_tokens" : "max_tokens"));   // never both
+        Assert.Equal(temperature, b.ContainsKey("temperature"));
+        Assert.Equal(noReasoning, b["reasoning_effort"]?.GetValue<string>() == "none");
+        Assert.Equal(2, b["messages"]!.AsArray().Count);
+    }
+
     [Fact] public void Reasoning_models_rank_last() => Assert.True(ApiTextClient.ModelRank("openai/gpt-oss-120b") > ApiTextClient.ModelRank("llama-3.3-70b-versatile"));
 }
 

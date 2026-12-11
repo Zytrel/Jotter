@@ -1,0 +1,136 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using Jotter.Core;
+using Xunit;
+
+public class UpdateTests
+{
+    sealed class Fake(Func<HttpRequestMessage, (HttpStatusCode, byte[])> reply) : HttpMessageHandler
+    {
+        public List<HttpRequestMessage> Calls = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            Calls.Add(r);
+            var (code, body) = reply(r);
+            return Task.FromResult(new HttpResponseMessage(code) { Content = new ByteArrayContent(body), RequestMessage = r });
+        }
+    }
+
+    [Theory]
+    [InlineData("1.0.0-Alpha3", "1.0.0-Alpha2", 1)]
+    [InlineData("1.0.0-Alpha10", "1.0.0-Alpha9", 1)]
+    [InlineData("1.0.0", "1.0.0-Alpha9", 1)]
+    [InlineData("v1.0.1", "1.0.0", 1)]
+    [InlineData("1.0.0-beta1", "1.0.0-Alpha3", 1)]
+    [InlineData("1.0.0-alpha3", "1.0.0-Alpha3", 0)]
+    [InlineData("1.0.0+abc1234", "1.0.0", 0)]
+    [InlineData("1.2", "1.10.0", -1)]
+    public void Compares_versions(string a, string b, int expected)
+        => Assert.Equal(expected, Math.Sign(AppVersion.TryParse(a)!.CompareTo(AppVersion.TryParse(b))));
+
+    [Theory] [InlineData("")] [InlineData("abc")] [InlineData("1.x")] [InlineData(null)]
+    public void Rejects_garbage(string? s) => Assert.Null(AppVersion.TryParse(s));
+
+    static string Asset(string name, string digest = "") => $$"""{"name":"{{name}}","size":10,"browser_download_url":"https://github.com/Zytrel/Jotter/releases/download/x/{{name}}","digest":"{{digest}}"}""";
+    static string Rel(string tag, bool pre, string assets, bool draft = false)
+        => $$"""{"tag_name":"{{tag}}","prerelease":{{pre.ToString().ToLower()}},"draft":{{draft.ToString().ToLower()}},"html_url":"https://github.com/Zytrel/Jotter/releases/tag/{{tag}}","assets":[{{assets}}]}""";
+
+    static string Json => "[" + string.Join(",",
+        Rel("v1.1.0-Alpha1", true, Asset("Jotter-Setup-v1.1.0-Alpha1-Release.exe")),
+        Rel("v1.0.0", false, Asset("Jotter-Setup-v1.0.0-Release.exe")),
+        Rel("v2.0.0", false, Asset("Jotter-Setup-v2.0.0-Release.exe"), draft: true),
+        Rel("v1.0.0-Alpha2", true, Asset("Jotter-Setup-v1.0.0-Alpha2-Release.exe"))) + "]";
+
+    [Fact] public void Stable_channel_ignores_prereleases_and_drafts()
+    {
+        var u = UpdateChecker.Pick(Json, "1.0.0-Alpha3", includePrereleases: false);
+        Assert.Equal("v1.0.0", u!.Tag);
+        Assert.Equal("Jotter-Setup-v1.0.0-Release.exe", u.AssetName);
+    }
+
+    [Fact] public void Prerelease_channel_takes_the_newest()
+        => Assert.Equal("v1.1.0-Alpha1", UpdateChecker.Pick(Json, "1.0.0-Alpha3", true)!.Tag);
+
+    [Fact] public void Nothing_when_up_to_date()
+    {
+        Assert.Null(UpdateChecker.Pick(Json, "1.1.0-Alpha1", true));
+        Assert.Null(UpdateChecker.Pick(Json, "1.0.0", false));
+        Assert.Null(UpdateChecker.Pick(Json, "not a version", true));
+    }
+
+    [Fact] public void Foreign_page_link_is_replaced()
+    {
+        var j = "[" + Rel("v3.0.0", false, "").Replace("https://github.com/Zytrel/Jotter/", "https://evil.example/") + "]";
+        Assert.StartsWith("https://github.com/Zytrel/Jotter/releases/tag/", UpdateChecker.Pick(j, "1.0.0", false)!.PageUrl);
+    }
+
+    [Fact] public async Task Check_does_one_get_and_reports_errors()
+    {
+        var h = new Fake(_ => (HttpStatusCode.OK, Encoding.UTF8.GetBytes(Json)));
+        var r = await UpdateChecker.CheckAsync("1.0.0-Alpha3", true, default, h);
+        Assert.Equal("v1.1.0-Alpha1", r.Update!.Tag);
+        var call = Assert.Single(h.Calls);
+        Assert.Equal(HttpMethod.Get, call.Method);
+        Assert.StartsWith("https://api.github.com/repos/Zytrel/Jotter/releases", call.RequestUri!.ToString());
+        Assert.Null(call.Content);
+
+        var bad = await UpdateChecker.CheckAsync("1.0.0", true, default, new Fake(_ => (HttpStatusCode.Forbidden, [])));
+        Assert.Null(bad.Update); Assert.Contains("403", bad.Error);
+    }
+
+    [Fact] public void Daily_limit()
+    {
+        var now = new DateTime(2026, 12, 11, 12, 0, 0);
+        Assert.True(UpdateChecker.Due(DateTime.MinValue, now));
+        Assert.False(UpdateChecker.Due(now.AddHours(-23), now));
+        Assert.True(UpdateChecker.Due(now.AddHours(-25), now));
+        Assert.True(UpdateChecker.Due(now.AddHours(5), now));
+    }
+
+    static UpdateInfo Info(byte[] data, string name = "Jotter-Setup-v1.2.0-Release.exe") => new()
+    {
+        AssetName = name, AssetUrl = "https://github.com/Zytrel/Jotter/releases/download/v1.2.0/" + name, AssetSize = data.Length,
+        Digest = "sha256:" + Convert.ToHexString(SHA256.HashData(data)).ToLower(),
+    };
+
+    [Fact] public async Task Download_verifies_size_and_checksum()
+    {
+        var data = Encoding.ASCII.GetBytes("installer bytes");
+        var dir = Path.Combine(Path.GetTempPath(), "jotter-upd-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var path = await UpdateChecker.DownloadAsync(Info(data), dir, null, default, new Fake(_ => (HttpStatusCode.OK, data)));
+            Assert.Equal(data, File.ReadAllBytes(path));
+
+            var other = Encoding.ASCII.GetBytes("installer BYTES");   // same size, other content
+            File.Delete(path);
+            await Assert.ThrowsAsync<InvalidDataException>(() => UpdateChecker.DownloadAsync(Info(data), dir, null, default, new Fake(_ => (HttpStatusCode.OK, other))));
+            Assert.Empty(Directory.GetFiles(dir));   // nothing left behind
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact] public void Install_needs_checksum_github_url_and_installer_name()
+    {
+        var d = Encoding.ASCII.GetBytes("x");
+        Assert.True(UpdateChecker.CanInstall(Info(d)));
+        var noDigest = Info(d); noDigest.Digest = "";
+        Assert.False(UpdateChecker.CanInstall(noDigest));
+        var foreign = Info(d); foreign.AssetUrl = "https://evil.example/Jotter-Setup-v1.2.0-Release.exe";
+        Assert.False(UpdateChecker.CanInstall(foreign));
+        Assert.False(UpdateChecker.CanInstall(Info(d, "Jotter-Setup-v1.2.0-Debug.exe")));
+        Assert.False(UpdateChecker.CanInstall(Info(d, "setup.exe")));
+    }
+}
+
+public class UpdateDefaultsTests
+{
+    [Fact] public void Auto_update_is_on_by_default_and_a_settings_file_can_switch_it_off()
+    {
+        Assert.True(new Settings().AutoUpdate);
+        var s = System.Text.Json.JsonSerializer.Deserialize<Settings>("""{"AutoUpdate":false}""")!;
+        Assert.False(s.AutoUpdate);
+        Assert.True(System.Text.Json.JsonSerializer.Deserialize<Settings>("{}")!.AutoUpdate);
+    }
+}

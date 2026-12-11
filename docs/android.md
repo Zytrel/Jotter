@@ -4,8 +4,10 @@ Native Kotlin app (Jetpack Compose) in [`android/`](../android). Mobile is cloud
 
 ## What it does
 
+- Two tabs, always dark. **Record**: the name the recording will get, a large record button (with pause, discard and stop) and how much recording time fits on the storage. Recording continues with the screen off; a notification shows it and can stop it. Recordings are AAC `.m4a`, mono, 64 kbit/s.
+- **Listen**: all recordings with title, date, duration and size, search and sorting, and a player bar (play, 5 seconds back and forward, 0.75x to 2x). Tap a recording to play it; the three-dot menu opens the transcript, renames or deletes.
 - You choose an audio folder (Storage Access Framework). While the app is open it transcribes recordings that have no proper name yet, writes `<name>.txt` next to them and renames them to `YYYY-MM-DD HHmmh (n) - Title.m4a` (the counter only appears from the second recording in a minute).
-- New, not yet opened notes show a green dot. Open a note to play it, rename it, delete it, re-transcribe it or edit its transcript.
+- New, not yet opened notes show a green dot. Open the transcript of a note to edit or re-transcribe it.
 - Recordings without speech are deleted. With **Back up originals** (default on) they are copied to `Backup/` in the audio folder first.
 - API keys are stored encrypted (Android Keystore). The key field stays empty and shows "Saved".
 - English by default, German available (system language or Android's per-app language setting).
