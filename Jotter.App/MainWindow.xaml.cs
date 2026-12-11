@@ -2,7 +2,6 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Jotter.Core;
-using Microsoft.VisualBasic;
 
 namespace Jotter.App;
 
@@ -875,6 +874,7 @@ public partial class MainWindow : Window
             return;
         }
         UnreadDot.IsUnread = unread.IsUnread;
+        if (InlineRename.Current != null && !names.Contains(InlineRename.Current)) InlineRename.Current = null;   // the note vanished while its title was edited
         NotesList.ItemsSource = names;
         if (sel != null && names.Contains(sel)) NotesList.SelectedItem = sel;
         UpdateHeader();
@@ -1000,32 +1000,95 @@ public partial class MainWindow : Window
         SeekTo(AudioTime.FromBar(e.GetPosition(SeekBar).X, SeekBar.ActualWidth, total));
     }
 
-    void Rename_Click(object sender, RoutedEventArgs e)
+    /// <summary>Rename button / F2 / double-click: the title in the list turns into a text box (date and time stay fixed).</summary>
+    void Rename_Click(object sender, RoutedEventArgs e) => BeginRename();
+
+    void BeginRename()
     {
-        if (Selected == null) return;
+        if (Selected == null || InlineRename.Current != null) return;
         SaveTranscript();
-        var old = Selected;
-        // Named notes: only the title can be changed (see NoteFiles.RenameTarget).
-        var named = NoteNaming.IsAlreadyNamed(old);
-        var input = Interaction.InputBox(Strings.Get(named ? "RenameTitlePrompt" : "RenamePrompt"), Strings.Get("Rename"), named ? NoteNaming.TitleOf(old) : old);
-        if (string.IsNullOrWhiteSpace(input)) return;
+        InlineRename.Current = Selected;
+        RefreshRenameRow();
+    }
+
+    void RefreshRenameRow()
+    {
+        refreshingDots = true;   // rebuilding the rows must not count as a new selection
+        try { NotesList.Items.Refresh(); } finally { refreshingDots = false; }
+    }
+
+    void TitleEdit_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not TextBox box || box.DataContext is not string name || name != InlineRename.Current) return;
+        // Named notes: only the title is edited (see NoteFiles.RenameTarget). Others: the whole name.
+        box.Text = NoteNaming.IsAlreadyNamed(name) ? NoteNaming.TitleOf(name) : name;
+        Dispatcher.BeginInvoke(new Action(() => { box.Focus(); box.SelectAll(); }), System.Windows.Threading.DispatcherPriority.Input);
+    }
+
+    void TitleEdit_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (sender is not TextBox box) return;
+        if (e.Key == System.Windows.Input.Key.Enter) { e.Handled = true; CommitRename(box.Text); }
+        else if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; EndRename(); }
+    }
+
+    void TitleEdit_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox box && InlineRename.Current != null) CommitRename(box.Text);
+    }
+
+    void NotesList_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.F2 && InlineRename.Current == null) { e.Handled = true; BeginRename(); }
+    }
+
+    void NotesList_DoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (InlineRename.Current != null || e.OriginalSource is not DependencyObject d) return;
+        for (; d != null; d = System.Windows.Media.VisualTreeHelper.GetParent(d))
+            if (d is ListBoxItem) { e.Handled = true; BeginRename(); return; }
+    }
+
+    void EndRename()
+    {
+        InlineRename.Current = null;
+        RefreshRenameRow();
+        NotesList.Focus();
+    }
+
+    void CommitRename(string input)
+    {
+        var old = InlineRename.Current;
+        if (old == null) return;
+        InlineRename.Current = null;   // first: the refresh below removes the box and its focus-lost event must not commit again
         var name = old;
-        try
+        if (!string.IsNullOrWhiteSpace(input))
         {
-            name = NoteFiles.RenameTarget(folder, old, input);
-            if (name == old) return;
-            StopPlayback();
-            if (!NoteFiles.Rename(folder, old, name)) { MessageBox.Show(Strings.Get("NameExists")); return; }
-            if (editedNotes.Remove(old)) editedNotes.Add(name);   // keep asking before Re-transcribe replaces hand edits
-            unread.Rename(old, name);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Renaming failed for " + old, ex);
-            MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+            try
+            {
+                var target = NoteFiles.RenameTarget(folder, old, input);
+                if (target != old)
+                {
+                    StopPlayback();
+                    if (!NoteFiles.Rename(folder, old, target)) MessageBox.Show(this, Strings.Get("NameExists"));
+                    else
+                    {
+                        name = target;
+                        if (editedNotes.Remove(old)) editedNotes.Add(name);   // keep asking before Re-transcribe replaces hand edits
+                        unread.Rename(old, name);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Renaming failed for " + old, ex);
+                MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
         RefreshList();
+        RefreshRenameRow();
         NotesList.SelectedItem = name;
+        NotesList.Focus();
     }
 
     void Delete_Click(object sender, RoutedEventArgs e)
