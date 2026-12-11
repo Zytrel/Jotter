@@ -184,8 +184,6 @@ public static class Strings
         ["ModelUpdateQuestion"] = ("A newer version of the model \"{0}\" is available ({1} MB download).\n\nYes = update now\nNo = do not ask again for this version\nCancel = ask again later\n\nThe old model stays in use until the download is complete.", "Es gibt eine neuere Version des Modells \"{0}\" ({1} MB Download).\n\nJa = jetzt aktualisieren\nNein = für diese Version nicht mehr fragen\nAbbrechen = später wieder fragen\n\nDas alte Modell bleibt in Benutzung, bis der Download komplett ist."),
         ["GpuNotUsable"] = ("GPU not usable, using CPU (graphics card too old or too small for the speech model). You can change this in the settings.", "GPU nicht nutzbar, verwende CPU (Grafikkarte zu alt oder zu klein für das Sprachmodell). Das lässt sich in den Einstellungen ändern."),
         ["Done"] = ("{0} recording(s) processed.", "{0} Aufnahme(n) verarbeitet."),
-        ["RenamePrompt"] = ("New name (without extension):", "Neuer Name (ohne Endung):"),
-        ["RenameTitlePrompt"] = ("New title (date and time stay):", "Neuer Titel (Datum und Uhrzeit bleiben):"),
         ["NameExists"] = ("A note with this name already exists.", "Name existiert bereits."),
         ["DeleteConfirm"] = ("Move \"{0}\" to the Recycle Bin?", "„{0}“ in den Papierkorb verschieben?"),
         ["SpeechLanguage"] = ("Speech recognition language", "Sprache der Erkennung"),

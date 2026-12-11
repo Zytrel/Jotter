@@ -171,12 +171,20 @@
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <TextBlock x:Name="ListHeader" Margin="16,12,12,8" Foreground="{DynamicResource Muted}"/>
           <ListBox x:Name="NotesList" Grid.Row="1" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch"
-                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="NotesList_SelectionChanged">
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="NotesList_SelectionChanged"
+                   PreviewKeyDown="NotesList_KeyDown" MouseDoubleClick="NotesList_DoubleClick">
             <ListBox.ItemTemplate>
               <DataTemplate>
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                  <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="13"/>
+                  <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="13"
+                             Visibility="{Binding Converter={x:Static local:InlineRename.NotEditing}}"/>
+                  <!-- Inline rename: fixed date/time prefix, editable title. Enter or leaving the box saves, Esc cancels. -->
+                  <DockPanel Visibility="{Binding Converter={x:Static local:InlineRename.Editing}}">
+                    <TextBlock Text="{Binding Converter={x:Static local:InlineRename.Prefix}}" FontSize="13" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
+                    <TextBox FontSize="13" Padding="2,1" Loaded="TitleEdit_Loaded" KeyDown="TitleEdit_KeyDown" LostKeyboardFocus="TitleEdit_LostFocus"
+                             Background="{DynamicResource Field}" Foreground="{DynamicResource Text}" BorderBrush="{DynamicResource Line}"/>
+                  </DockPanel>
                   <!-- Green dot: new note that was not opened yet. -->
                   <Ellipse Grid.Column="1" Width="9" Height="9" Margin="10,0,0,0" VerticalAlignment="Center" Fill="{DynamicResource StatusOn}"
                            Visibility="{Binding Converter={x:Static local:UnreadDot.Visibility}}"
