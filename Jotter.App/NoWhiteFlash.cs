@@ -23,8 +23,10 @@ static class NoWhiteFlash
         var handle = IntPtr.Zero;
         var hidden = false;
         EventHandler? frame = null;
-        // Fallback: a window must never stay invisible, even if the expected event does not come.
-        var fallback = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        // Fallback: a window must never stay invisible, even if the expected event does not come. Generous, because after a long
+        // time in the tray Windows has trimmed the process memory and the first draw can take well over a second (an early
+        // reveal would show exactly the unfinished window this class hides).
+        var fallback = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
 
         void StopWaiting()
         {
@@ -54,8 +56,29 @@ static class NoWhiteFlash
             else if (hidden)
             {
                 // Shown again: ContentRendered does not come a second time. Wait until two frames were drawn.
+                // Rendering can fire several times for one frame, so only frames with a new rendering time count. After the
+                // frames, layout/bindings queued by the show must have run (idle), then one more frame is drawn.
                 var frames = 0;
-                frame = (_, _) => { if (++frames >= 3) Reveal(); };
+                var last = TimeSpan.MinValue;
+                var idleQueued = false;
+                frame = (_, args) =>
+                {
+                    var time = (args as RenderingEventArgs)?.RenderingTime ?? TimeSpan.Zero;
+                    if (time == last) return;
+                    last = time;
+                    if (++frames < 3 || idleQueued) return;
+                    idleQueued = true;
+                    window.UpdateLayout();
+                    window.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
+                    {
+                        if (frame == null) return;   // stopped meanwhile (hidden again, or revealed by the fallback)
+                        var after = 0;
+                        var again = frame;
+                        frame = (_, _) => { if (++after >= 2) Reveal(); };
+                        CompositionTarget.Rendering -= again;
+                        CompositionTarget.Rendering += frame;
+                    });
+                };
                 CompositionTarget.Rendering += frame;
                 fallback.Start();
             }
