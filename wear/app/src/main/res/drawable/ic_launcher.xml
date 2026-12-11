@@ -5,11 +5,11 @@
         <aapt:attr name="android:fillColor">
             <gradient android:type="linear" android:startX="54" android:startY="0"
                 android:endX="54" android:endY="108"
-                android:startColor="#66ABFC" android:endColor="#3273E2" />
+                android:startColor="#4A4A4A" android:endColor="#363636" />
         </aapt:attr>
     </path>
     <group android:scaleX="0.34" android:scaleY="0.34" android:translateX="9.8" android:translateY="11.5">
-        <path android:strokeColor="#FFFFFF" android:strokeWidth="26" android:strokeLineCap="round"
+        <path android:strokeColor="#D0D0D0" android:strokeWidth="26" android:strokeLineCap="round"
             android:strokeLineJoin="round" android:pathData="M84,65 H175 M149,65 V152.5 A32.5,32.5 0 0 1 84,152.5 V140" />
     </group>
 </vector>
