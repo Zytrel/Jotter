@@ -23,9 +23,18 @@ public partial class SettingsWindow : Window
     DockPanel? backupFolderRow;
     TextBlock pruneWarning = null!, apiHint = null!;
     readonly ApiPage api;
+    int accessPageIndex;
 
-    public SettingsWindow(Settings current, string modelsDir = "", Func<ISet<string>>? modelsInUse = null)
+    readonly Func<bool, Task<UpdateResult>>? checkNow;
+    readonly UpdateInfo? available;
+    readonly CheckBox UpdateCheckBox = new(), PreBox = new(), AutoUpdateBox = new(), PopupBox = new();
+    TextBlock updateStatus = null!;
+    Button updatePageBtn = null!;
+    string? updatePageUrl;
+
+    public SettingsWindow(Settings current, string modelsDir = "", Func<ISet<string>>? modelsInUse = null, UpdateInfo? available = null, Func<bool, Task<UpdateResult>>? checkNow = null)
     {
+        this.available = available; this.checkNow = checkNow;
         this.modelsDir = modelsDir;
         this.modelsInUse = modelsInUse ?? (() => new HashSet<string>());
         InitializeComponent();
@@ -33,7 +42,8 @@ public partial class SettingsWindow : Window
         Result = new Settings
         {
             Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
-            Api = current.Api.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction, StartInTray = current.StartInTray, BackupOriginals = current.BackupOriginals, BackupFolder = current.BackupFolder, BackupPrune = current.BackupPrune, BackupPruneValue = current.BackupPruneValue, BackupPruneUnit = current.BackupPruneUnit
+            Api = current.Api.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction, StartInTray = current.StartInTray, BackupOriginals = current.BackupOriginals, BackupFolder = current.BackupFolder, BackupPrune = current.BackupPrune, BackupPruneValue = current.BackupPruneValue, BackupPruneUnit = current.BackupPruneUnit,
+            CheckForUpdates = current.CheckForUpdates, AutoUpdate = current.AutoUpdate, UpdatePrereleases = current.UpdatePrereleases, UpdatePopup = current.UpdatePopup
         };
         Title = Strings.Get("Settings");
         LogLink.Inlines.Add(Strings.Get("OpenLog"));
@@ -49,6 +59,8 @@ public partial class SettingsWindow : Window
         AddPage("PageTranscription", TranscriptionPage());
         AddPage("PageOnline", api);
         AddPage("PageAccess", api.Access, sub: true);
+        accessPageIndex = Nav.Items.Count - 1;
+        AddPage("PageUpdates", UpdatesPage());
         api.TranscribeChanged += UpdateApiHint;
         UpdateApiHint();
         UpdateEnabled();
@@ -93,7 +105,62 @@ public partial class SettingsWindow : Window
         ActiveBox.IsChecked = Result.CloseAction == "background";
         TrayStartBox.IsChecked = Result.StartInTray;
         CloseBox.Click += (_, _) => UpdateEnabled();
+
         return page;
+    }
+
+    StackPanel UpdatesPage()
+    {
+        var page = new StackPanel();
+        page.Group(Strings.Get("PageUpdates"));
+        page.Check(UpdateCheckBox, Strings.Get("CheckForUpdates"));
+        page.Check(PreBox, Strings.Get("UpdatePrereleases"), indent: SettingsLayout.Indent);
+        page.Check(AutoUpdateBox, Strings.Get("AutoUpdate"), indent: SettingsLayout.Indent);
+        page.Check(PopupBox, Strings.Get("UpdatePopup"), indent: SettingsLayout.Indent);
+        UpdateCheckBox.IsChecked = Result.CheckForUpdates;
+        PreBox.IsChecked = Result.UpdatePrereleases;
+        AutoUpdateBox.IsChecked = Result.AutoUpdate && !VersionInfo.IsDebug;
+        PopupBox.IsChecked = Result.UpdatePopup;
+        UpdateCheckBox.Click += (_, _) => UpdateEnabled();
+        var now = new Button { Content = Strings.Get("CheckNow"), MinWidth = 90, Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(8, 2, 8, 2) };
+        updatePageBtn = new Button { Content = Strings.Get("UpdateOpenPage"), Padding = new Thickness(8, 2, 8, 2), Visibility = Visibility.Collapsed };
+        updatePageBtn.Click += (_, _) => OpenUpdatePage();
+        now.Click += async (_, _) => await CheckNowAsync(now);
+        now.IsEnabled = checkNow != null;
+        page.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0), Children = { now, updatePageBtn } });
+        updateStatus = page.Note("", "Accent");
+        if (VersionInfo.IsDebug) page.Note(Strings.Get("UpdateDebugNote"));   // visible, not a tooltip: this build only reports updates
+        ShowUpdate(available);
+        return page;
+    }
+
+    void ShowUpdate(UpdateInfo? u)
+    {
+        updatePageUrl = u?.PageUrl;
+        updateStatus.Foreground = SettingsLayout.Res("Accent");
+        updateStatus.Text = u == null ? "" : Strings.Get("UpdateAvailable", u.Version);
+        updatePageBtn.Visibility = u == null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    void OpenUpdatePage()
+    {
+        if (updatePageUrl == null) return;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(updatePageUrl) { UseShellExecute = true }); }
+        catch (Exception ex) { Log.Error("Could not open the release page", ex); }
+    }
+
+    async Task CheckNowAsync(Button b)
+    {
+        b.IsEnabled = false;
+        updateStatus.Text = Strings.Get("UpdateChecking");
+        try
+        {
+            var r = await checkNow!(PreBox.IsChecked == true);
+            if (r.Error != null) { ShowUpdate(null); updateStatus.Foreground = SettingsLayout.Res("Danger"); updateStatus.Text = Strings.Get("UpdateCheckFailed", r.Error); }   // errors in red
+            else if (r.Update == null) { ShowUpdate(null); updateStatus.Text = Strings.Get("UpdateUpToDate"); }
+            else ShowUpdate(r.Update);
+        }
+        finally { b.IsEnabled = true; }
     }
 
     StackPanel RecordingsPage()
@@ -175,6 +242,8 @@ public partial class SettingsWindow : Window
     void UpdateEnabled()
     {
         ActiveBox.IsEnabled = TrayStartBox.IsEnabled = CloseBox.IsChecked == true;
+        PreBox.IsEnabled = PopupBox.IsEnabled = UpdateCheckBox.IsChecked == true;
+        AutoUpdateBox.IsEnabled = UpdateCheckBox.IsChecked == true && !VersionInfo.IsDebug;
         if (backupFolderRow == null) return;
         backupFolderRow.IsEnabled = BackupBox.IsChecked == true;
         PruneValueBox.IsEnabled = PruneUnitBox.IsEnabled = PruneBox.IsChecked == true;
@@ -207,7 +276,7 @@ public partial class SettingsWindow : Window
     void Ok_Click(object sender, RoutedEventArgs e)
     {
         // First the page that can refuse (missing key, no consent to send data): nothing else has been changed then.
-        if (!api.TryApply(this, () => ShowPage(Nav.Items.Count - 1))) return;
+        if (!api.TryApply(this, () => ShowPage(accessPageIndex))) return;
         Result.Api = api.Result;
         Result.FallbackMode = api.FallbackMode;
         Result.UiLanguage = Pick(UiBox);
@@ -223,6 +292,10 @@ public partial class SettingsWindow : Window
         Result.BackupPruneUnit = Pick(PruneUnitBox);
         Result.StartInTray = TrayStartBox.IsChecked == true;
         Result.CheckModelUpdates = UpdateBox.IsChecked == true;
+        Result.CheckForUpdates = UpdateCheckBox.IsChecked == true;
+        Result.UpdatePrereleases = PreBox.IsChecked == true;
+        Result.AutoUpdate = AutoUpdateBox.IsChecked == true && !VersionInfo.IsDebug;
+        Result.UpdatePopup = PopupBox.IsChecked == true;
         try { PlatformServices.Autostart.Set(AutoBox.IsChecked == true); }
         catch (Exception ex) { Log.Error("Run at startup could not be changed", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
         DialogResult = true;

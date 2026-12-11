@@ -54,6 +54,8 @@ Name: "{autodesktop}\Jotter"; Filename: "{app}\Jotter.App.exe"; Tasks: desktopic
 
 [Run]
 Filename: "{app}\Jotter.App.exe"; Description: "{cm:LaunchProgram,Jotter}"; Flags: nowait postinstall skipifsilent
+; Jotter's own update starts the installer silently with /RESTARTJOTTER and expects the new version to open again afterwards.
+Filename: "{app}\Jotter.App.exe"; Flags: nowait; Check: RestartJotterRequested
 
 [Code]
 function OpenEvent(dwDesiredAccess: DWORD; bInheritHandle: BOOL; lpName: String): THandle;
@@ -62,6 +64,15 @@ function SetEvent(hEvent: THandle): BOOL;
   external 'SetEvent@kernel32.dll stdcall';
 function CloseHandle(hObject: THandle): BOOL;
   external 'CloseHandle@kernel32.dll stdcall';
+
+function RestartJotterRequested(): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/RESTARTJOTTER') = 0 then Result := True;
+end;
 
 function JotterRunning(): Boolean;
 begin

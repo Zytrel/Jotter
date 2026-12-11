@@ -25,6 +25,7 @@ The UI shows the list of notes, the transcript of the selected note (you can edi
 
 ## Features at a glance
 
+- Daily check for new Jotter versions (alpha or stable channel) with automatic update (on by default, can be switched off in the settings).
 - Fully automatic pipeline: local Whisper transcription, silence removal, loudness normalization, local or cloud title and correction, renaming to `YYYY-MM-DD HHmmh (n) - Title.m4a` (see above).
 - Model manager (download, re-download, delete) and a daily update check for the local models (it asks before downloading anything).
 - Optional cloud backends (OpenAI, Groq, Google Gemini, Deepgram, AssemblyAI, Anthropic, custom OpenAI-compatible), off by default; keys are stored encrypted (DPAPI).
@@ -75,6 +76,14 @@ Settings, page "Online services": you can use an online provider instead of the 
 | Custom OpenAI-compatible | yes | yes | e.g. Azure OpenAI (paste the full deployment URL), LM Studio, Ollama |
 
 Defaults for endpoints and models can change over time; they are only presets and can be overwritten. Switching a provider on asks for confirmation: the audio (transcription) or the transcript text (titles/corrections) is then sent to that provider, and free tiers may use data to improve the provider's products. API keys are stored encrypted with Windows DPAPI for your user and are never logged. Only `https` endpoints are accepted (`http` only for localhost). If an API call fails, Jotter uses the local model and shows a warning. API transcripts have no "unclear word" marks. Long notes may exceed provider upload limits (then the local model is used).
+
+## Updates
+
+Jotter looks once a day for a newer version (one GET of the public GitHub release list of `Zytrel/Jotter`; nothing about you is sent). A new version is shown as a popup (with "Don't show again" for that version), as a hint in the settings and as an entry in the tray menu. In the settings (the "Updates" page) you can
+
+- switch the check off, and press "Check now" for an immediate check,
+- choose the channel: with "Include alpha / pre-release versions" off, only stable releases count,
+- "Install updates automatically" (on by default, switch it off here): Jotter downloads the installer (`Jotter-Setup-v<Version>-Release.exe`), verifies size and SHA-256 checksum against GitHub, closes itself, installs silently and starts again. Without a checksum from GitHub nothing is installed automatically (the release page opens instead). The Debug build only notifies.
 
 ## Tray
 
