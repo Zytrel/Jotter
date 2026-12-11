@@ -1,10 +1,10 @@
 name: Build
 
-# Runs on every push to main or v1.0.0-Alpha3 and on pull requests (free for this public repository), and can still be started
+# Runs on every push to main and on pull requests (free for this public repository), and can still be started
 # manually (Actions tab > Build > Run workflow). No tag or release automation.
 on:
   push:
-    branches: [main, v1.0.0-Alpha3]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
