@@ -15,7 +15,7 @@ Es gibt keinen Standard-Audio-Ordner, eine frische Installation rührt also nich
 
 **Backup:** Ist "Original-Aufnahmen sichern" an (Standard), wird jede Aufnahme unverändert in einen Ordner `Backup` im Audio-Ordner (oder einen selbst gewählten Ordner) kopiert, bevor ihre Lautstärke normalisiert oder sie wegen fehlender Sprache gelöscht wird. Was Jotter löscht (auch über den Löschen-Button, samt Transkript), landet im Papierkorb. Schlägt die Kopie fehl, bleibt die Aufnahme unangetastet und wird erneut versucht. Dateien im Backup-Ordner werden nie verarbeitet. Das braucht etwa so viel zusätzlichen Speicher wie die Aufnahmen; in den Einstellungen abschaltbar. Optional löscht "Backups löschen, die älter sind als N Tage/Wochen/Monate" alte Backups dauerhaft (Standard: aus; gezählt ab dem Zeitpunkt der Kopie; Prüfung beim Start und täglich; nur Audiodateien direkt im Backup-Ordner).
 
-Das Zahnrad in der Kopfzeile öffnet die Einstellungen: Sprache der Oberfläche, Sprache der Erkennung, Audio-Ordner, Design (dunkel, hell, System folgen) was beim Schließen des Fensters passiert und ob Jotter im Tray oder mit Windows startet (siehe Tray) sowie Modell- und Geräte-Wahl. Die drei kleinen Statuslichter in der Kopfzeile (GPU, CPU, Cloud) leuchten grün, solange dieser Teil arbeitet, und zeigen ein rotes x, wenn im letzten Durchlauf etwas fehlgeschlagen ist.
+Das Zahnrad in der Kopfzeile öffnet die Einstellungen: Sprache der Oberfläche, Sprache der Erkennung, Audio-Ordner (oder Google-Drive-Ordner, siehe unten), Design (dunkel, hell, System folgen) was beim Schließen des Fensters passiert und ob Jotter im Tray oder mit Windows startet (siehe Tray) sowie Modell- und Geräte-Wahl. Die drei kleinen Statuslichter in der Kopfzeile (GPU, CPU, Cloud) leuchten grün, solange dieser Teil arbeitet, und zeigen ein rotes x, wenn im letzten Durchlauf etwas fehlgeschlagen ist.
 
 Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz (du kannst es bearbeiten; es wird gespeichert, sobald du das Feld verlässt) sowie die Buttons Abspielen / Retranskribieren / Umbenennen / Löschen. Benannte Aufnahmen ohne Transkript bekommen ein Transkript, ohne umbenannt zu werden. Die Oberflächensprache ist Englisch oder Deutsch (Standard: Englisch); die Sprache der Erkennung kann automatisch erkannt oder fest eingestellt werden.
 
@@ -75,6 +75,28 @@ Einstellungen, Seite "Online-Dienste": Du kannst statt der lokalen Modelle einen
 | Eigener OpenAI-kompatibler Server | ja | ja | z. B. Azure OpenAI (vollständige Deployment-URL einfügen), LM Studio, Ollama |
 
 Standard-Endpunkte und -Modelle können sich mit der Zeit ändern; es sind nur Voreinstellungen, die du überschreiben kannst. Beim Einschalten eines Anbieters wird nachgefragt: Das Audio (Transkription) bzw. der Transkripttext (Titel/Korrekturen) wird dann an diesen Anbieter gesendet, und Gratis-Tarife dürfen Daten teils zur Produktverbesserung nutzen. API-Schlüssel werden mit Windows DPAPI für deinen Benutzer verschlüsselt gespeichert und nie geloggt. Es sind nur `https`-Endpunkte erlaubt (`http` nur für localhost). Schlägt ein API-Aufruf fehl, nutzt Jotter das lokale Modell und zeigt eine Warnung. API-Transkripte haben keine Markierungen für unklare Wörter. Lange Notizen können die Upload-Grenzen der Anbieter überschreiten (dann wird das lokale Modell genutzt).
+
+## Google Drive (optional, standardmäßig aus)
+
+Einstellungen, "Google Drive…": Nutze einen Ordner deines Google Drives statt eines lokalen Ordners. Du kannst **jeden** Ordner wählen (auch einen Unterordner oder einen mit dir geteilten, indem du seinen Link einfügst). Jotter hält eine lokale Arbeitskopie in `%LocalAppData%\Jotter\drive` und gleicht sie mit dem Drive-Ordner ab:
+
+- Zu Beginn jedes Durchlaufs (und alle 2 Minuten, solange Jotter offen ist oder im Hintergrund arbeitet) werden neue Aufnahmen aus dem Drive-Ordner geladen und wie gewohnt verarbeitet.
+- Danach werden die umbenannten/normalisierten Aufnahmen und die Transkripte in denselben Ordner hochgeladen. Umbenennen, Löschen und Neu-Transkribieren in Jotter werden ebenfalls abgeglichen.
+- Nichts wird endgültig gelöscht: Entfernte Notizen (und Aufnahmen ohne Sprache) landen im Drive-Papierkorb. Eine auf Drive gelöschte Datei bleibt auf deinem PC. Wurde eine Datei auf beiden Seiten geändert (oder gibt es eine andere lokale Datei mit gleichem Namen), gewinnt die **neuere Version**; die ältere lokale Version bleibt in `.replaced` in der Arbeitskopie erhalten (wird nie abgeglichen). Unterordner werden nicht durchsucht.
+- Schlägt der Abgleich fehl (offline, Anmeldung abgelaufen), läuft die lokale Verarbeitung weiter und eine Warnung mit Log-Link wird angezeigt.
+- Solange Drive an ist, ersetzt der Drive-Ordner den lokalen Audio-Ordner; zum Zurückwechseln einfach ausschalten.
+
+**Einmalige Einrichtung (kostenlos).** Google erlaubt nur geprüften Apps die Nutzung durch alle, deshalb legst du einmal deinen eigenen kleinen „Client“ an:
+
+1. Öffne die [Google Cloud Console](https://console.cloud.google.com/) und lege ein Projekt an (beliebiger Name).
+2. *APIs & Dienste > Bibliothek*: nach **Google Drive API** suchen und **Aktivieren** klicken.
+3. *APIs & Dienste > OAuth-Zustimmungsbildschirm* (bzw. „Google Auth Platform“): **Extern** wählen, einen Namen (z. B. „Jotter“) und deine E-Mail eintragen und dein eigenes Google-Konto als **Testnutzer** hinzufügen. Danach **App veröffentlichen** klicken (Status „In Produktion“): Im Status „Testing“ beendet Google die Anmeldung alle 7 Tage. Für eine private App ist keine Prüfung nötig; bei der Anmeldung zeigt Google „Google hat diese App nicht überprüft“, dort *Erweitert* klicken und fortfahren.
+4. *APIs & Dienste > Anmeldedaten > Anmeldedaten erstellen > OAuth-Client-ID*, Anwendungstyp **Desktop-App**. **Client-ID** und **Client-Secret** kopieren.
+5. In Jotter: Einstellungen > Google Drive…, „Google Drive verwenden“ anhaken, **Client-Datei (.json) importieren…** klicken und die Datei wählen, die du für den Client aus Schritt 4 herunterladen kannst (oder ID und Secret einfügen), **Mit Google anmelden** klicken und mit **Auswählen…** den Ordner wählen.
+
+**Ganz ohne Eintippen:** Lege diese heruntergeladene Datei neben `Jotter.App.exe` und benenne sie in `google-client.json` um (oder setze die Umgebungsvariablen `JOTTER_GOOGLE_CLIENT_ID` und `JOTTER_GOOGLE_CLIENT_SECRET`). Jotter nutzt sie dann als eingebauten Client, und im Dialog genügen **Mit Google anmelden** und der Ordner. Google verlangt für jede App mit Google-Anmeldung einen Client, jemand muss ihn also einmal anlegen; liegt die Datei beim Programm, braucht es sonst niemand. Das Secret eines Desktop-Clients ist in Googles Modell nicht vertraulich, gehört aber trotzdem nicht in ein öffentliches Repository.
+
+Jotter fragt den Google-Drive-Zugriff (voller Zugriff) an, weil es Aufnahmen lesen muss, die andere Apps in den Ordner legen; der engere Zugriff „nur von der App erstellte Dateien“ würde das nicht erlauben. Client-Secret und Anmelde-Token werden mit Windows-DPAPI für deinen Benutzer verschlüsselt gespeichert und nie protokolliert. Aufnahmen werden nur zwischen deinem PC und deinem eigenen Drive ausgetauscht; mit den optionalen API-Anbietern gehen Audio/Text wie oben beschrieben an diese Anbieter.
 
 ## Updates
 
