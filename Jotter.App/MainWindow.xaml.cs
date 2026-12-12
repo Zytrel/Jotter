@@ -546,7 +546,7 @@ public partial class MainWindow : Window
                 Dispatcher.BeginInvoke(() => SetStatus(Strings.Get("UpdateDownloading", p)));
             }, CancellationToken.None));
             Log.Info("Starting the installer of " + u.Tag);
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path, "/SILENT /SUPPRESSMSGBOXES /NORESTART /RESTARTJOTTER") { UseShellExecute = true });
+            UpdateChecker.Installer.Start(path);
             await QuitAsync();
         }
         catch (Exception ex)

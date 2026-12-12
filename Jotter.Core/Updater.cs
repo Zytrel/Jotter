@@ -94,12 +94,21 @@ public sealed record UpdateResult(UpdateInfo? Update, string? Error);
 /// Looks on the GitHub releases of Jotter for a newer version. The only request is one GET of the public release list
 /// (no account, nothing about the user or the installation is sent besides the usual User-Agent "Jotter/1.0").
 /// </summary>
+/// <summary>Asset rule without a way to start it: the update is only offered, the user installs it.</summary>
+sealed class NoSelfInstall(Regex name) : IUpdateInstaller
+{
+    public Regex AssetName => name;
+    public void Start(string path) => throw new PlatformNotSupportedException("This platform cannot start the installer by itself.");
+}
+
 public static class UpdateChecker
 {
     public const string Repo = "Zytrel/Jotter";
     public static string ListUrl => $"https://api.github.com/repos/{Repo}/releases?per_page=30";
     /// <summary>The installer built by installer/build-installer.ps1 for a Release build.</summary>
-    static readonly Regex InstallerName = new(@"^Jotter-Setup-v.+-Release\.exe$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    public static readonly Regex WindowsInstallerName = new(@"^Jotter-Setup-v.+-Release\.exe$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    /// <summary>The platform's installer rule; the UI sets it at start-up (default: the Windows installer name, nothing can be started).</summary>
+    public static IUpdateInstaller Installer { get; set; } = new NoSelfInstall(WindowsInstallerName);
     static readonly string[] AllowedDownloadHosts = ["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"];
 
     /// <summary>True when the check may happen now: at most once a day, unless the last attempt is in the future (clock change).</summary>
@@ -121,8 +130,9 @@ public static class UpdateChecker
     }
 
     /// <summary>The newest release that is newer than <paramref name="currentVersion"/> and allowed by the channel, or null.</summary>
-    public static UpdateInfo? Pick(string json, string currentVersion, bool includePrereleases)
+    public static UpdateInfo? Pick(string json, string currentVersion, bool includePrereleases, IUpdateInstaller? installer = null)
     {
+        var assetName = (installer ?? Installer).AssetName;
         var current = AppVersion.TryParse(currentVersion);
         if (current == null) return null;
         using var doc = JsonDocument.Parse(json);
@@ -142,7 +152,7 @@ public static class UpdateChecker
                 foreach (var a in assets.EnumerateArray())
                 {
                     var name = Str(a, "name");
-                    if (!InstallerName.IsMatch(name)) continue;
+                    if (!assetName.IsMatch(name)) continue;
                     info.AssetName = name; info.AssetUrl = Str(a, "browser_download_url");
                     info.AssetSize = a.TryGetProperty("size", out var s) && s.TryGetInt64(out var n) ? n : 0;
                     info.Digest = Str(a, "digest");
@@ -161,8 +171,8 @@ public static class UpdateChecker
         => url.StartsWith($"https://github.com/{Repo}/", StringComparison.Ordinal) ? url : $"https://github.com/{Repo}/releases/tag/{Uri.EscapeDataString(tag)}";
 
     /// <summary>Whether the installer of this release may be downloaded and started by Jotter: right file name, a GitHub download address and a checksum to verify against.</summary>
-    public static bool CanInstall(UpdateInfo u)
-        => InstallerName.IsMatch(u.AssetName) && u.AssetSize > 0 && IsAllowedUrl(u.AssetUrl)
+    public static bool CanInstall(UpdateInfo u, IUpdateInstaller? installer = null)
+        => (installer ?? Installer).AssetName.IsMatch(u.AssetName) && u.AssetSize > 0 && IsAllowedUrl(u.AssetUrl)
            && u.AssetUrl.StartsWith($"https://github.com/{Repo}/releases/download/", StringComparison.Ordinal)
            && u.Digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) && u.Digest.Length == 7 + 64;
 

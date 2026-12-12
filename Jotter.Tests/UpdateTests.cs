@@ -134,3 +134,25 @@ public class UpdateDefaultsTests
         Assert.True(System.Text.Json.JsonSerializer.Deserialize<Settings>("{}")!.AutoUpdate);
     }
 }
+
+public class UpdateInstallerRuleTests
+{
+    sealed class LinuxRule : IUpdateInstaller
+    {
+        public System.Text.RegularExpressions.Regex AssetName { get; } = new(@"^Jotter-v.+-x86_64\.AppImage$");
+        public void Start(string path) { }
+    }
+
+    [Fact] public void DefaultRuleDoesNotStartAnything()
+        => Assert.Throws<PlatformNotSupportedException>(() => UpdateChecker.Installer.Start("x"));
+
+    [Fact] public void PlatformRuleDecidesWhichAssetIsChosen()
+    {
+        {
+            var json = "[{\"tag_name\":\"v2.0.0\",\"html_url\":\"https://github.com/Zytrel/Jotter/releases/tag/v2.0.0\",\"assets\":["
+                + "{\"name\":\"Jotter-Setup-v2.0.0-Release.exe\",\"browser_download_url\":\"https://github.com/x\",\"size\":1},"
+                + "{\"name\":\"Jotter-v2.0.0-x86_64.AppImage\",\"browser_download_url\":\"https://github.com/Zytrel/Jotter/releases/download/v2.0.0/a\",\"size\":5}]}]";
+            Assert.Equal("Jotter-v2.0.0-x86_64.AppImage", UpdateChecker.Pick(json, "1.0.0", false, new LinuxRule())!.AssetName);
+        }
+    }
+}
