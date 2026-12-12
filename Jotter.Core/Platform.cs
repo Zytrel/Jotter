@@ -52,3 +52,15 @@ public interface IGpuDetector
     /// <summary>The adapter with the most video memory; null if nothing can be read. Never throws.</summary>
     GpuInfo? Detect();
 }
+
+/// <summary>
+/// How a downloaded update is installed on this platform: which release asset belongs to it and how it is started.
+/// Windows: the Inno Setup installer. Other platforms: no self-install (the package manager or the release page does it).
+/// </summary>
+public interface IUpdateInstaller
+{
+    /// <summary>File name of the release asset for this platform (checked before anything is downloaded).</summary>
+    System.Text.RegularExpressions.Regex AssetName { get; }
+    /// <summary>Starts the verified installer; the caller closes the app afterwards.</summary>
+    void Start(string path);
+}

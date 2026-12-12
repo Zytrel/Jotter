@@ -19,5 +19,6 @@ static class PlatformServices
     {
         SecretStores.Current = new DpapiSecretStore();
         Trash.Current = new RecycleBin();
+        UpdateChecker.Installer = new InnoSetupInstaller();
     }
 }
