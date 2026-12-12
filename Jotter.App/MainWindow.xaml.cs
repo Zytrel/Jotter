@@ -764,12 +764,6 @@ public partial class MainWindow : Window
     /// <summary>What the Retry button does for the error currently shown (null: no retry offered).</summary>
     Action? retryAction;
 
-    static ModelLoadException? FindModelLoadFailure(Exception? ex)
-    {
-        for (; ex != null; ex = ex.InnerException) if (ex is ModelLoadException m) return m;
-        return null;
-    }
-
     void Retry_Click(object sender, RoutedEventArgs e)
     {
         modelLoadBlocked = false;
@@ -817,12 +811,8 @@ public partial class MainWindow : Window
         if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); return; }
         RefreshList();
         var files = NoteProcessor.ListFiles(folder);   // one listing for all three kinds of work
-        var todo = NoteProcessor.FindNew(files).ToList();
-        var transcribeOnly = NoteProcessor.FindUntranscribed(files).Where(f => !noSpeech.Contains(f)).ToList();   // named recordings without a transcript: transcript only, never renamed
-        todo.AddRange(transcribeOnly);
-        var retitle = NoteProcessor.FindUnnamedOrphanTranscripts(files).Where(f => !noSpeech.Contains(f)).ToList();   // transcript-only notes: title and date from the text
-        todo.AddRange(retitle);
-        Log.Info($"Scan of {folder}: {todo.Count} new recording(s)" + (transcribeOnly.Count > 0 ? $" ({transcribeOnly.Count} named without transcript)" : ""));
+        var plan = ScanPlan.Build(files, noSpeech);
+        var todo = plan.Todo; var transcribeOnly = plan.TranscribeOnly;
         if (todo.Count == 0) { SetReady(); ProgressStrip.Visibility = Visibility.Collapsed; return; }
 
         var api = settings.Api;
@@ -832,38 +822,14 @@ public partial class MainWindow : Window
         StatusKey = "Working"; SetStatus("");
 
         await using var svc = CreateServices();
-        int errors = 0; string lastError = "";
         curTotal = todo.Count;
-        for (int i = 0; i < todo.Count; i++)
-        {
-            if (autoPaused || quitting) { Log.Info($"Paused: {todo.Count - i} recording(s) left for later"); break; }
-            curIndex = i + 1; curFile = Path.GetFileName(todo[i]);
-            Report(new ProgressInfo(ProgressKind.Transcribing));
-            try
-            {
-                var path = todo[i]; var token = runCts!.Token;
-                if (retitle.Contains(path)) await Task.Run(() => svc.Proc.RetitleTranscriptAsync(path, token));
-                else if (transcribeOnly.Contains(path)) await Task.Run(() => svc.Proc.RetranscribeAsync(path, token));
-                else { await Task.Run(() => svc.Proc.ProcessAsync(path, token)); if (!IsVisible) { hiddenProcessed++; SetBadge(true); } }
-            }
-            catch (NoSpeechException) { Log.Info("No speech in " + todo[i] + ": no transcript written"); if (transcribeOnly.Contains(todo[i]) || retitle.Contains(todo[i])) noSpeech.Add(todo[i]); }
-            catch (OperationCanceledException) when (autoPaused || quitting) { Log.Info("Stopped during " + todo[i]); break; }
-            catch (Exception ex)
-            {
-                errors++; lastError = $"{curFile}: {ex.Message}"; MarkFailed();
-                if (ex is not IOException) failedFiles.Add(todo[i]);   // file errors (still syncing, locked) are tried again
-                Log.Error("Processing failed for " + todo[i], ex);
-                if (FindModelLoadFailure(ex) is { } load)
-                {
-                    // The same model would fail for every remaining recording: stop here with one error; Retry tries again.
-                    lastError = load.Message;
-                    modelLoadBlocked = true;
-                    Log.Info($"Speech model unavailable: stopping this run, {todo.Count - i - 1} recording(s) left for Retry");
-                    break;
-                }
-            }
-            RefreshList();
-        }
+        var result = await NoteRunner.RunAsync(plan, svc.Proc, noSpeech, failedFiles, () => autoPaused || quitting, runCts!.Token,
+            onStart: (index, total, path) => { curIndex = index; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Transcribing)); },
+            onNewProcessed: _ => { if (!IsVisible) { hiddenProcessed++; SetBadge(true); } },
+            onError: _ => MarkFailed(),
+            afterEach: RefreshList);
+        int errors = result.Errors; string lastError = result.LastError;
+        if (result.ModelLoadBlocked) modelLoadBlocked = true;
         if (autoPaused) { ProgressStrip.Visibility = Visibility.Collapsed; SetReady(); RefreshList(); return; }
         // Failed recordings keep their old name, so a new scan picks up exactly those (plus anything new).
         if (errors > 0) retryAction = () => _ = ScanAndProcessAsync();
