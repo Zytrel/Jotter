@@ -1,0 +1,84 @@
+namespace Jotter.Core;
+
+/// <summary>What one scan of the folder found to do: new recordings, named ones without transcript, and transcript-only notes.</summary>
+public sealed class ScanPlan
+{
+    /// <summary>All files to handle, in the order they are processed.</summary>
+    public List<string> Todo { get; } = [];
+    /// <summary>Named recordings without transcript: transcript only, never renamed.</summary>
+    public HashSet<string> TranscribeOnly { get; } = new(FileNames.Comparer);
+    /// <summary>Transcript-only notes: title and date from the text.</summary>
+    public HashSet<string> Retitle { get; } = new(FileNames.Comparer);
+
+    public static ScanPlan Build(IReadOnlyCollection<string> files, NoSpeechMemory noSpeech)
+    {
+        var plan = new ScanPlan();
+        plan.Todo.AddRange(NoteProcessor.FindNew(files));
+        foreach (var f in NoteProcessor.FindUntranscribed(files).Where(f => !noSpeech.Contains(f))) { plan.TranscribeOnly.Add(f); plan.Todo.Add(f); }
+        foreach (var f in NoteProcessor.FindUnnamedOrphanTranscripts(files).Where(f => !noSpeech.Contains(f))) { plan.Retitle.Add(f); plan.Todo.Add(f); }
+        return plan;
+    }
+}
+
+/// <summary>Outcome of <see cref="NoteRunner.RunAsync"/>.</summary>
+public sealed record RunResult(int Errors, string LastError, bool ModelLoadBlocked);
+
+/// <summary>
+/// The processing queue of one run, without any UI: works through a <see cref="ScanPlan"/> file by file, remembers recordings
+/// without speech and failed files, and stops at once when the same model cannot be loaded. The UI reports through callbacks.
+/// </summary>
+public static class NoteRunner
+{
+    public static async Task<RunResult> RunAsync(
+        ScanPlan plan, NoteProcessor processor, NoSpeechMemory noSpeech, NoSpeechMemory failedFiles,
+        Func<bool> shouldStop, CancellationToken ct,
+        Action<int, int, string>? onStart = null,        // (1-based index, total, path)
+        Action<string>? onNewProcessed = null,           // a new recording was processed completely
+        Action<Exception>? onError = null,
+        Action? afterEach = null)
+    {
+        int errors = 0; string lastError = ""; var blocked = false;
+        var todo = plan.Todo;
+        for (int i = 0; i < todo.Count; i++)
+        {
+            if (shouldStop()) { Log.Info($"Paused: {todo.Count - i} recording(s) left for later"); break; }
+            var path = todo[i];
+            var curFile = Path.GetFileName(path);
+            onStart?.Invoke(i + 1, todo.Count, path);
+            try
+            {
+                if (plan.Retitle.Contains(path)) await Task.Run(() => processor.RetitleTranscriptAsync(path, ct));
+                else if (plan.TranscribeOnly.Contains(path)) await Task.Run(() => processor.RetranscribeAsync(path, ct));
+                else { await Task.Run(() => processor.ProcessAsync(path, ct)); onNewProcessed?.Invoke(path); }
+            }
+            catch (NoSpeechException)
+            {
+                Log.Info("No speech in " + path + ": no transcript written");
+                if (plan.TranscribeOnly.Contains(path) || plan.Retitle.Contains(path)) noSpeech.Add(path);
+            }
+            catch (OperationCanceledException) when (shouldStop()) { Log.Info("Stopped during " + path); break; }
+            catch (Exception ex)
+            {
+                errors++; lastError = $"{curFile}: {ex.Message}"; onError?.Invoke(ex);
+                if (ex is not IOException) failedFiles.Add(path);   // file errors (still syncing, locked) are tried again
+                Log.Error("Processing failed for " + path, ex);
+                if (FindModelLoadFailure(ex) is { } load)
+                {
+                    // The same model would fail for every remaining recording: stop here with one error; Retry tries again.
+                    lastError = load.Message;
+                    blocked = true;
+                    Log.Info($"Speech model unavailable: stopping this run, {todo.Count - i - 1} recording(s) left for Retry");
+                    break;
+                }
+            }
+            afterEach?.Invoke();
+        }
+        return new RunResult(errors, lastError, blocked);
+    }
+
+    static ModelLoadException? FindModelLoadFailure(Exception? ex)
+    {
+        for (; ex != null; ex = ex.InnerException) if (ex is ModelLoadException m) return m;
+        return null;
+    }
+}
