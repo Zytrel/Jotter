@@ -44,7 +44,8 @@ public sealed class NotifyIconTray : ITray
         Log.Info("Tray badge " + (on ? "on" : "off"));
     }
 
-    public void ShowHint(string title, string text) => icon.ShowBalloonTip(3000, title, text, Forms.ToolTipIcon.Info);
+    // ToolTipIcon.None: the Info icon is a blue "i"; the notification then shows the (gray) app icon only.
+    public void ShowHint(string title, string text) => icon.ShowBalloonTip(3000, title, text, Forms.ToolTipIcon.None);
 
     public void Dispose()
     {
