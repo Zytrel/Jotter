@@ -1,4 +1,5 @@
 using Jotter.Core;
+using Jotter.Local;
 using Xunit;
 
 public class LlamaCpuBackendTests

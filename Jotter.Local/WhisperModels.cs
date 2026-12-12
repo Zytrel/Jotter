@@ -1,6 +1,8 @@
 using Whisper.net.Ggml;
 
-namespace Jotter.Core;
+using Jotter.Core;
+
+namespace Jotter.Local;
 
 public sealed record WhisperModelInfo(string Id, GgmlType Type, int SizeMb);
 

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using Jotter.Core;
+using Jotter.Local;
 using Xunit;
 
 public class ApiTests

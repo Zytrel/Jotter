@@ -1,6 +1,8 @@
 using Whisper.net.Ggml;
 
-namespace Jotter.Core;
+using Jotter.Core;
+
+namespace Jotter.Local;
 
 /// <summary>A local model file that Jotter can download: one of the Whisper models or the title/correction model.</summary>
 public sealed record LocalModel(string Id, string FileName, string Url, ProgressKind Kind);

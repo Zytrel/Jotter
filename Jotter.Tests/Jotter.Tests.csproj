@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Jotter.Core\Jotter.Core.csproj" />
+    <ProjectReference Include="..\Jotter.Local\Jotter.Local.csproj" />
   </ItemGroup>
 
   <ItemGroup>

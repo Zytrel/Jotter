@@ -3,10 +3,9 @@ using LLama;
 using LLama.Common;
 using LLama.Sampling;
 
-namespace Jotter.Core;
+using Jotter.Core;
 
-/// <summary>Fixes transcript passages that Whisper marked as unclear, e.g. ("word"?).</summary>
-public interface ITranscriptCorrector { Task<string> CorrectAsync(string transcript, CancellationToken ct = default); }
+namespace Jotter.Local;
 
 /// <summary>
 /// Small local LLM (GGUF via LLamaSharp, graphics card with CPU fallback). Generates titles and corrects unclear passages.
