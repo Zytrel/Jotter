@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using Jotter.Core;
+using Jotter.Local;
 using Xunit;
 
 namespace Jotter.Tests;

@@ -1,4 +1,6 @@
-namespace Jotter.Core;
+using Jotter.Core;
+
+namespace Jotter.Local;
 
 /// <summary>Checks that the CUDA 12 runtime DLLs the GPU build of Whisper depends on can be found (NVIDIA driver alone is not enough).</summary>
 public static class CudaRuntime

@@ -1,4 +1,6 @@
-namespace Jotter.Core;
+using Jotter.Core;
+
+namespace Jotter.Local;
 
 /// <summary>
 /// The graphics card runtime the local models use. CUDA (Nvidia) today; Vulkan can be added as a second implementation,

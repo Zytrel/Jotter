@@ -1,7 +1,9 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.X86;
 
-namespace Jotter.Core;
+using Jotter.Core;
+
+namespace Jotter.Local;
 
 /// <summary>
 /// The CUDA build of llama.cpp (ggml.dll) imports ggml-cpu.dll, which ships in four CPU variants with the same file name.

@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Jotter.Core;
+using Jotter.Local;
 
 namespace Jotter.App;
 

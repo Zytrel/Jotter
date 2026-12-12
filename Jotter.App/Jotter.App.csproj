@@ -22,6 +22,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Jotter.Core\Jotter.Core.csproj" />
+    <ProjectReference Include="..\Jotter.Local\Jotter.Local.csproj" />
     <!-- Native assets are published from the App project: exclude the colliding CPU variants (see Jotter.Core.csproj). -->
     <PackageReference Include="LLamaSharp.Backend.Cpu" Version="0.25.0" ExcludeAssets="all" GeneratePathProperty="true" />
     <PackageReference Include="NAudio" Version="2.2.1" />

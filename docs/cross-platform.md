@@ -13,7 +13,8 @@ Status: Phase 0 (foundation) is done; the Android prototype and the Wear OS reco
 
 | Layer | Project | Contents | Platforms |
 |---|---|---|---|
-| Core | `Jotter.Core` | naming, scan, pipeline (`NoteProcessor`), API backends, settings model, `ISecretStore`, `IAudioTools`, the platform interfaces, `NoteFiles`, `FfmpegAudioTools`, `Loudness` | any .NET 10 target |
+| Core | `Jotter.Core` | naming, scan, pipeline (`NoteProcessor`), API backends, settings model, `ISecretStore`, `IAudioTools`, the platform interfaces, `NoteFiles`, `FfmpegAudioTools`, `Loudness`, `ITranscriber`; no native packages | any .NET 10 target |
+| Local inference | `Jotter.Local` | `WhisperTranscriber`, `LocalLlm`, `ModelManager`, `WhisperModels`, GPU backends (CUDA runtime checks, llama CPU preload) with the Whisper.net and LLamaSharp native packages | desktop (Windows today) |
 | Windows UI | `Jotter.App` (WPF) | UI, tray, autostart, NAudio (`AudioTools`), DPAPI (`DpapiSecretStore`) | Windows |
 | Shared UI | `Jotter.Avalonia` | list of notes + transcript (proof today) | Windows, Linux |
 | Mobile | planned | Android app (Kotlin or .NET MAUI/Avalonia, to decide), Wear OS in native Kotlin | later |
@@ -36,7 +37,7 @@ Status: Phase 0 (foundation) is done; the Android prototype and the Wear OS reco
 
 ## Open items for the next phases
 
-- **Split Core**: `Jotter.Core` still carries the native Whisper/LLamaSharp runtimes (CUDA, CPU) that mobile does not want. Move local inference (`WhisperTranscriber`, `LocalLlm`, `LlamaCpuBackend`, `CudaRuntime`, `ModelManager`) into a `Jotter.Local` project and keep Core free of native packages.
+- ~~Split Core~~ (done): local inference lives in `Jotter.Local`; `Jotter.Core` has no native packages.
 - **Status lights and app state**: the light logic and processing queue live in `MainWindow.xaml.cs`; extract them into a UI-independent view model so Avalonia and mobile reuse them.
 - **Paths**: `Settings` already uses `Environment.SpecialFolder`, which maps to `~/.config` on Linux. Android needs an app-specific path provider.
 - **Avalonia parity**: playback, rename/delete, settings, theme, tray (Avalonia `TrayIcon`), then retire WPF once nothing is missing.
