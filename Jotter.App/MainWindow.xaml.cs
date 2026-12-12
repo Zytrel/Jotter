@@ -134,14 +134,14 @@ public partial class MainWindow : Window
     void MarkFailed() { lights.MarkFailed(LightState()); UpdateLights(); }
     bool LocalOnGpu() => whisperCache is { } w && (w.Loaded ? w.UsingGpu : plannedGpu);
 
-    /// <summary>Green = this backend is doing work right now, red = not in use, red x = something failed on it in the last run.</summary>
+    /// <summary>Green = this backend is doing work right now, faint grey = not in use, red x = something failed on it in the last run.</summary>
     void UpdateLights()
     {
         var current = scanning ? CurrentBackend() : null;
         bool gpu = current == Backend.Gpu, cpu = current == Backend.Cpu, cloud = current == Backend.Cloud;
         void Set(System.Windows.Shapes.Ellipse dot, FrameworkElement x, FrameworkElement host, bool on, bool failed, string name, string key)
         {
-            dot.Fill = (System.Windows.Media.Brush)FindResource(on && !failed ? "StatusOn" : "Danger");
+            dot.Fill = (System.Windows.Media.Brush)FindResource(on && !failed ? "StatusOn" : "StatusIdle");
             dot.Visibility = failed ? Visibility.Collapsed : Visibility.Visible;
             x.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
             host.ToolTip = Strings.Get("LightTip", name, Strings.Get(failed ? "LightFailed" : on ? "LightOn" : "LightOff"), Strings.Get(key));

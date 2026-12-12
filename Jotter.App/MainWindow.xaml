@@ -122,21 +122,21 @@
             <StackPanel Margin="14,0,0,0" VerticalAlignment="Center" TextBlock.FontSize="9">
             <StackPanel x:Name="CpuLight" Orientation="Horizontal" Background="Transparent">
               <Grid Width="8" Height="8" VerticalAlignment="Center">
-                <Ellipse x:Name="CpuDot" Width="6" Height="6" Fill="{DynamicResource Danger}"/>
+                <Ellipse x:Name="CpuDot" Width="6" Height="6" Fill="{DynamicResource StatusIdle}"/>
                 <TextBlock x:Name="CpuX" Text="✕" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource Danger}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
               </Grid>
               <TextBlock Text="CPU" Margin="4,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
             </StackPanel>
             <StackPanel x:Name="GpuLight" Orientation="Horizontal" Background="Transparent">
               <Grid Width="8" Height="8" VerticalAlignment="Center">
-                <Ellipse x:Name="GpuDot" Width="6" Height="6" Fill="{DynamicResource Danger}"/>
+                <Ellipse x:Name="GpuDot" Width="6" Height="6" Fill="{DynamicResource StatusIdle}"/>
                 <TextBlock x:Name="GpuX" Text="✕" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource Danger}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
               </Grid>
               <TextBlock Text="GPU" Margin="4,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
             </StackPanel>
             <StackPanel x:Name="CloudLight" Orientation="Horizontal" Background="Transparent">
               <Grid Width="8" Height="8" VerticalAlignment="Center">
-                <Ellipse x:Name="CloudDot" Width="6" Height="6" Fill="{DynamicResource Danger}"/>
+                <Ellipse x:Name="CloudDot" Width="6" Height="6" Fill="{DynamicResource StatusIdle}"/>
                 <TextBlock x:Name="CloudX" Text="✕" FontSize="8" FontWeight="Bold" Foreground="{DynamicResource Danger}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
               </Grid>
               <TextBlock Text="Cloud" Margin="4,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
