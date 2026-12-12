@@ -134,7 +134,7 @@ public partial class MainWindow : Window
     void MarkFailed() { lights.MarkFailed(LightState()); UpdateLights(); }
     bool LocalOnGpu() => whisperCache is { } w && (w.Loaded ? w.UsingGpu : plannedGpu);
 
-    /// <summary>Green = this backend is doing work right now, transparent = not in use (all dots have an outline: black in light, light grey in dark theme), red x = something failed on it in the last run.</summary>
+    /// <summary>Green = this backend is doing work right now, transparent = not in use (all dots have an outline in the label color), red x = something failed on it in the last run.</summary>
     void UpdateLights()
     {
         var current = scanning ? CurrentBackend() : null;
