@@ -127,43 +127,11 @@ public partial class MainWindow : Window
     }
 
     bool plannedGpu;   // set when the services are created: the device the local speech model will use
-    ProgressKind? activity;   // what the run is doing right now (null: nothing that uses a backend)
-    bool gpuFailed, cpuFailed, cloudFailed;   // something failed on that backend during the last run: shown as a red x
-    bool transcribeFellBack, textFellBack;   // the online service failed in this run: the local model does that step now
+    readonly StatusLights lights = new();
 
-    enum Backend { Cpu, Gpu, Cloud }
-
-    /// <summary>
-    /// The backend that does the current step: the online service when it is switched on for that step and has not failed in
-    /// this run; otherwise the local model of that step. The speech model follows its own device (it is on the CPU on old or small
-    /// cards); the local AI model for titles and corrections always asks for the graphics card when there is one.
-    /// </summary>
-    Backend? CurrentBackend()
-    {
-        if (activity is not { } a) return null;
-        var api = settings.Api;
-        var text = a is ProgressKind.Correcting or ProgressKind.Titling or ProgressKind.LoadingLlm;
-        var work = a is ProgressKind.Transcribing or ProgressKind.Correcting or ProgressKind.Titling or ProgressKind.LoadingModel or ProgressKind.LoadingLlm;
-        if (!work) return null;
-        if (a is not (ProgressKind.LoadingModel or ProgressKind.LoadingLlm) && (text ? api.TextEnabled && !textFellBack : api.TranscribeEnabled && !transcribeFellBack)) return Backend.Cloud;
-        return (text ? settings.UseLlm && Gpu != null : LocalOnGpu()) ? Backend.Gpu : Backend.Cpu;
-    }
-
-    /// <summary>Marks the backend that was working when something failed.</summary>
-    void MarkFailed()
-    {
-        switch (CurrentBackend())
-        {
-            case Backend.Cloud: cloudFailed = true; break;
-            case Backend.Gpu: gpuFailed = true; break;
-            case Backend.Cpu: cpuFailed = true; break;
-            default:   // failed outside of a step (e.g. while reading the file): blame the backend of the speech step
-                if (settings.Api.TranscribeEnabled && !transcribeFellBack) cloudFailed = true; else if (LocalOnGpu()) gpuFailed = true; else cpuFailed = true;
-                break;
-        }
-        UpdateLights();
-    }
-
+    LightInputs LightState() => new(settings.Api.TranscribeEnabled, settings.Api.TextEnabled, settings.UseLlm, Gpu != null, LocalOnGpu());
+    Backend? CurrentBackend() => lights.Current(LightState());
+    void MarkFailed() { lights.MarkFailed(LightState()); UpdateLights(); }
     bool LocalOnGpu() => whisperCache is { } w && (w.Loaded ? w.UsingGpu : plannedGpu);
 
     /// <summary>Green = this backend is doing work right now, red = not in use, red x = something failed on it in the last run.</summary>
@@ -178,9 +146,9 @@ public partial class MainWindow : Window
             x.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
             host.ToolTip = Strings.Get("LightTip", name, Strings.Get(failed ? "LightFailed" : on ? "LightOn" : "LightOff"), Strings.Get(key));
         }
-        Set(CpuDot, CpuX, CpuLight, cpu, cpuFailed, "CPU", "LightCpuInfo");
-        Set(GpuDot, GpuX, GpuLight, gpu, gpuFailed, "GPU", "LightGpuInfo");
-        Set(CloudDot, CloudX, CloudLight, cloud, cloudFailed, Strings.Get("LightCloudName"), "LightCloudInfo");
+        Set(CpuDot, CpuX, CpuLight, cpu, lights.CpuFailed, "CPU", "LightCpuInfo");
+        Set(GpuDot, GpuX, GpuLight, gpu, lights.GpuFailed, "GPU", "LightGpuInfo");
+        Set(CloudDot, CloudX, CloudLight, cloud, lights.CloudFailed, Strings.Get("LightCloudName"), "LightCloudInfo");
     }
 
     void FolderHost_SizeChanged(object sender, SizeChangedEventArgs e) => FitFolder();
@@ -600,9 +568,9 @@ public partial class MainWindow : Window
         get => scanningFlag;
         set
         {
-            if (value && !scanningFlag) { gpuFailed = cpuFailed = cloudFailed = false; transcribeFellBack = textFellBack = false; }   // a new run: forget the failures of the last one
+            if (value && !scanningFlag) lights.ResetFailures();   // a new run: forget the failures of the last one
             scanningFlag = value;
-            if (!value) activity = null;
+            if (!value) lights.Activity = null;
             UpdateLights();
         }
     }
@@ -634,7 +602,7 @@ public partial class MainWindow : Window
 
     void Report(ProgressInfo p) => Dispatcher.InvokeAsync(() =>
     {
-        if (scanning) { activity = p.Kind; }
+        if (scanning) { lights.Activity = p.Kind; }
         var pct = p.Percent >= 0 ? $"{p.Percent}%" : "…";
         PhaseText.Text = p.Kind switch
         {
@@ -718,7 +686,7 @@ public partial class MainWindow : Window
 
     bool cpuNoticeShown;
 
-    void CloudFailed(bool text) => Dispatcher.InvokeAsync(() => { cloudFailed = true; if (text) textFellBack = true; else transcribeFellBack = true; UpdateLights(); });
+    void CloudFailed(bool text) => Dispatcher.InvokeAsync(() => { lights.MarkCloudFailed(text); UpdateLights(); });
 
     Services CreateServices()
     {
@@ -749,7 +717,7 @@ public partial class MainWindow : Window
             whisperCache = new WhisperTranscriber(ModelsDir, settings.SpeechLanguage, WhisperModels.Get(modelId).Type, Report, AskRepair, device,
                 onGpuFailed: _ =>
                 {
-                    Dispatcher.InvokeAsync(() => { gpuFailed = true; UpdateLights(); });
+                    Dispatcher.InvokeAsync(() => { lights.MarkGpuFailed(); UpdateLights(); });
                     if (!autoDevice) currentWarn?.Invoke(Strings.Get("GpuFellBack"));   // in "Auto" the fallback is expected
                     settings.WhisperDevice = "cpu"; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); }
                     whisperKey = $"{modelId}|{WhisperDevice.Cpu}|{settings.SpeechLanguage}";   // it runs on the CPU now: no reload because of the changed setting
