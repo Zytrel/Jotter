@@ -114,18 +114,20 @@ public static class UpdateChecker
     /// <summary>True when the check may happen now: at most once a day, unless the last attempt is in the future (clock change).</summary>
     public static bool Due(DateTime last, DateTime now) => last > now || now - last >= TimeSpan.FromHours(24);
 
-    public static async Task<UpdateResult> CheckAsync(string currentVersion, bool includePrereleases, CancellationToken ct, HttpMessageHandler? handler = null)
+    public static async Task<UpdateResult> CheckAsync(string currentVersion, bool includePrereleases, CancellationToken ct, HttpMessageHandler? handler = null, TimeSpan? timeout = null)
     {
         try
         {
-            using var http = ApiHttp.Create(TimeSpan.FromSeconds(20), handler);
+            using var http = ApiHttp.Create(timeout ?? TimeSpan.FromSeconds(20), handler);
             using var req = new HttpRequestMessage(HttpMethod.Get, ListUrl);
             req.Headers.Accept.ParseAdd("application/vnd.github+json");
             using var resp = await http.SendAsync(req, ct);
             if (!resp.IsSuccessStatusCode) return new(null, $"HTTP {(int)resp.StatusCode}");
             return new(Pick(await resp.Content.ReadAsStringAsync(ct), currentVersion, includePrereleases), null);
         }
-        catch (OperationCanceledException) { throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        // Everything else is a failed check, also the HttpClient timeout (a TaskCanceledException): thrown out of a timer tick or a
+        // button click it would end the app with the crash dialog.
         catch (Exception ex) { Log.Info("Update check failed: " + ex.Message); return new(null, ex.Message); }
     }
 

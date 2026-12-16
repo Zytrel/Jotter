@@ -79,6 +79,20 @@ public class UpdateTests
         Assert.Null(bad.Update); Assert.Contains("403", bad.Error);
     }
 
+    sealed class Hangs : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        { await Task.Delay(Timeout.Infinite, ct); throw new InvalidOperationException(); }
+    }
+
+    /// <summary>Regression: the HttpClient timeout escaped as TaskCanceledException and ended the app from the timer tick or "Check now".</summary>
+    [Fact] public async Task Timeout_is_reported_as_an_error_not_thrown()
+    {
+        var r = await UpdateChecker.CheckAsync("1.0.0", true, default, new Hangs(), timeout: TimeSpan.FromMilliseconds(50));
+        Assert.Null(r.Update);
+        Assert.NotNull(r.Error);
+    }
+
     [Fact] public void Daily_limit()
     {
         var now = new DateTime(2026, 12, 11, 12, 0, 0);

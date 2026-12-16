@@ -191,6 +191,29 @@ public class ApiTests
         Assert.Equal(1, asked);
     }
 
+    /// <summary>An HttpClient timeout surfaces as TaskCanceledException; it must count as a failed online request, not as the user's cancel.</summary>
+    sealed class TimesOut : ITranscriber
+    {
+        public Task<string> TranscribeAsync(Stream s, CancellationToken ct = default)
+            => throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 300 seconds elapsing.", new TimeoutException());
+    }
+
+    [Fact] public async Task Timeout_of_the_online_backend_falls_back_to_local()
+    {
+        var warnings = new List<string>();
+        Assert.Equal("local", await new FallbackTranscriber(new TimesOut(), new Ok("local"), warnings.Add).TranscribeAsync(new MemoryStream()));
+        Assert.Single(warnings);
+    }
+
+    [Fact] public async Task Users_cancel_is_not_turned_into_a_fallback()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var warnings = new List<string>();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new FallbackTranscriber(new TimesOut(), new Ok("local"), warnings.Add).TranscribeAsync(new MemoryStream([1]), cts.Token));
+        Assert.Empty(warnings);
+    }
+
     [Fact] public async Task Accepted_fallback_uses_local_model()
     {
         var policy = new FallbackPolicy((_, _) => Task.FromResult(true));

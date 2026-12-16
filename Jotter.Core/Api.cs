@@ -438,7 +438,7 @@ public sealed class FallbackTranscriber(ITranscriber primary, ITranscriber fallb
         // and the fallback must still be able to read the audio.
         var bytes = await ApiTranscriber.ReadAllAsync(wav, ct);
         try { return await primary.TranscribeAsync(new MemoryStream(bytes), ct); }
-        catch (OperationCanceledException) { throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }   // a timeout of the online request is a failure like any other
         catch (Exception ex)
         {
             Log.Error("API transcription failed", ex);
@@ -459,7 +459,7 @@ public sealed class FallbackText(IAsyncTitleGenerator primaryTitles, ITranscript
     public async Task<string> GenerateAsync(string transcript, CancellationToken ct = default)
     {
         try { return await primaryTitles.GenerateAsync(transcript, ct); }
-        catch (OperationCanceledException) { throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }   // a timeout of the online request is a failure like any other
         catch (Exception ex)
         {
             Log.Error("API title failed", ex);
@@ -473,7 +473,7 @@ public sealed class FallbackText(IAsyncTitleGenerator primaryTitles, ITranscript
     public async Task<string> CorrectAsync(string transcript, CancellationToken ct = default)
     {
         try { return await primaryCorrector.CorrectAsync(transcript, ct); }
-        catch (OperationCanceledException) { throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }   // a timeout of the online request is a failure like any other
         catch (Exception ex)
         {
             Log.Error("API correction failed", ex);
