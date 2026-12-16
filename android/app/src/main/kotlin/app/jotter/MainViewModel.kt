@@ -216,12 +216,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveTranscript(text: String) {
         val key = _state.value.selectedKey ?: return
-        val note = all.firstOrNull { it.baseName == key } ?: return
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { store()?.writeTranscript(note.baseName, note.transcript, text) }
-                .onFailure { m -> _state.update { it.copy(message = "Could not save the transcript: ${m.message}") } }
+        viewModelScope.launch {
+            saveLock.withLock {
+                // Looked up inside the lock: a second save must see the transcript file the first one created, otherwise the
+                // storage provider creates "<name> (1).txt" next to it.
+                val note = all.firstOrNull { it.baseName == key } ?: return@withLock
+                val result = withContext(Dispatchers.IO) { runCatching { store()?.writeTranscript(note.baseName, note.transcript, text) } }
+                result.onSuccess { file ->
+                    if (file == null) return@onSuccess
+                    all = all.map { if (it.baseName == key) it.copy(transcript = file) else it }
+                    // The saved text is the shown transcript now (the Save button compares against it).
+                    _state.update { if (it.selectedKey == key) it.copy(transcript = text) else it }
+                }.onFailure { m -> _state.update { it.copy(message = "Could not save the transcript: ${m.message}") } }
+            }
         }
     }
+    private val saveLock = Mutex()
 
     fun retranscribe() {
         val key = _state.value.selectedKey ?: return

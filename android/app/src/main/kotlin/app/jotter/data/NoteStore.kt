@@ -30,18 +30,22 @@ class NoteStore(private val context: Context, treeUri: String) {
     val available get() = root != null && root.canRead() && root.canWrite()
 
     fun list(): List<Note> {
-        val dir = root ?: return emptyList()
-        val files = dir.listFiles().filter { it.isFile }
-        val transcripts = files.filter { it.name?.endsWith(".txt", true) == true }
-            .associateBy { it.name!!.dropLast(4).lowercase() }
-        return files.mapNotNull { f ->
-            val name = f.name ?: return@mapNotNull null
+        // Every DocumentFile property is a separate query to the storage provider: read each name once and ask "is it a file"
+        // only for recordings and transcripts, not for every entry (large folders listed several times per refresh).
+        val entries = names()
+        val transcripts = entries.filter { (f, name) -> name.endsWith(".txt", true) && f.isFile }
+            .associate { (f, name) -> name.dropLast(4).lowercase() to f }
+        return entries.mapNotNull { (f, name) ->
             val ext = name.substringAfterLast('.', "").lowercase()
-            if (ext !in AUDIO_EXTENSIONS) return@mapNotNull null
+            if (ext !in AUDIO_EXTENSIONS || !f.isFile) return@mapNotNull null
             val base = name.dropLast(ext.length + 1)
             Note(base, ext, f, transcripts[base.lowercase()], f.lastModified())
         }.sortedByDescending { it.modifiedAt }
     }
+
+    /** The folder's entries with their names (one provider query per name). */
+    private fun names(): List<Pair<DocumentFile, String>> =
+        root?.listFiles().orEmpty().mapNotNull { f -> f.name?.let { f to it } }
 
     fun readTranscript(note: Note): String =
         note.transcript?.let { f -> resolver.openInputStream(f.uri)?.use { String(it.readBytes(), Charsets.UTF_8) } }.orEmpty()
@@ -122,7 +126,10 @@ class NoteStore(private val context: Context, treeUri: String) {
     }
 
     /** All base names in the folder, for the counter rule. */
-    fun existingBaseNames(): List<String> = list().map { it.baseName }
+    fun existingBaseNames(): List<String> = names().mapNotNull { (_, name) ->
+        val ext = name.substringAfterLast('.', "").lowercase()
+        if (ext in AUDIO_EXTENSIONS) name.dropLast(ext.length + 1) else null
+    }   // names only: no file type or time queries
 
     fun fallbackTime(note: Note): LocalDateTime =
         LocalDateTime.ofInstant(Instant.ofEpochMilli(if (note.modifiedAt > 0) note.modifiedAt else System.currentTimeMillis()), ZoneId.systemDefault())
