@@ -3,7 +3,17 @@ namespace Jotter.Core;
 /// <summary>The notes of an audio folder: a note is a recording and/or a transcript with the same name.</summary>
 public static class NoteFiles
 {
-    public static bool IsAudio(string path) => NoteProcessor.Extensions.Contains(Path.GetExtension(path).ToLowerInvariant());
+    public static bool IsAudio(string path)
+    {
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        return NoteProcessor.Extensions.Contains(ext) && !IsNormalizeTemp(path, ext);
+    }
+
+    /// <summary>
+    /// The temporary file of loudness normalization ("Note.m4a.tmp.m4a"). It normally lives for seconds, but one left behind by a
+    /// crash or power loss must not show up as a note of its own or be processed as a new recording.
+    /// </summary>
+    static bool IsNormalizeTemp(string path, string ext) => Path.GetFileNameWithoutExtension(path).EndsWith(ext + ".tmp", StringComparison.OrdinalIgnoreCase);
 
     public static int CountRecordings(string folder) => Directory.EnumerateFiles(folder).Count(IsAudio);
 
@@ -20,7 +30,12 @@ public static class NoteFiles
             .ToList();
 
     /// <summary>The recording of the note, or null for a transcript-only note.</summary>
-    public static string? FindAudio(string folder, string name) => Directory.EnumerateFiles(folder, name + ".*").FirstOrDefault(IsAudio);
+    /// <remarks>
+    /// The pattern "name.*" also matches longer names that only start with this one ("Title.m4a" for "Title.v2.m4a", or the
+    /// normalization temp file), so the name is compared exactly; otherwise Delete could remove another note's recording.
+    /// </remarks>
+    public static string? FindAudio(string folder, string name) =>
+        Directory.EnumerateFiles(folder, name + ".*").FirstOrDefault(f => IsAudio(f) && FileNames.Same(Path.GetFileNameWithoutExtension(f), name));
 
     public static string TranscriptPath(string folder, string name) => Path.Combine(folder, name + ".txt");
 
