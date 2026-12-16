@@ -184,9 +184,14 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     {
         await EnsureAsync(ct);
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
-        using var buffer = new MemoryStream();
-        await wav.CopyToAsync(buffer, ct);
-        var bytes = buffer.ToArray();
+        byte[] bytes;
+        if (wav is MemoryStream whole && whole.Position == 0) bytes = whole.ToArray();   // the usual case: no second growing buffer
+        else
+        {
+            using var buffer = new MemoryStream();
+            await wav.CopyToAsync(buffer, ct);
+            bytes = buffer.ToArray();
+        }
         var seconds = Seconds(bytes.Length);
 
         try { return await RunAsync(bytes, seconds, ct); }

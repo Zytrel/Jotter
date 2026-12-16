@@ -115,6 +115,8 @@ public static class ApiTranscriber
 
     internal static async Task<byte[]> ReadAllAsync(Stream s, CancellationToken ct)
     {
+        // The decoded audio usually is a MemoryStream already: one copy instead of a growing buffer plus a copy (a long recording is 100+ MB).
+        if (s is MemoryStream whole && whole.Position == 0) return whole.ToArray();
         using var ms = new MemoryStream();
         await s.CopyToAsync(ms, ct);
         return ms.ToArray();
