@@ -115,6 +115,8 @@ public static class ApiTranscriber
 
     internal static async Task<byte[]> ReadAllAsync(Stream s, CancellationToken ct)
     {
+        // The decoded audio usually is a MemoryStream already: one copy instead of a growing buffer plus a copy (a long recording is 100+ MB).
+        if (s is MemoryStream whole && whole.Position == 0) return whole.ToArray();
         using var ms = new MemoryStream();
         await s.CopyToAsync(ms, ct);
         return ms.ToArray();
@@ -438,7 +440,7 @@ public sealed class FallbackTranscriber(ITranscriber primary, ITranscriber fallb
         // and the fallback must still be able to read the audio.
         var bytes = await ApiTranscriber.ReadAllAsync(wav, ct);
         try { return await primary.TranscribeAsync(new MemoryStream(bytes), ct); }
-        catch (OperationCanceledException) { throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }   // a timeout of the online request is a failure like any other
         catch (Exception ex)
         {
             Log.Error("API transcription failed", ex);
@@ -459,7 +461,7 @@ public sealed class FallbackText(IAsyncTitleGenerator primaryTitles, ITranscript
     public async Task<string> GenerateAsync(string transcript, CancellationToken ct = default)
     {
         try { return await primaryTitles.GenerateAsync(transcript, ct); }
-        catch (OperationCanceledException) { throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }   // a timeout of the online request is a failure like any other
         catch (Exception ex)
         {
             Log.Error("API title failed", ex);
@@ -473,7 +475,7 @@ public sealed class FallbackText(IAsyncTitleGenerator primaryTitles, ITranscript
     public async Task<string> CorrectAsync(string transcript, CancellationToken ct = default)
     {
         try { return await primaryCorrector.CorrectAsync(transcript, ct); }
-        catch (OperationCanceledException) { throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }   // a timeout of the online request is a failure like any other
         catch (Exception ex)
         {
             Log.Error("API correction failed", ex);

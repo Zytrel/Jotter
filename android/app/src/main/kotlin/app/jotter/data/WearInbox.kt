@@ -44,13 +44,15 @@ class WearInbox(private val context: Context) {
 
     /** Moves inbox files into the audio folder. Call when the folder is known to work. */
     fun flush(store: NoteStore): Unit = synchronized(FLUSH_LOCK) {
-        for (f in dir.listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(".part") }) {
+        val files = dir.listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(".part") }
+        if (files.isEmpty()) return   // the usual case: no listing of the audio folder at all
+        val existing = store.existingBaseNames().toMutableList()   // listed once, not once per file
+        for (f in files) {
             val base = f.nameWithoutExtension
             val ext = f.extension
-            val existing = store.existingBaseNames()
             val name = if (base !in existing) base
             else WearHeader.placeholderName(app.jotter.core.NoteNaming.recordedAt(base) ?: java.time.LocalDateTime.now(), existing)
-            runCatching { f.inputStream().use { store.createAudio(name, ext, it) } }.onSuccess { f.delete() }
+            runCatching { f.inputStream().use { store.createAudio(name, ext, it) } }.onSuccess { f.delete(); existing.add(name) }
         }
     }
 

@@ -16,7 +16,8 @@ public class AudioTools : IAudioTools
         ISampleProvider sp = reader.ToSampleProvider();
         if (sp.WaveFormat.Channels > 1) sp = new MultiplexingSampleProvider(new[] { sp }, 1); // keep the first channel only
         sp = new WdlResamplingSampleProvider(sp, 16000);
-        var ms = new MemoryStream();
+        // 16 kHz mono 16-bit is 32000 bytes per second: sized up front, the stream does not grow by doubling (up to twice the memory).
+        var ms = new MemoryStream((int)Math.Min(int.MaxValue / 2, 4096 + reader.TotalTime.TotalSeconds * 32000));
         WaveFileWriter.WriteWavFileToStream(ms, new SampleToWaveProvider16(sp));
         ms.Position = 0;
         return ms;

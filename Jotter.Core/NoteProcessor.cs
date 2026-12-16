@@ -23,7 +23,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     /// </summary>
     public static string[] ListFiles(string folder) => Directory.GetFiles(folder);
 
-    static bool IsAudio(string path) => Extensions.Contains(Path.GetExtension(path).ToLowerInvariant());
+    static bool IsAudio(string path) => NoteFiles.IsAudio(path);
 
     public static IEnumerable<string> FindNew(string folder) => FindNew(ListFiles(folder));
 

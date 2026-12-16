@@ -46,6 +46,26 @@ public sealed class NoteFilesTests : IDisposable
         Assert.Equal(["b"], NoteFiles.Names(dir));
     }
 
+    /// <summary>Regression: "Meeting.*" also matched "Meeting.v2.m4a", so deleting the transcript-only note "Meeting" trashed the other note's recording.</summary>
+    [Fact]
+    public void A_longer_name_with_a_dot_is_another_note()
+    {
+        Make("Meeting.txt", "Meeting.v2.m4a", "Meeting.v2.txt");
+        Assert.Null(NoteFiles.FindAudio(dir, "Meeting"));
+        NoteFiles.Delete(dir, "Meeting");
+        Assert.True(Has("Meeting.v2.m4a") && Has("Meeting.v2.txt"));
+        Assert.False(Has("Meeting.txt"));
+    }
+
+    [Fact]
+    public void A_left_over_normalization_temp_file_is_not_a_note()
+    {
+        Make("Recording 1.m4a", "Recording 1.m4a.tmp.m4a");
+        Assert.Equal(["Recording 1"], NoteFiles.Names(dir));
+        Assert.Equal(Path.Combine(dir, "Recording 1.m4a"), NoteFiles.FindAudio(dir, "Recording 1"));
+        Assert.Equal([Path.Combine(dir, "Recording 1.m4a")], NoteProcessor.FindNew(dir));
+    }
+
     [Fact]
     public void Long_folder_paths_are_cut_at_the_beginning()
     {
