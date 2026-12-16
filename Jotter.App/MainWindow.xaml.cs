@@ -55,7 +55,8 @@ public partial class MainWindow : Window
         try
         {
             var txt = Path.Combine(folder, shownNote + ".txt");
-            if (!HasAudio(shownNote)) { transcriptDirty = false; return; }   // note was deleted or renamed meanwhile
+            // Note deleted or renamed meanwhile: nothing to write to. A transcript-only note has no recording but its .txt exists.
+            if (!HasAudio(shownNote) && !File.Exists(txt)) { transcriptDirty = false; return; }
             AtomicFile.WriteAllText(txt, TranscriptBox.Text);
             transcriptDirty = false;
             Log.Info("Transcript edited and saved: " + shownNote);
@@ -719,8 +720,10 @@ public partial class MainWindow : Window
                 {
                     Dispatcher.InvokeAsync(() => { lights.MarkGpuFailed(); UpdateLights(); });
                     if (!autoDevice) currentWarn?.Invoke(Strings.Get("GpuFellBack"));   // in "Auto" the fallback is expected
-                    settings.WhisperDevice = "cpu"; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); }
                     whisperKey = $"{modelId}|{WhisperDevice.Cpu}|{settings.SpeechLanguage}";   // it runs on the CPU now: no reload because of the changed setting
+                    // Called on the transcription thread: the settings are changed and saved on the UI thread, which saves them too
+                    // (two writers of the same file would collide).
+                    Dispatcher.InvokeAsync(() => { settings.WhisperDevice = "cpu"; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } });
                 },
                 gpuBackend: PlatformServices.GpuBackend);
         }
@@ -893,12 +896,8 @@ public partial class MainWindow : Window
             var newName = Path.GetFileNameWithoutExtension(result.AudioPath);
             editedNotes.Remove(name);
             warnings.AddRange(svc.Warnings);
-            if (newName != name && Selected == name)
-            {
-                renamedTo = newName;   // selected again below, after the list was refreshed
-                SetTranscript(newName, result.Text);
-            }
-            else if (Selected == name) SetTranscript(name, result.Text);
+            if (newName != name) renamedTo = newName;   // also when another note was chosen meanwhile: the read state moves with the note
+            if (Selected == name) SetTranscript(renamedTo ?? name, result.Text);
         }
         catch (OperationCanceledException) when (autoPaused || quitting) { Log.Info("Re-transcribe stopped: " + audio); }
         catch (Exception ex)
@@ -909,7 +908,12 @@ public partial class MainWindow : Window
         finally
         {
             scanning = false; runCts?.Dispose(); runCts = null;
-            if (renamedTo != null) { unread.Rename(name, renamedTo); RefreshList(); NotesList.SelectedItem = renamedTo; }   // the note has a new name now
+            if (renamedTo != null)
+            {
+                var wasSelected = Selected == name;
+                unread.Rename(name, renamedTo); RefreshList();
+                if (wasSelected) NotesList.SelectedItem = renamedTo;   // the note has a new name now
+            }
             NotesList_SelectionChanged(null!, null!);
         }
         if (autoPaused) { ProgressStrip.Visibility = Visibility.Collapsed; SetReady(); return; }
@@ -1165,10 +1169,10 @@ public partial class MainWindow : Window
         if (name == null) return;
         if (MessageBox.Show(this, Strings.Get("DeleteConfirm", name), Strings.Get("Delete"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         StopPlayback();
-        transcriptDirty = false;
         try
         {
             NoteFiles.Delete(folder, name);
+            if (shownNote == name) transcriptDirty = false;   // only now: if deleting fails, the edits are still saved
         }
         catch (Exception ex)
         {
