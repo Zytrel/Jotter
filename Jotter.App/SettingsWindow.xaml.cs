@@ -51,6 +51,9 @@ public partial class SettingsWindow : Window
             CheckForUpdates = current.CheckForUpdates, AutoUpdate = current.AutoUpdate, UpdatePrereleases = current.UpdatePrereleases, UpdatePopup = current.UpdatePopup
         };
         Title = Strings.Get("Settings");
+        HeadText.Text = Title;
+        CloseBtn.ToolTip = Strings.Get("SettingsClose");
+        System.Windows.Automation.AutomationProperties.SetName(CloseBtn, Strings.Get("SettingsClose"));
         LogLink.Inlines.Add(Strings.Get("OpenLog"));
         VersionText.Text = Strings.Get("VersionLabel", VersionInfo.Text);
         VersionText.ToolTip = VersionText.Text;
@@ -78,6 +81,30 @@ public partial class SettingsWindow : Window
             ContentRendered += (_, _) => { if (!driveOpened) { driveOpened = true; Drive_Click(this, new RoutedEventArgs()); } };
         }
     }
+
+    /// <summary>
+    /// The settings are a sheet on the right side of the main window: as high as its content, at its right edge. Without a
+    /// visible owner (opened while the main window is hidden) the window keeps its own size in the middle of the screen.
+    /// </summary>
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        try
+        {
+            if (Owner is not { IsVisible: true } owner || owner.WindowState == WindowState.Minimized) return;
+            if (owner.Content is not FrameworkElement root || PresentationSource.FromVisual(root)?.CompositionTarget is not { } target) return;
+            if (root.ActualWidth < 300 || root.ActualHeight < 300) return;
+            var corner = target.TransformFromDevice.Transform(root.PointToScreen(new Point(0, 0)));
+            Width = Math.Min(Width, root.ActualWidth);
+            Height = root.ActualHeight;
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = corner.X + root.ActualWidth - Width;
+            Top = corner.Y;
+        }
+        catch (Exception ex) { Log.Error("Placing the settings sheet failed", ex); }
+    }
+
+    void Close_Click(object sender, RoutedEventArgs e) => DialogResult = false;
 
     int recordingsPageIndex;
     StackPanel? closeBusyRow;

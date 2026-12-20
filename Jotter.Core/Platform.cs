@@ -16,6 +16,8 @@ public interface IAudioPlayer
     TimeSpan Duration(string path);
     /// <summary>Opens the recording, stopped at the start. Throws when it cannot be played.</summary>
     IAudioPlayback Open(string path);
+    /// <summary>Opens the recording for playback at another speed (1 = normal, 2 = twice as fast); the pitch stays the same where the platform supports it.</summary>
+    IAudioPlayback Open(string path, double speed) => Open(path);
 }
 
 /// <summary>One opened recording. Disposing releases the file.</summary>

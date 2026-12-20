@@ -24,6 +24,9 @@
     <Resource Include="Assets\Jotter.ico" />
     <Resource Include="Assets\TrayDark.ico" />
     <Resource Include="Assets\TrayLight.ico" />
+    <Resource Include="Assets\Logo.png" />
+    <Resource Include="Fonts\Newsreader-Text.ttf" />
+    <Resource Include="Fonts\Newsreader-Display.ttf" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Jotter.Core\Jotter.Core.csproj" />
