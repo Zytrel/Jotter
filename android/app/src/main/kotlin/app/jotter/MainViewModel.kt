@@ -2,11 +2,13 @@ package app.jotter
 
 import android.app.Application
 import android.content.Intent
+import android.content.IntentSender
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.jotter.audio.AudioPlayer
 import app.jotter.audio.Recorder
+import app.jotter.cloud.DriveManager
 import app.jotter.core.ApiProvider
 import app.jotter.core.NoteNaming
 import app.jotter.data.AudioInfoCache
@@ -78,6 +80,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var rerun = false
     private var infoJob: Job? = null
     private val info = AudioInfoCache(app)
+    val drive = DriveManager(app)
     private var lastPurge = 0L
     val player = AudioPlayer(app, viewModelScope, takeFocus = { _state.value.settings.pauseOthersPlaying }) { message -> _state.update { it.copy(message = "Cannot play this file: $message") } }
 
@@ -129,6 +132,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 publish(all)
                 if (process) runPipeline(store, all.filter { !it.named || it.transcript == null })
             }
+            driveSync()
             runPendingRefresh()
         }
     }
@@ -271,6 +275,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     all = all.map { if (it.baseName == key) it.copy(transcript = file) else it }
                     // The saved text is the shown transcript now (the Save button compares against it).
                     _state.update { if (it.selectedKey == key) it.copy(transcript = text) else it }
+                    driveSync()
                 }.onFailure { m -> _state.update { it.copy(message = "Could not save the transcript: ${m.message}") } }
             }
         }
@@ -291,6 +296,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 publish(all)
                 _state.value.selectedKey?.let { select(it) }
             }
+            driveSync()
             runPendingRefresh()
         }
     }
@@ -310,6 +316,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             publish(all)
             if (ok) player.renamed(key, newBase, NoteNaming.titleOf(newBase))
             if (_state.value.selectedKey == key) select(if (ok) newBase else key)
+            driveSync()
         }
     }
 
@@ -326,8 +333,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (_state.value.selectedKey == key) select(null)
             withContext(Dispatchers.IO) { all = store.list(); unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
             publish(all)
+            driveSync()
         }
     }
+
+    // --- Google Drive upload (optional; see cloud/DriveManager) ---
+
+    /** Uploads what changed in the audio folder, if the user signed in to Google. */
+    fun driveSync() {
+        if (!drive.enabled) return
+        viewModelScope.launch { drive.sync { all.flatMap { listOfNotNull(it.audio, it.transcript) } } }
+    }
+
+    /** [launchConsent] opens Google's account and consent screen; it is not called when access was already granted. */
+    fun driveSignIn(launchConsent: (IntentSender) -> Unit) {
+        viewModelScope.launch {
+            drive.signIn()?.let(launchConsent)
+            driveSync()
+        }
+    }
+
+    fun driveConsentResult(data: Intent?) {
+        viewModelScope.launch { drive.consentResult(data); driveSync() }
+    }
+
+    fun driveSignOut() = drive.signOut()
 
     // --- Recently deleted ---
 

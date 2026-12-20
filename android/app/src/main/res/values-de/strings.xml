@@ -82,6 +82,15 @@
         <item quantity="one">%d Aufnahme</item>
         <item quantity="other">%d Aufnahmen</item>
     </plurals>
+    <string name="drive_title">Cloud-Upload: Google Drive</string>
+    <string name="drive_note">Optional. Kopiert Aufnahmen und Transkripte in einen Ordner „Jotter“ in deinem Google Drive (einseitig: Handy zu Drive). Jotter sieht nur diesen Ordner und das, was es selbst abgelegt hat. Hier gelöschte oder umbenannte Dateien landen im Drive-Papierkorb.</string>
+    <string name="drive_account">Konto: %1$s</string>
+    <string name="drive_syncing">Lade hoch…</string>
+    <string name="drive_last_sync">Letzter Upload: %1$s</string>
+    <string name="drive_sync_now">Jetzt hochladen</string>
+    <string name="drive_sign_in">Mit Google anmelden</string>
+    <string name="drive_sign_out">Abmelden</string>
+    <string name="drive_error">Google Drive: %1$s</string>
     <string name="settings_tuning">Feinabstimmung</string>
     <string name="settings_tuning_summary">Mikrofon, Format, Abtastrate, Rauschunterdrückung</string>
     <string name="settings_files">Dateien</string>
