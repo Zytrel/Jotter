@@ -6,7 +6,8 @@ using Xunit;
 public class DriveSyncTests : IDisposable
 {
     readonly string dir = Directory.CreateTempSubdirectory("jotter-drive").FullName;
-    public void Dispose() => Directory.Delete(dir, true);
+    readonly string stateDir = Directory.CreateTempSubdirectory("jotter-drive-state").FullName;
+    public void Dispose() { Directory.Delete(dir, true); Directory.Delete(stateDir, true); }
 
     /// <summary>In-memory Drive folder.</summary>
     sealed class FakeDrive : IDriveApi
@@ -44,7 +45,7 @@ public class DriveSyncTests : IDisposable
         public IEnumerable<string> LiveNames => Items.Values.Where(i => !i.Trashed).Select(i => i.Meta.Name).OrderBy(n => n);
     }
 
-    DriveSync Sync(FakeDrive d) => new(d, "folder", dir);
+    DriveSync Sync(FakeDrive d) => new(d, "folder", dir, stateDir);
 
     [Fact] public async Task New_recordings_are_downloaded_with_drive_times()
     {
@@ -179,10 +180,33 @@ public class DriveSyncTests : IDisposable
     {
         var d = new FakeDrive(); d.Add("a.m4a", "same");
         await Sync(d).SyncAsync();
-        File.Delete(Path.Combine(dir, ".jotter-drive.json"));
+        foreach (var f in Directory.GetFiles(stateDir)) File.Delete(f);   // state lost
         var r = await Sync(d).SyncAsync();
         Assert.False(r.Changed);
         Assert.Single(d.Items);
+    }
+
+    [Fact] public async Task State_is_kept_outside_the_audio_folder()
+    {
+        var d = new FakeDrive(); d.Add("a.m4a", "x");
+        await Sync(d).SyncAsync();
+        Assert.Single(Directory.GetFiles(stateDir));
+        Assert.DoesNotContain(Directory.GetFiles(dir), f => Path.GetFileName(f).StartsWith(".jotter"));
+    }
+
+    [Fact] public async Task State_from_the_audio_folder_is_taken_over_without_duplicates()
+    {
+        var d = new FakeDrive(); d.Add("a.m4a", "x");
+        await Sync(d).SyncAsync();
+        // Simulate the old layout: state file inside the audio folder, none in the new place.
+        var moved = Directory.GetFiles(stateDir).Single();
+        File.Move(moved, Path.Combine(dir, ".jotter-drive.json"));
+        File.WriteAllText(Path.Combine(dir, "b.txt"), "local only");
+        var r = await Sync(d).SyncAsync();
+        Assert.Equal(1, r.Uploaded);                     // only the new file, a.m4a is not uploaded or linked again
+        Assert.Equal(2, d.LiveNames.Count());
+        Assert.False(File.Exists(Path.Combine(dir, ".jotter-drive.json")));
+        Assert.Single(Directory.GetFiles(stateDir));
     }
 
     [Fact] public async Task Other_folder_id_starts_with_fresh_state()
@@ -190,7 +214,7 @@ public class DriveSyncTests : IDisposable
         var d = new FakeDrive(); d.Add("a.m4a", "x");
         await Sync(d).SyncAsync();
         File.Delete(Path.Combine(dir, "a.m4a"));
-        await new DriveSync(d, "another-folder", dir).SyncAsync();   // not trashed: state of the first folder does not apply
+        await new DriveSync(d, "another-folder", dir, stateDir).SyncAsync();   // not trashed: state of the first folder does not apply
         Assert.Equal(["a.m4a"], d.LiveNames.Take(1));
     }
 }
@@ -391,13 +415,14 @@ public class DriveImportTests
             File.WriteAllText(Path.Combine(dir, "2026-12-03 0505h Title.m4a"), "audio");
             File.WriteAllText(Path.Combine(dir, "2026-12-03 0505h Title.txt"), "text");
             var api = new FakeApi();
-            var first = await new DriveSync(api, "F", dir).SyncAsync();
+            var st = Directory.CreateTempSubdirectory("jotter-state").FullName;
+            var first = await new DriveSync(api, "F", dir, st).SyncAsync();
             Assert.Equal(2, first.Uploaded);
-            var second = await new DriveSync(api, "F", dir).SyncAsync();
+            var second = await new DriveSync(api, "F", dir, st).SyncAsync();
             Assert.False(second.Changed);
             Assert.Equal(2, api.Created.Count);
             Assert.True(File.Exists(Path.Combine(dir, "2026-12-03 0505h Title.m4a")));
         }
-        finally { Directory.Delete(dir, true); }
+        finally { Directory.Delete(dir, true); foreach (var x in Directory.GetDirectories(Path.GetTempPath(), "jotter-state*")) try { Directory.Delete(x, true); } catch { } }
     }
 }
