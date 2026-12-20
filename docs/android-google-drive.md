@@ -1,4 +1,20 @@
-# Android: Google Drive upload ("Sign in with Google")
+# Android: getting recordings to Google Drive / the PC
+
+Two ways. The first needs nothing from Google's developer console and is the recommended default.
+
+## Option 1 (default): a sync app on the phone
+
+Jotter keeps its audio folder on the phone. A sync app copies that folder to Google Drive (or straight to the PC) in both directions.
+Jotter cannot do this itself through Android's folder picker: Google Drive does not support picking a folder there (`ACTION_OPEN_DOCUMENT_TREE`).
+
+1. In Jotter, Settings > Folder: pick a normal folder on the phone, e.g. `Documents/Jotter`.
+2. Install a sync app, for example FolderSync or Autosync (Drive) or Syncthing (phone to PC, no cloud).
+3. Create a sync pair: the Jotter folder on the phone and a Drive folder (or the PC), direction two-way, run on change or on a schedule.
+4. On the PC, point Jotter at the same Drive folder through the Google Drive desktop client (or the Syncthing folder).
+
+Two-way matters: Jotter on the phone renames recordings and adds transcripts, and the PC may do the same.
+
+## Option 2 (optional): Sign in with Google inside Jotter
 
 Optional, one-way upload of the audio folder (recordings and transcripts) to a folder named `Jotter` in the user's Google Drive.
 
@@ -10,7 +26,9 @@ Optional, one-way upload of the audio folder (recordings and transcripts) to a f
 The Windows app uses the full `drive` scope and a folder of its choice, so it can be pointed at the `Jotter` folder the phone creates.
 The other way round does not work: with `drive.file` the phone cannot see files the Windows app created.
 
-## One-time Google Cloud Console setup (per signing key)
+### One-time Google Cloud Console setup (per signing key, free)
+
+No paid verification is needed: `drive.file` is a non-sensitive scope and the app stays in *Testing* with your own account as test user.
 
 1. Create or pick a project, then **APIs & Services > Library > Google Drive API > Enable**.
 2. **OAuth consent screen** (Google Auth Platform): user type External, app name Jotter, add `.../auth/drive.file` as a scope. Leave it in *Testing* and add your Google account under **Test users** (a personal app needs no verification).
