@@ -22,19 +22,37 @@ class UnreadTracker(context: Context) {
         for (n in names) if (known.add(n) && !first) unread.add(n)
         known.retainAll(names.toSet())
         unread.retainAll(names.toSet())
-        prefs.edit().putString("folder", folder).putStringSet("known", known).putStringSet("unread", unread).apply()
+        val opened = (if (first) emptySet() else prefs.getStringSet("opened", emptySet()).orEmpty()).intersect(names.toSet())
+        prefs.edit().putString("folder", folder).putStringSet("known", known).putStringSet("unread", unread).putStringSet("opened", opened).apply()
     }
 
     @Synchronized
     fun markRead(name: String) {
         val unread = prefs.getStringSet("unread", emptySet()).orEmpty().toMutableSet()
-        if (unread.remove(name)) prefs.edit().putStringSet("unread", unread).apply()
+        if (unread.remove(name)) {
+            val opened = prefs.getStringSet("opened", emptySet()).orEmpty() + name
+            prefs.edit().putStringSet("unread", unread).putStringSet("opened", opened).apply()
+        }
+    }
+
+    /** Notes opened on this device (to be marked as read on Drive). */
+    fun opened(): Set<String> = prefs.getStringSet("opened", emptySet()).orEmpty().toSet()
+
+    /** Notes that are read on another device: no dot any more, and they never light up when they arrive here. Returns true if a dot went away. */
+    @Synchronized
+    fun applyRead(names: Collection<String>): Boolean {
+        val known = prefs.getStringSet("known", emptySet()).orEmpty().toMutableSet()
+        val unread = prefs.getStringSet("unread", emptySet()).orEmpty().toMutableSet()
+        val changedUnread = unread.removeAll(names.toSet())
+        val added = known.addAll(names)
+        if (changedUnread || added) prefs.edit().putStringSet("known", known).putStringSet("unread", unread).apply()
+        return changedUnread
     }
 
     /** A note the app renamed keeps its state. */
     @Synchronized
     fun rename(old: String, new: String) {
-        for (key in listOf("known", "unread")) {
+        for (key in listOf("known", "unread", "opened")) {
             val set = prefs.getStringSet(key, emptySet()).orEmpty().toMutableSet()
             if (set.remove(old)) { set.add(new); prefs.edit().putStringSet(key, set).apply() }
         }

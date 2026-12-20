@@ -4,13 +4,25 @@ using System.Text.Json;
 
 namespace Jotter.Core;
 
-public record DriveFile(string Id, string Name, string MimeType, long Size, string Md5, DateTime Created, DateTime Modified)
+public record DriveFile(string Id, string Name, string MimeType, long Size, string Md5, DateTime Created, DateTime Modified, bool Read = false)
 {
     public const string FolderMime = "application/vnd.google-apps.folder";
     public bool IsFolder => MimeType == FolderMime;
     public bool IsGoogleDoc => MimeType.StartsWith("application/vnd.google-apps.", StringComparison.Ordinal) && !IsFolder;
     /// <summary>Changes whenever the content changes (checksum when Drive has one).</summary>
     public string Fingerprint => $"{Md5}|{Size}|{Modified.Ticks}";
+
+    /// <summary>
+    /// True when <paramref name="stored"/> (a fingerprint from an earlier sync) still describes this file. With a checksum, the content decides:
+    /// a metadata-only change (such as the read mark) moves the modified time but is no content change.
+    /// </summary>
+    public bool SameAs(string stored)
+    {
+        if (stored == Fingerprint) return true;
+        if (Md5.Length == 0) return false;
+        var p = stored.Split('|');
+        return p.Length >= 2 && p[0] == Md5 && p[1] == Size.ToString();
+    }
 }
 
 /// <summary>What the sync needs from Google Drive; a fake in the tests.</summary>
@@ -23,12 +35,14 @@ public interface IDriveApi
     Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default);
     /// <summary>Moves the file to the Drive trash (recoverable), never deletes it for good.</summary>
     Task TrashAsync(string fileId, CancellationToken ct = default);
+    /// <summary>Marks the file as read (the note was opened on some device); see <see cref="ReadMarks"/>.</summary>
+    Task MarkReadAsync(string fileId, CancellationToken ct = default);
 }
 
 /// <summary>Google Drive REST API v3 over plain HttpClient (no extra packages).</summary>
 public class DriveClient(Func<CancellationToken, Task<string>> accessToken, HttpClient? http = null, string baseUrl = "https://www.googleapis.com") : IDriveApi
 {
-    const string Fields = "id,name,mimeType,size,md5Checksum,createdTime,modifiedTime";
+    const string Fields = "id,name,mimeType,size,md5Checksum,createdTime,modifiedTime,properties";
     readonly HttpClient http = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
 
     public DriveClient(GoogleAuth auth) : this(auth.GetAccessTokenAsync) { }
@@ -73,7 +87,8 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
         f.TryGetProperty("size", out var s) && long.TryParse(s.GetString(), out var n) ? n : 0,
         f.TryGetProperty("md5Checksum", out var md) ? md.GetString() ?? "" : "",
         f.TryGetProperty("createdTime", out var c) ? c.GetDateTime().ToUniversalTime() : DateTime.UtcNow,
-        f.TryGetProperty("modifiedTime", out var mt) ? mt.GetDateTime().ToUniversalTime() : DateTime.UtcNow);
+        f.TryGetProperty("modifiedTime", out var mt) ? mt.GetDateTime().ToUniversalTime() : DateTime.UtcNow,
+        f.TryGetProperty("properties", out var props) && props.ValueKind == JsonValueKind.Object && props.TryGetProperty(ReadMarks.Key, out var rv) && rv.GetString() == ReadMarks.Value);
 
     public async Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default) => await ListAsync(folderId, null, ct);
 
@@ -165,6 +180,14 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
     {
         using var r = await SendAsync(HttpMethod.Patch, $"{baseUrl}/drive/v3/files/{Q(fileId)}?supportsAllDrives=true&fields=id",
             new StringContent("{\"trashed\":true}", Encoding.UTF8, "application/json"), ct);
+    }
+
+    /// <summary>Sets the read mark as a public custom property (not appProperties: those are private to one OAuth client, and the apps use different ones).</summary>
+    public async Task MarkReadAsync(string fileId, CancellationToken ct = default)
+    {
+        var body = JsonSerializer.Serialize(new { properties = new Dictionary<string, string> { [ReadMarks.Key] = ReadMarks.Value } });
+        using var r = await SendAsync(HttpMethod.Patch, $"{baseUrl}/drive/v3/files/{Q(fileId)}?supportsAllDrives=true&fields=id",
+            new StringContent(body, Encoding.UTF8, "application/json"), ct);
     }
 
     public static string MimeFor(string path) => Path.GetExtension(path).ToLowerInvariant() switch

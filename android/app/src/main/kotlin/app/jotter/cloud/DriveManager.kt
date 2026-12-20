@@ -11,7 +11,9 @@ import androidx.work.WorkManager
 import app.jotter.core.DriveApi
 import app.jotter.core.DriveSync
 import app.jotter.core.DriveSyncReport
+import app.jotter.core.ReadMarks
 import app.jotter.data.NoteStore
+import app.jotter.data.UnreadTracker
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -128,7 +130,11 @@ class DriveManager private constructor(private val app: Application) {
             entries.clear()
             store.saveEntries(entries)
         }
-        return DriveSync(api, SafLocalFolder(app, noteStore, toTrash), folder, entries, { store.saveEntries(entries) }).run()
+        val report = DriveSync(api, SafLocalFolder(app, noteStore, toTrash), folder, entries, { store.saveEntries(entries) }).run()
+        // Notes opened here are marked on Drive; notes opened on another device lose their dot here.
+        val unread = UnreadTracker(app)
+        val dotsCleared = unread.applyRead(ReadMarks.sync(api, folder, unread.opened()))
+        return if (dotsCleared) report.copy(dotsCleared = true) else report
     }
 
     /** Background run about once an hour, only with a network connection. */

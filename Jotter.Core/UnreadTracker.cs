@@ -13,11 +13,13 @@ public sealed class UnreadTracker
         public string Folder { get; set; } = "";
         public List<string> Known { get; set; } = new();
         public List<string> Unread { get; set; } = new();
+        public List<string> Opened { get; set; } = new();
     }
 
     readonly string path;
     readonly HashSet<string> known = new(FileNames.Comparer);
     readonly HashSet<string> unread = new(FileNames.Comparer);
+    readonly HashSet<string> opened = new(FileNames.Comparer);   // notes the user opened here (shared with other devices through Drive, see ReadMarks)
     string folder = "";
     bool initialized;
 
@@ -36,13 +38,14 @@ public sealed class UnreadTracker
         var changed = false;
         if (!initialized) { Load(); initialized = true; }
         var first = !FileNames.Same(folder, audioFolder);
-        if (first) { folder = audioFolder; known.Clear(); unread.Clear(); changed = true; }
+        if (first) { folder = audioFolder; known.Clear(); unread.Clear(); opened.Clear(); changed = true; }
         foreach (var n in names)
             if (known.Add(n)) { if (!first) unread.Add(n); changed = true; }
         // Forget notes that are gone, so the file does not grow forever.
         var present = new HashSet<string>(names, FileNames.Comparer);
         changed |= known.RemoveWhere(n => !present.Contains(n)) > 0;
         changed |= unread.RemoveWhere(n => !present.Contains(n)) > 0;
+        changed |= opened.RemoveWhere(n => !present.Contains(n)) > 0;
         if (changed) Save();
         return changed;
     }
@@ -51,8 +54,28 @@ public sealed class UnreadTracker
     public bool MarkRead(string name)
     {
         if (!unread.Remove(name)) return false;
+        opened.Add(name);
         Save();
         return true;
+    }
+
+    /// <summary>Notes opened on this device (to be marked as read on Drive).</summary>
+    public IReadOnlyCollection<string> Opened => opened.ToList();
+
+    /// <summary>Notes that are read on another device: no dot any more, and they never light up when they arrive here.</summary>
+    /// <returns>True if a dot went away.</returns>
+    public bool ApplyRead(IEnumerable<string> names)
+    {
+        if (!initialized) { Load(); initialized = true; }
+        var changed = false;
+        var save = false;
+        foreach (var n in names)
+        {
+            save |= known.Add(n);
+            if (unread.Remove(n)) { changed = true; save = true; }
+        }
+        if (save) Save();
+        return changed;
     }
 
     /// <summary>A note the app renamed keeps its read/unread state.</summary>
@@ -60,6 +83,7 @@ public sealed class UnreadTracker
     {
         if (FileNames.Same(oldName, newName)) return;
         var was = unread.Remove(oldName);
+        if (opened.Remove(oldName)) opened.Add(newName);
         known.Remove(oldName);
         known.Add(newName);
         if (was) unread.Add(newName);
@@ -76,10 +100,11 @@ public sealed class UnreadTracker
             folder = s.Folder ?? "";
             foreach (var n in s.Known ?? new()) known.Add(n);
             foreach (var n in s.Unread ?? new()) unread.Add(n);
+            foreach (var n in s.Opened ?? new()) opened.Add(n);
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
-            known.Clear(); unread.Clear(); folder = "";   // treated as first run: nothing lights up
+            known.Clear(); unread.Clear(); opened.Clear(); folder = "";   // treated as first run: nothing lights up
             Log.Error("Unread state could not be read; starting fresh", ex);
         }
     }
@@ -89,7 +114,7 @@ public sealed class UnreadTracker
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            AtomicFile.WriteAllText(path, JsonSerializer.Serialize(new State { Folder = folder, Known = known.ToList(), Unread = unread.ToList() }));
+            AtomicFile.WriteAllText(path, JsonSerializer.Serialize(new State { Folder = folder, Known = known.ToList(), Unread = unread.ToList(), Opened = opened.ToList() }));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("Unread state could not be saved", ex); }
     }

@@ -79,4 +79,40 @@ public class UnreadTrackerTests : IDisposable
         t.Sync("A", ["n1"]);
         Assert.False(t.Any);
     }
+
+    [Fact]
+    public void ReadElsewhere_clears_the_dot_and_keeps_notes_from_lighting_up()
+    {
+        var t = new UnreadTracker(StateFile);
+        t.Sync("A", ["n1"]);
+        t.Sync("A", ["n1", "n2"]);
+        Assert.True(t.ApplyRead(["n2", "n3"]));   // n3 is not here yet (still downloading)
+        Assert.False(t.IsUnread("n2"));
+        t.Sync("A", ["n1", "n2", "n3"]);
+        Assert.False(t.Any);
+        Assert.False(t.ApplyRead(["n2"]));
+    }
+
+    [Fact]
+    public void OpenedNotes_are_remembered_renamed_and_forgotten_when_gone()
+    {
+        var t = new UnreadTracker(StateFile);
+        t.Sync("A", ["n1"]);
+        t.Sync("A", ["n1", "n2", "n5"]);
+        t.MarkRead("n2"); t.MarkRead("n5");
+        t.Rename("n2", "n3");
+        t.Sync("A", ["n1", "n3"]);   // n5 vanished
+        var again = new UnreadTracker(StateFile);
+        again.Sync("A", ["n1", "n3"]);
+        Assert.Equal(["n3"], again.Opened.ToArray());
+    }
+
+    [Fact]
+    public void NotesReadElsewhere_are_not_reported_as_opened_here()
+    {
+        var t = new UnreadTracker(StateFile);
+        t.Sync("A", ["n1"]); t.Sync("A", ["n1", "n2"]);
+        t.ApplyRead(["n2"]);
+        Assert.Empty(t.Opened);
+    }
 }
