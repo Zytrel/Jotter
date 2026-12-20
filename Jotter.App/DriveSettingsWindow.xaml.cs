@@ -18,6 +18,7 @@ public partial class DriveSettingsWindow : Window
     PasswordBox secret = null!;
     TextBlock signState = null!, error = null!;
     Button signInBtn = null!, signOutBtn = null!;
+    TextBox folderName = null!;
     CancellationTokenSource? signInCts;
     bool signedInHere;
 
@@ -71,7 +72,9 @@ public partial class DriveSettingsWindow : Window
         signOutBtn.Click += SignOut_Click;
         Root.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14), Children = { signInBtn, signOutBtn } });
 
-        Root.Children.Add(new TextBlock { Text = Strings.Get("DriveFolderInfo", DriveSettings.FolderName), TextWrapping = TextWrapping.Wrap, Foreground = Res("Muted"), FontSize = 12, Margin = new Thickness(0, 0, 0, 12) });
+        Root.Children.Add(UiHelp.Label(Strings.Get("DriveFolder"), Strings.Get("Tip.DriveFolder")));
+        folderName = new TextBox { Text = Result.FolderName, Padding = Pad, Margin = new Thickness(0, 2, 0, 12) };
+        Root.Children.Add(folderName);
 
         error = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Res("Danger"), Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 8) };
         Root.Children.Add(error);
@@ -116,8 +119,7 @@ public partial class DriveSettingsWindow : Window
             signedInHere = true;
             var drive = new DriveClient(auth);
             try { Result.AccountHint = await drive.AccountEmailAsync(); } catch (Exception ex) { Log.Info("Reading the Drive account failed: " + ex.Message); }
-            var folder = await drive.FindOrCreateRootFolderAsync(DriveSettings.FolderName, signInCts.Token);   // same folder the Android app uses
-            Result.FolderId = folder.Id; Result.FolderPath = Strings.Get("DriveMyDrive") + " / " + folder.Name;
+            await ResolveFolderAsync(drive, signInCts.Token);
             Log.Info("Signed in to Google Drive");
         }
         catch (OperationCanceledException) { }
@@ -148,8 +150,25 @@ public partial class DriveSettingsWindow : Window
         catch (Exception ex) { Log.Error("Reading the client file failed", ex); ShowError(ex.Message); }
     }
 
-    void Ok_Click(object sender, RoutedEventArgs e)
+    /// <summary>The name typed in the folder box; the default when empty. Null when it is not a plain folder name.</summary>
+    string? TypedFolderName()
     {
+        var n = folderName.Text.Trim();
+        if (n.Length == 0) return DriveSettings.DefaultFolderName;
+        return n.IndexOfAny(['/', '\\']) >= 0 ? null : n;
+    }
+
+    /// <summary>Finds (or creates) the chosen folder in My Drive and remembers it. With drive.file Jotter can only use folders it created itself.</summary>
+    async Task ResolveFolderAsync(DriveClient drive, CancellationToken ct)
+    {
+        var name = TypedFolderName() ?? throw new InvalidOperationException(Strings.Get("DriveBadFolderName"));
+        var folder = await drive.FindOrCreateRootFolderAsync(name, ct);
+        Result.FolderName = name; Result.FolderId = folder.Id; Result.FolderPath = Strings.Get("DriveMyDrive") + " / " + folder.Name;
+    }
+
+    async void Ok_Click(object sender, RoutedEventArgs e)
+    {
+        ShowError(null);
         var id = clientId.Text.Trim();
         // A sign-in belongs to the client it was made with: a changed id invalidates it.
         if (!signedInHere && id != original.ClientId) Result.RefreshTokenProtected = "";
@@ -158,6 +177,13 @@ public partial class DriveSettingsWindow : Window
         else if (secret.Password.Length == 0) Result.ClientSecretProtected = "";   // emptied: use the built-in client again
         Result.Enabled = enabled.IsChecked == true;
         if (Result.Enabled && !Result.SignedIn) { ShowError(Strings.Get("DriveIncomplete")); return; }
+        var name = TypedFolderName();
+        if (name == null) { ShowError(Strings.Get("DriveBadFolderName")); return; }
+        if (Result.SignedIn && (name != Result.FolderName || Result.FolderId.Length == 0))
+        {
+            try { await ResolveFolderAsync(new DriveClient(MakeAuth()), CancellationToken.None); }
+            catch (Exception ex) { Log.Error("Choosing the Drive folder failed", ex); ShowError(ex.Message); return; }
+        }
         DialogResult = true;
     }
 }

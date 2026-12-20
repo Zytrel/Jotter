@@ -197,13 +197,14 @@ public partial class MainWindow : Window
     void Settings_Click(object sender, RoutedEventArgs e)
     {
         SaveTranscript();   // while the transcript path still points to the current folder
+        var folderBefore = folder;   // the Drive dialog saves its settings at once, so the old folder has to be noted before
         var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm), update, pre => CheckUpdatesAsync(manual: true, includePrereleases: pre), SaveDriveNow) { Owner = this };
         // The window may delete or replace model files: release the loaded models first (they are loaded again at the next run).
         if (!scanning) DisposeModels();
         if (dlg.ShowDialog() != true) return;
         modelLoadBlocked = false;
         var r = dlg.Result;
-        var oldFolder = folder;
+        var oldFolder = folderBefore;
         settings.Drive = r.Drive;
         var folderChanged = r.Folder != settings.Folder || folder != oldFolder;
         if (folderChanged) recordingCount = null;

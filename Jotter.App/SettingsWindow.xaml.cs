@@ -17,7 +17,6 @@ public partial class SettingsWindow : Window
     readonly string modelsDir;
     readonly Func<ISet<string>> modelsInUse;
     readonly Action<DriveSettings>? driveSaved;
-    TextBlock driveHint = null!;
     readonly Button folderBrowse = new();
 
     readonly ComboBox UiBox = new(), ThemeBox = new(), SpeechBox = new(), ModelBox = new(), DeviceBox = new(), PruneUnitBox = new() { Width = 100 };
@@ -179,8 +178,6 @@ public partial class SettingsWindow : Window
         var drive = new Button { Content = Strings.Get("DriveButton"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 3, 12, 3), Margin = new Thickness(0, 6, 0, 0) };
         drive.Click += Drive_Click;
         page.Children.Add(drive);
-        driveHint = page.Note("", "Accent");
-        UpdateDriveHint();
 
         page.Group(Strings.Get("GroupBackup"));
         page.Check(BackupBox, Strings.Get("BackupOriginals"));
@@ -281,21 +278,11 @@ public partial class SettingsWindow : Window
         if (provider != null) apiHint.Text = Strings.Get("ApiOverridesLocal", ApiProviders.Get(provider).Name);
     }
 
-    /// <summary>With Drive on, the local audio folder above is not used; say so.</summary>
-    void UpdateDriveHint()
-    {
-        var d = Result.Drive;
-        driveHint.Visibility = d.Usable ? Visibility.Visible : Visibility.Collapsed;
-        FolderBox.IsEnabled = folderBrowse.IsEnabled = !d.Usable;   // greyed out while Drive is on
-        if (d.Usable) driveHint.Text = Strings.Get("DriveOverridesFolder", d.FolderPath);
-    }
-
     void Drive_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new DriveSettingsWindow(Result.Drive) { Owner = this };
         if (dlg.ShowDialog() != true) return;
         Result.Drive = dlg.Result;
-        UpdateDriveHint();
         driveSaved?.Invoke(dlg.Result.Clone());   // saved at once: the sign-in must not be lost if this window is cancelled
     }
 

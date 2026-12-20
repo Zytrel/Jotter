@@ -217,8 +217,10 @@ public class DriveSettings
     public string ClientId { get; set; } = "";
     public string ClientSecretProtected { get; set; } = "";
     public string RefreshTokenProtected { get; set; } = "";
-    /// <summary>Name of the Drive folder in My Drive; the same name the Android app uses.</summary>
-    public const string FolderName = "Jotter";
+    /// <summary>Default name of the Drive folder in My Drive; the same name the Android app uses.</summary>
+    public const string DefaultFolderName = "Jotter";
+    /// <summary>Name of the folder in My Drive that Jotter uses (created when missing).</summary>
+    public string FolderName { get; set; } = DefaultFolderName;
     /// <summary>Drive id of that folder (found or created at sign-in) and its display path.</summary>
     public string FolderId { get; set; } = "";
     public string FolderPath { get; set; } = "";
