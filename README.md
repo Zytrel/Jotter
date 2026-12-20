@@ -79,13 +79,13 @@ Defaults for endpoints and models can change over time; they are only presets an
 
 ## Google Drive (optional)
 
-Settings, "Google Drive…": tick "Use Google Drive" and click **Sign in with Google** (your browser opens; nothing else to set up). Jotter uses its own folder **Jotter** in your My Drive (the Android app uses the same one; it is created if missing) and keeps a local working copy of it in `%LocalAppData%\Jotter\drive`, synced both ways:
+Settings, "Google Drive": choose your local **audio folder** first, then tick "Use Google Drive" and click **Sign in with Google** (your browser opens; nothing else to set up). Jotter uses the folder **Jotter** in your My Drive (the Android app uses the same one; it is created if missing). The audio folder is the local copy of it, synced both ways: recordings and transcripts that are already in the audio folder are uploaded once when you switch Drive on (same names are not duplicated), and new Drive files are downloaded into it.
 
 - At the start of every run (and every 2 minutes while Jotter is open or processing in the background) new recordings are downloaded from the Drive folder and processed as usual.
 - Afterwards the renamed/normalized recordings and the transcripts are uploaded to the same folder. Renaming, deleting and re-transcribing in Jotter are synced as well.
 - Nothing is deleted for good: notes you remove (and recordings without speech) go to the Drive trash. A file deleted on Drive stays on your PC. If a file was changed on both sides (or a different local file with the same name exists), the **newer version wins**; the older local version is kept in `.replaced` inside the working copy (never synced). Sub-folders are not scanned.
 - If the sync fails (offline, sign-in expired), local processing continues and a warning with a log link is shown.
-- The Drive folder replaces the local audio folder while it is switched on; switch it off to go back.
+- Switching Drive off leaves the audio folder as it is; nothing is deleted. If you put the audio folder inside the "Google Drive for desktop" folder, Jotter warns, because both would sync it.
 
 **What Jotter can see.** Jotter asks only for the Google scope `drive.file` ("files created by this app"): it sees the `Jotter` folder and the files in it that Jotter or the Jotter Android app created, and nothing else in your Drive. Files that you drop into that folder by hand are not visible to this scope. If you want to use a folder of your own choice, install Google's Drive for desktop and point the audio folder at it instead; that works without signing in.
 

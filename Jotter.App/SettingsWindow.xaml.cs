@@ -178,7 +178,6 @@ public partial class SettingsWindow : Window
         var drive = new Button { Content = Strings.Get("DriveButton"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 3, 12, 3), Margin = new Thickness(0, 6, 0, 0) };
         drive.Click += Drive_Click;
         page.Children.Add(drive);
-        UpdateDriveState();
 
         page.Group(Strings.Get("GroupBackup"));
         page.Check(BackupBox, Strings.Get("BackupOriginals"));
@@ -279,15 +278,11 @@ public partial class SettingsWindow : Window
         if (provider != null) apiHint.Text = Strings.Get("ApiOverridesLocal", ApiProviders.Get(provider).Name);
     }
 
-    /// <summary>The audio folder is not used while Google Drive is on: grey it out.</summary>
-    void UpdateDriveState() => FolderBox.IsEnabled = folderBrowse.IsEnabled = !Result.Drive.Usable;
-
     void Drive_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new DriveSettingsWindow(Result.Drive) { Owner = this };
+        var dlg = new DriveSettingsWindow(Result.Drive, Result.Folder) { Owner = this };
         if (dlg.ShowDialog() != true) return;
         Result.Drive = dlg.Result;
-        UpdateDriveState();
         driveSaved?.Invoke(dlg.Result.Clone());   // saved at once: the sign-in must not be lost if this window is cancelled
     }
 

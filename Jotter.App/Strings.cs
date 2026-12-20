@@ -8,11 +8,10 @@ public static class Strings
     static readonly Dictionary<string, (string en, string de)> T = new()
     {
         ["SyncingDrive"] = ("syncing with Google Drive…", "Abgleich mit Google Drive…"),
-        ["DriveFolderLabel"] = ("Google Drive: {0}", "Google Drive: {0}"),
         ["DriveSyncFailed"] = ("Google Drive sync failed: {0}", "Google-Drive-Abgleich fehlgeschlagen: {0}"),
         ["DriveButton"] = ("Google Drive", "Google Drive"),
         ["DriveTitle"] = ("Google Drive", "Google Drive"),
-        ["DriveIntro"] = ("Sync your recordings with Google Drive. Jotter keeps a local working copy of its own Drive folder: new recordings are downloaded, processed as usual, and the renamed recordings and transcripts are uploaded back. Removed notes go to the Drive trash, never deleted for good.", "Gleiche deine Aufnahmen mit Google Drive ab. Jotter hält eine lokale Arbeitskopie seines eigenen Drive-Ordners: Neue Aufnahmen werden heruntergeladen, wie gewohnt verarbeitet, und die umbenannten Aufnahmen samt Transkripten werden wieder hochgeladen. Entfernte Notizen landen im Drive-Papierkorb und werden nie endgültig gelöscht."),
+        ["DriveIntro"] = ("Sync your audio folder with Google Drive. Recordings and transcripts already in it are uploaded once; new recordings in Drive are downloaded, processed as usual, and the renamed recordings and transcripts are uploaded back. Removed notes go to the Drive trash, never deleted for good.", "Gleiche deinen Audio-Ordner mit Google Drive ab. Bereits vorhandene Aufnahmen und Transkripte werden einmal hochgeladen; neue Aufnahmen in Drive werden heruntergeladen, wie gewohnt verarbeitet, und die umbenannten Aufnahmen samt Transkripten wieder hochgeladen. Entfernte Notizen landen im Drive-Papierkorb und werden nie endgültig gelöscht."),
         ["DriveEnable"] = ("Use Google Drive", "Google Drive verwenden"),
         ["DriveHelpLink"] = ("How does this work, and what does Jotter see in my Drive?", "Wie funktioniert das, und was sieht Jotter in meinem Drive?"),
         ["DriveClientId"] = ("Google client ID", "Google-Client-ID"),
@@ -21,6 +20,8 @@ public static class Strings
         ["DriveNotSignedIn"] = ("Not signed in.", "Nicht angemeldet."),
         ["DriveSignedIn"] = ("✓ Signed in as {0}", "✓ Angemeldet als {0}"),
         ["DriveAdvanced"] = ("Advanced: use my own Google client", "Erweitert: eigenen Google-Client verwenden"),
+        ["DriveNeedFolder"] = ("Please choose the audio folder first (it is the local copy of the Drive folder).", "Bitte zuerst den Audio-Ordner wählen (er ist die lokale Kopie des Drive-Ordners)."),
+        ["DriveMirrorWarning"] = ("The audio folder is inside your Google Drive for desktop folder. Jotter and Drive for desktop would then both sync it, which can create duplicates. Use a normal local folder if you can.", "Der Audio-Ordner liegt im Ordner von „Google Drive für Desktop“. Jotter und Drive für Desktop würden ihn dann beide abgleichen, das kann Duplikate erzeugen. Nimm möglichst einen normalen lokalen Ordner."),
         ["DriveSignIn"] = ("Sign in with Google", "Mit Google anmelden"),
         ["DriveSignInAgain"] = ("Sign in again", "Erneut anmelden"),
         ["DriveSignOut"] = ("Sign out", "Abmelden"),

@@ -24,16 +24,8 @@ public partial class MainWindow : Window
         UpdateTray();
     }
 
-    /// <summary>The folder the app works on: the local working copy of the Drive folder when Google Drive is on, else the chosen audio folder.</summary>
-    string folder => settings.Drive.Usable ? EnsureCacheDir(settings.Drive.CacheDir) : settings.Folder;
-
-    /// <summary>The Drive working copy is created by the first sync; until then (and if the sync fails) it must still exist, or every listing of it throws.</summary>
-    static string EnsureCacheDir(string dir)
-    {
-        try { Directory.CreateDirectory(dir); }
-        catch (Exception ex) { Log.Error("The Google Drive working folder cannot be created: " + dir, ex); }
-        return dir;
-    }
+    /// <summary>The folder the app works on: the chosen audio folder. With Google Drive on, it is also the local copy of the Drive folder.</summary>
+    string folder => settings.Folder;
     readonly UnreadTracker unread = new(UnreadTracker.DefaultPath);
 
     /// <summary>Redraws the list entries (green "new" dots, tooltip language) without touching the selection.</summary>
@@ -126,7 +118,7 @@ public partial class MainWindow : Window
     void UpdateHeader()
     {
         FitFolder();
-        FolderText.ToolTip = settings.Drive.Usable ? settings.Drive.FolderPath + "\n" + folder : folder;
+        FolderText.ToolTip = settings.Drive.Usable ? folder + "\n" + settings.Drive.FolderPath : folder;
         SettingsBtn.ToolTip = Strings.Get("Settings");
         // The count comes from the last listing of the folder (RefreshList); the header is redrawn far more often than files change.
         var count = AudioFolder.IsUsable(folder) ? recordingCount ??= NoteFiles.CountRecordings(folder) : 0;
@@ -166,7 +158,6 @@ public partial class MainWindow : Window
     /// <summary>Shows the complete folder path when it fits; otherwise cuts the beginning ("...\parent\folder") as far as needed.</summary>
     void FitFolder()
     {
-        if (settings.Drive.Usable) { FolderText.Text = Strings.Get("DriveFolderLabel", settings.Drive.FolderPath); return; }
         if (!AudioFolder.IsSet(folder)) { FolderText.Text = Strings.Get("FolderNone"); return; }
         double avail = FolderHost.ActualWidth;
         double Width(string t) => new System.Windows.Media.FormattedText(t, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
@@ -197,7 +188,8 @@ public partial class MainWindow : Window
     void Settings_Click(object sender, RoutedEventArgs e)
     {
         SaveTranscript();   // while the transcript path still points to the current folder
-        var folderBefore = folder;   // the Drive dialog saves its settings at once, so the old folder has to be noted before
+        var folderBefore = folder;
+        var driveBefore = settings.Drive.Usable ? settings.Drive.FolderId : "";   // the Drive dialog saves its settings at once, so the old folder has to be noted before
         var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm), update, pre => CheckUpdatesAsync(manual: true, includePrereleases: pre), SaveDriveNow) { Owner = this };
         // The window may delete or replace model files: release the loaded models first (they are loaded again at the next run).
         if (!scanning) DisposeModels();
@@ -206,6 +198,7 @@ public partial class MainWindow : Window
         var r = dlg.Result;
         var oldFolder = folderBefore;
         settings.Drive = r.Drive;
+        var driveChanged = (r.Drive.Usable ? r.Drive.FolderId : "") != driveBefore;   // switched on/off or another Drive folder: sync (import) right away
         var folderChanged = r.Folder != settings.Folder || folder != oldFolder;
         if (folderChanged) recordingCount = null;
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
@@ -226,7 +219,7 @@ public partial class MainWindow : Window
         UpdateWatching();
         UpdateDrivePoll();
         _ = UpdateTickAsync();
-        if (folderChanged)
+        if (folderChanged || driveChanged)
         {
             StopPlayback(); SetTranscript(null, "");
             try { RefreshList(); } catch (Exception ex) { Log.Error("Listing the new folder failed", ex); }   // never show the old folder's notes for the new folder
@@ -438,8 +431,7 @@ public partial class MainWindow : Window
             settings.AlphaNoticeShown = true;
             try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
         }
-        // Drive: the local working copy is created by the sync. Otherwise: fresh install = only a hint; folder set but gone = pick a new one right away.
-        if (!settings.Drive.Usable)
+        // Fresh install = only a hint; folder set but gone = pick a new one right away.
         {
             if (!AudioFolder.IsSet(folder)) { SetStatus(Strings.Get("FolderNotSet")); return; }   // fresh install: no folder yet, nothing is touched until the user picks one in the settings
             if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); await PickFolderAsync(); return; }
@@ -639,11 +631,11 @@ public partial class MainWindow : Window
     async Task<string?> SyncDriveAsync()
     {
         var d = settings.Drive;
-        if (!d.Usable) return null;
+        if (!d.Usable || !AudioFolder.IsUsable(folder)) return null;
         try
         {
             StatusKey = "SyncingDrive"; SetStatus("");
-            var sync = new DriveSync(new DriveClient(new GoogleAuth(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)), d.FolderId, d.CacheDir);
+            var sync = new DriveSync(new DriveClient(new GoogleAuth(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)), d.FolderId, folder);
             var token = runCts?.Token ?? CancellationToken.None;
             await Task.Run(() => sync.SyncAsync(token));
             RefreshList();

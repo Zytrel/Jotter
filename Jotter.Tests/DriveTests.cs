@@ -351,3 +351,53 @@ public class GoogleClientConfigTests
         finally { Directory.Delete(dir, true); }
     }
 }
+
+public class DriveMirrorTests
+{
+    [Theory]
+    [InlineData(@"C:\Users\x\Documents\Google Drive\Easy Voice Recorder", true)]
+    [InlineData(@"G:\My Drive\Audio", true)]
+    [InlineData(@"G:\Meine Ablage", true)]
+    [InlineData(@"D:\Audio Notes", false)]
+    [InlineData("", false)]
+    public void Drive_for_desktop_folders_are_recognized(string path, bool expected) => Assert.Equal(expected, DriveMirror.IsInside(path));
+}
+
+public class DriveImportTests
+{
+    sealed class FakeApi : IDriveApi
+    {
+        public List<DriveFile> Remote = [];
+        public List<string> Created = [];
+        public Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default) => Task.FromResult(Remote.ToList());
+        public Task DownloadAsync(string fileId, string destPath, CancellationToken ct = default) { File.WriteAllText(destPath, "remote"); return Task.CompletedTask; }
+        public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, CancellationToken ct = default)
+        {
+            Created.Add(name);
+            var f = new DriveFile("id-" + name, name, "audio/mp4", new FileInfo(localPath).Length, "", DateTime.UtcNow, DateTime.UtcNow);
+            Remote.Add(f);
+            return Task.FromResult(f);
+        }
+        public Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default) => Task.FromResult(Remote.First(r => r.Id == fileId));
+        public Task TrashAsync(string fileId, CancellationToken ct = default) { Remote.RemoveAll(r => r.Id == fileId); return Task.CompletedTask; }
+    }
+
+    [Fact] public async Task Existing_local_recordings_are_imported_once_and_not_duplicated()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "jotter-import-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "2026-12-03 0505h Title.m4a"), "audio");
+            File.WriteAllText(Path.Combine(dir, "2026-12-03 0505h Title.txt"), "text");
+            var api = new FakeApi();
+            var first = await new DriveSync(api, "F", dir).SyncAsync();
+            Assert.Equal(2, first.Uploaded);
+            var second = await new DriveSync(api, "F", dir).SyncAsync();
+            Assert.False(second.Changed);
+            Assert.Equal(2, api.Created.Count);
+            Assert.True(File.Exists(Path.Combine(dir, "2026-12-03 0505h Title.m4a")));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}

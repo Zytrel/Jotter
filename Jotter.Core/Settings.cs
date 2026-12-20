@@ -207,8 +207,8 @@ public class ApiSettings
 }
 
 /// <summary>
-/// Google Drive connection. With it switched on, Jotter keeps a local working copy of its own Drive folder "Jotter" (in My Drive,
-/// the same one the Android app uploads to) and syncs it both ways. Scope is drive.file, so no other Drive folder is visible.
+/// Google Drive connection. With it switched on, the local audio folder is synced both ways with the folder "Jotter" in My Drive
+/// (the same one the Android app uploads to): recordings already in it are uploaded once, new Drive files are downloaded. Scope is drive.file, so no other Drive folder is visible.
 /// The sign-in (refresh) token and a user-supplied client secret are DPAPI-encrypted, like the API keys.
 /// </summary>
 public class DriveSettings
@@ -234,8 +234,6 @@ public class DriveSettings
     /// <summary>Ready to sync: switched on, signed in and a folder chosen.</summary>
     [JsonIgnore] public bool Usable => Enabled && SignedIn && FolderId.Length > 0 && EffectiveClientId.Length > 0;
 
-    /// <summary>Local working copy of the Drive folder (one per folder id).</summary>
-    [JsonIgnore] public string CacheDir => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "drive", new string(FolderId.Where(char.IsLetterOrDigit).ToArray()));
 
     public DriveSettings Clone() => (DriveSettings)MemberwiseClone();
 }

@@ -78,13 +78,13 @@ Standard-Endpunkte und -Modelle können sich mit der Zeit ändern; es sind nur V
 
 ## Google Drive (optional, standardmäßig aus)
 
-Einstellungen, "Google Drive…": „Google Drive verwenden“ anhaken und **Mit Google anmelden** klicken (der Browser öffnet sich; mehr ist nicht einzurichten). Jotter nutzt seinen eigenen Ordner **Jotter** in „Mein Drive“ (die Android-App nutzt denselben; er wird angelegt, falls er fehlt) und hält eine lokale Arbeitskopie in `%LocalAppData%\Jotter\drive`, die in beide Richtungen abgeglichen wird:
+Einstellungen, "Google Drive": Wähle zuerst deinen lokalen **Audio-Ordner**, hake dann „Google Drive verwenden“ an und klicke **Mit Google anmelden** (der Browser öffnet sich; mehr ist nicht einzurichten). Jotter nutzt den Ordner **Jotter** in „Mein Drive“ (die Android-App nutzt denselben; er wird angelegt, falls er fehlt). Der Audio-Ordner ist die lokale Kopie davon und wird in beide Richtungen abgeglichen: Aufnahmen und Transkripte, die schon im Audio-Ordner liegen, werden beim Einschalten einmal hochgeladen (gleiche Namen werden nicht doppelt angelegt), neue Drive-Dateien werden in ihn heruntergeladen.
 
 - Zu Beginn jedes Durchlaufs (und alle 2 Minuten, solange Jotter offen ist oder im Hintergrund verarbeitet) werden neue Aufnahmen aus dem Drive-Ordner heruntergeladen und wie gewohnt verarbeitet.
 - Danach werden die umbenannten/normalisierten Aufnahmen und die Transkripte in denselben Ordner hochgeladen. Umbenennen, Löschen und Retranskribieren in Jotter werden ebenfalls abgeglichen.
 - Nichts wird endgültig gelöscht: Entfernte Notizen (und Aufnahmen ohne Sprache) landen im Drive-Papierkorb. Eine auf Drive gelöschte Datei bleibt auf dem PC. Wurde eine Datei auf beiden Seiten geändert (oder existiert lokal eine andere Datei mit demselben Namen), gewinnt die **neuere Version**; die ältere lokale Version bleibt in `.replaced` in der Arbeitskopie (wird nie abgeglichen). Unterordner werden nicht durchsucht.
 - Schlägt der Abgleich fehl (offline, Anmeldung abgelaufen), läuft die lokale Verarbeitung weiter und eine Warnung mit Log-Link erscheint.
-- Der Drive-Ordner ersetzt den lokalen Audio-Ordner, solange er eingeschaltet ist; zum Zurückwechseln ausschalten.
+- Beim Ausschalten von Drive bleibt der Audio-Ordner unverändert; nichts wird gelöscht. Liegt der Audio-Ordner im Ordner von „Google Drive für Desktop“, warnt Jotter, weil beide ihn abgleichen würden.
 
 **Was Jotter sehen kann.** Jotter fragt nur den Google-Zugriff `drive.file` („von dieser App erstellte Dateien“) an: Es sieht den Ordner `Jotter` und die Dateien darin, die Jotter oder die Jotter-Android-App erstellt haben, sonst nichts in deinem Drive. Dateien, die du von Hand in diesen Ordner legst, sind für diesen Zugriff nicht sichtbar. Willst du einen Ordner deiner Wahl nutzen, installiere „Google Drive für Desktop“ und stelle den Audio-Ordner darauf; das funktioniert ohne Anmeldung.
 
