@@ -17,8 +17,21 @@ public static class Theme
     /// <summary>Raised after a theme was applied (for what is not styled by the dictionaries, like the tray icon).</summary>
     public static event Action? Changed;
 
-    /// <summary>The app icon that goes with the theme (window, taskbar and tray).</summary>
-    public static Uri IconUri => new($"pack://application:,,,/Assets/{(IsDark ? "JotterDark" : "Jotter")}.ico");
+    /// <summary>The app icon (windows and taskbar).</summary>
+    public static Uri IconUri => new("pack://application:,,,/Assets/Jotter.ico");
+
+    /// <summary>True when the Windows taskbar (and with it the tray) is light; it follows the Windows setting, not the app theme.</summary>
+    public static bool TaskbarIsLight
+    {
+        get
+        {
+            try { return Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 0) is int v && v == 1; }
+            catch { return false; }
+        }
+    }
+
+    /// <summary>The simplified, feather-only tray icon for the taskbar colour (cream on a dark taskbar, graphite on a light one).</summary>
+    public static Uri TrayIconUri => new($"pack://application:,,,/Assets/{(TaskbarIsLight ? "TrayLight" : "TrayDark")}.ico");
 
     static ImageSource? windowIcon;
 

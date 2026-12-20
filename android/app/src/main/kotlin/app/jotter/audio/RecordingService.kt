@@ -283,7 +283,7 @@ class RecordingService : Service() {
             this, 1, Intent(this, RecordingService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
         )
         return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(R.drawable.ic_stat_feather)
             .setContentTitle(getString(R.string.recording_notification))
             .setContentIntent(open)
             .addAction(0, getString(R.string.stop_recording), stop)
