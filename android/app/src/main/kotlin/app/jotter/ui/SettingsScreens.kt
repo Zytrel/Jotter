@@ -178,9 +178,6 @@ fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit, onClou
         Note(R.string.hide_from_media_note)
 
         HorizontalDivider()
-        DriveSection(vm)
-
-        HorizontalDivider()
         SwitchRow(stringResource(R.string.backup_originals), s.backupOriginals) { v -> vm.updateSettings { it.copy(backupOriginals = v) } }
         Note(R.string.backup_note)
         SwitchRow(stringResource(R.string.prune_backups), s.backupPrune) { v -> vm.updateSettings { it.copy(backupPrune = v) } }
