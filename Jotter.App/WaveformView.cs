@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace Jotter.App;
 
@@ -9,7 +10,17 @@ namespace Jotter.App;
 /// </summary>
 public sealed class WaveformView : FrameworkElement
 {
-    public static readonly DependencyProperty PeaksProperty = DependencyProperty.Register(nameof(Peaks), typeof(float[]), typeof(WaveformView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty PeaksProperty = DependencyProperty.Register(nameof(Peaks), typeof(float[]), typeof(WaveformView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, (d, _) => ((WaveformView)d).StartGrow()));
+    static readonly DependencyProperty GrowProperty = DependencyProperty.Register("Grow", typeof(double), typeof(WaveformView), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>Bars grow from the flat placeholder to their height once the outline is known, instead of jumping.</summary>
+    void StartGrow()
+    {
+        BeginAnimation(GrowProperty, null);
+        SetValue(GrowProperty, 0.0);
+        if (Peaks is { Length: > 0 })
+            BeginAnimation(GrowProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(600)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+    }
     public static readonly DependencyProperty ProgressProperty = DependencyProperty.Register(nameof(Progress), typeof(double), typeof(WaveformView), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty BarBrushProperty = DependencyProperty.Register(nameof(BarBrush), typeof(Brush), typeof(WaveformView), new FrameworkPropertyMetadata(Brushes.Gray, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty PlayedBrushProperty = DependencyProperty.Register(nameof(PlayedBrush), typeof(Brush), typeof(WaveformView), new FrameworkPropertyMetadata(Brushes.Goldenrod, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -73,6 +84,7 @@ public sealed class WaveformView : FrameworkElement
         var peaks = Peaks;
         double barWidth = w / bars - Gap;
         EnsureShades();
+        double grow = (double)GetValue(GrowProperty);
         for (int i = 0; i < bars; i++)
         {
             double level = 0.12, loudness = 0;
@@ -82,8 +94,8 @@ public sealed class WaveformView : FrameworkElement
                 int from = (int)((long)i * peaks.Length / bars), to = Math.Max(from + 1, (int)((long)(i + 1) * peaks.Length / bars));
                 float max = 0;
                 for (int k = from; k < to && k < peaks.Length; k++) max = Math.Max(max, peaks[k]);
-                level = Math.Max(0.06, max);
-                loudness = Math.Clamp(max, 0, 1);
+                level = 0.12 + (Math.Max(0.06, max) - 0.12) * grow;
+                loudness = Math.Clamp(max, 0, 1) * grow;
             }
             double barHeight = Math.Max(3, level * h);
             double x = i * (barWidth + Gap);
