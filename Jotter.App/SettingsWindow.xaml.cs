@@ -346,8 +346,18 @@ public partial class SettingsWindow : Window
     void ShowFolder()
     {
         var path = Result.Folder;
-        FolderBox.Text = path.Length > 46 ? path[..16] + "…" + path[^28..] : path;
+        FolderBox.Text = Shorten(path);
         FolderBox.ToolTip = path.Length > 0 ? path : null;
+    }
+
+    /// <summary>Drive and the last two folders ("C:\…\Documents\Jotter") once the path is too long for the field next to "Cache only".</summary>
+    static string Shorten(string path)
+    {
+        if (path.Length <= 32) return path;
+        var parts = path.TrimEnd('\\').Split('\\');
+        if (parts.Length <= 3) return path;
+        var tail = string.Join("\\", parts[^2..]);
+        return tail.Length > 26 ? "…\\" + parts[^1] : parts[0] + "\\…\\" + tail;
     }
 
     void UpdateCacheBadge()
