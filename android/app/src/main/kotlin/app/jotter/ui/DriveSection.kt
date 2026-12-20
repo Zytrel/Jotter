@@ -41,7 +41,11 @@ fun DriveSection(vm: MainViewModel) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { vm.driveSync() }, enabled = !d.syncing) { Text(stringResource(R.string.drive_sync_now)) }
+                if (d.needsSignIn && !d.syncing) {
+                    Button(onClick = { vm.driveSignIn { sender -> consent.launch(IntentSenderRequest.Builder(sender).build()) } }) { Text(stringResource(R.string.drive_sign_in_again)) }
+                } else {
+                    Button(onClick = { vm.driveSync() }, enabled = !d.syncing) { Text(stringResource(R.string.drive_sync_now)) }
+                }
                 OutlinedButton(onClick = { vm.driveSignOut() }) { Text(stringResource(R.string.drive_sign_out)) }
             }
         } else {

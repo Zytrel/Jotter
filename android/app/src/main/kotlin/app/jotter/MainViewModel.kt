@@ -373,8 +373,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** [launchConsent] opens Google's account and consent screen; it is not called when access was already granted. */
     fun driveSignIn(launchConsent: (IntentSender) -> Unit) {
         viewModelScope.launch {
-            drive.signIn()?.let(launchConsent)
-            driveSync()
+            val sender = drive.signIn()
+            if (sender != null) launchConsent(sender) else driveSync()
         }
     }
 
