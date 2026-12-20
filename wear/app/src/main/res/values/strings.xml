@@ -16,4 +16,16 @@
     <string name="tile_label">Quick note</string>
     <string name="tile_description">Record a voice note with one tap</string>
     <string name="channel_recording">Running recording</string>
+    <string name="ready_to_start">Ready to start</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="discard">Discard</string>
+    <string name="save">Save</string>
+    <string name="settings">Settings</string>
+    <string name="open_on_phone">Open on phone</string>
+    <string name="opening_on_phone">Opening on phone</string>
+    <string name="phone_not_found">Phone app not found</string>
+    <string name="auto_sync">Auto sync to phone</string>
+    <string name="delete_after_sync">Delete after sync</string>
+    <string name="paused">Paused</string>
 </resources>

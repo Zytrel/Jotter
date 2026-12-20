@@ -54,6 +54,15 @@ Both apps must use the same **application id** (`app.jotter` on the phone, `app.
 3. It saves the audio as `YYYY-MM-DD HHmmh.m4a` (local time of `startedAt`, with ` (2)` etc. if that minute is taken) into the **audio folder** that the user chose in the app. That is a placeholder name; the normal pipeline (transcribe, title, rename to `YYYY-MM-DD HHmmh (n) - Title.m4a`) renames it later. If no folder is chosen yet, or it is not writable, the file goes to the app's private `inbox/` and is moved into the folder as soon as one is available. Either place counts as durably stored.
 4. Sends the ack. Transcription, titles and renaming happen the next time the phone app is open (the prototype processes only while the app is open, like the desktop app); the green "new note" dot appears for the recording like for any other new note.
 
+## Watch settings that affect delivery
+
+- **Auto sync to phone** (default on). Off: finished notes stay queued on the watch and are only sent when the user taps "Send now" in the watch settings. The wire protocol does not change.
+- **Delete after sync** (default on). Off: after the phone's ack the watch removes the note from its queue but keeps the audio file. The ack rules above are unchanged.
+
+## Open on phone (watch menu)
+
+The watch menu entry "Open on phone" uses `RemoteActivityHelper.startRemoteActivity` with `ACTION_VIEW`, category `BROWSABLE`, data `jotter://open` and package `app.jotter`. The phone app must declare an activity intent filter for the `jotter` scheme, host `open` (browsable) that opens the main screen. No message or channel is involved.
+
 ## Errors
 
 | Situation | Watch | Phone |
