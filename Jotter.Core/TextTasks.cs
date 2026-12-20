@@ -7,7 +7,7 @@ namespace Jotter.Core;
 public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<string?>> ask, ITitleGenerator fallbackTitles) : IAsyncTitleGenerator, ITranscriptCorrector
 {
     public const string TitlePrompt =
-        "You write short titles for voice notes. Answer with the title only: 3 to 7 words, in the same language as the note, no quotes, no trailing period.";
+        "You write short titles for voice notes. Answer with the title only: 3 to 7 words separated by spaces, in the same language as the note, normal spelling and capitalisation, no quotes, no hyphens between the words, no trailing period.";
 
     public const string CorrectPrompt =
         "You correct speech-to-text transcripts. Passages the recognizer was unsure about are written as (\"word\"?). " +
@@ -102,6 +102,12 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
         if (string.IsNullOrWhiteSpace(raw)) return null;
         var line = raw.Split('\n', StringSplitOptions.RemoveEmptyEntries)[0].Trim().Trim('"', '„', '“', '”', '\'', '.', ' ');
         if (line.StartsWith("Title:", StringComparison.OrdinalIgnoreCase)) line = line[6..].Trim().Trim('"');
+        // Small models sometimes answer with a slug ("dkms-los-schicken"): turn it back into words.
+        if (!line.Contains(' ') && line.Count(c => c is '-' or '_') >= 2)
+        {
+            line = string.Join(' ', line.Split('-', '_', StringSplitOptions.RemoveEmptyEntries));
+            line = char.ToUpper(line[0]) + line[1..];
+        }
         return line.Length is >= 3 and <= 90 && line.Any(char.IsLetterOrDigit) ? line : null;
     }
 }

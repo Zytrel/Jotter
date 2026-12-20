@@ -248,6 +248,8 @@ public class LlmHelperTests
     [Theory]
     [InlineData("\"Kratzen verstärkt Juckreiz.\"", "Kratzen verstärkt Juckreiz")]
     [InlineData("Title: Backup anstoßen\nExtra", "Backup anstoßen")]
+    [InlineData("dkms-los-schicken", "Dkms los schicken")]
+    [InlineData("E-Mail-Adresse ändern", "E-Mail-Adresse ändern")]
     public void CleansTitle(string raw, string expected) => Assert.Equal(expected, Jotter.Core.TextTasks.CleanTitle(raw));
 
     [Fact] public void RejectsEmptyTitle() => Assert.Null(Jotter.Core.TextTasks.CleanTitle("  "));
