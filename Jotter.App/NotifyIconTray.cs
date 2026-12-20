@@ -61,7 +61,7 @@ public sealed class NotifyIconTray : ITray
         dark = Theme.IsDark;
         try
         {
-            using var s = Application.GetResourceStream(Theme.IconUri)!.Stream;
+            using var s = Application.GetResourceStream(Theme.TrayIconUri)!.Stream;
             plain = new System.Drawing.Icon(s, Forms.SystemInformation.SmallIconSize);
         }
         catch (Exception ex) { Log.Error("Tray icon resource missing, using the default icon", ex); plain = System.Drawing.SystemIcons.Application; }

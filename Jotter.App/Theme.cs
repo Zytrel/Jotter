@@ -17,8 +17,11 @@ public static class Theme
     /// <summary>Raised after a theme was applied (for what is not styled by the dictionaries, like the tray icon).</summary>
     public static event Action? Changed;
 
-    /// <summary>The app icon that goes with the theme (window, taskbar and tray).</summary>
-    public static Uri IconUri => new($"pack://application:,,,/Assets/{(IsDark ? "JotterDark" : "Jotter")}.ico");
+    /// <summary>The app icon (windows and taskbar).</summary>
+    public static Uri IconUri => new("pack://application:,,,/Assets/Jotter.ico");
+
+    /// <summary>The simplified, feather-only tray icon that goes with the theme (cream on the dark theme, graphite on the light one).</summary>
+    public static Uri TrayIconUri => new($"pack://application:,,,/Assets/{(IsDark ? "TrayDark" : "TrayLight")}.ico");
 
     static ImageSource? windowIcon;
 
