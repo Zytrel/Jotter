@@ -219,7 +219,7 @@ sealed class ApiPage : StackPanel
             if (on && id != "custom" && Result.For(id).KeyProtected.Length == 0)
             {
                 show(); Edit(id);
-                MessageBox.Show(owner, Strings.Get("ApiNeedKey", ApiProviders.Get(id).Name), Strings.Get("PageOnline"), MessageBoxButton.OK, MessageBoxImage.Information);
+                JotterMessage.Show(owner, Strings.Get("ApiNeedKey", ApiProviders.Get(id).Name), Strings.Get("PageOnline"), MessageBoxButton.OK, MessageBoxImage.Information);
                 return false;
             }
         }
@@ -227,6 +227,6 @@ sealed class ApiPage : StackPanel
         // Sending data to a provider needs an explicit yes whenever an API backend gets switched on (or its provider changes).
         var newlyOn = (Result.TranscribeEnabled && (!original.TranscribeEnabled || original.TranscribeProvider != Result.TranscribeProvider))
                       || (Result.TextEnabled && (!original.TextEnabled || original.TextProvider != Result.TextProvider));
-        return !newlyOn || MessageBox.Show(owner, Strings.Get("ApiConfirm"), Strings.Get("PageOnline"), MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+        return !newlyOn || JotterMessage.Show(owner, Strings.Get("ApiConfirm"), Strings.Get("PageOnline"), MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
     }
 }

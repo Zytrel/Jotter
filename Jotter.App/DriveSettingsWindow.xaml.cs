@@ -177,7 +177,7 @@ public partial class DriveSettingsWindow : Window
         Result.Enabled = enabled.IsChecked == true;
         if (Result.Enabled && !Result.SignedIn) { ShowError(Strings.Get("DriveIncomplete")); return; }
         if (Result.Enabled && !AudioFolder.IsUsable(audioFolder)) { ShowError(Strings.Get("DriveNeedFolder")); return; }
-        if (Result.Enabled && !original.Enabled && DriveMirror.IsInside(audioFolder)) MessageBox.Show(this, Strings.Get("DriveMirrorWarning"), "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+        if (Result.Enabled && !original.Enabled && DriveMirror.IsInside(audioFolder)) JotterMessage.Show(this, Strings.Get("DriveMirrorWarning"), "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
         if (Result.SignedIn && Result.FolderId.Length == 0)
         {
             try { await ResolveFolderAsync(new DriveClient(MakeAuth()), CancellationToken.None); }

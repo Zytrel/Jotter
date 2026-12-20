@@ -55,14 +55,14 @@ public partial class ModelsWindow : Window
         {
             if (!inUse().Contains(m.Id)) return false;
             info.Text = $"{mb} MB · {Strings.Get("ModelInUse")}";
-            MessageBox.Show(this, Strings.Get("ModelInUseBlocked"), "Jotter", MessageBoxButton.OK, MessageBoxImage.Information);
+            JotterMessage.Show(this, Strings.Get("ModelInUseBlocked"), "Jotter", MessageBoxButton.OK, MessageBoxImage.Information);
             return true;
         }
 
         del.Click += (_, _) =>
         {
             if (downloading || Blocked()) return;
-            if (MessageBox.Show(this, Strings.Get("ModelDeleteConfirm", NameOf(m), mb.ToString()), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (JotterMessage.Show(this, Strings.Get("ModelDeleteConfirm", NameOf(m), mb.ToString()), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             try { ModelManager.Delete(modelsDir, m); }
             catch (Exception ex) { Log.Error("Could not delete model " + m.FileName, ex); info.Text = Strings.Get("ModelFailed", ex.Message); return; }
             Refresh();
@@ -71,7 +71,7 @@ public partial class ModelsWindow : Window
         redo.Click += async (_, _) =>
         {
             if (downloading || Blocked()) return;
-            if (MessageBox.Show(this, Strings.Get("ModelRedownloadConfirm", NameOf(m), mb.ToString()), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (JotterMessage.Show(this, Strings.Get("ModelRedownloadConfirm", NameOf(m), mb.ToString()), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             downloading = true; redo.IsEnabled = false; del.IsEnabled = false;
             info.Text = Strings.Get("ModelDownloadingNoPct");
             try

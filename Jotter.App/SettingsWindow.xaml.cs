@@ -395,7 +395,7 @@ public partial class SettingsWindow : Window
         Result.AutoUpdate = AutoUpdateBox.IsChecked == true && !VersionInfo.IsDebug;
         Result.UpdatePopup = PopupBox.IsChecked == true;
         try { PlatformServices.Autostart.Set(AutoBox.IsChecked == true); }
-        catch (Exception ex) { Log.Error("Run at startup could not be changed", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { Log.Error("Run at startup could not be changed", ex); JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
         DialogResult = true;
     }
 }

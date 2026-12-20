@@ -225,7 +225,7 @@ public partial class MainWindow : Window
     {
         settings.Drive = drive;
         try { settings.Save(); Log.Info($"Google Drive settings saved: enabled={drive.Enabled}, signed in={drive.SignedIn}, folder={drive.FolderPath}"); }
-        catch (Exception ex) { Log.Error("Google Drive settings could not be saved", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { Log.Error("Google Drive settings could not be saved", ex); JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
     static readonly System.Windows.Media.Geometry SunShape = System.Windows.Media.Geometry.Parse(
@@ -288,7 +288,7 @@ public partial class MainWindow : Window
         settings.CheckForUpdates = r.CheckForUpdates; settings.AutoUpdate = r.AutoUpdate; settings.UpdatePrereleases = r.UpdatePrereleases; settings.UpdatePopup = r.UpdatePopup;
         if (channelChanged) { settings.LastUpdateCheck = DateTime.MinValue; update = null; settings.PendingUpdate = null; }   // another channel: look again
         try { settings.Save(); Log.Info("Settings saved. " + settings.Api.KeySummary()); }
-        catch (Exception ex) { Log.Error("Settings could not be saved", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { Log.Error("Settings could not be saved", ex); JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
         Strings.Language = settings.UiLanguage;
         PruneTick(null, EventArgs.Empty);   // enabling the option takes effect right away
         Theme.Apply(settings.Theme);
@@ -519,7 +519,7 @@ public partial class MainWindow : Window
         if (!settings.AlphaNoticeShown)
         {
             // Alpha: recordings are renamed, normalized (overwritten) and deleted automatically, so ask for a backup once.
-            MessageBox.Show(Strings.Get("AlphaNotice"), "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+            JotterMessage.Show(Strings.Get("AlphaNotice"), "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
             settings.AlphaNoticeShown = true;
             try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
         }
@@ -552,7 +552,7 @@ public partial class MainWindow : Window
             var key = Path.GetFileName(c.Path) + "|" + (u.RemoteTag != "" ? u.RemoteTag : u.RemoteBytes.ToString());
             if (settings.IgnoredModelUpdates.Contains(key)) continue;
             Log.Info($"Model update available: {c.Name} ({u.RemoteBytes} bytes)");
-            var answer = MessageBox.Show(this, Strings.Get("ModelUpdateQuestion", c.Name, (u.RemoteBytes / 1_000_000).ToString()), "Jotter", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            var answer = JotterMessage.Show(this, Strings.Get("ModelUpdateQuestion", c.Name, (u.RemoteBytes / 1_000_000).ToString()), "Jotter", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (answer == MessageBoxResult.No) { settings.IgnoredModelUpdates.Add(key); try { settings.Save(); } catch { } continue; }
             if (answer != MessageBoxResult.Yes) continue;
             if (scanning) return;
@@ -670,7 +670,7 @@ public partial class MainWindow : Window
             installingUpdate = false;
             Log.Error("Update failed", ex);
             SetReady();
-            MessageBox.Show(this, Strings.Get("UpdateFailed", ex.Message), "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+            JotterMessage.Show(this, Strings.Get("UpdateFailed", ex.Message), "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -890,7 +890,7 @@ public partial class MainWindow : Window
         Dispatcher.InvokeAsync(() =>
         {
             Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
-            var yes = MessageBox.Show(this, Strings.Get("FallbackQuestion", Strings.Get(task == "text" ? "FallbackTaskText" : "FallbackTaskTranscription"), error),
+            var yes = JotterMessage.Show(this, Strings.Get("FallbackQuestion", Strings.Get(task == "text" ? "FallbackTaskText" : "FallbackTaskTranscription"), error),
                 "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
             tcs.SetResult(yes);
         });
@@ -904,7 +904,7 @@ public partial class MainWindow : Window
         Dispatcher.InvokeAsync(() =>
         {
             Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
-            var yes = MessageBox.Show(this, Strings.Get("RepairQuestion", path, reason), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+            var yes = JotterMessage.Show(this, Strings.Get("RepairQuestion", path, reason), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
             Log.Info($"Repair question for {path}: {(yes ? "yes, delete and download again" : "no")}");
             tcs.SetResult(yes);
         });
@@ -1079,7 +1079,7 @@ public partial class MainWindow : Window
     void Retranscribe_Click(object sender, RoutedEventArgs e)
     {
         if (Selected == null) return;
-        if (editedNotes.Contains(Selected) && MessageBox.Show(this, Strings.Get("EditedRetranscribe"), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (editedNotes.Contains(Selected) && JotterMessage.Show(this, Strings.Get("EditedRetranscribe"), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         transcriptDirty = false;   // the user agreed to replace the edits
         _ = HasAudio(Selected) ? RetranscribeAsync(Selected) : RetitleOrphanAsync(Selected);
     }
@@ -1478,7 +1478,7 @@ public partial class MainWindow : Window
         {
             Log.Error("Playback failed for " + Selected, ex);
             StopPlayback();
-            MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+            JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         UpdatePlayButton();
@@ -1616,7 +1616,7 @@ public partial class MainWindow : Window
             if (target != old)
             {
                 StopPlayback(); ReleaseAudioProbes();
-                if (!NoteFiles.Rename(folder, old, target)) MessageBox.Show(this, Strings.Get("NameExists"));
+                if (!NoteFiles.Rename(folder, old, target)) JotterMessage.Show(this, Strings.Get("NameExists"));
                 else
                 {
                     name = target;
@@ -1629,7 +1629,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             Log.Error("Renaming failed for " + old, ex);
-            MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+            JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { renaming = false; }
         var wasSelected = Selected == old;
@@ -1663,7 +1663,7 @@ public partial class MainWindow : Window
         {
             // E.g. the file is open in another program.
             Log.Error("Deleting failed for " + name, ex);
-            MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+            JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         RefreshList();
         _ = SyncNowAsync();

@@ -140,6 +140,8 @@ public static class Strings
         ["CloseBusySetting"] = ("Closing while processing", "Schließen während der Verarbeitung"),
         ["CloseBusyAsk"] = ("Ask", "Nachfragen"),
         ["Ok"] = ("OK", "OK"),
+        ["Yes"] = ("Yes", "Ja"),
+        ["No"] = ("No", "Nein"),
         ["Cancel"] = ("Cancel", "Abbrechen"),
         ["TrayOpen"] = ("Open", "Öffnen"),
         ["TrayNewNotes"] = ("Jotter - new notes", "Jotter - neue Notizen"),
