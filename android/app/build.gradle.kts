@@ -1,3 +1,11 @@
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -13,7 +21,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0-android-prototype"
+        versionName = "1.1.2-Alpha1"
     }
 
     // Shared public debug key (see signing/README.md): phone and watch must be signed alike for the Data Layer.
@@ -40,6 +48,31 @@ android {
 
     // Whisper/Wear deps may add duplicate license files.
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+}
+
+/** Puts the repository's CHANGELOG.md into the app's assets, for the in-app changelog. */
+abstract class CopyChangelog : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val source: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val dir = output.get().asFile
+        dir.mkdirs()
+        source.get().asFile.copyTo(dir.resolve("CHANGELOG.md"), overwrite = true)
+    }
+}
+
+val copyChangelog = tasks.register<CopyChangelog>("copyChangelog") {
+    source.set(rootProject.layout.projectDirectory.file("../CHANGELOG.md"))
+}
+
+androidComponents {
+    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(copyChangelog, CopyChangelog::output) }
 }
 
 dependencies {

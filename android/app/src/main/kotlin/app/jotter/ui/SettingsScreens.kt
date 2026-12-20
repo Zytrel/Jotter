@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -89,8 +90,8 @@ import app.jotter.core.ModelCatalog
 import app.jotter.core.BackupPrune
 import app.jotter.core.NoteNaming
 import app.jotter.data.FORMATS
-import app.jotter.data.MIC_SOURCES
-import app.jotter.data.SAMPLE_RATES
+import app.jotter.data.MicPreset
+import app.jotter.data.SoundQuality
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -98,7 +99,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 /** Where the settings screens lead to. */
-enum class SettingsPage { Tuning, Files, Advanced, Cloud }
+enum class SettingsPage { Tuning, Files, Advanced, Cloud, About, Changelog }
 
 /** The settings categories. */
 @Composable
@@ -108,6 +109,7 @@ fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
         CategoryRow(Icons.Filled.Folder, R.string.settings_files, R.string.settings_files_summary) { onOpen(SettingsPage.Files) }
         CategoryRow(Icons.Filled.Cloud, R.string.settings_cloud, R.string.settings_cloud_summary) { onOpen(SettingsPage.Cloud) }
         CategoryRow(Icons.Filled.Build, R.string.settings_advanced, R.string.settings_advanced_summary) { onOpen(SettingsPage.Advanced) }
+        CategoryRow(Icons.Filled.Info, R.string.settings_about, R.string.settings_about_summary) { onOpen(SettingsPage.About) }
     }
 }
 
@@ -129,6 +131,8 @@ fun SettingsTitle(page: SettingsPage) = stringResource(
         SettingsPage.Files -> R.string.settings_files
         SettingsPage.Advanced -> R.string.settings_advanced
         SettingsPage.Cloud -> R.string.settings_cloud
+        SettingsPage.About -> R.string.settings_about
+        SettingsPage.Changelog -> R.string.changelog
     },
 )
 
@@ -137,9 +141,22 @@ fun TuningSettings(state: UiState, vm: MainViewModel) {
     val s = state.settings
     Page {
         Choice(
-            stringResource(R.string.mic_source), s.micSource,
-            MIC_SOURCES.map { it to micName(it) },
-        ) { v -> vm.updateSettings { it.copy(micSource = v) } }
+            stringResource(R.string.mic_preset), s.micPreset.id,
+            MicPreset.entries.map { it.id to presetName(it) },
+        ) { v -> vm.updateSettings { it.copy(micPreset = MicPreset.fromId(v) ?: MicPreset.Voice) } }
+        Note(presetHint(s.micPreset))
+        HorizontalDivider()
+        Choice(
+            stringResource(R.string.sound_quality), s.quality.id,
+            SoundQuality.entries.map { it.id to qualityName(it) },
+        ) { v -> vm.updateSettings { it.copy(quality = SoundQuality.fromId(v) ?: SoundQuality.Medium) } }
+        Text(
+            stringResource(R.string.quality_detail, (s.quality.sampleRate / 1000.0).toString().removeSuffix(".0"), s.quality.bitRate / 1000, mbPerHour(s.quality)),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Note(R.string.quality_hint)
+        HorizontalDivider()
         Choice(
             stringResource(R.string.audio_format), s.format,
             FORMATS.map { it to formatName(it) },
@@ -147,24 +164,33 @@ fun TuningSettings(state: UiState, vm: MainViewModel) {
         if (s.format == "ogg" && Build.VERSION.SDK_INT < 29 && !s.forceFormat) {
             Text(stringResource(R.string.opus_needs_android10), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
-        Choice(
-            stringResource(R.string.sample_rate), s.sampleRate.toString(),
-            SAMPLE_RATES.map { it.toString() to "${it / 1000.0} kHz".replace(".0 ", " ") },
-        ) { v -> vm.updateSettings { it.copy(sampleRate = v.toInt()) } }
-        HorizontalDivider()
-        SwitchRow(stringResource(R.string.noise_suppression), s.noiseSuppression) { v -> vm.updateSettings { it.copy(noiseSuppression = v) } }
-        SwitchRow(stringResource(R.string.echo_cancellation), s.echoCancellation) { v -> vm.updateSettings { it.copy(echoCancellation = v) } }
-        Note(R.string.effects_note)
     }
 }
 
+/** Megabytes per hour of recording at the quality's bitrate. */
+private fun mbPerHour(q: SoundQuality) = q.bitRate / 8 * 3600 / 1_000_000
+
 @Composable
-private fun micName(id: String) = stringResource(
-    when (id) {
-        "camcorder" -> R.string.mic_camcorder
-        "voice_recognition" -> R.string.mic_voice_recognition
-        "unprocessed" -> R.string.mic_unprocessed
-        else -> R.string.mic_default
+private fun presetName(p: MicPreset) = stringResource(
+    when (p) {
+        MicPreset.Voice -> R.string.preset_voice
+        MicPreset.Meeting -> R.string.preset_meeting
+        MicPreset.Music -> R.string.preset_music
+    },
+)
+
+private fun presetHint(p: MicPreset) = when (p) {
+    MicPreset.Voice -> R.string.preset_voice_hint
+    MicPreset.Meeting -> R.string.preset_meeting_hint
+    MicPreset.Music -> R.string.preset_music_hint
+}
+
+@Composable
+private fun qualityName(q: SoundQuality) = stringResource(
+    when (q) {
+        SoundQuality.High -> R.string.quality_high
+        SoundQuality.Medium -> R.string.quality_medium
+        SoundQuality.Low -> R.string.quality_low
     },
 )
 

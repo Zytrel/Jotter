@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import app.jotter.data.SettingsStore
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -155,11 +156,12 @@ fun RecordScreen() {
     var confirmDiscard by remember { mutableStateOf(false) }
     var storageMinutes by remember { mutableLongStateOf(-1) }
 
-    // Keeps the remaining time current.
+    // Keeps the remaining time current, at the bitrate of the chosen sound quality.
+    val bitRate = remember { SettingsStore(context).load().quality.bitRate }
     LaunchedEffect(Unit) {
         while (true) {
             val free = StatFs(Environment.getDataDirectory().path).availableBytes
-            storageMinutes = free / (Recorder.BIT_RATE / 8) / 60
+            storageMinutes = free / (bitRate / 8) / 60
             delay(1000)
         }
     }

@@ -7,11 +7,13 @@ on:
     paths:
       - 'android/**'
       - 'signing/**'
+      - 'CHANGELOG.md'
       - '.github/workflows/android.yml'
   pull_request:
     paths:
       - 'android/**'
       - 'signing/**'
+      - 'CHANGELOG.md'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 

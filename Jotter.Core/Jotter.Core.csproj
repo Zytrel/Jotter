@@ -4,4 +4,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The repository's changelog, shown in the About page of the apps (see Changelog.Load). -->
+    <EmbeddedResource Include="..\CHANGELOG.md" LogicalName="Jotter.CHANGELOG.md" Link="CHANGELOG.md" />
+  </ItemGroup>
 </Project>
