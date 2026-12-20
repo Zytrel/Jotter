@@ -49,6 +49,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -142,6 +145,7 @@ fun ListenTopBar(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ListenTab(state: UiState, vm: MainViewModel, query: String, sort: SortOrder, onOpen: (String) -> Unit) {
     if (!state.settings.folderSet || state.folderLost) return
@@ -157,6 +161,13 @@ fun ListenTab(state: UiState, vm: MainViewModel, query: String, sort: SortOrder,
     if (notes.isEmpty()) {
         Text(stringResource(if (state.notes.isEmpty()) R.string.no_notes else R.string.no_matches), Modifier.padding(16.dp))
     }
+    var refreshing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = { scope.launch { refreshing = true; try { vm.pullRefresh() } finally { refreshing = false } } },
+        modifier = Modifier.fillMaxSize(),
+    ) {
     LazyColumn(Modifier.fillMaxSize()) {
         items(notes, key = { it.key }) { note ->
             NoteRow(
@@ -176,6 +187,7 @@ fun ListenTab(state: UiState, vm: MainViewModel, query: String, sort: SortOrder,
             )
             HorizontalDivider()
         }
+    }
     }
 
     renaming?.let { note -> RenameDialog(note.title, onDismiss = { renaming = null }) { vm.rename(note.key, it) } }

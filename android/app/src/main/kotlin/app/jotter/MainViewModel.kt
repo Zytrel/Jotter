@@ -341,6 +341,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Google Drive sync (optional, two-way; see cloud/DriveManager) ---
 
+    /** Pull-to-refresh: rescans the folder and, when Google Drive sync is on, runs the Drive sync; returns when both are done. */
+    suspend fun pullRefresh() {
+        refresh()
+        job?.join()
+        if (!drive.enabled) return
+        lock.withLock {
+            val store = withContext(Dispatchers.IO) { store() } ?: return@withLock
+            drive.sync(store, _state.value.settings.trash)
+        }
+    }
+
     /** Mirrors the audio folder with Google Drive, if the user signed in to Google. Waits for a running refresh or processing run. */
     fun driveSync() {
         if (!drive.enabled) return
