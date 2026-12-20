@@ -22,6 +22,7 @@ public static class Strings
         ["DriveAdvanced"] = ("Advanced: use my own Google client", "Erweitert: eigenen Google-Client verwenden"),
         ["DriveNeedFolder"] = ("Please choose the audio folder first (it is the local copy of the Drive folder).", "Bitte zuerst den Audio-Ordner wählen (er ist die lokale Kopie des Drive-Ordners)."),
         ["DriveMirrorWarning"] = ("The audio folder is inside your Google Drive for desktop folder. Jotter and Drive for desktop would then both sync it, which can create duplicates. Use a normal local folder if you can.", "Der Audio-Ordner liegt im Ordner von „Google Drive für Desktop“. Jotter und Drive für Desktop würden ihn dann beide abgleichen, das kann Duplikate erzeugen. Nimm möglichst einen normalen lokalen Ordner."),
+        ["CacheOnly"] = ("Cache only", "Nur Cache"),
         ["DriveSignIn"] = ("Sign in with Google", "Mit Google anmelden"),
         ["DriveSignInAgain"] = ("Sign in again", "Erneut anmelden"),
         ["DriveSignOut"] = ("Sign out", "Abmelden"),

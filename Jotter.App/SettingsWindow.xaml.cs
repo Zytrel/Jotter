@@ -18,6 +18,7 @@ public partial class SettingsWindow : Window
     readonly Func<ISet<string>> modelsInUse;
     readonly Action<DriveSettings>? driveSaved;
     readonly Button folderBrowse = new();
+    readonly TextBlock cacheBadge = new() { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), IsHitTestVisible = false };
 
     readonly ComboBox UiBox = new(), ThemeBox = new(), SpeechBox = new(), ModelBox = new(), DeviceBox = new(), PruneUnitBox = new() { Width = 100 };
     readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), PruneBox = new(), UpdateBox = new(), LlmBox = new();
@@ -174,7 +175,9 @@ public partial class SettingsWindow : Window
         FolderBox.Text = Result.Folder;
         folderBrowse.Content = Strings.Get("Browse");
         folderBrowse.Click += Browse_Click;
-        page.Children.Add(SettingsLayout.WithButton(FolderBox, folderBrowse));
+        cacheBadge.Text = Strings.Get("CacheOnly"); cacheBadge.Foreground = SettingsLayout.Res("Muted");
+        page.Children.Add(SettingsLayout.WithButton(new Grid { Children = { FolderBox, cacheBadge } }, folderBrowse));
+        UpdateCacheBadge();
         var drive = new Button { Content = Strings.Get("DriveButton"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 3, 12, 3), Margin = new Thickness(0, 6, 0, 0) };
         drive.Click += Drive_Click;
         page.Children.Add(drive);
@@ -278,11 +281,19 @@ public partial class SettingsWindow : Window
         if (provider != null) apiHint.Text = Strings.Get("ApiOverridesLocal", ApiProviders.Get(provider).Name);
     }
 
+    /// <summary>A small "Cache only" mark inside the audio folder field while Google Drive is on.</summary>
+    void UpdateCacheBadge()
+    {
+        cacheBadge.Visibility = Result.Drive.Usable ? Visibility.Visible : Visibility.Collapsed;
+        FolderBox.Padding = new Thickness(6, 3, Result.Drive.Usable ? 90 : 6, 3);
+    }
+
     void Drive_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new DriveSettingsWindow(Result.Drive, Result.Folder) { Owner = this };
         if (dlg.ShowDialog() != true) return;
         Result.Drive = dlg.Result;
+        UpdateCacheBadge();
         driveSaved?.Invoke(dlg.Result.Clone());   // saved at once: the sign-in must not be lost if this window is cancelled
     }
 
