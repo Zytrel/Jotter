@@ -15,6 +15,8 @@ data class RecorderState(
     val startedAt: Long = 0,
 )
 
+enum class RecordWarning { NoSound, TooShort, Paused }
+
 /** What the UI sees of [RecordingService], and the commands it takes. */
 object Recorder {
     const val BIT_RATE = 64_000
@@ -23,6 +25,9 @@ object Recorder {
 
     /** Counts the saved recordings, so the app can list them. */
     val saved = MutableStateFlow(0)
+
+    /** A warning about the running or the last recording (see [RecordWarning]); the UI clears it. */
+    val warning = MutableStateFlow<RecordWarning?>(null)
 
     /** Set when a recording could not be started or saved; the UI clears it. */
     val failed = MutableStateFlow(false)

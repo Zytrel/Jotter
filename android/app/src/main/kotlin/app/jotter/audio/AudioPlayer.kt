@@ -1,6 +1,9 @@
 package app.jotter.audio
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import kotlinx.coroutines.CoroutineScope
@@ -22,7 +25,14 @@ data class PlayerState(
 )
 
 /** The one player behind the player bar. Call on the main thread. */
-class AudioPlayer(private val context: Context, private val scope: CoroutineScope, private val onError: (String) -> Unit) {
+class AudioPlayer(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    /** Whether to ask other apps to pause while a recording plays. */
+    private val takeFocus: () -> Boolean = { false },
+    private val onError: (String) -> Unit,
+) {
+    private var focus: AudioFocusRequest? = null
     private var player: MediaPlayer? = null
     private var ticker: Job? = null
     private val _state = MutableStateFlow(PlayerState())
@@ -36,6 +46,7 @@ class AudioPlayer(private val context: Context, private val scope: CoroutineScop
             next.setDataSource(context, uri)
             next.setOnCompletionListener {
                 ticker?.cancel()
+                abandonFocus()
                 _state.update { it.copy(playing = false, positionMs = it.durationMs) }
             }
             next.prepare()
@@ -51,8 +62,26 @@ class AudioPlayer(private val context: Context, private val scope: CoroutineScop
         if (_state.value.playing) pause() else resume()
     }
 
+    private fun requestFocus() {
+        if (focus != null || !takeFocus()) return
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            // Another app (or a call) took the audio: stop instead of talking over it.
+            .setOnAudioFocusChangeListener { change -> if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause() }
+            .build()
+        focus = request
+        context.getSystemService(AudioManager::class.java).requestAudioFocus(request)
+    }
+
+    private fun abandonFocus() {
+        val request = focus ?: return
+        focus = null
+        context.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(request)
+    }
+
     private fun resume() {
         val p = player ?: return
+        requestFocus()
         p.start()
         // Setting the speed of a paused player would start it, so it is applied only here and while playing.
         applySpeed(p)
@@ -69,6 +98,7 @@ class AudioPlayer(private val context: Context, private val scope: CoroutineScop
     fun pause() {
         val p = player ?: return
         ticker?.cancel()
+        abandonFocus()
         if (p.isPlaying) p.pause()
         _state.update { it.copy(playing = false, positionMs = p.currentPosition) }
     }
@@ -82,8 +112,7 @@ class AudioPlayer(private val context: Context, private val scope: CoroutineScop
 
     fun skip(deltaMs: Int) = seekTo(_state.value.positionMs + deltaMs)
 
-    fun cycleSpeed() {
-        val next = SPEEDS[(SPEEDS.indexOf(_state.value.speed) + 1) % SPEEDS.size]
+    fun setSpeed(next: Float) {
         _state.update { it.copy(speed = next) }
         player?.let { if (it.isPlaying) applySpeed(it) }
     }
@@ -99,12 +128,13 @@ class AudioPlayer(private val context: Context, private val scope: CoroutineScop
     /** Stops and forgets the loaded note; the chosen speed stays. */
     fun release() {
         ticker?.cancel()
+        abandonFocus()
         player?.release()
         player = null
         _state.update { PlayerState(speed = it.speed) }
     }
 
-    private companion object {
-        val SPEEDS = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
+    companion object {
+        val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
     }
 }

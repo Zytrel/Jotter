@@ -20,6 +20,7 @@ import app.jotter.data.Outcome
 import app.jotter.data.Pipeline
 import app.jotter.data.SecretStore
 import app.jotter.data.SettingsStore
+import app.jotter.data.TrashItem
 import app.jotter.data.UnreadTracker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,6 +35,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
 
+/** How far a recording got through the cloud pipeline (transcription and title). */
+enum class CloudState { Done, Pending, Error }
+
 data class NoteItem(val key: String, val title: String, val named: Boolean, val unread: Boolean, val error: String?,
     val fileName: String,
     /** Recording time from the name, otherwise the file's modification time; epoch millis. */
@@ -41,6 +45,7 @@ data class NoteItem(val key: String, val title: String, val named: Boolean, val 
     /** Duration and size are null until read from the file. */
     val durationMs: Long?,
     val size: Long?,
+    val cloud: CloudState,
 )
 
 sealed interface Status {
@@ -58,6 +63,8 @@ data class UiState(
     /** A one-off message for a snackbar (already worded, English: provider errors are not translated). */
     val message: String? = null,
     val folderLost: Boolean = false,
+    /** Contents of the "Recently deleted" folder; loaded when that screen opens. */
+    val trash: List<TrashItem> = emptyList(),
 ) {
     val selected get() = notes.firstOrNull { it.key == selectedKey }
 }
@@ -74,7 +81,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var infoJob: Job? = null
     private val info = AudioInfoCache(app)
     val drive = DriveManager(app)
-    val player = AudioPlayer(app, viewModelScope) { message -> _state.update { it.copy(message = "Cannot play this file: $message") } }
+    private var lastPurge = 0L
+    val player = AudioPlayer(app, viewModelScope, takeFocus = { _state.value.settings.pauseOthersPlaying }) { message -> _state.update { it.copy(message = "Cannot play this file: $message") } }
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -114,6 +122,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 _state.update { it.copy(folderLost = false) }
                 withContext(Dispatchers.IO) { runCatching { app.jotter.data.WearInbox(getApplication()).flush(store) } }
+                if (s.trash && System.currentTimeMillis() - lastPurge > PURGE_EVERY_MS) {
+                    lastPurge = System.currentTimeMillis()
+                    withContext(Dispatchers.IO) { runCatching { store.purgeTrash(s.trashDays) } }
+                }
                 if (s.backupPrune) withContext(Dispatchers.IO) { runCatching { store.pruneBackups(s.backupPruneValue, s.backupPruneUnit) } }
                 withContext(Dispatchers.IO) { all = store.list() }
                 withContext(Dispatchers.IO) { unread.sync(s.folderUri, all.map { it.baseName }) }
@@ -190,6 +202,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 recordedAt = NoteNaming.recordedAt(it.baseName)?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli() ?: it.modifiedAt,
                 durationMs = details?.durationMs,
                 size = details?.size,
+                cloud = when {
+                    errors[it.baseName] != null -> CloudState.Error
+                    it.named && it.transcript != null -> CloudState.Done
+                    else -> CloudState.Pending
+                },
             )
         }
         _state.update { it.copy(notes = items) }
@@ -203,6 +220,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             publishItems(all)
         }
         player.load(key, if (note.named) NoteNaming.titleOf(key) else key, note.audio.uri, start)
+    }
+
+    /** Opens a note in the player without starting it; opening counts as reading it. */
+    fun load(key: String) {
+        unread.markRead(key)
+        publishItems(all)
+        play(key, start = false)
+    }
+
+    /** A chooser intent that shares the recording (and nothing else) with another app; null when the note is gone. */
+    fun shareIntent(key: String): Intent? {
+        val note = all.firstOrNull { it.baseName == key } ?: return null
+        val mime = when (note.extension) {
+            "m4a", "mp4", "aac" -> "audio/mp4"
+            "mp3" -> "audio/mpeg"
+            "wav" -> "audio/wav"
+            "ogg", "opus" -> "audio/ogg"
+            "flac" -> "audio/flac"
+            else -> "audio/*"
+        }
+        val send = Intent(Intent.ACTION_SEND)
+            .setType(mime)
+            .putExtra(Intent.EXTRA_STREAM, note.audio.uri)
+            .putExtra(Intent.EXTRA_TITLE, note.fileName)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = android.content.ClipData.newRawUri(note.fileName, note.audio.uri)
+        return Intent.createChooser(send, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
     fun select(key: String?) {
@@ -280,8 +324,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val note = all.firstOrNull { it.baseName == key } ?: return
         val store = store() ?: return
         if (player.state.value.key == key) player.release()
+        val toTrash = _state.value.settings.trash
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { store.delete(note) }
+            val failure = withContext(Dispatchers.IO) {
+                runCatching { if (toTrash) store.moveToTrash(note) else store.delete(note) }.exceptionOrNull()
+            }
+            if (failure != null) _state.update { it.copy(message = "Could not delete the recording: ${failure.message}") }
             if (_state.value.selectedKey == key) select(null)
             withContext(Dispatchers.IO) { all = store.list(); unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
             publish(all)
@@ -311,6 +359,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun driveSignOut() = drive.signOut()
 
+    // --- Recently deleted ---
+
+    fun loadTrash() {
+        viewModelScope.launch {
+            val items = withContext(Dispatchers.IO) { runCatching { store()?.listTrash().orEmpty() }.getOrDefault(emptyList()) }
+            _state.update { it.copy(trash = items) }
+        }
+    }
+
+    fun restore(item: TrashItem) = trashAction("restore") { it.restore(item) }
+    fun deleteForever(item: TrashItem) = trashAction("delete") { it.deleteForever(item) }
+    fun emptyTrash() = trashAction("empty the folder") { store -> store.listTrash().forEach { store.deleteForever(it) } }
+
+    private fun trashAction(what: String, action: (NoteStore) -> Unit) {
+        val store = store() ?: return
+        viewModelScope.launch {
+            val failure = withContext(Dispatchers.IO) { runCatching { action(store) }.exceptionOrNull() }
+            if (failure != null) _state.update { it.copy(message = "Could not $what: ${failure.message}") }
+            val items = withContext(Dispatchers.IO) { runCatching { store.listTrash() }.getOrDefault(emptyList()) }
+            _state.update { it.copy(trash = items) }
+            withContext(Dispatchers.IO) { all = store.list() }
+            publish(all)
+        }
+    }
+
     // --- settings ---
 
     fun chooseFolder(uri: Uri) {
@@ -321,8 +394,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateSettings(change: (JotterSettings) -> JotterSettings) {
-        val next = change(_state.value.settings)
+        val before = _state.value.settings
+        val next = change(before)
         settingsStore.save(next)
+        if (next.hideFromMedia != before.hideFromMedia || (next.hideFromMedia && next.folderUri != before.folderUri)) {
+            viewModelScope.launch {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        if (next.folderSet) NoteStore(getApplication(), next.folderUri).takeIf { it.available }?.setHiddenFromMedia(next.hideFromMedia)
+                    }
+                }
+            }
+        }
         _state.update { it.copy(settings = next, hasKey = secrets.hasKey(next.provider)) }
     }
 
@@ -332,6 +415,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun consumeMessage() = _state.update { it.copy(message = null) }
+
+    private companion object {
+        const val PURGE_EVERY_MS = 60L * 60 * 1000
+    }
 
     override fun onCleared() {
         player.release()
