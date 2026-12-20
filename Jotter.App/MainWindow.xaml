@@ -319,7 +319,8 @@
             <TextBlock x:Name="PosText" Grid.Column="3" VerticalAlignment="Center" FontSize="12" MinWidth="36" Margin="10,0,0,0" TextAlignment="Right"/>
             <Grid x:Name="SeekBar" Grid.Column="4" Height="40" Margin="12,0" Background="Transparent" Cursor="Hand" SizeChanged="SeekBar_SizeChanged"
                   MouseLeftButtonDown="SeekBar_Down" MouseMove="SeekBar_Move" MouseLeftButtonUp="SeekBar_Up">
-              <local:WaveformView x:Name="Wave" IsHitTestVisible="False" BarBrush="{DynamicResource Wave}" PlayedBrush="{DynamicResource Gold}"/>
+              <local:WaveformView x:Name="Wave" IsHitTestVisible="False" BarBrush="{DynamicResource Wave}" LoudBrush="{DynamicResource WaveLoud}"
+                                  PlayedQuietBrush="{DynamicResource GoldQuiet}" PlayedBrush="{DynamicResource Gold}"/>
             </Grid>
             <TextBlock x:Name="TotalText" Grid.Column="5" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="12" MinWidth="36"/>
             <Button x:Name="SpeedBtn" Grid.Column="6" Style="{StaticResource GhostButton}" BorderBrush="{DynamicResource Line}" Height="30" MinWidth="54" Margin="8,0,0,0"

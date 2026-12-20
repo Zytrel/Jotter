@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -106,7 +107,10 @@ fun PlayerBar(player: AudioPlayer) {
 
 private fun speedText(speed: Float) = speed.toString().removeSuffix(".0") + "x"
 
-/** Bars of the recording's loudness, played part in gold; tap or drag to seek. Same look as the desktop player. */
+/**
+ * Bars of the recording's loudness, tinted by it: quiet bars graphite, loud ones warm; the played part runs from a dim to
+ * the full gold. Tap or drag to seek. Same look as the desktop player.
+ */
 @Composable
 private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSeek: (Float) -> Unit, modifier: Modifier = Modifier) {
     val played = MaterialTheme.colorScheme.primary
@@ -132,6 +136,7 @@ private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSe
         val radius = CornerRadius(1.5.dp.toPx())
         for (i in 0 until bars) {
             var level = 0.12f
+            var loudness = 0f
             if (peaks != null && peaks.isNotEmpty()) {
                 // Loudest slice that falls into this bar.
                 val from = i * peaks.size / bars
@@ -139,11 +144,12 @@ private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSe
                 var max = 0f
                 for (k in from until minOf(to, peaks.size)) if (peaks[k] > max) max = peaks[k]
                 level = maxOf(0.06f, max)
+                loudness = max.coerceIn(0f, 1f)
             }
             // Loudest bars stay a little short of the edges instead of touching them.
             val h = maxOf(3.dp.toPx(), level * size.height * 0.85f)
             drawRoundRect(
-                color = if ((i + 0.5f) / bars <= progress) played else Wave,
+                color = if ((i + 0.5f) / bars <= progress) lerp(GoldQuiet, played, loudness) else lerp(Wave, WaveLoud, loudness),
                 topLeft = Offset(i * (barWidth + gap), (size.height - h) / 2),
                 size = Size(barWidth, h),
                 cornerRadius = radius,

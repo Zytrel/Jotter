@@ -28,6 +28,12 @@ val Gold = Color(0xFFE0B050)
 /** The quiet part of a level meter or seek bar. */
 val Wave = Color(0xFF4A4E55)
 
+/** The loudest bars of a waveform that were not played yet; quieter ones fade towards [Wave]. */
+val WaveLoud = Color(0xFF8F836B)
+
+/** The quietest played bars of a waveform; louder ones brighten towards [Gold]. */
+val GoldQuiet = Color(0xFFA47C34)
+
 /** Marks what worked (a transcribed recording). */
 val StatusOn = Color(0xFF5CCB7A)
 

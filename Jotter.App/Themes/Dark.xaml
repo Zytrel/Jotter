@@ -10,6 +10,9 @@
   <SolidColorBrush x:Key="Gold" Color="#E0B050"/>
   <SolidColorBrush x:Key="OnGold" Color="#1B1D20"/>
   <SolidColorBrush x:Key="Wave" Color="#4A4E55"/>
+  <!-- Waveform by loudness: bars run from Wave (quiet) to WaveLoud, played ones from GoldQuiet to Gold. -->
+  <SolidColorBrush x:Key="WaveLoud" Color="#8F836B"/>
+  <SolidColorBrush x:Key="GoldQuiet" Color="#A47C34"/>
   <SolidColorBrush x:Key="Hover" Color="#2F3237"/>
   <SolidColorBrush x:Key="Selected" Color="#332D1F"/>
   <SolidColorBrush x:Key="Danger" Color="#FF8A80"/>
