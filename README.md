@@ -79,7 +79,7 @@ Defaults for endpoints and models can change over time; they are only presets an
 
 ## Google Drive (optional)
 
-Settings, "Google Drive…": tick "Use Google Drive" and click **Sign in with Google** (your browser opens; nothing else to set up). Jotter uses a folder in your My Drive (default name **Jotter**, the one the Android app uses; the name can be changed in the Drive dialog and the folder is created if missing) and keeps a local working copy of it in `%LocalAppData%\Jotter\drive`, synced both ways:
+Settings, "Google Drive…": tick "Use Google Drive" and click **Sign in with Google** (your browser opens; nothing else to set up). Jotter uses its own folder **Jotter** in your My Drive (the Android app uses the same one; it is created if missing) and keeps a local working copy of it in `%LocalAppData%\Jotter\drive`, synced both ways:
 
 - At the start of every run (and every 2 minutes while Jotter is open or processing in the background) new recordings are downloaded from the Drive folder and processed as usual.
 - Afterwards the renamed/normalized recordings and the transcripts are uploaded to the same folder. Renaming, deleting and re-transcribing in Jotter are synced as well.

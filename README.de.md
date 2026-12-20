@@ -78,7 +78,7 @@ Standard-Endpunkte und -Modelle können sich mit der Zeit ändern; es sind nur V
 
 ## Google Drive (optional, standardmäßig aus)
 
-Einstellungen, "Google Drive…": „Google Drive verwenden“ anhaken und **Mit Google anmelden** klicken (der Browser öffnet sich; mehr ist nicht einzurichten). Jotter nutzt einen Ordner in „Mein Drive“ (Standardname **Jotter**, den auch die Android-App nutzt; der Name lässt sich im Drive-Dialog ändern, fehlt der Ordner, wird er angelegt) und hält eine lokale Arbeitskopie in `%LocalAppData%\Jotter\drive`, die in beide Richtungen abgeglichen wird:
+Einstellungen, "Google Drive…": „Google Drive verwenden“ anhaken und **Mit Google anmelden** klicken (der Browser öffnet sich; mehr ist nicht einzurichten). Jotter nutzt seinen eigenen Ordner **Jotter** in „Mein Drive“ (die Android-App nutzt denselben; er wird angelegt, falls er fehlt) und hält eine lokale Arbeitskopie in `%LocalAppData%\Jotter\drive`, die in beide Richtungen abgeglichen wird:
 
 - Zu Beginn jedes Durchlaufs (und alle 2 Minuten, solange Jotter offen ist oder im Hintergrund verarbeitet) werden neue Aufnahmen aus dem Drive-Ordner heruntergeladen und wie gewohnt verarbeitet.
 - Danach werden die umbenannten/normalisierten Aufnahmen und die Transkripte in denselben Ordner hochgeladen. Umbenennen, Löschen und Retranskribieren in Jotter werden ebenfalls abgeglichen.
