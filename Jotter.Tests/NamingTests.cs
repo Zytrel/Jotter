@@ -54,6 +54,14 @@ public class FormerHourSuffixTests
         Assert.Equal(("Kratzen", "2026-12-03", "0505"), NoteNaming.Parts("2026-12-03 0505 - Kratzen"));
     }
 
+    [Fact] public void Parts_read_older_names_without_the_dash()
+    {
+        Assert.Equal(("Gedanken zu Bewusstsein und Traum", "2026-12-02", "0321"), NoteNaming.Parts("2026-12-02 0321h Gedanken zu Bewusstsein und Traum"));
+        Assert.Null(NoteNaming.Parts("2026-12-11 1930 (2)"));
+        Assert.Null(NoteNaming.Parts("2026-12-07 0615 Recording"));
+        Assert.Null(NoteNaming.Parts("2026-12-11 1930"));
+    }
+
     [Fact] public void A_new_title_drops_the_h_and_keeps_time_and_counter() =>
         Assert.Equal("2026-12-03 0505 (2) - Neu", NoteNaming.RenamedFor("2026-12-03 0505h (2) - Alt", "Neu", new[] { "2026-12-03 0505h - Erste" }, DateTime.Now, DateTime.Now));
 

@@ -105,13 +105,17 @@ public static class NoteNaming
         return m.Success ? m.Groups[1].Value : nameWithoutExtension;
     }
 
-    static readonly Regex Dated = new(@"^(\d{4}-\d{2}-\d{2}) (\d{2})(\d{2})h?(?: \(\d+\))? - (.+)$", RegexOptions.Compiled);
+    static readonly Regex Dated = new(@"^(\d{4}-\d{2}-\d{2}) (\d{2})(\d{2})h?(?: \(\d+\))?( - | )(.+)$", RegexOptions.Compiled);
 
-    /// <summary>Title, date and time of a name in the current format; null for any other name.</summary>
+    /// <summary>
+    /// Title, date and time of a named note: the current format, or an older one without " - " ("2026-12-02 0321h Title");
+    /// null for any other name, including untitled recordings and recorder placeholders.
+    /// </summary>
     public static (string Title, string Date, string Time)? Parts(string nameWithoutExtension)
     {
         var m = Dated.Match(nameWithoutExtension);
-        return m.Success ? (m.Groups[4].Value, m.Groups[1].Value, m.Groups[2].Value + m.Groups[3].Value) : null;
+        if (!m.Success || (m.Groups[4].Value == " " && !IsAlreadyNamed(nameWithoutExtension))) return null;
+        return (m.Groups[5].Value, m.Groups[1].Value, m.Groups[2].Value + m.Groups[3].Value);
     }
 
     public static string SanitizeTitle(string title)
