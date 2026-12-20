@@ -78,7 +78,7 @@ public class NoteRunnerTests : IDisposable
 
     [Fact] public async Task No_speech_on_a_named_recording_is_remembered()
     {
-        var p = Make("2026-12-03 0505h - Alt.m4a", 5);
+        var p = Make("2026-12-03 0505 - Alt.m4a", 5);
         var noSpeech = new NoSpeechMemory();
         var plan = ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech);
         Assert.Contains(p, plan.TranscribeOnly);

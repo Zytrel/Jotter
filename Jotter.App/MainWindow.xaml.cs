@@ -1361,7 +1361,7 @@ public partial class MainWindow : Window
         var txt = Path.Combine(folder, name + ".txt");
         SetTranscript(name, File.Exists(txt) ? File.ReadAllText(txt) : "");
 
-        // "2026-12-03 0505h (1) - Title": show the title, then date · time · duration · normalized.
+        // "2026-12-03 0505 (2) - Title": show the title, then date · time · duration · normalized.
         var parts = NoteNaming.Parts(name);
         TitleBox.Text = TitleFor(name);
         var meta = new List<string>();

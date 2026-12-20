@@ -73,7 +73,9 @@ import app.jotter.UiState
 import app.jotter.audio.RingerGuard
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import app.jotter.KeyState
 import app.jotter.core.ApiProvider
+import app.jotter.core.ModelCatalog
 import app.jotter.core.BackupPrune
 import app.jotter.core.NoteNaming
 import app.jotter.data.FORMATS
@@ -278,36 +280,66 @@ fun CloudSettings(state: UiState, vm: MainViewModel) {
     val s = state.settings
     var key by remember(s.provider) { mutableStateOf("") }
     Page {
-        Note(R.string.cloud_note)
-        Choice(
-            stringResource(R.string.provider), s.provider.id,
-            ApiProvider.entries.map { it.id to it.displayName },
-        ) { id -> vm.updateSettings { it.copy(provider = ApiProvider.fromId(id)) } }
-        if (s.provider == ApiProvider.CUSTOM) {
-            OutlinedTextField(s.customUrl, { v -> vm.updateSettings { it.copy(customUrl = v) } }, label = { Text(stringResource(R.string.endpoint)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        SwitchRow(stringResource(R.string.use_cloud), s.useCloud, stringResource(R.string.cloud_note)) { v -> vm.updateSettings { it.copy(useCloud = v) } }
+        if (s.useCloud) {
+            HorizontalDivider()
+            Choice(
+                stringResource(R.string.provider), s.provider.id,
+                ApiProvider.entries.map { it.id to it.displayName },
+            ) { id -> vm.updateSettings { it.copy(provider = ApiProvider.fromId(id)) } }
+            if (s.provider == ApiProvider.CUSTOM) {
+                OutlinedTextField(s.customUrl, { v -> vm.updateSettings { it.copy(customUrl = v) } }, label = { Text(stringResource(R.string.endpoint)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+            val rejected = state.hasKey && state.keyState == KeyState.Rejected
+            OutlinedTextField(
+                value = key, onValueChange = { key = it }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                label = { Text(stringResource(R.string.api_key)) },
+                placeholder = { if (state.hasKey) Text(stringResource(R.string.key_saved)) },
+                isError = rejected,
+                supportingText = {
+                    if (rejected) Text(stringResource(R.string.key_rejected, s.provider.displayName))
+                    else if (!state.hasKey && s.provider != ApiProvider.CUSTOM) Text(stringResource(R.string.key_missing, s.provider.displayName))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { vm.saveKey(s.provider, key); key = "" }, enabled = key.isNotBlank()) { Text(stringResource(R.string.save_key)) }
+                if (state.hasKey) OutlinedButton(onClick = { vm.saveKey(s.provider, "") }) { Text(stringResource(R.string.remove_key)) }
+            }
+            HorizontalDivider()
+            ModelChoice(stringResource(R.string.transcribe_model), s.transcribeModel, s.provider, state.models, transcription = true) { v ->
+                vm.updateSettings { it.copy(transcribeModel = v) }
+            }
+            ModelChoice(stringResource(R.string.text_model), s.textModel, s.provider, state.models, transcription = false) { v ->
+                vm.updateSettings { it.copy(textModel = v) }
+            }
+            Choice(
+                stringResource(R.string.speech_language), s.language,
+                listOf("auto", "en", "de").map { it to languageName(it) },
+            ) { code -> vm.updateSettings { it.copy(language = code) } }
+            HorizontalDivider()
+            SwitchRow(stringResource(R.string.ai_titles), s.aiTitles) { v -> vm.updateSettings { it.copy(aiTitles = v) } }
         }
-        OutlinedTextField(
-            value = key, onValueChange = { key = it }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
-            label = { Text(stringResource(R.string.api_key)) },
-            placeholder = { if (state.hasKey) Text(stringResource(R.string.key_saved)) },
-            supportingText = { if (!state.hasKey && s.provider != ApiProvider.CUSTOM) Text(stringResource(R.string.key_missing, s.provider.displayName)) },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { vm.saveKey(s.provider, key); key = "" }, enabled = key.isNotBlank()) { Text(stringResource(R.string.save_key)) }
-            if (state.hasKey) OutlinedButton(onClick = { vm.saveKey(s.provider, "") }) { Text(stringResource(R.string.remove_key)) }
-        }
-        OutlinedTextField(s.transcribeModel, { v -> vm.updateSettings { it.copy(transcribeModel = v.trim()) } }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.transcribe_model)) }, placeholder = { Text(s.provider.transcribeModel) })
-        OutlinedTextField(s.textModel, { v -> vm.updateSettings { it.copy(textModel = v.trim()) } }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.text_model)) }, placeholder = { Text(s.provider.textModel) })
-        Choice(
-            stringResource(R.string.speech_language), s.language,
-            listOf("auto", "en", "de").map { it to languageName(it) },
-        ) { code -> vm.updateSettings { it.copy(language = code) } }
-        HorizontalDivider()
-        SwitchRow(stringResource(R.string.ai_titles), s.aiTitles) { v -> vm.updateSettings { it.copy(aiTitles = v) } }
     }
+}
+
+/**
+ * The model for one task: the provider's default first, then what the provider lists for this key (the built-in list
+ * until that answer is there), and the stored model if it is none of them. An own server without a list keeps a text field.
+ */
+@Composable
+private fun ModelChoice(label: String, selected: String, provider: ApiProvider, listed: List<String>, transcription: Boolean, onSelect: (String) -> Unit) {
+    val models = remember(provider, listed, transcription) {
+        ModelCatalog.pick(listed, provider, transcription).ifEmpty { ModelCatalog.known(provider, transcription) }
+    }
+    val default = if (transcription) provider.transcribeModel else provider.textModel
+    if (models.isEmpty()) {
+        OutlinedTextField(selected, { v -> onSelect(v.trim()) }, singleLine = true, modifier = Modifier.fillMaxWidth(), label = { Text(label) }, placeholder = { Text(default) })
+        return
+    }
+    val options = listOf("" to stringResource(R.string.model_default, default)) +
+        (listOfNotNull(selected.takeIf { it.isNotEmpty() && it !in models }) + models).filter { it != default }.map { it to it }
+    Choice(label, if (selected == default) "" else selected, options, onSelect = onSelect)
 }
 
 /** The "Recently deleted" folder: restore a recording or remove it for good. */

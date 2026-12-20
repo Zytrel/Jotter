@@ -86,7 +86,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     }
 
     /// <summary>
-    /// Makes a title from the text of a transcript-only note and renames the .txt to "yyyy-MM-dd HHmmh (n) - Title.txt" (date and time
+    /// Makes a title from the text of a transcript-only note and renames the .txt to "yyyy-MM-dd HHmm (n) - Title.txt" (date and time
     /// from the name, e.g. "Recording 2026-12-06 06-21", otherwise from the file times). Never overwrites: a taken name gets the next counter.
     /// Returns the new path. Throws <see cref="NoSpeechException"/> when the text is empty.
     /// </summary>
@@ -222,7 +222,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
 
     /// <summary>
     /// Like <see cref="RetranscribeAsync"/>, and also makes a new title and renames the recording and its transcript to
-    /// "yyyy-MM-dd HHmmh (n) - Title". The time (and counter, if the name already has one in this format) is kept; names in
+    /// "yyyy-MM-dd HHmm (n) - Title". The time (and counter, if the name already has one in this format) is kept; names in
     /// older formats ("2026-12-06 11-35 - Recording") get the current format. Nothing changes on disk when cancelled or on failure.
     /// </summary>
     public async Task<RetranscribeResult> RetranscribeAndRenameAsync(string audioPath, CancellationToken ct = default)

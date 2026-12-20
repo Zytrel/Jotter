@@ -22,6 +22,8 @@
     <string name="folder">Audio-Ordner</string>
     <string name="folder_not_set">Nicht gesetzt</string>
     <string name="cloud">Cloud-Dienst</string>
+    <string name="use_cloud">Clouddienst verwenden</string>
+    <string name="key_rejected">%1$s hat diesen Schlüssel abgelehnt.</string>
     <string name="cloud_note">Aufnahmen werden zur Transkription und für Titel an diesen Anbieter gesendet. Die Handy-App führt selbst keine Modelle aus.</string>
     <string name="provider">Anbieter</string>
     <string name="endpoint">Endpunkt-URL (https)</string>
@@ -29,8 +31,9 @@
     <string name="key_saved">Gespeichert</string>
     <string name="save_key">Schlüssel speichern</string>
     <string name="remove_key">Schlüssel entfernen</string>
-    <string name="transcribe_model">Sprachmodell (leer = Standard)</string>
-    <string name="text_model">Titelmodell (leer = Standard)</string>
+    <string name="transcribe_model">Sprachmodell</string>
+    <string name="text_model">Titelmodell</string>
+    <string name="model_default">Standard (%1$s)</string>
     <string name="speech_language">Sprache der Aufnahmen</string>
     <string name="lang_auto">Automatisch erkennen</string>
     <string name="lang_en">Englisch</string>
@@ -43,8 +46,10 @@
     <string name="unit_weeks">Wochen</string>
     <string name="unit_months">Monate</string>
     <string name="group_today">Heute</string>
-    <string name="group_yesterday">Gestern</string>
-    <string name="group_earlier">Früher</string>
+    <string name="group_week">Diese Woche</string>
+    <string name="group_month">Dieser Monat</string>
+    <string name="group_year">Dieses Jahr</string>
+    <string name="group_older">Älter</string>
     <string name="position">Position</string>
     <string name="recording">Aufnahme läuft…</string>
     <string name="paused">Pausiert</string>

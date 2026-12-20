@@ -34,7 +34,7 @@ data class WearHeader(val id: String, val startedAt: OffsetDateTime, val duratio
             return WearHeader(id, started, duration, ext, size)
         }
 
-        /** Placeholder name "YYYY-MM-DD HHmmh" (+ " (2)" ...) that the pipeline later replaces by a title name. */
+        /** Placeholder name "YYYY-MM-DD HHmm" (+ " (2)" ...) that the pipeline later replaces by a title name. */
         fun placeholderName(start: LocalDateTime, taken: Collection<String>): String = NoteNaming.placeholderName(start, taken)
     }
 }

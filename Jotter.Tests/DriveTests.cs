@@ -48,13 +48,13 @@ public class DriveSyncTests : IDisposable
 
     [Fact] public async Task Read_marks_go_to_all_files_of_the_opened_note_and_come_back()
     {
-        var d = new FakeDrive(); var a = d.Add("2026-12-03 0505h Itch.m4a", "audio"); var t = d.Add("2026-12-03 0505h Itch.txt", "text", "text/plain"); var other = d.Add("2026-12-04 0600h Other.m4a", "audio2");
-        var read = await ReadMarks.SyncAsync(d, "folder", ["2026-12-03 0505h Itch", "gone"]);
-        Assert.Equal(["2026-12-03 0505h Itch"], read.ToArray());
+        var d = new FakeDrive(); var a = d.Add("2026-12-03 0505 Itch.m4a", "audio"); var t = d.Add("2026-12-03 0505 Itch.txt", "text", "text/plain"); var other = d.Add("2026-12-04 0600 Other.m4a", "audio2");
+        var read = await ReadMarks.SyncAsync(d, "folder", ["2026-12-03 0505 Itch", "gone"]);
+        Assert.Equal(["2026-12-03 0505 Itch"], read.ToArray());
         Assert.True(d.Items[a].Meta.Read); Assert.True(d.Items[t].Meta.Read); Assert.False(d.Items[other].Meta.Read);
         // Another device only reads: it learns about the mark and adds nothing.
         var seen = await ReadMarks.SyncAsync(d, "folder", []);
-        Assert.Equal(["2026-12-03 0505h Itch"], seen.ToArray());
+        Assert.Equal(["2026-12-03 0505 Itch"], seen.ToArray());
         Assert.False(d.Items[other].Meta.Read);
     }
 
@@ -112,11 +112,11 @@ public class DriveSyncTests : IDisposable
         // what the processor does: normalize in place, rename, write the transcript
         var old = Path.Combine(dir, "Recording.m4a");
         File.WriteAllText(old, "normalized");
-        File.Move(old, Path.Combine(dir, "2026-12-03 0505h - Title.m4a"));
-        File.WriteAllText(Path.Combine(dir, "2026-12-03 0505h - Title.txt"), "text");
+        File.Move(old, Path.Combine(dir, "2026-12-03 0505 - Title.m4a"));
+        File.WriteAllText(Path.Combine(dir, "2026-12-03 0505 - Title.txt"), "text");
         var r = await Sync(d).SyncAsync();
         Assert.Equal(2, r.Uploaded); Assert.Equal(1, r.Trashed);
-        Assert.Equal(["2026-12-03 0505h - Title.m4a", "2026-12-03 0505h - Title.txt"], d.LiveNames);
+        Assert.Equal(["2026-12-03 0505 - Title.m4a", "2026-12-03 0505 - Title.txt"], d.LiveNames);
         Assert.True(d.Items[id].Trashed);   // trash, never a permanent delete
         Assert.False((await Sync(d).SyncAsync()).Changed);
     }
@@ -489,8 +489,8 @@ public class DriveImportTests
         Directory.CreateDirectory(dir);
         try
         {
-            File.WriteAllText(Path.Combine(dir, "2026-12-03 0505h Title.m4a"), "audio");
-            File.WriteAllText(Path.Combine(dir, "2026-12-03 0505h Title.txt"), "text");
+            File.WriteAllText(Path.Combine(dir, "2026-12-03 0505 Title.m4a"), "audio");
+            File.WriteAllText(Path.Combine(dir, "2026-12-03 0505 Title.txt"), "text");
             var api = new FakeApi();
             var st = Directory.CreateTempSubdirectory("jotter-state").FullName;
             var first = await new DriveSync(api, "F", dir, st).SyncAsync();
@@ -498,7 +498,7 @@ public class DriveImportTests
             var second = await new DriveSync(api, "F", dir, st).SyncAsync();
             Assert.False(second.Changed);
             Assert.Equal(2, api.Created.Count);
-            Assert.True(File.Exists(Path.Combine(dir, "2026-12-03 0505h Title.m4a")));
+            Assert.True(File.Exists(Path.Combine(dir, "2026-12-03 0505 Title.m4a")));
         }
         finally { Directory.Delete(dir, true); foreach (var x in Directory.GetDirectories(Path.GetTempPath(), "jotter-state*")) try { Directory.Delete(x, true); } catch { } }
     }

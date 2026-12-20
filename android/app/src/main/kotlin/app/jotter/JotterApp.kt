@@ -161,7 +161,7 @@ fun JotterApp(vm: MainViewModel) {
                         refreshing = refreshing,
                         onRefresh = { vm.refreshNowAsync() },
                         onCloud = { page = SettingsPage.Files; screen = Screen.SettingsPage },
-                        onProcess = { vm.refresh(process = true) },
+                        onProcess = if (state.cloudReady) { { vm.refresh(process = true) } } else null,
                         onTrash = { trashReturn = Screen.Main; screen = Screen.Trash },
                         onSettings = { screen = Screen.Settings },
                     )
@@ -271,8 +271,11 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
         },
         actions = {
-            IconButton(onClick = { vm.retranscribe() }, enabled = note != null && state.status == Status.Idle) {
-                Icon(Icons.Filled.Autorenew, stringResource(R.string.retranscribe))
+            // Transcribing again needs the cloud service: without it (switched off, or no usable key) the action is not offered.
+            if (state.cloudReady) {
+                IconButton(onClick = { vm.retranscribe() }, enabled = note != null && state.status == Status.Idle) {
+                    Icon(Icons.Filled.Autorenew, stringResource(R.string.retranscribe))
+                }
             }
             IconButton(
                 onClick = {
@@ -317,7 +320,7 @@ private fun NoteDetail(state: UiState, vm: MainViewModel) {
         )
         Box(Modifier.padding(top = 14.dp, bottom = 14.dp).size(width = 40.dp, height = 2.dp).background(Gold))
         note?.error?.let { Text(it, Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        if (note != null && !note.named && !state.hasKey && state.settings.provider != ApiProvider.CUSTOM) {
+        if (note != null && !note.named && state.settings.useCloud && !state.hasKey && state.settings.provider != ApiProvider.CUSTOM) {
             Text(stringResource(R.string.key_missing, state.settings.provider.displayName), Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = muted)
         }
         BasicTextField(

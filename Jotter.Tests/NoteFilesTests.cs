@@ -25,10 +25,10 @@ public sealed class NoteFilesTests : IDisposable
     [Fact]
     public void Renaming_a_named_note_changes_only_the_title()
     {
-        const string old = "2026-12-03 0505h - Old";
+        const string old = "2026-12-03 0505 - Old";
         Make(old + ".m4a", old + ".txt");
         var name = NoteFiles.RenameTarget(dir, old, "New");
-        Assert.Equal("2026-12-03 0505h - New", name);
+        Assert.Equal("2026-12-03 0505 - New", name);
         Assert.True(NoteFiles.Rename(dir, old, name));
         Assert.True(Has(name + ".m4a") && Has(name + ".txt"));
     }

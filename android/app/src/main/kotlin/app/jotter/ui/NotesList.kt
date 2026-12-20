@@ -74,7 +74,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
+import java.time.temporal.WeekFields
 import app.jotter.MainViewModel
 import app.jotter.NoteItem
 import app.jotter.R
@@ -105,7 +108,8 @@ fun NotesTopBar(
     refreshing: Boolean,
     onRefresh: () -> Unit,
     onCloud: () -> Unit,
-    onProcess: () -> Unit,
+    /** Null while the cloud service is off or has no usable key: nothing can be processed then. */
+    onProcess: (() -> Unit)?,
     onTrash: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -162,7 +166,9 @@ fun NotesTopBar(
             Box {
                 IconButton(onClick = { moreOpen = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
                 DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.process_now)) }, onClick = { moreOpen = false; onProcess() })
+                    if (onProcess != null) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.process_now)) }, onClick = { moreOpen = false; onProcess() })
+                    }
                     DropdownMenuItem(text = { Text(stringResource(R.string.recently_deleted)) }, onClick = { moreOpen = false; onTrash() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { moreOpen = false; onSettings() })
                 }
@@ -255,17 +261,20 @@ fun RefreshButton(refreshing: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Which heading a recording goes under while the list is sorted by time. */
-private fun dayGroup(recordedAt: Long, today: LocalDate): Int {
-    val day = Instant.ofEpochMilli(recordedAt).atZone(ZoneId.systemDefault()).toLocalDate()
-    return when {
-        !day.isBefore(today) -> R.string.group_today
-        day == today.minusDays(1) -> R.string.group_yesterday
-        else -> R.string.group_earlier
-    }
+/**
+ * Which heading a recording goes under while the list is sorted by time: the narrowest that fits. The week begins on
+ * [firstDayOfWeek] and may reach back into last month or year; a day in the future counts as today. Same rule as the
+ * desktop app (Jotter.Core NoteGroups).
+ */
+private fun dayGroup(day: LocalDate, today: LocalDate, firstDayOfWeek: DayOfWeek): Int = when {
+    !day.isBefore(today) -> R.string.group_today
+    !day.isBefore(today.with(TemporalAdjusters.previousOrSame(firstDayOfWeek))) -> R.string.group_week
+    day.year != today.year -> R.string.group_older
+    day.month == today.month -> R.string.group_month
+    else -> R.string.group_year
 }
 
-/** The recordings, newest first under Today / Yesterday / Earlier (no headings for the other sort orders). A tap opens a note. */
+/** The recordings under Today / This week / This month / This year / Older (no headings when not sorted by time). A tap opens a note. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotesList(state: UiState, vm: MainViewModel, query: String, sort: SortOrder, onOpen: (String) -> Unit) {
@@ -276,6 +285,7 @@ fun NotesList(state: UiState, vm: MainViewModel, query: String, sort: SortOrder,
     }
     val grouped = sort == SortOrder.Newest || sort == SortOrder.Oldest
     val today = remember(state.notes) { LocalDate.now() }
+    val firstDayOfWeek = WeekFields.of(LocalConfiguration.current.locales[0]).firstDayOfWeek
 
     if (notes.isEmpty()) {
         Text(
@@ -295,13 +305,13 @@ fun NotesList(state: UiState, vm: MainViewModel, query: String, sort: SortOrder,
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 128.dp)) {
             var last = 0
             notes.forEach { note ->
-                val group = if (grouped) dayGroup(note.recordedAt, today) else 0
+                val group = if (!grouped) 0 else dayGroup(Instant.ofEpochMilli(note.recordedAt).atZone(ZoneId.systemDefault()).toLocalDate(), today, firstDayOfWeek)
                 if (group != 0 && group != last) {
                     last = group
                     item(key = "\u0000$group", contentType = "group") { GroupHeading(stringResource(group)) }
                 }
                 item(key = note.key, contentType = "note") {
-                    NoteRow(note, timeOnly = group == R.string.group_today || group == R.string.group_yesterday, onOpen = { onOpen(note.key) })
+                    NoteRow(note, timeOnly = group == R.string.group_today, cloud = state.cloudReady, onOpen = { onOpen(note.key) })
                 }
             }
         }
@@ -318,9 +328,12 @@ private fun GroupHeading(text: String) {
     )
 }
 
-/** One recording: gold dot while new, title, and when it was recorded; [timeOnly] under a heading that already names the day. */
+/**
+ * One recording: gold dot while new, title, and when it was recorded; [timeOnly] under a heading that already names the day.
+ * Without [cloud] (service off or no usable key) a recording is just a recording: nothing about waiting for transcription.
+ */
 @Composable
-private fun NoteRow(note: NoteItem, timeOnly: Boolean, onOpen: () -> Unit) {
+private fun NoteRow(note: NoteItem, timeOnly: Boolean, cloud: Boolean, onOpen: () -> Unit) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val date = remember(note.recordedAt, locale, timeOnly) {
@@ -354,13 +367,13 @@ private fun NoteRow(note: NoteItem, timeOnly: Boolean, onOpen: () -> Unit) {
                 fontWeight = if (note.unread) FontWeight.SemiBold else FontWeight.Normal,
             )
             Text(meta, Modifier.padding(top = 2.dp), style = small, color = muted)
-            if (!note.named) Text(stringResource(R.string.not_processed), style = small, color = muted)
+            if (!note.named && cloud) Text(stringResource(R.string.not_processed), style = small, color = muted)
             note.error?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis) }
         }
         Spacer(Modifier.size(8.dp))
         when (note.cloud) {
             CloudState.Done -> Icon(Icons.Filled.CloudDone, stringResource(R.string.cloud_done), Modifier.size(18.dp), tint = muted)
-            CloudState.Pending -> Icon(Icons.Filled.CloudQueue, stringResource(R.string.cloud_pending), Modifier.size(18.dp), tint = Wave)
+            CloudState.Pending -> if (cloud) Icon(Icons.Filled.CloudQueue, stringResource(R.string.cloud_pending), Modifier.size(18.dp), tint = Wave)
             CloudState.Error -> Icon(Icons.Filled.CloudOff, stringResource(R.string.cloud_error), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
         }
     }

@@ -46,23 +46,30 @@ public sealed class NoteRow : IValueConverter
         }
     }
 
-    /// <summary>"19:12 · 0:24"; notes older than yesterday start with their date. Empty for names without a date part.</summary>
+    /// <summary>"19:12 · 0:24"; notes from before today start with their date. Empty for names without a date part.</summary>
     static string SubLine(string name)
     {
         if (NoteNaming.Parts(name) is not { } p) return "";
         var parts = new List<string>();
-        if (DayKey(name, DateTime.Today) == "GroupEarlier") parts.Add(p.Date);
+        if (DayKey(name, DateTime.Today) != "GroupToday") parts.Add(p.Date);   // under "Today" the heading already names the day
         parts.Add(p.Time.Length == 4 ? p.Time[..2] + ":" + p.Time[2..] : p.Time);
         if (Durations.TryGetValue(name, out var d) && d > TimeSpan.Zero) parts.Add(AudioTime.Format(d));
         return string.Join("  ·  ", parts);
     }
 
-    /// <summary>The day group of a note: today, yesterday, earlier, or "not processed yet" for names without a date.</summary>
+    /// <summary>The heading a note goes under (see <see cref="NoteGroups"/>), or "not processed yet" for names without a date.</summary>
     public static string DayKey(string name, DateTime today)
     {
         if (NoteNaming.Parts(name) is not { } p) return "GroupUnprocessed";
-        if (!DateTime.TryParseExact(p.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)) return "GroupEarlier";
-        return day >= today ? "GroupToday" : day == today.AddDays(-1) ? "GroupYesterday" : "GroupEarlier";
+        if (!DateTime.TryParseExact(p.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)) return "GroupOlder";
+        return NoteGroups.Of(day, today, CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek) switch
+        {
+            NoteGroup.Today => "GroupToday",
+            NoteGroup.ThisWeek => "GroupWeek",
+            NoteGroup.ThisMonth => "GroupMonth",
+            NoteGroup.ThisYear => "GroupYear",
+            _ => "GroupOlder",
+        };
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
