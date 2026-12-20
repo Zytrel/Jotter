@@ -289,7 +289,7 @@
               <Path Stroke="{Binding Foreground, ElementName=DeleteBtn}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                     Data="M1,3.5 H13 M4.8,3.5 V1 H9.2 V3.5 M2.6,3.5 L3.4,14 H10.6 L11.4,3.5 M5.6,6.5 V11 M8.4,6.5 V11"/>
             </Button>
-            <Button x:Name="RetranscribeBtn" DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Click="Retranscribe_Click">
+            <Button x:Name="RetranscribeBtn" DockPanel.Dock="Right" AutomationProperties.Name="{Binding Text, ElementName=RetranscribeText}" Style="{StaticResource GhostButton}" Click="Retranscribe_Click">
               <StackPanel Orientation="Horizontal">
                 <Path Stroke="{Binding Foreground, ElementName=RetranscribeBtn}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                       VerticalAlignment="Center" Margin="0,0,7,0" Data="M12.5,7 A5.5,5.5 0 1 1 10.9,3.1 M11.2,0.8 V3.4 H8.6"/>

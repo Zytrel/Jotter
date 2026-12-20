@@ -219,7 +219,7 @@ public partial class SettingsWindow : Window
     {
         var page = new StackPanel();
         page.Group(Strings.Get("AudioFolder"));
-        FolderBox.Text = Result.Folder;
+        ShowFolder();
         folderBrowse.Content = Strings.Get("Browse");
         folderBrowse.Click += Browse_Click;
         cacheBadge.Text = Strings.Get("CacheOnly"); cacheBadge.Foreground = SettingsLayout.Res("Muted");
@@ -330,7 +330,7 @@ public partial class SettingsWindow : Window
     void Browse_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = Directory.Exists(Result.Folder) ? Result.Folder : null };
-        if (dlg.ShowDialog(this) == true) { Result.Folder = dlg.FolderName; FolderBox.Text = Result.Folder; }
+        if (dlg.ShowDialog(this) == true) { Result.Folder = dlg.FolderName; ShowFolder(); }
     }
 
     /// <summary>With an online backend switched on, the local model/device settings only apply to the fallback; say so.</summary>
@@ -342,6 +342,14 @@ public partial class SettingsWindow : Window
     }
 
     /// <summary>A small "Cache only" mark inside the audio folder field while Google Drive is on.</summary>
+    /// <summary>A long path is shortened in the middle ("C:\Users\…\Audio Notes") so its end stays readable; the tooltip has all of it.</summary>
+    void ShowFolder()
+    {
+        var path = Result.Folder;
+        FolderBox.Text = path.Length > 46 ? path[..16] + "…" + path[^28..] : path;
+        FolderBox.ToolTip = path.Length > 0 ? path : null;
+    }
+
     void UpdateCacheBadge()
     {
         cacheBadge.Visibility = Result.Drive.Usable ? Visibility.Visible : Visibility.Collapsed;

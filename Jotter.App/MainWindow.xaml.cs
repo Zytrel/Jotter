@@ -1417,7 +1417,7 @@ public partial class MainWindow : Window
         var parts = NoteNaming.Parts(name);
         TitleBox.Text = TitleFor(name);
         var meta = new List<string>();
-        if (parts is { } p) { meta.Add(p.Date); meta.Add($"{p.Time}h"); }
+        if (parts is { } p) { meta.Add(p.Date); meta.Add($"{p.Time[..2]}:{p.Time[2..]}"); }
         total = TimeSpan.Zero;
         if (orphan) { LoadPeaks(null); UpdateSeekUi(); MetaText.Text = Strings.Get("TranscriptOnly"); return; }
         try
