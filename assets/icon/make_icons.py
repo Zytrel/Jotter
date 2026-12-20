@@ -148,11 +148,14 @@ print("done")
 
 # ---------- splash screens (Android 12+ animated icon and the pre-12 launch window; same drawable) ----------
 # 240dp canvas: Android 12 masks the icon to a circle of 2/3 of it, so the graphite disc (r=62) and the feather stay inside.
-tfs = fit(full_cs, 240, 0.40)
+tfs = fit(full_cs, 240, 0.40)  # feather ~96 of 240, inside both the disc and the square
 splash = ('    <path android:pathData="M120,120m-62,0a62,62 0 1 1,124 0a62,62 0 1 1,-124 0">\n        <aapt:attr name="android:fillColor">\n'
           '            <gradient android:type="linear" android:startX="120" android:startY="58" android:endX="120" android:endY="182">\n'
           '                <item android:offset="0" android:color="#3C3F45" />\n                <item android:offset="1" android:color="#25272B" />\n            </gradient>\n'
           '        </aapt:attr>\n    </path>\n'
           + gradient_fill(path_d(full_cs, tfs, 1)).replace('startY="22"', 'startY="86"').replace('endY="86"', 'endY="154"').replace('startX="54"', 'startX="120"').replace('endX="54"', 'endX="120"'))
-for f in (AR / "drawable/ic_splash.xml", WR / "ic_splash.xml"):
-    vector(f, splash, w=240, vp=240)
+vector(WR / "ic_splash.xml", splash, w=240, vp=240)   # Wear OS: round
+# Android: the rounded square of the app icon (side 108 of 240, so it stays inside the 2/3 circle of the Android 12 splash)
+splash_sq = splash.replace('    <path android:pathData="M120,120m-62,0a62,62 0 1 1,124 0a62,62 0 1 1,-124 0">',
+                           '    <path android:pathData="M144,66H96A30,30 0 0 0 66,96V144A30,30 0 0 0 96,174H144A30,30 0 0 0 174,144V96A30,30 0 0 0 144,66z">')
+vector(AR / "drawable/ic_splash.xml", splash_sq, w=240, vp=240)
