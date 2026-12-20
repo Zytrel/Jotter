@@ -49,7 +49,7 @@ class RecordingService : Service() {
     private var saving = 0
     private var settings = JotterSettings()
     private var focus: AudioFocusRequest? = null
-    private var ringerBefore: Int? = null
+    private var muted = false
     private var silentTicks = 0
     private var pausedByCall = false
 
@@ -144,24 +144,19 @@ class RecordingService : Service() {
         getSystemService(AudioManager::class.java).requestAudioFocus(request)
     }
 
-    /** Vibrate instead of ring: allowed without the do-not-disturb permission. */
+    /** Silences calls and notifications while recording; see [RingerGuard]. */
     private fun silenceRinger() {
         if (!settings.silenceDevice) return
-        val audio = getSystemService(AudioManager::class.java)
-        try {
-            ringerBefore = audio.ringerMode
-            audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
-        } catch (e: SecurityException) {
-            ringerBefore = null
-        }
+        RingerGuard.mute(this)
+        muted = true
     }
 
     private fun restoreDevice() {
         val audio = getSystemService(AudioManager::class.java)
         focus?.let { audio.abandonAudioFocusRequest(it) }
         focus = null
-        ringerBefore?.let { mode -> runCatching { audio.ringerMode = mode } }
-        ringerBefore = null
+        if (muted) RingerGuard.recover(this)
+        muted = false
     }
 
     private fun tick() {

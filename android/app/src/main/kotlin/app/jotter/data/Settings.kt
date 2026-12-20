@@ -50,7 +50,7 @@ data class JotterSettings(
     /** Warn when a recording picks up no sound or comes out shorter than it ran. */
     val audioLossCheck: Boolean = true,
     val backgroundPlayback: Boolean = true,
-    /** Put the ringer on vibrate while recording. */
+    /** Mute calls and notifications while recording (Do Not Disturb, or vibrate without that access). */
     val silenceDevice: Boolean = false,
     val pauseOnCall: Boolean = true,
     /** Ask other apps to pause their audio while a recording plays. */
