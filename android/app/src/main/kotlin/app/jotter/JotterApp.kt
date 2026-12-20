@@ -1,5 +1,7 @@
 package app.jotter
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+
 import android.app.Activity
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -113,6 +115,8 @@ fun JotterApp(vm: MainViewModel) {
     val online by vm.online.collectAsState()
     val refreshing by vm.refreshing.collectAsState()
     var screen by rememberSaveable { mutableStateOf(Screen.Main) }
+    // Lives outside the screens, so the list is where it was after coming back from a note.
+    val listState = rememberLazyListState()
     var page by rememberSaveable { mutableStateOf(SettingsPage.Tuning) }
     // Where "back" goes from the Recently deleted screen.
     var trashReturn by rememberSaveable { mutableStateOf(Screen.Main) }
@@ -196,7 +200,7 @@ fun JotterApp(vm: MainViewModel) {
                 Screen.Main -> Box(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize()) {
                         FolderHints(state, onSettings = { page = SettingsPage.Files; screen = Screen.SettingsPage })
-                        NotesList(state, vm, query.orEmpty(), sort, onOpen = { vm.select(it); screen = Screen.Detail })
+                        NotesList(state, vm, query.orEmpty(), sort, listState, onOpen = { vm.select(it); screen = Screen.Detail })
                     }
                     Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.padding(horizontal = 16.dp)) {

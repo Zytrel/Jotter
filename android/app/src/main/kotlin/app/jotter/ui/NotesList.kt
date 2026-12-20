@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -277,7 +278,7 @@ private fun dayGroup(day: LocalDate, today: LocalDate, firstDayOfWeek: DayOfWeek
 /** The recordings under Today / This week / This month / This year / Older (no headings when not sorted by time). A tap opens a note. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NotesList(state: UiState, vm: MainViewModel, query: String, sort: SortOrder, onOpen: (String) -> Unit) {
+fun NotesList(state: UiState, vm: MainViewModel, query: String, sort: SortOrder, listState: LazyListState, onOpen: (String) -> Unit) {
     if (!state.settings.folderSet || state.folderLost) return
     val notes = remember(state.notes, query, sort) {
         val q = query.trim()
@@ -302,7 +303,7 @@ fun NotesList(state: UiState, vm: MainViewModel, query: String, sort: SortOrder,
         modifier = Modifier.fillMaxSize(),
     ) {
         // Room at the end, so the record button never covers the last recording.
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 128.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 128.dp)) {
             var last = 0
             notes.forEach { note ->
                 val group = if (!grouped) 0 else dayGroup(Instant.ofEpochMilli(note.recordedAt).atZone(ZoneId.systemDefault()).toLocalDate(), today, firstDayOfWeek)
