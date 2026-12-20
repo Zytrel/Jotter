@@ -39,18 +39,37 @@ public partial class DriveSettingsWindow : Window
     void Build()
     {
         ToolTipService.SetShowDuration(Root, 40000);
-        Root.Children.Add(new TextBlock { Text = Strings.Get("DriveIntro"), TextWrapping = TextWrapping.Wrap, Foreground = Res("Muted"), Margin = new Thickness(0, 0, 0, 12) });
+        Root.Children.Add(new TextBlock { Text = Strings.Get("DriveIntro"), TextWrapping = TextWrapping.Wrap, Foreground = Res("Muted"), Margin = new Thickness(0, 0, 0, 16) });
 
-        enabled = new CheckBox { Content = Strings.Get("DriveEnable"), IsChecked = Result.Enabled, Foreground = Res("Text"), Margin = new Thickness(0, 0, 0, 4) };
+        enabled = new CheckBox { Content = Strings.Get("DriveEnable"), IsChecked = Result.Enabled, Foreground = Res("Text"), Margin = new Thickness(0) };
         Root.Children.Add(enabled);
 
-        var help = new TextBlock { Margin = new Thickness(0, 4, 0, 10) };
+        var help = new TextBlock { Margin = new Thickness(0, 6, 0, 16) };
         var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(Strings.Get("DriveHelpLink"))) { NavigateUri = new Uri(HelpUrl) };
         link.RequestNavigate += (_, e) => { try { Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true }); } catch (Exception ex) { Log.Error("Opening the help link failed", ex); } };
         help.Inlines.Add(link);
         Root.Children.Add(help);
 
-        var advanced = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+        // Account area: one card, status line on top, two equally wide buttons below.
+        signState = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 12) };
+        signInBtn = new Button { Padding = new Thickness(12, 4, 12, 4) };
+        signInBtn.Click += SignIn_Click;
+        signOutBtn = new Button { Content = Strings.Get("DriveSignOut"), Padding = new Thickness(12, 4, 12, 4) };
+        signOutBtn.Click += SignOut_Click;
+        var buttons = new Grid();
+        buttons.ColumnDefinitions.Add(new ColumnDefinition());
+        buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+        buttons.ColumnDefinitions.Add(new ColumnDefinition());
+        Grid.SetColumn(signOutBtn, 2);
+        buttons.Children.Add(signInBtn); buttons.Children.Add(signOutBtn);
+        Root.Children.Add(new Border
+        {
+            Background = Res("Field"), BorderBrush = Res("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(14, 12, 14, 14), Margin = new Thickness(0, 0, 0, 16),
+            Child = new StackPanel { Children = { signState, buttons } }
+        });
+
+        var advanced = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         var builtIn = GoogleClientConfig.HasDefault;
         advanced.Children.Add(new TextBlock { Text = Strings.Get(builtIn ? "DriveBuiltIn" : "DriveNoBuiltIn"), TextWrapping = TextWrapping.Wrap, Foreground = builtIn ? Res("Accent") : Res("Muted"), FontSize = 12, Margin = new Thickness(0, 0, 0, 8) });
         var import = new Button { Content = Strings.Get("DriveImportJson"), Padding = new Thickness(12, 4, 12, 4), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) };
@@ -63,16 +82,7 @@ public partial class DriveSettingsWindow : Window
         secret = new PasswordBox { Padding = Pad, Margin = new Thickness(0, 2, 0, 4) };
         if (Result.ClientSecretProtected.Length > 0) secret.Password = SecretPlaceholder;   // the stored secret is never shown
         advanced.Children.Add(secret);
-        Root.Children.Add(new Expander { Header = Strings.Get("DriveAdvanced"), Content = advanced, IsExpanded = !builtIn || Result.ClientId.Length > 0, Foreground = Res("Text"), Margin = new Thickness(0, 0, 0, 12) });
-
-        signState = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
-        Root.Children.Add(signState);
-        signInBtn = new Button { Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
-        signInBtn.Click += SignIn_Click;
-        signOutBtn = new Button { Content = Strings.Get("DriveSignOut"), Padding = new Thickness(12, 4, 12, 4) };
-        signOutBtn.Click += SignOut_Click;
-        Root.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14), Children = { signInBtn, signOutBtn } });
-
+        Root.Children.Add(new Expander { Header = Strings.Get("DriveAdvanced"), Content = advanced, IsExpanded = !builtIn || Result.ClientId.Length > 0, Foreground = Res("Text"), Margin = new Thickness(0, 0, 0, 16) });
 
         error = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Res("Danger"), Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 8) };
         Root.Children.Add(error);
