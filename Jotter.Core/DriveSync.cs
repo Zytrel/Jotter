@@ -27,15 +27,47 @@ public class DriveSyncState
 /// brings new recordings down before a run, and uploads results (renamed and normalized audio, transcripts) and removals after.
 /// Nothing is ever deleted for good: removals go to the Drive trash, and a file that disappeared from Drive stays on the PC.
 /// </summary>
-public class DriveSync(IDriveApi api, string folderId, string localDir)
+public class DriveSync(IDriveApi api, string folderId, string localDir, string? stateDir = null)
 {
-    string StatePath => Path.Combine(localDir, ".jotter-drive.json");
+    /// <summary>Where the sync state lives: outside the audio folder, one file per local folder and Drive folder.</summary>
+    public static string DefaultStateDir { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "drive-state");
+
+    /// <summary>Earlier versions kept the state inside the audio folder.</summary>
+    const string OldStateName = ".jotter-drive.json";
+
+    string StatePath
+    {
+        get
+        {
+            var key = Path.TrimEndingDirectorySeparator(Path.GetFullPath(localDir)).ToLowerInvariant() + "|" + folderId;
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)))[..16];
+            return Path.Combine(stateDir ?? DefaultStateDir, hash + ".json");
+        }
+    }
+
+    /// <summary>Takes over the state file an earlier version left in the audio folder (so nothing is uploaded or linked twice), then removes it from there.</summary>
+    void MigrateOldState()
+    {
+        var old = Path.Combine(localDir, OldStateName);
+        try
+        {
+            if (!File.Exists(old)) return;
+            if (!File.Exists(StatePath))
+            {
+                var s = JsonSerializer.Deserialize<DriveSyncState>(File.ReadAllText(old));
+                if (s != null && s.FolderId == folderId) SaveState(s);
+            }
+            File.Delete(old);
+        }
+        catch (Exception ex) { Log.Info("Moving the old Drive sync state failed: " + ex.Message); }
+    }
 
     static readonly string[] Supported = [.. NoteProcessor.Extensions, ".txt"];
     public static bool IsSupported(string name) => Supported.Contains(Path.GetExtension(name).ToLowerInvariant());
 
     DriveSyncState LoadState()
     {
+        MigrateOldState();
         try
         {
             if (File.Exists(StatePath))
@@ -48,7 +80,11 @@ public class DriveSync(IDriveApi api, string folderId, string localDir)
         return new DriveSyncState { FolderId = folderId };
     }
 
-    void SaveState(DriveSyncState s) => AtomicFile.WriteAllText(StatePath, JsonSerializer.Serialize(s));
+    void SaveState(DriveSyncState s)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(StatePath)!);
+        AtomicFile.WriteAllText(StatePath, JsonSerializer.Serialize(s));
+    }
 
     static (long, long) Stamp(string path) { var f = new FileInfo(path); return (f.Length, f.LastWriteTimeUtc.Ticks); }
     static bool LocalChanged(DriveSyncEntry e, string path) { var (l, t) = Stamp(path); return l != e.LocalLength || t != e.LocalWriteTicks; }
