@@ -299,6 +299,9 @@ private fun SettingsScreen(state: UiState, vm: MainViewModel) {
             }
             Text(stringResource(R.string.prune_note), style = MaterialTheme.typography.bodySmall)
         }
+
+        HorizontalDivider()
+        app.jotter.ui.DriveSection(vm)
     }
 }
 

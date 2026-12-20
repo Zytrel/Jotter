@@ -83,4 +83,13 @@
         <item quantity="one">%d recording</item>
         <item quantity="other">%d recordings</item>
     </plurals>
+    <string name="drive_title">Cloud upload: Google Drive</string>
+    <string name="drive_note">Optional. Copies your recordings and transcripts to a folder named "Jotter" in your Google Drive (one way: phone to Drive). Jotter can only see that folder and what it put there. Files you delete or rename here go to the Drive trash.</string>
+    <string name="drive_account">Account: %1$s</string>
+    <string name="drive_syncing">Uploading…</string>
+    <string name="drive_last_sync">Last upload: %1$s</string>
+    <string name="drive_sync_now">Upload now</string>
+    <string name="drive_sign_in">Sign in with Google</string>
+    <string name="drive_sign_out">Sign out</string>
+    <string name="drive_error">Google Drive: %1$s</string>
 </resources>
