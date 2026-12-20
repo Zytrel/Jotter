@@ -3,7 +3,10 @@ using System.Windows.Media;
 
 namespace Jotter.App;
 
-/// <summary>The recording as a row of bars; the part that was already played is drawn in the accent color.</summary>
+/// <summary>
+/// The recording as a row of bars. Each bar is tinted by its loudness: quiet bars stay graphite and loud ones turn warm;
+/// the part that was already played runs from a dim to the full gold instead, so it always stands out.
+/// </summary>
 public sealed class WaveformView : FrameworkElement
 {
     public static readonly DependencyProperty PeaksProperty = DependencyProperty.Register(nameof(Peaks), typeof(float[]), typeof(WaveformView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -11,14 +14,55 @@ public sealed class WaveformView : FrameworkElement
     public static readonly DependencyProperty BarBrushProperty = DependencyProperty.Register(nameof(BarBrush), typeof(Brush), typeof(WaveformView), new FrameworkPropertyMetadata(Brushes.Gray, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty PlayedBrushProperty = DependencyProperty.Register(nameof(PlayedBrush), typeof(Brush), typeof(WaveformView), new FrameworkPropertyMetadata(Brushes.Goldenrod, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty LoudBrushProperty = DependencyProperty.Register(nameof(LoudBrush), typeof(Brush), typeof(WaveformView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty PlayedQuietBrushProperty = DependencyProperty.Register(nameof(PlayedQuietBrush), typeof(Brush), typeof(WaveformView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
     /// <summary>Loudness per slice of the recording, 0 … 1; null while it is not known (flat bars).</summary>
     public float[]? Peaks { get => (float[]?)GetValue(PeaksProperty); set => SetValue(PeaksProperty, value); }
     /// <summary>Played part, 0 … 1.</summary>
     public double Progress { get => (double)GetValue(ProgressProperty); set => SetValue(ProgressProperty, value); }
     public Brush BarBrush { get => (Brush)GetValue(BarBrushProperty); set => SetValue(BarBrushProperty, value); }
+    /// <summary>The loudest played bars; quieter ones fade towards <see cref="PlayedQuietBrush"/>.</summary>
     public Brush PlayedBrush { get => (Brush)GetValue(PlayedBrushProperty); set => SetValue(PlayedBrushProperty, value); }
+    /// <summary>The loudest bars that were not played yet; null leaves all of them in <see cref="BarBrush"/>.</summary>
+    public Brush? LoudBrush { get => (Brush?)GetValue(LoudBrushProperty); set => SetValue(LoudBrushProperty, value); }
+    /// <summary>The quietest played bars; null leaves all of them in <see cref="PlayedBrush"/>.</summary>
+    public Brush? PlayedQuietBrush { get => (Brush?)GetValue(PlayedQuietBrushProperty); set => SetValue(PlayedQuietBrushProperty, value); }
 
     const double Step = 5, Gap = 2;   // one bar every 5 px, 2 px apart
+
+    const int Shades = 16;            // steps between the quiet and the loud color
+    Brush[]? barShades, playedShades;
+    (Brush, Brush?, Brush, Brush?) shadesOf;
+
+    /// <summary>The brushes from quiet to loud, rebuilt only when a color changed (the theme was switched).</summary>
+    void EnsureShades()
+    {
+        var key = (BarBrush, LoudBrush, PlayedBrush, PlayedQuietBrush);
+        if (barShades != null && key.Equals(shadesOf)) return;
+        shadesOf = key;
+        barShades = Ramp(BarBrush, LoudBrush ?? BarBrush);
+        playedShades = Ramp(PlayedQuietBrush ?? PlayedBrush, PlayedBrush);
+    }
+
+    static Brush[] Ramp(Brush quiet, Brush loud)
+    {
+        var ramp = new Brush[Shades];
+        for (int i = 0; i < Shades; i++)
+        {
+            double t = i / (double)(Shades - 1);
+            if (quiet is SolidColorBrush a && loud is SolidColorBrush b)
+            {
+                var brush = new SolidColorBrush(Color.FromArgb(Mix(a.Color.A, b.Color.A, t), Mix(a.Color.R, b.Color.R, t), Mix(a.Color.G, b.Color.G, t), Mix(a.Color.B, b.Color.B, t)));
+                brush.Freeze();
+                ramp[i] = brush;
+            }
+            else ramp[i] = t < 0.5 ? quiet : loud;   // other brushes cannot be mixed
+        }
+        return ramp;
+    }
+
+    static byte Mix(byte from, byte to, double t) => (byte)Math.Round(from + (to - from) * t);
 
     protected override void OnRender(DrawingContext dc)
     {
@@ -28,9 +72,10 @@ public sealed class WaveformView : FrameworkElement
         int bars = (int)(w / Step);
         var peaks = Peaks;
         double barWidth = w / bars - Gap;
+        EnsureShades();
         for (int i = 0; i < bars; i++)
         {
-            double level = 0.12;
+            double level = 0.12, loudness = 0;
             if (peaks is { Length: > 0 })
             {
                 // Loudest slice that falls into this bar.
@@ -38,10 +83,12 @@ public sealed class WaveformView : FrameworkElement
                 float max = 0;
                 for (int k = from; k < to && k < peaks.Length; k++) max = Math.Max(max, peaks[k]);
                 level = Math.Max(0.06, max);
+                loudness = Math.Clamp(max, 0, 1);
             }
             double barHeight = Math.Max(3, level * h);
             double x = i * (barWidth + Gap);
-            var brush = (i + 0.5) / bars <= Progress ? PlayedBrush : BarBrush;
+            int shade = (int)Math.Round(loudness * (Shades - 1));
+            var brush = ((i + 0.5) / bars <= Progress ? playedShades : barShades)![shade];
             dc.DrawRoundedRectangle(brush, null, new Rect(x, (h - barHeight) / 2, barWidth, barHeight), 1.5, 1.5);
         }
     }
