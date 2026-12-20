@@ -70,6 +70,9 @@ import app.jotter.ui.CloudIndicator
 import app.jotter.ui.NotesTopBar
 import app.jotter.ui.PlayerBar
 import app.jotter.ui.Gold
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Key
 import app.jotter.ui.RecordButton
 import app.jotter.ui.RecordNotices
 import app.jotter.ui.RecordScreen
@@ -113,6 +116,8 @@ fun JotterApp(vm: MainViewModel) {
     var page by rememberSaveable { mutableStateOf(SettingsPage.Tuning) }
     // Where "back" goes from the Recently deleted screen.
     var trashReturn by rememberSaveable { mutableStateOf(Screen.Main) }
+    // Where "back" goes from a settings page: the settings list, or the note that led there.
+    var pageReturn by rememberSaveable { mutableStateOf(Screen.Settings) }
     var query by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf(SortOrder.Newest) }
     val snackbar = remember { SnackbarHostState() }
@@ -137,7 +142,7 @@ fun JotterApp(vm: MainViewModel) {
         when (screen) {
             // The player lives on the note's screen: nothing keeps playing unseen.
             Screen.Detail -> { vm.player.pause(); vm.select(null); screen = Screen.Main }
-            Screen.SettingsPage -> screen = Screen.Settings
+            Screen.SettingsPage -> { screen = pageReturn; pageReturn = Screen.Settings }
             Screen.Trash -> screen = trashReturn
             else -> screen = Screen.Main
         }
@@ -202,7 +207,7 @@ fun JotterApp(vm: MainViewModel) {
                     }
                 }
                 Screen.Record -> RecordScreen()
-                Screen.Detail -> NoteDetail(state, vm)
+                Screen.Detail -> NoteDetail(state, vm, onCloudSettings = { page = SettingsPage.Cloud; pageReturn = Screen.Detail; screen = Screen.SettingsPage })
                 Screen.Settings -> SettingsHome(onOpen = { page = it; screen = Screen.SettingsPage })
                 Screen.SettingsPage -> when (page) {
                     SettingsPage.Tuning -> TuningSettings(state, vm)
@@ -294,7 +299,7 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
 
 /** One note: when it was recorded, its title (a tap renames it) and the transcript, which can be edited in place. */
 @Composable
-private fun NoteDetail(state: UiState, vm: MainViewModel) {
+private fun NoteDetail(state: UiState, vm: MainViewModel, onCloudSettings: () -> Unit) {
     val note = state.selected
     var renameOpen by remember { mutableStateOf(false) }
     var text by remember(state.selectedKey, state.transcript) { mutableStateOf(state.transcript) }
@@ -320,8 +325,28 @@ private fun NoteDetail(state: UiState, vm: MainViewModel) {
         )
         Box(Modifier.padding(top = 14.dp, bottom = 14.dp).size(width = 40.dp, height = 2.dp).background(Gold))
         note?.error?.let { Text(it, Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        if (note != null && !note.named && state.settings.useCloud && !state.hasKey && state.settings.provider != ApiProvider.CUSTOM) {
-            Text(stringResource(R.string.key_missing, state.settings.provider.displayName), Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = muted)
+        // Why this note has no transcript yet, as a card that leads to where it is fixed.
+        val keyProblem = when {
+            note == null || note.named || !state.settings.useCloud || state.settings.provider == ApiProvider.CUSTOM -> null
+            !state.hasKey -> stringResource(R.string.key_missing, state.settings.provider.displayName)
+            state.keyState == KeyState.Rejected -> stringResource(R.string.key_rejected, state.settings.provider.displayName)
+            else -> null
+        }
+        if (keyProblem != null) {
+            Surface(
+                onClick = onCloudSettings,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = Gold.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, Gold.copy(alpha = 0.55f)),
+            ) {
+                Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Key, null, Modifier.size(20.dp), tint = Gold)
+                    Spacer(Modifier.size(12.dp))
+                    Text(keyProblem, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.settings_cloud), tint = Gold)
+                }
+            }
         }
         BasicTextField(
             value = text,
