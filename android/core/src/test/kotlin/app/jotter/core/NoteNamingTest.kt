@@ -70,4 +70,10 @@ class NoteNamingTest {
         assertEquals(LocalDateTime.of(2026, 12, 7, 6, 15), NoteNaming.recordedAt("2026-12-07 0615h (2)"))
         assertEquals("2026-12-07 0615h (2) - New", NoteNaming.renamedFor("2026-12-07 0615h (2)", "New", emptyList(), LocalDateTime.now()))
     }
+
+    @Test fun alwaysCounterAlsoNumbersTheFirstRecording() {
+        assertEquals("2026-12-03 0505h (1)", NoteNaming.placeholderName(t, emptyList(), alwaysCounter = true))
+        assertEquals("2026-12-03 0505h (2)", NoteNaming.placeholderName(t, listOf("2026-12-03 0505h (1)"), alwaysCounter = true))
+        assertFalse(NoteNaming.isAlreadyNamed("2026-12-03 0505h (1)"))
+    }
 }

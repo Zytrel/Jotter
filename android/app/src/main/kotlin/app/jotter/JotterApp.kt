@@ -1,6 +1,22 @@
 package app.jotter
 
+import android.app.Activity
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import app.jotter.audio.Recorder
+import app.jotter.data.JotterSettings
+import app.jotter.ui.AdvancedSettings
+import app.jotter.ui.CloudSettings
+import app.jotter.ui.FilesSettings
+import app.jotter.ui.SettingsHome
+import app.jotter.ui.SettingsPage
+import app.jotter.ui.SettingsTitle
+import app.jotter.ui.TrashScreen
+import app.jotter.ui.TuningSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -67,7 +83,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 
-private enum class Screen { Main, Detail, Settings }
+private enum class Screen { Main, Detail, Settings, SettingsPage, Trash }
 private enum class MainTab { Record, Listen }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,6 +91,9 @@ private enum class MainTab { Record, Listen }
 fun JotterApp(vm: MainViewModel) {
     val state by vm.state.collectAsState()
     var screen by rememberSaveable { mutableStateOf(Screen.Main) }
+    var page by rememberSaveable { mutableStateOf(SettingsPage.Tuning) }
+    // Where "back" goes from the Recently deleted screen.
+    var trashReturn by rememberSaveable { mutableStateOf(Screen.Main) }
     var tab by rememberSaveable { mutableStateOf(MainTab.Record) }
     var query by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf(SortOrder.Newest) }
@@ -86,9 +105,15 @@ fun JotterApp(vm: MainViewModel) {
     // A deleted note clears the selection: leave the detail screen.
     LaunchedEffect(state.selectedKey) { if (state.selectedKey == null && screen == Screen.Detail) screen = Screen.Main }
 
+    ScreenBehaviour(vm, state.settings)
+
     fun back() {
-        if (screen == Screen.Detail) vm.select(null)
-        screen = Screen.Main
+        when (screen) {
+            Screen.Detail -> { vm.select(null); screen = Screen.Main }
+            Screen.SettingsPage -> screen = Screen.Settings
+            Screen.Trash -> screen = trashReturn
+            else -> screen = Screen.Main
+        }
     }
     BackHandler(enabled = screen != Screen.Main) { back() }
     BackHandler(enabled = screen == Screen.Main && tab == MainTab.Listen && query != null) { query = null }
@@ -99,7 +124,16 @@ fun JotterApp(vm: MainViewModel) {
             Column {
                 when {
                     screen != Screen.Main -> TopAppBar(
-                        title = { Text(stringResource(if (screen == Screen.Settings) R.string.settings else R.string.open_transcript)) },
+                        title = {
+                            Text(
+                                when (screen) {
+                                    Screen.Settings -> stringResource(R.string.settings)
+                                    Screen.SettingsPage -> SettingsTitle(page)
+                                    Screen.Trash -> stringResource(R.string.recently_deleted)
+                                    else -> stringResource(R.string.open_transcript)
+                                },
+                            )
+                        },
                         navigationIcon = {
                             IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
                         },
@@ -117,6 +151,7 @@ fun JotterApp(vm: MainViewModel) {
                         sort = sort,
                         onSort = { sort = it },
                         onProcess = { vm.refresh(process = true) },
+                        onTrash = { trashReturn = Screen.Main; screen = Screen.Trash },
                         onSettings = { screen = Screen.Settings },
                     )
                 }
@@ -147,16 +182,46 @@ fun JotterApp(vm: MainViewModel) {
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (screen) {
                 Screen.Main -> Column(Modifier.fillMaxSize()) {
-                    FolderHints(state, onSettings = { screen = Screen.Settings })
-                    if (tab == MainTab.Record) RecordTab(vm.player)
+                    FolderHints(state, onSettings = { page = SettingsPage.Files; screen = Screen.SettingsPage })
+                    if (tab == MainTab.Record) RecordTab(vm.player, state.settings)
                     else ListenTab(state, vm, query.orEmpty(), sort, onOpen = { vm.select(it); screen = Screen.Detail })
                 }
                 Screen.Detail -> NoteDetail(state, vm)
-                Screen.Settings -> SettingsScreen(state, vm)
+                Screen.Settings -> SettingsHome(onOpen = { page = it; screen = Screen.SettingsPage })
+                Screen.SettingsPage -> when (page) {
+                    SettingsPage.Tuning -> TuningSettings(state, vm)
+                    SettingsPage.Files -> FilesSettings(
+                        state, vm,
+                        onTrash = { trashReturn = Screen.SettingsPage; screen = Screen.Trash },
+                        onCloud = { page = SettingsPage.Cloud },
+                    )
+                    SettingsPage.Advanced -> AdvancedSettings(state, vm)
+                    SettingsPage.Cloud -> CloudSettings(state, vm)
+                }
+                Screen.Trash -> TrashScreen(state, vm)
             }
         }
     }
 }
+
+/** The window-level settings: dim the screen while recording or playing, stop playback when the app leaves the screen. */
+@Composable
+private fun ScreenBehaviour(vm: MainViewModel, settings: JotterSettings) {
+    val context = LocalContext.current
+    val playing by vm.player.state.collectAsState()
+    val recording by Recorder.state.collectAsState()
+    val dim = settings.dimScreen && (playing.playing || recording.active)
+    DisposableEffect(dim) {
+        val window = (context as? Activity)?.window
+        if (dim && window != null) window.attributes = window.attributes.also { it.screenBrightness = DIMMED }
+        onDispose {
+            if (window != null) window.attributes = window.attributes.also { it.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (!settings.backgroundPlayback) vm.player.pause() }
+}
+
+private const val DIMMED = 0.03f
 
 @Composable
 private fun ProcessingBar(status: Status) {
@@ -210,119 +275,6 @@ private fun NoteDetail(state: UiState, vm: MainViewModel) {
 
     val key = state.selectedKey ?: return
     if (renameOpen) RenameDialog(note?.title.orEmpty(), onDismiss = { renameOpen = false }) { vm.rename(key, it) }
-    if (deleteOpen) DeleteDialog(note?.title.orEmpty(), onDismiss = { deleteOpen = false }) { vm.delete(key) }
+    if (deleteOpen) DeleteDialog(note?.title.orEmpty(), toTrash = state.settings.trash, onDismiss = { deleteOpen = false }) { vm.delete(key) }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SettingsScreen(state: UiState, vm: MainViewModel) {
-    val s = state.settings
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) vm.chooseFolder(uri) }
-    var key by remember(s.provider) { mutableStateOf("") }
-    var providerOpen by remember { mutableStateOf(false) }
-    var langOpen by remember { mutableStateOf(false) }
-
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.folder), style = MaterialTheme.typography.titleMedium)
-        Text(if (s.folderSet) android.net.Uri.decode(s.folderUri).substringAfterLast(':') else stringResource(R.string.folder_not_set))
-        OutlinedButton(onClick = { picker.launch(null) }) { Text(stringResource(R.string.choose_folder)) }
-
-        HorizontalDivider()
-        Text(stringResource(R.string.cloud), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.cloud_note), style = MaterialTheme.typography.bodySmall)
-        ExposedDropdownMenuBox(expanded = providerOpen, onExpandedChange = { providerOpen = it }) {
-            OutlinedTextField(
-                value = s.provider.displayName, onValueChange = {}, readOnly = true, label = { Text(stringResource(R.string.provider)) },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(providerOpen) },
-                modifier = Modifier.menuAnchor().fillMaxWidth(),
-            )
-            ExposedDropdownMenu(expanded = providerOpen, onDismissRequest = { providerOpen = false }) {
-                ApiProvider.entries.forEach { p ->
-                    DropdownMenuItem(text = { Text(p.displayName) }, onClick = { providerOpen = false; vm.updateSettings { it.copy(provider = p) } })
-                }
-            }
-        }
-        if (s.provider == ApiProvider.CUSTOM) {
-            OutlinedTextField(s.customUrl, { v -> vm.updateSettings { it.copy(customUrl = v) } }, label = { Text(stringResource(R.string.endpoint)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        }
-        OutlinedTextField(
-            value = key, onValueChange = { key = it }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
-            label = { Text(stringResource(R.string.api_key)) },
-            placeholder = { if (state.hasKey) Text(stringResource(R.string.key_saved)) },
-            supportingText = { if (!state.hasKey && s.provider != ApiProvider.CUSTOM) Text(stringResource(R.string.key_missing, s.provider.displayName)) },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { vm.saveKey(s.provider, key); key = "" }, enabled = key.isNotBlank()) { Text(stringResource(R.string.save_key)) }
-            if (state.hasKey) OutlinedButton(onClick = { vm.saveKey(s.provider, "") }) { Text(stringResource(R.string.remove_key)) }
-        }
-        OutlinedTextField(s.transcribeModel, { v -> vm.updateSettings { it.copy(transcribeModel = v.trim()) } }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.transcribe_model)) }, placeholder = { Text(s.provider.transcribeModel) })
-        OutlinedTextField(s.textModel, { v -> vm.updateSettings { it.copy(textModel = v.trim()) } }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.text_model)) }, placeholder = { Text(s.provider.textModel) })
-        ExposedDropdownMenuBox(expanded = langOpen, onExpandedChange = { langOpen = it }) {
-            OutlinedTextField(
-                value = languageName(s.language), onValueChange = {}, readOnly = true, label = { Text(stringResource(R.string.speech_language)) },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(langOpen) }, modifier = Modifier.menuAnchor().fillMaxWidth(),
-            )
-            ExposedDropdownMenu(expanded = langOpen, onDismissRequest = { langOpen = false }) {
-                listOf("auto", "en", "de").forEach { code ->
-                    DropdownMenuItem(text = { Text(languageName(code)) }, onClick = { langOpen = false; vm.updateSettings { it.copy(language = code) } })
-                }
-            }
-        }
-
-        HorizontalDivider()
-        SwitchRow(stringResource(R.string.ai_titles), s.aiTitles) { v -> vm.updateSettings { it.copy(aiTitles = v) } }
-        SwitchRow(stringResource(R.string.backup_originals), s.backupOriginals) { v -> vm.updateSettings { it.copy(backupOriginals = v) } }
-        Text(stringResource(R.string.backup_note), style = MaterialTheme.typography.bodySmall)
-        SwitchRow(stringResource(R.string.prune_backups), s.backupPrune) { v -> vm.updateSettings { it.copy(backupPrune = v) } }
-        if (s.backupPrune) {
-            var unitOpen by remember { mutableStateOf(false) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    s.backupPruneValue.toString(),
-                    { v -> v.filter { it.isDigit() }.take(4).toIntOrNull()?.takeIf { it >= 1 }?.let { n -> vm.updateSettings { it.copy(backupPruneValue = n) } } },
-                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(96.dp),
-                )
-                ExposedDropdownMenuBox(expanded = unitOpen, onExpandedChange = { unitOpen = it }, modifier = Modifier.weight(1f)) {
-                    OutlinedTextField(
-                        value = unitName(s.backupPruneUnit), onValueChange = {}, readOnly = true,
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(unitOpen) }, modifier = Modifier.menuAnchor().fillMaxWidth(),
-                    )
-                    ExposedDropdownMenu(expanded = unitOpen, onDismissRequest = { unitOpen = false }) {
-                        BackupPrune.UNITS.forEach { u ->
-                            DropdownMenuItem(text = { Text(unitName(u)) }, onClick = { unitOpen = false; vm.updateSettings { it.copy(backupPruneUnit = u) } })
-                        }
-                    }
-                }
-            }
-            Text(stringResource(R.string.prune_note), style = MaterialTheme.typography.bodySmall)
-        }
-
-        HorizontalDivider()
-        app.jotter.ui.DriveSection(vm)
-    }
-}
-
-@Composable
-private fun unitName(u: String) = when (u) {
-    "weeks" -> stringResource(R.string.unit_weeks)
-    "months" -> stringResource(R.string.unit_months)
-    else -> stringResource(R.string.unit_days)
-}
-
-@Composable
-private fun languageName(code: String) = when (code) {
-    "en" -> stringResource(R.string.lang_en)
-    "de" -> stringResource(R.string.lang_de)
-    else -> stringResource(R.string.lang_auto)
-}
-
-@Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, Modifier.weight(1f))
-        Switch(checked, onChange)
-    }
-}

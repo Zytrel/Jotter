@@ -22,6 +22,17 @@ data class Note(
     val key get() = baseName
 }
 
+/** A recording in the "Recently deleted" folder; [deletedAt] is when the copy was made (epoch millis). */
+data class TrashItem(
+    val baseName: String,
+    val extension: String,
+    val audio: DocumentFile,
+    val transcript: DocumentFile?,
+    val deletedAt: Long,
+) {
+    val title get() = if (NoteNaming.isAlreadyNamed(baseName)) NoteNaming.titleOf(baseName) else baseName
+}
+
 /** Reads and writes the audio folder through the Storage Access Framework. All calls block: use a background dispatcher. */
 class NoteStore(private val context: Context, treeUri: String) {
     private val resolver = context.contentResolver
@@ -63,7 +74,9 @@ class NoteStore(private val context: Context, treeUri: String) {
 
     fun sizeOf(note: Note): Long = note.audio.length()
 
-    fun mimeOf(note: Note): String = when (note.extension) {
+    fun mimeOf(note: Note): String = mimeOfExtension(note.extension)
+
+    private fun mimeOfExtension(extension: String): String = when (extension) {
         "m4a", "mp4", "aac" -> "audio/mp4"
         "mp3" -> "audio/mpeg"
         "wav" -> "audio/wav"
@@ -84,6 +97,86 @@ class NoteStore(private val context: Context, treeUri: String) {
         note.audio.delete()
         note.transcript?.delete()
     }
+
+    // --- Recently deleted ---
+
+    private fun trashDir(create: Boolean): DocumentFile? {
+        val dir = root ?: return null
+        val existing = dir.findFile(TRASH_FOLDER)?.takeIf { it.isDirectory }
+        return existing ?: if (create) dir.createDirectory(TRASH_FOLDER) ?: error("Cannot create the Recently deleted folder") else null
+    }
+
+    /** Copies [file] into [target] under a free name, then removes the original. Throws before the original is touched if the copy fails. */
+    private fun moveInto(file: DocumentFile, target: DocumentFile, mime: String) {
+        val fileName = file.name ?: error("Unnamed file")
+        val ext = fileName.substringAfterLast('.', "")
+        val base = if (ext.isEmpty()) fileName else fileName.dropLast(ext.length + 1)
+        var name = fileName
+        var i = 2
+        while (target.findFile(name) != null) name = (if (ext.isEmpty()) "$base ($i)" else "$base ($i).$ext").also { i++ }
+        val copy = target.createFile(mime, name) ?: error("Cannot create $name")
+        try {
+            resolver.openInputStream(file.uri)?.use { input ->
+                resolver.openOutputStream(copy.uri)?.use { out -> input.copyTo(out) } ?: error("Cannot write $name")
+            } ?: error("Cannot read $fileName")
+        } catch (e: Exception) {
+            copy.delete()
+            throw e
+        }
+        file.delete()
+    }
+
+    /** Moves the recording and its transcript into the "Recently deleted" folder. */
+    fun moveToTrash(note: Note) {
+        val trash = trashDir(create = true) ?: error("No audio folder")
+        moveInto(note.audio, trash, mimeOf(note))
+        note.transcript?.let { moveInto(it, trash, "text/plain") }
+    }
+
+    fun listTrash(): List<TrashItem> {
+        val trash = trashDir(create = false) ?: return emptyList()
+        val entries = trash.listFiles().mapNotNull { f -> f.name?.let { f to it } }
+        val transcripts = entries.filter { (f, name) -> name.endsWith(".txt", true) && f.isFile }.associate { (f, name) -> name.dropLast(4).lowercase() to f }
+        return entries.mapNotNull { (f, name) ->
+            val ext = name.substringAfterLast('.', "").lowercase()
+            if (ext !in AUDIO_EXTENSIONS || !f.isFile) return@mapNotNull null
+            val base = name.dropLast(ext.length + 1)
+            TrashItem(base, ext, f, transcripts[base.lowercase()], f.lastModified())
+        }.sortedByDescending { it.deletedAt }
+    }
+
+    /** Moves a recording back into the audio folder. Returns false when the folder is not usable. */
+    fun restore(item: TrashItem): Boolean {
+        val dir = root ?: return false
+        moveInto(item.audio, dir, mimeOfExtension(item.extension))
+        item.transcript?.let { moveInto(it, dir, "text/plain") }
+        return true
+    }
+
+    fun deleteForever(item: TrashItem) {
+        item.audio.delete()
+        item.transcript?.delete()
+    }
+
+    /** Removes items older than [days]; returns how many. */
+    fun purgeTrash(days: Int, nowMillis: Long = System.currentTimeMillis()): Int {
+        val cutoff = nowMillis - days * 24L * 60 * 60 * 1000
+        var removed = 0
+        for (item in listTrash()) {
+            if (item.deletedAt in 1 until cutoff) { deleteForever(item); removed++ }
+        }
+        return removed
+    }
+
+    /** Creates or removes ".nomedia", which makes gallery and music apps skip the folder. */
+    fun setHiddenFromMedia(hidden: Boolean) {
+        val dir = root ?: return
+        val marker = dir.findFile(NOMEDIA)
+        if (hidden && marker == null) dir.createFile("application/octet-stream", NOMEDIA)
+        else if (!hidden && marker != null) marker.delete()
+    }
+
+    fun isHiddenFromMedia(): Boolean = root?.findFile(NOMEDIA) != null
 
     /** Copies the recording unchanged into the "Backup" subfolder. Throws if the copy fails, so the caller keeps the original. */
     fun backup(note: Note) {
@@ -115,8 +208,7 @@ class NoteStore(private val context: Context, treeUri: String) {
     /** Writes a new recording "<baseName>.<ext>" into the audio folder from [input]. */
     fun createAudio(baseName: String, ext: String, input: java.io.InputStream) {
         val dir = root ?: error("No audio folder")
-        val mime = when (ext) { "m4a", "mp4", "aac" -> "audio/mp4"; "mp3" -> "audio/mpeg"; "wav" -> "audio/wav"; else -> "application/octet-stream" }
-        val file = dir.createFile(mime, "$baseName.$ext") ?: error("Cannot create $baseName.$ext")
+        val file = dir.createFile(mimeOfExtension(ext), "$baseName.$ext") ?: error("Cannot create $baseName.$ext")
         try {
             resolver.openOutputStream(file.uri)?.use { input.copyTo(it) } ?: error("Cannot write $baseName.$ext")
         } catch (e: Exception) {
@@ -136,6 +228,8 @@ class NoteStore(private val context: Context, treeUri: String) {
 
     companion object {
         const val BACKUP_FOLDER = "Backup"
+        const val TRASH_FOLDER = "Recently deleted"
+        const val NOMEDIA = ".nomedia"
         val AUDIO_EXTENSIONS = setOf("m4a", "mp3", "wav", "ogg", "opus", "aac", "flac", "amr", "3gp", "mp4")
     }
 }
