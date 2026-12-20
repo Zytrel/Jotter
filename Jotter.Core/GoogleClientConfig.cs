@@ -3,8 +3,7 @@ using System.Text.Json;
 namespace Jotter.Core;
 
 /// <summary>
-/// The Google OAuth "Desktop app" client (id + secret) that Jotter signs in with. It is built in (<see cref="BuiltInId"/> /
-/// <see cref="BuiltInSecret"/>), so users just click "Sign in with Google". For testing or forks it can be overridden next to the program as
+/// The Google OAuth "Desktop app" client (id + secret) that Jotter signs in with. Users just click "Sign in with Google": the ID is built in (<see cref="BuiltInId"/>), the secret ships with the program. It can be provided or overridden next to the program as
 /// <c>google-client.json</c> (either the file downloaded from Google Cloud, or <c>{"clientId":"…","clientSecret":"…"}</c>) or via the
 /// environment variables JOTTER_GOOGLE_CLIENT_ID / JOTTER_GOOGLE_CLIENT_SECRET; then "Sign in with Google" needs no typing.
 /// A desktop client's secret is not confidential in Google's model (it cannot be kept secret in a distributed app).
@@ -14,11 +13,11 @@ public static class GoogleClientConfig
     public const string FileName = "google-client.json";
 
     /// <summary>
-    /// Client of the Jotter Google Cloud project (type "Desktop app"). Google does not treat a desktop client's secret as confidential,
-    /// so it may live in the source. Empty until the project owner fills it in; then google-client.json or the settings must supply one.
+    /// Client ID of the Jotter Google Cloud project (type "Desktop app"); a client ID is public. The matching secret is not kept in
+    /// the repository (GitHub's push protection rejects it): it comes from <c>google-client.json</c> in the repository root, which is
+    /// git-ignored, copied next to the program by the build and shipped by the installer.
     /// </summary>
-    public const string BuiltInId = "";
-    public const string BuiltInSecret = "";
+    public const string BuiltInId = "256996675323-dgnuc8rjcrrjalhtkap3gdi2qtpu4mqo.apps.googleusercontent.com";
 
     /// <summary>Reads id and secret from a JSON text; ("", "") if it is neither of the two formats.</summary>
     public static (string Id, string Secret) Parse(string json)
@@ -33,7 +32,7 @@ public static class GoogleClientConfig
         catch { return ("", ""); }
     }
 
-    /// <summary>The client: environment first, then the file in <paramref name="dir"/> (default: the program folder), else the built-in one.</summary>
+    /// <summary>The client: environment first, then the file in <paramref name="dir"/> (default: the program folder), else the built-in ID without a secret.</summary>
     public static (string Id, string Secret) Load(string? dir = null)
     {
         var id = Environment.GetEnvironmentVariable("JOTTER_GOOGLE_CLIENT_ID") ?? "";
@@ -45,7 +44,7 @@ public static class GoogleClientConfig
             if (File.Exists(path)) return Parse(File.ReadAllText(path));
         }
         catch (Exception ex) { Log.Info("Reading " + FileName + " failed: " + ex.Message); }
-        return (BuiltInId, BuiltInSecret);
+        return (BuiltInId, "");   // the secret is missing: HasDefault stays false
     }
 
     static (string Id, string Secret)? cached;

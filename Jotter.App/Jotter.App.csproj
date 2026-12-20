@@ -14,6 +14,10 @@
     <!-- Shown in the settings window; the SDK appends the git commit hash to the informational version. -->
     <Version>1.0.0-Alpha3</Version>
   </PropertyGroup>
+  <!-- The Google client secret is not in the repository: google-client.json in the repo root (git-ignored) is copied next to the exe, build and publish alike. -->
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\google-client.json')">
+    <Content Include="..\google-client.json" Link="google-client.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
