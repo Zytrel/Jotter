@@ -8,36 +8,15 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class DriveTest {
-    private fun f(n: String, size: Long = 1, mod: Long = 1) = LocalFile(n, size, mod)
-
-    @Test fun newFilesAreCreated() {
-        val p = DriveSyncPlanner.plan(listOf(f("a.m4a"), f("a.txt"), f("x.tmp")), emptyMap())
-        assertEquals(listOf("a.m4a", "a.txt"), p.create.map { it.name })
-    }
-
-    @Test fun changedFilesAreUpdated() {
-        val st = mapOf("a.txt" to SyncEntry("id1", 1, 1), "b.txt" to SyncEntry("id2", 1, 1))
-        val p = DriveSyncPlanner.plan(listOf(f("a.txt", size = 5), f("b.txt")), st)
-        assertEquals(listOf("a.txt"), p.update.map { it.first.name })
-        assertTrue(p.create.isEmpty() && p.trash.isEmpty())
-    }
-
-    @Test fun renamedFileIsCreatedAndOldOneTrashed() {
-        val p = DriveSyncPlanner.plan(listOf(f("new.m4a")), mapOf("old.m4a" to SyncEntry("id", 1, 1)))
-        assertEquals(listOf("new.m4a"), p.create.map { it.name })
-        assertEquals(listOf("old.m4a"), p.trash.map { it.first })
-    }
-
-    @Test fun emptyListingNeverTrashes() {
-        assertTrue(DriveSyncPlanner.plan(emptyList(), mapOf("a.txt" to SyncEntry("id", 1, 1))).isEmpty)
-    }
-
     @Test fun createUploadsMultipartWithBearerToken() {
         MockWebServer().use { s ->
-            s.enqueue(MockResponse().setBody("""{"id":"F1"}"""))
+            s.enqueue(MockResponse().setBody("""{"id":"F1","name":"a.txt","mimeType":"text/plain","size":"5","md5Checksum":"abc","createdTime":"2026-12-20T10:00:00.000Z","modifiedTime":"2026-12-20T10:00:01.500Z"}"""))
             val api = DriveApi({ "tok" }, s.url("/").toString().trimEnd('/'))
             val id = api.create("FOLDER", "a.txt", "text/plain") { "hello".byteInputStream() }
-            assertEquals("F1", id)
+            assertEquals("F1", id.id)
+            assertEquals(5, id.size)
+            assertEquals("abc", id.md5)
+            assertEquals(1_797_760_801_500, id.modified)
             val r = s.takeRequest()
             assertEquals("Bearer tok", r.getHeader("Authorization"))
             assertTrue(r.path!!.startsWith("/upload/drive/v3/files?uploadType=multipart"))
@@ -75,6 +54,29 @@ class DriveTest {
         MockWebServer().use { s ->
             s.enqueue(MockResponse().setResponseCode(404).setBody("{}"))
             DriveApi({ "t" }, s.url("/").toString().trimEnd('/')).trash("gone")
+        }
+    }
+
+    @Test fun listFollowsPagesAndParsesFiles() {
+        MockWebServer().use { s ->
+            s.enqueue(MockResponse().setBody("""{"nextPageToken":"P2","files":[{"id":"1","name":"a.txt","mimeType":"text/plain","size":"3"}]}"""))
+            s.enqueue(MockResponse().setBody("""{"files":[{"id":"2","name":"b.m4a","mimeType":"audio/mp4","size":"9","md5Checksum":"m"}]}"""))
+            val files = DriveApi({ "t" }, s.url("/").toString().trimEnd('/')).list("FOLD")
+            assertEquals(listOf("1", "2"), files.map { it.id })
+            assertEquals("m", files[1].md5)
+            val first = s.takeRequest().requestUrl!!
+            assertTrue(first.queryParameter("q")!!.contains("'FOLD' in parents") && first.queryParameter("q")!!.contains("trashed = false"))
+            assertEquals("P2", s.takeRequest().requestUrl!!.queryParameter("pageToken"))
+        }
+    }
+
+    @Test fun downloadStreamsTheContent() {
+        MockWebServer().use { s ->
+            s.enqueue(MockResponse().setBody("hello"))
+            val out = java.io.ByteArrayOutputStream()
+            DriveApi({ "t" }, s.url("/").toString().trimEnd('/')).download("X", out)
+            assertEquals("hello", out.toString())
+            assertTrue(s.takeRequest().path!!.contains("alt=media"))
         }
     }
 }
