@@ -36,7 +36,7 @@ public partial class SettingsWindow : Window
     Button updatePageBtn = null!;
     string? updatePageUrl;
 
-    public SettingsWindow(Settings current, string modelsDir = "", Func<ISet<string>>? modelsInUse = null, UpdateInfo? available = null, Func<bool, Task<UpdateResult>>? checkNow = null, Action<DriveSettings>? driveSaved = null)
+    public SettingsWindow(Settings current, string modelsDir = "", Func<ISet<string>>? modelsInUse = null, UpdateInfo? available = null, Func<bool, Task<UpdateResult>>? checkNow = null, Action<DriveSettings>? driveSaved = null, bool openDrive = false)
     {
         this.driveSaved = driveSaved;
         this.available = available; this.checkNow = checkNow;
@@ -61,6 +61,7 @@ public partial class SettingsWindow : Window
         api = new ApiPage(Result.Api, Result.FallbackMode);
         AddPage("PageGeneral", GeneralPage());
         AddPage("PageRecordings", RecordingsPage());
+        recordingsPageIndex = Nav.Items.Count - 1;
         AddPage("PageTranscription", TranscriptionPage());
         AddPage("PageOnline", api);
         AddPage("PageAccess", api.Access, sub: true);
@@ -70,7 +71,16 @@ public partial class SettingsWindow : Window
         UpdateApiHint();
         UpdateEnabled();
         Nav.SelectedIndex = 0;
+        if (openDrive)
+        {
+            // Opened from the cloud icon: straight to the Google Drive dialog (its button is on the recordings page).
+            ShowPage(recordingsPageIndex);
+            ContentRendered += (_, _) => { if (!driveOpened) { driveOpened = true; Drive_Click(this, new RoutedEventArgs()); } };
+        }
     }
+
+    int recordingsPageIndex;
+    bool driveOpened;
 
     /// <summary>Adds a menu entry with its page; a sub-entry is indented below the one before it.</summary>
     void AddPage(string titleKey, FrameworkElement page, bool sub = false)

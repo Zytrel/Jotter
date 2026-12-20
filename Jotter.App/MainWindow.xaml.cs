@@ -195,12 +195,17 @@ public partial class MainWindow : Window
         catch (Exception ex) { Log.Error("Google Drive settings could not be saved", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
-    void Settings_Click(object sender, RoutedEventArgs e)
+    void Settings_Click(object sender, RoutedEventArgs e) => OpenSettings(false);
+
+    /// <summary>The cloud icon: Settings, straight to the Google Drive dialog.</summary>
+    void DriveCloud_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => OpenSettings(true);
+
+    void OpenSettings(bool openDrive)
     {
         SaveTranscript();   // while the transcript path still points to the current folder
         var folderBefore = folder;
         var driveBefore = settings.Drive.Usable ? settings.Drive.FolderId : "";   // the Drive dialog saves its settings at once, so the old folder has to be noted before
-        var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm), update, pre => CheckUpdatesAsync(manual: true, includePrereleases: pre), SaveDriveNow) { Owner = this };
+        var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm), update, pre => CheckUpdatesAsync(manual: true, includePrereleases: pre), SaveDriveNow, openDrive) { Owner = this };
         // The window may delete or replace model files: release the loaded models first (they are loaded again at the next run).
         if (!scanning) DisposeModels();
         if (dlg.ShowDialog() != true) return;
