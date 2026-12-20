@@ -45,7 +45,6 @@
     <string name="increase">More</string>
     <string name="backup_originals">Back up originals before deleting</string>
     <string name="prune_backups">Auto delete backups</string>
-    <string name="prune_note">Off by default: backups are kept forever. When on, backups older than this (counted from when the copy was made) are deleted PERMANENTLY, whenever the app refreshes. Only audio files directly in the Backup folder are touched.</string>
     <string name="unit_days">days</string>
     <string name="unit_weeks">weeks</string>
     <string name="unit_months">months</string>

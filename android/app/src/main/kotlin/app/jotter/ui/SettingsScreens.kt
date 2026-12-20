@@ -226,7 +226,6 @@ fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit) {
                 }
                 Spacer(Modifier.weight(1f))
             }
-            Note(R.string.prune_note)
         }
     }
 }
