@@ -48,6 +48,8 @@ public class Settings
     public string CloseAction { get; set; } = "tray";
     /// <summary>Closing the window (X) while recordings are processed and CloseAction is "tray": "ask" (default), "tray" (always move to the tray and finish them) or "stay" (always keep the window open). Set by "Don't ask again" in that dialog or in the settings.</summary>
     public string CloseWhileBusy { get; set; } = "ask";
+    /// <summary>Ask before a note is moved to the Recycle Bin. "Don't ask again" in that question switches this off.</summary>
+    public bool ConfirmDelete { get; set; } = true;
     /// <summary>Start hidden in the tray instead of showing the window (every start, not only the Windows autostart). Only applies while the tray is enabled (CloseAction is not "exit").</summary>
     public bool StartInTray { get; set; } = false;
     /// <summary>Copy each recording to the backup folder before Jotter normalizes (replaces) or deletes it. On by default.</summary>

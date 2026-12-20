@@ -221,7 +221,7 @@ public partial class MainWindow : Window
         var folderChanged = r.Folder != settings.Folder || folder != oldFolder;
         if (folderChanged) recordingCount = null;
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
-        settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction; settings.CloseWhileBusy = r.CloseWhileBusy; settings.StartInTray = r.StartInTray;
+        settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction; settings.CloseWhileBusy = r.CloseWhileBusy; settings.ConfirmDelete = r.ConfirmDelete; settings.StartInTray = r.StartInTray;
         settings.BackupOriginals = r.BackupOriginals; settings.BackupFolder = r.BackupFolder;
         settings.BackupPrune = r.BackupPrune; settings.BackupPruneValue = r.BackupPruneValue; settings.BackupPruneUnit = r.BackupPruneUnit;
         settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
@@ -419,7 +419,7 @@ public partial class MainWindow : Window
     bool ConfirmCloseWhileBusy()
     {
         if (settings.CloseWhileBusy is "tray" or "stay") return settings.CloseWhileBusy == "tray";
-        var dlg = new CloseBusyWindow { Owner = this };
+        var dlg = new ConfirmWindow("Jotter", Strings.Get("CloseWhileBusy"), Strings.Get("CloseBusyTray"), Strings.Get("CloseBusyStay")) { Owner = this };
         var toTray = dlg.ShowDialog() == true;
         if (dlg.DontAskAgain)
         {
@@ -1340,7 +1340,16 @@ public partial class MainWindow : Window
     {
         var name = Selected;   // kept: the list can be refreshed while the question is open
         if (name == null) return;
-        if (MessageBox.Show(this, Strings.Get("DeleteConfirm", name), Strings.Get("Delete"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (settings.ConfirmDelete)
+        {
+            var dlg = new ConfirmWindow(Strings.Get("Delete"), Strings.Get("DeleteConfirm", name), Strings.Get("DeleteYes"), Strings.Get("Cancel")) { Owner = this };
+            if (dlg.ShowDialog() != true) return;
+            if (dlg.DontAskAgain)   // only a confirmed delete is remembered; "Cancel" never turns deleting into a no-op
+            {
+                settings.ConfirmDelete = false;
+                try { settings.Save(); } catch (Exception ex) { Log.Error("Settings could not be saved", ex); }
+            }
+        }
         StopPlayback();
         try
         {
