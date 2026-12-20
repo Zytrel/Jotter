@@ -80,7 +80,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var rerun = false
     private var infoJob: Job? = null
     private val info = AudioInfoCache(app)
-    val drive = DriveManager(app)
+    val drive = DriveManager.get(app)
     private var lastPurge = 0L
     val player = AudioPlayer(app, viewModelScope, takeFocus = { _state.value.settings.pauseOthersPlaying }) { message -> _state.update { it.copy(message = "Cannot play this file: $message") } }
 
@@ -92,6 +92,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refresh(process = true)
         // A recording made on the phone was saved: list and process it.
         viewModelScope.launch { Recorder.saved.drop(1).collect { refresh(process = true) } }
+        // The Drive sync changed the folder (download, rename, removal): read it again.
+        viewModelScope.launch { drive.localChanges.collect { refresh() } }
     }
 
     private fun reloadSettings() {
@@ -337,12 +339,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // --- Google Drive upload (optional; see cloud/DriveManager) ---
+    // --- Google Drive sync (optional, two-way; see cloud/DriveManager) ---
 
-    /** Uploads what changed in the audio folder, if the user signed in to Google. */
+    /** Mirrors the audio folder with Google Drive, if the user signed in to Google. Waits for a running refresh or processing run. */
     fun driveSync() {
         if (!drive.enabled) return
-        viewModelScope.launch { drive.sync { all.flatMap { listOfNotNull(it.audio, it.transcript) } } }
+        viewModelScope.launch {
+            lock.withLock {
+                val store = withContext(Dispatchers.IO) { store() } ?: return@withLock
+                drive.sync(store, _state.value.settings.trash)
+            }
+        }
     }
 
     /** [launchConsent] opens Google's account and consent screen; it is not called when access was already granted. */

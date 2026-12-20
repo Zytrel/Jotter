@@ -30,7 +30,6 @@ fun DriveSection(vm: MainViewModel) {
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.drive_title), style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.drive_note), style = MaterialTheme.typography.bodySmall)
         if (d.signedIn) {
             Text(stringResource(R.string.drive_account, d.email))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
