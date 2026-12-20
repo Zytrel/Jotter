@@ -995,7 +995,8 @@ public partial class MainWindow : Window
             var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, w => { CloudFailed(true); Warn(w); }, policy);
             titles = fb; corrector = fb;
         }
-        s.Proc = new NoteProcessor(PlatformServices.CreateAudioTools(), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder));
+        s.Proc = new NoteProcessor(PlatformServices.CreateAudioTools(), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder))
+            { Normalize = settings.NormalizeAudio, Trim = settings.TrimSilence };
         return s;
     }
 
@@ -1322,7 +1323,7 @@ public partial class MainWindow : Window
     void LoadPeaks(string? name)
     {
         if (name == peaksNote && name != null) return;
-        peaksNote = null; Wave.Peaks = null;
+        peaksNote = null; Wave.Peaks = null; analysis = null;
         if (name == null || scanning) return;   // during a run the recordings are left alone; the waveform follows when it ended
         string path;
         try { path = AudioPath(name); } catch { return; }
@@ -1332,14 +1333,65 @@ public partial class MainWindow : Window
         {
             try
             {
-                var peaks = NAudioPlayer.Peaks(path, 400, () => token.IsCancellationRequested || peaksNote != name);
-                if (peaks != null) Dispatcher.BeginInvoke(() => { if (peaksNote == name) Wave.Peaks = peaks; });
+                var a = AudioTools.Analyze(path, 400, () => token.IsCancellationRequested || peaksNote != name);
+                if (a != null) Dispatcher.BeginInvoke(() => { if (peaksNote == name) { Wave.Peaks = a.Peaks; analysis = a; RenderMeta(); } });
             }
             catch (Exception ex) { Log.Error("Reading the waveform failed for " + name, ex); }
         });
     }
 
     string? titleNote;   // note whose title is in the title box
+
+    AudioTools.Analysis? analysis;   // of the recording in peaksNote, once decoded
+    List<string> metaParts = new();
+
+    /// <summary>
+    /// Date, time and length, then the audio state: "Volume normalized" when it is even, otherwise a link that normalizes it now,
+    /// and a link that cuts silence at the start and end when there is some.
+    /// </summary>
+    void RenderMeta()
+    {
+        MetaText.Inlines.Clear();
+        MetaText.Inlines.Add(new System.Windows.Documents.Run(string.Join("  ·  ", metaParts)));
+        if (analysis is not { } a || peaksNote is not { } name || peaksNote != Selected) return;
+        string path;
+        try { path = AudioPath(name); } catch { return; }
+        if (!Loudness.CanNormalize(path)) return;
+        void Sep() => MetaText.Inlines.Add(new System.Windows.Documents.Run("  ·  "));
+        System.Windows.Documents.Hyperlink Link(string text, Action click)
+        {
+            var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(text)) { TextDecorations = null, Cursor = System.Windows.Input.Cursors.Hand };
+            link.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Accent");
+            link.Click += (_, _) => click();
+            return link;
+        }
+        Sep();
+        if (a.Gain == 1) MetaText.Inlines.Add(new System.Windows.Documents.Run(Strings.Get("Normalized")));
+        else MetaText.Inlines.Add(Link(Strings.Get("NormalizeNow"), () => _ = EditAudioAsync(name, normalize: true, trim: false)));
+        if (a.Keep != null) { Sep(); MetaText.Inlines.Add(Link(Strings.Get("TrimNow"), () => _ = EditAudioAsync(name, normalize: false, trim: true))); }
+    }
+
+    /// <summary>Normalizes or trims one recording now (backup first, like for new recordings), then syncs it.</summary>
+    async Task EditAudioAsync(string name, bool normalize, bool trim)
+    {
+        if (scanning) { SetStatus(Strings.Get("Busy")); return; }
+        string path;
+        try { path = AudioPath(name); } catch { return; }
+        scanning = true;
+        StopPlayback();
+        string? error = null;
+        try
+        {
+            var backup = OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder);
+            await Task.Run(() => { backup?.Backup(path); new AudioTools().EditInPlace(path, normalize, trim); });
+        }
+        catch (Exception ex) { error = ex.Message; Log.Error((normalize ? "Normalizing" : "Trimming") + " failed for " + path, ex); }
+        finally { scanning = false; }
+        peaksNote = null;   // decode again: new waveform, length and state
+        NotesList_SelectionChanged(null!, null!);
+        if (error != null) SetStatus(error);
+        else _ = SyncNowAsync();
+    }
 
     void NotesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -1376,8 +1428,8 @@ public partial class MainWindow : Window
         catch { /* duration is optional */ }
         LoadPeaks(name);
         UpdateSeekUi();
-        if (parts != null) meta.Add(Strings.Get("Normalized"));
-        MetaText.Text = string.Join("  ·  ", meta);
+        metaParts = meta;
+        RenderMeta();
     }
 
     /// <param name="keepPosition">true for the Pause button: Play continues from there; otherwise the position goes back to 0.</param>
@@ -1386,6 +1438,7 @@ public partial class MainWindow : Window
         var pos = playback?.Position ?? TimeSpan.Zero;
         playback?.Stop(); playback?.Dispose(); playback = null;
         posTimer?.Stop();
+        System.Windows.Media.CompositionTarget.Rendering -= Wave_Frame;
         startAt = keepPosition && pos < total ? pos : TimeSpan.Zero;
         UpdatePlayButton();
         UpdateSeekUi();
@@ -1431,6 +1484,7 @@ public partial class MainWindow : Window
         UpdatePlayButton();
         posTimer ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         posTimer.Tick -= PosTimer_Tick; posTimer.Tick += PosTimer_Tick; posTimer.Start();
+        System.Windows.Media.CompositionTarget.Rendering -= Wave_Frame; System.Windows.Media.CompositionTarget.Rendering += Wave_Frame;
         UpdateSeekUi();
     }
 
@@ -1461,6 +1515,13 @@ public partial class MainWindow : Window
     }
 
     void PosTimer_Tick(object? sender, EventArgs e) { if (!dragging) UpdateSeekUi(); }
+
+    /// <summary>The played part of the waveform follows every frame while playing; the time text keeps the slower timer.</summary>
+    void Wave_Frame(object? sender, EventArgs e)
+    {
+        if (playback == null || dragging || total <= TimeSpan.Zero) return;
+        Wave.Progress = AudioTime.Fraction(playback.Position, total);
+    }
 
     TimeSpan CurrentPosition => playback?.Position ?? startAt;
 

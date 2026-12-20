@@ -50,6 +50,10 @@ public class Settings
     public string CloseWhileBusy { get; set; } = "ask";
     /// <summary>Ask before a note is moved to the Recycle Bin. "Don't ask again" in that question switches this off.</summary>
     public bool ConfirmDelete { get; set; } = true;
+    /// <summary>Bring new recordings to an even volume (replaces the file; the backup keeps the original). On by default, as before.</summary>
+    public bool NormalizeAudio { get; set; } = true;
+    /// <summary>Cut silence at the start and end of new recordings. Off by default.</summary>
+    public bool TrimSilence { get; set; } = false;
     /// <summary>Start hidden in the tray instead of showing the window (every start, not only the Windows autostart). Only applies while the tray is enabled (CloseAction is not "exit").</summary>
     public bool StartInTray { get; set; } = false;
     /// <summary>Copy each recording to the backup folder before Jotter normalizes (replaces) or deletes it. On by default.</summary>

@@ -6,6 +6,11 @@ public interface IAudioTools
     Stream DecodeTo16kWav(string path);
     /// <summary>Normalizes the loudness of the file in place, keeping its format. On failure the original must stay untouched.</summary>
     void NormalizeInPlace(string path);
+    /// <summary>
+    /// Normalizes and/or cuts silence at the start and end in one pass, keeping the format. Platforms that cannot trim only normalize.
+    /// On failure the original must stay untouched.
+    /// </summary>
+    void EditInPlace(string path, bool normalize, bool trim) { if (normalize) NormalizeInPlace(path); }
 }
 
 public record ProcessResult(string OriginalPath, string? NewPath, string Transcript, bool Deleted);
@@ -15,6 +20,11 @@ public sealed class NoSpeechException(string message) : InvalidOperationExceptio
 /// <summary>Fully automatic processing of new recordings: transcribe, delete if no speech, normalize, title, rename, write .txt.</summary>
 public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGenerator titles, ITranscriptCorrector? corrector = null, Action<ProgressInfo>? report = null, OriginalBackup? backup = null)
 {
+    /// <summary>Bring new recordings to an even volume (setting "Normalize volume").</summary>
+    public bool Normalize { get; init; } = true;
+    /// <summary>Cut silence at the start and end of new recordings (setting "Trim silence").</summary>
+    public bool Trim { get; init; }
+
     public static readonly string[] Extensions = [".m4a", ".mp3", ".wav", ".aac", ".ogg", ".flac"];
 
     /// <summary>
@@ -154,8 +164,11 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         report?.Invoke(new ProgressInfo(ProgressKind.Normalizing));
         // Loudness is a nicety: if it fails (unusual sample rate, codec problem), the recording keeps its original audio and is still
         // transcribed and renamed, instead of failing again on every scan.
-        try { audio.NormalizeInPlace(path); }
-        catch (Exception ex) { Log.Error("Normalizing failed, keeping the original audio of " + path, ex); }
+        if (Normalize || Trim)
+        {
+            try { audio.EditInPlace(path, Normalize, Trim); }
+            catch (Exception ex) { Log.Error("Normalizing/trimming failed, keeping the original audio of " + path, ex); }
+        }
         var existing = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>();
         var name = NoteNaming.Build(when, NoteNaming.NextCounter(when, existing), title);
 

@@ -16,34 +16,8 @@ public sealed class NAudioPlayer : IAudioPlayer
 
     public IAudioPlayback Open(string path, double speed) => new Playback(path, speed);
 
-    /// <summary>
-    /// The loudness of a recording in slices (0 … 1, the loudest slice is 1) for the waveform. Decodes the whole file, so call
-    /// it off the UI thread; stops early with null when "cancelled" says so.
-    /// </summary>
-    public static float[]? Peaks(string path, int slices, Func<bool> cancelled)
-    {
-        using var reader = new MediaFoundationReader(path);
-        var samples = reader.ToSampleProvider();
-        int channels = Math.Max(1, samples.WaveFormat.Channels);
-        long totalFrames = Math.Max(1, (long)(reader.TotalTime.TotalSeconds * samples.WaveFormat.SampleRate));
-        var peaks = new float[slices];
-        var buffer = new float[16384 * channels];
-        long frame = 0;
-        for (int n; (n = samples.Read(buffer, 0, buffer.Length)) > 0;)
-        {
-            if (cancelled()) return null;
-            for (int i = 0; i < n; i += channels, frame++)
-            {
-                int slice = (int)Math.Min(slices - 1, frame * slices / totalFrames);
-                float v = Math.Abs(buffer[i]);
-                if (v > peaks[slice]) peaks[slice] = v;
-            }
-        }
-        float max = peaks.Max();
-        if (max <= 0) return peaks;
-        for (int i = 0; i < slices; i++) peaks[i] = MathF.Sqrt(peaks[i] / max);   // square root: quiet passages stay visible
-        return peaks;
-    }
+    /// <summary>The loudness of a recording in slices (0 … 1) for the waveform; see <see cref="AudioTools.Analyze"/>.</summary>
+    public static float[]? Peaks(string path, int slices, Func<bool> cancelled) => AudioTools.Analyze(path, slices, cancelled)?.Peaks;
 
     sealed class Playback : IAudioPlayback
     {
@@ -56,6 +30,7 @@ public sealed class NAudioPlayer : IAudioPlayer
         public Playback(string path, double speed)
         {
             reader = new MediaFoundationReader(path);
+            this.speed = Math.Abs(speed - 1) < 0.01 ? 1 : speed;
             try
             {
                 if (Math.Abs(speed - 1) < 0.01) output.Init(reader);
@@ -67,13 +42,28 @@ public sealed class NAudioPlayer : IAudioPlayer
 
         public TimeSpan Duration => reader.TotalTime;
 
+        // The decoder runs ahead of what is heard by the output buffers and moves in chunks, so the position is the place of the
+        // last seek plus what the sound card has actually played since then (times the speed): smooth and in step with the sound.
+        TimeSpan seekedTo;
+        long playedAtSeek;
+        readonly double speed = 1;
+
         public TimeSpan Position
         {
-            get => reader.CurrentTime;
+            get
+            {
+                var bytesPerSecond = output.OutputWaveFormat?.AverageBytesPerSecond ?? 0;
+                if (bytesPerSecond <= 0) return reader.CurrentTime;
+                var played = TimeSpan.FromSeconds((output.GetPosition() - playedAtSeek) / (double)bytesPerSecond * speed);
+                var pos = seekedTo + played;
+                return pos > reader.TotalTime ? reader.TotalTime : pos;
+            }
             set
             {
-                if (stretched == null) { reader.CurrentTime = value; return; }
-                lock (stretched.Gate) { reader.CurrentTime = value; stretched.Stretcher.Reset(); }
+                if (stretched == null) reader.CurrentTime = value;
+                else lock (stretched.Gate) { reader.CurrentTime = value; stretched.Stretcher.Reset(); }
+                seekedTo = value;
+                playedAtSeek = output.GetPosition();
             }
         }
 
