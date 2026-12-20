@@ -42,7 +42,6 @@
     <string name="unit_days">Tage</string>
     <string name="unit_weeks">Wochen</string>
     <string name="unit_months">Monate</string>
-    <string name="backup_note">Ist das an, wird eine Aufnahme ohne Sprache zuerst in einen „Backup“-Ordner im Audio-Ordner kopiert und dann gelöscht.</string>
     <string name="tab_record">Aufnehmen</string>
     <string name="tab_listen">Anhören</string>
     <string name="new_recording">Neue Aufnahme</string>
@@ -116,7 +115,6 @@
     <string name="default_file_name">Standard-Dateiname</string>
     <string name="recently_deleted">Zuletzt gelöscht</string>
     <string name="recently_deleted_toggle">Gelöschte Aufnahmen behalten</string>
-    <string name="recently_deleted_note">Gelöschte Aufnahmen landen im Ordner \"Recently deleted\" im Audio-Ordner und lassen sich wiederherstellen. Aus: sofort und endgültig löschen.</string>
     <string name="keep_days">Entfernen nach</string>
     <string name="days_n">%1$d Tagen</string>
     <string name="open_recently_deleted">Zuletzt gelöscht öffnen</string>
@@ -128,21 +126,14 @@
     <string name="delete_forever">Endgültig löschen</string>
     <string name="delete_to_trash_confirm">\"%1$s\" und das Transkript nach Zuletzt gelöscht verschieben?</string>
     <string name="hide_from_media">Ordner vor Galerie- und Musik-Apps verbergen</string>
-    <string name="hide_from_media_note">Legt eine Datei \".nomedia\" im Audio-Ordner an, damit der Media-Scanner ihn überspringt.</string>
     <string name="dim_screen">Bildschirm bei Aufnahme und Wiedergabe abdunkeln</string>
-    <string name="dim_screen_note">Spart Akku und verhindert, dass der Bildschirm in der Tasche leuchtet.</string>
     <string name="audio_loss_check">Audioverlust-Prüfung</string>
     <string name="audio_loss_note">Warnt, wenn das Mikrofon 10 Sekunden nichts aufnimmt oder eine Aufnahme kürzer ist als ihre Laufzeit.</string>
     <string name="background_playback">Im Hintergrund weiterspielen</string>
-    <string name="background_playback_note">Aus: die Wiedergabe pausiert, wenn du die App verlässt.</string>
     <string name="silence_device">Gerät während der Aufnahme stummschalten</string>
-    <string name="silence_note">Stellt den Klingelton während einer Aufnahme auf Vibration und danach zurück.</string>
     <string name="pause_on_call">Aufnahme bei Anruf pausieren</string>
-    <string name="pause_on_call_note">Nach dem Anruf setzt du sie selbst fort.</string>
     <string name="pause_others_playing">Andere Apps bei Wiedergabe pausieren</string>
-    <string name="pause_others_playing_note">Bittet Musik- und Video-Apps zu pausieren, solange eine Aufnahme abgespielt wird.</string>
     <string name="pause_others_recording">Andere Apps bei Aufnahme pausieren</string>
-    <string name="pause_others_recording_note">Bittet Musik- und Video-Apps zu pausieren, solange aufgenommen wird.</string>
     <string name="force_format">Audio-Dateityp erzwingen</string>
     <string name="force_format_note">Nimmt im gewählten Format auf, auch wenn das Gerät keinen Encoder dafür meldet. Schlägt es dann fehl, erscheint ein Fehler.</string>
     <string name="warning_no_sound">10 Sekunden lang kein Ton. Ist das Mikrofon verdeckt oder von einer anderen App belegt?</string>

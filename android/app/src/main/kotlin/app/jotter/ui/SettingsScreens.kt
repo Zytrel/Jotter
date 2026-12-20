@@ -159,7 +159,6 @@ fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit) {
 
         HorizontalDivider()
         SwitchRow(stringResource(R.string.recently_deleted_toggle), s.trash) { v -> vm.updateSettings { it.copy(trash = v) } }
-        Note(R.string.recently_deleted_note)
         if (s.trash) {
             Choice(
                 stringResource(R.string.keep_days), s.trashDays.toString(),
@@ -170,11 +169,9 @@ fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit) {
 
         HorizontalDivider()
         SwitchRow(stringResource(R.string.hide_from_media), s.hideFromMedia) { v -> vm.updateSettings { it.copy(hideFromMedia = v) } }
-        Note(R.string.hide_from_media_note)
 
         HorizontalDivider()
         SwitchRow(stringResource(R.string.backup_originals), s.backupOriginals) { v -> vm.updateSettings { it.copy(backupOriginals = v) } }
-        Note(R.string.backup_note)
         SwitchRow(stringResource(R.string.prune_backups), s.backupPrune) { v -> vm.updateSettings { it.copy(backupPrune = v) } }
         if (s.backupPrune) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -196,13 +193,13 @@ fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit) {
 fun AdvancedSettings(state: UiState, vm: MainViewModel) {
     val s = state.settings
     Page {
-        SwitchRow(stringResource(R.string.dim_screen), s.dimScreen, stringResource(R.string.dim_screen_note)) { v -> vm.updateSettings { it.copy(dimScreen = v) } }
+        SwitchRow(stringResource(R.string.dim_screen), s.dimScreen) { v -> vm.updateSettings { it.copy(dimScreen = v) } }
         SwitchRow(stringResource(R.string.audio_loss_check), s.audioLossCheck, stringResource(R.string.audio_loss_note)) { v -> vm.updateSettings { it.copy(audioLossCheck = v) } }
-        SwitchRow(stringResource(R.string.background_playback), s.backgroundPlayback, stringResource(R.string.background_playback_note)) { v -> vm.updateSettings { it.copy(backgroundPlayback = v) } }
-        SwitchRow(stringResource(R.string.silence_device), s.silenceDevice, stringResource(R.string.silence_note)) { v -> vm.updateSettings { it.copy(silenceDevice = v) } }
-        SwitchRow(stringResource(R.string.pause_on_call), s.pauseOnCall, stringResource(R.string.pause_on_call_note)) { v -> vm.updateSettings { it.copy(pauseOnCall = v) } }
-        SwitchRow(stringResource(R.string.pause_others_playing), s.pauseOthersPlaying, stringResource(R.string.pause_others_playing_note)) { v -> vm.updateSettings { it.copy(pauseOthersPlaying = v) } }
-        SwitchRow(stringResource(R.string.pause_others_recording), s.pauseOthersRecording, stringResource(R.string.pause_others_recording_note)) { v -> vm.updateSettings { it.copy(pauseOthersRecording = v) } }
+        SwitchRow(stringResource(R.string.background_playback), s.backgroundPlayback) { v -> vm.updateSettings { it.copy(backgroundPlayback = v) } }
+        SwitchRow(stringResource(R.string.silence_device), s.silenceDevice) { v -> vm.updateSettings { it.copy(silenceDevice = v) } }
+        SwitchRow(stringResource(R.string.pause_on_call), s.pauseOnCall) { v -> vm.updateSettings { it.copy(pauseOnCall = v) } }
+        SwitchRow(stringResource(R.string.pause_others_playing), s.pauseOthersPlaying) { v -> vm.updateSettings { it.copy(pauseOthersPlaying = v) } }
+        SwitchRow(stringResource(R.string.pause_others_recording), s.pauseOthersRecording) { v -> vm.updateSettings { it.copy(pauseOthersRecording = v) } }
         SwitchRow(stringResource(R.string.force_format), s.forceFormat, stringResource(R.string.force_format_note)) { v -> vm.updateSettings { it.copy(forceFormat = v) } }
     }
 }
