@@ -173,8 +173,10 @@ public partial class MainWindow : Window
         var state = LightState();
         var current = scanning ? lights.Current(state) : null;
         bool gpu = current == Backend.Gpu, cpu = current == Backend.Cpu, cloud = current == Backend.Cloud;
-        void Set(System.Windows.Shapes.Ellipse dot, FrameworkElement x, FrameworkElement host, bool on, bool ready, bool failed, string name, string key)
+        void Set(System.Windows.Shapes.Ellipse dot, FrameworkElement x, FrameworkElement host, bool on, bool ready, bool failed, string name, string key, bool off = false)
         {
+            host.Opacity = off ? 0.4 : 1;   // switched off in the settings ("CPU only" / "GPU only")
+            if (off) { on = ready = failed = false; }
             var look = on ? "Gold" : ready ? "StatusOn" : "StatusIdle";
             dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, look);
             dot.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, on || ready ? look : "Muted");
@@ -191,8 +193,8 @@ public partial class MainWindow : Window
             }
             host.ToolTip = Strings.Get("LightTip", name, Strings.Get(failed ? "LightFailed" : on ? "LightOn" : ready ? "LightReady" : "LightOff"), Strings.Get(key));
         }
-        Set(CpuDot, CpuX, CpuLight, cpu, true, lights.CpuFailed, "CPU", "LightCpuInfo");
-        Set(GpuDot, GpuX, GpuLight, gpu, Gpu != null, lights.GpuFailed, "GPU", "LightGpuInfo");
+        Set(CpuDot, CpuX, CpuLight, cpu, true, lights.CpuFailed, "CPU", "LightCpuInfo", off: string.Equals(settings.WhisperDevice, "gpu", StringComparison.OrdinalIgnoreCase));
+        Set(GpuDot, GpuX, GpuLight, gpu, Gpu != null, lights.GpuFailed, "GPU", "LightGpuInfo", off: string.Equals(settings.WhisperDevice, "cpu", StringComparison.OrdinalIgnoreCase));
         Set(CloudDot, CloudX, CloudLight, cloud, settings.Api.TranscribeEnabled || settings.Api.TextEnabled, lights.CloudFailed, Strings.Get("LightCloudName"), "LightCloudInfo");
     }
 
