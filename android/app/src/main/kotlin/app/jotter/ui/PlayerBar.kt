@@ -16,6 +16,10 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -116,6 +120,9 @@ private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSe
     val played = MaterialTheme.colorScheme.primary
     val seek by rememberUpdatedState(onSeek)
     val active by rememberUpdatedState(enabled)
+    // Bars grow from the flat placeholder to their height once the outline is decoded, instead of jumping.
+    val grow = remember(peaks) { Animatable(0f) }
+    LaunchedEffect(peaks) { if (peaks != null) grow.animateTo(1f, tween(durationMillis = 600, easing = FastOutSlowInEasing)) }
     Canvas(
         modifier
             .semantics {
@@ -134,6 +141,7 @@ private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSe
         val bars = (size.width / step).toInt().coerceAtLeast(1)
         val barWidth = size.width / bars - gap
         val radius = CornerRadius(1.5.dp.toPx())
+        val g = grow.value
         for (i in 0 until bars) {
             var level = 0.12f
             var loudness = 0f
@@ -143,8 +151,8 @@ private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSe
                 val to = maxOf(from + 1, (i + 1) * peaks.size / bars)
                 var max = 0f
                 for (k in from until minOf(to, peaks.size)) if (peaks[k] > max) max = peaks[k]
-                level = maxOf(0.06f, max)
-                loudness = max.coerceIn(0f, 1f)
+                level = 0.12f + (maxOf(0.06f, max) - 0.12f) * g
+                loudness = max.coerceIn(0f, 1f) * g
             }
             // Loudest bars stay a little short of the edges instead of touching them.
             val h = maxOf(3.dp.toPx(), level * size.height * 0.85f)
