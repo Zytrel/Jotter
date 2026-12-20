@@ -2,9 +2,9 @@ using System.Text.Json;
 
 namespace Jotter.Core;
 
-public record DriveSyncReport(int Downloaded, int Uploaded, int Trashed, int Skipped)
+public record DriveSyncReport(int Downloaded, int Uploaded, int Trashed, int Skipped, int RemovedLocally = 0)
 {
-    public bool Changed => Downloaded + Uploaded + Trashed > 0;
+    public bool Changed => Downloaded + Uploaded + Trashed + RemovedLocally > 0;
 }
 
 /// <summary>What was synced for one Drive file the last time: its name, remote fingerprint and the local file's size/time.</summary>
@@ -25,7 +25,7 @@ public class DriveSyncState
 /// <summary>
 /// Two-way mirror between a Drive folder and a local working folder. Jotter itself only ever works on the local folder; this
 /// brings new recordings down before a run, and uploads results (renamed and normalized audio, transcripts) and removals after.
-/// Nothing is ever deleted for good: removals go to the Drive trash, and a file that disappeared from Drive stays on the PC.
+/// Nothing is ever deleted for good: removals go to the Drive trash here, and a file deleted on Drive goes to the Recycle Bin here (when unchanged since the last sync; otherwise it stays and is uploaded again).
 /// </summary>
 public class DriveSync(IDriveApi api, string folderId, string localDir, string? stateDir = null)
 {
@@ -102,18 +102,29 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     {
         Directory.CreateDirectory(localDir);
         var state = LoadState();
-        int down = 0, up = 0, trashed = 0, skipped = 0;
+        int down = 0, up = 0, trashed = 0, skipped = 0, removed = 0;
 
         var remote = (await api.ListAsync(folderId, ct))
             .Where(f => !f.IsFolder && !f.IsGoogleDoc && SafeName(f.Name) && IsSupported(f.Name))
             .GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderBy(f => f.Created).First()).ToList();   // Drive allows duplicate names; the oldest wins
         var remoteIds = remote.Select(f => f.Id).ToHashSet();
 
-        // Files that vanished from Drive (deleted there): drop the link, keep the local copy; it is uploaded again below.
+        // Files that vanished from Drive (deleted there, same rule as the Android app): unchanged here since the last sync, they go
+        // to the Recycle Bin here as well. Changed here, the local copy stays and is uploaded again below. An empty Drive listing looks
+        // more like a read problem than "everything was deleted", and a name that still exists on Drive (another id) is no deletion.
+        var remoteNames = remote.Select(f => f.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var id in state.Files.Keys.Where(id => !remoteIds.Contains(id)).ToList())
         {
-            Log.Info($"Drive: {state.Files[id].Name} is gone from Drive; keeping the local copy");
+            var e = state.Files[id];
+            var path = Path.Combine(localDir, e.Name);
+            if (remote.Count > 0 && !remoteNames.Contains(e.Name) && File.Exists(path) && !LocalChanged(e, path))
+            {
+                try { Trash.Remove(path); removed++; Log.Info($"Drive: {e.Name} was deleted on Drive; moved to the Recycle Bin here"); }
+                catch (Exception ex) { Log.Info($"Drive: {e.Name} was deleted on Drive, but removing it here failed: {ex.Message}"); }
+            }
+            else Log.Info($"Drive: {e.Name} is gone from Drive; keeping the local copy");
             state.Files.Remove(id);
+            SaveState(state);
         }
 
         // Pull: new or changed files from Drive.
@@ -200,8 +211,8 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         }
 
         SaveState(state);
-        Log.Info($"Drive sync: {down} downloaded, {up} uploaded, {trashed} moved to trash, {skipped} skipped");
-        return new DriveSyncReport(down, up, trashed, skipped);
+        Log.Info($"Drive sync: {down} downloaded, {up} uploaded, {trashed} moved to trash, {removed} removed here, {skipped} skipped");
+        return new DriveSyncReport(down, up, trashed, skipped, removed);
     }
 
     /// <summary>True when the Drive version was modified after the local file.</summary>

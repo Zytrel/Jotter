@@ -145,7 +145,31 @@ public class DriveSyncTests : IDisposable
         Assert.False((await Sync(d).SyncAsync()).Changed);
     }
 
-    [Fact] public async Task File_deleted_on_drive_stays_on_the_pc_and_is_uploaded_again()
+    [Fact] public async Task File_deleted_on_drive_is_removed_here_when_unchanged()
+    {
+        var d = new FakeDrive(); var id = d.Add("a.m4a", "x");
+        await Sync(d).SyncAsync();
+        d.Items[id] = d.Items[id] with { Trashed = true };
+        d.Add("keep.m4a", "k");
+        var r = await Sync(d).SyncAsync();
+        Assert.False(File.Exists(Path.Combine(dir, "a.m4a")));
+        Assert.Equal(1, r.RemovedLocally);
+        Assert.Equal(["keep.m4a"], d.LiveNames);
+        Assert.False((await Sync(d).SyncAsync()).Changed);   // no ping-pong
+    }
+
+    [Fact] public async Task File_deleted_on_drive_but_changed_here_stays_and_is_uploaded_again()
+    {
+        var d = new FakeDrive(); var id = d.Add("a.m4a", "x");
+        await Sync(d).SyncAsync();
+        File.WriteAllText(Path.Combine(dir, "a.m4a"), "edited here, longer");
+        d.Items.Remove(id);
+        await Sync(d).SyncAsync();
+        Assert.Equal("edited here, longer", File.ReadAllText(Path.Combine(dir, "a.m4a")));
+        Assert.Equal(["a.m4a"], d.LiveNames);
+    }
+
+    [Fact] public async Task Empty_drive_listing_does_not_remove_local_files()
     {
         var d = new FakeDrive(); var id = d.Add("a.m4a", "x");
         await Sync(d).SyncAsync();
@@ -153,6 +177,27 @@ public class DriveSyncTests : IDisposable
         await Sync(d).SyncAsync();
         Assert.True(File.Exists(Path.Combine(dir, "a.m4a")));
         Assert.Equal(["a.m4a"], d.LiveNames);
+    }
+
+    [Fact] public async Task Drive_rename_moves_the_local_file_and_does_not_delete_it()
+    {
+        var d = new FakeDrive(); var id = d.Add("a.m4a", "x");
+        await Sync(d).SyncAsync();
+        d.Items[id] = d.Items[id] with { Meta = d.Items[id].Meta with { Name = "b.m4a", Modified = DateTime.UtcNow } };
+        await Sync(d).SyncAsync();
+        Assert.True(File.Exists(Path.Combine(dir, "b.m4a")));
+        Assert.False(File.Exists(Path.Combine(dir, "a.m4a")));
+        Assert.Equal(["b.m4a"], d.LiveNames);
+    }
+
+    [Fact] public async Task Local_rename_is_uploaded_and_old_one_trashed_not_removed_back()
+    {
+        var d = new FakeDrive(); d.Add("a.m4a", "x");
+        await Sync(d).SyncAsync();
+        File.Move(Path.Combine(dir, "a.m4a"), Path.Combine(dir, "b.m4a"));
+        await Sync(d).SyncAsync();
+        Assert.Equal(["b.m4a"], d.LiveNames);
+        Assert.True(File.Exists(Path.Combine(dir, "b.m4a")));
     }
 
     [Fact] public async Task Different_untracked_local_file_newer_than_drive_replaces_the_drive_content_without_duplicate()
