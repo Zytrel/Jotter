@@ -125,9 +125,11 @@ public partial class MainWindow : Window
             DriveCloudHost.Visibility = driveOn ? Visibility.Visible : Visibility.Collapsed;
             DriveIcons.UpdateLayout();
         }
-        DriveCloud.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, driveError == null ? "Muted" : "Danger");
-        DriveCloudAlert.Visibility = driveError == null ? Visibility.Collapsed : Visibility.Visible;
-        DriveCloudHost.ToolTip = driveError == null ? Strings.Get("DriveOn") : Strings.Get("DriveOff", driveError);
+        bool showError = !driveSyncing && driveError != null;
+        DriveCloud.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, showError ? "Danger" : "Muted");
+        DriveCloudAlert.Visibility = showError ? Visibility.Visible : Visibility.Collapsed;
+        DriveCloudHost.ToolTip = driveSyncing ? Strings.Get("SyncingDrive")
+            : driveError == null ? Strings.Get("DriveOn") : Strings.Get("DriveOff", driveError);
         DriveRefresh.ToolTip = Strings.Get(driveOn ? "DriveRefreshNow" : "RefreshNow");
         FitFolder();
         FolderText.ToolTip = settings.Drive.Usable ? folder + "\n" + settings.Drive.FolderPath : folder;
@@ -652,6 +654,13 @@ public partial class MainWindow : Window
         var token = runCts?.Token ?? CancellationToken.None;
         try
         {
+            driveSyncing = true;
+            DriveCloudPulse.BeginAnimation(OpacityProperty, new DoubleAnimation(0.1, 1, TimeSpan.FromSeconds(1))
+            {
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever
+            });
             StatusKey = "SyncingDrive"; SetStatus("");
             var api = new DriveClient(new GoogleAuth(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken));
             var sync = new DriveSync(api, d.FolderId, folder);
@@ -670,7 +679,12 @@ public partial class MainWindow : Window
             driveError = ex.Message;   // the warning strip only appears after a manual sync
             return Strings.Get("DriveSyncFailed", ex.Message);
         }
-        finally { StatusKey = "Working"; SetStatus(""); }
+        finally
+        {
+            driveSyncing = false;
+            DriveCloudPulse.BeginAnimation(OpacityProperty, null);
+            StatusKey = "Working"; SetStatus("");
+        }
     }
 
     /// <summary>Syncs right after a manual change (rename, delete, re-transcribe) so that Drive follows; skipped while a run is active (that run syncs at its end).</summary>
@@ -684,6 +698,7 @@ public partial class MainWindow : Window
         if (warning != null) ShowDriveWarning(warning);
     }
 
+    bool driveSyncing;
     string? driveError;        // the last Drive sync failed (offline, signed out, ...): the cloud icon shows it
     bool driveManualSync;      // the user pressed the sync button: a failure is also shown in the strip once
 

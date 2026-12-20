@@ -122,6 +122,8 @@
                   <Grid x:Name="DriveCloudHost" Width="12" Height="14" Margin="6,0,0,0" Background="Transparent" Cursor="Hand" Visibility="Collapsed" MouseLeftButtonUp="DriveCloud_Click">
                     <Path x:Name="DriveCloud" Stroke="{DynamicResource Muted}" StrokeThickness="1.25" StrokeLineJoin="Round"
                           Data="M3,10.5 C0.2,10.5 -0.2,6.7 2.1,6 C2.1,4.7 3.2,4 4.4,4.3 C6.1,1.1 10.2,2.7 9.7,6.1 C12.3,6.9 11.6,10.5 9,10.5 Z"/>
+                    <Path x:Name="DriveCloudPulse" Data="{Binding Data, ElementName=DriveCloud}" Opacity="0"
+                          Stroke="{DynamicResource Accent}" StrokeThickness="1.35" StrokeLineJoin="Round"/>
                     <Grid x:Name="DriveCloudAlert" Visibility="Collapsed">
                       <Line X1="1.5" Y1="2.5" X2="10.5" Y2="11.5" Stroke="{DynamicResource Panel}" StrokeThickness="3.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                       <Line X1="1.5" Y1="2.5" X2="10.5" Y2="11.5" Stroke="{DynamicResource Danger}" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
