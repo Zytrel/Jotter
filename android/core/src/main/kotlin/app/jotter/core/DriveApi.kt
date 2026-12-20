@@ -28,6 +28,8 @@ class DriveException(message: String, val code: Int = 0) : IOException(message)
 /** A file inside the Drive folder. Times are epoch millis; [md5] is empty when Drive has no checksum for the file. */
 data class RemoteFile(
     val id: String, val name: String, val mimeType: String, val size: Long, val md5: String, val created: Long, val modified: Long,
+    /** Opened on some device (see [ReadMarks]). */
+    val read: Boolean = false,
 ) {
     val isFolder get() = mimeType == DriveApi.FOLDER_MIME
     val isGoogleDoc get() = mimeType.startsWith("application/vnd.google-apps.") && !isFolder
@@ -42,6 +44,8 @@ interface RemoteDrive {
     fun updateContent(id: String, mime: String, content: () -> InputStream): RemoteFile
     /** Moves the file to the Drive trash (recoverable); a file that is already gone counts as done. */
     fun trash(id: String)
+    /** Marks the file as read (the note was opened on some device). */
+    fun markRead(id: String)
 }
 
 /**
@@ -118,6 +122,12 @@ class DriveApi(
     override fun updateContent(id: String, mime: String, content: () -> InputStream): RemoteFile =
         sendFile(Request.Builder().url("$baseUrl/upload/drive/v3/files/$id?uploadType=media&fields=$FILE_FIELDS").patch(streaming(mime, content)))
 
+    /** Sets the read mark as a public custom property (appProperties are private to one OAuth client, and the apps use different ones). */
+    override fun markRead(id: String) {
+        val props = buildJsonObject { put(ReadMarks.KEY, ReadMarks.VALUE) }
+        sendJson(Request.Builder().url("$baseUrl/drive/v3/files/$id?fields=id").patch(buildJsonObject { put("properties", props) }.toString().toRequestBody(JSON_MEDIA)))
+    }
+
     /** Moves a file to the Drive trash (recoverable for 30 days). A file that is already gone counts as done. */
     override fun trash(id: String) {
         try {
@@ -142,7 +152,8 @@ class DriveApi(
     private fun parseFile(o: JsonObject): RemoteFile {
         fun str(k: String) = o[k]?.jsonPrimitive?.contentOrNull.orEmpty()
         fun time(k: String) = runCatching { Instant.parse(str(k)).toEpochMilli() }.getOrDefault(0L)
-        return RemoteFile(str("id"), str("name"), str("mimeType"), str("size").toLongOrNull() ?: 0L, str("md5Checksum"), time("createdTime"), time("modifiedTime"))
+        return RemoteFile(str("id"), str("name"), str("mimeType"), str("size").toLongOrNull() ?: 0L, str("md5Checksum"), time("createdTime"), time("modifiedTime"),
+            read = o["properties"]?.jsonObject?.get(ReadMarks.KEY)?.jsonPrimitive?.contentOrNull == ReadMarks.VALUE)
     }
 
     private fun parse(text: String): JsonObject = json.parseToJsonElement(text).jsonObject
@@ -164,7 +175,7 @@ class DriveApi(
     companion object {
         const val FOLDER_MIME = "application/vnd.google-apps.folder"
         const val FOLDER_NAME = "Jotter"
-        const val FILE_FIELDS = "id,name,mimeType,size,md5Checksum,createdTime,modifiedTime"
+        const val FILE_FIELDS = "id,name,mimeType,size,md5Checksum,createdTime,modifiedTime,properties"
         const val SCOPE = "https://www.googleapis.com/auth/drive.file"
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     }

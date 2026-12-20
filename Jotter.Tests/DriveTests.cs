@@ -27,7 +27,7 @@ public class DriveSyncTests : IDisposable
         {
             var data = Encoding.UTF8.GetBytes(content);
             var meta = new DriveFile(id, name, mime, data.Length, "md5-" + content, new DateTime(2026, 12, 3, 5, 5, 0, DateTimeKind.Utc), new DateTime(2026, 12, 3, 5, 5, 0, DateTimeKind.Utc).AddSeconds(Version++));
-            Items[id] = (meta, data, false);
+            Items[id] = (Items.TryGetValue(id, out var old) ? meta with { Read = old.Meta.Read } : meta, data, false);   // a content update keeps the read mark, like Drive
         }
 
         public Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default) =>
@@ -42,7 +42,38 @@ public class DriveSyncTests : IDisposable
             Put(fileId, Items[fileId].Meta.Name, File.ReadAllText(localPath), Items[fileId].Meta.MimeType); return Task.FromResult(Items[fileId].Meta);
         }
         public Task TrashAsync(string fileId, CancellationToken ct = default) { Items[fileId] = Items[fileId] with { Trashed = true }; return Task.CompletedTask; }
+        public Task MarkReadAsync(string fileId, CancellationToken ct = default) { Items[fileId] = Items[fileId] with { Meta = Items[fileId].Meta with { Read = true, Modified = Items[fileId].Meta.Modified.AddSeconds(Version++) } }; return Task.CompletedTask; }
         public IEnumerable<string> LiveNames => Items.Values.Where(i => !i.Trashed).Select(i => i.Meta.Name).OrderBy(n => n);
+    }
+
+    [Fact] public async Task Read_marks_go_to_all_files_of_the_opened_note_and_come_back()
+    {
+        var d = new FakeDrive(); var a = d.Add("2026-12-03 0505h Itch.m4a", "audio"); var t = d.Add("2026-12-03 0505h Itch.txt", "text", "text/plain"); var other = d.Add("2026-12-04 0600h Other.m4a", "audio2");
+        var read = await ReadMarks.SyncAsync(d, "folder", ["2026-12-03 0505h Itch", "gone"]);
+        Assert.Equal(["2026-12-03 0505h Itch"], read.ToArray());
+        Assert.True(d.Items[a].Meta.Read); Assert.True(d.Items[t].Meta.Read); Assert.False(d.Items[other].Meta.Read);
+        // Another device only reads: it learns about the mark and adds nothing.
+        var seen = await ReadMarks.SyncAsync(d, "folder", []);
+        Assert.Equal(["2026-12-03 0505h Itch"], seen.ToArray());
+        Assert.False(d.Items[other].Meta.Read);
+    }
+
+    [Fact] public async Task A_file_that_missed_the_mark_gets_it_when_the_note_is_read_elsewhere()
+    {
+        var d = new FakeDrive(); var a = d.Add("n.m4a", "audio");
+        await ReadMarks.SyncAsync(d, "folder", ["n"]);
+        var t = d.Add("n.txt", "text", "text/plain");   // transcript arrives after the note was read
+        await ReadMarks.SyncAsync(d, "folder", []);
+        Assert.True(d.Items[t].Meta.Read);
+    }
+
+    [Fact] public async Task Marking_a_file_read_does_not_download_it_again()
+    {
+        var d = new FakeDrive(); d.Add("n.m4a", "audio");
+        await Sync(d).SyncAsync();
+        await ReadMarks.SyncAsync(d, "folder", ["n"]);   // moves Drive's modified time, not the content
+        var r = await Sync(d).SyncAsync();
+        Assert.False(r.Changed);
     }
 
     DriveSync Sync(FakeDrive d) => new(d, "folder", dir, stateDir);
@@ -449,6 +480,7 @@ public class DriveImportTests
         }
         public Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default) => Task.FromResult(Remote.First(r => r.Id == fileId));
         public Task TrashAsync(string fileId, CancellationToken ct = default) { Remote.RemoveAll(r => r.Id == fileId); return Task.CompletedTask; }
+        public Task MarkReadAsync(string fileId, CancellationToken ct = default) => Task.CompletedTask;
     }
 
     [Fact] public async Task Existing_local_recordings_are_imported_once_and_not_duplicated()

@@ -46,9 +46,11 @@ interface LocalFolder {
 
 data class DriveSyncReport(
     val downloaded: Int = 0, val uploaded: Int = 0, val renamed: Int = 0, val removedLocally: Int = 0, val trashedOnDrive: Int = 0,
+    /** Notes opened on another device lost their dot (the list has to be drawn again). */
+    val dotsCleared: Boolean = false,
 ) {
     /** The audio folder's content changed (the note list has to be read again). */
-    val localChanged get() = downloaded + renamed + removedLocally > 0
+    val localChanged get() = downloaded + renamed + removedLocally > 0 || dotsCleared
 }
 
 /**

@@ -37,6 +37,7 @@ private class FakeDrive : RemoteDrive {
         change(id, content().readBytes().decodeToString()); return items.getValue(id).file
     }
     override fun trash(id: String) { calls += "trash $id"; items.remove(id); trashed += id }
+    override fun markRead(id: String) { calls += "read $id"; items.getValue(id).let { it.file = it.file.copy(read = true, modified = ++clock) } }
 }
 
 private class FakeFolder : LocalFolder {
