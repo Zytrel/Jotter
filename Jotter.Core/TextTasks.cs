@@ -102,6 +102,6 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
         if (string.IsNullOrWhiteSpace(raw)) return null;
         var line = raw.Split('\n', StringSplitOptions.RemoveEmptyEntries)[0].Trim().Trim('"', '„', '“', '”', '\'', '.', ' ');
         if (line.StartsWith("Title:", StringComparison.OrdinalIgnoreCase)) line = line[6..].Trim().Trim('"');
-        return line.Length is >= 3 and <= 90 ? line : null;
+        return line.Length is >= 3 and <= 90 && line.Any(char.IsLetterOrDigit) ? line : null;
     }
 }

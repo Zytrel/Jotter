@@ -10,8 +10,26 @@ object TextTasks {
         val quotes = charArrayOf('"', '„', '“', '”', '\'', '.', ' ')
         var line = raw.lines().first { it.isNotBlank() }.trim().trim(*quotes)
         if (line.startsWith("Title:", ignoreCase = true)) line = line.substring(6).trim().trim('"')
-        return if (line.length in 3..90) line else null
+        return if (line.length in 3..90 && line.any { it.isLetterOrDigit() }) line else null
     }
+}
+
+/**
+ * Whisper writes sounds instead of speech as annotations: "[BLANK_AUDIO]", "[Musik]", "(Lachen)", "*music*". They are not part
+ * of the note: removed before the no-speech check, so a recording of only noise counts as silent instead of being titled "[]".
+ * Same rule as the desktop app (Jotter.Core Annotations).
+ */
+object Annotations {
+    private val bracketed = Regex("""\[[^\[\]]*\]""")
+    private val parenthesized = Regex("""\(\s*(?:[\p{L} ]+|\("[^"]*"\?\))\s*\)""")
+    private val starred = Regex("""\*[\p{L} ]+\*|♪+""")
+    private val spaces = Regex("""\s+""")
+
+    fun strip(text: String): String =
+        text.replace(bracketed, " ").replace(parenthesized, " ").replace(starred, " ").replace(spaces, " ").trim()
+
+    /** True when the text holds no words: fewer than three letters once the annotations are gone. */
+    fun isNoSpeech(text: String): Boolean = strip(text).count { it.isLetter() } < 3
 }
 
 /** Rule-based fallback title (no cloud service): the first meaningful phrase of the transcript, shortened. */
@@ -29,7 +47,7 @@ object HeuristicTitle {
         val punct = charArrayOf(',', '.', '!', '?')
         while (words.size > 3 && words[0].trim(*punct).lowercase() in fill) words.removeAt(0)
         val title = words.take(7).joinToString(" ").trim(',', '.', '!', '?', ';', ':', ' ')
-        if (title.isEmpty()) return "Note"
+        if (title.none { it.isLetterOrDigit() }) return "Note"   // only punctuation or brackets left: no usable title
         return title.replaceFirstChar { it.uppercase() }
     }
 }

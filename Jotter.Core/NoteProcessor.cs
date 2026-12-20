@@ -122,7 +122,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         string text;
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
         await using (var wav = (Stream)audio.DecodeTo16kWav(path))
-            text = await transcriber.TranscribeAsync(wav, ct);
+            text = Annotations.Strip(await transcriber.TranscribeAsync(wav, ct));
 
         // No (meaningful) speech: delete the recording.
         ct.ThrowIfCancellationRequested();
@@ -206,7 +206,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         var before = Stamp(audioPath);
         string text;
         await using (var wav = (Stream)audio.DecodeTo16kWav(audioPath))
-            text = await transcriber.TranscribeAsync(wav, ct);
+            text = Annotations.Strip(await transcriber.TranscribeAsync(wav, ct));
         // A recording that is still being written or synced can look silent so far: that must not count as "no speech" (the scan
         // would then remember it as silent and never try again), it is an error that leaves the file queued for the next scan.
         if (text.Count(char.IsLetter) < 3) { EnsureUnchanged(audioPath, before); throw new NoSpeechException("No speech found; the existing transcript was kept."); }
@@ -232,7 +232,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         var before = Stamp(audioPath);
         string text;
         await using (var wav = (Stream)audio.DecodeTo16kWav(audioPath))
-            text = await transcriber.TranscribeAsync(wav, ct);
+            text = Annotations.Strip(await transcriber.TranscribeAsync(wav, ct));
         if (text.Count(char.IsLetter) < 3) throw new NoSpeechException("No speech found; the existing transcript was kept.");
         if (corrector != null) { report?.Invoke(new ProgressInfo(ProgressKind.Correcting)); text = await corrector.CorrectAsync(text, ct); }
         report?.Invoke(new ProgressInfo(ProgressKind.Titling));
@@ -267,6 +267,8 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     async Task<string> TitleAsync(string text, CancellationToken ct)
     {
         var clean = System.Text.RegularExpressions.Regex.Replace(text, @"\s*\(""[^""]*""\?\)", "");
-        return titles is IAsyncTitleGenerator a ? await a.GenerateAsync(clean, ct) : titles.Generate(clean);
+        var title = titles is IAsyncTitleGenerator a ? await a.GenerateAsync(clean, ct) : titles.Generate(clean);
+        // A title without a single letter or digit ("[]", "...") would make a name nobody can find the note by.
+        return title.Any(char.IsLetterOrDigit) ? title : new HeuristicTitleGenerator().Generate(clean);
     }
 }

@@ -1,5 +1,6 @@
 package app.jotter.data
 
+import app.jotter.core.Annotations
 import app.jotter.core.HeuristicTitle
 import app.jotter.core.NoteNaming
 import app.jotter.core.OpenAiCompatClient
@@ -20,7 +21,7 @@ class Pipeline(private val settings: JotterSettings, private val secrets: Secret
     fun process(store: NoteStore, note: Note, allowDeleteWithoutSpeech: Boolean, renameToTitle: Boolean = true): Outcome {
         if (endpoint.key.isBlank() && !endpoint.baseUrl.contains("localhost")) throw MissingKeyException()
         if (store.sizeOf(note) > MAX_BYTES) throw IllegalStateException("${note.fileName} is larger than 25 MB, which providers do not accept.")
-        val text = client.transcribe(store.readAudio(note), note.fileName, store.mimeOf(note), settings.language).trim()
+        val text = Annotations.strip(client.transcribe(store.readAudio(note), note.fileName, store.mimeOf(note), settings.language))
 
         if (isNoSpeech(text)) {
             if (!allowDeleteWithoutSpeech) throw IllegalStateException("No speech found in ${note.fileName}.")
@@ -49,6 +50,6 @@ class Pipeline(private val settings: JotterSettings, private val secrets: Secret
     companion object {
         const val MAX_BYTES = 25L * 1024 * 1024
 
-        fun isNoSpeech(text: String) = text.none { it.isLetterOrDigit() }
+        fun isNoSpeech(text: String) = Annotations.isNoSpeech(text)
     }
 }

@@ -224,8 +224,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
             return string.Join(' ', parts);
         }, limit, ct);
         Log.Info($"Transcription finished in {sw.Elapsed.TotalSeconds:0.0} s ({text.Length} characters)");
-        text = Regex.Replace(text, @"\[[A-Z_ ]+\]|\([A-Za-z ]+\)", " "); // [BLANK_AUDIO], (Musik) ...
-        return Regex.Replace(text, @"\s+", " ").Trim();
+        return Annotations.Strip(text);   // [BLANK_AUDIO], [Musik], (Lachen) ...
     }
 
     public ValueTask DisposeAsync() { factory?.Dispose(); return ValueTask.CompletedTask; }   // abandoned contexts are left to process exit

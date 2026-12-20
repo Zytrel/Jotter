@@ -24,7 +24,7 @@ public class HeuristicTitleGenerator : ITitleGenerator
         var words = sentence.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
         while (words.Count > 3 && Fill.Contains(words[0].Trim(',', '.', '!', '?'))) words.RemoveAt(0);
         var title = string.Join(' ', words.Take(7)).Trim(',', '.', '!', '?', ';', ':', ' ');
-        if (title.Length == 0) return "Note";
+        if (!title.Any(char.IsLetterOrDigit)) return "Note";   // only punctuation or brackets left: no usable title
         return char.ToUpper(title[0]) + title[1..];
     }
 }
