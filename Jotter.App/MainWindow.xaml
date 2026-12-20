@@ -117,9 +117,9 @@
               </StackPanel>
               <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,2,0,0">
                 <TextBlock x:Name="FolderText" Foreground="{DynamicResource Muted}"/>
-                <!-- Tiny, on the folder line: Google Drive is on (red and struck through while it cannot sync); sync now -->
-                <StackPanel x:Name="DriveIcons" Orientation="Horizontal" Visibility="Collapsed" Height="14">
-                  <Grid Margin="6,0,0,0" VerticalAlignment="Center" Background="Transparent">
+                <!-- Tiny, on the folder line: refresh (always); the cloud only while Google Drive is on (red and struck through while it cannot sync) -->
+                <StackPanel x:Name="DriveIcons" Orientation="Horizontal" Height="14">
+                  <Grid x:Name="DriveCloudHost" Margin="6,0,0,0" VerticalAlignment="Center" Background="Transparent" Visibility="Collapsed">
                     <TextBlock x:Name="DriveCloud" Text="☁" FontSize="10" Foreground="{DynamicResource Muted}"/>
                     <Line x:Name="DriveCloudStrike" X1="0" Y1="11" X2="11" Y2="1" Stroke="{DynamicResource Danger}" StrokeThickness="1.2" Visibility="Collapsed"/>
                   </Grid>
