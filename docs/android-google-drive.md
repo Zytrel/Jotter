@@ -23,8 +23,7 @@ Optional, one-way upload of the audio folder (recordings and transcripts) to a f
 - **Direction:** phone to Drive. Files deleted or renamed on the phone go to the Drive trash. Nothing is downloaded.
 - **Code:** `android/core/.../DriveApi.kt`, `DriveSyncPlan.kt` (tested) and `android/app/.../cloud/`, UI in `ui/DriveSection.kt`.
 
-The Windows app uses the full `drive` scope and a folder of its choice, so it can be pointed at the `Jotter` folder the phone creates.
-The other way round does not work: with `drive.file` the phone cannot see files the Windows app created.
+The Windows app signs in the same way (installed-app OAuth, `drive.file`) with a Desktop client of the same Google Cloud project and uses the same `Jotter` folder in My Drive, in both directions. `drive.file` only sees files that were created by clients of the same project, so keep the Android and the Desktop client in one project. Files that someone adds to the folder by hand are not visible to either app.
 
 ### One-time Google Cloud Console setup (per signing key, free)
 
@@ -36,3 +35,7 @@ No paid verification is needed: `drive.file` is a non-sensitive scope and the ap
 4. Nothing goes into the app. Install, then Settings > Cloud upload: Google Drive > Sign in with Google.
 
 A release build signed with another key needs its own Android OAuth client with that key's SHA-1 (the Play App Signing key if published there).
+
+### Desktop client (Windows app)
+
+**Credentials > Create credentials > OAuth client ID > Desktop app.** The client ID is built into the Windows app (`GoogleClientConfig`); the secret goes into the git-ignored `google-client.json` in the repository root, which the build copies next to the exe and the installer ships.
