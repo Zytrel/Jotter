@@ -20,7 +20,7 @@ public partial class SettingsWindow : Window
     readonly Button folderBrowse = new();
     readonly TextBlock cacheBadge = new() { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), IsHitTestVisible = false };
 
-    readonly ComboBox UiBox = new(), ThemeBox = new(), SpeechBox = new(), ModelBox = new(), DeviceBox = new(), PruneUnitBox = new() { Width = 100 };
+    readonly ComboBox UiBox = new(), ThemeBox = new(), CloseBusyBox = new() { MinWidth = 220 }, SpeechBox = new(), ModelBox = new(), DeviceBox = new(), PruneUnitBox = new() { Width = 100 };
     readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), PruneBox = new(), UpdateBox = new(), LlmBox = new();
     readonly TextBox FolderBox = new() { IsReadOnly = true }, BackupFolderBox = new() { IsReadOnly = true };
     readonly TextBox PruneValueBox = new() { Width = 54, MaxLength = 4, TextAlignment = TextAlignment.Right, Margin = new Thickness(8, 0, 8, 0) };
@@ -47,7 +47,7 @@ public partial class SettingsWindow : Window
         Result = new Settings
         {
             Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
-            Api = current.Api.Clone(), Drive = current.Drive.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction, StartInTray = current.StartInTray, BackupOriginals = current.BackupOriginals, BackupFolder = current.BackupFolder, BackupPrune = current.BackupPrune, BackupPruneValue = current.BackupPruneValue, BackupPruneUnit = current.BackupPruneUnit,
+            Api = current.Api.Clone(), Drive = current.Drive.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction, CloseWhileBusy = current.CloseWhileBusy, StartInTray = current.StartInTray, BackupOriginals = current.BackupOriginals, BackupFolder = current.BackupFolder, BackupPrune = current.BackupPrune, BackupPruneValue = current.BackupPruneValue, BackupPruneUnit = current.BackupPruneUnit,
             CheckForUpdates = current.CheckForUpdates, AutoUpdate = current.AutoUpdate, UpdatePrereleases = current.UpdatePrereleases, UpdatePopup = current.UpdatePopup
         };
         Title = Strings.Get("Settings");
@@ -80,6 +80,8 @@ public partial class SettingsWindow : Window
     }
 
     int recordingsPageIndex;
+    StackPanel? closeBusyRow;
+    TextBlock? closeBusyLabel;
     bool driveOpened;
 
     /// <summary>Adds a menu entry with its page; a sub-entry is indented below the one before it.</summary>
@@ -114,12 +116,19 @@ public partial class SettingsWindow : Window
         page.Check(AutoBox, Strings.Get("RunAtStartup"));
         page.Check(CloseBox, Strings.Get("CloseToTray"));
         page.Check(ActiveBox, Strings.Get("TrayActive"), indent: SettingsLayout.Indent);
+        Fill(CloseBusyBox, [("ask", Strings.Get("CloseBusyAsk")), ("tray", Strings.Get("CloseBusyTray")), ("stay", Strings.Get("CloseBusyStay"))], Result.CloseWhileBusy);
+        closeBusyRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(SettingsLayout.Indent, 4, 0, 4) };
+        closeBusyLabel = new TextBlock { Text = Strings.Get("CloseBusySetting"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        closeBusyRow.Children.Add(closeBusyLabel);
+        closeBusyRow.Children.Add(CloseBusyBox);
+        page.Children.Add(closeBusyRow);
         page.Check(TrayStartBox, Strings.Get("StartInTray"), indent: SettingsLayout.Indent);
         AutoBox.IsChecked = PlatformServices.Autostart.IsEnabled();
         CloseBox.IsChecked = Result.CloseAction != "exit";
         ActiveBox.IsChecked = Result.CloseAction == "background";
         TrayStartBox.IsChecked = Result.StartInTray;
         CloseBox.Click += (_, _) => UpdateEnabled();
+        ActiveBox.Click += (_, _) => UpdateEnabled();
 
         return page;
     }
@@ -262,6 +271,11 @@ public partial class SettingsWindow : Window
     void UpdateEnabled()
     {
         ActiveBox.IsEnabled = TrayStartBox.IsEnabled = CloseBox.IsChecked == true;
+        if (closeBusyRow != null)
+        {
+            closeBusyRow.IsEnabled = CloseBox.IsChecked == true && ActiveBox.IsChecked != true;   // only asked when the tray is inactive
+            closeBusyLabel!.Opacity = closeBusyRow.IsEnabled ? 1 : 0.4;   // greyed like the check boxes (their theme style dims to 0.4)
+        }
         PreBox.IsEnabled = PopupBox.IsEnabled = UpdateCheckBox.IsChecked == true;
         AutoUpdateBox.IsEnabled = UpdateCheckBox.IsChecked == true && !VersionInfo.IsDebug;
         if (backupFolderRow == null) return;
@@ -327,6 +341,7 @@ public partial class SettingsWindow : Window
         if (int.TryParse(PruneValueBox.Text.Trim(), out var pv2) && pv2 >= 1) Result.BackupPruneValue = pv2;
         Result.BackupPruneUnit = Pick(PruneUnitBox);
         Result.StartInTray = TrayStartBox.IsChecked == true;
+        Result.CloseWhileBusy = Pick(CloseBusyBox);
         Result.CheckModelUpdates = UpdateBox.IsChecked == true;
         Result.CheckForUpdates = UpdateCheckBox.IsChecked == true;
         Result.UpdatePrereleases = PreBox.IsChecked == true;

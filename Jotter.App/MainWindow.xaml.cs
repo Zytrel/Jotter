@@ -221,7 +221,7 @@ public partial class MainWindow : Window
         var folderChanged = r.Folder != settings.Folder || folder != oldFolder;
         if (folderChanged) recordingCount = null;
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
-        settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction; settings.StartInTray = r.StartInTray;
+        settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction; settings.CloseWhileBusy = r.CloseWhileBusy; settings.StartInTray = r.StartInTray;
         settings.BackupOriginals = r.BackupOriginals; settings.BackupFolder = r.BackupFolder;
         settings.BackupPrune = r.BackupPrune; settings.BackupPruneValue = r.BackupPruneValue; settings.BackupPruneUnit = r.BackupPruneUnit;
         settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
@@ -410,9 +410,23 @@ public partial class MainWindow : Window
     {
         SaveTranscript();
         if (exiting || settings.CloseAction == "exit") return;
-        if (settings.CloseAction == "tray" && scanning && MessageBox.Show(this, Strings.Get("CloseWhileBusy"), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (settings.CloseAction == "tray" && scanning && !ConfirmCloseWhileBusy())
         { e.Cancel = true; return; }   // user wants to wait; paused mode would otherwise hide while work is running
         if (HideToTray()) e.Cancel = true;
+    }
+
+    /// <summary>Asks (or uses the remembered answer) whether to move to the tray while recordings are processed. True = move to the tray.</summary>
+    bool ConfirmCloseWhileBusy()
+    {
+        if (settings.CloseWhileBusy is "tray" or "stay") return settings.CloseWhileBusy == "tray";
+        var dlg = new CloseBusyWindow { Owner = this };
+        var toTray = dlg.ShowDialog() == true;
+        if (dlg.DontAskAgain)
+        {
+            settings.CloseWhileBusy = toTray ? "tray" : "stay";
+            try { settings.Save(); } catch (Exception ex) { Log.Error("Settings could not be saved", ex); }
+        }
+        return toTray;
     }
 
     System.Windows.Threading.DispatcherTimer? pruneTimer;

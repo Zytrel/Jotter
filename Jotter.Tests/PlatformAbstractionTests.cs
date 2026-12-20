@@ -198,3 +198,22 @@ public class SettingsMigrationTests
         Assert.Contains("KeyProtected", json);
     }
 }
+
+public class CloseWhileBusySettingTests
+{
+    [Fact]
+    public void Default_is_to_ask()
+    {
+        Assert.Equal("ask", new Settings().CloseWhileBusy);
+        var old = System.Text.Json.JsonSerializer.Deserialize<Settings>("{\"Version\":6,\"CloseAction\":\"tray\"}")!;   // written before the option existed
+        Assert.Equal("ask", old.CloseWhileBusy);
+        Assert.False(old.Migrate());
+    }
+
+    [Fact]
+    public void Remembered_choice_survives_a_round_trip()
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(new Settings { CloseWhileBusy = "tray" });
+        Assert.Equal("tray", System.Text.Json.JsonSerializer.Deserialize<Settings>(json)!.CloseWhileBusy);
+    }
+}
