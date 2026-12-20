@@ -9,6 +9,7 @@ public static class Strings
     {
         ["DriveOn"] = ("Google Drive on", "Google Drive aktiv"),
         ["DriveOff"] = ("Google Drive not reachable: {0}", "Google Drive nicht erreichbar: {0}"),
+        ["RefreshNow"] = ("Refresh", "Aktualisieren"),
         ["DriveRefreshNow"] = ("Sync now", "Jetzt abgleichen"),
         ["SyncingDrive"] = ("syncing with Google Drive…", "Abgleich mit Google Drive…"),
         ["DriveSyncFailed"] = ("Google Drive sync failed: {0}", "Google-Drive-Abgleich fehlgeschlagen: {0}"),

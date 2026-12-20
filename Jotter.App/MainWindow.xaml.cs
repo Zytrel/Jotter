@@ -118,15 +118,15 @@ public partial class MainWindow : Window
     void UpdateHeader()
     {
         var driveOn = settings.Drive.Usable;
-        if ((DriveIcons.Visibility == Visibility.Visible) != driveOn)
+        if ((DriveCloudHost.Visibility == Visibility.Visible) != driveOn)
         {
-            DriveIcons.Visibility = driveOn ? Visibility.Visible : Visibility.Collapsed;
+            DriveCloudHost.Visibility = driveOn ? Visibility.Visible : Visibility.Collapsed;
             DriveIcons.UpdateLayout();
         }
         DriveCloud.Foreground = (System.Windows.Media.Brush)FindResource(driveError == null ? "Muted" : "Danger");
         DriveCloudStrike.Visibility = driveError == null ? Visibility.Collapsed : Visibility.Visible;
         DriveCloud.ToolTip = driveError == null ? Strings.Get("DriveOn") : Strings.Get("DriveOff", driveError);
-        DriveRefresh.ToolTip = Strings.Get("DriveRefreshNow");
+        DriveRefresh.ToolTip = Strings.Get(driveOn ? "DriveRefreshNow" : "RefreshNow");
         FitFolder();
         FolderText.ToolTip = settings.Drive.Usable ? folder + "\n" + settings.Drive.FolderPath : folder;
         SettingsBtn.ToolTip = Strings.Get("Settings");
@@ -169,7 +169,7 @@ public partial class MainWindow : Window
     void FitFolder()
     {
         if (!AudioFolder.IsSet(folder)) { FolderText.Text = Strings.Get("FolderNone"); return; }
-        double avail = FolderHost.ActualWidth - (DriveIcons.Visibility == Visibility.Visible ? DriveIcons.ActualWidth : 0);
+        double avail = FolderHost.ActualWidth - DriveIcons.ActualWidth;
         double Width(string t) => new System.Windows.Media.FormattedText(t, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
             new System.Windows.Media.Typeface(FolderText.FontFamily, FolderText.FontStyle, FolderText.FontWeight, FolderText.FontStretch), FolderText.FontSize,
             System.Windows.Media.Brushes.Black, System.Windows.Media.VisualTreeHelper.GetDpi(this).PixelsPerDip).Width;
@@ -678,8 +678,8 @@ public partial class MainWindow : Window
 
     void DriveRefresh_Click(object sender, RoutedEventArgs e)
     {
-        if (!settings.Drive.Usable || scanning) return;   // a run is active; it syncs at its start and end
-        driveManualSync = true;
+        if (scanning) return;   // a run is active; it syncs at its start and end
+        driveManualSync = settings.Drive.Usable;
         _ = ScanAndProcessAsync();   // sync from Drive, process what is new, sync back
     }
 
