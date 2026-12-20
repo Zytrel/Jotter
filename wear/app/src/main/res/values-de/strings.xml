@@ -20,6 +20,7 @@
     <string name="pause">Pause</string>
     <string name="resume">Fortsetzen</string>
     <string name="discard">Verwerfen</string>
+    <string name="discard_question">Aufnahme verwerfen?</string>
     <string name="save">Speichern</string>
     <string name="settings">Einstellungen</string>
     <string name="open_on_phone">Auf Handy öffnen</string>

@@ -46,6 +46,20 @@ public class DriveSyncTests : IDisposable
         public IEnumerable<string> LiveNames => Items.Values.Where(i => !i.Trashed).Select(i => i.Meta.Name).OrderBy(n => n);
     }
 
+    [Fact] public async Task Download_imports_the_audio_mark_without_a_restore_path()
+    {
+        var d = new FakeDrive();
+        var id = d.Add("note.m4a", "audio");
+        var item = d.Items[id];
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(item.Data));
+        d.Items[id] = item with { Meta = item.Meta with { AudioMark = "NT:" + hash, Read = true } };
+        var history = new AudioEditHistory(Path.Combine(stateDir, "history"));
+        await new DriveSync(d, "folder", dir, stateDir, history).SyncAsync();
+        var edit = history.Read(Path.Combine(dir, "note.m4a"))!;
+        Assert.True(edit.Normalized && edit.Trimmed);
+        Assert.Null(edit.Original);
+    }
+
     [Fact] public async Task Read_marks_go_to_all_files_of_the_opened_note_and_come_back()
     {
         var d = new FakeDrive(); var a = d.Add("2026-12-03 0505 Itch.m4a", "audio"); var t = d.Add("2026-12-03 0505 Itch.txt", "text", "text/plain"); var other = d.Add("2026-12-04 0600 Other.m4a", "audio2");
@@ -297,6 +311,40 @@ public class DriveSyncTests : IDisposable
 
 public class DriveClientTests
 {
+    [Fact] public async Task Audio_upload_and_restore_only_patch_the_versioned_audio_property()
+    {
+        var dir = Directory.CreateTempSubdirectory("jotter-upload-");
+        try
+        {
+            var history = new AudioEditHistory(dir.FullName);
+            var path = Path.Combine(dir.FullName, "note.wav");
+            var encoded = Path.Combine(dir.FullName, "edited.wav");
+            File.WriteAllText(path, "original");
+            File.WriteAllText(encoded, "edited");
+            history.Commit(path, encoded, true, true, new OriginalBackup(Path.Combine(dir.FullName, "backup")).Backup(path));
+            var mark = history.Export(path);
+            var properties = new List<string?>();
+            var h = new Handler(req =>
+            {
+                if (req.Method == HttpMethod.Put) return Json("""{"id":"f","name":"note.wav","properties":{"jotterRead":"1"}}""");
+                var json = System.Text.Json.JsonDocument.Parse(req.Content!.ReadAsStream());
+                var prop = Assert.Single(json.RootElement.GetProperty("properties").EnumerateObject());
+                Assert.Equal("jotterAudio", prop.Name);
+                properties.Add(prop.Value.GetString());
+                var response = Json("{}");
+                response.Headers.Location = new Uri("https://example.invalid/upload");
+                return response;
+            });
+            var client = new DriveClient(_ => Task.FromResult("token"), new HttpClient(h)) { AudioHistory = history };
+            await client.CreateAsync("folder", "note.wav", path);
+            await client.UpdateContentAsync("f", path);
+            history.Restore(path, history.Read(path)!);
+            Assert.True((await client.UpdateContentAsync("f", path)).Read);
+            Assert.Equal(new string?[] { mark, mark, null }, properties);
+        }
+        finally { dir.Delete(true); }
+    }
+
     sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> f) : HttpMessageHandler
     {
         public readonly List<string> Urls = [];

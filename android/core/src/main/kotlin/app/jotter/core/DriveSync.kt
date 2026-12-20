@@ -2,6 +2,7 @@ package app.jotter.core
 
 import java.io.InputStream
 import java.io.OutputStream
+import java.security.MessageDigest
 
 /** A file in the local audio folder: size and modified time are how local changes are noticed. */
 data class LocalFile(val name: String, val size: Long, val modified: Long)
@@ -17,6 +18,7 @@ data class SyncEntry(
     val remoteModified: Long = 0,
     val localSize: Long = -1,
     val localModified: Long = -1,
+    val audioMark: String = "",
 ) {
     val remoteUnknown get() = remoteSize < 0
 
@@ -25,7 +27,7 @@ data class SyncEntry(
     fun remoteChanged(r: RemoteFile) =
         if (md5.isNotEmpty() && r.md5.isNotEmpty()) md5 != r.md5 else r.size != remoteSize || r.modified != remoteModified
 
-    fun withRemote(r: RemoteFile) = copy(name = r.name, md5 = r.md5, remoteSize = r.size, remoteModified = r.modified)
+    fun withRemote(r: RemoteFile) = copy(name = r.name, md5 = r.md5, remoteSize = r.size, remoteModified = r.modified, audioMark = r.audioMark)
     fun withLocal(f: LocalFile) = copy(localSize = f.size, localModified = f.modified)
 }
 
@@ -128,9 +130,26 @@ class DriveSync(
         // 3. Push: new local files, then local changes.
         val localFiles = local.list().filter { DriveSyncRules.isSupported(it.name) && safeName(it.name) }
         val tracked = state.values.map { it.name.lowercase() }.toSet()
+        // A local rename is uploaded as a new Drive file. Transfer the old mark
+        // only if the removed file and its replacement have identical content.
+        val localNames = localFiles.map { it.name.lowercase() }.toSet()
+        val removedEdits = remoteFiles.filter { it.audioMark.isNotEmpty() && it.name.lowercase() !in localNames }.groupBy { it.size }
         for (f in localFiles.sortedBy { it.name }) {
             if (f.name.lowercase() in tracked) continue
-            val created = remote.create(folderId, f.name, DriveSyncRules.mimeOf(f.name)) { local.open(f.name) }
+            val property = removedEdits[f.size]?.let { candidates ->
+                val sha = MessageDigest.getInstance("SHA-256")
+                local.open(f.name).use { input ->
+                    val buffer = ByteArray(65536)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        sha.update(buffer, 0, n)
+                    }
+                }
+                val hash = sha.digest().toHexString().uppercase()
+                candidates.firstOrNull { it.sha256.equals(hash, ignoreCase = true) }?.let { it.audioMark + ":" + hash }
+            }
+            val created = remote.create(folderId, f.name, DriveSyncRules.mimeOf(f.name), property) { local.open(f.name) }
             state[created.id] = SyncEntry(f.name).withRemote(created).withLocal(local.stat(f.name) ?: f); up++
             log("Drive: uploaded ${f.name}"); save()
         }

@@ -27,7 +27,7 @@ public class DriveSyncState
 /// brings new recordings down before a run, and uploads results (renamed and normalized audio, transcripts) and removals after.
 /// Nothing is ever deleted for good: removals go to the Drive trash here, and a file deleted on Drive goes to the Recycle Bin here (when unchanged since the last sync; otherwise it stays and is uploaded again).
 /// </summary>
-public class DriveSync(IDriveApi api, string folderId, string localDir, string? stateDir = null)
+public class DriveSync(IDriveApi api, string folderId, string localDir, string? stateDir = null, AudioEditHistory? audioHistory = null)
 {
     /// <summary>Where the sync state lives: outside the audio folder, one file per local folder and Drive folder.</summary>
     public static string DefaultStateDir { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "drive-state");
@@ -91,6 +91,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
 
     void Remember(DriveSyncEntry e, DriveFile remote, string path)
     {
+        audioHistory?.Import(path, remote.AudioMark);
         e.Name = remote.Name; e.Remote = remote.Fingerprint;
         (e.LocalLength, e.LocalWriteTicks) = Stamp(path);
     }

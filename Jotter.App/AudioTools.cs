@@ -8,6 +8,8 @@ namespace Jotter.App;
 
 public class AudioTools : IAudioTools
 {
+    public static AudioEditHistory History { get; } = new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "audio-edits"));
     static AudioTools() => MediaFoundationApi.Startup();
 
     public Stream DecodeTo16kWav(string path)
@@ -65,7 +67,7 @@ public class AudioTools : IAudioTools
     }
 
     /// <summary>Normalizes and/or trims silence in one decode and one encode; the original is only replaced by a complete file.</summary>
-    public void EditInPlace(string path, bool normalize, bool trim)
+    public void EditInPlace(string path, bool normalize, bool trim, string? backupPath = null)
     {
         // The AAC encoder writes an MP4 container: only an .m4a may get that. A .wav is written as WAV again. Other formats
         // (.mp3, .flac, .ogg, raw .aac) cannot be re-encoded in their own format here, so they are left as they are rather than
@@ -90,7 +92,7 @@ public class AudioTools : IAudioTools
                 if (ext == ".wav") WaveFileWriter.CreateWaveFile(tmp, wave16);
                 else MediaFoundationEncoder.EncodeToAac(wave16, tmp, 96000);
             }
-            File.Move(tmp, path, overwrite: true);
+            History.Commit(path, tmp, gain != 1, keep != null, backupPath);
             Log.Info($"Audio edited ({(gain != 1 ? $"gain {gain:0.00}" : "no gain")}{(keep is { } kk ? $", kept {kk.Start:0.00}–{kk.End:0.00} s" : "")}): {path}");
         }
         finally { if (File.Exists(tmp)) File.Delete(tmp); }

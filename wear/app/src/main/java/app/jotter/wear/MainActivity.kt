@@ -194,6 +194,8 @@ private fun MainPage(
     onSave: () -> Unit,
 ) {
     var elapsed by remember { mutableLongStateOf(0L) }
+    var confirmDiscard by remember(state.recording) { mutableStateOf(false) }
+    BackHandler(enabled = confirmDiscard) { confirmDiscard = false }
     LaunchedEffect(state.recording, state.paused) {
         while (state.recording) {
             elapsed = Recording.elapsedMs()
@@ -224,8 +226,17 @@ private fun MainPage(
             )
             return@Column
         }
+        if (confirmDiscard) {
+            Text(stringResource(R.string.discard_question), textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                SideButton(R.drawable.ic_close, android.R.string.cancel) { confirmDiscard = false }
+                SideButton(R.drawable.ic_check, R.string.discard) { confirmDiscard = false; onDiscard() }
+            }
+            return@Column
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SideButton(R.drawable.ic_close, R.string.discard, onDiscard)
+            SideButton(R.drawable.ic_close, R.string.discard) { confirmDiscard = true }
             RoundButton(
                 if (state.paused) R.drawable.ic_play else R.drawable.ic_pause,
                 if (state.paused) R.string.resume else R.string.pause,

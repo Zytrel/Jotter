@@ -10,7 +10,7 @@ public sealed class JotterMessage : Window
 {
     MessageBoxResult result;
 
-    JotterMessage(string message, string title, MessageBoxButton buttons, MessageBoxResult cancelResult)
+    JotterMessage(string message, string title, MessageBoxButton buttons, MessageBoxResult cancelResult, bool discard = false)
     {
         Title = title;
         Width = 440; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false;
@@ -30,7 +30,12 @@ public sealed class JotterMessage : Window
             b.Click += (_, _) => { result = r; DialogResult = true; };
             row.Children.Add(b);
         }
-        switch (buttons)
+        if (discard)
+        {
+            Add("DiscardChanges", MessageBoxResult.Yes, false, false);
+            Add("KeepEditing", MessageBoxResult.Cancel, true, true);
+        }
+        else switch (buttons)
         {
             case MessageBoxButton.OK: Add("Ok", MessageBoxResult.OK, true, true); break;
             case MessageBoxButton.OKCancel: Add("Ok", MessageBoxResult.OK, true, false); Add("Cancel", MessageBoxResult.Cancel, false, true); break;
@@ -39,6 +44,15 @@ public sealed class JotterMessage : Window
         }
         panel.Children.Add(row);
         Content = panel;
+    }
+
+    public static bool ConfirmDiscard(Window owner, string error)
+    {
+        var dlg = new JotterMessage(error + "\n\n" + Strings.Get("DiscardTranscript"), "Jotter",
+            MessageBoxButton.OKCancel, MessageBoxResult.Cancel, discard: true)
+            { Owner = owner, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        dlg.ShowDialog();
+        return dlg.result == MessageBoxResult.Yes;
     }
 
     /// <summary>Like <see cref="MessageBox.Show(Window, string, string, MessageBoxButton, MessageBoxImage)"/>; the image is not shown.</summary>

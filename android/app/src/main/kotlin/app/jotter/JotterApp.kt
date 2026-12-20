@@ -85,6 +85,8 @@ import android.content.ActivityNotFoundException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Surface
@@ -142,10 +144,22 @@ fun JotterApp(vm: MainViewModel) {
         else if (screen == Screen.Record) screen = Screen.Main
     }
 
+    // Both the toolbar and system Back leave the same editor. Keep its draft across settings visits.
+    var draft by rememberSaveable(state.selectedKey) { mutableStateOf<String?>(null) }
+    var confirmDiscard by remember(state.selectedKey) { mutableStateOf(false) }
+    LaunchedEffect(state.transcript) { if (draft == state.transcript) draft = null }
     fun back() {
         when (screen) {
             // The player lives on the note's screen: nothing keeps playing unseen.
-            Screen.Detail -> { vm.player.pause(); vm.select(null); screen = Screen.Main }
+            Screen.Detail -> {
+                if (draft != null && draft != state.transcript) {
+                    confirmDiscard = true
+                    return
+                }
+                vm.player.pause()
+                vm.select(null)
+                screen = Screen.Main
+            }
             Screen.SettingsPage -> { screen = pageReturn; pageReturn = Screen.Settings }
             Screen.Trash -> screen = trashReturn
             else -> screen = Screen.Main
@@ -153,6 +167,21 @@ fun JotterApp(vm: MainViewModel) {
     }
     BackHandler(enabled = screen != Screen.Main) { back() }
     BackHandler(enabled = screen == Screen.Main && query != null) { query = null }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text(stringResource(R.string.discard_transcript_changes)) },
+            confirmButton = {
+                TextButton(onClick = { confirmDiscard = false; draft = null; back() }) {
+                    Text(stringResource(R.string.discard))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.keep_editing)) }
+            },
+        )
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -211,7 +240,12 @@ fun JotterApp(vm: MainViewModel) {
                     }
                 }
                 Screen.Record -> RecordScreen()
-                Screen.Detail -> NoteDetail(state, vm, onCloudSettings = { page = SettingsPage.Cloud; pageReturn = Screen.Detail; screen = Screen.SettingsPage })
+                Screen.Detail -> NoteDetail(
+                    state, vm, draft ?: state.transcript,
+                    onEdit = { text -> draft = text.takeUnless { it == state.transcript } },
+                    audioMark = drive.audioMarks[state.selected?.fileName].orEmpty(),
+                    onCloudSettings = { page = SettingsPage.Cloud; pageReturn = Screen.Detail; screen = Screen.SettingsPage },
+                )
                 Screen.Settings -> SettingsHome(onOpen = { page = it; screen = Screen.SettingsPage })
                 Screen.SettingsPage -> when (page) {
                     SettingsPage.Tuning -> TuningSettings(state, vm)
@@ -303,10 +337,12 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
 
 /** One note: when it was recorded, its title (a tap renames it) and the transcript, which can be edited in place. */
 @Composable
-private fun NoteDetail(state: UiState, vm: MainViewModel, onCloudSettings: () -> Unit) {
+private fun NoteDetail(
+    state: UiState, vm: MainViewModel, text: String, onEdit: (String) -> Unit,
+    audioMark: String, onCloudSettings: () -> Unit,
+) {
     val note = state.selected
     var renameOpen by remember { mutableStateOf(false) }
-    var text by remember(state.selectedKey, state.transcript) { mutableStateOf(state.transcript) }
     val locale = LocalConfiguration.current.locales[0]
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val meta = remember(note?.recordedAt, note?.durationMs, locale) {
@@ -321,7 +357,12 @@ private fun NoteDetail(state: UiState, vm: MainViewModel, onCloudSettings: () ->
     val transcriptStyle = TextStyle(fontFamily = Serif, fontSize = 18.sp, lineHeight = 28.sp, color = MaterialTheme.colorScheme.onSurface)
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Text(meta, style = MaterialTheme.typography.bodySmall, color = muted)
+        val details = listOfNotNull(
+            meta.takeIf { it.isNotBlank() },
+            if ('N' in audioMark) stringResource(R.string.audio_normalized) else null,
+            if ('T' in audioMark) stringResource(R.string.audio_trimmed) else null,
+        )
+        Text(details.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = muted)
         Text(
             note?.title.orEmpty(),
             Modifier.fillMaxWidth().padding(top = 6.dp).clickable(enabled = note != null, onClickLabel = renameLabel) { renameOpen = true },
@@ -354,7 +395,7 @@ private fun NoteDetail(state: UiState, vm: MainViewModel, onCloudSettings: () ->
         }
         BasicTextField(
             value = text,
-            onValueChange = { text = it },
+            onValueChange = onEdit,
             modifier = Modifier.fillMaxWidth().weight(1f).semantics { contentDescription = transcriptLabel },
             textStyle = transcriptStyle,
             cursorBrush = SolidColor(Gold),

@@ -53,19 +53,25 @@ public partial class MainWindow : Window
     void Transcript_Changed(object sender, TextChangedEventArgs e) { if (!settingTranscript && shownNote != null) { transcriptDirty = true; editedNotes.Add(shownNote); } }
     void Transcript_LostFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => SaveTranscript();
 
-    void SaveTranscript()
+    bool SaveTranscript()
     {
-        if (!transcriptDirty || shownNote == null) return;
+        if (!transcriptDirty || shownNote == null) return true;
         try
         {
             var txt = Path.Combine(folder, shownNote + ".txt");
             // Note deleted or renamed meanwhile: nothing to write to. A transcript-only note has no recording but its .txt exists.
-            if (!HasAudio(shownNote) && !File.Exists(txt)) { transcriptDirty = false; return; }
+            if (!File.Exists(txt) && !HasAudio(shownNote)) throw new FileNotFoundException(txt);
             AtomicFile.WriteAllText(txt, TranscriptBox.Text);
             transcriptDirty = false;
             Log.Info("Transcript edited and saved: " + shownNote);
+            return true;
         }
-        catch (Exception ex) { Log.Error("Saving the edited transcript failed", ex); SetStatus(Strings.Get("TranscriptSaveFailed", ex.Message)); }
+        catch (Exception ex)
+        {
+            Log.Error("Saving the edited transcript failed", ex);
+            SetStatus(Strings.Get("TranscriptSaveFailed", ex.Message));
+            return false;
+        }
     }
 
     string? Selected => NotesList.SelectedItem as string;
@@ -82,6 +88,8 @@ public partial class MainWindow : Window
     {
         UpdatePlayButton();
         RetranscribeText.Text = Strings.Get("Retranscribe");
+        RestoreAudio.ToolTip = Strings.Get("RestoreAudio");
+        System.Windows.Automation.AutomationProperties.SetName(RestoreAudio, Strings.Get("RestoreAudio"));
         DeleteBtn.ToolTip = Strings.Get("Delete");
         System.Windows.Automation.AutomationProperties.SetName(DeleteBtn, Strings.Get("Delete"));
         BackBtn.ToolTip = Strings.Get("Back5"); ForwardBtn.ToolTip = Strings.Get("Forward5");
@@ -262,7 +270,7 @@ public partial class MainWindow : Window
     void OpenSettings(bool openDrive)
     {
         if (settingsOpen) return;   // one sheet only, however the request arrives (automation, a queued click)
-        SaveTranscript();   // while the transcript path still points to the current folder
+        if (!SaveTranscript()) return;
         var folderBefore = folder;
         var driveBefore = settings.Drive.Usable ? settings.Drive.FolderId : "";   // the Drive dialog saves its settings at once, so the old folder has to be noted before
         var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm), update, pre => CheckUpdatesAsync(manual: true, includePrereleases: pre), SaveDriveNow, openDrive) { Owner = this };
@@ -455,21 +463,38 @@ public partial class MainWindow : Window
     /// <summary>Asked to end from outside (the installer): cancels a run, waits for it to finish cleanly and closes.</summary>
     public async Task QuitAsync()
     {
-        if (quitting) return;
+        if (quitting || !SaveTranscript()) return;
         Log.Info("Closing on request (installer)");
         quitting = exiting = true;
         StopWatching();
         runCts?.Cancel();
         for (var i = 0; scanning && i < 200; i++) await Task.Delay(100);
         Close();
-        Application.Current.Shutdown();
+        if (quitting) Application.Current.Shutdown();
     }
     /// <summary>Closes the app for good (used after an unexpected error), ignoring the tray option.</summary>
     public void ExitNow() { exiting = true; Close(); }
 
     void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        SaveTranscript();
+        if (!SaveTranscript())
+        {
+            if (!JotterMessage.ConfirmDiscard(this, status))
+            {
+                e.Cancel = true;
+                exiting = quitting = false;
+                UpdateWatching();
+                return;
+            }
+            transcriptDirty = false;
+            if (shownNote != null)
+            {
+                var txt = Path.Combine(folder, shownNote + ".txt");
+                try { SetTranscript(shownNote, File.Exists(txt) ? File.ReadAllText(txt) : ""); }
+                catch (IOException) { SetTranscript(shownNote, ""); }
+                catch (UnauthorizedAccessException) { SetTranscript(shownNote, ""); }
+            }
+        }
         if (exiting || settings.CloseAction == "exit") return;
         if (settings.CloseAction == "tray" && scanning && !ConfirmCloseWhileBusy())
         { e.Cancel = true; return; }   // user wants to wait; paused mode would otherwise hide while work is running
@@ -663,6 +688,7 @@ public partial class MainWindow : Window
                 lastPercent = p;
                 Dispatcher.BeginInvoke(() => SetStatus(Strings.Get("UpdateDownloading", p)));
             }, CancellationToken.None));
+            if (!SaveTranscript()) { installingUpdate = false; return; }
             Log.Info("Starting the installer of " + u.Tag);
             UpdateChecker.Installer.Start(path);
             await QuitAsync();
@@ -734,16 +760,25 @@ public partial class MainWindow : Window
         try
         {
             driveSyncing = true;
-            DriveCloudPulse.BeginAnimation(OpacityProperty, new DoubleAnimation(0.1, 1, TimeSpan.FromSeconds(1))
+            // Continue from the visible colour when two syncs follow one another.
+            var halfCycle = TimeSpan.FromMilliseconds(850);
+            var phase = Math.Acos(1 - 2 * DriveCloudPulse.Opacity) / Math.PI; // inverse of sine ease-in-out
+            DriveCloudPulse.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, halfCycle)
             {
+                BeginTime = -halfCycle * phase,
                 EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
                 AutoReverse = true,
                 RepeatBehavior = RepeatBehavior.Forever
             });
             StatusKey = "SyncingDrive"; SetStatus("");
-            var api = new DriveClient(new GoogleAuth(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken));
-            var sync = new DriveSync(api, d.FolderId, folder);
-            await Task.Run(() => sync.SyncAsync(token));
+            var api = new DriveClient(new GoogleAuth(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)) { AudioHistory = AudioTools.History };
+            var sync = new DriveSync(api, d.FolderId, folder, audioHistory: AudioTools.History);
+            var report = await Task.Run(() => sync.SyncAsync(token));
+            if (report.Downloaded > 0 && Selected is { } open && HasAudio(open))
+            {
+                Wave.Peaks = null;
+                UpdateAudioLength(open);
+            }
             // Opened-here notes are marked on Drive; notes opened on another device lose their dot here.
             var readElsewhere = await ReadMarks.SyncAsync(api, d.FolderId, unread.Opened, token);
             if (unread.ApplyRead(readElsewhere)) RefreshDots();
@@ -761,7 +796,12 @@ public partial class MainWindow : Window
         finally
         {
             driveSyncing = false;
-            DriveCloudPulse.BeginAnimation(OpacityProperty, null);
+            DriveCloudPulse.BeginAnimation(OpacityProperty, driveError != null ? null :
+                new DoubleAnimation(DriveCloudPulse.Opacity, 0, TimeSpan.FromMilliseconds(300))
+                {
+                    EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+                    FillBehavior = FillBehavior.Stop
+                });
             // Back to what the line said before: the sync at the end of a run used to leave "working" behind for good.
             StatusKey = statusBefore == "SyncingDrive" ? "Ready" : statusBefore; SetStatus("");
         }
@@ -1090,7 +1130,7 @@ public partial class MainWindow : Window
     async Task RetitleOrphanAsync(string name)
     {
         if (scanning) { SetStatus(Strings.Get("Busy")); return; }
-        SaveTranscript();
+        if (!SaveTranscript()) return;
         scanning = true;
         runCts = new CancellationTokenSource();
         string? renamedTo = null; string error = "";
@@ -1210,6 +1250,7 @@ public partial class MainWindow : Window
     /// <summary>Shows these notes, grouped by day (today, yesterday, earlier).</summary>
     void SetNotes(List<string> names)
     {
+        if (!SaveTranscript()) return; // replacing ItemsSource clears the selection
         var view = System.Windows.Data.CollectionViewSource.GetDefaultView(names);
         if (view.GroupDescriptions.Count == 0) view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription(null, NoteRow.Group));
         NotesList.ItemsSource = names;
@@ -1321,12 +1362,26 @@ public partial class MainWindow : Window
         try { NotesList.Items.Refresh(); } finally { refreshingDots = false; }
     }
 
-    /// <summary>Draws the waveform of this note once its loudness was read; until then the bars are flat.</summary>
+    // Keep the visible analysis separate from the probe in flight. Sync can cancel a
+    // probe without invalidating the controls for the recording already on screen.
+    string? titleNote;
+    string? analyzedNote;
+    AudioTools.Analysis? analysis;
+    AudioEditHistory.Edit? audioEdit;
+
     void LoadPeaks(string? name)
     {
         if (name == peaksNote && name != null) return;
-        peaksNote = null; Wave.Peaks = null; analysis = null;
-        if (name == null || scanning) return;   // during a run the recordings are left alone; the waveform follows when it ended
+        peaksNote = null;
+        if (name == null || analyzedNote != name)
+        {
+            analyzedNote = null;
+            analysis = null;
+            audioEdit = null;
+            Wave.Peaks = null;
+            AudioActions.Visibility = Visibility.Collapsed;
+        }
+        if (name == null || scanning) return;
         string path;
         try { path = AudioPath(name); } catch { return; }
         peaksNote = name;
@@ -1336,71 +1391,154 @@ public partial class MainWindow : Window
             try
             {
                 var a = AudioTools.Analyze(path, 400, () => token.IsCancellationRequested || peaksNote != name);
-                if (a != null) Dispatcher.BeginInvoke(() => { if (peaksNote == name) { Wave.Peaks = a.Peaks; analysis = a; RenderMeta(); } });
+                if (a == null || token.IsCancellationRequested) return;
+                var edit = ReadAudioEdit(path);
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (token.IsCancellationRequested || peaksNote != name || Selected != name) return;
+                    ShowAnalysis(name, a, edit);
+                });
             }
             catch (Exception ex) { Log.Error("Reading the waveform failed for " + name, ex); }
         });
     }
 
-    string? titleNote;   // note whose title is in the title box
-
-    AudioTools.Analysis? analysis;   // of the recording in peaksNote, once decoded
-    List<string> metaParts = new();
-
-    /// <summary>
-    /// Date, time and length, then the audio state: "Volume normalized" when it is even, otherwise a link that normalizes it now,
-    /// and a link that cuts silence at the start and end when there is some.
-    /// </summary>
-    void RenderMeta()
+    static AudioEditHistory.Edit? ReadAudioEdit(string path)
     {
-        MetaText.Inlines.Clear();
-        MetaText.Inlines.Add(new System.Windows.Documents.Run(string.Join("  ·  ", metaParts)));
-        if (analysis is not { } a || peaksNote is not { } name || peaksNote != Selected) return;
-        string path;
-        try { path = AudioPath(name); } catch { return; }
-        if (!Loudness.CanNormalize(path)) return;
-        void Sep() => MetaText.Inlines.Add(new System.Windows.Documents.Run("  ·  "));
-        System.Windows.Documents.Hyperlink Link(string text, Action click)
-        {
-            var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(text)) { TextDecorations = null, Cursor = System.Windows.Input.Cursors.Hand };
-            link.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Accent");
-            link.Click += (_, _) => click();
-            return link;
-        }
-        Sep();
-        if (a.Gain == 1) MetaText.Inlines.Add(new System.Windows.Documents.Run(Strings.Get("Normalized")));
-        else MetaText.Inlines.Add(Link(Strings.Get("NormalizeNow"), () => _ = EditAudioAsync(name, normalize: true, trim: false)));
-        if (a.Keep != null) { Sep(); MetaText.Inlines.Add(Link(Strings.Get("TrimNow"), () => _ = EditAudioAsync(name, normalize: false, trim: true))); }
+        try { return Loudness.CanNormalize(path) ? AudioTools.History.Read(path) : null; }
+        catch (Exception ex) { Log.Error("Reading audio history failed for " + path, ex); return null; }
     }
 
-    /// <summary>Normalizes or trims one recording now (backup first, like for new recordings), then syncs it.</summary>
-    async Task EditAudioAsync(string name, bool normalize, bool trim)
+    void ShowAnalysis(string name, AudioTools.Analysis a, AudioEditHistory.Edit? edit)
+    {
+        analyzedNote = name;
+        Wave.Peaks = a.Peaks;
+        analysis = a;
+        audioEdit = edit;
+        RenderAudioActions();
+    }
+
+    void RenderAudioActions()
+    {
+        if (analysis is not { } a || analyzedNote is not { } name || name != Selected) return;
+        if (NoteFiles.FindAudio(folder, name) is not { } path || !Loudness.CanNormalize(path))
+        {
+            AudioActions.Visibility = Visibility.Collapsed;
+            return;
+        }
+        AudioText.Inlines.Clear();
+        void ActionText(string key, bool done, bool normalize)
+        {
+            AudioText.Inlines.Add(new System.Windows.Documents.Run("  ·  "));
+            var text = new System.Windows.Documents.Run(Strings.Get(key));
+            if (done) { AudioText.Inlines.Add(text); return; }
+            var link = new System.Windows.Documents.Hyperlink(text) { TextDecorations = null, Cursor = System.Windows.Input.Cursors.Hand };
+            link.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Accent");
+            link.Click += (_, _) => _ = EditAudioAsync(name, normalize ? AudioAction.Normalize : AudioAction.Trim);
+            AudioText.Inlines.Add(link);
+        }
+        var normalized = audioEdit?.Normalized == true || a.Gain == 1;
+        ActionText(normalized ? "Normalized" : "NormalizeNow", normalized, true);
+        if (audioEdit?.Trimmed == true) ActionText("Trimmed", true, false);
+        else if (a.Keep != null) ActionText("TrimNow", false, false);
+        RestoreAudio.Visibility = audioEdit?.Original != null ? Visibility.Visible : Visibility.Collapsed;
+        AudioActions.Visibility = Visibility.Visible;
+    }
+
+    void RestoreAudio_Click(object sender, RoutedEventArgs e)
+    {
+        if (analyzedNote is { } name) _ = EditAudioAsync(name, AudioAction.Restore);
+    }
+
+    enum AudioAction { Normalize, Trim, Restore }
+
+    async Task EditAudioAsync(string name, AudioAction action)
     {
         if (scanning) { SetStatus(Strings.Get("Busy")); return; }
-        string path;
-        try { path = AudioPath(name); } catch { return; }
+        if (name != Selected || NoteFiles.FindAudio(folder, name) is not { } path) return;
+        var edit = audioEdit;
+        if (action == AudioAction.Restore && edit?.Original == null) return;
+        var dir = folder;
+        var backup = OriginalBackup.FromSettings(true, settings.BackupFolder, dir);
+        if (action != AudioAction.Restore && edit == null && !settings.BackupOriginals &&
+            JotterMessage.Show(this, Strings.Get("EditBackup", backup?.Folder ?? ""), "Jotter", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
+        if (scanning || name != Selected || dir != folder) return;
         scanning = true;
         StopPlayback();
-        string? error = null;
+        AudioActions.IsEnabled = false;
+        PlayBtn.IsEnabled = false;
         try
         {
-            var backup = OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder);
-            await Task.Run(() => { backup?.Backup(path); new AudioTools().EditInPlace(path, normalize, trim); });
+            var updated = await Task.Run(() =>
+            {
+                if (action == AudioAction.Restore) AudioTools.History.Restore(path, edit!);
+                else
+                {
+                    if (AudioTools.History.Read(path) != edit) throw new IOException(Strings.Get("AudioChanged"));
+                    var copy = edit == null ? backup?.Backup(path) : null;
+                    new AudioTools().EditInPlace(path, action == AudioAction.Normalize, action == AudioAction.Trim, copy);
+                }
+                return (Analysis: AudioTools.Analyze(path, 400, () => false)!, Edit: ReadAudioEdit(path));
+            });
+            if (dir == folder)
+            {
+                NoteRow.Durations.TryRemove(name, out _);
+                if (Selected == name)
+                {
+                    // Refresh audio only. Re-selecting the note would also replace the
+                    // editable transcript and hide both actions during re-analysis.
+                    UpdateAudioLength(name);
+                    ShowAnalysis(name, updated.Analysis, updated.Edit);
+                    RefreshRows();
+                }
+            }
         }
-        catch (Exception ex) { error = ex.Message; Log.Error((normalize ? "Normalizing" : "Trimming") + " failed for " + path, ex); }
-        finally { scanning = false; }
-        peaksNote = null;   // decode again: new waveform, length and state
-        NotesList_SelectionChanged(null!, null!);
-        if (error != null) SetStatus(error);
-        else _ = SyncNowAsync();
+        catch (Exception ex)
+        {
+            Log.Error("Audio edit failed for " + path, ex);
+            SetStatus(ex.Message);
+            if (dir == folder && Selected == name) Wave.Peaks = null;
+            return;
+        }
+        finally
+        {
+            AudioActions.IsEnabled = true;
+            PlayBtn.IsEnabled = Selected is { } selected && HasAudio(selected);
+            scanning = false;
+        }
+        if (dir == folder) await SyncNowAsync();
+    }
+
+    void UpdateAudioLength(string name)
+    {
+        var parts = NoteNaming.Parts(name);
+        var meta = new List<string>();
+        if (parts is { } p) { meta.Add(p.Date); meta.Add($"{p.Time[..2]}:{p.Time[2..]}"); }
+        total = TimeSpan.Zero;
+        try
+        {
+            total = PlatformServices.AudioPlayer.Duration(AudioPath(name));
+            NoteRow.Durations[name] = total;
+            meta.Add(AudioTime.Format(total));
+        }
+        catch { /* duration is optional */ }
+        UpdateSeekUi();
+        MetaText.Text = string.Join("  ·  ", meta);
     }
 
     void NotesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (refreshingDots) return;
         var name = Selected;
+        if (!SaveTranscript())
+        {
+            refreshingDots = true;
+            try { NotesList.SelectedItem = shownNote; }
+            finally { refreshingDots = false; }
+            TranscriptBox.Focus();
+            return;
+        }
         if (name != null && IsVisible && unread.MarkRead(name)) RefreshDots();   // opening a note clears its dot
-        SaveTranscript();   // keep edits of the note that was shown before
         StopPlayback();   // position and length belong to the selected note
         var orphan = name != null && !HasAudio(name);   // transcript without a recording: read-only, can only be deleted
         PlayBtn.IsEnabled = BackBtn.IsEnabled = ForwardBtn.IsEnabled = SpeedBtn.IsEnabled = name != null && !orphan;
@@ -1416,22 +1554,12 @@ public partial class MainWindow : Window
         SetTranscript(name, File.Exists(txt) ? File.ReadAllText(txt) : "");
 
         // "2026-12-03 0505 (2) - Title": show the title, then date · time · duration · normalized.
-        var parts = NoteNaming.Parts(name);
         TitleBox.Text = TitleFor(name);
-        var meta = new List<string>();
-        if (parts is { } p) { meta.Add(p.Date); meta.Add($"{p.Time[..2]}:{p.Time[2..]}"); }
         total = TimeSpan.Zero;
         if (orphan) { LoadPeaks(null); UpdateSeekUi(); MetaText.Text = Strings.Get("TranscriptOnly"); return; }
-        try
-        {
-            total = PlatformServices.AudioPlayer.Duration(AudioPath(name));
-            meta.Add(AudioTime.Format(total));
-        }
-        catch { /* duration is optional */ }
+        UpdateAudioLength(name);
         LoadPeaks(name);
-        UpdateSeekUi();
-        metaParts = meta;
-        RenderMeta();
+        RenderAudioActions();
     }
 
     /// <param name="keepPosition">true for the Pause button: Play continues from there; otherwise the position goes back to 0.</param>
@@ -1613,7 +1741,7 @@ public partial class MainWindow : Window
         var name = old;
         try
         {
-            SaveTranscript();
+            if (!SaveTranscript()) return;
             var target = NoteFiles.RenameTarget(folder, old, input);
             if (target != old)
             {
@@ -1678,7 +1806,7 @@ public partial class MainWindow : Window
         if (scanning) { SetStatus(Strings.Get("Busy")); return; }
         var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = Directory.Exists(folder) ? folder : null };
         if (dlg.ShowDialog() != true) return;
-        SaveTranscript();   // before the folder changes, so edits go to the right file
+        if (!SaveTranscript()) return;
         settings.Folder = dlg.FolderName; settings.Save();
         recordingCount = null;
         StopPlayback();

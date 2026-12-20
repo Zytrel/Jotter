@@ -6,6 +6,7 @@ namespace Jotter.Core;
 
 public record DriveFile(string Id, string Name, string MimeType, long Size, string Md5, DateTime Created, DateTime Modified, bool Read = false)
 {
+    public string? AudioMark { get; init; }
     public const string FolderMime = "application/vnd.google-apps.folder";
     public bool IsFolder => MimeType == FolderMime;
     public bool IsGoogleDoc => MimeType.StartsWith("application/vnd.google-apps.", StringComparison.Ordinal) && !IsFolder;
@@ -42,6 +43,7 @@ public interface IDriveApi
 /// <summary>Google Drive REST API v3 over plain HttpClient (no extra packages).</summary>
 public class DriveClient(Func<CancellationToken, Task<string>> accessToken, HttpClient? http = null, string baseUrl = "https://www.googleapis.com") : IDriveApi
 {
+    public AudioEditHistory? AudioHistory { get; init; }
     const string Fields = "id,name,mimeType,size,md5Checksum,createdTime,modifiedTime,properties";
     readonly HttpClient http = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
 
@@ -88,7 +90,11 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
         f.TryGetProperty("md5Checksum", out var md) ? md.GetString() ?? "" : "",
         f.TryGetProperty("createdTime", out var c) ? c.GetDateTime().ToUniversalTime() : DateTime.UtcNow,
         f.TryGetProperty("modifiedTime", out var mt) ? mt.GetDateTime().ToUniversalTime() : DateTime.UtcNow,
-        f.TryGetProperty("properties", out var props) && props.ValueKind == JsonValueKind.Object && props.TryGetProperty(ReadMarks.Key, out var rv) && rv.GetString() == ReadMarks.Value);
+        f.TryGetProperty("properties", out var props) && props.ValueKind == JsonValueKind.Object && props.TryGetProperty(ReadMarks.Key, out var rv) && rv.GetString() == ReadMarks.Value)
+    {
+        AudioMark = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(AudioEditHistory.Property, out var mark)
+            && mark.ValueKind == JsonValueKind.String ? mark.GetString() : null
+    };
 
     public async Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default) => await ListAsync(folderId, null, ct);
 
@@ -151,12 +157,23 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
         finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
     }
 
-    public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, CancellationToken ct = default) =>
-        UploadAsync(HttpMethod.Post, $"{baseUrl}/upload/drive/v3/files?uploadType=resumable&fields={Q(Fields)}&supportsAllDrives=true",
-            JsonSerializer.Serialize(new { name, parents = new[] { folderId } }), localPath, ct);
+    public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, CancellationToken ct = default)
+    {
+        var metadata = new Dictionary<string, object> { ["name"] = name, ["parents"] = new[] { folderId } };
+        if (AudioHistory?.Export(localPath) is { } mark)
+            metadata["properties"] = new Dictionary<string, string> { [AudioEditHistory.Property] = mark };
+        return UploadAsync(HttpMethod.Post, $"{baseUrl}/upload/drive/v3/files?uploadType=resumable&fields={Q(Fields)}&supportsAllDrives=true",
+            JsonSerializer.Serialize(metadata), localPath, ct);
+    }
 
-    public Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default) =>
-        UploadAsync(HttpMethod.Patch, $"{baseUrl}/upload/drive/v3/files/{Q(fileId)}?uploadType=resumable&fields={Q(Fields)}&supportsAllDrives=true", "{}", localPath, ct);
+    public Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default)
+    {
+        // A null property removes the mark on restore. Do not touch the read mark.
+        var metadata = AudioHistory != null && Loudness.CanNormalize(localPath)
+            ? JsonSerializer.Serialize(new { properties = new Dictionary<string, string?> { [AudioEditHistory.Property] = AudioHistory.Export(localPath) } })
+            : "{}";
+        return UploadAsync(HttpMethod.Patch, $"{baseUrl}/upload/drive/v3/files/{Q(fileId)}?uploadType=resumable&fields={Q(Fields)}&supportsAllDrives=true", metadata, localPath, ct);
+    }
 
     /// <summary>Resumable upload in two steps (start, then send the whole content); works for any file size.</summary>
     async Task<DriveFile> UploadAsync(HttpMethod method, string url, string metadata, string localPath, CancellationToken ct)

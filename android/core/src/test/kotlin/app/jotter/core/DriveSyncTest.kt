@@ -28,9 +28,12 @@ private class FakeDrive : RemoteDrive {
 
     override fun list(folderId: String) = items.values.map { it.file }
     override fun download(id: String, sink: OutputStream) { calls += "download $id"; sink.write(items.getValue(id).data.toByteArray()) }
-    override fun create(folderId: String, name: String, mime: String, content: () -> InputStream): RemoteFile {
+    override fun create(folderId: String, name: String, mime: String, audioProperty: String?, content: () -> InputStream): RemoteFile {
         calls += "create $name"
-        val id = put(name, content().readBytes().decodeToString()); return items.getValue(id).file
+        val id = put(name, content().readBytes().decodeToString())
+        val item = items.getValue(id)
+        item.file = item.file.copy(audioMark = audioProperty?.substringBefore(':').orEmpty())
+        return item.file
     }
     override fun updateContent(id: String, mime: String, content: () -> InputStream): RemoteFile {
         calls += "update $id"
@@ -74,6 +77,22 @@ class DriveSyncTest {
     private val state = linkedMapOf<String, SyncEntry>()
 
     private fun sync() = DriveSync(drive, folder, "F", state, {}).run()
+
+    @Test fun audioMarkFollowsRenameButNotARestoredRecording() {
+        val id = drive.put("a.wav", "audio")
+        val item = drive.items.getValue(id)
+        item.file = item.file.copy(audioMark = "NT", sha256 = java.security.MessageDigest.getInstance("SHA-256").digest("audio".toByteArray()).toHexString())
+        sync()
+        assertEquals("NT", state.getValue(id).audioMark)
+        folder.rename("a.wav", "b.wav")
+        sync()
+        assertEquals("NT", state.values.single().audioMark)
+        val next = drive.items.values.single()
+        next.file = next.file.copy(audioMark = "")
+        drive.change(next.file.id, "original")
+        sync()
+        assertEquals("", state.values.single().audioMark)
+    }
 
     @Test fun newDriveFilesAreDownloaded() {
         drive.put("2026-12-20 1000 Idea.m4a", "audio"); drive.put("2026-12-20 1000 Idea.txt", "words")

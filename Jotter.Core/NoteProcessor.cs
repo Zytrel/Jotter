@@ -10,7 +10,7 @@ public interface IAudioTools
     /// Normalizes and/or cuts silence at the start and end in one pass, keeping the format. Platforms that cannot trim only normalize.
     /// On failure the original must stay untouched.
     /// </summary>
-    void EditInPlace(string path, bool normalize, bool trim) { if (normalize) NormalizeInPlace(path); }
+    void EditInPlace(string path, bool normalize, bool trim, string? backupPath = null) { if (normalize) NormalizeInPlace(path); }
 }
 
 public record ProcessResult(string OriginalPath, string? NewPath, string Transcript, bool Deleted);
@@ -160,13 +160,13 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         // Point of no return: from here on nothing is cancelled any more.
         ct.ThrowIfCancellationRequested();
         EnsureUnchanged(path, before);   // the transcript would only cover part of a recording that grew meanwhile
-        backup?.Backup(path);   // if the copy fails, the error leaves the recording untouched and queued for Retry
+        var backupPath = backup?.Backup(path);   // if the copy fails, the error leaves the recording untouched and queued for Retry
         report?.Invoke(new ProgressInfo(ProgressKind.Normalizing));
         // Loudness is a nicety: if it fails (unusual sample rate, codec problem), the recording keeps its original audio and is still
         // transcribed and renamed, instead of failing again on every scan.
         if (Normalize || Trim)
         {
-            try { audio.EditInPlace(path, Normalize, Trim); }
+            try { audio.EditInPlace(path, Normalize, Trim, backupPath); }
             catch (Exception ex) { Log.Error("Normalizing/trimming failed, keeping the original audio of " + path, ex); }
         }
         var existing = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>();

@@ -30,6 +30,8 @@ data class RemoteFile(
     val id: String, val name: String, val mimeType: String, val size: Long, val md5: String, val created: Long, val modified: Long,
     /** Opened on some device (see [ReadMarks]). */
     val read: Boolean = false,
+    val audioMark: String = "",
+    val sha256: String = "",
 ) {
     val isFolder get() = mimeType == DriveApi.FOLDER_MIME
     val isGoogleDoc get() = mimeType.startsWith("application/vnd.google-apps.") && !isFolder
@@ -40,7 +42,7 @@ interface RemoteDrive {
     /** All non-trashed items directly inside the folder. */
     fun list(folderId: String): List<RemoteFile>
     fun download(id: String, sink: OutputStream)
-    fun create(folderId: String, name: String, mime: String, content: () -> InputStream): RemoteFile
+    fun create(folderId: String, name: String, mime: String, audioProperty: String? = null, content: () -> InputStream): RemoteFile
     fun updateContent(id: String, mime: String, content: () -> InputStream): RemoteFile
     /** Moves the file to the Drive trash (recoverable); a file that is already gone counts as done. */
     fun trash(id: String)
@@ -109,8 +111,12 @@ class DriveApi(
     }
 
     /** Uploads a new file into [folderId]. */
-    override fun create(folderId: String, name: String, mime: String, content: () -> InputStream): RemoteFile {
-        val meta = buildJsonObject { put("name", name); put("parents", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(folderId)) }) }
+    override fun create(folderId: String, name: String, mime: String, audioProperty: String?, content: () -> InputStream): RemoteFile {
+        val meta = buildJsonObject {
+            put("name", name)
+            put("parents", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(folderId)) })
+            if (audioProperty != null) put("properties", buildJsonObject { put("jotterAudio", audioProperty) })
+        }
         val body = MultipartBody.Builder().setType("multipart/related".toMediaType())
             .addPart(meta.toString().toRequestBody(JSON_MEDIA))
             .addPart(streaming(mime, content))
@@ -153,7 +159,9 @@ class DriveApi(
         fun str(k: String) = o[k]?.jsonPrimitive?.contentOrNull.orEmpty()
         fun time(k: String) = runCatching { Instant.parse(str(k)).toEpochMilli() }.getOrDefault(0L)
         return RemoteFile(str("id"), str("name"), str("mimeType"), str("size").toLongOrNull() ?: 0L, str("md5Checksum"), time("createdTime"), time("modifiedTime"),
-            read = o["properties"]?.jsonObject?.get(ReadMarks.KEY)?.jsonPrimitive?.contentOrNull == ReadMarks.VALUE)
+            read = o["properties"]?.jsonObject?.get(ReadMarks.KEY)?.jsonPrimitive?.contentOrNull == ReadMarks.VALUE,
+            audioMark = audioMark(o["properties"]?.jsonObject?.get("jotterAudio")?.jsonPrimitive?.contentOrNull, str("sha256Checksum")),
+            sha256 = str("sha256Checksum"))
     }
 
     private fun parse(text: String): JsonObject = json.parseToJsonElement(text).jsonObject
@@ -175,7 +183,13 @@ class DriveApi(
     companion object {
         const val FOLDER_MIME = "application/vnd.google-apps.folder"
         const val FOLDER_NAME = "Jotter"
-        const val FILE_FIELDS = "id,name,mimeType,size,md5Checksum,createdTime,modifiedTime,properties"
+        const val FILE_FIELDS = "id,name,mimeType,size,md5Checksum,sha256Checksum,createdTime,modifiedTime,properties"
+
+        // A content replacement can leave old custom properties on Drive. Never show stale edits.
+        internal fun audioMark(mark: String?, checksum: String): String {
+            if (checksum.length != 64 || mark == null || !mark.substringAfter(':', "").equals(checksum, ignoreCase = true)) return ""
+            return mark.substringBefore(':').takeIf { it == "N" || it == "T" || it == "NT" }.orEmpty()
+        }
         const val SCOPE = "https://www.googleapis.com/auth/drive.file"
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     }

@@ -39,6 +39,7 @@ data class DriveUiState(
     val error: String? = null,
     /** Google no longer grants access silently: the user has to sign in again (shown as a button, not as an error text). */
     val needsSignIn: Boolean = false,
+    val audioMarks: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -48,7 +49,8 @@ data class DriveUiState(
 class DriveManager private constructor(private val app: Application) {
     private val store = DriveStore(app)
     private val lock = Mutex()
-    private val _state = MutableStateFlow(DriveUiState(store.enabled, store.email, lastSync = store.lastSync))
+    private fun audioMarks() = store.entries().values.filter { it.audioMark.isNotEmpty() }.associate { it.name to it.audioMark }
+    private val _state = MutableStateFlow(DriveUiState(store.enabled, store.email, lastSync = store.lastSync, audioMarks = audioMarks()))
     val state: StateFlow<DriveUiState> = _state.asStateFlow()
 
     val enabled get() = store.enabled
@@ -107,7 +109,8 @@ class DriveManager private constructor(private val app: Application) {
             try {
                 val report = withContext(Dispatchers.IO) { run(store, toTrash) }
                 this.store.lastSync = System.currentTimeMillis()
-                _state.update { it.copy(syncing = false, error = null, needsSignIn = false, lastSync = this.store.lastSync) }
+                val marks = withContext(Dispatchers.IO) { audioMarks() }
+                _state.update { it.copy(syncing = false, error = null, needsSignIn = false, lastSync = this.store.lastSync, audioMarks = marks) }
                 if (report.localChanged) _localChanges.tryEmit(Unit)
                 report
             } catch (e: Exception) { fail(e); null }

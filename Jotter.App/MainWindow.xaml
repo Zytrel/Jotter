@@ -296,7 +296,18 @@
                 <TextBlock x:Name="RetranscribeText" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
-            <TextBlock x:Name="MetaText" Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <WrapPanel VerticalAlignment="Center" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource Muted}">
+              <TextBlock x:Name="MetaText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              <WrapPanel x:Name="AudioActions" Visibility="Collapsed">
+                <TextBlock x:Name="AudioText" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                <Button x:Name="RestoreAudio" Style="{StaticResource IconButton}" Width="24" Height="24" Margin="4,0,0,0"
+                        Visibility="Collapsed" Click="RestoreAudio_Click">
+                  <Path Width="14" Height="14" Stroke="{Binding Foreground, ElementName=RestoreAudio}" StrokeThickness="1.4"
+                        StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                        Data="M2,5 A5,5 0 1 1 2.4,10.2 M2,1.8 V5 H5.2"/>
+                </Button>
+              </WrapPanel>
+            </WrapPanel>
           </DockPanel>
           <!-- The title is edited in place: Enter or leaving the box renames the note, Esc cancels. -->
           <TextBox x:Name="TitleBox" Grid.Row="1" Style="{StaticResource PageText}" Margin="0,12,0,0" FontFamily="{StaticResource SerifDisplay}" FontSize="32"

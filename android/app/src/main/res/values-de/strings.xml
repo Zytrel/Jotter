@@ -62,6 +62,10 @@
     <string name="pause">Pause</string>
     <string name="resume">Fortsetzen</string>
     <string name="discard">Verwerfen</string>
+    <string name="discard_transcript_changes">Ungespeicherte Änderungen am Transkript verwerfen?</string>
+    <string name="keep_editing">Weiter bearbeiten</string>
+    <string name="audio_normalized">Lautstärke normalisiert</string>
+    <string name="audio_trimmed">Gekürzt</string>
     <string name="discard_confirm">Diese Aufnahme verwerfen? Sie kann nicht wiederhergestellt werden.</string>
     <string name="mic_denied">Zum Aufnehmen braucht Jotter die Mikrofon-Berechtigung. Erlaube sie in den App-Einstellungen von Android.</string>
     <string name="record_failed">Die Aufnahme ist fehlgeschlagen. Nutzt eine andere App das Mikrofon?</string>
