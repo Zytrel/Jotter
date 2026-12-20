@@ -110,7 +110,7 @@ fun RecordTab(player: AudioPlayer, settings: JotterSettings) {
     }
 
     val startedAt = if (state.active) state.startedAt else now
-    val name = NoteNaming.placeholderName(LocalDateTime.ofInstant(Instant.ofEpochMilli(startedAt), ZoneId.systemDefault()), emptyList(), settings.alwaysCounter)
+    val name = NoteNaming.placeholderName(LocalDateTime.ofInstant(Instant.ofEpochMilli(startedAt), ZoneId.systemDefault()), emptyList())
     val extension = if (settings.format == "ogg") "ogg" else "m4a"
 
     Column(Modifier.fillMaxSize().navigationBarsPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {

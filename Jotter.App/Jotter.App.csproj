@@ -22,7 +22,8 @@
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
     <Resource Include="Assets\Jotter.ico" />
-    <Resource Include="Assets\JotterDark.ico" />
+    <Resource Include="Assets\TrayDark.ico" />
+    <Resource Include="Assets\TrayLight.ico" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Jotter.Core\Jotter.Core.csproj" />

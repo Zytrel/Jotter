@@ -238,7 +238,7 @@ class RecordingService : Service() {
             }
             withContext(Dispatchers.IO) {
                 val start = LocalDateTime.ofInstant(Instant.ofEpochMilli(startedAt), ZoneId.systemDefault())
-                runCatching { WearInbox(applicationContext).storeLocal(start, recorded, settings.alwaysCounter) }
+                runCatching { WearInbox(applicationContext).storeLocal(start, recorded) }
                     .onFailure { Log.w(TAG, "Cannot save the recording: ${it.message}"); Recorder.failed.value = true }
             }
             Recorder.saved.update { it + 1 }
@@ -283,7 +283,7 @@ class RecordingService : Service() {
             this, 1, Intent(this, RecordingService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
         )
         return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(R.drawable.ic_stat_feather)
             .setContentTitle(getString(R.string.recording_notification))
             .setContentIntent(open)
             .addAction(0, getString(R.string.stop_recording), stop)

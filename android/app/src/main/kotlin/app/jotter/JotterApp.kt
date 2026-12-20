@@ -193,7 +193,6 @@ fun JotterApp(vm: MainViewModel) {
                     SettingsPage.Files -> FilesSettings(
                         state, vm,
                         onTrash = { trashReturn = Screen.SettingsPage; screen = Screen.Trash },
-                        onCloud = { page = SettingsPage.Cloud },
                     )
                     SettingsPage.Advanced -> AdvancedSettings(state, vm)
                     SettingsPage.Cloud -> CloudSettings(state, vm)

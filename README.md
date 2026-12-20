@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/icon.png" alt="Jotter" width="128"></p>
+
 # Jotter
 
 English | [Deutsch](README.de.md)
