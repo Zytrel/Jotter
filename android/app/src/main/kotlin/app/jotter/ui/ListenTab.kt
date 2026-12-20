@@ -24,7 +24,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.animation.AnimatedVisibility
@@ -258,7 +258,7 @@ private fun NoteRow(
                         DropdownMenuItem(text = { Text(stringResource(R.string.retranscribe)) }, onClick = { moreOpen = false; onRetranscribe() })
                     }
                 }
-                IconButton(onClick = onOpen) { Icon(Icons.Filled.Fullscreen, stringResource(R.string.open_transcript)) }
+                IconButton(onClick = onOpen) { Icon(Icons.Filled.Description, stringResource(R.string.open_transcript)) }
             }
         }
     }
