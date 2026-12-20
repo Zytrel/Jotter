@@ -25,6 +25,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+private class SignInNeeded : Exception()
+
 data class DriveUiState(
     val signedIn: Boolean = false,
     val email: String = "",
@@ -33,6 +35,8 @@ data class DriveUiState(
     val lastSync: Long = 0,
     /** Last problem, already worded (English: provider errors are not translated); null when the last run was fine. */
     val error: String? = null,
+    /** Google no longer grants access silently: the user has to sign in again (shown as a button, not as an error text). */
+    val needsSignIn: Boolean = false,
 )
 
 /**
@@ -86,6 +90,7 @@ class DriveManager private constructor(private val app: Application) {
 
     private fun fail(e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e
+        if (e is SignInNeeded) { _state.update { it.copy(syncing = false, error = null, needsSignIn = true) }; return }
         _state.update { it.copy(syncing = false, error = e.message ?: e.javaClass.simpleName) }
     }
 
@@ -96,11 +101,11 @@ class DriveManager private constructor(private val app: Application) {
     suspend fun sync(store: NoteStore, toTrash: Boolean): DriveSyncReport? {
         if (!this.store.enabled) return null
         return lock.withLock {
-            _state.update { it.copy(syncing = true) }
+            _state.update { it.copy(syncing = true, error = null) }
             try {
                 val report = withContext(Dispatchers.IO) { run(store, toTrash) }
                 this.store.lastSync = System.currentTimeMillis()
-                _state.update { it.copy(syncing = false, error = null, lastSync = this.store.lastSync) }
+                _state.update { it.copy(syncing = false, error = null, needsSignIn = false, lastSync = this.store.lastSync) }
                 if (report.localChanged) _localChanges.tryEmit(Unit)
                 report
             } catch (e: Exception) { fail(e); null }
@@ -111,7 +116,7 @@ class DriveManager private constructor(private val app: Application) {
     private suspend fun run(noteStore: NoteStore, toTrash: Boolean): DriveSyncReport {
         val token = when (val r = GoogleAuthorizer.authorize(app)) {
             is AuthResult.Token -> r.accessToken
-            is AuthResult.Consent -> throw IllegalStateException("Google needs you to sign in again (Settings, Google Drive).")
+            is AuthResult.Consent -> throw SignInNeeded()
         }
         val api = DriveApi({ token })
         val entries = store.entries()
