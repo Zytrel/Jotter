@@ -84,6 +84,10 @@ public partial class MainWindow : Window
         RetranscribeBtn.Content = Strings.Get("RetranscribeIcon");
         DeleteBtn.Content = Strings.Get("DeleteIcon");
         ListHeader.Text = Strings.Get("ListHeader");
+        SearchPlaceholder.Text = Strings.Get("SearchHint");
+        SearchBox.ToolTip = Strings.Get("Tip.Search");
+        SearchClear.ToolTip = Strings.Get("SearchClear");
+        NoMatchText.Text = Strings.Get("SearchNoMatch");
         UpdateHeader();
         UpdatePauseUi();
         NotesList_SelectionChanged(null!, null!);
@@ -1041,7 +1045,7 @@ public partial class MainWindow : Window
         finally
         {
             scanning = false; runCts?.Dispose(); runCts = null;
-            if (renamedTo != null) { if (editedNotes.Remove(name)) editedNotes.Add(renamedTo); unread.Rename(name, renamedTo); RefreshList(); NotesList.SelectedItem = renamedTo; }
+            if (renamedTo != null) { if (editedNotes.Remove(name)) editedNotes.Add(renamedTo); unread.Rename(name, renamedTo); RefreshList(); SelectNote(renamedTo); }
             NotesList_SelectionChanged(null!, null!);
         }
         if (error != "") SetStatus(error);
@@ -1083,7 +1087,7 @@ public partial class MainWindow : Window
             {
                 var wasSelected = Selected == name;
                 unread.Rename(name, renamedTo); RefreshList();
-                if (wasSelected) NotesList.SelectedItem = renamedTo;   // the note has a new name now
+                if (wasSelected) SelectNote(renamedTo);   // the note has a new name now
             }
             NotesList_SelectionChanged(null!, null!);
         }
@@ -1096,13 +1100,21 @@ public partial class MainWindow : Window
     void RefreshList()
     {
         var sel = Selected;
-        if (!AudioFolder.IsUsable(folder)) { recordingCount = null; if (NotesList.ItemsSource is List<string> { Count: > 0 }) NotesList.ItemsSource = new List<string>(); return; }
+        if (!AudioFolder.IsUsable(folder))
+        {
+            recordingCount = null; allNames = new(); transcriptCache.Clear();
+            if (NotesList.ItemsSource is List<string> { Count: > 0 }) NotesList.ItemsSource = new List<string>();
+            UpdateNoMatch(0);
+            return;
+        }
         // (the unread state is synced below, once the names are known)
         var files = NoteProcessor.ListFiles(folder);
         recordingCount = files.Count(NoteFiles.IsAudio);
-        var names = NoteFiles.Names(files);
-        var dotsChanged = unread.Sync(folder, names);
+        allNames = NoteFiles.Names(files);
+        var dotsChanged = unread.Sync(folder, allNames);
         if (sel != null && IsVisible && unread.MarkRead(sel)) dotsChanged = true;   // the note on screen is not "new" any more
+        var names = Filtered(allNames);
+        UpdateNoMatch(names.Count);
         if (NotesList.ItemsSource is List<string> current && current.SequenceEqual(names))
         {
             if (dotsChanged) RefreshDots();
@@ -1122,12 +1134,132 @@ public partial class MainWindow : Window
         NotesList.ItemsSource = names;
         if (sel != null && names.Contains(sel)) NotesList.SelectedItem = sel;
         UpdateHeader();
+        foreach (var gone in transcriptCache.Keys.Where(k => !allNames.Contains(k)).ToList()) transcriptCache.Remove(gone);
+    }
+
+    // ---- Search: the list shows only the notes whose name or transcript contains every word typed into the search box ----
+
+    List<string> allNames = new();   // all notes of the folder at the last listing; the list shows Filtered(allNames)
+    string[] searchTerms = [];
+    System.Windows.Threading.DispatcherTimer? searchTimer;
+    // Transcripts read for searching, by note, with the file time they were read at (re-read only when the .txt changed).
+    readonly Dictionary<string, (DateTime Written, string Text)> transcriptCache = new();
+
+    List<string> Filtered(List<string> names) =>
+        searchTerms.Length == 0 ? names : names.Where(n => NoteSearch.Matches(n, () => SearchText(n), searchTerms)).ToList();
+
+    /// <summary>Transcript text to search in: the text box for the shown note (it may hold unsaved edits), otherwise the .txt.</summary>
+    string? SearchText(string name)
+    {
+        if (name == shownNote) return TranscriptBox.Text;
+        try
+        {
+            var txt = Path.Combine(folder, name + ".txt");
+            if (!File.Exists(txt)) return null;
+            var written = File.GetLastWriteTimeUtc(txt);
+            if (transcriptCache.TryGetValue(name, out var c) && c.Written == written) return c.Text;
+            var text = File.ReadAllText(txt);
+            transcriptCache[name] = (written, text);
+            return text;
+        }
+        catch (Exception) { return null; }   // locked or being written right now: the name still counts
+    }
+
+    void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        var empty = SearchBox.Text.Length == 0;
+        SearchPlaceholder.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        SearchClear.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        // Short pause while typing, so a long list is not filtered (and transcripts read) after every key.
+        searchTimer ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(150), System.Windows.Threading.DispatcherPriority.Input,
+            (_, _) => ApplySearch(), Dispatcher) { IsEnabled = false };
+        searchTimer.Stop();
+        if (empty) ApplySearch(); else searchTimer.Start();
+    }
+
+    /// <summary>Filters the list by the current search text; the selected note stays selected while it still matches.</summary>
+    void ApplySearch()
+    {
+        searchTimer?.Stop();
+        var terms = NoteSearch.Terms(SearchBox.Text);
+        if (terms.SequenceEqual(searchTerms) && NotesList.ItemsSource != null) return;
+        searchTerms = terms;
+        var names = Filtered(allNames);
+        UpdateNoMatch(names.Count);
+        if (NotesList.ItemsSource is List<string> current && current.SequenceEqual(names)) return;
+        var sel = Selected ?? hiddenSelection;
+        NotesList.ItemsSource = names;
+        // A note the search hid comes back selected once it matches again (e.g. when the search is cleared).
+        if (sel != null && names.Contains(sel)) { hiddenSelection = null; NotesList.SelectedItem = sel; }
+        else hiddenSelection = sel;
+    }
+    string? hiddenSelection;   // selected note that the current search hides
+
+    void UpdateNoMatch(int shown) =>
+        NoMatchText.Visibility = shown == 0 && searchTerms.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    void ClearSearch()
+    {
+        if (SearchBox.Text.Length == 0) return;
+        SearchBox.Text = "";   // TextChanged filters at once for an empty box
+    }
+
+    /// <summary>Selects a note, clearing the search first when the note is not in the filtered list (e.g. renamed to a title that no longer matches).</summary>
+    void SelectNote(string name)
+    {
+        if (searchTerms.Length > 0 && NotesList.ItemsSource is List<string> shown && !shown.Contains(name) && allNames.Contains(name)) ClearSearch();
+        NotesList.SelectedItem = name;
+    }
+
+    void SearchClear_Click(object sender, RoutedEventArgs e) { ClearSearch(); SearchBox.Focus(); }
+
+    void SearchFrame_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject d && IsInside(d, SearchClear)) return;
+        if (!SearchBox.IsKeyboardFocusWithin) { SearchBox.Focus(); SearchBox.CaretIndex = SearchBox.Text.Length; e.Handled = true; }
+    }
+
+    static bool IsInside(DependencyObject d, DependencyObject parent)
+    {
+        for (; d != null; d = System.Windows.Media.VisualTreeHelper.GetParent(d)) if (d == parent) return true;
+        return false;
+    }
+
+    void SearchBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case System.Windows.Input.Key.Escape:
+                e.Handled = true;
+                if (SearchBox.Text.Length > 0) ClearSearch(); else NotesList.Focus();
+                break;
+            case System.Windows.Input.Key.Down:
+            case System.Windows.Input.Key.Enter:
+                // On to the results: the selected note, or the first one.
+                e.Handled = true;
+                ApplySearch();
+                if (NotesList.Items.Count == 0) break;
+                if (NotesList.SelectedIndex < 0) NotesList.SelectedIndex = 0;
+                NotesList.UpdateLayout();
+                if (NotesList.ItemContainerGenerator.ContainerFromIndex(NotesList.SelectedIndex) is ListBoxItem item) item.Focus(); else NotesList.Focus();
+                break;
+        }
+    }
+
+    void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.F && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
+        {
+            e.Handled = true;
+            SearchBox.Focus(); SearchBox.SelectAll();
+        }
     }
 
     void NotesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (refreshingDots) return;
         var name = Selected;
+        if (name != null) hiddenSelection = null;   // another note was chosen during a search: that one stays selected afterwards
         if (name != null && IsVisible && unread.MarkRead(name)) RefreshDots();   // opening a note clears its dot
         SaveTranscript();   // keep edits of the note that was shown before
         StopPlayback();   // position and length belong to the selected note
@@ -1331,7 +1463,7 @@ public partial class MainWindow : Window
         }
         RefreshList();
         RefreshRenameRow();
-        NotesList.SelectedItem = name;
+        SelectNote(name);
         _ = SyncNowAsync();
         NotesList.Focus();
     }
