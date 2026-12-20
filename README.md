@@ -15,7 +15,7 @@ There is no default audio folder, so a fresh install touches nothing: the status
 
 **Backup:** with "Back up original recordings" on (default), each recording is copied unchanged to a `Backup` folder inside the audio folder (or a folder you choose) before its loudness is normalized or it is deleted for having no speech. Whatever Jotter deletes (also with the Delete button, including the transcript) goes to the Recycle Bin. If the copy fails, the recording is left untouched and retried. Files in the backup folder are never processed. This needs about as much extra disk space as the recordings; switch it off in the settings if you do not want it. Optionally, "Delete backups older than N days/weeks/months" removes old backups permanently (off by default; counted from when the copy was made; checked at start and daily; only audio files directly in the backup folder).
 
-The gear button in the header opens the settings: interface language, speech recognition language, audio folder, theme (dark, light, follow system), what happens when the window is closed and whether Jotter starts in the tray or with Windows (see Tray), and the model/device choice. The three small status lights in the header (GPU, CPU, Cloud) are green while that part is working and show a red x if something failed in the last run.
+The gear button in the header opens the settings: interface language, speech recognition language, audio folder (or a Google Drive folder, see below), theme (dark, light, follow system), what happens when the window is closed and whether Jotter starts in the tray or with Windows (see Tray), and the model/device choice. The three small status lights in the header (GPU, CPU, Cloud) are green while that part is working and show a red x if something failed in the last run.
 
 The UI shows the list of notes, the transcript of the selected note (you can edit it; it is saved when you leave the box), and Play / Re-transcribe / Rename / Delete buttons. Named recordings that have no transcript yet get a transcript, without being renamed. The UI language is English or German (default: English); the speech language can be auto-detected or set.
 
@@ -76,6 +76,22 @@ Settings, page "Online services": you can use an online provider instead of the 
 | Custom OpenAI-compatible | yes | yes | e.g. Azure OpenAI (paste the full deployment URL), LM Studio, Ollama |
 
 Defaults for endpoints and models can change over time; they are only presets and can be overwritten. Switching a provider on asks for confirmation: the audio (transcription) or the transcript text (titles/corrections) is then sent to that provider, and free tiers may use data to improve the provider's products. API keys are stored encrypted with Windows DPAPI for your user and are never logged. Only `https` endpoints are accepted (`http` only for localhost). If an API call fails, Jotter uses the local model and shows a warning. API transcripts have no "unclear word" marks. Long notes may exceed provider upload limits (then the local model is used).
+
+## Google Drive (optional)
+
+Settings, "Google Drive…": tick "Use Google Drive" and click **Sign in with Google** (your browser opens; nothing else to set up). Jotter creates its own folder **Jotter** in your My Drive (the Android app uses the same folder) and keeps a local working copy of it in `%LocalAppData%\Jotter\drive`, synced both ways:
+
+- At the start of every run (and every 2 minutes while Jotter is open or processing in the background) new recordings are downloaded from the Drive folder and processed as usual.
+- Afterwards the renamed/normalized recordings and the transcripts are uploaded to the same folder. Renaming, deleting and re-transcribing in Jotter are synced as well.
+- Nothing is deleted for good: notes you remove (and recordings without speech) go to the Drive trash. A file deleted on Drive stays on your PC. If a file was changed on both sides (or a different local file with the same name exists), the **newer version wins**; the older local version is kept in `.replaced` inside the working copy (never synced). Sub-folders are not scanned.
+- If the sync fails (offline, sign-in expired), local processing continues and a warning with a log link is shown.
+- The Drive folder replaces the local audio folder while it is switched on; switch it off to go back.
+
+**What Jotter can see.** Jotter asks only for the Google scope `drive.file` ("files created by this app"): it sees the `Jotter` folder and the files in it that Jotter or the Jotter Android app created, and nothing else in your Drive. Files that you drop into that folder by hand are not visible to this scope. If you want to use a folder of your own choice, install Google's Drive for desktop and point the audio folder at it instead; that works without signing in.
+
+The sign-in is the OAuth "installed app" flow (system browser, loopback redirect, PKCE). The sign-in token is stored encrypted with Windows DPAPI for your user and is never logged. "Sign out" also revokes it at Google. Recordings are only exchanged between your PC and your own Drive; with the optional API backends switched on, audio/text goes to those providers as described above.
+
+**Own Google client (advanced, for forks).** Jotter has a Desktop client of the Jotter Google Cloud project built in (`GoogleClientConfig`). To use your own project instead: create a project, enable the **Google Drive API**, set up the OAuth consent screen (External, scope `drive.file`, your account as test user), create an OAuth client of type **Desktop app**, and either enter its id and secret under "Advanced" in the Drive dialog, import its downloaded JSON there, put it next to `Jotter.App.exe` as `google-client.json`, or set `JOTTER_GOOGLE_CLIENT_ID` and `JOTTER_GOOGLE_CLIENT_SECRET`. A desktop client's secret is not confidential in Google's model. Note that `drive.file` only sees files created by the same Google Cloud project, so the Android app and the PC must use clients of the same project to share the folder.
 
 ## Updates
 
