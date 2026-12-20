@@ -41,8 +41,6 @@ data class JotterSettings(
     /** Deleted recordings go to the "Recently deleted" folder first. */
     val trash: Boolean = true,
     val trashDays: Int = 30,
-    /** Number the first recording of a minute too: "2026-12-03 0505h (1)". */
-    val alwaysCounter: Boolean = false,
     /** Keep a ".nomedia" file in the audio folder so gallery and music apps skip it. */
     val hideFromMedia: Boolean = false,
 
@@ -92,7 +90,6 @@ class SettingsStore(context: Context) {
         echoCancellation = prefs.getBoolean("echoCancellation", false),
         trash = prefs.getBoolean("trash", true),
         trashDays = prefs.getInt("trashDays", 30).coerceIn(1, 365),
-        alwaysCounter = prefs.getBoolean("alwaysCounter", false),
         hideFromMedia = prefs.getBoolean("hideFromMedia", false),
         dimScreen = prefs.getBoolean("dimScreen", false),
         audioLossCheck = prefs.getBoolean("audioLossCheck", true),
@@ -124,7 +121,6 @@ class SettingsStore(context: Context) {
             .putBoolean("echoCancellation", s.echoCancellation)
             .putBoolean("trash", s.trash)
             .putInt("trashDays", s.trashDays)
-            .putBoolean("alwaysCounter", s.alwaysCounter)
             .putBoolean("hideFromMedia", s.hideFromMedia)
             .putBoolean("dimScreen", s.dimScreen)
             .putBoolean("audioLossCheck", s.audioLossCheck)

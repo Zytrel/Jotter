@@ -45,13 +45,10 @@ object NoteNaming {
         }
     }
 
-    /**
-     * Name of a not yet titled recording: "2026-12-11 1930h", with " (2)" ... when the minute is taken. Same scheme as the Windows app.
-     * With [alwaysCounter] the first recording of a minute gets " (1)" too.
-     */
-    fun placeholderName(t: LocalDateTime, existing: Collection<String>, alwaysCounter: Boolean = false): String {
+    /** Name of a not yet titled recording: "2026-12-11 1930h", with " (2)" ... when the minute is taken. Same scheme as the Windows app. */
+    fun placeholderName(t: LocalDateTime, existing: Collection<String>): String {
         val c = nextCounter(t, existing)
-        return prefix(t) + if (c <= 1 && !alwaysCounter) "" else " ($c)"
+        return prefix(t) + if (c <= 1) "" else " ($c)"
     }
 
     fun prefix(t: LocalDateTime): String = t.format(prefixFormat) + "h"

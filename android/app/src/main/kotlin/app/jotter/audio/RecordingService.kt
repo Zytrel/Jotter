@@ -238,7 +238,7 @@ class RecordingService : Service() {
             }
             withContext(Dispatchers.IO) {
                 val start = LocalDateTime.ofInstant(Instant.ofEpochMilli(startedAt), ZoneId.systemDefault())
-                runCatching { WearInbox(applicationContext).storeLocal(start, recorded, settings.alwaysCounter) }
+                runCatching { WearInbox(applicationContext).storeLocal(start, recorded) }
                     .onFailure { Log.w(TAG, "Cannot save the recording: ${it.message}"); Recorder.failed.value = true }
             }
             Recorder.saved.update { it + 1 }
