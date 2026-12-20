@@ -340,6 +340,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // --- Google Drive upload (optional; see cloud/DriveManager) ---
 
     /** Uploads what changed in the audio folder, if the user signed in to Google. */
+    /** Pull-to-refresh: rescans the folder and, when Google Drive sync is on, runs the Drive sync; returns when both are done. */
+    suspend fun pullRefresh() {
+        refresh()
+        job?.join()
+        if (drive.enabled) drive.sync { all.flatMap { listOfNotNull(it.audio, it.transcript) } }
+    }
+
     fun driveSync() {
         if (!drive.enabled) return
         viewModelScope.launch { drive.sync { all.flatMap { listOfNotNull(it.audio, it.transcript) } } }
