@@ -255,8 +255,11 @@ public partial class MainWindow : Window
     /// <summary>The cloud icon: Settings, straight to the Google Drive dialog.</summary>
     void DriveCloud_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => OpenSettings(true);
 
+    bool settingsOpen;
+
     void OpenSettings(bool openDrive)
     {
+        if (settingsOpen) return;   // one sheet only, however the request arrives (automation, a queued click)
         SaveTranscript();   // while the transcript path still points to the current folder
         var folderBefore = folder;
         var driveBefore = settings.Drive.Usable ? settings.Drive.FolderId : "";   // the Drive dialog saves its settings at once, so the old folder has to be noted before
@@ -266,7 +269,8 @@ public partial class MainWindow : Window
         // The settings open as a sheet on the right side of this window; the rest is dimmed meanwhile.
         Scrim.Visibility = Visibility.Visible;
         bool? ok;
-        try { ok = dlg.ShowDialog(); } finally { Scrim.Visibility = Visibility.Collapsed; }
+        settingsOpen = true;
+        try { ok = dlg.ShowDialog(); } finally { settingsOpen = false; Scrim.Visibility = Visibility.Collapsed; }
         if (ok != true) return;
         modelLoadBlocked = false;
         var r = dlg.Result;
@@ -724,6 +728,7 @@ public partial class MainWindow : Window
         var d = settings.Drive;
         if (!d.Usable || !AudioFolder.IsUsable(folder)) return null;
         var token = runCts?.Token ?? CancellationToken.None;
+        var statusBefore = StatusKey;
         try
         {
             driveSyncing = true;
@@ -755,7 +760,8 @@ public partial class MainWindow : Window
         {
             driveSyncing = false;
             DriveCloudPulse.BeginAnimation(OpacityProperty, null);
-            StatusKey = "Working"; SetStatus("");
+            // Back to what the line said before: the sync at the end of a run used to leave "working" behind for good.
+            StatusKey = statusBefore == "SyncingDrive" ? "Ready" : statusBefore; SetStatus("");
         }
     }
 
