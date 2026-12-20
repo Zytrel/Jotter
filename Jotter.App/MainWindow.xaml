@@ -115,7 +115,17 @@
                 <TextBlock x:Name="StatusText" Foreground="{DynamicResource Muted}" MaxWidth="320" TextTrimming="CharacterEllipsis"/>
                 <ToggleButton x:Name="AutoSwitch" Style="{StaticResource SwitchToggle}" Margin="14,0,0,0" FontSize="12" Click="Pause_Click"/>
               </StackPanel>
-              <TextBlock x:Name="FolderText" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right" Margin="0,2,0,0"/>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,2,0,0">
+                <TextBlock x:Name="FolderText" Foreground="{DynamicResource Muted}"/>
+                <!-- Tiny, on the folder line: Google Drive is on (red and struck through while it cannot sync); sync now -->
+                <StackPanel x:Name="DriveIcons" Orientation="Horizontal" Visibility="Collapsed" Height="14">
+                  <Grid Margin="6,0,0,0" VerticalAlignment="Center" Background="Transparent">
+                    <TextBlock x:Name="DriveCloud" Text="☁" FontSize="10" Foreground="{DynamicResource Muted}"/>
+                    <Line x:Name="DriveCloudStrike" X1="0" Y1="11" X2="11" Y2="1" Stroke="{DynamicResource Danger}" StrokeThickness="1.2" Visibility="Collapsed"/>
+                  </Grid>
+                  <Button x:Name="DriveRefresh" Style="{StaticResource LinkButton}" Content="↻" FontSize="10" Margin="5,0,0,0" VerticalAlignment="Center" Click="DriveRefresh_Click"/>
+                </StackPanel>
+              </StackPanel>
             </StackPanel>
           </Grid>
           <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" TextBlock.FontSize="12">

@@ -117,6 +117,16 @@ public partial class MainWindow : Window
     /// <summary>Header right side: folder · note count · processing status.</summary>
     void UpdateHeader()
     {
+        var driveOn = settings.Drive.Usable;
+        if ((DriveIcons.Visibility == Visibility.Visible) != driveOn)
+        {
+            DriveIcons.Visibility = driveOn ? Visibility.Visible : Visibility.Collapsed;
+            DriveIcons.UpdateLayout();
+        }
+        DriveCloud.Foreground = (System.Windows.Media.Brush)FindResource(driveError == null ? "Muted" : "Danger");
+        DriveCloudStrike.Visibility = driveError == null ? Visibility.Collapsed : Visibility.Visible;
+        DriveCloud.ToolTip = driveError == null ? Strings.Get("DriveOn") : Strings.Get("DriveOff", driveError);
+        DriveRefresh.ToolTip = Strings.Get("DriveRefreshNow");
         FitFolder();
         FolderText.ToolTip = settings.Drive.Usable ? folder + "\n" + settings.Drive.FolderPath : folder;
         SettingsBtn.ToolTip = Strings.Get("Settings");
@@ -159,7 +169,7 @@ public partial class MainWindow : Window
     void FitFolder()
     {
         if (!AudioFolder.IsSet(folder)) { FolderText.Text = Strings.Get("FolderNone"); return; }
-        double avail = FolderHost.ActualWidth;
+        double avail = FolderHost.ActualWidth - (DriveIcons.Visibility == Visibility.Visible ? DriveIcons.ActualWidth : 0);
         double Width(string t) => new System.Windows.Media.FormattedText(t, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
             new System.Windows.Media.Typeface(FolderText.FontFamily, FolderText.FontStyle, FolderText.FontWeight, FolderText.FontStretch), FolderText.FontSize,
             System.Windows.Media.Brushes.Black, System.Windows.Media.VisualTreeHelper.GetDpi(this).PixelsPerDip).Width;
@@ -638,6 +648,7 @@ public partial class MainWindow : Window
             StatusKey = "SyncingDrive"; SetStatus("");
             var sync = new DriveSync(new DriveClient(new GoogleAuth(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)), d.FolderId, folder);
             await Task.Run(() => sync.SyncAsync(token));
+            driveError = null;
             RefreshList();
             return null;
         }
@@ -645,6 +656,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             Log.Error("Google Drive sync failed", ex);
+            driveError = ex.Message;   // shown by the cloud icon (red, struck through); the warning strip only appears after a manual sync
             return Strings.Get("DriveSyncFailed", ex.Message);
         }
         finally { StatusKey = "Working"; SetStatus(""); }
@@ -661,8 +673,20 @@ public partial class MainWindow : Window
         if (warning != null) ShowDriveWarning(warning);
     }
 
+    string? driveError;        // the last Drive sync failed (offline, signed out, ...): the cloud icon shows it
+    bool driveManualSync;      // the user pressed the sync button: a failure is also shown in the strip once
+
+    void DriveRefresh_Click(object sender, RoutedEventArgs e)
+    {
+        if (!settings.Drive.Usable || scanning) return;   // a run is active; it syncs at its start and end
+        driveManualSync = true;
+        _ = ScanAndProcessAsync();   // sync from Drive, process what is new, sync back
+    }
+
     void ShowDriveWarning(string text)
     {
+        var manual = driveManualSync; driveManualSync = false;
+        if (!manual) return;   // background polls every 2 minutes: the icon shows it, no repeated warning
         if (ProgressStrip.Visibility == Visibility.Visible) return;   // an error of the processing run is shown there already; this one is in the log
         ShowStrip(false);
         FinishStrip(0, "", [text]);
