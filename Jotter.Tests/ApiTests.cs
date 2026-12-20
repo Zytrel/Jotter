@@ -243,7 +243,7 @@ public class RetranscribeTests : IDisposable
 
     [Fact] public async Task OverwritesTranscriptButKeepsName()
     {
-        var a = Path.Combine(dir, "2026-12-03 0505h - Old.m4a"); File.WriteAllText(a, "x");
+        var a = Path.Combine(dir, "2026-12-03 0505 - Old.m4a"); File.WriteAllText(a, "x");
         File.WriteAllText(Path.ChangeExtension(a, ".txt"), "old");
         var p = new NoteProcessor(new Audio(), new Tr("Brand new transcript."), new HeuristicTitleGenerator());
         Assert.Equal("Brand new transcript.", await p.RetranscribeAsync(a));
@@ -253,7 +253,7 @@ public class RetranscribeTests : IDisposable
 
     [Fact] public async Task EmptyResultKeepsOldTranscript()
     {
-        var a = Path.Combine(dir, "2026-12-03 0505h - Old.m4a"); File.WriteAllText(a, "x");
+        var a = Path.Combine(dir, "2026-12-03 0505 - Old.m4a"); File.WriteAllText(a, "x");
         File.WriteAllText(Path.ChangeExtension(a, ".txt"), "old");
         var p = new NoteProcessor(new Audio(), new Tr(""), new HeuristicTitleGenerator());
         await Assert.ThrowsAsync<NoSpeechException>(() => p.RetranscribeAsync(a));
@@ -262,7 +262,7 @@ public class RetranscribeTests : IDisposable
 
     [Fact] public async Task RetranscribeNeverRenames()
     {
-        var a = Path.Combine(dir, "2026-12-03 0505h - Old.m4a"); File.WriteAllText(a, "x");
+        var a = Path.Combine(dir, "2026-12-03 0505 - Old.m4a"); File.WriteAllText(a, "x");
         var p = new NoteProcessor(new Audio(), new Tr("Completely different content here."), new HeuristicTitleGenerator());
         await p.RetranscribeAsync(a);
         Assert.Equal([a, Path.ChangeExtension(a, ".txt")], Directory.GetFiles(dir).OrderBy(f => f.EndsWith(".txt")));
@@ -351,38 +351,38 @@ public class RetranscribeRenameTests : IDisposable
         var a = Path.Combine(dir, "2026-12-06 11-35 - Recording.m4a"); File.WriteAllText(a, "x");
         var p = new NoteProcessor(new Audio(), new Tr("Call the dentist tomorrow."), new Title("Dentist call"));
         var r = await p.RetranscribeAndRenameAsync(a);
-        Assert.Equal(Path.Combine(dir, "2026-12-06 1135h - Dentist call.m4a"), r.AudioPath);
-        Assert.Equal(["2026-12-06 1135h - Dentist call.m4a", "2026-12-06 1135h - Dentist call.txt"], Files());
-        Assert.Equal("Call the dentist tomorrow.", File.ReadAllText(Path.Combine(dir, "2026-12-06 1135h - Dentist call.txt")));
+        Assert.Equal(Path.Combine(dir, "2026-12-06 1135 - Dentist call.m4a"), r.AudioPath);
+        Assert.Equal(["2026-12-06 1135 - Dentist call.m4a", "2026-12-06 1135 - Dentist call.txt"], Files());
+        Assert.Equal("Call the dentist tomorrow.", File.ReadAllText(Path.Combine(dir, "2026-12-06 1135 - Dentist call.txt")));
     }
 
     [Fact] public async Task Time_and_counter_are_kept_and_the_old_transcript_goes_away()
     {
-        var a = Path.Combine(dir, "2026-12-06 0621h (2) - Old title.m4a"); File.WriteAllText(a, "x");
+        var a = Path.Combine(dir, "2026-12-06 0621 (2) - Old title.m4a"); File.WriteAllText(a, "x");
         File.WriteAllText(Path.ChangeExtension(a, ".txt"), "old");
-        File.WriteAllText(Path.Combine(dir, "2026-12-06 0621h - Other.m4a"), "y");
+        File.WriteAllText(Path.Combine(dir, "2026-12-06 0621 - Other.m4a"), "y");
         var p = new NoteProcessor(new Audio(), new Tr("Something new to say."), new Title("New title"));
         var r = await p.RetranscribeAndRenameAsync(a);
-        Assert.Equal(Path.Combine(dir, "2026-12-06 0621h (2) - New title.m4a"), r.AudioPath);
-        Assert.Equal(["2026-12-06 0621h (2) - New title.m4a", "2026-12-06 0621h (2) - New title.txt", "2026-12-06 0621h - Other.m4a"], Files().Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal(Path.Combine(dir, "2026-12-06 0621 (2) - New title.m4a"), r.AudioPath);
+        Assert.Equal(["2026-12-06 0621 (2) - New title.m4a", "2026-12-06 0621 (2) - New title.txt", "2026-12-06 0621 - Other.m4a"], Files().Order(StringComparer.Ordinal).ToArray());
     }
 
     [Fact] public async Task Same_title_only_rewrites_the_transcript()
     {
-        var a = Path.Combine(dir, "2026-12-06 0621h - Same.m4a"); File.WriteAllText(a, "x");
+        var a = Path.Combine(dir, "2026-12-06 0621 - Same.m4a"); File.WriteAllText(a, "x");
         var p = new NoteProcessor(new Audio(), new Tr("Some words here."), new Title("Same"));
         var r = await p.RetranscribeAndRenameAsync(a);
         Assert.Equal(a, r.AudioPath);
-        Assert.Equal(["2026-12-06 0621h - Same.m4a", "2026-12-06 0621h - Same.txt"], Files());
+        Assert.Equal(["2026-12-06 0621 - Same.m4a", "2026-12-06 0621 - Same.txt"], Files());
     }
 
     [Fact] public async Task Empty_result_changes_nothing()
     {
-        var a = Path.Combine(dir, "2026-12-06 0621h - Keep.m4a"); File.WriteAllText(a, "x");
+        var a = Path.Combine(dir, "2026-12-06 0621 - Keep.m4a"); File.WriteAllText(a, "x");
         File.WriteAllText(Path.ChangeExtension(a, ".txt"), "old");
         var p = new NoteProcessor(new Audio(), new Tr(""), new Title("Other"));
         await Assert.ThrowsAsync<NoSpeechException>(() => p.RetranscribeAndRenameAsync(a));
-        Assert.Equal(["2026-12-06 0621h - Keep.m4a", "2026-12-06 0621h - Keep.txt"], Files());
+        Assert.Equal(["2026-12-06 0621 - Keep.m4a", "2026-12-06 0621 - Keep.txt"], Files());
         Assert.Equal("old", File.ReadAllText(Path.ChangeExtension(a, ".txt")));
     }
 

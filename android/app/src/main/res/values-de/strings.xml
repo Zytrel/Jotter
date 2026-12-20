@@ -22,6 +22,8 @@
     <string name="folder">Audio-Ordner</string>
     <string name="folder_not_set">Nicht gesetzt</string>
     <string name="cloud">Cloud-Dienst</string>
+    <string name="use_cloud">Clouddienst verwenden</string>
+    <string name="key_rejected">%1$s hat diesen Schlüssel abgelehnt.</string>
     <string name="cloud_note">Aufnahmen werden zur Transkription und für Titel an diesen Anbieter gesendet. Die Handy-App führt selbst keine Modelle aus.</string>
     <string name="provider">Anbieter</string>
     <string name="endpoint">Endpunkt-URL (https)</string>
@@ -29,26 +31,30 @@
     <string name="key_saved">Gespeichert</string>
     <string name="save_key">Schlüssel speichern</string>
     <string name="remove_key">Schlüssel entfernen</string>
-    <string name="transcribe_model">Sprachmodell (leer = Standard)</string>
-    <string name="text_model">Titelmodell (leer = Standard)</string>
+    <string name="transcribe_model">Sprachmodell</string>
+    <string name="text_model">Titelmodell</string>
+    <string name="model_default">Standard (%1$s)</string>
     <string name="speech_language">Sprache der Aufnahmen</string>
     <string name="lang_auto">Automatisch erkennen</string>
     <string name="lang_en">Englisch</string>
     <string name="lang_de">Deutsch</string>
-    <string name="ai_titles">Titel vom Anbieter (aus: einfache regelbasierte Titel)</string>
+    <string name="ai_titles">Titel vom Anbieter</string>
+    <string name="ai_titles_note">Aus: einfache regelbasierte Titel</string>
+    <string name="decrease">Weniger</string>
+    <string name="increase">Mehr</string>
     <string name="backup_originals">Originale vor dem Löschen sichern</string>
     <string name="prune_backups">Backups automatisch löschen</string>
-    <string name="prune_note">Standardmäßig aus: Backups bleiben für immer erhalten. Wenn an, werden Backups, die älter sind (gezählt ab dem Zeitpunkt der Kopie), DAUERHAFT gelöscht, bei jeder Aktualisierung der App. Betroffen sind nur Audiodateien direkt im Backup-Ordner.</string>
     <string name="unit_days">Tage</string>
     <string name="unit_weeks">Wochen</string>
     <string name="unit_months">Monate</string>
-    <string name="tab_record">Aufnehmen</string>
-    <string name="tab_listen">Anhören</string>
-    <string name="new_recording">Neue Aufnahme</string>
-    <string name="ready_to_start">ist startbereit</string>
+    <string name="group_today">Heute</string>
+    <string name="group_week">Diese Woche</string>
+    <string name="group_month">Dieser Monat</string>
+    <string name="group_year">Dieses Jahr</string>
+    <string name="group_older">Älter</string>
+    <string name="position">Position</string>
     <string name="recording">Aufnahme läuft…</string>
     <string name="paused">Pausiert</string>
-    <string name="title_follows">Den Titel ergänzt Jotter nach der Transkription.</string>
     <string name="storage_left_hours">Speicher reicht für ca. %1$d Std.</string>
     <string name="storage_left_minutes">Speicher reicht für ca. %1$d Min.</string>
     <string name="start_recording">Aufnahme starten</string>
@@ -157,7 +163,6 @@
     <string name="warning_too_short">Die letzte Aufnahme ist kürzer als ihre Laufzeit. Es kann Audio fehlen.</string>
     <string name="warning_call_paused">Wegen eines Anrufs pausiert. Setze fort, wenn du bereit bist.</string>
     <string name="share">Teilen</string>
-    <string name="nothing_selected">Aufnahme auswählen</string>
     <string name="cloud_done">Transkribiert und betitelt</string>
     <string name="cloud_pending">Wartet auf den Cloud-Dienst</string>
     <string name="cloud_error">Cloud-Verarbeitung fehlgeschlagen</string>

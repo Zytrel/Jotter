@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.material.Button
 import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.Chip
+import androidx.wear.compose.material.Colors
 import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
@@ -75,7 +76,7 @@ class MainActivity : ComponentActivity() {
         SendWorker.schedulePeriodic(this)
         refreshPermission()
         setContent {
-            MaterialTheme {
+            MaterialTheme(colors = JotterColors) {
                 Screen(
                     store = store,
                     hasPermission = hasPermission,
@@ -128,8 +129,27 @@ class MainActivity : ComponentActivity() {
 
 private enum class Page { Main, Menu, Settings }
 
-private val Red = Color(0xFFE53935)
-private val Blue = Color(0xFF4FC3F7)
+// Jotter's graphite and gold (Jotter.App/Themes/Dark.xaml); the background stays black for the watch's display.
+private val Gold = Color(0xFFE0B050)
+private val GoldText = Color(0xFFE6BC66)
+private val Graphite = Color(0xFF1B1D20)
+private val Raised = Color(0xFF2B2E32)
+private val Ink = Color(0xFFECEAE4)
+
+private val JotterColors = Colors(
+    primary = Gold,
+    primaryVariant = Gold,
+    secondary = Gold,
+    secondaryVariant = Gold,
+    surface = Color(0xFF222427),
+    error = Color(0xFFFF8A80),
+    onPrimary = Graphite,
+    onSecondary = Graphite,
+    onBackground = Ink,
+    onSurface = Ink,
+    onSurfaceVariant = Color(0xFFA3A6AC),
+    onError = Graphite,
+)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -162,7 +182,7 @@ private fun Screen(
     }
 }
 
-/** Idle: big red mic and "Ready to start". Recording: X, big pause/resume, check, and the elapsed time below. */
+/** Idle: big gold mic and "Ready to start". Recording: X, big pause/resume, check, and the elapsed time below. */
 @Composable
 private fun MainPage(
     state: RecordingState,
@@ -216,7 +236,7 @@ private fun MainPage(
             SideButton(R.drawable.ic_check, R.string.save, onSave)
         }
         Spacer(Modifier.height(8.dp))
-        Text(formatElapsed(elapsed), color = Blue, textAlign = TextAlign.Center)
+        Text(formatElapsed(elapsed), color = GoldText, textAlign = TextAlign.Center)
     }
 }
 
@@ -225,13 +245,13 @@ private fun RoundButton(icon: Int, description: Int, size: Int, iconSize: Int, o
     Button(
         onClick = onClick,
         modifier = Modifier.size(size.dp),
-        colors = ButtonDefaults.buttonColors(backgroundColor = Red),
+        colors = ButtonDefaults.buttonColors(backgroundColor = Gold),
     ) {
         Icon(
             painter = painterResource(icon),
             contentDescription = stringResource(description),
             modifier = Modifier.size(iconSize.dp),
-            tint = Color.White,
+            tint = Graphite,
         )
     }
 }
@@ -241,13 +261,13 @@ private fun SideButton(icon: Int, description: Int, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         modifier = Modifier.size(40.dp),
-        colors = ButtonDefaults.iconButtonColors(),
+        colors = ButtonDefaults.buttonColors(backgroundColor = Raised),
     ) {
         Icon(
             painter = painterResource(icon),
             contentDescription = stringResource(description),
             modifier = Modifier.size(24.dp),
-            tint = Color.White,
+            tint = Ink,
         )
     }
 }
@@ -261,13 +281,13 @@ private fun MenuPage(onOpenOnPhone: () -> Unit, onSettings: () -> Unit) {
         Chip(
             onClick = onOpenOnPhone,
             label = { Text(stringResource(R.string.open_on_phone)) },
-            icon = { Icon(painterResource(R.drawable.ic_phone), null, tint = Blue) },
+            icon = { Icon(painterResource(R.drawable.ic_phone), null, tint = GoldText) },
             colors = ChipDefaults.secondaryChipColors(),
         )
         Chip(
             onClick = onSettings,
             label = { Text(stringResource(R.string.settings)) },
-            icon = { Icon(painterResource(R.drawable.ic_settings), null, tint = Blue) },
+            icon = { Icon(painterResource(R.drawable.ic_settings), null, tint = GoldText) },
             colors = ChipDefaults.secondaryChipColors(),
         )
     }
@@ -285,7 +305,7 @@ private fun SettingsPage(store: NoteStore) {
         state = rememberScalingLazyListState(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        item { Text(stringResource(R.string.settings), color = Blue, textAlign = TextAlign.Center) }
+        item { Text(stringResource(R.string.settings), color = GoldText, textAlign = TextAlign.Center) }
         item {
             ToggleChip(
                 checked = autoSync,

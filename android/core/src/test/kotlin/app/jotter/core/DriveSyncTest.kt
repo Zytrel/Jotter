@@ -76,10 +76,10 @@ class DriveSyncTest {
     private fun sync() = DriveSync(drive, folder, "F", state, {}).run()
 
     @Test fun newDriveFilesAreDownloaded() {
-        drive.put("2026-12-20 1000h Idea.m4a", "audio"); drive.put("2026-12-20 1000h Idea.txt", "words")
+        drive.put("2026-12-20 1000 Idea.m4a", "audio"); drive.put("2026-12-20 1000 Idea.txt", "words")
         val r = sync()
         assertEquals(2, r.downloaded)
-        assertEquals("audio", folder.data["2026-12-20 1000h Idea.m4a"])
+        assertEquals("audio", folder.data["2026-12-20 1000 Idea.m4a"])
         assertTrue(r.localChanged)
     }
 
@@ -106,12 +106,12 @@ class DriveSyncTest {
     }
 
     @Test fun driveRenameIsAppliedLocallyWithoutRedownload() {
-        val id = drive.put("2026-12-20 1000h.m4a", "audio")
+        val id = drive.put("2026-12-20 1000.m4a", "audio")
         sync(); drive.calls.clear()
-        drive.rename(id, "2026-12-20 1000h - Title.m4a")
+        drive.rename(id, "2026-12-20 1000 - Title.m4a")
         val r = sync()
         assertEquals(1, r.renamed)
-        assertEquals(setOf("2026-12-20 1000h - Title.m4a"), folder.data.keys)
+        assertEquals(setOf("2026-12-20 1000 - Title.m4a"), folder.data.keys)
         assertTrue(drive.calls.isEmpty(), "content did not change, nothing is transferred: ${drive.calls}")
     }
 

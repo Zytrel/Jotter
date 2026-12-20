@@ -8,7 +8,7 @@ namespace Jotter.Local;
 /// <summary>
 /// The CUDA build of llama.cpp (ggml.dll) imports ggml-cpu.dll, which ships in four CPU variants with the same file name.
 /// They live in "llama-cpu\&lt;variant&gt;\" next to the app. Loading the best one this CPU supports before LLamaSharp starts
-/// lets Windows resolve ggml.dll's import to the already loaded module.
+/// lets Windows resolve ggml.dll's import to the already loaded module. Their own import of ggml-base.dll is preloaded the same way.
 /// </summary>
 public static class LlamaCpuBackend
 {
@@ -30,7 +30,12 @@ public static class LlamaCpuBackend
     public static string? Preload(string? baseDirectory = null)
     {
         if (!OperatingSystem.IsWindows() || Interlocked.Exchange(ref done, 1) == 1) return null;
-        var dir = Path.Combine(baseDirectory ?? AppContext.BaseDirectory, Folder);
+        var root = baseDirectory ?? AppContext.BaseDirectory;
+        var dir = Path.Combine(root, Folder);
+        // ggml-cpu.dll imports ggml-base.dll from the app folder, but Windows looks for it only next to the variant:
+        // load it first by full path so the import resolves to the loaded module.
+        var ggmlBase = Path.Combine(root, "ggml-base.dll");
+        if (File.Exists(ggmlBase) && !NativeLibrary.TryLoad(ggmlBase, out _)) Log.Info($"AI model CPU backend: {ggmlBase} could not be loaded");
         foreach (var variant in SupportedVariants())
         {
             var path = Path.Combine(dir, variant, "ggml-cpu.dll");

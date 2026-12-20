@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Dark only; the background matches the dark theme of the desktop app. -->
-    <color name="jotter_background">#141414</color>
+    <color name="jotter_background">#1B1D20</color>
     <style name="Theme.Jotter" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@drawable/splash_background</item>
     </style>

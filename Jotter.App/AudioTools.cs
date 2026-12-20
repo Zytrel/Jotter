@@ -24,41 +24,75 @@ public class AudioTools : IAudioTools
     }
 
     /// <summary>Normalizes to about -20 dBFS RMS while keeping peaks below -1 dBFS.</summary>
-    public void NormalizeInPlace(string path)
+    public void NormalizeInPlace(string path) => EditInPlace(path, normalize: true, trim: false);
+
+    /// <summary>What a recording would need: its loudness outline for the waveform, the normalizing gain (1 = already even) and the part to keep after trimming (null = nothing to cut).</summary>
+    public sealed record Analysis(float[] Peaks, double Gain, (double Start, double End)? Keep);
+
+    /// <summary>
+    /// Decodes the whole file once (call off the UI thread). <paramref name="slices"/> sets the waveform resolution; returns null
+    /// when <paramref name="cancelled"/> says so.
+    /// </summary>
+    public static Analysis? Analyze(string path, int slices, Func<bool> cancelled)
+    {
+        using var reader = new MediaFoundationReader(path);
+        var sp = reader.ToSampleProvider();
+        int channels = Math.Max(1, sp.WaveFormat.Channels);
+        int windowFrames = Math.Max(1, (int)(sp.WaveFormat.SampleRate * SilenceTrim.Window));
+        long totalFrames = Math.Max(1, (long)(reader.TotalTime.TotalSeconds * sp.WaveFormat.SampleRate));
+        var peaks = new float[slices];
+        var windows = new List<float>((int)(totalFrames / windowFrames) + 1);
+        double sum = 0, windowSum = 0; float peak = 0; long count = 0, frame = 0; int inWindow = 0;
+        var buf = new float[16384 * channels];
+        for (int n; (n = sp.Read(buf, 0, buf.Length)) > 0;)
+        {
+            if (cancelled()) return null;
+            for (int i = 0; i < n; i++) { var v = buf[i]; sum += v * v; var a = Math.Abs(v); if (a > peak) peak = a; }
+            count += n;
+            for (int i = 0; i + channels <= n; i += channels, frame++)
+            {
+                float a = Math.Abs(buf[i]);
+                int slice = (int)Math.Min(slices - 1, frame * slices / totalFrames);
+                if (a > peaks[slice]) peaks[slice] = a;
+                windowSum += buf[i] * buf[i];
+                if (++inWindow == windowFrames) { windows.Add((float)Math.Sqrt(windowSum / inWindow)); windowSum = 0; inWindow = 0; }
+            }
+        }
+        if (inWindow > 0) windows.Add((float)Math.Sqrt(windowSum / inWindow));
+        float max = peaks.Length > 0 ? peaks.Max() : 0;
+        if (max > 0) for (int i = 0; i < slices; i++) peaks[i] = MathF.Sqrt(peaks[i] / max);   // square root: quiet passages stay visible
+        return new Analysis(peaks, Loudness.ComputeGain(sum, peak, count), SilenceTrim.Range(windows));
+    }
+
+    /// <summary>Normalizes and/or trims silence in one decode and one encode; the original is only replaced by a complete file.</summary>
+    public void EditInPlace(string path, bool normalize, bool trim)
     {
         // The AAC encoder writes an MP4 container: only an .m4a may get that. A .wav is written as WAV again. Other formats
         // (.mp3, .flac, .ogg, raw .aac) cannot be re-encoded in their own format here, so they are left as they are rather than
         // getting AAC data under the wrong extension, which many players cannot open.
         var ext = Path.GetExtension(path).ToLowerInvariant();
-        if (!Loudness.CanNormalize(path)) { Log.Info($"Normalizing skipped for {ext} files (format kept): {path}"); return; }
-        // Two passes over the file instead of holding every sample in memory: a long recording would otherwise need several GB
-        // of RAM. The gain and the written samples are the same as before.
-        double sum = 0; float peak = 0; long count = 0;
-        using (var reader = new MediaFoundationReader(path))
-        {
-            var sp = reader.ToSampleProvider();
-            var buf = new float[sp.WaveFormat.SampleRate * sp.WaveFormat.Channels];
-            int n;
-            while ((n = sp.Read(buf, 0, buf.Length)) > 0)
-            {
-                for (int i = 0; i < n; i++) { var s = buf[i]; sum += s * s; peak = Math.Max(peak, Math.Abs(s)); }
-                count += n;
-            }
-        }
-        var gain = Loudness.ComputeGain(sum, peak, count);
-        if (gain == 1) return;
+        if (!Loudness.CanNormalize(path)) { Log.Info($"Normalizing/trimming skipped for {ext} files (format kept): {path}"); return; }
+        // A first pass measures (instead of holding every sample in memory, which a long recording would need GBs for).
+        var a = Analyze(path, 1, () => false)!;
+        var gain = normalize ? a.Gain : 1;
+        var keep = trim ? a.Keep : null;
+        if (gain == 1 && keep == null) return;
 
         var tmp = path + ".tmp" + ext;
         try
         {
             using (var reader = new MediaFoundationReader(path))   // closed before the original is replaced
             {
-                var wave16 = new SampleToWaveProvider16(new VolumeSampleProvider(reader.ToSampleProvider()) { Volume = (float)gain });
+                ISampleProvider sp = reader.ToSampleProvider();
+                if (keep is { } k) sp = new OffsetSampleProvider(sp) { SkipOver = TimeSpan.FromSeconds(k.Start), Take = TimeSpan.FromSeconds(k.End - k.Start) };
+                if (gain != 1) sp = new VolumeSampleProvider(sp) { Volume = (float)gain };
+                var wave16 = new SampleToWaveProvider16(sp);
                 if (ext == ".wav") WaveFileWriter.CreateWaveFile(tmp, wave16);
                 else MediaFoundationEncoder.EncodeToAac(wave16, tmp, 96000);
             }
             File.Move(tmp, path, overwrite: true);
+            Log.Info($"Audio edited ({(gain != 1 ? $"gain {gain:0.00}" : "no gain")}{(keep is { } kk ? $", kept {kk.Start:0.00}–{kk.End:0.00} s" : "")}): {path}");
         }
-        finally { if (File.Exists(tmp)) File.Delete(tmp); }   // the original is only replaced by a complete file
+        finally { if (File.Exists(tmp)) File.Delete(tmp); }
     }
 }

@@ -1,5 +1,7 @@
 package app.jotter
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+
 import android.app.Activity
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -34,8 +36,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -46,16 +46,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,13 +67,37 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.jotter.core.ApiProvider
 import app.jotter.ui.DeleteDialog
-import app.jotter.ui.ListenTab
-import app.jotter.ui.CloudButton
+import app.jotter.ui.NotesList
 import app.jotter.ui.CloudIndicator
-import app.jotter.ui.RefreshButton
-import app.jotter.ui.ListenTopBar
+import app.jotter.ui.NotesTopBar
 import app.jotter.ui.PlayerBar
-import app.jotter.ui.RecordTab
+import app.jotter.ui.Gold
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Key
+import app.jotter.ui.RecordButton
+import app.jotter.ui.RecordNotices
+import app.jotter.ui.RecordScreen
+import app.jotter.ui.Serif
+import app.jotter.ui.formatDuration
+import app.jotter.ui.rememberRecordStarter
+import android.content.ActivityNotFoundException
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import app.jotter.ui.RenameDialog
 import app.jotter.ui.SortOrder
 import app.jotter.core.BackupPrune
@@ -86,8 +105,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 
-private enum class Screen { Main, Detail, Settings, SettingsPage, Trash }
-private enum class MainTab { Record, Listen }
+private enum class Screen { Main, Record, Detail, Settings, SettingsPage, Trash }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,10 +115,13 @@ fun JotterApp(vm: MainViewModel) {
     val online by vm.online.collectAsState()
     val refreshing by vm.refreshing.collectAsState()
     var screen by rememberSaveable { mutableStateOf(Screen.Main) }
+    // Lives outside the screens, so the list is where it was after coming back from a note.
+    val listState = rememberLazyListState()
     var page by rememberSaveable { mutableStateOf(SettingsPage.Tuning) }
     // Where "back" goes from the Recently deleted screen.
     var trashReturn by rememberSaveable { mutableStateOf(Screen.Main) }
-    var tab by rememberSaveable { mutableStateOf(MainTab.Record) }
+    // Where "back" goes from a settings page: the settings list, or the note that led there.
+    var pageReturn by rememberSaveable { mutableStateOf(Screen.Settings) }
     var query by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf(SortOrder.Newest) }
     val snackbar = remember { SnackbarHostState() }
@@ -113,46 +134,33 @@ fun JotterApp(vm: MainViewModel) {
 
     ScreenBehaviour(vm, state.settings)
 
+    // A running recording has the screen to itself; when it ends (saved or discarded), back to the list.
+    val recording by Recorder.state.collectAsState()
+    val recorder = rememberRecordStarter(vm.player)
+    LaunchedEffect(recording.active) {
+        if (recording.active) { if (screen == Screen.Main || screen == Screen.Detail) screen = Screen.Record }
+        else if (screen == Screen.Record) screen = Screen.Main
+    }
+
     fun back() {
         when (screen) {
-            Screen.Detail -> { vm.select(null); screen = Screen.Main }
-            Screen.SettingsPage -> screen = Screen.Settings
+            // The player lives on the note's screen: nothing keeps playing unseen.
+            Screen.Detail -> { vm.player.pause(); vm.select(null); screen = Screen.Main }
+            Screen.SettingsPage -> { screen = pageReturn; pageReturn = Screen.Settings }
             Screen.Trash -> screen = trashReturn
             else -> screen = Screen.Main
         }
     }
     BackHandler(enabled = screen != Screen.Main) { back() }
-    BackHandler(enabled = screen == Screen.Main && tab == MainTab.Listen && query != null) { query = null }
+    BackHandler(enabled = screen == Screen.Main && query != null) { query = null }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             Column {
-                when {
-                    screen != Screen.Main -> TopAppBar(
-                        title = {
-                            Text(
-                                when (screen) {
-                                    Screen.Settings -> stringResource(R.string.settings)
-                                    Screen.SettingsPage -> SettingsTitle(page)
-                                    Screen.Trash -> stringResource(R.string.recently_deleted)
-                                    else -> stringResource(R.string.open_transcript)
-                                },
-                            )
-                        },
-                        navigationIcon = {
-                            IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-                        },
-                    )
-                    tab == MainTab.Record -> TopAppBar(
-                        title = { Text(stringResource(R.string.new_recording)) },
-                        actions = {
-                            CloudIndicator.of(drive, online)?.let { CloudButton(it, onClick = { page = SettingsPage.Files; screen = Screen.SettingsPage }) }
-                            RefreshButton(refreshing, onClick = { vm.refreshNowAsync() })
-                            IconButton(onClick = { screen = Screen.Settings }) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
-                        },
-                    )
-                    else -> ListenTopBar(
+                when (screen) {
+                    Screen.Record -> { }
+                    Screen.Main -> NotesTopBar(
                         count = state.notes.size,
                         query = query,
                         onQuery = { query = it },
@@ -162,43 +170,48 @@ fun JotterApp(vm: MainViewModel) {
                         refreshing = refreshing,
                         onRefresh = { vm.refreshNowAsync() },
                         onCloud = { page = SettingsPage.Files; screen = Screen.SettingsPage },
-                        onProcess = { vm.refresh(process = true) },
+                        onProcess = if (state.cloudReady) { { vm.refresh(process = true) } } else null,
                         onTrash = { trashReturn = Screen.Main; screen = Screen.Trash },
                         onSettings = { screen = Screen.Settings },
                     )
-                }
-                if (screen == Screen.Main) {
-                    PrimaryTabRow(selectedTabIndex = tab.ordinal) {
-                        MainTab.entries.forEach { t ->
-                            Tab(
-                                selected = tab == t,
-                                onClick = { tab = t },
-                                text = { Text(stringResource(if (t == MainTab.Record) R.string.tab_record else R.string.tab_listen)) },
-                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Screen.Detail -> NoteTopBar(state, vm, onBack = { back() })
+                    else -> TopAppBar(
+                        title = {
+                            Text(
+                                when (screen) {
+                                    Screen.Settings -> stringResource(R.string.settings)
+                                    Screen.SettingsPage -> SettingsTitle(page)
+                                    else -> stringResource(R.string.recently_deleted)
+                                },
                             )
-                        }
-                    }
-                    ProcessingBar(state.status)
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+                        },
+                    )
                 }
+                if (screen == Screen.Main || screen == Screen.Detail) ProcessingBar(state.status)
             }
         },
-        bottomBar = {
-            if (screen == Screen.Detail || (screen == Screen.Main && tab == MainTab.Listen)) {
-                PlayerBar(
-                    vm.player,
-                    onTranscript = if (screen == Screen.Main) { key -> vm.select(key); screen = Screen.Detail } else null,
-                )
-            }
-        },
+        bottomBar = { if (screen == Screen.Detail) PlayerBar(vm.player) },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (screen) {
-                Screen.Main -> Column(Modifier.fillMaxSize()) {
-                    FolderHints(state, onSettings = { page = SettingsPage.Files; screen = Screen.SettingsPage })
-                    if (tab == MainTab.Record) RecordTab(vm.player, state.settings)
-                    else ListenTab(state, vm, query.orEmpty(), sort, onOpen = { vm.select(it); screen = Screen.Detail })
+                Screen.Main -> Box(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize()) {
+                        FolderHints(state, onSettings = { page = SettingsPage.Files; screen = Screen.SettingsPage })
+                        NotesList(state, vm, query.orEmpty(), sort, listState, onOpen = { vm.select(it); screen = Screen.Detail })
+                    }
+                    Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
+                            RecordNotices(recorder.denied, Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp))
+                        }
+                        Spacer(Modifier.size(12.dp))
+                        RecordButton(recording.active, onClick = { if (recording.active) screen = Screen.Record else recorder.start() })
+                    }
                 }
-                Screen.Detail -> NoteDetail(state, vm)
+                Screen.Record -> RecordScreen()
+                Screen.Detail -> NoteDetail(state, vm, onCloudSettings = { page = SettingsPage.Cloud; pageReturn = Screen.Detail; screen = Screen.SettingsPage })
                 Screen.Settings -> SettingsHome(onOpen = { page = it; screen = Screen.SettingsPage })
                 Screen.SettingsPage -> when (page) {
                     SettingsPage.Tuning -> TuningSettings(state, vm)
@@ -254,38 +267,109 @@ private fun FolderHints(state: UiState, onSettings: () -> Unit) {
     }
 }
 
+/** Back, and what can be done with the open note: transcribe again, share, delete. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NoteDetail(state: UiState, vm: MainViewModel) {
+private fun NoteTopBar(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val note = state.selected
+    var deleteOpen by remember { mutableStateOf(false) }
+    TopAppBar(
+        title = { },
+        navigationIcon = {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+        },
+        actions = {
+            // Transcribing again needs the cloud service: without it (switched off, or no usable key) the action is not offered.
+            if (state.cloudReady) {
+                IconButton(onClick = { vm.retranscribe() }, enabled = note != null && state.status == Status.Idle) {
+                    Icon(Icons.Filled.Autorenew, stringResource(R.string.retranscribe))
+                }
+            }
+            IconButton(
+                onClick = {
+                    val intent = note?.let { vm.shareIntent(it.key) }
+                    if (intent != null) try { context.startActivity(intent) } catch (_: ActivityNotFoundException) { }
+                },
+                enabled = note != null,
+            ) { Icon(Icons.Filled.Share, stringResource(R.string.share)) }
+            IconButton(onClick = { deleteOpen = true }, enabled = note != null) { Icon(Icons.Filled.Delete, stringResource(R.string.delete)) }
+        },
+    )
+    if (deleteOpen && note != null) {
+        DeleteDialog(note.title, toTrash = state.settings.trash, onDismiss = { deleteOpen = false }) { vm.player.pause(); vm.delete(note.key) }
+    }
+}
+
+/** One note: when it was recorded, its title (a tap renames it) and the transcript, which can be edited in place. */
+@Composable
+private fun NoteDetail(state: UiState, vm: MainViewModel, onCloudSettings: () -> Unit) {
     val note = state.selected
     var renameOpen by remember { mutableStateOf(false) }
-    var deleteOpen by remember { mutableStateOf(false) }
     var text by remember(state.selectedKey, state.transcript) { mutableStateOf(state.transcript) }
+    val locale = LocalConfiguration.current.locales[0]
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val meta = remember(note?.recordedAt, note?.durationMs, locale) {
+        if (note == null) "" else listOfNotNull(
+            DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale)
+                .format(Instant.ofEpochMilli(note.recordedAt).atZone(ZoneId.systemDefault())),
+            note.durationMs?.let { formatDuration(it) },
+        ).joinToString("  ·  ")
+    }
+    val renameLabel = stringResource(R.string.rename)
+    val transcriptLabel = stringResource(R.string.transcript)
+    val transcriptStyle = TextStyle(fontFamily = Serif, fontSize = 18.sp, lineHeight = 28.sp, color = MaterialTheme.colorScheme.onSurface)
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(note?.title.orEmpty(), style = MaterialTheme.typography.titleLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { renameOpen = true }) { Icon(Icons.Filled.Edit, null); Text(stringResource(R.string.rename)) }
-            OutlinedButton(onClick = { deleteOpen = true }) { Icon(Icons.Filled.Delete, null); Text(stringResource(R.string.delete)) }
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        Text(meta, style = MaterialTheme.typography.bodySmall, color = muted)
+        Text(
+            note?.title.orEmpty(),
+            Modifier.fillMaxWidth().padding(top = 6.dp).clickable(enabled = note != null, onClickLabel = renameLabel) { renameOpen = true },
+            style = MaterialTheme.typography.headlineSmall,
+        )
+        Box(Modifier.padding(top = 14.dp, bottom = 14.dp).size(width = 40.dp, height = 2.dp).background(Gold))
+        note?.error?.let { Text(it, Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        // Why this note has no transcript yet, as a card that leads to where it is fixed.
+        val keyProblem = when {
+            note == null || note.named || !state.settings.useCloud || state.settings.provider == ApiProvider.CUSTOM -> null
+            !state.hasKey -> stringResource(R.string.key_missing, state.settings.provider.displayName)
+            state.keyState == KeyState.Rejected -> stringResource(R.string.key_rejected, state.settings.provider.displayName)
+            else -> null
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { vm.retranscribe() }, enabled = state.status == Status.Idle) { Text(stringResource(R.string.retranscribe)) }
-            if (state.status is Status.Working) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        if (keyProblem != null) {
+            Surface(
+                onClick = onCloudSettings,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = Gold.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, Gold.copy(alpha = 0.55f)),
+            ) {
+                Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Key, null, Modifier.size(20.dp), tint = Gold)
+                    Spacer(Modifier.size(12.dp))
+                    Text(keyProblem, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.settings_cloud), tint = Gold)
+                }
+            }
         }
-        note?.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        if (note != null && !note.named && !state.hasKey && state.settings.provider != ApiProvider.CUSTOM) {
-            Text(stringResource(R.string.key_missing, state.settings.provider.displayName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        OutlinedTextField(
+        BasicTextField(
             value = text,
             onValueChange = { text = it },
-            label = { Text(stringResource(R.string.transcript)) },
-            modifier = Modifier.fillMaxWidth().weight(1f),
+            modifier = Modifier.fillMaxWidth().weight(1f).semantics { contentDescription = transcriptLabel },
+            textStyle = transcriptStyle,
+            cursorBrush = SolidColor(Gold),
+            decorationBox = { field ->
+                Box {
+                    if (text.isEmpty()) Text(transcriptLabel, style = transcriptStyle, color = muted)
+                    field()
+                }
+            },
         )
-        Button(onClick = { vm.saveTranscript(text) }, enabled = text != state.transcript) { Text(stringResource(R.string.save)) }
+        if (text != state.transcript) {
+            Button(onClick = { vm.saveTranscript(text) }, Modifier.align(Alignment.End).padding(vertical = 8.dp)) { Text(stringResource(R.string.save)) }
+        }
     }
 
     val key = state.selectedKey ?: return
     if (renameOpen) RenameDialog(note?.title.orEmpty(), onDismiss = { renameOpen = false }) { vm.rename(key, it) }
-    if (deleteOpen) DeleteDialog(note?.title.orEmpty(), toTrash = state.settings.trash, onDismiss = { deleteOpen = false }) { vm.delete(key) }
 }
-

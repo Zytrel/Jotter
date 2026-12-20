@@ -16,7 +16,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
 /**
- * Mirrors the app: idle shows the red mic and "Ready to start" (one tap starts, through [MainActivity], because
+ * Mirrors the app: idle shows the gold mic and "Ready to start" (one tap starts, through [MainActivity], because
  * only a visible app may open the microphone); while recording it shows discard, pause/resume and save around the
  * elapsed time, all handled on the tile itself.
  */
@@ -67,13 +67,13 @@ class RecordTileService : TileService() {
             column
                 .addContent(controls(state))
                 .addContent(spacer(8f))
-                .addContent(text(formatElapsed(Recording.elapsedMs()), 16f, BLUE))
+                .addContent(text(formatElapsed(Recording.elapsedMs()), 16f, GOLD_TEXT))
         } else {
             column
                 .addContent(disc(ICON_MIC, R.string.record, clickable(state)))
                 .addContent(spacer(10f))
                 .addContent(
-                    text(getString(if (state.failed) R.string.recording_failed else R.string.ready_to_start), 14f, WHITE),
+                    text(getString(if (state.failed) R.string.recording_failed else R.string.ready_to_start), 14f, INK),
                 )
         }
         return LayoutElementBuilders.Box.Builder()
@@ -101,7 +101,7 @@ class RecordTileService : TileService() {
             .addContent(side(ICON_CHECK, R.string.save, id("save", state)))
             .build()
 
-    /** The big red disc, 76 dp like in the app. */
+    /** The big gold disc, 76 dp like in the app. */
     private fun disc(icon: String, description: Int, click: ModifiersBuilders.Clickable): LayoutElementBuilders.LayoutElement =
         LayoutElementBuilders.Box.Builder()
             .setWidth(dp(76f))
@@ -109,14 +109,14 @@ class RecordTileService : TileService() {
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
             .setModifiers(
-                modifiers(76f, RED)
+                modifiers(76f, GOLD)
                     .setClickable(click)
                     .setSemantics(
                         ModifiersBuilders.Semantics.Builder().setContentDescription(getString(description)).build(),
                     )
                     .build(),
             )
-            .addContent(icon(icon, 40f))
+            .addContent(icon(icon, 40f, GRAPHITE))
             .build()
 
     private fun side(icon: String, description: Int, clickId: String): LayoutElementBuilders.LayoutElement =
@@ -133,13 +133,14 @@ class RecordTileService : TileService() {
                     )
                     .build(),
             )
-            .addContent(icon(icon, 22f))
+            .addContent(icon(icon, 22f, INK))
             .build()
 
-    private fun icon(id: String, size: Float) = LayoutElementBuilders.Image.Builder()
+    private fun icon(id: String, size: Float, color: Int) = LayoutElementBuilders.Image.Builder()
         .setResourceId(id)
         .setWidth(dp(size))
         .setHeight(dp(size))
+        .setColorFilter(LayoutElementBuilders.ColorFilter.Builder().setTint(argb(color)).build())
         .build()
 
     private fun modifiers(size: Float, color: Int) = ModifiersBuilders.Modifiers.Builder()
@@ -190,9 +191,11 @@ class RecordTileService : TileService() {
         const val ICON_PLAY = "play"
         const val ICON_CLOSE = "close"
         const val ICON_CHECK = "check"
-        const val RED = 0xFFE53935.toInt()
-        const val SIDE = 0xFF2A2A2A.toInt()
-        const val BLUE = 0xFF4FC3F7.toInt()
-        const val WHITE = 0xFFFFFFFF.toInt()
+        // Jotter's graphite and gold, as in the app.
+        const val GOLD = 0xFFE0B050.toInt()
+        const val GOLD_TEXT = 0xFFE6BC66.toInt()
+        const val GRAPHITE = 0xFF1B1D20.toInt()
+        const val SIDE = 0xFF2B2E32.toInt()
+        const val INK = 0xFFECEAE4.toInt()
     }
 }

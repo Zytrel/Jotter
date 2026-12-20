@@ -6,6 +6,9 @@
       <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="Themes/ScrollBar.xaml"/>
       </ResourceDictionary.MergedDictionaries>
+      <!-- The writing face for note titles and transcripts (Newsreader, SIL Open Font License, shipped in Fonts/); Georgia if it cannot be loaded. -->
+      <FontFamily x:Key="Serif">pack://application:,,,/Fonts/#Newsreader Text, Georgia</FontFamily>
+      <FontFamily x:Key="SerifDisplay">pack://application:,,,/Fonts/#Newsreader Display, Georgia</FontFamily>
     </ResourceDictionary>
   </Application.Resources>
 </Application>

@@ -48,7 +48,7 @@ public class ProcessorTests : IDisposable
     [Fact] public async Task Cancelled_retranscribe_keeps_old_transcript()
     {
         using var cts = new CancellationTokenSource();
-        var path = Make("2026-12-03 0505h - Alt.m4a");
+        var path = Make("2026-12-03 0505 - Alt.m4a");
         var txt = Path.ChangeExtension(path, ".txt"); File.WriteAllText(txt, "alter Text");
         var proc = new NoteProcessor(new FakeAudio(), new CancelAfterTranscribe(cts), new HeuristicTitleGenerator());
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => proc.RetranscribeAsync(path, cts.Token));
@@ -67,7 +67,7 @@ public class ProcessorTests : IDisposable
 
     [Fact] public async Task Named_recording_that_grows_and_looks_silent_is_an_error_not_no_speech()
     {
-        var path = Make("2026-12-03 0505h - Synced.m4a");
+        var path = Make("2026-12-03 0505 - Synced.m4a");
         var proc = new NoteProcessor(new FakeAudio(), new GrowingTranscriber(path, ""), new HeuristicTitleGenerator());
         // NoSpeechException would make the scan remember the file as silent; an IOException leaves it queued.
         var ex = await Assert.ThrowsAnyAsync<Exception>(() => proc.RetranscribeAsync(path));
@@ -77,7 +77,7 @@ public class ProcessorTests : IDisposable
 
     [Fact] public async Task Retranscribe_and_rename_leaves_a_growing_recording_untouched()
     {
-        var path = Make("2026-12-03 0505h - Alt.m4a");
+        var path = Make("2026-12-03 0505 - Alt.m4a");
         var txt = Path.ChangeExtension(path, ".txt"); File.WriteAllText(txt, "alter Text");
         var proc = new NoteProcessor(new FakeAudio(), new GrowingTranscriber(path, "Ganz neuer Inhalt der Notiz."), new HeuristicTitleGenerator());
         await Assert.ThrowsAsync<IOException>(() => proc.RetranscribeAndRenameAsync(path));
@@ -119,8 +119,8 @@ public class ProcessorTests : IDisposable
 
     [Fact] public void Transcripts_without_recording_are_found_as_orphans()
     {
-        Make("2026-12-03 0505h - A.m4a");
-        File.WriteAllText(Path.Combine(dir, "2026-12-03 0505h - A.txt"), "t");
+        Make("2026-12-03 0505 - A.m4a");
+        File.WriteAllText(Path.Combine(dir, "2026-12-03 0505 - A.txt"), "t");
         File.WriteAllText(Path.Combine(dir, "Recording 2026-12-06 06-32.txt"), "t");
         Assert.Equal(["Recording 2026-12-06 06-32"], NoteProcessor.FindOrphanTranscripts(dir));
     }
@@ -130,16 +130,16 @@ public class ProcessorTests : IDisposable
         var proc = new NoteProcessor(new FakeAudio(), new FakeTranscriber(""), new HeuristicTitleGenerator());
         File.WriteAllText(Path.Combine(dir, "Recording 2026-12-06 06-21.txt"), "Kratzen verstärkt Juckreiz.");
         File.WriteAllText(Path.Combine(dir, "Recording 2026-12-06 06-21 (1).txt"), "Kratzen verstärkt Juckreiz.");
-        File.WriteAllText(Path.Combine(dir, "2026-12-06 0621h - Kratzen verstärkt Juckreiz.txt"), "keep");
-        File.WriteAllText(Path.Combine(dir, "2026-12-03 0505h - Fertig.txt"), "named orphan stays");
+        File.WriteAllText(Path.Combine(dir, "2026-12-06 0621 - Kratzen verstärkt Juckreiz.txt"), "keep");
+        File.WriteAllText(Path.Combine(dir, "2026-12-03 0505 - Fertig.txt"), "named orphan stays");
         var todo = NoteProcessor.FindUnnamedOrphanTranscripts(dir).ToList();
         Assert.Equal(2, todo.Count);
         foreach (var t in todo) await proc.RetitleTranscriptAsync(t);
         var names = Directory.EnumerateFiles(dir).Select(Path.GetFileName).OrderBy(n => n).ToList();
         Assert.Equal(4, names.Count);
-        Assert.Contains("2026-12-06 0621h (2) - Kratzen verstärkt Juckreiz.txt", names);
-        Assert.Contains("2026-12-06 0621h (3) - Kratzen verstärkt Juckreiz.txt", names);
-        Assert.Equal("keep", File.ReadAllText(Path.Combine(dir, "2026-12-06 0621h - Kratzen verstärkt Juckreiz.txt")));
+        Assert.Contains("2026-12-06 0621 (2) - Kratzen verstärkt Juckreiz.txt", names);
+        Assert.Contains("2026-12-06 0621 (3) - Kratzen verstärkt Juckreiz.txt", names);
+        Assert.Equal("keep", File.ReadAllText(Path.Combine(dir, "2026-12-06 0621 - Kratzen verstärkt Juckreiz.txt")));
         Assert.Empty(NoteProcessor.FindUnnamedOrphanTranscripts(dir));
     }
 
@@ -157,7 +157,7 @@ public class ProcessorTests : IDisposable
         var audio = new FakeAudio();
         var proc = new NoteProcessor(audio, new FakeTranscriber("Kratzen verstärkt Juckreiz."), new HeuristicTitleGenerator());
         var r = await proc.ProcessAsync(Make("Neue Aufnahme.m4a"));
-        Assert.Equal(Path.Combine(dir, "2026-12-03 0505h - Kratzen verstärkt Juckreiz.m4a"), r.NewPath);
+        Assert.Equal(Path.Combine(dir, "2026-12-03 0505 - Kratzen verstärkt Juckreiz.m4a"), r.NewPath);
         Assert.True(File.Exists(r.NewPath));
         Assert.Equal("Kratzen verstärkt Juckreiz.", File.ReadAllText(Path.ChangeExtension(r.NewPath!, ".txt")));
         Assert.Equal(1, audio.Normalized);
@@ -168,7 +168,7 @@ public class ProcessorTests : IDisposable
         var proc = new NoteProcessor(new FakeAudio(), new FakeTranscriber("Hello world today."), new HeuristicTitleGenerator());
         await proc.ProcessAsync(Make("a.m4a"));
         var r = await proc.ProcessAsync(Make("b.m4a"));
-        Assert.EndsWith("2026-12-03 0505h (2) - Hello world today.m4a", r.NewPath);
+        Assert.EndsWith("2026-12-03 0505 (2) - Hello world today.m4a", r.NewPath);
     }
 
     [Fact] public async Task NoSpeechIsDeleted()
@@ -207,7 +207,7 @@ public class ProcessorTests : IDisposable
     {
         var p = Make("Neue Aufnahme.m4a");
         // Block the transcript's temp file with a folder of the same name, so writing the .txt fails after the rename.
-        Directory.CreateDirectory(Path.Combine(dir, "2026-12-03 0505h - Kratzen verstärkt Juckreiz.txt.tmp"));
+        Directory.CreateDirectory(Path.Combine(dir, "2026-12-03 0505 - Kratzen verstärkt Juckreiz.txt.tmp"));
         var proc = new NoteProcessor(new FakeAudio(), new FakeTranscriber("Kratzen verstärkt Juckreiz."), new HeuristicTitleGenerator());
         await Assert.ThrowsAnyAsync<Exception>(() => proc.ProcessAsync(p));
         Assert.True(File.Exists(p));
@@ -232,7 +232,7 @@ public class ProcessorTests : IDisposable
 
     [Fact] public void ExistingNamedFilesAreNotProcessedAgain()
     {
-        Make("2026-12-03 0505h - Old.m4a"); Make("new.m4a");
+        Make("2026-12-03 0505 - Old.m4a"); Make("new.m4a");
         Assert.Equal([Path.Combine(dir, "new.m4a")], NoteProcessor.FindNew(dir));
     }
 
@@ -248,6 +248,8 @@ public class LlmHelperTests
     [Theory]
     [InlineData("\"Kratzen verstärkt Juckreiz.\"", "Kratzen verstärkt Juckreiz")]
     [InlineData("Title: Backup anstoßen\nExtra", "Backup anstoßen")]
+    [InlineData("dkms-los-schicken", "Dkms los schicken")]
+    [InlineData("E-Mail-Adresse ändern", "E-Mail-Adresse ändern")]
     public void CleansTitle(string raw, string expected) => Assert.Equal(expected, Jotter.Core.TextTasks.CleanTitle(raw));
 
     [Fact] public void RejectsEmptyTitle() => Assert.Null(Jotter.Core.TextTasks.CleanTitle("  "));

@@ -1,11 +1,25 @@
 package app.jotter.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -19,7 +33,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Forward5
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -28,7 +41,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,45 +53,34 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.jotter.R
 import app.jotter.audio.AudioPlayer
 
-/** The player sheet at the bottom: seek bar, 5 second skips, speed. [onTranscript] is null where the transcript is already shown. */
+/** The player under a note: position, seek bar, 5 second skips, speed. */
 @Composable
-fun PlayerBar(player: AudioPlayer, onTranscript: ((String) -> Unit)?) {
+fun PlayerBar(player: AudioPlayer) {
     val state by player.state.collectAsState()
     val loaded = state.key != null
     val speedLabel = stringResource(R.string.speed)
+    val positionLabel = stringResource(R.string.position)
     var speedOpen by remember { mutableStateOf(false) }
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        tonalElevation = 3.dp,
-    ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 4.dp)) {
-            Box(Modifier.align(Alignment.CenterHorizontally).size(width = 32.dp, height = 4.dp).background(MaterialTheme.colorScheme.outlineVariant, CircleShape))
-            Text(
-                if (loaded) state.title else stringResource(R.string.nothing_selected),
-                Modifier.padding(top = 8.dp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (loaded) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Slider(
-                value = state.positionMs.toFloat(),
-                onValueChange = { player.seekTo(it.toInt()) },
-                valueRange = 0f..state.durationMs.coerceAtLeast(1).toFloat(),
-                enabled = loaded,
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(formatDuration(state.positionMs.toLong()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                Text(formatDuration(state.durationMs.toLong()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                Waveform(
+                    peaks = state.peaks,
+                    progress = if (state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else 0f,
+                    enabled = loaded,
+                    onSeek = { player.seekTo((it * state.durationMs).toInt()) },
+                    modifier = Modifier.weight(1f).height(48.dp).padding(horizontal = 12.dp).semantics { contentDescription = positionLabel },
+                )
+                Text(formatDuration(state.durationMs.toLong()), style = MaterialTheme.typography.bodySmall, color = muted)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(56.dp)) {
+                Box(Modifier.width(64.dp)) {
                     TextButton(onClick = { speedOpen = true }, enabled = loaded, modifier = Modifier.semantics { contentDescription = speedLabel }) {
                         Text(speedText(state.speed))
                     }
@@ -101,16 +103,65 @@ fun PlayerBar(player: AudioPlayer, onTranscript: ((String) -> Unit)?) {
                     )
                 }
                 IconButton(onClick = { player.skip(5000) }, enabled = loaded) { Icon(Icons.Filled.Forward5, stringResource(R.string.forward_5)) }
-                Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) {
-                    if (onTranscript != null) {
-                        IconButton(onClick = { state.key?.let { onTranscript(it) } }, enabled = loaded) {
-                            Icon(Icons.Filled.Description, stringResource(R.string.open_transcript))
-                        }
-                    }
-                }
+                Spacer(Modifier.width(64.dp))
             }
         }
     }
 }
 
 private fun speedText(speed: Float) = speed.toString().removeSuffix(".0") + "x"
+
+/**
+ * Bars of the recording's loudness, tinted by it: quiet bars graphite, loud ones warm; the played part runs from a dim to
+ * the full gold. Tap or drag to seek. Same look as the desktop player.
+ */
+@Composable
+private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSeek: (Float) -> Unit, modifier: Modifier = Modifier) {
+    val played = MaterialTheme.colorScheme.primary
+    val seek by rememberUpdatedState(onSeek)
+    val active by rememberUpdatedState(enabled)
+    // Bars grow from the flat placeholder to their height once the outline is decoded, instead of jumping.
+    val grow = remember(peaks) { Animatable(0f) }
+    LaunchedEffect(peaks) { if (peaks != null) grow.animateTo(1f, tween(durationMillis = 600, easing = FastOutSlowInEasing)) }
+    Canvas(
+        modifier
+            .semantics {
+                progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
+                if (enabled) setProgress { seek(it.coerceIn(0f, 1f)); true }
+            }
+            .pointerInput(Unit) { detectTapGestures { if (active) seek((it.x / size.width).coerceIn(0f, 1f)) } }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures { change, _ ->
+                    if (active) { change.consume(); seek((change.position.x / size.width).coerceIn(0f, 1f)) }
+                }
+            },
+    ) {
+        val step = 4.dp.toPx()
+        val gap = 1.5.dp.toPx()
+        val bars = (size.width / step).toInt().coerceAtLeast(1)
+        val barWidth = size.width / bars - gap
+        val radius = CornerRadius(1.5.dp.toPx())
+        val g = grow.value
+        for (i in 0 until bars) {
+            var level = 0.12f
+            var loudness = 0f
+            if (peaks != null && peaks.isNotEmpty()) {
+                // Loudest slice that falls into this bar.
+                val from = i * peaks.size / bars
+                val to = maxOf(from + 1, (i + 1) * peaks.size / bars)
+                var max = 0f
+                for (k in from until minOf(to, peaks.size)) if (peaks[k] > max) max = peaks[k]
+                level = 0.12f + (maxOf(0.06f, max) - 0.12f) * g
+                loudness = max.coerceIn(0f, 1f) * g
+            }
+            // Loudest bars stay a little short of the edges instead of touching them.
+            val h = maxOf(3.dp.toPx(), level * size.height * 0.85f)
+            drawRoundRect(
+                color = if ((i + 0.5f) / bars <= progress) lerp(GoldQuiet, played, loudness) else lerp(Wave, WaveLoud, loudness),
+                topLeft = Offset(i * (barWidth + gap), (size.height - h) / 2),
+                size = Size(barWidth, h),
+                cornerRadius = radius,
+            )
+        }
+    }
+}

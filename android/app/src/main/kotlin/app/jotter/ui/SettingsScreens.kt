@@ -24,10 +24,33 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -60,7 +83,9 @@ import app.jotter.UiState
 import app.jotter.audio.RingerGuard
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import app.jotter.KeyState
 import app.jotter.core.ApiProvider
+import app.jotter.core.ModelCatalog
 import app.jotter.core.BackupPrune
 import app.jotter.core.NoteNaming
 import app.jotter.data.FORMATS
@@ -195,16 +220,12 @@ fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit) {
         SwitchRow(stringResource(R.string.prune_backups), s.backupPrune) { v -> vm.updateSettings { it.copy(backupPrune = v) } }
         if (s.backupPrune) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    s.backupPruneValue.toString(),
-                    { v -> v.filter { it.isDigit() }.take(4).toIntOrNull()?.takeIf { it >= 1 }?.let { n -> vm.updateSettings { it.copy(backupPruneValue = n) } } },
-                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(96.dp),
-                )
-                Choice(null, s.backupPruneUnit, BackupPrune.UNITS.map { it to unitName(it) }, Modifier.weight(1f)) { u ->
+                NumberPill(s.backupPruneValue, 1..9999, stringResource(R.string.prune_backups)) { n -> vm.updateSettings { it.copy(backupPruneValue = n) } }
+                Choice(null, s.backupPruneUnit, BackupPrune.UNITS.map { it to unitName(it) }) { u ->
                     vm.updateSettings { it.copy(backupPruneUnit = u) }
                 }
+                Spacer(Modifier.weight(1f))
             }
-            Note(R.string.prune_note)
         }
     }
 }
@@ -264,37 +285,69 @@ private fun SilenceRow(checked: Boolean, onChange: (Boolean) -> Unit) {
 fun CloudSettings(state: UiState, vm: MainViewModel) {
     val s = state.settings
     var key by remember(s.provider) { mutableStateOf("") }
+    // Switched off, the service's settings stay in view (greyed out), so it is clear what switching on brings back.
+    val on = s.useCloud
     Page {
-        Note(R.string.cloud_note)
+        SwitchRow(stringResource(R.string.use_cloud), s.useCloud, stringResource(R.string.cloud_note)) { v -> vm.updateSettings { it.copy(useCloud = v) } }
+        HorizontalDivider()
         Choice(
             stringResource(R.string.provider), s.provider.id,
             ApiProvider.entries.map { it.id to it.displayName },
+            enabled = on,
         ) { id -> vm.updateSettings { it.copy(provider = ApiProvider.fromId(id)) } }
         if (s.provider == ApiProvider.CUSTOM) {
-            OutlinedTextField(s.customUrl, { v -> vm.updateSettings { it.copy(customUrl = v) } }, label = { Text(stringResource(R.string.endpoint)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(s.customUrl, { v -> vm.updateSettings { it.copy(customUrl = v) } }, label = { Text(stringResource(R.string.endpoint)) }, singleLine = true, enabled = on, modifier = Modifier.fillMaxWidth())
         }
+        // Not tied to the main switch, so switching it doesn't make the page jump.
+        val rejected = state.hasKey && state.keyState == KeyState.Rejected
         OutlinedTextField(
             value = key, onValueChange = { key = it }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
             label = { Text(stringResource(R.string.api_key)) },
             placeholder = { if (state.hasKey) Text(stringResource(R.string.key_saved)) },
-            supportingText = { if (!state.hasKey && s.provider != ApiProvider.CUSTOM) Text(stringResource(R.string.key_missing, s.provider.displayName)) },
+            isError = rejected,
+            enabled = on,
+            supportingText = if (rejected) { { Text(stringResource(R.string.key_rejected, s.provider.displayName)) } } else null,
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { vm.saveKey(s.provider, key); key = "" }, enabled = key.isNotBlank()) { Text(stringResource(R.string.save_key)) }
-            if (state.hasKey) OutlinedButton(onClick = { vm.saveKey(s.provider, "") }) { Text(stringResource(R.string.remove_key)) }
+            Button(onClick = { vm.saveKey(s.provider, key); key = "" }, enabled = on && key.isNotBlank()) { Text(stringResource(R.string.save_key)) }
+            if (state.hasKey) OutlinedButton(onClick = { vm.saveKey(s.provider, "") }, enabled = on) { Text(stringResource(R.string.remove_key)) }
         }
-        OutlinedTextField(s.transcribeModel, { v -> vm.updateSettings { it.copy(transcribeModel = v.trim()) } }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.transcribe_model)) }, placeholder = { Text(s.provider.transcribeModel) })
-        OutlinedTextField(s.textModel, { v -> vm.updateSettings { it.copy(textModel = v.trim()) } }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.text_model)) }, placeholder = { Text(s.provider.textModel) })
+        HorizontalDivider()
+        ModelChoice(stringResource(R.string.transcribe_model), s.transcribeModel, s.provider, state.models, transcription = true, enabled = on) { v ->
+            vm.updateSettings { it.copy(transcribeModel = v) }
+        }
+        ModelChoice(stringResource(R.string.text_model), s.textModel, s.provider, state.models, transcription = false, enabled = on) { v ->
+            vm.updateSettings { it.copy(textModel = v) }
+        }
         Choice(
             stringResource(R.string.speech_language), s.language,
             listOf("auto", "en", "de").map { it to languageName(it) },
+            enabled = on,
         ) { code -> vm.updateSettings { it.copy(language = code) } }
         HorizontalDivider()
-        SwitchRow(stringResource(R.string.ai_titles), s.aiTitles) { v -> vm.updateSettings { it.copy(aiTitles = v) } }
+        SwitchRow(stringResource(R.string.ai_titles), s.aiTitles, stringResource(R.string.ai_titles_note), enabled = on) { v -> vm.updateSettings { it.copy(aiTitles = v) } }
     }
+}
+
+/**
+ * The model for one task: the provider's default first, then what the provider lists for this key (the built-in list
+ * until that answer is there), and the stored model if it is none of them. An own server without a list keeps a text field.
+ */
+@Composable
+private fun ModelChoice(label: String, selected: String, provider: ApiProvider, listed: List<String>, transcription: Boolean, enabled: Boolean = true, onSelect: (String) -> Unit) {
+    val models = remember(provider, listed, transcription) {
+        ModelCatalog.pick(listed, provider, transcription).ifEmpty { ModelCatalog.known(provider, transcription) }
+    }
+    val default = if (transcription) provider.transcribeModel else provider.textModel
+    if (models.isEmpty()) {
+        OutlinedTextField(selected, { v -> onSelect(v.trim()) }, singleLine = true, enabled = enabled, modifier = Modifier.fillMaxWidth(), label = { Text(label) }, placeholder = { Text(default) })
+        return
+    }
+    val options = listOf("" to stringResource(R.string.model_default, default)) +
+        (listOfNotNull(selected.takeIf { it.isNotEmpty() && it !in models }) + models).filter { it != default }.map { it to it }
+    // The pill shows the plain model name; the menu says which one is the default.
+    Choice(label, if (selected == default) "" else selected, options, enabled = enabled, selectedText = selected.ifEmpty { default }, onSelect = onSelect)
 }
 
 /** The "Recently deleted" folder: restore a recording or remove it for good. */
@@ -356,32 +409,115 @@ private fun Page(content: @Composable () -> Unit) {
 private fun Note(text: Int) = Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-fun SwitchRow(label: String, checked: Boolean, supporting: String? = null, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+fun SwitchRow(label: String, checked: Boolean, supporting: String? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().alpha(if (enabled) 1f else DISABLED), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(label)
             if (supporting != null) Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked, onChange)
+        Switch(checked, onChange, enabled = enabled)
     }
 }
 
-/** A read-only field that opens a menu of [options] (id to label). */
-@OptIn(ExperimentalMaterial3Api::class)
+/** How faint a setting is drawn while it has no effect. */
+private const val DISABLED = 0.45f
+
+/**
+ * A whole number in the pill look of [Choice]: minus and plus at the ends, the number in between can also be typed.
+ * Empty or out of [range] while typing changes nothing; leaving the field shows the stored value again.
+ */
 @Composable
-private fun Choice(label: String?, selected: String, options: List<Pair<String, String>>, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
+private fun NumberPill(value: Int, range: IntRange, label: String, onChange: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    var text by remember(value) { mutableStateOf(value.toString()) }
+    var focused by remember { mutableStateOf(false) }
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = colors.surfaceContainerHigh,
+        border = BorderStroke(1.dp, if (focused) colors.primary else colors.outlineVariant),
+    ) {
+        Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { onChange((value - 1).coerceIn(range)) }, enabled = value > range.first, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Filled.Remove, stringResource(R.string.decrease), Modifier.size(18.dp))
+            }
+            BasicTextField(
+                value = text,
+                onValueChange = { v ->
+                    text = v.filter { it.isDigit() }.take(range.last.toString().length)
+                    text.toIntOrNull()?.takeIf { it in range }?.let(onChange)
+                },
+                modifier = Modifier.width(48.dp)
+                    .onFocusChanged { f -> focused = f.isFocused; if (!f.isFocused) text = value.toString() }
+                    .semantics { contentDescription = label },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface, textAlign = TextAlign.Center),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                cursorBrush = SolidColor(colors.primary),
+            )
+            IconButton(onClick = { onChange((value + 1).coerceIn(range)) }, enabled = value < range.last, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Filled.Add, stringResource(R.string.increase), Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+/**
+ * One setting with a few fixed [options] (id to label): the label on the left, like a switch row, and the current value in a
+ * pill on the right that opens the list. Without a [label] it is the pill alone.
+ */
+@Composable
+private fun Choice(
+    label: String?,
+    selected: String,
+    options: List<Pair<String, String>>,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    /** What the pill shows, when shorter than the option's label in the menu. */
+    selectedText: String? = null,
+    onSelect: (String) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }, modifier = modifier) {
-        OutlinedTextField(
-            value = options.firstOrNull { it.first == selected }?.second ?: selected,
-            onValueChange = {},
-            readOnly = true,
-            label = if (label != null) { { Text(label) } } else null,
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
-            modifier = Modifier.menuAnchor().fillMaxWidth(),
-        )
-        ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { (id, text) -> DropdownMenuItem(text = { Text(text) }, onClick = { open = false; onSelect(id) }) }
+    val current = selectedText ?: options.firstOrNull { it.first == selected }?.second ?: selected
+    val colors = MaterialTheme.colorScheme
+    Row(modifier.then(if (label != null) Modifier.fillMaxWidth() else Modifier).alpha(if (enabled) 1f else DISABLED), verticalAlignment = Alignment.CenterVertically) {
+        if (label != null) Text(label, Modifier.weight(1f).padding(end = 12.dp))
+        Box {
+            Surface(
+                onClick = { open = true },
+                enabled = enabled,
+                modifier = Modifier.widthIn(max = 220.dp).semantics {
+                    role = Role.DropdownList
+                    if (label != null) contentDescription = "$label: $current"
+                },
+                shape = RoundedCornerShape(50),
+                color = colors.surfaceContainerHigh,
+                border = BorderStroke(1.dp, if (open) colors.primary else colors.outlineVariant),
+            ) {
+                Row(Modifier.heightIn(min = 40.dp).padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(current, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                    Icon(
+                        Icons.Filled.KeyboardArrowDown, null,
+                        Modifier.padding(start = 4.dp).size(20.dp).rotate(if (open) 180f else 0f),
+                        tint = if (open) colors.primary else colors.onSurfaceVariant,
+                    )
+                }
+            }
+            DropdownMenu(
+                expanded = open,
+                onDismissRequest = { open = false },
+                shape = RoundedCornerShape(14.dp),
+                containerColor = colors.surfaceContainerHigh,
+                border = BorderStroke(1.dp, colors.outlineVariant),
+            ) {
+                options.forEach { (id, text) ->
+                    val chosen = id == selected
+                    DropdownMenuItem(
+                        text = { Text(text, color = if (chosen) colors.primary else colors.onSurface, fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal) },
+                        trailingIcon = { if (chosen) Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = colors.primary) },
+                        onClick = { open = false; onSelect(id) },
+                    )
+                }
+            }
         }
     }
 }

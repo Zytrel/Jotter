@@ -1,17 +1,25 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <SolidColorBrush x:Key="Bg" Color="#141414"/>
-  <SolidColorBrush x:Key="Panel" Color="#1B1B1B"/>
-  <SolidColorBrush x:Key="Field" Color="#161616"/>
-  <SolidColorBrush x:Key="Line" Color="#333333"/>
-  <SolidColorBrush x:Key="Text" Color="#F0F0F0"/>
-  <SolidColorBrush x:Key="Muted" Color="#8A8A8A"/>
-  <SolidColorBrush x:Key="Accent" Color="#4C9BFF"/>
-  <SolidColorBrush x:Key="Hover" Color="#262626"/>
-  <SolidColorBrush x:Key="Selected" Color="#242424"/>
-  <SolidColorBrush x:Key="Danger" Color="#FF6B6B"/>
+  <!-- Graphite and gold, taken from the feather icon. Gold fills carry OnGold content; Accent is gold as text or line. -->
+  <SolidColorBrush x:Key="Bg" Color="#1B1D20"/>
+  <SolidColorBrush x:Key="Panel" Color="#222427"/>
+  <SolidColorBrush x:Key="Field" Color="#26282C"/>
+  <SolidColorBrush x:Key="Line" Color="#35383D"/>
+  <SolidColorBrush x:Key="Text" Color="#ECEAE4"/>
+  <SolidColorBrush x:Key="Muted" Color="#A3A6AC"/>
+  <SolidColorBrush x:Key="Accent" Color="#E6BC66"/>
+  <SolidColorBrush x:Key="Gold" Color="#E0B050"/>
+  <SolidColorBrush x:Key="OnGold" Color="#1B1D20"/>
+  <SolidColorBrush x:Key="Wave" Color="#4A4E55"/>
+  <!-- Waveform by loudness: bars run from Wave (quiet) to WaveLoud, played ones from GoldQuiet to Gold. -->
+  <SolidColorBrush x:Key="WaveLoud" Color="#8F836B"/>
+  <SolidColorBrush x:Key="GoldQuiet" Color="#A47C34"/>
+  <SolidColorBrush x:Key="Hover" Color="#2F3237"/>
+  <SolidColorBrush x:Key="Selected" Color="#332D1F"/>
+  <SolidColorBrush x:Key="Danger" Color="#FF8A80"/>
   <SolidColorBrush x:Key="DangerLine" Color="#5A2E2E"/>
-  <SolidColorBrush x:Key="StatusOn" Color="#3FB950"/>
+  <SolidColorBrush x:Key="StatusOn" Color="#5CCB7A"/>
   <SolidColorBrush x:Key="StatusIdle" Color="Transparent"/>
-  <SolidColorBrush x:Key="ScrollThumb" Color="#474747"/>
-  <SolidColorBrush x:Key="ScrollThumbHover" Color="#666666"/>
+  <SolidColorBrush x:Key="Scrim" Color="#990A0B0C"/>
+  <SolidColorBrush x:Key="ScrollThumb" Color="#474A50"/>
+  <SolidColorBrush x:Key="ScrollThumbHover" Color="#666A72"/>
 </ResourceDictionary>

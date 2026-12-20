@@ -11,6 +11,8 @@ import app.jotter.core.BackupPrune
 data class JotterSettings(
     /** Persisted tree URI of the audio folder (Storage Access Framework); empty = not chosen. */
     val folderUri: String = "",
+    /** Send recordings to the provider for transcription and titles; off = the app only records, plays and syncs. */
+    val useCloud: Boolean = true,
     val provider: ApiProvider = ApiProvider.GROQ,
     val customUrl: String = "",
     val transcribeModel: String = "",
@@ -73,6 +75,7 @@ class SettingsStore(context: Context) {
 
     fun load() = JotterSettings(
         folderUri = prefs.getString("folderUri", "") ?: "",
+        useCloud = prefs.getBoolean("useCloud", true),
         provider = ApiProvider.fromId(prefs.getString("provider", ApiProvider.GROQ.id) ?: ApiProvider.GROQ.id),
         customUrl = prefs.getString("customUrl", "") ?: "",
         transcribeModel = prefs.getString("transcribeModel", "") ?: "",
@@ -104,6 +107,7 @@ class SettingsStore(context: Context) {
     fun save(s: JotterSettings) {
         prefs.edit()
             .putString("folderUri", s.folderUri)
+            .putBoolean("useCloud", s.useCloud)
             .putString("provider", s.provider.id)
             .putString("customUrl", s.customUrl)
             .putString("transcribeModel", s.transcribeModel)

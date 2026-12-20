@@ -10,16 +10,26 @@ static class SettingsLayout
 
     public static System.Windows.Media.Brush Res(string key) => (System.Windows.Media.Brush)Application.Current.FindResource(key);
 
+    /// <summary>A group heading: small gold capitals.</summary>
     public static void Group(this Panel page, string title)
     {
-        page.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, page.Children.Count == 0 ? 10 : 16, 0, 4) });
-        page.Children.Add(new Border { Height = 1, Background = Res("Line"), Margin = new Thickness(0, 0, 0, 6) });
+        page.Children.Add(new TextBlock
+        {
+            Text = title.ToUpper(System.Globalization.CultureInfo.CurrentUICulture), FontWeight = FontWeights.SemiBold, FontSize = 11, Foreground = Res("Accent"),
+            Margin = new Thickness(0, page.Children.Count == 0 ? 6 : 22, 0, 4)
+        });
     }
+
+    /// <summary>One line of a settings page with a hairline below it.</summary>
+    static Border Line(FrameworkElement content, double indent = 0) => new()
+    {
+        BorderBrush = Res("Line"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(indent, 7, 0, 7), MinHeight = 44, Child = content
+    };
 
     /// <summary>One setting: the label (with an optional "?" tooltip) on the left, the control on the right.</summary>
     public static void Row(this Panel page, string label, FrameworkElement control, string? tip = null, FrameworkElement? icon = null)
     {
-        var row = new Grid { Margin = new Thickness(0, 3, 0, 3) };
+        var row = new Grid { VerticalAlignment = VerticalAlignment.Center };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(LabelWidth) });
         row.ColumnDefinitions.Add(new ColumnDefinition());
         var text = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, MaxWidth = LabelWidth - 30, VerticalAlignment = VerticalAlignment.Center };
@@ -28,17 +38,32 @@ static class SettingsLayout
         if (icon != null) head.Children.Add(icon);
         Grid.SetColumn(control, 1);
         row.Children.Add(head); row.Children.Add(control);
-        page.Children.Add(row);
+        page.Children.Add(Line(row));
     }
 
-    /// <summary>A check box on its own line, with an optional "?" tooltip.</summary>
+    /// <summary>A switch on its own line: the text (with an optional "?" tooltip) on the left, the switch on the right.</summary>
     public static void Check(this Panel page, CheckBox box, string text, string? tip = null, double indent = 0)
     {
-        box.Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
-        box.MaxWidth = 440;
-        var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(indent, 4, 0, 4), Children = { box } };
-        if (tip != null) line.Children.Add(UiHelp.Icon(tip));
-        page.Children.Add(line);
+        box.Content = null;
+        System.Windows.Automation.AutomationProperties.SetName(box, text);
+        box.VerticalAlignment = VerticalAlignment.Center;
+        box.Margin = new Thickness(12, 0, 0, 0);
+        var label = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Cursor = System.Windows.Input.Cursors.Hand };
+        // The text belongs to the switch: it dims with it, and a click on it flips the switch (as a click on the switch would).
+        box.IsEnabledChanged += (_, _) => label.Opacity = box.IsEnabled ? 1 : 0.4;
+        label.MouseLeftButtonUp += (_, _) =>
+        {
+            if (!box.IsEnabled) return;
+            box.IsChecked = box.IsChecked != true;
+            box.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, box));
+        };
+        var head = new DockPanel { LastChildFill = true };
+        if (tip != null) { var icon = UiHelp.Icon(tip); DockPanel.SetDock(icon, Dock.Right); icon.HorizontalAlignment = HorizontalAlignment.Left; head.Children.Add(icon); }
+        head.Children.Add(label);
+        var row = new DockPanel();
+        DockPanel.SetDock(box, Dock.Right);
+        row.Children.Add(box); row.Children.Add(head);
+        page.Children.Add(Line(row, indent));
     }
 
     public static TextBlock Note(this Panel page, string text, string brush = "Muted", double indent = 0)

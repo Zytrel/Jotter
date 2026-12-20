@@ -36,4 +36,26 @@ class ApiTest {
         assertEquals("24", qwen["max_tokens"].toString())
         assertTrue(qwen.containsKey("temperature"))
     }
+
+    @Test fun modelListIsReadAndSplitByTask() {
+        val body = """{"object":"list","data":[{"id":"whisper-large-v3-turbo"},{"id":"qwen/qwen3.8-27b"},{"id":"whisper-large-v3"},
+            {"id":"playai-tts"},{"id":"meta-llama/llama-guard-4-12b"},{"id":"qwen/qwen3.8-27b"},{"object":"model"}]}"""
+        val ids = ModelCatalog.ids(body)
+        assertEquals(6, ids.size)
+        assertEquals(listOf("whisper-large-v3", "whisper-large-v3-turbo"), ModelCatalog.pick(ids, ApiProvider.GROQ, transcription = true))
+        assertEquals(listOf("qwen/qwen3.8-27b"), ModelCatalog.pick(ids, ApiProvider.GROQ, transcription = false))
+        // An own server: its names say nothing reliable, so everything is offered for both tasks.
+        assertEquals(5, ModelCatalog.pick(ids, ApiProvider.CUSTOM, transcription = true).size)
+    }
+
+    @Test fun anAnswerWithoutAModelListGivesNoModels() {
+        assertEquals(emptyList(), ModelCatalog.ids("""{"error":"nope"}"""))
+    }
+
+    @Test fun builtInModelsCoverTheDefaults() {
+        for (p in listOf(ApiProvider.OPENAI, ApiProvider.GROQ)) {
+            assertTrue(p.transcribeModel in ModelCatalog.known(p, transcription = true))
+            assertTrue(p.textModel in ModelCatalog.known(p, transcription = false))
+        }
+    }
 }

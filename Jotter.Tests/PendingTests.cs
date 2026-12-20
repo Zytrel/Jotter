@@ -18,7 +18,7 @@ public class PendingTests
             File.AppendAllText(late, "more");                                  // changed: try again
             Assert.True(NoteProcessor.HasPending(dir, noSpeech, failed));
             File.Delete(late);
-            var silent = Path.Combine(dir, "2026-12-03 0505h - Silent.m4a");
+            var silent = Path.Combine(dir, "2026-12-03 0505 - Silent.m4a");
             File.WriteAllText(silent, "x");
             noSpeech.Add(silent);
             Assert.False(NoteProcessor.HasPending(dir, noSpeech, failed));

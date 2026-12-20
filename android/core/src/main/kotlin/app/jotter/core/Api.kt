@@ -83,6 +83,9 @@ class OpenAiCompatClient(
         return TextTasks.cleanTitle(content)
     }
 
+    /** Every model this key may use; fails with code 401 when the provider rejects the key. Only the key is sent. */
+    fun modelIds(): List<String> = ModelCatalog.ids(send(request("models").get(), "Model list"))
+
     private fun request(path: String): Request.Builder {
         val b = Request.Builder().url(endpoint.url(path)).header("User-Agent", USER_AGENT)
         if (endpoint.key.isNotEmpty()) b.header("Authorization", "Bearer ${endpoint.key}")

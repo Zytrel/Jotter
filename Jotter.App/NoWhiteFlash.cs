@@ -15,6 +15,8 @@ static class NoWhiteFlash
 {
     const int DwmwaCloak = 13;
     const int DwmwaUseImmersiveDarkMode = 20;
+    const int DwmwaCaptionColor = 35;
+    const int DwmwaTextColor = 36;
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
@@ -102,6 +104,16 @@ static class NoWhiteFlash
         if (handle == IntPtr.Zero) return;
         var value = Theme.IsDark ? 1 : 0;
         _ = DwmSetWindowAttribute(handle, DwmwaUseImmersiveDarkMode, ref value, sizeof(int));   // not supported before Windows 10 1809: stays light
+        // Windows 11 can colour the bar: the theme's own background and text instead of the system's grey (ignored before Windows 11).
+        Colour(handle, DwmwaCaptionColor, "Bg");
+        Colour(handle, DwmwaTextColor, "Text");
+    }
+
+    static void Colour(IntPtr handle, int attribute, string brush)
+    {
+        if (Application.Current?.TryFindResource(brush) is not SolidColorBrush { Color: var c }) return;
+        var value = c.R | c.G << 8 | c.B << 16;   // COLORREF: 0x00BBGGRR
+        _ = DwmSetWindowAttribute(handle, attribute, ref value, sizeof(int));
     }
 
     static void Cloak(IntPtr handle, bool on)

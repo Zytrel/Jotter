@@ -3,19 +3,22 @@ using System.Text.RegularExpressions;
 
 namespace Jotter.Core;
 
-/// <summary>File names like "2026-12-03 0505h (2) - Title.m4a". The first recording of a minute has no counter.</summary>
+/// <summary>
+/// File names like "2026-12-03 0505 (2) - Title.m4a". The first recording of a minute has no counter. Until December 2026
+/// the time carried an "h" ("0505h"); such names are still read everywhere and lose the "h" when the note gets a new title.
+/// </summary>
 public static class NoteNaming
 {
-    static readonly Regex Done = new(@"^\d{4}-\d{2}-\d{2} \d{4}h( \(\d+\))? - .+$", RegexOptions.Compiled);
+    static readonly Regex Done = new(@"^\d{4}-\d{2}-\d{2} \d{4}h?( \(\d+\))? - .+$", RegexOptions.Compiled);
 
     // Older notes renamed by hand or before the " - " scheme ("2026-12-03 0505h Title", "2026-12-03 05-05 Title") also count as named.
-    static readonly Regex Legacy = new(@"^\d{4}-\d{2}-\d{2} (\d{4}h|\d{2}-\d{2})( \(\d+\))? .+$", RegexOptions.Compiled);
+    static readonly Regex Legacy = new(@"^\d{4}-\d{2}-\d{2} (\d{4}h?|\d{2}-\d{2})( \(\d+\))? .+$", RegexOptions.Compiled);
 
     // Recorder placeholders ("2026-12-07 06-15 - Recording", "... Aufnahme 3"): these still need a real title.
     static readonly Regex Placeholder = new(@"^(neue )?(recording|aufnahme|voice|sprachaufnahme)( \d+)?$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    // Untitled recordings from the Android app ("2026-12-11 1930h", "2026-12-11 1930h (2)"): no title yet.
-    static readonly Regex Untitled = new(@"^\d{4}-\d{2}-\d{2} \d{4}h( \(\d+\))?$", RegexOptions.Compiled);
+    // Untitled recordings from the Android app ("2026-12-11 1930", "2026-12-11 1930 (2)", formerly with "h"): no title yet.
+    static readonly Regex Untitled = new(@"^\d{4}-\d{2}-\d{2} \d{4}h?( \(\d+\))?$", RegexOptions.Compiled);
 
     public static bool IsAlreadyNamed(string fileNameWithoutExtension)
     {
@@ -35,7 +38,7 @@ public static class NoteNaming
         catch (ArgumentOutOfRangeException) { return null; }
     }
 
-    public static string Prefix(DateTime t) => t.ToString("yyyy-MM-dd HHmm") + "h";
+    public static string Prefix(DateTime t) => t.ToString("yyyy-MM-dd HHmm");
 
     public static string Build(DateTime t, int counter, string title)
     {
@@ -51,9 +54,11 @@ public static class NoteNaming
         foreach (var n in existingNamesWithoutExtension)
         {
             if (!n.StartsWith(p, StringComparison.Ordinal)) continue;
-            var m = Regex.Match(n[p.Length..], @"^ \((\d+)\) - ");
+            var rest = n[p.Length..];
+            if (rest.StartsWith('h')) rest = rest[1..];   // a name in the former format takes its counter just the same
+            var m = Regex.Match(rest, @"^ \((\d+)\) - ");
             if (m.Success) used.Add(int.Parse(m.Groups[1].Value));
-            else if (n[p.Length..].StartsWith(" - ") || n[p.Length..].StartsWith(" ")) used.Add(1);
+            else if (rest.StartsWith(" - ") || rest.StartsWith(" ")) used.Add(1);
         }
         return used;
     }
@@ -67,7 +72,7 @@ public static class NoteNaming
         return i;
     }
 
-    static readonly Regex Current = new(@"^(\d{4})-(\d{2})-(\d{2}) (\d{2})(\d{2})h(?: \((\d+)\))?(?: - | ).*$", RegexOptions.Compiled);
+    static readonly Regex Current = new(@"^(\d{4})-(\d{2})-(\d{2}) (\d{2})(\d{2})h?(?: \((\d+)\))?(?: - | ).*$", RegexOptions.Compiled);
 
     /// <summary>
     /// The new name of an existing note whose title changed: keeps the time (and the counter, when the name is already in the
@@ -91,22 +96,26 @@ public static class NoteNaming
         return Build(when, NextCounter(when, otherNames), title);
     }
 
-    static readonly Regex TitlePart = new(@"^\d{4}-\d{2}-\d{2} (?:\d{4}h|\d{2}-\d{2})(?: \(\d+\))?(?: - | )(.+)$", RegexOptions.Compiled);
+    static readonly Regex TitlePart = new(@"^\d{4}-\d{2}-\d{2} (?:\d{4}h?|\d{2}-\d{2})(?: \(\d+\))?(?: - | )(.+)$", RegexOptions.Compiled);
 
-    /// <summary>The title of a named note ("2026-12-03 0505h (2) - Title" gives "Title"); the whole name if it has no date part.</summary>
+    /// <summary>The title of a named note ("2026-12-03 0505 (2) - Title" gives "Title"); the whole name if it has no date part.</summary>
     public static string TitleOf(string nameWithoutExtension)
     {
         var m = TitlePart.Match(nameWithoutExtension);
         return m.Success ? m.Groups[1].Value : nameWithoutExtension;
     }
 
-    static readonly Regex Dated = new(@"^(\d{4}-\d{2}-\d{2}) (\d{2})(\d{2})h(?: \(\d+\))? - (.+)$", RegexOptions.Compiled);
+    static readonly Regex Dated = new(@"^(\d{4}-\d{2}-\d{2}) (\d{2})(\d{2})h?(?: \(\d+\))?( - | )(.+)$", RegexOptions.Compiled);
 
-    /// <summary>Title, date and time of a name in the current format; null for any other name.</summary>
+    /// <summary>
+    /// Title, date and time of a named note: the current format, or an older one without " - " ("2026-12-02 0321h Title");
+    /// null for any other name, including untitled recordings and recorder placeholders.
+    /// </summary>
     public static (string Title, string Date, string Time)? Parts(string nameWithoutExtension)
     {
         var m = Dated.Match(nameWithoutExtension);
-        return m.Success ? (m.Groups[4].Value, m.Groups[1].Value, m.Groups[2].Value + m.Groups[3].Value) : null;
+        if (!m.Success || (m.Groups[4].Value == " " && !IsAlreadyNamed(nameWithoutExtension))) return null;
+        return (m.Groups[5].Value, m.Groups[1].Value, m.Groups[2].Value + m.Groups[3].Value);
     }
 
     public static string SanitizeTitle(string title)

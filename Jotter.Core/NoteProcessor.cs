@@ -6,6 +6,11 @@ public interface IAudioTools
     Stream DecodeTo16kWav(string path);
     /// <summary>Normalizes the loudness of the file in place, keeping its format. On failure the original must stay untouched.</summary>
     void NormalizeInPlace(string path);
+    /// <summary>
+    /// Normalizes and/or cuts silence at the start and end in one pass, keeping the format. Platforms that cannot trim only normalize.
+    /// On failure the original must stay untouched.
+    /// </summary>
+    void EditInPlace(string path, bool normalize, bool trim) { if (normalize) NormalizeInPlace(path); }
 }
 
 public record ProcessResult(string OriginalPath, string? NewPath, string Transcript, bool Deleted);
@@ -15,6 +20,11 @@ public sealed class NoSpeechException(string message) : InvalidOperationExceptio
 /// <summary>Fully automatic processing of new recordings: transcribe, delete if no speech, normalize, title, rename, write .txt.</summary>
 public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGenerator titles, ITranscriptCorrector? corrector = null, Action<ProgressInfo>? report = null, OriginalBackup? backup = null)
 {
+    /// <summary>Bring new recordings to an even volume (setting "Normalize volume").</summary>
+    public bool Normalize { get; init; } = true;
+    /// <summary>Cut silence at the start and end of new recordings (setting "Trim silence").</summary>
+    public bool Trim { get; init; }
+
     public static readonly string[] Extensions = [".m4a", ".mp3", ".wav", ".aac", ".ogg", ".flac"];
 
     /// <summary>
@@ -86,7 +96,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     }
 
     /// <summary>
-    /// Makes a title from the text of a transcript-only note and renames the .txt to "yyyy-MM-dd HHmmh (n) - Title.txt" (date and time
+    /// Makes a title from the text of a transcript-only note and renames the .txt to "yyyy-MM-dd HHmm (n) - Title.txt" (date and time
     /// from the name, e.g. "Recording 2026-12-06 06-21", otherwise from the file times). Never overwrites: a taken name gets the next counter.
     /// Returns the new path. Throws <see cref="NoSpeechException"/> when the text is empty.
     /// </summary>
@@ -122,7 +132,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         string text;
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
         await using (var wav = (Stream)audio.DecodeTo16kWav(path))
-            text = await transcriber.TranscribeAsync(wav, ct);
+            text = Annotations.Strip(await transcriber.TranscribeAsync(wav, ct));
 
         // No (meaningful) speech: delete the recording.
         ct.ThrowIfCancellationRequested();
@@ -154,8 +164,11 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         report?.Invoke(new ProgressInfo(ProgressKind.Normalizing));
         // Loudness is a nicety: if it fails (unusual sample rate, codec problem), the recording keeps its original audio and is still
         // transcribed and renamed, instead of failing again on every scan.
-        try { audio.NormalizeInPlace(path); }
-        catch (Exception ex) { Log.Error("Normalizing failed, keeping the original audio of " + path, ex); }
+        if (Normalize || Trim)
+        {
+            try { audio.EditInPlace(path, Normalize, Trim); }
+            catch (Exception ex) { Log.Error("Normalizing/trimming failed, keeping the original audio of " + path, ex); }
+        }
         var existing = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>();
         var name = NoteNaming.Build(when, NoteNaming.NextCounter(when, existing), title);
 
@@ -206,7 +219,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         var before = Stamp(audioPath);
         string text;
         await using (var wav = (Stream)audio.DecodeTo16kWav(audioPath))
-            text = await transcriber.TranscribeAsync(wav, ct);
+            text = Annotations.Strip(await transcriber.TranscribeAsync(wav, ct));
         // A recording that is still being written or synced can look silent so far: that must not count as "no speech" (the scan
         // would then remember it as silent and never try again), it is an error that leaves the file queued for the next scan.
         if (text.Count(char.IsLetter) < 3) { EnsureUnchanged(audioPath, before); throw new NoSpeechException("No speech found; the existing transcript was kept."); }
@@ -222,7 +235,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
 
     /// <summary>
     /// Like <see cref="RetranscribeAsync"/>, and also makes a new title and renames the recording and its transcript to
-    /// "yyyy-MM-dd HHmmh (n) - Title". The time (and counter, if the name already has one in this format) is kept; names in
+    /// "yyyy-MM-dd HHmm (n) - Title". The time (and counter, if the name already has one in this format) is kept; names in
     /// older formats ("2026-12-06 11-35 - Recording") get the current format. Nothing changes on disk when cancelled or on failure.
     /// </summary>
     public async Task<RetranscribeResult> RetranscribeAndRenameAsync(string audioPath, CancellationToken ct = default)
@@ -232,7 +245,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         var before = Stamp(audioPath);
         string text;
         await using (var wav = (Stream)audio.DecodeTo16kWav(audioPath))
-            text = await transcriber.TranscribeAsync(wav, ct);
+            text = Annotations.Strip(await transcriber.TranscribeAsync(wav, ct));
         if (text.Count(char.IsLetter) < 3) throw new NoSpeechException("No speech found; the existing transcript was kept.");
         if (corrector != null) { report?.Invoke(new ProgressInfo(ProgressKind.Correcting)); text = await corrector.CorrectAsync(text, ct); }
         report?.Invoke(new ProgressInfo(ProgressKind.Titling));
@@ -267,6 +280,8 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     async Task<string> TitleAsync(string text, CancellationToken ct)
     {
         var clean = System.Text.RegularExpressions.Regex.Replace(text, @"\s*\(""[^""]*""\?\)", "");
-        return titles is IAsyncTitleGenerator a ? await a.GenerateAsync(clean, ct) : titles.Generate(clean);
+        var title = titles is IAsyncTitleGenerator a ? await a.GenerateAsync(clean, ct) : titles.Generate(clean);
+        // A title without a single letter or digit ("[]", "...") would make a name nobody can find the note by.
+        return title.Any(char.IsLetterOrDigit) ? title : new HeuristicTitleGenerator().Generate(clean);
     }
 }

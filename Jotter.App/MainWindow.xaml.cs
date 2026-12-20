@@ -33,9 +33,10 @@ public partial class MainWindow : Window
     /// <summary>Redraws the list entries (green "new" dots, tooltip language) without touching the selection.</summary>
     void RefreshDots()
     {
-        UnreadDot.IsUnread = unread.IsUnread;
+        NoteRow.IsUnread = unread.IsUnread;
         refreshingDots = true;
         try { NotesList.Items.Refresh(); } finally { refreshingDots = false; }
+        UpdateListHeader();
     }
     bool refreshingDots;
     // Transcript editing: the text box is editable; changes are written to the .txt when focus leaves, when another note is chosen, on rename and on exit.
@@ -79,15 +80,22 @@ public partial class MainWindow : Window
     /// <summary>Applies the current UI language to all static texts.</summary>
     void ApplyLanguage()
     {
-        PlayBtn.Content = playback == null ? Strings.Get("PlayIcon") : Strings.Get("StopIcon");
-        RenameBtn.Content = Strings.Get("RenameIcon");
-        RetranscribeBtn.Content = Strings.Get("RetranscribeIcon");
-        DeleteBtn.Content = Strings.Get("DeleteIcon");
-        ListHeader.Text = Strings.Get("ListHeader");
-        SearchPlaceholder.Text = Strings.Get("SearchHint");
-        SearchBox.ToolTip = Strings.Get("Tip.Search");
-        SearchClear.ToolTip = Strings.Get("SearchClear");
-        NoMatchText.Text = Strings.Get("SearchNoMatch");
+        UpdatePlayButton();
+        RetranscribeText.Text = Strings.Get("Retranscribe");
+        DeleteBtn.ToolTip = Strings.Get("Delete");
+        System.Windows.Automation.AutomationProperties.SetName(DeleteBtn, Strings.Get("Delete"));
+        BackBtn.ToolTip = Strings.Get("Back5"); ForwardBtn.ToolTip = Strings.Get("Forward5");
+        SpeedBtn.ToolTip = Strings.Get("PlaybackSpeed");
+        System.Windows.Automation.AutomationProperties.SetName(SpeedBtn, Strings.Get("PlaybackSpeed"));
+        UpdateSpeedButton();
+        ListHeader.Text = Strings.Get("ListTitle").ToUpper(System.Globalization.CultureInfo.CurrentUICulture);
+        SearchHint.Text = Strings.Get("SearchHint");
+        System.Windows.Automation.AutomationProperties.SetName(SearchBox, Strings.Get("SearchHint"));
+        System.Windows.Automation.AutomationProperties.SetName(TitleBox, Strings.Get("NoteTitle"));
+        System.Windows.Automation.AutomationProperties.SetName(TranscriptBox, Strings.Get("Transcript"));
+        NoResults.Text = Strings.Get("NoNotesFound");
+        EmptyText.Text = Strings.Get("NoNoteSelected");
+        UpdateThemeButton();
         UpdateHeader();
         UpdatePauseUi();
         NotesList_SelectionChanged(null!, null!);
@@ -130,7 +138,7 @@ public partial class MainWindow : Window
             DriveIcons.UpdateLayout();
         }
         bool showError = !driveSyncing && driveError != null;
-        DriveCloud.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, showError ? "Danger" : "Muted");
+        DriveCloud.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, showError ? "Danger" : "StatusOn");
         DriveCloudAlert.Visibility = showError ? Visibility.Visible : Visibility.Collapsed;
         DriveCloudHost.ToolTip = driveSyncing ? Strings.Get("SyncingDrive")
             : driveError == null ? Strings.Get("DriveOn") : Strings.Get("DriveOff", driveError);
@@ -138,9 +146,11 @@ public partial class MainWindow : Window
         FitFolder();
         FolderText.ToolTip = settings.Drive.Usable ? folder + "\n" + settings.Drive.FolderPath : folder;
         SettingsBtn.ToolTip = Strings.Get("Settings");
+        System.Windows.Automation.AutomationProperties.SetName(SettingsBtn, Strings.Get("Settings"));
         // The count comes from the last listing of the folder (RefreshList); the header is redrawn far more often than files change.
         var count = AudioFolder.IsUsable(folder) ? recordingCount ??= NoteFiles.CountRecordings(folder) : 0;
-        CountText.Text = "  ·  " + Strings.Get("NoteCount", count) + "  ·  ";
+        CountText.Text = count.ToString();
+        CountText.ToolTip = Strings.Get("NoteCount", count);
         StatusText.Text = status.Length > 0 ? status
             : Strings.Get("Processing") + " " + Strings.Get(autoPaused && !scanning ? "ProcessingOff" : StatusKey);
         UpdateLights();
@@ -154,21 +164,38 @@ public partial class MainWindow : Window
     void MarkFailed() { lights.MarkFailed(LightState()); UpdateLights(); }
     bool LocalOnGpu() => whisperCache is { } w && (w.Loaded ? w.UsingGpu : plannedGpu);
 
-    /// <summary>Green = this backend is doing work right now, transparent = not in use (all dots have an outline in the label color), red x = something failed on it in the last run.</summary>
+    /// <summary>
+    /// Gold and pulsing = this backend is doing work right now, green = ready to be used, outline only = not available with the
+    /// current settings (no graphics card, no online service), red x = something failed on it in the last run.
+    /// </summary>
     void UpdateLights()
     {
-        var current = scanning ? CurrentBackend() : null;
+        var state = LightState();
+        var current = scanning ? lights.Current(state) : null;
         bool gpu = current == Backend.Gpu, cpu = current == Backend.Cpu, cloud = current == Backend.Cloud;
-        void Set(System.Windows.Shapes.Ellipse dot, FrameworkElement x, FrameworkElement host, bool on, bool failed, string name, string key)
+        void Set(System.Windows.Shapes.Ellipse dot, FrameworkElement x, FrameworkElement host, bool on, bool ready, bool failed, string name, string key, bool off = false)
         {
-            dot.Fill = (System.Windows.Media.Brush)FindResource(on && !failed ? "StatusOn" : "StatusIdle");
+            host.Opacity = off ? 0.4 : 1;   // switched off in the settings ("CPU only" / "GPU only")
+            if (off) { on = ready = failed = false; }
+            var look = on ? "Gold" : ready ? "StatusOn" : "StatusIdle";
+            dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, look);
+            dot.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, on || ready ? look : "Muted");
             dot.Visibility = failed ? Visibility.Collapsed : Visibility.Visible;
             x.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
-            host.ToolTip = Strings.Get("LightTip", name, Strings.Get(failed ? "LightFailed" : on ? "LightOn" : "LightOff"), Strings.Get(key));
+            // The pulse is only (re)started when the state changes: this method runs with every status update.
+            var pulsing = on && !failed;
+            if ((dot.Tag as bool? ?? false) != pulsing)
+            {
+                dot.Tag = pulsing;
+                dot.BeginAnimation(OpacityProperty, pulsing && SystemParameters.ClientAreaAnimation
+                    ? new DoubleAnimation(1, 0.35, TimeSpan.FromMilliseconds(550)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever }
+                    : null);
+            }
+            host.ToolTip = Strings.Get("LightTip", name, Strings.Get(failed ? "LightFailed" : on ? "LightOn" : ready ? "LightReady" : "LightOff"), Strings.Get(key));
         }
-        Set(CpuDot, CpuX, CpuLight, cpu, lights.CpuFailed, "CPU", "LightCpuInfo");
-        Set(GpuDot, GpuX, GpuLight, gpu, lights.GpuFailed, "GPU", "LightGpuInfo");
-        Set(CloudDot, CloudX, CloudLight, cloud, lights.CloudFailed, Strings.Get("LightCloudName"), "LightCloudInfo");
+        Set(CpuDot, CpuX, CpuLight, cpu, true, lights.CpuFailed, "CPU", "LightCpuInfo", off: string.Equals(settings.WhisperDevice, "gpu", StringComparison.OrdinalIgnoreCase));
+        Set(GpuDot, GpuX, GpuLight, gpu, Gpu != null, lights.GpuFailed, "GPU", "LightGpuInfo", off: string.Equals(settings.WhisperDevice, "cpu", StringComparison.OrdinalIgnoreCase));
+        Set(CloudDot, CloudX, CloudLight, cloud, settings.Api.TranscribeEnabled || settings.Api.TextEnabled, lights.CloudFailed, Strings.Get("LightCloudName"), "LightCloudInfo");
     }
 
     void FolderHost_SizeChanged(object sender, SizeChangedEventArgs e) => FitFolder();
@@ -181,7 +208,7 @@ public partial class MainWindow : Window
         double Width(string t) => new System.Windows.Media.FormattedText(t, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
             new System.Windows.Media.Typeface(FolderText.FontFamily, FolderText.FontStyle, FolderText.FontWeight, FolderText.FontStretch), FolderText.FontSize,
             System.Windows.Media.Brushes.Black, System.Windows.Media.VisualTreeHelper.GetDpi(this).PixelsPerDip).Width;
-        FolderText.Text = FolderDisplay.Shorten(folder, p => Strings.Get("FolderLabel", p), t => avail <= 0 || Width(t) <= avail);
+        FolderText.Text = FolderDisplay.Shorten(folder, p => p, t => avail <= 0 || Width(t) <= avail);   // the folder symbol in front says what it is
     }
 
     int? recordingCount;   // recordings in the folder at the last listing; null: not known yet
@@ -200,7 +227,29 @@ public partial class MainWindow : Window
     {
         settings.Drive = drive;
         try { settings.Save(); Log.Info($"Google Drive settings saved: enabled={drive.Enabled}, signed in={drive.SignedIn}, folder={drive.FolderPath}"); }
-        catch (Exception ex) { Log.Error("Google Drive settings could not be saved", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { Log.Error("Google Drive settings could not be saved", ex); JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+
+    static readonly System.Windows.Media.Geometry SunShape = System.Windows.Media.Geometry.Parse(
+        "M11.2,8 A3.2,3.2 0 1 1 4.8,8 A3.2,3.2 0 1 1 11.2,8 M8,0.8 V2.2 M8,13.8 V15.2 M0.8,8 H2.2 M13.8,8 H15.2 M2.9,2.9 L3.9,3.9 M12.1,12.1 L13.1,13.1 M2.9,13.1 L3.9,12.1 M12.1,3.9 L13.1,2.9");
+    static readonly System.Windows.Media.Geometry MoonShape = System.Windows.Media.Geometry.Parse("M13.5,9.6 A6,6 0 0 1 6.4,2.5 A6,6 0 1 0 13.5,9.6 Z");
+
+    /// <summary>The button shows where a click leads: the sun in the dark theme, the moon in the light one.</summary>
+    void UpdateThemeButton()
+    {
+        ThemeIcon.Data = Theme.IsDark ? SunShape : MoonShape;
+        ThemeBtn.ToolTip = Strings.Get(Theme.IsDark ? "ThemeLight" : "ThemeDark");
+        System.Windows.Automation.AutomationProperties.SetName(ThemeBtn, Strings.Get("Theme"));
+    }
+
+    /// <summary>Switches between the light and the dark theme and remembers the choice ("Follow system" is left by this).</summary>
+    void Theme_Click(object sender, RoutedEventArgs e)
+    {
+        settings.Theme = Theme.IsDark ? "light" : "dark";
+        try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
+        Theme.Apply(settings.Theme);
+        UpdateThemeButton();
+        UpdateLights();
     }
 
     void Settings_Click(object sender, RoutedEventArgs e) => OpenSettings(false);
@@ -208,15 +257,23 @@ public partial class MainWindow : Window
     /// <summary>The cloud icon: Settings, straight to the Google Drive dialog.</summary>
     void DriveCloud_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => OpenSettings(true);
 
+    bool settingsOpen;
+
     void OpenSettings(bool openDrive)
     {
+        if (settingsOpen) return;   // one sheet only, however the request arrives (automation, a queued click)
         SaveTranscript();   // while the transcript path still points to the current folder
         var folderBefore = folder;
         var driveBefore = settings.Drive.Usable ? settings.Drive.FolderId : "";   // the Drive dialog saves its settings at once, so the old folder has to be noted before
         var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm), update, pre => CheckUpdatesAsync(manual: true, includePrereleases: pre), SaveDriveNow, openDrive) { Owner = this };
         // The window may delete or replace model files: release the loaded models first (they are loaded again at the next run).
         if (!scanning) DisposeModels();
-        if (dlg.ShowDialog() != true) return;
+        // The settings open as a sheet on the right side of this window; the rest is dimmed meanwhile.
+        Scrim.Visibility = Visibility.Visible;
+        bool? ok;
+        settingsOpen = true;
+        try { ok = dlg.ShowDialog(); } finally { settingsOpen = false; Scrim.Visibility = Visibility.Collapsed; }
+        if (ok != true) return;
         modelLoadBlocked = false;
         var r = dlg.Result;
         var oldFolder = folderBefore;
@@ -233,7 +290,7 @@ public partial class MainWindow : Window
         settings.CheckForUpdates = r.CheckForUpdates; settings.AutoUpdate = r.AutoUpdate; settings.UpdatePrereleases = r.UpdatePrereleases; settings.UpdatePopup = r.UpdatePopup;
         if (channelChanged) { settings.LastUpdateCheck = DateTime.MinValue; update = null; settings.PendingUpdate = null; }   // another channel: look again
         try { settings.Save(); Log.Info("Settings saved. " + settings.Api.KeySummary()); }
-        catch (Exception ex) { Log.Error("Settings could not be saved", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { Log.Error("Settings could not be saved", ex); JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
         Strings.Language = settings.UiLanguage;
         PruneTick(null, EventArgs.Empty);   // enabling the option takes effect right away
         Theme.Apply(settings.Theme);
@@ -464,7 +521,7 @@ public partial class MainWindow : Window
         if (!settings.AlphaNoticeShown)
         {
             // Alpha: recordings are renamed, normalized (overwritten) and deleted automatically, so ask for a backup once.
-            MessageBox.Show(Strings.Get("AlphaNotice"), "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+            JotterMessage.Show(Strings.Get("AlphaNotice"), "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
             settings.AlphaNoticeShown = true;
             try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
         }
@@ -497,7 +554,7 @@ public partial class MainWindow : Window
             var key = Path.GetFileName(c.Path) + "|" + (u.RemoteTag != "" ? u.RemoteTag : u.RemoteBytes.ToString());
             if (settings.IgnoredModelUpdates.Contains(key)) continue;
             Log.Info($"Model update available: {c.Name} ({u.RemoteBytes} bytes)");
-            var answer = MessageBox.Show(this, Strings.Get("ModelUpdateQuestion", c.Name, (u.RemoteBytes / 1_000_000).ToString()), "Jotter", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            var answer = JotterMessage.Show(this, Strings.Get("ModelUpdateQuestion", c.Name, (u.RemoteBytes / 1_000_000).ToString()), "Jotter", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (answer == MessageBoxResult.No) { settings.IgnoredModelUpdates.Add(key); try { settings.Save(); } catch { } continue; }
             if (answer != MessageBoxResult.Yes) continue;
             if (scanning) return;
@@ -615,7 +672,7 @@ public partial class MainWindow : Window
             installingUpdate = false;
             Log.Error("Update failed", ex);
             SetReady();
-            MessageBox.Show(this, Strings.Get("UpdateFailed", ex.Message), "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+            JotterMessage.Show(this, Strings.Get("UpdateFailed", ex.Message), "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -630,9 +687,12 @@ public partial class MainWindow : Window
         set
         {
             if (value && !scanningFlag) lights.ResetFailures();   // a new run: forget the failures of the last one
+            if (value) ReleaseAudioProbes();   // a run renames and rewrites recordings: nothing of ours may hold them open
+            var ended = scanningFlag && !value;
             scanningFlag = value;
             if (!value) lights.Activity = null;
             UpdateLights();
+            if (ended) Dispatcher.BeginInvoke(() => { if (NotesList.ItemsSource is List<string> shown) StartDurationScan(shown); if (Selected is { } open && Wave.Peaks == null && HasAudio(open)) LoadPeaks(open); });
         }
     }
 
@@ -670,6 +730,7 @@ public partial class MainWindow : Window
         var d = settings.Drive;
         if (!d.Usable || !AudioFolder.IsUsable(folder)) return null;
         var token = runCts?.Token ?? CancellationToken.None;
+        var statusBefore = StatusKey;
         try
         {
             driveSyncing = true;
@@ -701,7 +762,8 @@ public partial class MainWindow : Window
         {
             driveSyncing = false;
             DriveCloudPulse.BeginAnimation(OpacityProperty, null);
-            StatusKey = "Working"; SetStatus("");
+            // Back to what the line said before: the sync at the end of a run used to leave "working" behind for good.
+            StatusKey = statusBefore == "SyncingDrive" ? "Ready" : statusBefore; SetStatus("");
         }
     }
 
@@ -830,7 +892,7 @@ public partial class MainWindow : Window
         Dispatcher.InvokeAsync(() =>
         {
             Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
-            var yes = MessageBox.Show(this, Strings.Get("FallbackQuestion", Strings.Get(task == "text" ? "FallbackTaskText" : "FallbackTaskTranscription"), error),
+            var yes = JotterMessage.Show(this, Strings.Get("FallbackQuestion", Strings.Get(task == "text" ? "FallbackTaskText" : "FallbackTaskTranscription"), error),
                 "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
             tcs.SetResult(yes);
         });
@@ -844,7 +906,7 @@ public partial class MainWindow : Window
         Dispatcher.InvokeAsync(() =>
         {
             Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
-            var yes = MessageBox.Show(this, Strings.Get("RepairQuestion", path, reason), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+            var yes = JotterMessage.Show(this, Strings.Get("RepairQuestion", path, reason), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
             Log.Info($"Repair question for {path}: {(yes ? "yes, delete and download again" : "no")}");
             tcs.SetResult(yes);
         });
@@ -935,7 +997,8 @@ public partial class MainWindow : Window
             var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, w => { CloudFailed(true); Warn(w); }, policy);
             titles = fb; corrector = fb;
         }
-        s.Proc = new NoteProcessor(PlatformServices.CreateAudioTools(), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder));
+        s.Proc = new NoteProcessor(PlatformServices.CreateAudioTools(), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder))
+            { Normalize = settings.NormalizeAudio, Trim = settings.TrimSilence };
         return s;
     }
 
@@ -1018,7 +1081,7 @@ public partial class MainWindow : Window
     void Retranscribe_Click(object sender, RoutedEventArgs e)
     {
         if (Selected == null) return;
-        if (editedNotes.Contains(Selected) && MessageBox.Show(this, Strings.Get("EditedRetranscribe"), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (editedNotes.Contains(Selected) && JotterMessage.Show(this, Strings.Get("EditedRetranscribe"), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         transcriptDirty = false;   // the user agreed to replace the edits
         _ = HasAudio(Selected) ? RetranscribeAsync(Selected) : RetitleOrphanAsync(Selected);
     }
@@ -1045,7 +1108,7 @@ public partial class MainWindow : Window
         finally
         {
             scanning = false; runCts?.Dispose(); runCts = null;
-            if (renamedTo != null) { if (editedNotes.Remove(name)) editedNotes.Add(renamedTo); unread.Rename(name, renamedTo); RefreshList(); SelectNote(renamedTo); }
+            if (renamedTo != null) { if (editedNotes.Remove(name)) editedNotes.Add(renamedTo); unread.Rename(name, renamedTo); RefreshList(); NotesList.SelectedItem = renamedTo; }
             NotesList_SelectionChanged(null!, null!);
         }
         if (error != "") SetStatus(error);
@@ -1059,7 +1122,7 @@ public partial class MainWindow : Window
         try { audio = AudioPath(name); } catch { scanning = false; return; }
         runCts = new CancellationTokenSource();
         StopPlayback();
-        PlayBtn.IsEnabled = RetranscribeBtn.IsEnabled = RenameBtn.IsEnabled = DeleteBtn.IsEnabled = false;
+        PlayBtn.IsEnabled = RetranscribeBtn.IsEnabled = DeleteBtn.IsEnabled = false; TitleBox.IsReadOnly = true;
         curIndex = 1; curTotal = 1; curFile = Path.GetFileName(audio);
         ShowStrip(false); StatusKey = "Working"; SetStatus("");
         int errors = 0; string lastError = ""; var warnings = new List<string>(); string? renamedTo = null;
@@ -1087,7 +1150,7 @@ public partial class MainWindow : Window
             {
                 var wasSelected = Selected == name;
                 unread.Rename(name, renamedTo); RefreshList();
-                if (wasSelected) SelectNote(renamedTo);   // the note has a new name now
+                if (wasSelected) NotesList.SelectedItem = renamedTo;   // the note has a new name now
             }
             NotesList_SelectionChanged(null!, null!);
         }
@@ -1097,24 +1160,29 @@ public partial class MainWindow : Window
         _ = SyncNowAsync();
     }
 
+    // The list shows the notes that pass the search box and the "Unread" filter; allNames is everything in the folder.
+    List<string> allNames = new();
+    string listedFolder = "";
+    readonly Dictionary<string, (DateTime Written, string Text)> searchTexts = new();   // transcripts read for the search, by note name
+
     void RefreshList()
     {
         var sel = Selected;
         if (!AudioFolder.IsUsable(folder))
         {
-            recordingCount = null; allNames = new(); transcriptCache.Clear();
-            if (NotesList.ItemsSource is List<string> { Count: > 0 }) NotesList.ItemsSource = new List<string>();
-            UpdateNoMatch(0);
+            recordingCount = null; allNames = new();
+            if (NotesList.ItemsSource is List<string> { Count: > 0 }) SetNotes(new List<string>());
+            UpdateListHeader();
             return;
         }
+        if (listedFolder != folder) { listedFolder = folder; NoteRow.Durations.Clear(); searchTexts.Clear(); }   // same names in another folder are other notes
         // (the unread state is synced below, once the names are known)
         var files = NoteProcessor.ListFiles(folder);
         recordingCount = files.Count(NoteFiles.IsAudio);
         allNames = NoteFiles.Names(files);
         var dotsChanged = unread.Sync(folder, allNames);
         if (sel != null && IsVisible && unread.MarkRead(sel)) dotsChanged = true;   // the note on screen is not "new" any more
-        var names = Filtered(allNames);
-        UpdateNoMatch(names.Count);
+        var names = Filtered(allNames, keep: sel);
         if (NotesList.ItemsSource is List<string> current && current.SequenceEqual(names))
         {
             if (dotsChanged) RefreshDots();
@@ -1127,187 +1195,281 @@ public partial class MainWindow : Window
                 if (text != TranscriptBox.Text) SetTranscript(sel, text);
             }
             UpdateHeader();
+            UpdateListHeader();
+            StartDurationScan(names);
             return;
         }
-        UnreadDot.IsUnread = unread.IsUnread;
-        if (InlineRename.Current != null && !names.Contains(InlineRename.Current)) InlineRename.Current = null;   // the note vanished while its title was edited
-        NotesList.ItemsSource = names;
+        NoteRow.IsUnread = unread.IsUnread;
+        SetNotes(names);
         if (sel != null && names.Contains(sel)) NotesList.SelectedItem = sel;
         UpdateHeader();
-        foreach (var gone in transcriptCache.Keys.Where(k => !allNames.Contains(k)).ToList()) transcriptCache.Remove(gone);
+        UpdateListHeader();
+        StartDurationScan(names);
     }
 
-    // ---- Search: the list shows only the notes whose name or transcript contains every word typed into the search box ----
-
-    List<string> allNames = new();   // all notes of the folder at the last listing; the list shows Filtered(allNames)
-    string[] searchTerms = [];
-    System.Windows.Threading.DispatcherTimer? searchTimer;
-    // Transcripts read for searching, by note, with the file time they were read at (re-read only when the .txt changed).
-    readonly Dictionary<string, (DateTime Written, string Text)> transcriptCache = new();
-
-    List<string> Filtered(List<string> names) =>
-        searchTerms.Length == 0 ? names : names.Where(n => NoteSearch.Matches(n, () => SearchText(n), searchTerms)).ToList();
-
-    /// <summary>Transcript text to search in: the text box for the shown note (it may hold unsaved edits), otherwise the .txt.</summary>
-    string? SearchText(string name)
+    /// <summary>Shows these notes, grouped by day (today, yesterday, earlier).</summary>
+    void SetNotes(List<string> names)
     {
-        if (name == shownNote) return TranscriptBox.Text;
+        var view = System.Windows.Data.CollectionViewSource.GetDefaultView(names);
+        if (view.GroupDescriptions.Count == 0) view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription(null, NoteRow.Group));
+        NotesList.ItemsSource = names;
+    }
+
+    /// <summary>
+    /// The notes that match the search text (in the title or in the transcript) and, with the filter on, are unread. The note
+    /// that is open stays listed even when it was just read, so it does not vanish under the cursor.
+    /// </summary>
+    List<string> Filtered(List<string> names, string? keep)
+    {
+        var query = SearchBox.Text.Trim();
+        var unreadOnly = UnreadFilter.IsChecked == true;
+        if (query.Length == 0 && !unreadOnly) return names;
+        return names.Where(n => (!unreadOnly || unread.IsUnread(n) || n == keep)
+            && (query.Length == 0 || n.Contains(query, StringComparison.CurrentCultureIgnoreCase) || TranscriptOf(n).Contains(query, StringComparison.CurrentCultureIgnoreCase))).ToList();
+    }
+
+    /// <summary>The transcript of a note for the search; read again only when its file changed.</summary>
+    string TranscriptOf(string name)
+    {
         try
         {
-            var txt = Path.Combine(folder, name + ".txt");
-            if (!File.Exists(txt)) return null;
-            var written = File.GetLastWriteTimeUtc(txt);
-            if (transcriptCache.TryGetValue(name, out var c) && c.Written == written) return c.Text;
-            var text = File.ReadAllText(txt);
-            transcriptCache[name] = (written, text);
+            var txt = new FileInfo(Path.Combine(folder, name + ".txt"));
+            if (!txt.Exists) return "";
+            if (searchTexts.TryGetValue(name, out var cached) && cached.Written == txt.LastWriteTimeUtc) return cached.Text;
+            var text = File.ReadAllText(txt.FullName);
+            searchTexts[name] = (txt.LastWriteTimeUtc, text);
             return text;
         }
-        catch (Exception) { return null; }   // locked or being written right now: the name still counts
+        catch { return ""; }
     }
 
-    void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    /// <summary>Applies the search box and the "Unread" filter to the notes that are already known (no new look at the folder).</summary>
+    void ApplyFilter()
     {
-        var empty = SearchBox.Text.Length == 0;
-        SearchPlaceholder.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
-        SearchClear.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
-        // Short pause while typing, so a long list is not filtered (and transcripts read) after every key.
-        searchTimer ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(150), System.Windows.Threading.DispatcherPriority.Input,
-            (_, _) => ApplySearch(), Dispatcher) { IsEnabled = false };
-        searchTimer.Stop();
-        if (empty) ApplySearch(); else searchTimer.Start();
-    }
-
-    /// <summary>Filters the list by the current search text; the selected note stays selected while it still matches.</summary>
-    void ApplySearch()
-    {
-        searchTimer?.Stop();
-        var terms = NoteSearch.Terms(SearchBox.Text);
-        if (terms.SequenceEqual(searchTerms) && NotesList.ItemsSource != null) return;
-        searchTerms = terms;
-        var names = Filtered(allNames);
-        UpdateNoMatch(names.Count);
-        if (NotesList.ItemsSource is List<string> current && current.SequenceEqual(names)) return;
-        var sel = Selected ?? hiddenSelection;
-        NotesList.ItemsSource = names;
-        // A note the search hid comes back selected once it matches again (e.g. when the search is cleared).
-        if (sel != null && names.Contains(sel)) { hiddenSelection = null; NotesList.SelectedItem = sel; }
-        else hiddenSelection = sel;
-    }
-    string? hiddenSelection;   // selected note that the current search hides
-
-    void UpdateNoMatch(int shown) =>
-        NoMatchText.Visibility = shown == 0 && searchTerms.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-
-    void ClearSearch()
-    {
-        if (SearchBox.Text.Length == 0) return;
-        SearchBox.Text = "";   // TextChanged filters at once for an empty box
-    }
-
-    /// <summary>Selects a note, clearing the search first when the note is not in the filtered list (e.g. renamed to a title that no longer matches).</summary>
-    void SelectNote(string name)
-    {
-        if (searchTerms.Length > 0 && NotesList.ItemsSource is List<string> shown && !shown.Contains(name) && allNames.Contains(name)) ClearSearch();
-        NotesList.SelectedItem = name;
-    }
-
-    void SearchClear_Click(object sender, RoutedEventArgs e) { ClearSearch(); SearchBox.Focus(); }
-
-    void SearchFrame_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
-    {
-        if (e.OriginalSource is DependencyObject d && IsInside(d, SearchClear)) return;
-        if (!SearchBox.IsKeyboardFocusWithin) { SearchBox.Focus(); SearchBox.CaretIndex = SearchBox.Text.Length; e.Handled = true; }
-    }
-
-    static bool IsInside(DependencyObject d, DependencyObject parent)
-    {
-        for (; d != null; d = System.Windows.Media.VisualTreeHelper.GetParent(d)) if (d == parent) return true;
-        return false;
-    }
-
-    void SearchBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
-    {
-        switch (e.Key)
+        var sel = Selected;
+        var names = Filtered(allNames, keep: sel);
+        if (NotesList.ItemsSource is not List<string> current || !current.SequenceEqual(names))
         {
-            case System.Windows.Input.Key.Escape:
-                e.Handled = true;
-                if (SearchBox.Text.Length > 0) ClearSearch(); else NotesList.Focus();
-                break;
-            case System.Windows.Input.Key.Down:
-            case System.Windows.Input.Key.Enter:
-                // On to the results: the selected note, or the first one.
-                e.Handled = true;
-                ApplySearch();
-                if (NotesList.Items.Count == 0) break;
-                if (NotesList.SelectedIndex < 0) NotesList.SelectedIndex = 0;
-                NotesList.UpdateLayout();
-                if (NotesList.ItemContainerGenerator.ContainerFromIndex(NotesList.SelectedIndex) is ListBoxItem item) item.Focus(); else NotesList.Focus();
-                break;
+            SetNotes(names);
+            if (sel != null && names.Contains(sel)) NotesList.SelectedItem = sel;
         }
+        UpdateListHeader();
     }
 
-    void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    void Search_Changed(object sender, TextChangedEventArgs e)
     {
-        if (e.Key == System.Windows.Input.Key.F && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
+        SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (IsLoaded) ApplyFilter();
+    }
+
+    void Search_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape && SearchBox.Text.Length > 0) { e.Handled = true; SearchBox.Clear(); }
+        else if (e.Key == System.Windows.Input.Key.Down) { e.Handled = true; NotesList.Focus(); }
+    }
+
+    void UnreadFilter_Click(object sender, RoutedEventArgs e) => ApplyFilter();
+
+    /// <summary>"Unread 3" on the filter, and the "nothing found" text when a search or the filter leaves the list empty.</summary>
+    void UpdateListHeader()
+    {
+        UnreadFilter.Content = Strings.Get("UnreadCount", allNames.Count(unread.IsUnread));
+        var filtering = SearchBox.Text.Trim().Length > 0 || UnreadFilter.IsChecked == true;
+        NoResults.Visibility = filtering && NotesList.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // ---- Lengths for the list and the waveform of the open note: read in the background ----
+    // Both open recordings for a moment. Renaming, deleting and processing must never find a file held open by them, so
+    // ReleaseAudioProbes stops both and waits until the files are closed.
+    CancellationTokenSource probes = new();
+    Task? durationTask, peaksTask;
+    string? peaksNote;
+
+    void ReleaseAudioProbes()
+    {
+        probes.Cancel();
+        try { Task.WaitAll(new[] { durationTask, peaksTask }.Where(t => t != null).Cast<Task>().ToArray(), 3000); } catch { /* the tasks report nothing */ }
+        durationTask = peaksTask = null; peaksNote = null;
+        probes = new CancellationTokenSource();
+    }
+
+    /// <summary>Reads the length of the recordings that have none yet, for the second line of the list entries.</summary>
+    void StartDurationScan(List<string> names)
+    {
+        if (scanning || driveSyncing || durationTask is { IsCompleted: false }) return;
+        var todo = names.Where(n => NoteNaming.IsAlreadyNamed(n) && !NoteRow.Durations.ContainsKey(n)).ToList();
+        if (todo.Count == 0) return;
+        var dir = folder; var token = probes.Token;
+        durationTask = Task.Run(() =>
         {
-            e.Handled = true;
-            SearchBox.Focus(); SearchBox.SelectAll();
+            int done = 0;
+            foreach (var n in todo)
+            {
+                if (token.IsCancellationRequested) return;
+                try { NoteRow.Durations[n] = NoteFiles.FindAudio(dir, n) is { } path ? PlatformServices.AudioPlayer.Duration(path) : TimeSpan.Zero; }
+                catch { NoteRow.Durations[n] = TimeSpan.Zero; }   // unreadable: the entry simply shows no length
+                if (++done % 40 == 0) Dispatcher.BeginInvoke(RefreshRows);
+            }
+            Dispatcher.BeginInvoke(RefreshRows);
+        });
+    }
+
+    /// <summary>Redraws the list entries without counting as a new selection.</summary>
+    void RefreshRows()
+    {
+        refreshingDots = true;
+        try { NotesList.Items.Refresh(); } finally { refreshingDots = false; }
+    }
+
+    /// <summary>Draws the waveform of this note once its loudness was read; until then the bars are flat.</summary>
+    void LoadPeaks(string? name)
+    {
+        if (name == peaksNote && name != null) return;
+        peaksNote = null; Wave.Peaks = null; analysis = null;
+        if (name == null || scanning) return;   // during a run the recordings are left alone; the waveform follows when it ended
+        string path;
+        try { path = AudioPath(name); } catch { return; }
+        peaksNote = name;
+        var token = probes.Token;
+        peaksTask = Task.Run(() =>
+        {
+            try
+            {
+                var a = AudioTools.Analyze(path, 400, () => token.IsCancellationRequested || peaksNote != name);
+                if (a != null) Dispatcher.BeginInvoke(() => { if (peaksNote == name) { Wave.Peaks = a.Peaks; analysis = a; RenderMeta(); } });
+            }
+            catch (Exception ex) { Log.Error("Reading the waveform failed for " + name, ex); }
+        });
+    }
+
+    string? titleNote;   // note whose title is in the title box
+
+    AudioTools.Analysis? analysis;   // of the recording in peaksNote, once decoded
+    List<string> metaParts = new();
+
+    /// <summary>
+    /// Date, time and length, then the audio state: "Volume normalized" when it is even, otherwise a link that normalizes it now,
+    /// and a link that cuts silence at the start and end when there is some.
+    /// </summary>
+    void RenderMeta()
+    {
+        MetaText.Inlines.Clear();
+        MetaText.Inlines.Add(new System.Windows.Documents.Run(string.Join("  ·  ", metaParts)));
+        if (analysis is not { } a || peaksNote is not { } name || peaksNote != Selected) return;
+        string path;
+        try { path = AudioPath(name); } catch { return; }
+        if (!Loudness.CanNormalize(path)) return;
+        void Sep() => MetaText.Inlines.Add(new System.Windows.Documents.Run("  ·  "));
+        System.Windows.Documents.Hyperlink Link(string text, Action click)
+        {
+            var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(text)) { TextDecorations = null, Cursor = System.Windows.Input.Cursors.Hand };
+            link.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Accent");
+            link.Click += (_, _) => click();
+            return link;
         }
+        Sep();
+        if (a.Gain == 1) MetaText.Inlines.Add(new System.Windows.Documents.Run(Strings.Get("Normalized")));
+        else MetaText.Inlines.Add(Link(Strings.Get("NormalizeNow"), () => _ = EditAudioAsync(name, normalize: true, trim: false)));
+        if (a.Keep != null) { Sep(); MetaText.Inlines.Add(Link(Strings.Get("TrimNow"), () => _ = EditAudioAsync(name, normalize: false, trim: true))); }
+    }
+
+    /// <summary>Normalizes or trims one recording now (backup first, like for new recordings), then syncs it.</summary>
+    async Task EditAudioAsync(string name, bool normalize, bool trim)
+    {
+        if (scanning) { SetStatus(Strings.Get("Busy")); return; }
+        string path;
+        try { path = AudioPath(name); } catch { return; }
+        scanning = true;
+        StopPlayback();
+        string? error = null;
+        try
+        {
+            var backup = OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder);
+            await Task.Run(() => { backup?.Backup(path); new AudioTools().EditInPlace(path, normalize, trim); });
+        }
+        catch (Exception ex) { error = ex.Message; Log.Error((normalize ? "Normalizing" : "Trimming") + " failed for " + path, ex); }
+        finally { scanning = false; }
+        peaksNote = null;   // decode again: new waveform, length and state
+        NotesList_SelectionChanged(null!, null!);
+        if (error != null) SetStatus(error);
+        else _ = SyncNowAsync();
     }
 
     void NotesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (refreshingDots) return;
         var name = Selected;
-        if (name != null) hiddenSelection = null;   // another note was chosen during a search: that one stays selected afterwards
         if (name != null && IsVisible && unread.MarkRead(name)) RefreshDots();   // opening a note clears its dot
         SaveTranscript();   // keep edits of the note that was shown before
         StopPlayback();   // position and length belong to the selected note
         var orphan = name != null && !HasAudio(name);   // transcript without a recording: read-only, can only be deleted
-        PlayBtn.IsEnabled = name != null && !orphan;
-        RetranscribeBtn.IsEnabled = RenameBtn.IsEnabled = name != null;   // for transcript-only notes: title from the text / rename the .txt
+        PlayBtn.IsEnabled = BackBtn.IsEnabled = ForwardBtn.IsEnabled = SpeedBtn.IsEnabled = name != null && !orphan;
+        RetranscribeBtn.IsEnabled = name != null;   // for transcript-only notes: title from the text
         DeleteBtn.IsEnabled = name != null;
         TranscriptBox.IsReadOnly = false;
-        if (name == null) { TitleText.Text = MetaText.Text = ""; SetTranscript(null, ""); total = TimeSpan.Zero; UpdateSeekUi(); return; }
+        TitleBox.IsReadOnly = false;
+        NotePage.Visibility = name == null ? Visibility.Collapsed : Visibility.Visible;
+        EmptyPage.Visibility = name == null ? Visibility.Visible : Visibility.Collapsed;
+        titleNote = name;
+        if (name == null) { TitleBox.Text = MetaText.Text = ""; SetTranscript(null, ""); total = TimeSpan.Zero; LoadPeaks(null); UpdateSeekUi(); return; }
         var txt = Path.Combine(folder, name + ".txt");
         SetTranscript(name, File.Exists(txt) ? File.ReadAllText(txt) : "");
 
-        // "2026-12-03 0505h (1) - Title": show the title, then date · time · duration · normalized.
+        // "2026-12-03 0505 (2) - Title": show the title, then date · time · duration · normalized.
         var parts = NoteNaming.Parts(name);
-        TitleText.Text = parts?.Title ?? name;
+        TitleBox.Text = TitleFor(name);
         var meta = new List<string>();
-        if (parts is { } p) { meta.Add(p.Date); meta.Add($"{p.Time}h"); }
+        if (parts is { } p) { meta.Add(p.Date); meta.Add($"{p.Time[..2]}:{p.Time[2..]}"); }
         total = TimeSpan.Zero;
-        if (orphan) { UpdateSeekUi(); MetaText.Text = Strings.Get("TranscriptOnly"); return; }
+        if (orphan) { LoadPeaks(null); UpdateSeekUi(); MetaText.Text = Strings.Get("TranscriptOnly"); return; }
         try
         {
             total = PlatformServices.AudioPlayer.Duration(AudioPath(name));
             meta.Add(AudioTime.Format(total));
         }
         catch { /* duration is optional */ }
+        LoadPeaks(name);
         UpdateSeekUi();
-        if (parts != null) meta.Add(Strings.Get("Normalized"));
-        MetaText.Text = string.Join(" · ", meta);
+        metaParts = meta;
+        RenderMeta();
     }
 
-    /// <param name="keepPosition">true for the Stop/Pause button: Play continues from there; otherwise the position goes back to 0.</param>
+    /// <param name="keepPosition">true for the Pause button: Play continues from there; otherwise the position goes back to 0.</param>
     void StopPlayback(bool keepPosition = false)
     {
         var pos = playback?.Position ?? TimeSpan.Zero;
         playback?.Stop(); playback?.Dispose(); playback = null;
         posTimer?.Stop();
+        System.Windows.Media.CompositionTarget.Rendering -= Wave_Frame;
         startAt = keepPosition && pos < total ? pos : TimeSpan.Zero;
-        PlayBtn.Content = Strings.Get("PlayIcon");
+        UpdatePlayButton();
         UpdateSeekUi();
+    }
+
+    static readonly System.Windows.Media.Geometry PlayShape = System.Windows.Media.Geometry.Parse("M1,0 L15,9 L1,18 Z");
+    static readonly System.Windows.Media.Geometry PauseShape = System.Windows.Media.Geometry.Parse("M0,0 H5 V18 H0 Z M9,0 H14 V18 H9 Z");
+
+    void UpdatePlayButton()
+    {
+        var playing = playback != null;
+        PlayIcon.Data = playing ? PauseShape : PlayShape;
+        PlayIcon.Margin = new Thickness(playing ? 0 : 3, 0, 0, 0);   // the triangle looks centered a little to the right
+        PlayBtn.ToolTip = Strings.Get(playing ? "Pause" : "Play");
+        System.Windows.Automation.AutomationProperties.SetName(PlayBtn, Strings.Get(playing ? "Pause" : "Play"));
     }
 
     void Play_Click(object sender, RoutedEventArgs e)
     {
         if (playback != null) { StopPlayback(keepPosition: true); return; }
+        StartPlayback();
+    }
+
+    void StartPlayback()
+    {
         if (Selected == null) return;
         try
         {
-            var p = playback = PlatformServices.AudioPlayer.Open(AudioPath(Selected));
+            var p = playback = PlatformServices.AudioPlayer.Open(AudioPath(Selected), Speeds[speedIndex]);
             if (startAt > TimeSpan.Zero && startAt < p.Duration - TimeSpan.FromMilliseconds(200)) p.Position = startAt;
             // End of file: back to the start. The event also arrives after Stop/Dispose; then it belongs to an old playback and must
             // not reset the position the user stopped at (or stop a newer playback).
@@ -1318,31 +1480,62 @@ public partial class MainWindow : Window
         {
             Log.Error("Playback failed for " + Selected, ex);
             StopPlayback();
-            MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+            JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        PlayBtn.Content = Strings.Get("StopIcon");
-        posTimer ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        UpdatePlayButton();
+        posTimer ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         posTimer.Tick -= PosTimer_Tick; posTimer.Tick += PosTimer_Tick; posTimer.Start();
+        System.Windows.Media.CompositionTarget.Rendering -= Wave_Frame; System.Windows.Media.CompositionTarget.Rendering += Wave_Frame;
         UpdateSeekUi();
+    }
+
+    // Playback speed: the button steps through these; the pitch stays the same.
+    static readonly double[] Speeds = [1, 1.25, 1.5, 2];
+    int speedIndex;
+
+    void UpdateSpeedButton() => SpeedBtn.Content = Speeds[speedIndex].ToString("0.##", System.Globalization.CultureInfo.CurrentUICulture) + "×";
+
+    void Speed_Click(object sender, RoutedEventArgs e)
+    {
+        speedIndex = (speedIndex + 1) % Speeds.Length;
+        UpdateSpeedButton();
+        if (playback == null) return;
+        StopPlayback(keepPosition: true);   // continue at the same place with the new speed
+        StartPlayback();
+    }
+
+    void Back5_Click(object sender, RoutedEventArgs e) => Skip(-5);
+    void Forward5_Click(object sender, RoutedEventArgs e) => Skip(5);
+
+    void Skip(double seconds)
+    {
+        if (total <= TimeSpan.Zero) return;
+        var t = CurrentPosition + TimeSpan.FromSeconds(seconds);
+        var last = total - TimeSpan.FromMilliseconds(300);
+        SeekTo(t < TimeSpan.Zero ? TimeSpan.Zero : t > last ? (last > TimeSpan.Zero ? last : TimeSpan.Zero) : t);
     }
 
     void PosTimer_Tick(object? sender, EventArgs e) { if (!dragging) UpdateSeekUi(); }
 
+    /// <summary>The played part of the waveform follows every frame while playing; the time text keeps the slower timer.</summary>
+    void Wave_Frame(object? sender, EventArgs e)
+    {
+        if (playback == null || dragging || total <= TimeSpan.Zero) return;
+        Wave.Progress = AudioTime.Fraction(playback.Position, total);
+    }
+
     TimeSpan CurrentPosition => playback?.Position ?? startAt;
 
-    /// <summary>Refreshes elapsed time, total length and the bar (fill and thumb).</summary>
+    /// <summary>Refreshes elapsed time, total length and the played part of the waveform.</summary>
     void UpdateSeekUi(TimeSpan? overridePos = null)
     {
         var pos = overridePos ?? CurrentPosition;
         var has = total > TimeSpan.Zero;
-        SeekRow.IsEnabled = has; SeekRow.Opacity = has ? 1 : 0.4;
+        SeekBar.IsEnabled = has; SeekBar.Opacity = has ? 1 : 0.4;
         PosText.Text = AudioTime.Format(has ? pos : TimeSpan.Zero);
         TotalText.Text = AudioTime.Format(total);
-        var w = SeekBar.ActualWidth;
-        var x = AudioTime.Fraction(pos, total) * w;
-        SeekFill.Width = Math.Max(0, x);
-        SeekThumb.Margin = new Thickness(Math.Clamp(x - SeekThumb.Width / 2, 0, Math.Max(0, w - SeekThumb.Width)), 0, 0, 0);
+        Wave.Progress = has ? AudioTime.Fraction(pos, total) : 0;
     }
 
     void SeekBar_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateSeekUi();
@@ -1376,96 +1569,76 @@ public partial class MainWindow : Window
         SeekTo(AudioTime.FromBar(e.GetPosition(SeekBar).X, SeekBar.ActualWidth, total));
     }
 
-    /// <summary>Rename button / F2 / double-click: the title in the list turns into a text box (date and time stay fixed).</summary>
-    void Rename_Click(object sender, RoutedEventArgs e) => BeginRename();
+    // ---- Renaming: the title above the transcript is a text box. Enter or leaving it renames the note, Esc cancels. ----
 
-    void BeginRename()
+    /// <summary>What the title box shows for a note: its title, or the whole name when it has no date part (see NoteFiles.RenameTarget).</summary>
+    static string TitleFor(string name) => NoteNaming.IsAlreadyNamed(name) ? NoteNaming.TitleOf(name) : name;
+
+    void TitleBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (Selected == null || InlineRename.Current != null) return;
-        SaveTranscript();
-        InlineRename.Current = Selected;
-        RefreshRenameRow();
+        if (e.Key == System.Windows.Input.Key.Enter) { e.Handled = true; CommitRename(); TranscriptBox.Focus(); }
+        else if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; if (titleNote != null) TitleBox.Text = TitleFor(titleNote); NotesList.Focus(); }
     }
 
-    void RefreshRenameRow()
-    {
-        refreshingDots = true;   // rebuilding the rows must not count as a new selection
-        try { NotesList.Items.Refresh(); } finally { refreshingDots = false; }
-    }
+    void TitleBox_LostFocus(object sender, RoutedEventArgs e) => CommitRename();
 
-    void TitleEdit_Loaded(object sender, RoutedEventArgs e)
-    {
-        if (sender is not TextBox box || box.DataContext is not string name || name != InlineRename.Current) return;
-        // Named notes: only the title is edited (see NoteFiles.RenameTarget). Others: the whole name.
-        box.Text = NoteNaming.IsAlreadyNamed(name) ? NoteNaming.TitleOf(name) : name;
-        Dispatcher.BeginInvoke(new Action(() => { box.Focus(); box.SelectAll(); }), System.Windows.Threading.DispatcherPriority.Input);
-    }
-
-    void TitleEdit_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
-    {
-        if (sender is not TextBox box) return;
-        if (e.Key == System.Windows.Input.Key.Enter) { e.Handled = true; CommitRename(box.Text); }
-        else if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; EndRename(); }
-    }
-
-    void TitleEdit_LostFocus(object sender, RoutedEventArgs e)
-    {
-        if (sender is TextBox box && InlineRename.Current != null) CommitRename(box.Text);
-    }
-
+    /// <summary>F2 in the list: straight to the title.</summary>
     void NotesList_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == System.Windows.Input.Key.F2 && InlineRename.Current == null) { e.Handled = true; BeginRename(); }
+        if (e.Key == System.Windows.Input.Key.F2 && Selected != null) { e.Handled = true; BeginRename(); }
     }
 
     void NotesList_DoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if (InlineRename.Current != null || e.OriginalSource is not DependencyObject d) return;
+        if (e.OriginalSource is not DependencyObject d) return;
         for (; d != null; d = System.Windows.Media.VisualTreeHelper.GetParent(d))
             if (d is ListBoxItem) { e.Handled = true; BeginRename(); return; }
     }
 
-    void EndRename()
+    void BeginRename()
     {
-        InlineRename.Current = null;
-        RefreshRenameRow();
-        NotesList.Focus();
+        if (Selected == null || TitleBox.IsReadOnly) return;
+        TitleBox.Focus(); TitleBox.SelectAll();
     }
 
-    void CommitRename(string input)
+    bool renaming;
+
+    void CommitRename()
     {
-        var old = InlineRename.Current;
-        if (old == null) return;
-        InlineRename.Current = null;   // first: the refresh below removes the box and its focus-lost event must not commit again
+        var old = titleNote;
+        if (old == null || renaming || TitleBox.IsReadOnly) return;
+        var input = TitleBox.Text.Trim();
+        if (input.Length == 0 || input == TitleFor(old)) { TitleBox.Text = TitleFor(old); return; }   // nothing changed, or emptied: keep the name
+        renaming = true;   // the list refresh below moves the focus; that must not commit a second time
         var name = old;
-        if (!string.IsNullOrWhiteSpace(input))
+        try
         {
-            try
+            SaveTranscript();
+            var target = NoteFiles.RenameTarget(folder, old, input);
+            if (target != old)
             {
-                var target = NoteFiles.RenameTarget(folder, old, input);
-                if (target != old)
+                StopPlayback(); ReleaseAudioProbes();
+                if (!NoteFiles.Rename(folder, old, target)) JotterMessage.Show(this, Strings.Get("NameExists"));
+                else
                 {
-                    StopPlayback();
-                    if (!NoteFiles.Rename(folder, old, target)) MessageBox.Show(this, Strings.Get("NameExists"));
-                    else
-                    {
-                        name = target;
-                        if (editedNotes.Remove(old)) editedNotes.Add(name);   // keep asking before Re-transcribe replaces hand edits
-                        unread.Rename(old, name);
-                    }
+                    name = target;
+                    if (editedNotes.Remove(old)) editedNotes.Add(name);   // keep asking before Re-transcribe replaces hand edits
+                    unread.Rename(old, name);
+                    if (NoteRow.Durations.TryRemove(old, out var length)) NoteRow.Durations[name] = length;
                 }
             }
-            catch (Exception ex)
-            {
-                Log.Error("Renaming failed for " + old, ex);
-                MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
         }
+        catch (Exception ex)
+        {
+            Log.Error("Renaming failed for " + old, ex);
+            JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { renaming = false; }
+        var wasSelected = Selected == old;
         RefreshList();
-        RefreshRenameRow();
-        SelectNote(name);
+        if (wasSelected) NotesList.SelectedItem = name;   // otherwise the user already went on to another note
+        if (titleNote == old || titleNote == name) TitleBox.Text = TitleFor(name);
         _ = SyncNowAsync();
-        NotesList.Focus();
     }
 
     void Delete_Click(object sender, RoutedEventArgs e)
@@ -1482,7 +1655,7 @@ public partial class MainWindow : Window
                 try { settings.Save(); } catch (Exception ex) { Log.Error("Settings could not be saved", ex); }
             }
         }
-        StopPlayback();
+        StopPlayback(); ReleaseAudioProbes();
         try
         {
             NoteFiles.Delete(folder, name);
@@ -1492,7 +1665,7 @@ public partial class MainWindow : Window
         {
             // E.g. the file is open in another program.
             Log.Error("Deleting failed for " + name, ex);
-            MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+            JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         RefreshList();
         _ = SyncNowAsync();

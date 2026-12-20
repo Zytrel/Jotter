@@ -21,7 +21,7 @@ public partial class SettingsWindow : Window
     readonly TextBlock cacheBadge = new() { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), IsHitTestVisible = false };
 
     readonly ComboBox UiBox = new(), ThemeBox = new(), CloseBusyBox = new() { MinWidth = 220 }, SpeechBox = new(), ModelBox = new(), DeviceBox = new(), PruneUnitBox = new() { Width = 100 };
-    readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), PruneBox = new(), UpdateBox = new(), LlmBox = new(), ConfirmDeleteBox = new();
+    readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), PruneBox = new(), UpdateBox = new(), LlmBox = new(), ConfirmDeleteBox = new(), NormalizeBox = new(), TrimBox = new();
     readonly TextBox FolderBox = new() { IsReadOnly = true }, BackupFolderBox = new() { IsReadOnly = true };
     readonly TextBox PruneValueBox = new() { Width = 54, MaxLength = 4, TextAlignment = TextAlignment.Right, Margin = new Thickness(8, 0, 8, 0) };
     DockPanel? backupFolderRow;
@@ -44,13 +44,17 @@ public partial class SettingsWindow : Window
         this.modelsInUse = modelsInUse ?? (() => new HashSet<string>());
         InitializeComponent();
         NoWhiteFlash.Apply(this);
+        Loaded += (_, _) => DockToOwner();
         Result = new Settings
         {
             Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
-            Api = current.Api.Clone(), Drive = current.Drive.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction, CloseWhileBusy = current.CloseWhileBusy, ConfirmDelete = current.ConfirmDelete, StartInTray = current.StartInTray, BackupOriginals = current.BackupOriginals, BackupFolder = current.BackupFolder, BackupPrune = current.BackupPrune, BackupPruneValue = current.BackupPruneValue, BackupPruneUnit = current.BackupPruneUnit,
+            Api = current.Api.Clone(), Drive = current.Drive.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction, CloseWhileBusy = current.CloseWhileBusy, ConfirmDelete = current.ConfirmDelete, NormalizeAudio = current.NormalizeAudio, TrimSilence = current.TrimSilence, StartInTray = current.StartInTray, BackupOriginals = current.BackupOriginals, BackupFolder = current.BackupFolder, BackupPrune = current.BackupPrune, BackupPruneValue = current.BackupPruneValue, BackupPruneUnit = current.BackupPruneUnit,
             CheckForUpdates = current.CheckForUpdates, AutoUpdate = current.AutoUpdate, UpdatePrereleases = current.UpdatePrereleases, UpdatePopup = current.UpdatePopup
         };
         Title = Strings.Get("Settings");
+        HeadText.Text = Title;
+        CloseBtn.ToolTip = Strings.Get("SettingsClose");
+        System.Windows.Automation.AutomationProperties.SetName(CloseBtn, Strings.Get("SettingsClose"));
         LogLink.Inlines.Add(Strings.Get("OpenLog"));
         VersionText.Text = Strings.Get("VersionLabel", VersionInfo.Text);
         VersionText.ToolTip = VersionText.Text;
@@ -78,6 +82,30 @@ public partial class SettingsWindow : Window
             ContentRendered += (_, _) => { if (!driveOpened) { driveOpened = true; Drive_Click(this, new RoutedEventArgs()); } };
         }
     }
+
+    /// <summary>
+    /// The settings are a sheet on the right side of the main window: as high as its content, at its right edge. Without a
+    /// visible owner (opened while the main window is hidden) the window keeps its own size in the middle of the screen.
+    /// Runs when the window loads: the handle exists since the constructor (NoWhiteFlash), before the owner is known.
+    /// </summary>
+    void DockToOwner()
+    {
+        try
+        {
+            if (Owner is not { IsVisible: true } owner || owner.WindowState == WindowState.Minimized) return;
+            if (owner.Content is not FrameworkElement root || PresentationSource.FromVisual(root)?.CompositionTarget is not { } target) return;
+            if (root.ActualWidth < 300 || root.ActualHeight < 300) return;
+            var corner = target.TransformFromDevice.Transform(root.PointToScreen(new Point(0, 0)));
+            Width = Math.Min(Width, root.ActualWidth);
+            Height = root.ActualHeight;
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = corner.X + root.ActualWidth - Width;
+            Top = corner.Y;
+        }
+        catch (Exception ex) { Log.Error("Placing the settings sheet failed", ex); }
+    }
+
+    void Close_Click(object sender, RoutedEventArgs e) => DialogResult = false;
 
     int recordingsPageIndex;
     StackPanel? closeBusyRow;
@@ -191,7 +219,7 @@ public partial class SettingsWindow : Window
     {
         var page = new StackPanel();
         page.Group(Strings.Get("AudioFolder"));
-        FolderBox.Text = Result.Folder;
+        ShowFolder();
         folderBrowse.Content = Strings.Get("Browse");
         folderBrowse.Click += Browse_Click;
         cacheBadge.Text = Strings.Get("CacheOnly"); cacheBadge.Foreground = SettingsLayout.Res("Muted");
@@ -202,6 +230,12 @@ public partial class SettingsWindow : Window
         page.Children.Add(drive);
         page.Check(ConfirmDeleteBox, Strings.Get("ConfirmDelete"));
         ConfirmDeleteBox.IsChecked = Result.ConfirmDelete;
+
+        page.Group(Strings.Get("GroupProcessing"));
+        page.Check(NormalizeBox, Strings.Get("NormalizeAudio"));
+        NormalizeBox.IsChecked = Result.NormalizeAudio;
+        page.Check(TrimBox, Strings.Get("TrimSilence"));
+        TrimBox.IsChecked = Result.TrimSilence;
 
         page.Group(Strings.Get("GroupBackup"));
         page.Check(BackupBox, Strings.Get("BackupOriginals"));
@@ -296,7 +330,7 @@ public partial class SettingsWindow : Window
     void Browse_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = Directory.Exists(Result.Folder) ? Result.Folder : null };
-        if (dlg.ShowDialog(this) == true) { Result.Folder = dlg.FolderName; FolderBox.Text = Result.Folder; }
+        if (dlg.ShowDialog(this) == true) { Result.Folder = dlg.FolderName; ShowFolder(); }
     }
 
     /// <summary>With an online backend switched on, the local model/device settings only apply to the fallback; say so.</summary>
@@ -308,6 +342,24 @@ public partial class SettingsWindow : Window
     }
 
     /// <summary>A small "Cache only" mark inside the audio folder field while Google Drive is on.</summary>
+    /// <summary>A long path is shortened in the middle ("C:\Users\…\Audio Notes") so its end stays readable; the tooltip has all of it.</summary>
+    void ShowFolder()
+    {
+        var path = Result.Folder;
+        FolderBox.Text = Shorten(path);
+        FolderBox.ToolTip = path.Length > 0 ? path : null;
+    }
+
+    /// <summary>Drive and the last two folders ("C:\…\Documents\Jotter") once the path is too long for the field next to "Cache only".</summary>
+    static string Shorten(string path)
+    {
+        if (path.Length <= 32) return path;
+        var parts = path.TrimEnd('\\').Split('\\');
+        if (parts.Length <= 3) return path;
+        var tail = string.Join("\\", parts[^2..]);
+        return tail.Length > 26 ? "…\\" + parts[^1] : parts[0] + "\\…\\" + tail;
+    }
+
     void UpdateCacheBadge()
     {
         cacheBadge.Visibility = Result.Drive.Usable ? Visibility.Visible : Visibility.Collapsed;
@@ -345,13 +397,15 @@ public partial class SettingsWindow : Window
         Result.StartInTray = TrayStartBox.IsChecked == true;
         Result.CloseWhileBusy = Pick(CloseBusyBox);
         Result.ConfirmDelete = ConfirmDeleteBox.IsChecked == true;
+        Result.NormalizeAudio = NormalizeBox.IsChecked == true;
+        Result.TrimSilence = TrimBox.IsChecked == true;
         Result.CheckModelUpdates = UpdateBox.IsChecked == true;
         Result.CheckForUpdates = UpdateCheckBox.IsChecked == true;
         Result.UpdatePrereleases = PreBox.IsChecked == true;
         Result.AutoUpdate = AutoUpdateBox.IsChecked == true && !VersionInfo.IsDebug;
         Result.UpdatePopup = PopupBox.IsChecked == true;
         try { PlatformServices.Autostart.Set(AutoBox.IsChecked == true); }
-        catch (Exception ex) { Log.Error("Run at startup could not be changed", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { Log.Error("Run at startup could not be changed", ex); JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
         DialogResult = true;
     }
 }

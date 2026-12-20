@@ -3,17 +3,21 @@ package app.jotter.core
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
-/** File names like "2026-12-03 0505h (2) - Title.m4a". The first recording of a minute has no counter. Port of Jotter.Core NoteNaming. */
+/**
+ * File names like "2026-12-03 0505 (2) - Title.m4a". The first recording of a minute has no counter. Until December 2026 the
+ * time carried an "h" ("0505h"); such names are still read everywhere and lose the "h" when the note gets a new title.
+ * Port of Jotter.Core NoteNaming.
+ */
 object NoteNaming {
-    private val done = Regex("""^\d{4}-\d{2}-\d{2} \d{4}h( \(\d+\))? - .+$""")
-    private val legacy = Regex("""^\d{4}-\d{2}-\d{2} (\d{4}h|\d{2}-\d{2})( \(\d+\))? .+$""")
+    private val done = Regex("""^\d{4}-\d{2}-\d{2} \d{4}h?( \(\d+\))? - .+$""")
+    private val legacy = Regex("""^\d{4}-\d{2}-\d{2} (\d{4}h?|\d{2}-\d{2})( \(\d+\))? .+$""")
     private val placeholder = Regex("""^(neue )?(recording|aufnahme|voice|sprachaufnahme)( \d+)?$""", RegexOption.IGNORE_CASE)
     private val recorded = Regex("""(\d{4})-(\d{2})-(\d{2})[ _T](\d{2})[-.:](\d{2})""")
-    private val current = Regex("""^(\d{4})-(\d{2})-(\d{2}) (\d{2})(\d{2})h(?: \((\d+)\))?(?:(?: - | ).*)?$""")
-    private val titlePart = Regex("""^\d{4}-\d{2}-\d{2} (?:\d{4}h|\d{2}-\d{2})(?: \(\d+\))?(?: - | )(.+)$""")
+    private val current = Regex("""^(\d{4})-(\d{2})-(\d{2}) (\d{2})(\d{2})h?(?: \((\d+)\))?(?:(?: - | ).*)?$""")
+    private val titlePart = Regex("""^\d{4}-\d{2}-\d{2} (?:\d{4}h?|\d{2}-\d{2})(?: \(\d+\))?(?: - | )(.+)$""")
     private val prefixFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HHmm")
 
-    private val untitled = Regex("""^\d{4}-\d{2}-\d{2} \d{4}h( \(\d+\))?$""")
+    private val untitled = Regex("""^\d{4}-\d{2}-\d{2} \d{4}h?( \(\d+\))?$""")
 
     fun isAlreadyNamed(nameWithoutExtension: String): Boolean {
         if (untitled.matches(nameWithoutExtension)) return false
@@ -45,13 +49,13 @@ object NoteNaming {
         }
     }
 
-    /** Name of a not yet titled recording: "2026-12-11 1930h", with " (2)" ... when the minute is taken. Same scheme as the Windows app. */
+    /** Name of a not yet titled recording: "2026-12-11 1930", with " (2)" ... when the minute is taken. Same scheme as the Windows app. */
     fun placeholderName(t: LocalDateTime, existing: Collection<String>): String {
         val c = nextCounter(t, existing)
         return prefix(t) + if (c <= 1) "" else " ($c)"
     }
 
-    fun prefix(t: LocalDateTime): String = t.format(prefixFormat) + "h"
+    fun prefix(t: LocalDateTime): String = t.format(prefixFormat)
 
     fun build(t: LocalDateTime, counter: Int, title: String): String {
         val c = if (counter <= 1) "" else " ($counter)"
@@ -63,7 +67,7 @@ object NoteNaming {
         val used = mutableSetOf<Int>()
         for (n in existing) {
             if (!n.startsWith(p)) continue
-            val rest = n.substring(p.length)
+            val rest = n.substring(p.length).removePrefix("h")   // a name in the former format takes its counter just the same
             val m = Regex("""^ \((\d+)\)( - .*)?$""").find(rest)
             if (m != null) used.add(m.groupValues[1].toInt())
             else if (rest.isEmpty() || rest.startsWith(" - ") || rest.startsWith(" ")) used.add(1)
@@ -100,7 +104,7 @@ object NoteNaming {
         return build(whenAt, nextCounter(whenAt, otherNames), title)
     }
 
-    /** The title of a named note ("2026-12-03 0505h (2) - Title" gives "Title"); the whole name if it has no date part. */
+    /** The title of a named note ("2026-12-03 0505 (2) - Title" gives "Title"); the whole name if it has no date part. */
     fun titleOf(nameWithoutExtension: String): String =
         titlePart.find(nameWithoutExtension)?.groupValues?.get(1) ?: nameWithoutExtension
 
