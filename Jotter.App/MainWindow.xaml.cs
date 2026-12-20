@@ -1,6 +1,8 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media.Animation;
+using RotateTransform = System.Windows.Media.RotateTransform;
 using Jotter.Core;
 using Jotter.Local;
 
@@ -123,9 +125,9 @@ public partial class MainWindow : Window
             DriveCloudHost.Visibility = driveOn ? Visibility.Visible : Visibility.Collapsed;
             DriveIcons.UpdateLayout();
         }
-        DriveCloud.Foreground = (System.Windows.Media.Brush)FindResource(driveError == null ? "Muted" : "Danger");
-        DriveCloudStrike.Visibility = driveError == null ? Visibility.Collapsed : Visibility.Visible;
-        DriveCloud.ToolTip = driveError == null ? Strings.Get("DriveOn") : Strings.Get("DriveOff", driveError);
+        DriveCloud.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, driveError == null ? "Muted" : "Danger");
+        DriveCloudAlert.Visibility = driveError == null ? Visibility.Collapsed : Visibility.Visible;
+        DriveCloudHost.ToolTip = driveError == null ? Strings.Get("DriveOn") : Strings.Get("DriveOff", driveError);
         DriveRefresh.ToolTip = Strings.Get(driveOn ? "DriveRefreshNow" : "RefreshNow");
         FitFolder();
         FolderText.ToolTip = settings.Drive.Usable ? folder + "\n" + settings.Drive.FolderPath : folder;
@@ -195,12 +197,17 @@ public partial class MainWindow : Window
         catch (Exception ex) { Log.Error("Google Drive settings could not be saved", ex); MessageBox.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
-    void Settings_Click(object sender, RoutedEventArgs e)
+    void Settings_Click(object sender, RoutedEventArgs e) => OpenSettings(false);
+
+    /// <summary>The cloud icon: Settings, straight to the Google Drive dialog.</summary>
+    void DriveCloud_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => OpenSettings(true);
+
+    void OpenSettings(bool openDrive)
     {
         SaveTranscript();   // while the transcript path still points to the current folder
         var folderBefore = folder;
         var driveBefore = settings.Drive.Usable ? settings.Drive.FolderId : "";   // the Drive dialog saves its settings at once, so the old folder has to be noted before
-        var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm), update, pre => CheckUpdatesAsync(manual: true, includePrereleases: pre), SaveDriveNow) { Owner = this };
+        var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm), update, pre => CheckUpdatesAsync(manual: true, includePrereleases: pre), SaveDriveNow, openDrive) { Owner = this };
         // The window may delete or replace model files: release the loaded models first (they are loaded again at the next run).
         if (!scanning) DisposeModels();
         if (dlg.ShowDialog() != true) return;
@@ -660,7 +667,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             Log.Error("Google Drive sync failed", ex);
-            driveError = ex.Message;   // shown by the cloud icon (red, struck through); the warning strip only appears after a manual sync
+            driveError = ex.Message;   // the warning strip only appears after a manual sync
             return Strings.Get("DriveSyncFailed", ex.Message);
         }
         finally { StatusKey = "Working"; SetStatus(""); }
@@ -680,11 +687,27 @@ public partial class MainWindow : Window
     string? driveError;        // the last Drive sync failed (offline, signed out, ...): the cloud icon shows it
     bool driveManualSync;      // the user pressed the sync button: a failure is also shown in the strip once
 
-    void DriveRefresh_Click(object sender, RoutedEventArgs e)
+    async void DriveRefresh_Click(object sender, RoutedEventArgs e)
     {
         if (scanning) return;   // a run is active; it syncs at its start and end
         driveManualSync = settings.Drive.Usable;
-        _ = ScanAndProcessAsync();   // sync from Drive, process what is new, sync back
+        const double turnMs = 850;
+        var angle = RotateTransform.AngleProperty;
+        double start = RefreshRotation.Angle;
+        RefreshRotation.BeginAnimation(angle, new DoubleAnimation(start, start + 360, TimeSpan.FromMilliseconds(turnMs))
+        {
+            RepeatBehavior = RepeatBehavior.Forever
+        });
+        try { await ScanAndProcessAsync(); }
+        finally
+        {
+            // Finish the turn even when a local refresh completes synchronously.
+            double current = RefreshRotation.Angle % 360;
+            RefreshRotation.BeginAnimation(angle, new DoubleAnimation(current, 360, TimeSpan.FromMilliseconds(turnMs * (360 - current) / 360))
+            {
+                FillBehavior = FillBehavior.Stop
+            });
+        }
     }
 
     void ShowDriveWarning(string text)
