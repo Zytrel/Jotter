@@ -19,9 +19,30 @@ import okio.BufferedSink
 import okio.source
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 class DriveException(message: String, val code: Int = 0) : IOException(message)
+
+/** A file inside the Drive folder. Times are epoch millis; [md5] is empty when Drive has no checksum for the file. */
+data class RemoteFile(
+    val id: String, val name: String, val mimeType: String, val size: Long, val md5: String, val created: Long, val modified: Long,
+) {
+    val isFolder get() = mimeType == DriveApi.FOLDER_MIME
+    val isGoogleDoc get() = mimeType.startsWith("application/vnd.google-apps.") && !isFolder
+}
+
+/** What the sync needs from Google Drive; a fake in the tests. */
+interface RemoteDrive {
+    /** All non-trashed items directly inside the folder. */
+    fun list(folderId: String): List<RemoteFile>
+    fun download(id: String, sink: OutputStream)
+    fun create(folderId: String, name: String, mime: String, content: () -> InputStream): RemoteFile
+    fun updateContent(id: String, mime: String, content: () -> InputStream): RemoteFile
+    /** Moves the file to the Drive trash (recoverable); a file that is already gone counts as done. */
+    fun trash(id: String)
+}
 
 /**
  * Minimal Google Drive v3 client over OkHttp. [token] returns a current OAuth access token (scope drive.file); no client secret
@@ -31,7 +52,7 @@ class DriveApi(
     private val token: () -> String,
     private val baseUrl: String = "https://www.googleapis.com",
     private val http: OkHttpClient = OkHttpClient.Builder().callTimeout(10, TimeUnit.MINUTES).readTimeout(2, TimeUnit.MINUTES).build(),
-) {
+) : RemoteDrive {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** The signed-in account's e-mail address. */
@@ -56,23 +77,49 @@ class DriveApi(
         return sendJson(Request.Builder().url("$baseUrl/drive/v3/files?fields=id").post(meta.toString().toRequestBody(JSON_MEDIA)))
     }
 
-    /** Uploads a new file into [folderId]; returns its Drive id. */
-    fun create(folderId: String, name: String, mime: String, content: () -> InputStream): String {
+    /** Lists the non-trashed items of the folder (all pages). */
+    override fun list(folderId: String): List<RemoteFile> {
+        val out = mutableListOf<RemoteFile>()
+        var page: String? = null
+        do {
+            val b = "$baseUrl/drive/v3/files".toHttpUrl().newBuilder()
+                .addQueryParameter("q", "'${folderId.replace("'", "\\'")}' in parents and trashed = false")
+                .addQueryParameter("fields", "nextPageToken,files($FILE_FIELDS)")
+                .addQueryParameter("pageSize", "1000")
+            page?.let { b.addQueryParameter("pageToken", it) }
+            val o = getJson(b.build().toString())
+            o["files"]?.jsonArray?.forEach { out += parseFile(it.jsonObject) }
+            page = o["nextPageToken"]?.jsonPrimitive?.contentOrNull
+        } while (page != null)
+        return out
+    }
+
+    /** Streams the content of a file into [sink]. */
+    override fun download(id: String, sink: OutputStream) {
+        val req = Request.Builder().url("$baseUrl/drive/v3/files/$id?alt=media").header("Authorization", "Bearer " + token()).get().build()
+        http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw DriveException(errorText(r.code, r.body?.string().orEmpty()), r.code)
+            val body = r.body ?: throw DriveException("Drive sent no content")
+            body.byteStream().copyTo(sink)
+        }
+    }
+
+    /** Uploads a new file into [folderId]. */
+    override fun create(folderId: String, name: String, mime: String, content: () -> InputStream): RemoteFile {
         val meta = buildJsonObject { put("name", name); put("parents", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(folderId)) }) }
         val body = MultipartBody.Builder().setType("multipart/related".toMediaType())
             .addPart(meta.toString().toRequestBody(JSON_MEDIA))
             .addPart(streaming(mime, content))
             .build()
-        return sendJson(Request.Builder().url("$baseUrl/upload/drive/v3/files?uploadType=multipart&fields=id").post(body))
+        return sendFile(Request.Builder().url("$baseUrl/upload/drive/v3/files?uploadType=multipart&fields=$FILE_FIELDS").post(body))
     }
 
     /** Replaces the content of an uploaded file. */
-    fun updateContent(id: String, mime: String, content: () -> InputStream) {
-        sendJson(Request.Builder().url("$baseUrl/upload/drive/v3/files/$id?uploadType=media&fields=id").patch(streaming(mime, content)))
-    }
+    override fun updateContent(id: String, mime: String, content: () -> InputStream): RemoteFile =
+        sendFile(Request.Builder().url("$baseUrl/upload/drive/v3/files/$id?uploadType=media&fields=$FILE_FIELDS").patch(streaming(mime, content)))
 
     /** Moves a file to the Drive trash (recoverable for 30 days). A file that is already gone counts as done. */
-    fun trash(id: String) {
+    override fun trash(id: String) {
         try {
             sendJson(Request.Builder().url("$baseUrl/drive/v3/files/$id?fields=id").patch(buildJsonObject { put("trashed", true) }.toString().toRequestBody(JSON_MEDIA)))
         } catch (e: DriveException) {
@@ -89,6 +136,14 @@ class DriveApi(
 
     /** Runs the request and returns the "id" of the answer. */
     private fun sendJson(b: Request.Builder): String = parse(execute(b))["id"]?.jsonPrimitive?.contentOrNull ?: throw DriveException("Drive answered without an id")
+
+    private fun sendFile(b: Request.Builder): RemoteFile = parseFile(parse(execute(b)))
+
+    private fun parseFile(o: JsonObject): RemoteFile {
+        fun str(k: String) = o[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+        fun time(k: String) = runCatching { Instant.parse(str(k)).toEpochMilli() }.getOrDefault(0L)
+        return RemoteFile(str("id"), str("name"), str("mimeType"), str("size").toLongOrNull() ?: 0L, str("md5Checksum"), time("createdTime"), time("modifiedTime"))
+    }
 
     private fun parse(text: String): JsonObject = json.parseToJsonElement(text).jsonObject
 
@@ -109,6 +164,7 @@ class DriveApi(
     companion object {
         const val FOLDER_MIME = "application/vnd.google-apps.folder"
         const val FOLDER_NAME = "Jotter"
+        const val FILE_FIELDS = "id,name,mimeType,size,md5Checksum,createdTime,modifiedTime"
         const val SCOPE = "https://www.googleapis.com/auth/drive.file"
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     }

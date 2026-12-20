@@ -3,12 +3,19 @@ package app.jotter.cloud
 import android.app.Application
 import android.content.Intent
 import android.content.IntentSender
-import androidx.documentfile.provider.DocumentFile
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import app.jotter.core.DriveApi
-import app.jotter.core.DriveSyncPlanner
-import app.jotter.core.LocalFile
-import app.jotter.core.SyncEntry
-import app.jotter.core.SyncPlan
+import app.jotter.core.DriveSync
+import app.jotter.core.DriveSyncReport
+import app.jotter.data.NoteStore
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,23 +29,29 @@ data class DriveUiState(
     val signedIn: Boolean = false,
     val email: String = "",
     val syncing: Boolean = false,
-    /** Epoch millis of the last finished upload run; 0 = never. */
+    /** Epoch millis of the last finished sync run; 0 = never. */
     val lastSync: Long = 0,
     /** Last problem, already worded (English: provider errors are not translated); null when the last run was fine. */
     val error: String? = null,
 )
 
 /**
- * Optional one-way upload of the audio folder (recordings and transcripts) to a "Jotter" folder in the user's Google Drive.
- * Scope drive.file: the app only touches the folder and files it created itself. Removals go to the Drive trash.
+ * Optional two-way sync of the audio folder (recordings and transcripts) with a "Jotter" folder in the user's Google Drive.
+ * Scope drive.file: the app only sees the folder and the files created by this app or by the Windows app (same Google project).
  */
-class DriveManager(private val app: Application) {
+class DriveManager private constructor(private val app: Application) {
     private val store = DriveStore(app)
     private val lock = Mutex()
     private val _state = MutableStateFlow(DriveUiState(store.enabled, store.email, lastSync = store.lastSync))
     val state: StateFlow<DriveUiState> = _state.asStateFlow()
 
     val enabled get() = store.enabled
+
+    private val _localChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** Emits when a run changed the audio folder (downloads, renames, removals): the note list has to be read again. */
+    val localChanges: SharedFlow<Unit> = _localChanges.asSharedFlow()
+
+    init { if (store.enabled) schedule() }
 
     /** Starts the sign-in. Returns the consent screen to launch, or null when access was already granted and is now active. */
     suspend fun signIn(): IntentSender? = try {
@@ -59,11 +72,13 @@ class DriveManager(private val app: Application) {
         store.enabled = true
         store.email = email
         _state.value = DriveUiState(signedIn = true, email = email)
+        schedule()
     }
 
     /** Forgets the account here. Nothing on Drive is touched; the app's access can also be removed in the Google account settings. */
     fun signOut() {
         store.clear()
+        unschedule()
         _state.value = DriveUiState()
     }
 
@@ -74,68 +89,58 @@ class DriveManager(private val app: Application) {
         _state.update { it.copy(syncing = false, error = e.message ?: e.javaClass.simpleName) }
     }
 
-    /** Uploads what changed in the audio folder. [files] is read when the run starts and gives the folder's recordings and transcripts. Safe to call often. */
-    suspend fun sync(files: () -> List<DocumentFile>) {
-        if (!store.enabled) return
-        lock.withLock {
+    /**
+     * Mirrors the audio folder with the Drive folder in both directions (see [DriveSync]). Safe to call often: runs one at a time.
+     * Returns null when Drive is off or the run failed (the error is in [state]).
+     */
+    suspend fun sync(store: NoteStore, toTrash: Boolean): DriveSyncReport? {
+        if (!this.store.enabled) return null
+        return lock.withLock {
             _state.update { it.copy(syncing = true) }
             try {
-                withContext(Dispatchers.IO) { upload(files()) }
-                store.lastSync = System.currentTimeMillis()
-                _state.update { it.copy(syncing = false, error = null, lastSync = store.lastSync) }
-            } catch (e: Exception) { fail(e) }
+                val report = withContext(Dispatchers.IO) { run(store, toTrash) }
+                this.store.lastSync = System.currentTimeMillis()
+                _state.update { it.copy(syncing = false, error = null, lastSync = this.store.lastSync) }
+                if (report.localChanged) _localChanges.tryEmit(Unit)
+                report
+            } catch (e: Exception) { fail(e); null }
         }
     }
 
-    private suspend fun upload(files: List<DocumentFile>) {
+    private suspend fun run(noteStore: NoteStore, toTrash: Boolean): DriveSyncReport {
         val token = when (val r = GoogleAuthorizer.authorize(app)) {
             is AuthResult.Token -> r.accessToken
             is AuthResult.Consent -> throw IllegalStateException("Google needs you to sign in again (Settings, Google Drive).")
         }
         val api = DriveApi({ token })
-        val byName = files.mapNotNull { f -> f.name?.let { it to f } }.toMap()
-        val local = byName.map { (name, f) -> LocalFile(name, f.length(), f.lastModified()) }
         val entries = store.entries()
         var folder = store.folderId
-        if (folder.isNotEmpty() && DriveSyncPlanner.plan(local, entries).isEmpty) return
         if (folder.isEmpty() || !api.folderUsable(folder)) {
-            // First run, or the folder was deleted on Drive: use a fresh one and upload everything again.
+            // First run, or the folder was deleted on Drive: use a fresh one; everything here is uploaded again, nothing is removed.
             folder = api.findOrCreateFolder(DriveApi.FOLDER_NAME)
             store.folderId = folder
             entries.clear()
             store.saveEntries(entries)
         }
-        execute(api, folder, entries, DriveSyncPlanner.plan(local, entries), byName)
+        return DriveSync(api, SafLocalFolder(app, noteStore, toTrash), folder, entries, { store.saveEntries(entries) }).run()
     }
 
-    private fun execute(
-        api: DriveApi, folder: String, entries: MutableMap<String, SyncEntry>,
-        plan: SyncPlan, byName: Map<String, DocumentFile>,
-    ) {
-        // Saved after every file: an interrupted run continues where it stopped.
-        for (f in plan.create) {
-            val doc = byName.getValue(f.name)
-            val id = api.create(folder, f.name, mimeOf(f.name)) { app.contentResolver.openInputStream(doc.uri) ?: error("Cannot read ${f.name}") }
-            entries[f.name] = SyncEntry(id, f.size, f.modified); store.saveEntries(entries)
-        }
-        for ((f, old) in plan.update) {
-            val doc = byName.getValue(f.name)
-            api.updateContent(old.driveId, mimeOf(f.name)) { app.contentResolver.openInputStream(doc.uri) ?: error("Cannot read ${f.name}") }
-            entries[f.name] = old.copy(size = f.size, modified = f.modified); store.saveEntries(entries)
-        }
-        for ((name, old) in plan.trash) {
-            api.trash(old.driveId)
-            entries.remove(name); store.saveEntries(entries)
-        }
+    /** Background run about once an hour, only with a network connection. */
+    fun schedule() {
+        val request = PeriodicWorkRequestBuilder<DriveSyncWorker>(1, TimeUnit.HOURS)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(app).enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
     }
 
-    private fun mimeOf(name: String) = when (name.substringAfterLast('.', "").lowercase()) {
-        "txt" -> "text/plain"
-        "m4a", "aac", "3gp" -> "audio/mp4"
-        "mp3" -> "audio/mpeg"
-        "wav" -> "audio/wav"
-        "ogg", "opus" -> "audio/ogg"
-        "flac" -> "audio/flac"
-        else -> "application/octet-stream"
+    private fun unschedule() { WorkManager.getInstance(app).cancelUniqueWork(WORK_NAME) }
+
+    companion object {
+        private const val WORK_NAME = "drive-sync"
+
+        @Volatile private var instance: DriveManager? = null
+
+        /** One manager for the app and the background worker, so runs never overlap. */
+        fun get(app: Application): DriveManager = instance ?: synchronized(this) { instance ?: DriveManager(app).also { instance = it } }
     }
 }

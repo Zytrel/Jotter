@@ -106,8 +106,8 @@ class NoteStore(private val context: Context, treeUri: String) {
         return existing ?: if (create) dir.createDirectory(TRASH_FOLDER) ?: error("Cannot create the Recently deleted folder") else null
     }
 
-    /** Copies [file] into [target] under a free name, then removes the original. Throws before the original is touched if the copy fails. */
-    private fun moveInto(file: DocumentFile, target: DocumentFile, mime: String) {
+    /** Copies [file] into [target] under a free name. Throws (leaving nothing behind) if the copy fails. */
+    private fun copyInto(file: DocumentFile, target: DocumentFile, mime: String) {
         val fileName = file.name ?: error("Unnamed file")
         val ext = fileName.substringAfterLast('.', "")
         val base = if (ext.isEmpty()) fileName else fileName.dropLast(ext.length + 1)
@@ -123,8 +123,38 @@ class NoteStore(private val context: Context, treeUri: String) {
             copy.delete()
             throw e
         }
+    }
+
+    /** Copies [file] into [target] under a free name, then removes the original. Throws before the original is touched if the copy fails. */
+    private fun moveInto(file: DocumentFile, target: DocumentFile, mime: String) {
+        copyInto(file, target, mime)
         file.delete()
     }
+
+    // --- Google Drive sync (see cloud/SafLocalFolder) ---
+
+    /** The files directly inside the audio folder, with their names. */
+    fun files(): List<Pair<DocumentFile, String>> = names().filter { (f, _) -> f.isFile }
+
+    fun find(name: String): DocumentFile? = root?.findFile(name)?.takeIf { it.isFile }
+
+    fun createFile(mime: String, name: String): DocumentFile? = root?.createFile(mime, name)
+
+    /** Takes one file away: into "Recently deleted" when [toTrash], otherwise for good. */
+    fun removeFile(file: DocumentFile, toTrash: Boolean) {
+        if (!toTrash) { file.delete(); return }
+        val trash = trashDir(create = true) ?: error("No audio folder")
+        moveInto(file, trash, mimeOfName(file.name.orEmpty()))
+    }
+
+    /** Keeps a copy of a file in the "Replaced" folder (a version that lost against a newer one from Drive). */
+    fun keepReplaced(file: DocumentFile) {
+        val dir = root ?: error("No audio folder")
+        val target = dir.findFile(REPLACED_FOLDER)?.takeIf { it.isDirectory } ?: dir.createDirectory(REPLACED_FOLDER) ?: error("Cannot create the Replaced folder")
+        copyInto(file, target, mimeOfName(file.name.orEmpty()))
+    }
+
+    private fun mimeOfName(name: String) = if (name.endsWith(".txt", true)) "text/plain" else mimeOfExtension(name.substringAfterLast('.', "").lowercase())
 
     /** Moves the recording and its transcript into the "Recently deleted" folder. */
     fun moveToTrash(note: Note) {
@@ -228,6 +258,7 @@ class NoteStore(private val context: Context, treeUri: String) {
 
     companion object {
         const val BACKUP_FOLDER = "Backup"
+        const val REPLACED_FOLDER = "Replaced"
         const val TRASH_FOLDER = "Recently deleted"
         const val NOMEDIA = ".nomedia"
         val AUDIO_EXTENSIONS = setOf("m4a", "mp3", "wav", "ogg", "opus", "aac", "flac", "amr", "3gp", "mp4")
