@@ -70,7 +70,7 @@ fun PlayerBar(player: AudioPlayer) {
                     progress = if (state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else 0f,
                     enabled = loaded,
                     onSeek = { player.seekTo((it * state.durationMs).toInt()) },
-                    modifier = Modifier.weight(1f).height(44.dp).padding(horizontal = 12.dp).semantics { contentDescription = positionLabel },
+                    modifier = Modifier.weight(1f).height(48.dp).padding(horizontal = 12.dp).semantics { contentDescription = positionLabel },
                 )
                 Text(formatDuration(state.durationMs.toLong()), style = MaterialTheme.typography.bodySmall, color = muted)
             }
@@ -140,7 +140,8 @@ private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSe
                 for (k in from until minOf(to, peaks.size)) if (peaks[k] > max) max = peaks[k]
                 level = maxOf(0.06f, max)
             }
-            val h = maxOf(3.dp.toPx(), level * size.height)
+            // Loudest bars stay a little short of the edges instead of touching them.
+            val h = maxOf(3.dp.toPx(), level * size.height * 0.85f)
             drawRoundRect(
                 color = if ((i + 0.5f) / bars <= progress) played else Wave,
                 topLeft = Offset(i * (barWidth + gap), (size.height - h) / 2),

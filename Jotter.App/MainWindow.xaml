@@ -184,12 +184,13 @@
     <!-- Top bar: name, search, theme, settings -->
     <Border Grid.Row="0" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="16,9">
       <Grid>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="308"/><ColumnDefinition Width="*" MaxWidth="420"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <!-- Equal side columns keep the search box centred in the window. -->
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="130"/><ColumnDefinition Width="2*" MaxWidth="420"/><ColumnDefinition Width="*" MinWidth="130"/></Grid.ColumnDefinitions>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <Image Source="Assets/Logo.png" Width="28" Height="28" RenderOptions.BitmapScalingMode="HighQuality"/>
           <TextBlock Text="Jotter" Margin="10,0,0,1" FontFamily="{StaticResource SerifDisplay}" FontSize="22" VerticalAlignment="Center"/>
         </StackPanel>
-        <Border Grid.Column="1" Height="34" CornerRadius="17" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="12,0">
+        <Border Grid.Column="1" Height="34" CornerRadius="17" Margin="12,0" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="12,0">
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <Path Stroke="{DynamicResource Muted}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,8,0"
@@ -198,7 +199,7 @@
             <TextBox x:Name="SearchBox" Grid.Column="1" Style="{StaticResource PageText}" VerticalAlignment="Center" TextChanged="Search_Changed" PreviewKeyDown="Search_KeyDown"/>
           </Grid>
         </Border>
-        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
           <Button x:Name="ThemeBtn" Style="{StaticResource IconButton}" Click="Theme_Click">
             <Path x:Name="ThemeIcon" Stroke="{Binding Foreground, ElementName=ThemeBtn}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
           </Button>
