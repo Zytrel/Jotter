@@ -224,8 +224,12 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
             return string.Join(' ', parts);
         }, limit, ct);
         Log.Info($"Transcription finished in {sw.Elapsed.TotalSeconds:0.0} s ({text.Length} characters)");
-        return Annotations.Strip(text);   // [BLANK_AUDIO], [Musik], (Lachen) ...
+        var kept = Annotations.Strip(text);   // [BLANK_AUDIO], [Musik], (Lachen) ...
+        if (kept.Length < text.Trim().Length) Log.Info($"Removed sound annotations; heard: {Shorten(text.Trim())}; kept: {Shorten(kept)}");
+        return kept;
     }
+
+    static string Shorten(string s) => s.Length <= 120 ? $"\"{s}\"" : $"\"{s[..120]}…\"";
 
     public ValueTask DisposeAsync() { factory?.Dispose(); return ValueTask.CompletedTask; }   // abandoned contexts are left to process exit
 }
