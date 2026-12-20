@@ -35,6 +35,7 @@ The UI shows the list of notes, the transcript of the selected note (you can edi
 - Backups of original recordings, with an optional automatic prune period.
 - Tray icon with optional background watching, start minimized and autostart with Windows.
 - Editable transcript, unread indicator (green dot) for new notes, audio position bar, Re-transcribe, Rename and Delete.
+- Search box above the list (Ctrl+F): filters the notes by date, time, title and transcript text; every word must match, case and accents do not matter.
 - Dark, light or system theme; English and German interface.
 - Android prototype and Wear OS recorder in the same repository (see Other platforms).
 

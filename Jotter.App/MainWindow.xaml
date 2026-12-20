@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Jotter.App"
         Title="Jotter" Icon="Assets/Jotter.ico" Height="600" Width="940" MinHeight="420" MinWidth="680"
-        Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" Loaded="Window_Loaded" Closed="Window_Closed" Closing="Window_Closing">
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" Loaded="Window_Loaded" Closed="Window_Closed" Closing="Window_Closing" PreviewKeyDown="Window_PreviewKeyDown">
   <Window.Resources>
 
     <!-- Flat dark button; the Danger tag makes it red. -->
@@ -194,9 +194,45 @@
 
         <!-- Note list -->
         <Grid Grid.Column="0">
-          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-          <TextBlock x:Name="ListHeader" Margin="16,12,12,8" Foreground="{DynamicResource Muted}"/>
-          <ListBox x:Name="NotesList" Grid.Row="1" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch"
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <!-- Search: filters the list by name (date, time, title) and transcript text. Esc clears, Ctrl+F jumps here. -->
+          <Border x:Name="SearchFrame" Margin="12,12,12,0" Background="{DynamicResource Field}" BorderThickness="1" CornerRadius="4" Cursor="IBeam"
+                  MouseLeftButtonDown="SearchFrame_MouseDown">
+            <Border.Style>
+              <Style TargetType="Border">
+                <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+                <Style.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource Muted}"/></Trigger>
+                  <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+                </Style.Triggers>
+              </Style>
+            </Border.Style>
+            <Grid Margin="9,0,4,0">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <Path Width="14" Height="14" VerticalAlignment="Center" Stroke="{DynamicResource Muted}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                    Data="M10.5,6 A4.5,4.5 0 1 1 1.5,6 A4.5,4.5 0 1 1 10.5,6 M9.3,9.3 L13,13" IsHitTestVisible="False"/>
+              <TextBlock x:Name="SearchPlaceholder" Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource Muted}"
+                         TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/>
+              <TextBox x:Name="SearchBox" Grid.Column="1" Margin="6,0,0,0" FontSize="13" MinHeight="30" VerticalContentAlignment="Center"
+                       Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Text}" CaretBrush="{DynamicResource Text}"
+                       TextChanged="SearchBox_TextChanged" PreviewKeyDown="SearchBox_KeyDown">
+                <TextBox.Template>
+                  <ControlTemplate TargetType="TextBox">
+                    <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Focusable="False"/>
+                  </ControlTemplate>
+                </TextBox.Template>
+              </TextBox>
+              <Button x:Name="SearchClear" Grid.Column="2" Style="{StaticResource LinkButton}" Visibility="Collapsed" Cursor="Hand" Click="SearchClear_Click">
+                <Grid Width="22" Height="22" Background="Transparent">
+                  <Path Width="8" Height="8" Stroke="{Binding Foreground, ElementName=SearchClear}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                        Data="M0,0 L8,8 M8,0 L0,8"/>
+                </Grid>
+              </Button>
+            </Grid>
+          </Border>
+          <TextBlock x:Name="ListHeader" Grid.Row="1" Margin="16,12,12,8" Foreground="{DynamicResource Muted}"/>
+          <TextBlock x:Name="NoMatchText" Grid.Row="2" Margin="16,10,12,0" FontSize="13" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Visibility="Collapsed"/>
+          <ListBox x:Name="NotesList" Grid.Row="2" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="NotesList_SelectionChanged"
                    PreviewKeyDown="NotesList_KeyDown" MouseDoubleClick="NotesList_DoubleClick">
             <ListBox.ItemTemplate>
