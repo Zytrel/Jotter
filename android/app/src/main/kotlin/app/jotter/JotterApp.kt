@@ -73,7 +73,9 @@ import androidx.compose.ui.unit.dp
 import app.jotter.core.ApiProvider
 import app.jotter.ui.DeleteDialog
 import app.jotter.ui.ListenTab
+import app.jotter.ui.CloudButton
 import app.jotter.ui.CloudIndicator
+import app.jotter.ui.RefreshButton
 import app.jotter.ui.ListenTopBar
 import app.jotter.ui.PlayerBar
 import app.jotter.ui.RecordTab
@@ -145,6 +147,8 @@ fun JotterApp(vm: MainViewModel) {
                     tab == MainTab.Record -> TopAppBar(
                         title = { Text(stringResource(R.string.new_recording)) },
                         actions = {
+                            CloudIndicator.of(drive, online)?.let { CloudButton(it, onClick = { page = SettingsPage.Files; screen = Screen.SettingsPage }) }
+                            RefreshButton(refreshing, onClick = { vm.refreshNowAsync() })
                             IconButton(onClick = { screen = Screen.Settings }) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
                         },
                     )
