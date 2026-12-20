@@ -16,4 +16,16 @@
     <string name="tile_label">Schnellnotiz</string>
     <string name="tile_description">Sprachnotiz mit einem Tipp aufnehmen</string>
     <string name="channel_recording">Laufende Aufnahme</string>
+    <string name="ready_to_start">Bereit zum Start</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Fortsetzen</string>
+    <string name="discard">Verwerfen</string>
+    <string name="save">Speichern</string>
+    <string name="settings">Einstellungen</string>
+    <string name="open_on_phone">Auf Handy öffnen</string>
+    <string name="opening_on_phone">Wird auf dem Handy geöffnet</string>
+    <string name="phone_not_found">Handy-App nicht gefunden</string>
+    <string name="auto_sync">Automatisch zum Handy senden</string>
+    <string name="delete_after_sync">Nach Sync löschen</string>
+    <string name="paused">Pausiert</string>
 </resources>

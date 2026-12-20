@@ -14,15 +14,21 @@ import java.util.concurrent.TimeUnit
  * with exponential backoff; the ack or a reachable phone usually triggers it earlier.
  */
 class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result =
-        when (NoteSender(applicationContext).sendPending(force = inputData.getBoolean(KEY_FORCE, false))) {
+    override suspend fun doWork(): Result {
+        // With auto sync off, only the "Send now" button (manual) delivers notes.
+        if (!inputData.getBoolean(KEY_MANUAL, false) && !WatchSettings.get(applicationContext).autoSync.value) {
+            return Result.success()
+        }
+        return when (NoteSender(applicationContext).sendPending(force = inputData.getBoolean(KEY_FORCE, false))) {
             NoteSender.Outcome.NOTHING_PENDING -> Result.success()
             else -> Result.retry()
         }
+    }
 
     companion object {
         private const val UNIQUE_NAME = "send-notes"
         private const val KEY_FORCE = "force"
+        private const val KEY_MANUAL = "manual"
 
         /** Safety net: tries to deliver queued notes every 15 minutes (the minimum WorkManager allows). */
         fun schedulePeriodic(context: Context) {
@@ -35,10 +41,10 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
 
         /** Schedules a send pass; [now] replaces a pending retry so that the pass starts immediately. */
-        fun enqueue(context: Context, now: Boolean = false) {
+        fun enqueue(context: Context, now: Boolean = false, manual: Boolean = false) {
             val request = OneTimeWorkRequestBuilder<SendWorker>()
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-                .setInputData(androidx.work.workDataOf(KEY_FORCE to now))
+                .setInputData(androidx.work.workDataOf(KEY_FORCE to now, KEY_MANUAL to manual))
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 UNIQUE_NAME,

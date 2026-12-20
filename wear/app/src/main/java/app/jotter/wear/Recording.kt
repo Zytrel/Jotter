@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** What the app, the tile and the notification show. [startedAt] is wall clock time in milliseconds. */
-data class RecordingState(val recording: Boolean = false, val startedAt: Long = 0L, val failed: Boolean = false)
+data class RecordingState(val recording: Boolean = false, val startedAt: Long = 0L, val failed: Boolean = false, val paused: Boolean = false)
 
 /**
  * The one recording of this process, shared by the activity, the tile and [RecorderService].
@@ -29,6 +29,24 @@ object Recording {
         if (started) recorder = next
         publish(app, RecordingState(started, if (started) System.currentTimeMillis() else 0L, failed = !started))
         return started
+    }
+
+    /** Pauses a running recording and resumes a paused one. */
+    fun togglePause(context: Context) {
+        val current = recorder ?: return
+        val app = context.applicationContext
+        val ok = if (current.isPaused) current.resume() else current.pause()
+        if (ok) publish(app, _state.value.copy(paused = current.isPaused))
+    }
+
+    /** Throws the running recording away (the X button). */
+    fun discard(context: Context) {
+        val current = recorder ?: return
+        val app = context.applicationContext
+        recorder = null
+        current.cancel()
+        publish(app, RecordingState())
+        app.stopService(Intent(app, RecorderService::class.java))
     }
 
     fun fail(context: Context) = publish(context.applicationContext, RecordingState(failed = true))

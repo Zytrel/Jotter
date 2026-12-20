@@ -10,7 +10,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,6 +45,14 @@ import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
+import androidx.wear.compose.material.TimeText
+import androidx.wear.compose.material.Scaffold
+import androidx.wear.compose.material.ToggleChip
+import androidx.wear.compose.material.ToggleChipDefaults
+import androidx.wear.compose.material.ScalingLazyColumn
+import androidx.wear.compose.material.rememberScalingLazyListState
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -69,7 +81,10 @@ class MainActivity : ComponentActivity() {
                     hasPermission = hasPermission,
                     onAllow = ::requestPermissions,
                     onRecord = { RecorderService.start(this) },
-                    onStopRecording = { Recording.stop(this) },
+                    onPause = { Recording.togglePause(this) },
+                    onDiscard = { Recording.discard(this) },
+                    onSave = { Recording.stop(this) },
+                    onOpenOnPhone = { OpenOnPhone.launch(this) },
                 )
             }
         }
@@ -111,27 +126,61 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private enum class Page { Main, Menu, Settings }
+
+private val Red = Color(0xFFE53935)
+private val Blue = Color(0xFF4FC3F7)
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Screen(
     store: NoteStore,
     hasPermission: Boolean,
     onAllow: () -> Unit,
     onRecord: () -> Unit,
-    onStopRecording: () -> Unit,
+    onPause: () -> Unit,
+    onDiscard: () -> Unit,
+    onSave: () -> Unit,
+    onOpenOnPhone: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val pending by store.pendingCount.collectAsStateWithLifecycle()
     val state by Recording.state.collectAsStateWithLifecycle()
-    val recording = state.recording
-    var elapsed by remember { mutableLongStateOf(0L) }
+    var page by remember { mutableStateOf(Page.Main) }
+    BackHandler(enabled = page != Page.Main) { page = if (page == Page.Settings) Page.Menu else Page.Main }
 
-    LaunchedEffect(recording) {
-        while (recording) {
+    Scaffold(timeText = { TimeText() }) {
+        when (page) {
+            Page.Menu -> MenuPage(onOpenOnPhone = onOpenOnPhone, onSettings = { page = Page.Settings })
+            Page.Settings -> SettingsPage(store)
+            Page.Main -> Box(
+                modifier = Modifier.fillMaxSize()
+                    // Long press anywhere opens the menu, like on the reference recorder.
+                    .combinedClickable(onClick = {}, onLongClick = { page = Page.Menu }),
+            ) {
+                MainPage(state, hasPermission, onAllow, onRecord, onPause, onDiscard, onSave)
+            }
+        }
+    }
+}
+
+/** Idle: big red mic and "Ready to start". Recording: X, big pause/resume, check, and the elapsed time below. */
+@Composable
+private fun MainPage(
+    state: RecordingState,
+    hasPermission: Boolean,
+    onAllow: () -> Unit,
+    onRecord: () -> Unit,
+    onPause: () -> Unit,
+    onDiscard: () -> Unit,
+    onSave: () -> Unit,
+) {
+    var elapsed by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(state.recording, state.paused) {
+        while (state.recording) {
             elapsed = Recording.elapsedMs()
+            if (state.paused) break
             delay(250)
         }
     }
-
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.Center,
@@ -146,50 +195,127 @@ private fun Screen(
             )
             return@Column
         }
+        if (!state.recording) {
+            RoundButton(R.drawable.ic_mic, R.string.record, 76, 40, onRecord)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(if (state.failed) R.string.recording_failed else R.string.ready_to_start),
+                textAlign = TextAlign.Center,
+            )
+            return@Column
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SideButton(R.drawable.ic_close, R.string.discard, onDiscard)
+            RoundButton(
+                if (state.paused) R.drawable.ic_play else R.drawable.ic_pause,
+                if (state.paused) R.string.resume else R.string.pause,
+                76,
+                40,
+                onPause,
+            )
+            SideButton(R.drawable.ic_check, R.string.save, onSave)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(formatElapsed(elapsed), color = Blue, textAlign = TextAlign.Center)
+    }
+}
 
-        Text(
-            text = when {
-                recording -> stringResource(R.string.recording, formatElapsed(elapsed))
-                state.failed -> stringResource(R.string.recording_failed)
-                else -> stringResource(R.string.tap_to_record)
-            },
-            textAlign = TextAlign.Center,
+@Composable
+private fun RoundButton(icon: Int, description: Int, size: Int, iconSize: Int, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.size(size.dp),
+        colors = ButtonDefaults.buttonColors(backgroundColor = Red),
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = stringResource(description),
+            modifier = Modifier.size(iconSize.dp),
+            tint = Color.White,
         )
-        // Same look as on the tile: a red disc inside a halo that gets stronger while recording.
-        Box(
-            modifier = Modifier
-                .padding(vertical = 6.dp)
-                .size(84.dp)
-                .background(Color(if (recording) 0x80E53935 else 0x33E53935), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Button(
-                onClick = if (recording) onStopRecording else onRecord,
-                modifier = Modifier.size(66.dp),
-                colors = ButtonDefaults.buttonColors(backgroundColor = Color(0xFFE53935)),
-            ) {
-                Icon(
-                    painter = painterResource(if (recording) R.drawable.ic_stop else R.drawable.ic_mic),
-                    contentDescription = stringResource(if (recording) R.string.stop else R.string.record),
-                    modifier = Modifier.size(34.dp),
-                    tint = Color.White,
+    }
+}
+
+@Composable
+private fun SideButton(icon: Int, description: Int, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.size(40.dp),
+        colors = ButtonDefaults.iconButtonColors(),
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = stringResource(description),
+            modifier = Modifier.size(24.dp),
+            tint = Color.White,
+        )
+    }
+}
+
+@Composable
+private fun MenuPage(onOpenOnPhone: () -> Unit, onSettings: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Chip(
+            onClick = onOpenOnPhone,
+            label = { Text(stringResource(R.string.open_on_phone)) },
+            icon = { Icon(painterResource(R.drawable.ic_phone), null, tint = Blue) },
+            colors = ChipDefaults.secondaryChipColors(),
+        )
+        Chip(
+            onClick = onSettings,
+            label = { Text(stringResource(R.string.settings)) },
+            icon = { Icon(painterResource(R.drawable.ic_settings), null, tint = Blue) },
+            colors = ChipDefaults.secondaryChipColors(),
+        )
+    }
+}
+
+@Composable
+private fun SettingsPage(store: NoteStore) {
+    val context = LocalContext.current
+    val settings = remember { WatchSettings.get(context) }
+    val autoSync by settings.autoSync.collectAsStateWithLifecycle()
+    val deleteAfterSync by settings.deleteAfterSync.collectAsStateWithLifecycle()
+    val pending by store.pendingCount.collectAsStateWithLifecycle()
+    ScalingLazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        state = rememberScalingLazyListState(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        item { Text(stringResource(R.string.settings), color = Blue, textAlign = TextAlign.Center) }
+        item {
+            ToggleChip(
+                checked = autoSync,
+                onCheckedChange = settings::setAutoSync,
+                label = { Text(stringResource(R.string.auto_sync)) },
+                toggleControl = { Icon(ToggleChipDefaults.switchIcon(autoSync), null) },
+            )
+        }
+        item {
+            ToggleChip(
+                checked = deleteAfterSync,
+                onCheckedChange = settings::setDeleteAfterSync,
+                label = { Text(stringResource(R.string.delete_after_sync)) },
+                toggleControl = { Icon(ToggleChipDefaults.switchIcon(deleteAfterSync), null) },
+            )
+        }
+        if (pending > 0) {
+            item {
+                Chip(
+                    onClick = { SendWorker.enqueue(context, now = true, manual = true) },
+                    label = { Text(stringResource(R.string.waiting_to_send, pending)) },
+                    secondaryLabel = { Text(stringResource(R.string.send_now)) },
+                    colors = ChipDefaults.secondaryChipColors(),
                 )
             }
-        }
-        if (pending > 0 && !recording) {
-            Chip(
-                onClick = { SendWorker.enqueue(context, now = true) },
-                label = { Text(stringResource(R.string.waiting_to_send, pending)) },
-                secondaryLabel = { Text(stringResource(R.string.send_now)) },
-                colors = ChipDefaults.secondaryChipColors(),
-            )
-        } else if (!recording) {
-            Text(stringResource(R.string.all_sent), textAlign = TextAlign.Center)
         }
     }
 }
 
 private fun formatElapsed(ms: Long): String {
     val s = ms / 1000
-    return "%d:%02d".format(s / 60, s % 60)
+    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%02d:%02d".format(s / 60, s % 60)
 }

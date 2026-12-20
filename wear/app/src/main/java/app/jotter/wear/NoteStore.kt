@@ -18,6 +18,7 @@ data class PendingNote(val header: NoteHeader, val audio: File, val meta: File, 
  * send attempt). A note is deleted only when the phone acknowledged it.
  */
 class NoteStore private constructor(context: Context) {
+    private val appContext = context.applicationContext
     private val dir = File(context.filesDir, "notes").apply { mkdirs() }
     private val _pending = MutableStateFlow(0)
     val pendingCount: StateFlow<Int> = _pending
@@ -73,7 +74,8 @@ class NoteStore private constructor(context: Context) {
 
     /** Called when the phone confirmed the note. */
     fun acknowledge(id: String) {
-        File(dir, "$id.m4a").delete()
+        // The sidecar leaves the queue either way; the audio stays only when "Delete after sync" is off.
+        if (WatchSettings.get(appContext).deleteAfterSync.value) File(dir, "$id.m4a").delete()
         File(dir, "$id.json").delete()
         refresh()
     }

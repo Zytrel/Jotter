@@ -15,9 +15,12 @@ class VoiceRecorder(
     private var recorder: MediaRecorder? = null
     private var file: File? = null
     private var id: String? = null
-    private var startedAt = 0L
+    private var segmentStart = 0L
+    private var accumulated = 0L
+    private var paused = false
 
     val isRecording: Boolean get() = recorder != null
+    val isPaused: Boolean get() = paused
 
     fun start(): Boolean {
         if (recorder != null) return true
@@ -43,7 +46,9 @@ class VoiceRecorder(
             recorder = r
             file = target
             id = newId
-            startedAt = SystemClock.elapsedRealtime()
+            segmentStart = SystemClock.elapsedRealtime()
+            accumulated = 0L
+            paused = false
             true
         } catch (e: Exception) {
             r.release()
@@ -52,8 +57,54 @@ class VoiceRecorder(
         }
     }
 
-    /** Elapsed recording time in milliseconds. */
-    fun elapsedMs(): Long = if (recorder == null) 0L else SystemClock.elapsedRealtime() - startedAt
+    /** Recorded time in milliseconds, without the time spent paused. */
+    fun elapsedMs(): Long = when {
+        recorder == null -> 0L
+        paused -> accumulated
+        else -> accumulated + SystemClock.elapsedRealtime() - segmentStart
+    }
+
+    fun pause(): Boolean {
+        val r = recorder ?: return false
+        if (paused) return true
+        return try {
+            r.pause()
+            accumulated += SystemClock.elapsedRealtime() - segmentStart
+            paused = true
+            true
+        } catch (e: RuntimeException) {
+            false
+        }
+    }
+
+    fun resume(): Boolean {
+        val r = recorder ?: return false
+        if (!paused) return true
+        return try {
+            r.resume()
+            segmentStart = SystemClock.elapsedRealtime()
+            paused = false
+            true
+        } catch (e: RuntimeException) {
+            false
+        }
+    }
+
+    /** Stops and throws the recording away. */
+    fun cancel() {
+        val r = recorder ?: return
+        val target = file
+        recorder = null
+        file = null
+        id = null
+        try {
+            r.stop()
+        } catch (e: RuntimeException) {
+            // Nothing usable was recorded; the file is deleted anyway.
+        }
+        r.release()
+        if (target != null) store.discard(target)
+    }
 
     /** Stops and queues the note. Returns false when nothing usable was recorded. */
     fun stop(): Boolean {

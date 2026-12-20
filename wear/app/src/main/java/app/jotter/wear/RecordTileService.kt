@@ -1,6 +1,5 @@
 package app.jotter.wear
 
-import android.text.format.DateFormat
 import androidx.wear.protolayout.ActionBuilders
 import androidx.wear.protolayout.ColorBuilders.argb
 import androidx.wear.protolayout.DimensionBuilders.dp
@@ -15,23 +14,30 @@ import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import java.util.Date
 
 /**
- * One tap starts a recording (through [MainActivity], because only a visible app may open the microphone);
- * while recording the tile shows it and the same button stops, without leaving the tile.
+ * Mirrors the app: idle shows the red mic and "Ready to start" (one tap starts, through [MainActivity], because
+ * only a visible app may open the microphone); while recording it shows discard, pause/resume and save around the
+ * elapsed time, all handled on the tile itself.
  */
 class RecordTileService : TileService() {
     override fun onTileRequest(request: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
-        // The id carries the start time, so a repeated request cannot stop a later recording.
-        val clicked = request.currentState.lastClickableId
-        if (clicked == stopId(Recording.state.value.startedAt)) Recording.stop(this)
+        // Ids carry the start time and pause state, so a repeated request cannot act on a later recording or
+        // toggle the pause twice.
+        val before = Recording.state.value
+        when (request.currentState.lastClickableId) {
+            id("discard", before) -> Recording.discard(this)
+            id("save", before) -> Recording.stop(this)
+            id("pause", before) -> Recording.togglePause(this)
+        }
+        val state = Recording.state.value
 
         val tile = TileBuilders.Tile.Builder()
             .setResourcesVersion(RESOURCES_VERSION)
-            .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(Recording.state.value)))
-            .build()
-        return Futures.immediateFuture(tile)
+            .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(state)))
+        // Keeps the timer moving while recording.
+        if (state.recording && !state.paused) tile.setFreshnessIntervalMillis(1000)
+        return Futures.immediateFuture(tile.build())
     }
 
     override fun onTileResourcesRequest(
@@ -41,7 +47,10 @@ class RecordTileService : TileService() {
             ResourceBuilders.Resources.Builder()
                 .setVersion(RESOURCES_VERSION)
                 .addIdToImageMapping(ICON_MIC, image(R.drawable.ic_mic))
-                .addIdToImageMapping(ICON_STOP, image(R.drawable.ic_stop))
+                .addIdToImageMapping(ICON_PAUSE, image(R.drawable.ic_pause))
+                .addIdToImageMapping(ICON_PLAY, image(R.drawable.ic_play))
+                .addIdToImageMapping(ICON_CLOSE, image(R.drawable.ic_close))
+                .addIdToImageMapping(ICON_CHECK, image(R.drawable.ic_check))
                 .build(),
         )
 
@@ -52,61 +61,86 @@ class RecordTileService : TileService() {
         .build()
 
     private fun layout(state: RecordingState): LayoutElementBuilders.LayoutElement {
-        val title = getString(
-            when {
-                state.recording -> R.string.recording_running
-                state.failed -> R.string.recording_failed
-                else -> R.string.app_name
-            },
-        )
-        val hint = if (state.recording) {
-            getString(R.string.since, DateFormat.getTimeFormat(this).format(Date(state.startedAt)))
-        } else {
-            getString(R.string.tap_to_record)
-        }
         val column = LayoutElementBuilders.Column.Builder()
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-            .addContent(text(title, 15f, if (state.recording) RED_LIGHT else WHITE))
-            .addContent(spacer(8f))
-            .addContent(button(state))
-            .addContent(spacer(8f))
-            .addContent(text(hint, 12f, GREY))
-            .build()
+        if (state.recording) {
+            column
+                .addContent(controls(state))
+                .addContent(spacer(8f))
+                .addContent(text(formatElapsed(Recording.elapsedMs()), 16f, BLUE))
+        } else {
+            column
+                .addContent(disc(ICON_MIC, R.string.record, clickable(state)))
+                .addContent(spacer(10f))
+                .addContent(
+                    text(getString(if (state.failed) R.string.recording_failed else R.string.ready_to_start), 14f, WHITE),
+                )
+        }
         return LayoutElementBuilders.Box.Builder()
             .setWidth(expand())
             .setHeight(expand())
+            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-            .addContent(column)
+            .addContent(column.build())
             .build()
     }
 
-    /** A red disc inside a translucent halo; the halo gets stronger while recording. */
-    private fun button(state: RecordingState): LayoutElementBuilders.LayoutElement {
-        val icon = LayoutElementBuilders.Image.Builder()
-            .setResourceId(if (state.recording) ICON_STOP else ICON_MIC)
-            .setWidth(dp(38f))
-            .setHeight(dp(38f))
+    private fun controls(state: RecordingState): LayoutElementBuilders.LayoutElement =
+        LayoutElementBuilders.Row.Builder()
+            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+            .addContent(side(ICON_CLOSE, R.string.discard, id("discard", state)))
+            .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(8f)).build())
+            .addContent(
+                disc(
+                    if (state.paused) ICON_PLAY else ICON_PAUSE,
+                    if (state.paused) R.string.resume else R.string.pause,
+                    loadClickable(id("pause", state)),
+                ),
+            )
+            .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(8f)).build())
+            .addContent(side(ICON_CHECK, R.string.save, id("save", state)))
             .build()
-        val disc = circle(72f, RED).addContent(icon).build()
-        return circle(92f, if (state.recording) HALO_RECORDING else HALO_IDLE)
+
+    /** The big red disc, 76 dp like in the app. */
+    private fun disc(icon: String, description: Int, click: ModifiersBuilders.Clickable): LayoutElementBuilders.LayoutElement =
+        LayoutElementBuilders.Box.Builder()
+            .setWidth(dp(76f))
+            .setHeight(dp(76f))
+            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
             .setModifiers(
-                modifiers(92f, if (state.recording) HALO_RECORDING else HALO_IDLE)
-                    .setClickable(clickable(state))
+                modifiers(76f, RED)
+                    .setClickable(click)
                     .setSemantics(
-                        ModifiersBuilders.Semantics.Builder()
-                            .setContentDescription(getString(if (state.recording) R.string.stop else R.string.record))
-                            .build(),
+                        ModifiersBuilders.Semantics.Builder().setContentDescription(getString(description)).build(),
                     )
                     .build(),
             )
-            .addContent(disc)
+            .addContent(icon(icon, 40f))
             .build()
-    }
 
-    private fun circle(size: Float, color: Int) = LayoutElementBuilders.Box.Builder()
+    private fun side(icon: String, description: Int, clickId: String): LayoutElementBuilders.LayoutElement =
+        LayoutElementBuilders.Box.Builder()
+            .setWidth(dp(40f))
+            .setHeight(dp(40f))
+            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+            .setModifiers(
+                modifiers(40f, SIDE)
+                    .setClickable(loadClickable(clickId))
+                    .setSemantics(
+                        ModifiersBuilders.Semantics.Builder().setContentDescription(getString(description)).build(),
+                    )
+                    .build(),
+            )
+            .addContent(icon(icon, 22f))
+            .build()
+
+    private fun icon(id: String, size: Float) = LayoutElementBuilders.Image.Builder()
+        .setResourceId(id)
         .setWidth(dp(size))
         .setHeight(dp(size))
-        .setModifiers(modifiers(size, color).build())
+        .build()
 
     private fun modifiers(size: Float, color: Int) = ModifiersBuilders.Modifiers.Builder()
         .setBackground(
@@ -116,13 +150,13 @@ class RecordTileService : TileService() {
                 .build(),
         )
 
-    private fun clickable(state: RecordingState): ModifiersBuilders.Clickable {
-        if (state.recording) {
-            return ModifiersBuilders.Clickable.Builder()
-                .setId(stopId(state.startedAt))
-                .setOnClick(ActionBuilders.LoadAction.Builder().build())
-                .build()
-        }
+    private fun loadClickable(clickId: String) = ModifiersBuilders.Clickable.Builder()
+        .setId(clickId)
+        .setOnClick(ActionBuilders.LoadAction.Builder().build())
+        .build()
+
+    /** Idle tile: starting needs the visible app, so the tap launches it with the record flag. */
+    private fun clickable(@Suppress("UNUSED_PARAMETER") state: RecordingState): ModifiersBuilders.Clickable {
         val activity = ActionBuilders.AndroidActivity.Builder()
             .setPackageName(packageName)
             .setClassName(MainActivity::class.java.name)
@@ -142,17 +176,23 @@ class RecordTileService : TileService() {
 
     private fun spacer(height: Float) = LayoutElementBuilders.Spacer.Builder().setHeight(dp(height)).build()
 
-    private fun stopId(startedAt: Long) = "stop:$startedAt"
+    private fun id(action: String, state: RecordingState) = "$action:${state.startedAt}:${state.paused}"
+
+    private fun formatElapsed(ms: Long): String {
+        val s = ms / 1000
+        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%02d:%02d".format(s / 60, s % 60)
+    }
 
     private companion object {
-        const val RESOURCES_VERSION = "1"
+        const val RESOURCES_VERSION = "2"
         const val ICON_MIC = "mic"
-        const val ICON_STOP = "stop"
+        const val ICON_PAUSE = "pause"
+        const val ICON_PLAY = "play"
+        const val ICON_CLOSE = "close"
+        const val ICON_CHECK = "check"
         const val RED = 0xFFE53935.toInt()
-        const val RED_LIGHT = 0xFFFF6F6C.toInt()
-        const val HALO_IDLE = 0x33E53935
-        const val HALO_RECORDING = 0x80E53935.toInt()
+        const val SIDE = 0xFF2A2A2A.toInt()
+        const val BLUE = 0xFF4FC3F7.toInt()
         const val WHITE = 0xFFFFFFFF.toInt()
-        const val GREY = 0xFFB0B0B0.toInt()
     }
 }
