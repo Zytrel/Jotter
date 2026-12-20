@@ -299,17 +299,15 @@ fun CloudSettings(state: UiState, vm: MainViewModel) {
         if (s.provider == ApiProvider.CUSTOM) {
             OutlinedTextField(s.customUrl, { v -> vm.updateSettings { it.copy(customUrl = v) } }, label = { Text(stringResource(R.string.endpoint)) }, singleLine = true, enabled = on, modifier = Modifier.fillMaxWidth())
         }
-        val rejected = on && state.hasKey && state.keyState == KeyState.Rejected
+        // Not tied to the main switch, so switching it doesn't make the page jump.
+        val rejected = state.hasKey && state.keyState == KeyState.Rejected
         OutlinedTextField(
             value = key, onValueChange = { key = it }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
             label = { Text(stringResource(R.string.api_key)) },
             placeholder = { if (state.hasKey) Text(stringResource(R.string.key_saved)) },
             isError = rejected,
             enabled = on,
-            supportingText = {
-                if (rejected) Text(stringResource(R.string.key_rejected, s.provider.displayName))
-                else if (on && !state.hasKey && s.provider != ApiProvider.CUSTOM) Text(stringResource(R.string.key_missing, s.provider.displayName))
-            },
+            supportingText = if (rejected) { { Text(stringResource(R.string.key_rejected, s.provider.displayName)) } } else null,
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
