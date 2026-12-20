@@ -81,6 +81,7 @@ public partial class SettingsWindow : Window
 
     int recordingsPageIndex;
     StackPanel? closeBusyRow;
+    TextBlock? closeBusyLabel;
     bool driveOpened;
 
     /// <summary>Adds a menu entry with its page; a sub-entry is indented below the one before it.</summary>
@@ -117,7 +118,8 @@ public partial class SettingsWindow : Window
         page.Check(ActiveBox, Strings.Get("TrayActive"), indent: SettingsLayout.Indent);
         Fill(CloseBusyBox, [("ask", Strings.Get("CloseBusyAsk")), ("tray", Strings.Get("CloseBusyTray")), ("stay", Strings.Get("CloseBusyStay"))], Result.CloseWhileBusy);
         closeBusyRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(SettingsLayout.Indent, 4, 0, 4) };
-        closeBusyRow.Children.Add(new TextBlock { Text = Strings.Get("CloseBusySetting"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
+        closeBusyLabel = new TextBlock { Text = Strings.Get("CloseBusySetting"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        closeBusyRow.Children.Add(closeBusyLabel);
         closeBusyRow.Children.Add(CloseBusyBox);
         page.Children.Add(closeBusyRow);
         page.Check(TrayStartBox, Strings.Get("StartInTray"), indent: SettingsLayout.Indent);
@@ -269,7 +271,11 @@ public partial class SettingsWindow : Window
     void UpdateEnabled()
     {
         ActiveBox.IsEnabled = TrayStartBox.IsEnabled = CloseBox.IsChecked == true;
-        if (closeBusyRow != null) closeBusyRow.IsEnabled = CloseBox.IsChecked == true && ActiveBox.IsChecked != true;   // only asked when the tray is inactive
+        if (closeBusyRow != null)
+        {
+            closeBusyRow.IsEnabled = CloseBox.IsChecked == true && ActiveBox.IsChecked != true;   // only asked when the tray is inactive
+            closeBusyLabel!.Opacity = closeBusyRow.IsEnabled ? 1 : 0.4;   // greyed like the check boxes (their theme style dims to 0.4)
+        }
         PreBox.IsEnabled = PopupBox.IsEnabled = UpdateCheckBox.IsChecked == true;
         AutoUpdateBox.IsEnabled = UpdateCheckBox.IsChecked == true && !VersionInfo.IsDebug;
         if (backupFolderRow == null) return;
