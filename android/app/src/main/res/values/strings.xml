@@ -39,7 +39,10 @@
     <string name="lang_auto">Detect automatically</string>
     <string name="lang_en">English</string>
     <string name="lang_de">German</string>
-    <string name="ai_titles">Titles from the provider (off: simple rule-based titles)</string>
+    <string name="ai_titles">Titles from the provider</string>
+    <string name="ai_titles_note">Off: simple rule-based titles</string>
+    <string name="decrease">Less</string>
+    <string name="increase">More</string>
     <string name="backup_originals">Back up originals before deleting</string>
     <string name="prune_backups">Auto delete backups</string>
     <string name="prune_note">Off by default: backups are kept forever. When on, backups older than this (counted from when the copy was made) are deleted PERMANENTLY, whenever the app refreshes. Only audio files directly in the Backup folder are touched.</string>
