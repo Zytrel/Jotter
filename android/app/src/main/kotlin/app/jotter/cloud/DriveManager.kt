@@ -107,7 +107,7 @@ class DriveManager private constructor(private val app: Application) {
         }
     }
 
-    private fun run(noteStore: NoteStore, toTrash: Boolean): DriveSyncReport {
+    private suspend fun run(noteStore: NoteStore, toTrash: Boolean): DriveSyncReport {
         val token = when (val r = GoogleAuthorizer.authorize(app)) {
             is AuthResult.Token -> r.accessToken
             is AuthResult.Consent -> throw IllegalStateException("Google needs you to sign in again (Settings, Google Drive).")
