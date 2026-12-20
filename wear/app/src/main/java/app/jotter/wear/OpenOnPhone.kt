@@ -30,7 +30,7 @@ object OpenOnPhone {
                     .addCategory(Intent.CATEGORY_BROWSABLE)
                     .setData(Uri.parse("jotter://open"))
                     .setPackage("app.jotter")
-                RemoteActivityHelper(app).startRemoteActivity(intent, node.id).await()
+                withContext(Dispatchers.IO) { RemoteActivityHelper(app).startRemoteActivity(intent, node.id).get() }
             }.isSuccess
             android.widget.Toast.makeText(
                 app,
