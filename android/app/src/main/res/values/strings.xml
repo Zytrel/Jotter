@@ -145,4 +145,5 @@
     <string name="cloud_done">Transcribed and titled</string>
     <string name="cloud_pending">Waiting for the cloud service</string>
     <string name="cloud_error">Cloud processing failed</string>
+    <string name="cache_only">Cache only</string>
 </resources>

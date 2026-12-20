@@ -39,7 +39,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -144,11 +147,25 @@ private fun formatName(id: String) = stringResource(if (id == "ogg") R.string.fo
 fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit) {
     val s = state.settings
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) vm.chooseFolder(uri) }
+    val drive by vm.drive.state.collectAsState()
     val sample = remember { NoteNaming.placeholderName(LocalDateTime.now(), emptyList()) + ".m4a" }
     Page {
         Text(stringResource(R.string.destination_folder), style = MaterialTheme.typography.titleMedium)
         Text(if (s.folderSet) android.net.Uri.decode(s.folderUri).substringAfterLast(':') else stringResource(R.string.folder_not_set))
-        OutlinedButton(onClick = { picker.launch(null) }) { Text(stringResource(R.string.choose_folder)) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = { picker.launch(null) }) { Text(stringResource(R.string.choose_folder)) }
+            // With Google Drive on, the phone folder only serves as a cache for the upload.
+            if (drive.signedIn) {
+                Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Text(
+                        stringResource(R.string.cache_only),
+                        Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
 
         HorizontalDivider()
         DriveSection(vm)
