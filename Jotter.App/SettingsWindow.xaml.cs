@@ -21,7 +21,7 @@ public partial class SettingsWindow : Window
     readonly TextBlock cacheBadge = new() { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), IsHitTestVisible = false };
 
     readonly ComboBox UiBox = new(), ThemeBox = new(), CloseBusyBox = new() { MinWidth = 220 }, SpeechBox = new(), ModelBox = new(), DeviceBox = new(), PruneUnitBox = new() { Width = 100 };
-    readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), PruneBox = new(), UpdateBox = new(), LlmBox = new();
+    readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), PruneBox = new(), UpdateBox = new(), LlmBox = new(), ConfirmDeleteBox = new();
     readonly TextBox FolderBox = new() { IsReadOnly = true }, BackupFolderBox = new() { IsReadOnly = true };
     readonly TextBox PruneValueBox = new() { Width = 54, MaxLength = 4, TextAlignment = TextAlignment.Right, Margin = new Thickness(8, 0, 8, 0) };
     DockPanel? backupFolderRow;
@@ -47,7 +47,7 @@ public partial class SettingsWindow : Window
         Result = new Settings
         {
             Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
-            Api = current.Api.Clone(), Drive = current.Drive.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction, CloseWhileBusy = current.CloseWhileBusy, StartInTray = current.StartInTray, BackupOriginals = current.BackupOriginals, BackupFolder = current.BackupFolder, BackupPrune = current.BackupPrune, BackupPruneValue = current.BackupPruneValue, BackupPruneUnit = current.BackupPruneUnit,
+            Api = current.Api.Clone(), Drive = current.Drive.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction, CloseWhileBusy = current.CloseWhileBusy, ConfirmDelete = current.ConfirmDelete, StartInTray = current.StartInTray, BackupOriginals = current.BackupOriginals, BackupFolder = current.BackupFolder, BackupPrune = current.BackupPrune, BackupPruneValue = current.BackupPruneValue, BackupPruneUnit = current.BackupPruneUnit,
             CheckForUpdates = current.CheckForUpdates, AutoUpdate = current.AutoUpdate, UpdatePrereleases = current.UpdatePrereleases, UpdatePopup = current.UpdatePopup
         };
         Title = Strings.Get("Settings");
@@ -200,6 +200,8 @@ public partial class SettingsWindow : Window
         var drive = new Button { Content = Strings.Get("DriveButton"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 3, 12, 3), Margin = new Thickness(0, 6, 0, 0) };
         drive.Click += Drive_Click;
         page.Children.Add(drive);
+        page.Check(ConfirmDeleteBox, Strings.Get("ConfirmDelete"));
+        ConfirmDeleteBox.IsChecked = Result.ConfirmDelete;
 
         page.Group(Strings.Get("GroupBackup"));
         page.Check(BackupBox, Strings.Get("BackupOriginals"));
@@ -342,6 +344,7 @@ public partial class SettingsWindow : Window
         Result.BackupPruneUnit = Pick(PruneUnitBox);
         Result.StartInTray = TrayStartBox.IsChecked == true;
         Result.CloseWhileBusy = Pick(CloseBusyBox);
+        Result.ConfirmDelete = ConfirmDeleteBox.IsChecked == true;
         Result.CheckModelUpdates = UpdateBox.IsChecked == true;
         Result.CheckForUpdates = UpdateCheckBox.IsChecked == true;
         Result.UpdatePrereleases = PreBox.IsChecked == true;

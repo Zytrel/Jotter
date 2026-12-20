@@ -236,6 +236,8 @@ public static class Strings
         ["GpuNotUsable"] = ("GPU not usable, using CPU (graphics card too old or too small for the speech model). You can change this in the settings.", "GPU nicht nutzbar, verwende CPU (Grafikkarte zu alt oder zu klein für das Sprachmodell). Das lässt sich in den Einstellungen ändern."),
         ["NameExists"] = ("A note with this name already exists.", "Name existiert bereits."),
         ["DeleteConfirm"] = ("Move \"{0}\" to the Recycle Bin?", "„{0}“ in den Papierkorb verschieben?"),
+        ["DeleteYes"] = ("Move to Recycle Bin", "In den Papierkorb"),
+        ["ConfirmDelete"] = ("Ask before moving a note to the Recycle Bin", "Vor dem Verschieben in den Papierkorb nachfragen"),
         ["SpeechLanguage"] = ("Speech recognition language", "Sprache der Erkennung"),
         ["Auto"] = ("Auto-detect", "Automatisch"),
         ["AlphaNotice"] = ("Jotter is an alpha version.\n\nIt renames, normalizes (overwrites) and deletes recordings in your audio folder automatically. Please back up your audio folder before you use it.\n\nJotter checks for new versions once a day and installs them automatically (Release build). You can switch this off under Settings > Updates.",

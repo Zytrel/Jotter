@@ -207,6 +207,7 @@ public class CloseWhileBusySettingTests
         Assert.Equal("ask", new Settings().CloseWhileBusy);
         var old = System.Text.Json.JsonSerializer.Deserialize<Settings>("{\"Version\":6,\"CloseAction\":\"tray\"}")!;   // written before the option existed
         Assert.Equal("ask", old.CloseWhileBusy);
+        Assert.True(old.ConfirmDelete);
         Assert.False(old.Migrate());
     }
 

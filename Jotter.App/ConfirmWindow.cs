@@ -4,18 +4,18 @@ using System.Windows.Controls;
 namespace Jotter.App;
 
 /// <summary>
-/// Asked when the window is closed while recordings are processed: move to the tray and finish them, or keep the window open.
-/// "Don't ask again" remembers the clicked answer (changeable in the settings). DialogResult true = move to the tray.
+/// A yes/no question in Jotter's theme (light/dark) with a "Don't ask again" box, used instead of the Windows MessageBox
+/// where the answer can be remembered. DialogResult true = the first (default) button.
 /// </summary>
-public sealed class CloseBusyWindow : Window
+public sealed class ConfirmWindow : Window
 {
     /// <summary>True only when a button was clicked with "Don't ask again" ticked (closing with X or Esc remembers nothing).</summary>
     public bool DontAskAgain { get; private set; }
     readonly CheckBox dontAsk = new() { Content = Strings.Get("DontAskAgain"), Margin = new Thickness(0, 14, 0, 0) };
 
-    public CloseBusyWindow()
+    public ConfirmWindow(string title, string message, string yes, string no)
     {
-        Title = "Jotter";
+        Title = title;
         Width = 420; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
@@ -25,19 +25,19 @@ public sealed class CloseBusyWindow : Window
         NoWhiteFlash.Apply(this);
 
         var panel = new StackPanel { Margin = new Thickness(20, 18, 20, 16) };
-        panel.Children.Add(new TextBlock { Text = Strings.Get("CloseWhileBusy"), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, FontSize = 14 });
+        panel.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, FontSize = 14 });
         dontAsk.SetResourceReference(ForegroundProperty, "Text");
         panel.Children.Add(dontAsk);
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
-        Button Make(string text, bool toTray)
+        Button Make(string text, bool result)
         {
-            var b = new Button { Content = text, MinWidth = 80, Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 3, 10, 3), IsDefault = toTray, IsCancel = !toTray };
-            b.Click += (_, _) => { DontAskAgain = dontAsk.IsChecked == true; DialogResult = toTray; };
+            var b = new Button { Content = text, MinWidth = 80, Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 3, 10, 3), IsDefault = result, IsCancel = !result };
+            b.Click += (_, _) => { DontAskAgain = dontAsk.IsChecked == true; DialogResult = result; };
             return b;
         }
-        buttons.Children.Add(Make(Strings.Get("CloseBusyTray"), toTray: true));
-        buttons.Children.Add(Make(Strings.Get("CloseBusyStay"), toTray: false));
+        buttons.Children.Add(Make(yes, true));
+        buttons.Children.Add(Make(no, false));
         panel.Children.Add(buttons);
         Content = panel;
     }
