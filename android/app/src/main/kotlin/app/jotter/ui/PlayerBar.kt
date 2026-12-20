@@ -1,6 +1,17 @@
 package app.jotter.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,15 +45,28 @@ import androidx.compose.ui.unit.dp
 import app.jotter.R
 import app.jotter.audio.AudioPlayer
 
-/** Controls for the loaded recording. [onTranscript] is null where the transcript is already shown. */
+/** The player sheet at the bottom: seek bar, 5 second skips, speed. [onTranscript] is null where the transcript is already shown. */
 @Composable
 fun PlayerBar(player: AudioPlayer, onTranscript: ((String) -> Unit)?) {
     val state by player.state.collectAsState()
     val loaded = state.key != null
     val speedLabel = stringResource(R.string.speed)
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            if (loaded) Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+    var speedOpen by remember { mutableStateOf(false) }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        tonalElevation = 3.dp,
+    ) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 4.dp)) {
+            Box(Modifier.align(Alignment.CenterHorizontally).size(width = 32.dp, height = 4.dp).background(MaterialTheme.colorScheme.outlineVariant, CircleShape))
+            Text(
+                if (loaded) state.title else stringResource(R.string.nothing_selected),
+                Modifier.padding(top = 8.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (loaded) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Slider(
                 value = state.positionMs.toFloat(),
                 onValueChange = { player.seekTo(it.toInt()) },
@@ -54,8 +78,19 @@ fun PlayerBar(player: AudioPlayer, onTranscript: ((String) -> Unit)?) {
                 Text(formatDuration(state.durationMs.toLong()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { state.key?.let { onTranscript?.invoke(it) } }, enabled = loaded && onTranscript != null) {
-                    if (onTranscript != null) Icon(Icons.Filled.Description, stringResource(R.string.open_transcript))
+                Box(Modifier.width(56.dp)) {
+                    TextButton(onClick = { speedOpen = true }, enabled = loaded, modifier = Modifier.semantics { contentDescription = speedLabel }) {
+                        Text(speedText(state.speed))
+                    }
+                    DropdownMenu(expanded = speedOpen, onDismissRequest = { speedOpen = false }) {
+                        AudioPlayer.SPEEDS.forEach { speed ->
+                            DropdownMenuItem(
+                                text = { Text(speedText(speed)) },
+                                trailingIcon = { if (speed == state.speed) Icon(Icons.Filled.Check, null) },
+                                onClick = { speedOpen = false; player.setSpeed(speed) },
+                            )
+                        }
+                    }
                 }
                 IconButton(onClick = { player.skip(-5000) }, enabled = loaded) { Icon(Icons.Filled.Replay5, stringResource(R.string.back_5)) }
                 FilledIconButton(onClick = { player.toggle() }, modifier = Modifier.size(64.dp), enabled = loaded) {
@@ -66,10 +101,16 @@ fun PlayerBar(player: AudioPlayer, onTranscript: ((String) -> Unit)?) {
                     )
                 }
                 IconButton(onClick = { player.skip(5000) }, enabled = loaded) { Icon(Icons.Filled.Forward5, stringResource(R.string.forward_5)) }
-                TextButton(onClick = { player.cycleSpeed() }, modifier = Modifier.semantics { contentDescription = speedLabel }) {
-                    Text(state.speed.toString().removeSuffix(".0") + "x")
+                Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) {
+                    if (onTranscript != null) {
+                        IconButton(onClick = { state.key?.let { onTranscript(it) } }, enabled = loaded) {
+                            Icon(Icons.Filled.Description, stringResource(R.string.open_transcript))
+                        }
+                    }
                 }
             }
         }
     }
 }
+
+private fun speedText(speed: Float) = speed.toString().removeSuffix(".0") + "x"

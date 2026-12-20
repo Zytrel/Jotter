@@ -25,11 +25,11 @@ fun RenameDialog(current: String, onDismiss: () -> Unit, onRename: (String) -> U
 }
 
 @Composable
-fun DeleteDialog(title: String, onDismiss: () -> Unit, onDelete: () -> Unit) {
+fun DeleteDialog(title: String, toTrash: Boolean, onDismiss: () -> Unit, onDelete: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.delete)) },
-        text = { Text(stringResource(R.string.delete_confirm, title)) },
+        text = { Text(stringResource(if (toTrash) R.string.delete_to_trash_confirm else R.string.delete_confirm, title)) },
         confirmButton = { TextButton(onClick = { onDismiss(); onDelete() }) { Text(stringResource(R.string.delete)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
