@@ -154,6 +154,9 @@ fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit, onClou
         TextButton(onClick = onCloud) { Text(stringResource(R.string.settings_cloud)) }
 
         HorizontalDivider()
+        DriveSection(vm)
+
+        HorizontalDivider()
         Text(stringResource(R.string.default_file_name), style = MaterialTheme.typography.titleMedium)
         Text(sample, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
         Note(R.string.file_name_note)
