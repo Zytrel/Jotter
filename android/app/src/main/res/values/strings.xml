@@ -101,7 +101,7 @@
     <string name="settings_tuning_summary">Microphone, format, sample rate, noise suppression</string>
     <string name="settings_files">Files</string>
     <string name="settings_files_summary">Folder, file names, recently deleted, backups</string>
-    <string name="settings_cloud">Cloud service</string>
+    <string name="settings_cloud">Transcription Cloud Service</string>
     <string name="settings_cloud_summary">Provider, API key, models, language, titles</string>
     <string name="settings_advanced">Advanced and troubleshooting</string>
     <string name="settings_advanced_summary">Screen, audio focus, calls, playback</string>

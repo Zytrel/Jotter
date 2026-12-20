@@ -100,7 +100,7 @@
     <string name="settings_tuning_summary">Mikrofon, Format, Abtastrate, Rauschunterdrückung</string>
     <string name="settings_files">Dateien</string>
     <string name="settings_files_summary">Ordner, Dateinamen, Zuletzt gelöscht, Backups</string>
-    <string name="settings_cloud">Cloud-Dienst</string>
+    <string name="settings_cloud">Transkriptions-Clouddienst</string>
     <string name="settings_cloud_summary">Anbieter, API-Schlüssel, Modelle, Sprache, Titel</string>
     <string name="settings_advanced">Erweitert und Fehlersuche</string>
     <string name="settings_advanced_summary">Bildschirm, Audiofokus, Anrufe, Wiedergabe</string>
