@@ -311,10 +311,10 @@ fun NotesList(state: UiState, vm: MainViewModel, query: String, sort: SortOrder,
 @Composable
 private fun GroupHeading(text: String) {
     Text(
-        text.uppercase(LocalConfiguration.current.locales[0]),
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp).semantics { heading() },
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.primary,
+        text,
+        Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 16.dp, bottom = 6.dp).semantics { heading() },
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 

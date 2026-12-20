@@ -44,6 +44,7 @@ public partial class SettingsWindow : Window
         this.modelsInUse = modelsInUse ?? (() => new HashSet<string>());
         InitializeComponent();
         NoWhiteFlash.Apply(this);
+        Loaded += (_, _) => DockToOwner();
         Result = new Settings
         {
             Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
@@ -85,10 +86,10 @@ public partial class SettingsWindow : Window
     /// <summary>
     /// The settings are a sheet on the right side of the main window: as high as its content, at its right edge. Without a
     /// visible owner (opened while the main window is hidden) the window keeps its own size in the middle of the screen.
+    /// Runs when the window loads: the handle exists since the constructor (NoWhiteFlash), before the owner is known.
     /// </summary>
-    protected override void OnSourceInitialized(EventArgs e)
+    void DockToOwner()
     {
-        base.OnSourceInitialized(e);
         try
         {
             if (Owner is not { IsVisible: true } owner || owner.WindowState == WindowState.Minimized) return;

@@ -146,6 +146,7 @@ public partial class MainWindow : Window
         FitFolder();
         FolderText.ToolTip = settings.Drive.Usable ? folder + "\n" + settings.Drive.FolderPath : folder;
         SettingsBtn.ToolTip = Strings.Get("Settings");
+        System.Windows.Automation.AutomationProperties.SetName(SettingsBtn, Strings.Get("Settings"));
         // The count comes from the last listing of the folder (RefreshList); the header is redrawn far more often than files change.
         var count = AudioFolder.IsUsable(folder) ? recordingCount ??= NoteFiles.CountRecordings(folder) : 0;
         CountText.Text = count.ToString();
