@@ -42,13 +42,12 @@
     <string name="unit_days">Tage</string>
     <string name="unit_weeks">Wochen</string>
     <string name="unit_months">Monate</string>
-    <string name="tab_record">Aufnehmen</string>
-    <string name="tab_listen">Anhören</string>
-    <string name="new_recording">Neue Aufnahme</string>
-    <string name="ready_to_start">ist startbereit</string>
+    <string name="group_today">Heute</string>
+    <string name="group_yesterday">Gestern</string>
+    <string name="group_earlier">Früher</string>
+    <string name="position">Position</string>
     <string name="recording">Aufnahme läuft…</string>
     <string name="paused">Pausiert</string>
-    <string name="title_follows">Den Titel ergänzt Jotter nach der Transkription.</string>
     <string name="storage_left_hours">Speicher reicht für ca. %1$d Std.</string>
     <string name="storage_left_minutes">Speicher reicht für ca. %1$d Min.</string>
     <string name="start_recording">Aufnahme starten</string>
@@ -157,7 +156,6 @@
     <string name="warning_too_short">Die letzte Aufnahme ist kürzer als ihre Laufzeit. Es kann Audio fehlen.</string>
     <string name="warning_call_paused">Wegen eines Anrufs pausiert. Setze fort, wenn du bereit bist.</string>
     <string name="share">Teilen</string>
-    <string name="nothing_selected">Aufnahme auswählen</string>
     <string name="cloud_done">Transkribiert und betitelt</string>
     <string name="cloud_pending">Wartet auf den Cloud-Dienst</string>
     <string name="cloud_error">Cloud-Verarbeitung fehlgeschlagen</string>

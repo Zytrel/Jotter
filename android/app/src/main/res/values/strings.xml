@@ -43,13 +43,12 @@
     <string name="unit_days">days</string>
     <string name="unit_weeks">weeks</string>
     <string name="unit_months">months</string>
-    <string name="tab_record">Record</string>
-    <string name="tab_listen">Listen</string>
-    <string name="new_recording">New recording</string>
-    <string name="ready_to_start">is ready to start</string>
+    <string name="group_today">Today</string>
+    <string name="group_yesterday">Yesterday</string>
+    <string name="group_earlier">Earlier</string>
+    <string name="position">Position</string>
     <string name="recording">Recording…</string>
     <string name="paused">Paused</string>
-    <string name="title_follows">Jotter adds the title after transcription.</string>
     <string name="storage_left_hours">~%1$d h left on storage</string>
     <string name="storage_left_minutes">~%1$d min left on storage</string>
     <string name="start_recording">Start recording</string>
@@ -158,7 +157,6 @@
     <string name="warning_too_short">The last recording is shorter than it ran. Part of the audio may be missing.</string>
     <string name="warning_call_paused">Paused because of a call. Resume when you are ready.</string>
     <string name="share">Share</string>
-    <string name="nothing_selected">Select a recording</string>
     <string name="cloud_done">Transcribed and titled</string>
     <string name="cloud_pending">Waiting for the cloud service</string>
     <string name="cloud_error">Cloud processing failed</string>
