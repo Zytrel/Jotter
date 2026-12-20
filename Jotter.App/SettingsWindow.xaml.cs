@@ -16,6 +16,9 @@ public partial class SettingsWindow : Window
 
     readonly string modelsDir;
     readonly Func<ISet<string>> modelsInUse;
+    readonly Action<DriveSettings>? driveSaved;
+    readonly Button folderBrowse = new();
+    readonly TextBlock cacheBadge = new() { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), IsHitTestVisible = false };
 
     readonly ComboBox UiBox = new(), ThemeBox = new(), SpeechBox = new(), ModelBox = new(), DeviceBox = new(), PruneUnitBox = new() { Width = 100 };
     readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), PruneBox = new(), UpdateBox = new(), LlmBox = new();
@@ -33,8 +36,9 @@ public partial class SettingsWindow : Window
     Button updatePageBtn = null!;
     string? updatePageUrl;
 
-    public SettingsWindow(Settings current, string modelsDir = "", Func<ISet<string>>? modelsInUse = null, UpdateInfo? available = null, Func<bool, Task<UpdateResult>>? checkNow = null)
+    public SettingsWindow(Settings current, string modelsDir = "", Func<ISet<string>>? modelsInUse = null, UpdateInfo? available = null, Func<bool, Task<UpdateResult>>? checkNow = null, Action<DriveSettings>? driveSaved = null)
     {
+        this.driveSaved = driveSaved;
         this.available = available; this.checkNow = checkNow;
         this.modelsDir = modelsDir;
         this.modelsInUse = modelsInUse ?? (() => new HashSet<string>());
@@ -43,7 +47,7 @@ public partial class SettingsWindow : Window
         Result = new Settings
         {
             Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
-            Api = current.Api.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction, StartInTray = current.StartInTray, BackupOriginals = current.BackupOriginals, BackupFolder = current.BackupFolder, BackupPrune = current.BackupPrune, BackupPruneValue = current.BackupPruneValue, BackupPruneUnit = current.BackupPruneUnit,
+            Api = current.Api.Clone(), Drive = current.Drive.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction, StartInTray = current.StartInTray, BackupOriginals = current.BackupOriginals, BackupFolder = current.BackupFolder, BackupPrune = current.BackupPrune, BackupPruneValue = current.BackupPruneValue, BackupPruneUnit = current.BackupPruneUnit,
             CheckForUpdates = current.CheckForUpdates, AutoUpdate = current.AutoUpdate, UpdatePrereleases = current.UpdatePrereleases, UpdatePopup = current.UpdatePopup
         };
         Title = Strings.Get("Settings");
@@ -169,9 +173,14 @@ public partial class SettingsWindow : Window
         var page = new StackPanel();
         page.Group(Strings.Get("AudioFolder"));
         FolderBox.Text = Result.Folder;
-        var browse = new Button { Content = Strings.Get("Browse") };
-        browse.Click += Browse_Click;
-        page.Children.Add(SettingsLayout.WithButton(FolderBox, browse));
+        folderBrowse.Content = Strings.Get("Browse");
+        folderBrowse.Click += Browse_Click;
+        cacheBadge.Text = Strings.Get("CacheOnly"); cacheBadge.Foreground = SettingsLayout.Res("Muted");
+        page.Children.Add(SettingsLayout.WithButton(new Grid { Children = { FolderBox, cacheBadge } }, folderBrowse));
+        UpdateCacheBadge();
+        var drive = new Button { Content = Strings.Get("DriveButton"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 3, 12, 3), Margin = new Thickness(0, 6, 0, 0) };
+        drive.Click += Drive_Click;
+        page.Children.Add(drive);
 
         page.Group(Strings.Get("GroupBackup"));
         page.Check(BackupBox, Strings.Get("BackupOriginals"));
@@ -270,6 +279,22 @@ public partial class SettingsWindow : Window
         var provider = api.TranscribeProvider;
         apiHint.Visibility = provider == null ? Visibility.Collapsed : Visibility.Visible;
         if (provider != null) apiHint.Text = Strings.Get("ApiOverridesLocal", ApiProviders.Get(provider).Name);
+    }
+
+    /// <summary>A small "Cache only" mark inside the audio folder field while Google Drive is on.</summary>
+    void UpdateCacheBadge()
+    {
+        cacheBadge.Visibility = Result.Drive.Usable ? Visibility.Visible : Visibility.Collapsed;
+        FolderBox.Padding = new Thickness(6, 3, Result.Drive.Usable ? 90 : 6, 3);
+    }
+
+    void Drive_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new DriveSettingsWindow(Result.Drive, Result.Folder) { Owner = this };
+        if (dlg.ShowDialog() != true) return;
+        Result.Drive = dlg.Result;
+        UpdateCacheBadge();
+        driveSaved?.Invoke(dlg.Result.Clone());   // saved at once: the sign-in must not be lost if this window is cancelled
     }
 
     void Log_Click(object sender, RoutedEventArgs e) => LogOpener.Open();

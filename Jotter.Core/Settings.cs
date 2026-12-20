@@ -40,6 +40,8 @@ public class Settings
     public UpdateInfo? PendingUpdate { get; set; }
     /// <summary>Optional cloud/API backends. Off by default; everything runs locally unless enabled here.</summary>
     public ApiSettings Api { get; set; } = new();
+    /// <summary>Optional Google Drive folder as the source of the recordings (and the place for results).</summary>
+    public DriveSettings Drive { get; set; } = new();
     /// <summary>Color theme: "dark" (default), "light" or "system" (follows Windows).</summary>
     public string Theme { get; set; } = "dark";
     /// <summary>What closing the window (X) does: "exit", "tray" (hide in the tray, inactive) or "background" (hide in the tray and keep processing new files).</summary>
@@ -202,4 +204,36 @@ public class ApiSettings
         c.Providers = Providers.ToDictionary(kv => kv.Key, kv => kv.Value.Clone());
         return c;
     }
+}
+
+/// <summary>
+/// Google Drive connection. With it switched on, the local audio folder is synced both ways with the folder "Jotter" in My Drive
+/// (the same one the Android app uploads to): recordings already in it are uploaded once, new Drive files are downloaded. Scope is drive.file, so no other Drive folder is visible.
+/// The sign-in (refresh) token and a user-supplied client secret are DPAPI-encrypted, like the API keys.
+/// </summary>
+public class DriveSettings
+{
+    public bool Enabled { get; set; }
+    public string ClientId { get; set; } = "";
+    public string ClientSecretProtected { get; set; } = "";
+    public string RefreshTokenProtected { get; set; } = "";
+    /// <summary>Name of the Drive folder in My Drive; fixed, the same name the Android app uses.</summary>
+    public const string FolderName = "Jotter";
+    /// <summary>Drive id of that folder (found or created at sign-in) and its display path.</summary>
+    public string FolderId { get; set; } = "";
+    public string FolderPath { get; set; } = "";
+    /// <summary>Account shown after signing in (informational).</summary>
+    public string AccountHint { get; set; } = "";
+
+    [JsonIgnore] public string ClientSecret { get => SecretStores.Current.Unprotect(ClientSecretProtected); set => ClientSecretProtected = SecretStores.Current.Protect(value); }
+    [JsonIgnore] public string RefreshToken { get => SecretStores.Current.Unprotect(RefreshTokenProtected); set => RefreshTokenProtected = SecretStores.Current.Protect(value); }
+    [JsonIgnore] public bool SignedIn => RefreshTokenProtected.Length > 0;
+    /// <summary>The client in use: an own one entered under "Advanced", else the built-in one.</summary>
+    [JsonIgnore] public string EffectiveClientId => ClientId.Length > 0 ? ClientId : GoogleClientConfig.Default.Id;
+    [JsonIgnore] public string EffectiveClientSecret => ClientSecretProtected.Length > 0 && ClientSecret.Length > 0 ? ClientSecret : GoogleClientConfig.Default.Secret;
+    /// <summary>Ready to sync: switched on, signed in and a folder chosen.</summary>
+    [JsonIgnore] public bool Usable => Enabled && SignedIn && FolderId.Length > 0 && EffectiveClientId.Length > 0;
+
+
+    public DriveSettings Clone() => (DriveSettings)MemberwiseClone();
 }

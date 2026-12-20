@@ -5,3 +5,6 @@ out/
 *.user
 out-installer*/
 installer/Output/
+
+# Google Desktop client (contains the client secret); copied next to the app by the build
+google-client.json

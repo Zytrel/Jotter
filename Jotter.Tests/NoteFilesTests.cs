@@ -10,6 +10,9 @@ public sealed class NoteFilesTests : IDisposable
     void Make(params string[] names) { foreach (var n in names) File.WriteAllText(Path.Combine(dir, n), "x"); }
     bool Has(string name) => File.Exists(Path.Combine(dir, name));
 
+    [Fact] public void FindAudio_in_a_missing_folder_is_null_not_an_exception() =>
+        Assert.Null(NoteFiles.FindAudio(Path.Combine(Path.GetTempPath(), "jotter-missing-" + Guid.NewGuid().ToString("N")), "Meeting"));
+
     [Fact]
     public void Lists_recordings_and_transcript_only_notes()
     {

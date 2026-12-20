@@ -35,6 +35,7 @@ public static class NoteFiles
     /// normalization temp file), so the name is compared exactly; otherwise Delete could remove another note's recording.
     /// </remarks>
     public static string? FindAudio(string folder, string name) =>
+        !Directory.Exists(folder) ? null :   // a folder that is gone (or a Drive working copy not created yet) has no recordings
         Directory.EnumerateFiles(folder, name + ".*").FirstOrDefault(f => IsAudio(f) && FileNames.Same(Path.GetFileNameWithoutExtension(f), name));
 
     public static string TranscriptPath(string folder, string name) => Path.Combine(folder, name + ".txt");
