@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class PlayerState(
     val key: String? = null,
@@ -22,6 +24,8 @@ data class PlayerState(
     val positionMs: Int = 0,
     val durationMs: Int = 0,
     val speed: Float = 1f,
+    /** Loudness outline for the waveform, null until decoded. */
+    val peaks: FloatArray? = null,
 )
 
 /** The one player behind the player bar. Call on the main thread. */
@@ -35,6 +39,7 @@ class AudioPlayer(
     private var focus: AudioFocusRequest? = null
     private var player: MediaPlayer? = null
     private var ticker: Job? = null
+    private var peaksJob: Job? = null
     private val _state = MutableStateFlow(PlayerState())
     val state = _state.asStateFlow()
 
@@ -52,6 +57,10 @@ class AudioPlayer(
             next.prepare()
             _state.update { it.copy(key = key, title = title, durationMs = next.duration.coerceAtLeast(0)) }
             if (start) resume()
+            peaksJob = scope.launch {
+                val peaks = withContext(Dispatchers.Default) { Peaks.of(context, uri, PEAK_SLICES) }
+                _state.update { if (it.key == key) it.copy(peaks = peaks) else it }
+            }
         } catch (e: Exception) {
             release()
             onError(e.message ?: e.javaClass.simpleName)
@@ -128,6 +137,7 @@ class AudioPlayer(
     /** Stops and forgets the loaded note; the chosen speed stays. */
     fun release() {
         ticker?.cancel()
+        peaksJob?.cancel()
         abandonFocus()
         player?.release()
         player = null
@@ -136,5 +146,6 @@ class AudioPlayer(
 
     companion object {
         val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+        private const val PEAK_SLICES = 400
     }
 }

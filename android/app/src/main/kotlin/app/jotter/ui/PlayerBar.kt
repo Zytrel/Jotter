@@ -3,6 +3,18 @@ package app.jotter.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -24,8 +36,6 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,13 +65,12 @@ fun PlayerBar(player: AudioPlayer) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(formatDuration(state.positionMs.toLong()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                Slider(
-                    value = state.positionMs.toFloat(),
-                    onValueChange = { player.seekTo(it.toInt()) },
-                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp).semantics { contentDescription = positionLabel },
-                    valueRange = 0f..state.durationMs.coerceAtLeast(1).toFloat(),
+                Waveform(
+                    peaks = state.peaks,
+                    progress = if (state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else 0f,
                     enabled = loaded,
-                    colors = SliderDefaults.colors(inactiveTrackColor = Wave),
+                    onSeek = { player.seekTo((it * state.durationMs).toInt()) },
+                    modifier = Modifier.weight(1f).height(44.dp).padding(horizontal = 12.dp).semantics { contentDescription = positionLabel },
                 )
                 Text(formatDuration(state.durationMs.toLong()), style = MaterialTheme.typography.bodySmall, color = muted)
             }
@@ -96,3 +105,48 @@ fun PlayerBar(player: AudioPlayer) {
 }
 
 private fun speedText(speed: Float) = speed.toString().removeSuffix(".0") + "x"
+
+/** Bars of the recording's loudness, played part in gold; tap or drag to seek. Same look as the desktop player. */
+@Composable
+private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSeek: (Float) -> Unit, modifier: Modifier = Modifier) {
+    val played = MaterialTheme.colorScheme.primary
+    val seek by rememberUpdatedState(onSeek)
+    val active by rememberUpdatedState(enabled)
+    Canvas(
+        modifier
+            .semantics {
+                progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
+                if (enabled) setProgress { seek(it.coerceIn(0f, 1f)); true }
+            }
+            .pointerInput(Unit) { detectTapGestures { if (active) seek((it.x / size.width).coerceIn(0f, 1f)) } }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures { change, _ ->
+                    if (active) { change.consume(); seek((change.position.x / size.width).coerceIn(0f, 1f)) }
+                }
+            },
+    ) {
+        val step = 4.dp.toPx()
+        val gap = 1.5.dp.toPx()
+        val bars = (size.width / step).toInt().coerceAtLeast(1)
+        val barWidth = size.width / bars - gap
+        val radius = CornerRadius(1.5.dp.toPx())
+        for (i in 0 until bars) {
+            var level = 0.12f
+            if (peaks != null && peaks.isNotEmpty()) {
+                // Loudest slice that falls into this bar.
+                val from = i * peaks.size / bars
+                val to = maxOf(from + 1, (i + 1) * peaks.size / bars)
+                var max = 0f
+                for (k in from until minOf(to, peaks.size)) if (peaks[k] > max) max = peaks[k]
+                level = maxOf(0.06f, max)
+            }
+            val h = maxOf(3.dp.toPx(), level * size.height)
+            drawRoundRect(
+                color = if ((i + 0.5f) / bars <= progress) played else Wave,
+                topLeft = Offset(i * (barWidth + gap), (size.height - h) / 2),
+                size = Size(barWidth, h),
+                cornerRadius = radius,
+            )
+        }
+    }
+}
