@@ -115,10 +115,8 @@
     <string name="effects_note">Android applies these through the microphone source: echo cancellation records with the communication microphone, noise suppression with the voice recognition microphone. They replace the choice above while on, and the result depends on the device.</string>
     <string name="destination_folder">Destination folder</string>
     <string name="default_file_name">Default file name</string>
-    <string name="file_name_note">Date, time and a counter for recordings in the same minute, then the title Jotter adds after transcription: \"2026-12-03 0505h (2) - Title\". The date and time come first so Jotter can find, sort and title the file.</string>
-    <string name="counter_always">Number the first recording of a minute too</string>
     <string name="recently_deleted">Recently deleted</string>
-    <string name="recently_deleted_toggle">Keep deleted recordings for a while</string>
+    <string name="recently_deleted_toggle">Keep deleted recordings</string>
     <string name="recently_deleted_note">Deleted recordings move to a \"Recently deleted\" folder inside the audio folder, where you can restore them. Off: delete immediately and permanently.</string>
     <string name="keep_days">Remove after</string>
     <string name="days_n">%1$d days</string>

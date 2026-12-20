@@ -114,10 +114,8 @@
     <string name="effects_note">Android wendet beides über die Mikrofonquelle an: Echounterdrückung nimmt mit dem Kommunikationsmikrofon auf, Rauschunterdrückung mit dem Spracherkennungsmikrofon. Eingeschaltet ersetzen sie die Auswahl oben, das Ergebnis hängt vom Gerät ab.</string>
     <string name="destination_folder">Zielordner</string>
     <string name="default_file_name">Standard-Dateiname</string>
-    <string name="file_name_note">Datum, Uhrzeit und ein Zähler für Aufnahmen in derselben Minute, danach der Titel, den Jotter nach der Transkription ergänzt: \"2026-12-03 0505h (2) - Titel\". Datum und Uhrzeit stehen vorn, damit Jotter die Datei finden, sortieren und betiteln kann.</string>
-    <string name="counter_always">Auch die erste Aufnahme einer Minute nummerieren</string>
     <string name="recently_deleted">Zuletzt gelöscht</string>
-    <string name="recently_deleted_toggle">Gelöschte Aufnahmen eine Weile behalten</string>
+    <string name="recently_deleted_toggle">Gelöschte Aufnahmen behalten</string>
     <string name="recently_deleted_note">Gelöschte Aufnahmen landen im Ordner \"Recently deleted\" im Audio-Ordner und lassen sich wiederherstellen. Aus: sofort und endgültig löschen.</string>
     <string name="keep_days">Entfernen nach</string>
     <string name="days_n">%1$d Tagen</string>
