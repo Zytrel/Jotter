@@ -78,6 +78,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val errors = mutableMapOf<String, String>()
     private var job: Job? = null
     private var rerun = false
+    private var rerunList = false
     private var infoJob: Job? = null
     private val info = AudioInfoCache(app)
     val drive = DriveManager.get(app)
@@ -110,7 +111,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Lists the folder; with [process] also runs the cloud pipeline for notes that have no proper name yet. */
     fun refresh(process: Boolean = false) {
         if (job?.isActive == true) {
-            rerun = rerun || process
+            if (process) rerun = true else rerunList = true
             return
         }
         job = viewModelScope.launch {
@@ -141,10 +142,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Runs the refresh that was asked for while another job was busy. */
     private fun runPendingRefresh() {
-        if (!rerun) return
+        if (!rerun && !rerunList) return
+        val process = rerun
         rerun = false
+        rerunList = false
         job = null
-        refresh(process = true)
+        refresh(process = process)
     }
 
     private suspend fun runPipeline(store: NoteStore, pending: List<Note>) {
