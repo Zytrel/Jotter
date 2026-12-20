@@ -1,0 +1,248 @@
+package app.jotter.core
+
+import java.io.ByteArrayInputStream
+import java.io.InputStream
+import java.io.OutputStream
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private class FakeDrive : RemoteDrive {
+    class Item(var file: RemoteFile, var data: String)
+    val items = linkedMapOf<String, Item>()
+    val trashed = mutableListOf<String>()
+    var clock = 1_000L
+    var nextId = 1
+    var calls = mutableListOf<String>()
+
+    fun put(name: String, data: String, md5: String = data, modified: Long = ++clock, created: Long = modified): String {
+        val id = "D${nextId++}"
+        items[id] = Item(RemoteFile(id, name, "application/octet-stream", data.length.toLong(), md5, created, modified), data)
+        return id
+    }
+    fun rename(id: String, name: String) { items.getValue(id).let { it.file = it.file.copy(name = name, modified = ++clock) } }
+    fun change(id: String, data: String) { items.getValue(id).let { it.data = data; it.file = it.file.copy(size = data.length.toLong(), md5 = data, modified = ++clock) } }
+    fun trashOnDrive(id: String) { items.remove(id); trashed += id }
+
+    override fun list(folderId: String) = items.values.map { it.file }
+    override fun download(id: String, sink: OutputStream) { calls += "download $id"; sink.write(items.getValue(id).data.toByteArray()) }
+    override fun create(folderId: String, name: String, mime: String, content: () -> InputStream): RemoteFile {
+        calls += "create $name"
+        val id = put(name, content().readBytes().decodeToString()); return items.getValue(id).file
+    }
+    override fun updateContent(id: String, mime: String, content: () -> InputStream): RemoteFile {
+        calls += "update $id"
+        change(id, content().readBytes().decodeToString()); return items.getValue(id).file
+    }
+    override fun trash(id: String) { calls += "trash $id"; items.remove(id); trashed += id }
+}
+
+private class FakeFolder : LocalFolder {
+    val data = linkedMapOf<String, String>()
+    val times = mutableMapOf<String, Long>()
+    val removed = mutableListOf<String>()
+    val kept = mutableListOf<String>()
+    var clock = 10_000L
+    var failWrites = false
+    var refuseRename = false
+
+    fun put(name: String, text: String) { data[name] = text; times[name] = ++clock }
+    private fun stamp(n: String) = LocalFile(n, data.getValue(n).length.toLong(), times.getValue(n))
+    override fun list() = data.keys.map { stamp(it) }
+    override fun stat(name: String) = if (name in data) stamp(name) else null
+    override fun open(name: String): InputStream = ByteArrayInputStream(data.getValue(name).toByteArray())
+    override fun write(name: String, mime: String, writer: (OutputStream) -> Unit): LocalFile {
+        val out = java.io.ByteArrayOutputStream()
+        writer(out)
+        if (failWrites) error("disk full")
+        put(name, out.toString()); return stamp(name)
+    }
+    override fun rename(from: String, to: String): LocalFile? {
+        if (refuseRename || to in data) return null
+        data[to] = data.remove(from)!!; times[to] = times.remove(from)!!; return stamp(to)
+    }
+    override fun remove(name: String) { data.remove(name); times.remove(name); removed += name }
+    override fun keepReplaced(name: String) { kept += name }
+}
+
+class DriveSyncTest {
+    private val drive = FakeDrive()
+    private val folder = FakeFolder()
+    private val state = linkedMapOf<String, SyncEntry>()
+
+    private fun sync() = DriveSync(drive, folder, "F", state, {}).run()
+
+    @Test fun newDriveFilesAreDownloaded() {
+        drive.put("2026-12-20 1000h Idea.m4a", "audio"); drive.put("2026-12-20 1000h Idea.txt", "words")
+        val r = sync()
+        assertEquals(2, r.downloaded)
+        assertEquals("audio", folder.data["2026-12-20 1000h Idea.m4a"])
+        assertTrue(r.localChanged)
+    }
+
+    @Test fun secondRunChangesNothingAndUploadsNothing() {
+        drive.put("a.m4a", "x"); folder.put("b.txt", "y")
+        sync()
+        drive.calls.clear()
+        val r = sync()
+        assertEquals(DriveSyncReport(), r)
+        assertTrue(drive.calls.isEmpty())
+    }
+
+    @Test fun downloadedFilesAreNotUploadedBack() {
+        drive.put("a.m4a", "x")
+        sync(); drive.calls.clear(); sync()
+        assertTrue(drive.calls.none { it.startsWith("update") || it.startsWith("create") })
+    }
+
+    @Test fun newLocalFilesAreUploaded() {
+        folder.put("n.m4a", "voice"); folder.put("n.tmp", "ignored")
+        val r = sync()
+        assertEquals(1, r.uploaded)
+        assertEquals(listOf("n.m4a"), drive.items.values.map { it.file.name })
+    }
+
+    @Test fun driveRenameIsAppliedLocallyWithoutRedownload() {
+        val id = drive.put("2026-12-20 1000h.m4a", "audio")
+        sync(); drive.calls.clear()
+        drive.rename(id, "2026-12-20 1000h - Title.m4a")
+        val r = sync()
+        assertEquals(1, r.renamed)
+        assertEquals(setOf("2026-12-20 1000h - Title.m4a"), folder.data.keys)
+        assertTrue(drive.calls.isEmpty(), "content did not change, nothing is transferred: ${drive.calls}")
+    }
+
+    @Test fun refusedRenameIsRetriedAndNothingIsLost() {
+        val id = drive.put("a.m4a", "audio"); sync()
+        drive.rename(id, "b.m4a"); folder.refuseRename = true
+        assertEquals(0, sync().renamed)
+        assertEquals(setOf("a.m4a"), folder.data.keys)
+        folder.refuseRename = false
+        assertEquals(1, sync().renamed)
+        assertEquals(setOf("b.m4a"), folder.data.keys)
+        assertTrue(drive.trashed.isEmpty())
+    }
+
+    @Test fun changedDriveContentIsDownloaded() {
+        val id = drive.put("a.txt", "old"); sync()
+        drive.change(id, "new text")
+        assertEquals(1, sync().downloaded)
+        assertEquals("new text", folder.data["a.txt"])
+        drive.calls.clear(); sync()
+        assertTrue(drive.calls.isEmpty())
+    }
+
+    @Test fun failedDownloadLeavesTheLinkOpenForARetry() {
+        val id = drive.put("a.txt", "old"); sync()
+        drive.change(id, "new"); folder.failWrites = true
+        runCatching { sync() }
+        folder.failWrites = false
+        assertEquals(1, sync().downloaded)
+        assertEquals("new", folder.data["a.txt"])
+    }
+
+    @Test fun trashedOnDriveRemovesTheLocalCopy() {
+        val id = drive.put("a.m4a", "audio"); drive.put("keep.m4a", "k"); sync()
+        drive.trashOnDrive(id)
+        val r = sync()
+        assertEquals(1, r.removedLocally)
+        assertEquals(listOf("a.m4a"), folder.removed)
+        assertEquals(setOf("keep.m4a"), folder.data.keys)
+        assertTrue(drive.calls.none { it.startsWith("create") }, "must not upload it again")
+    }
+
+    @Test fun trashedOnDriveButChangedHereIsKeptAndUploadedAgain() {
+        val id = drive.put("a.txt", "v1"); sync()
+        drive.trashOnDrive(id); folder.put("a.txt", "v2 edited here")
+        val r = sync()
+        assertEquals(0, r.removedLocally)
+        assertEquals(1, r.uploaded)
+        assertEquals("v2 edited here", drive.items.values.single().data)
+    }
+
+    @Test fun emptyDriveListingNeverRemovesLocalFiles() {
+        val id = drive.put("a.m4a", "audio"); sync()
+        drive.trashOnDrive(id)
+        val r = sync()
+        assertEquals(0, r.removedLocally)
+        assertEquals(1, r.uploaded)
+    }
+
+    @Test fun localDeleteGoesToTheDriveTrash() {
+        drive.put("a.m4a", "x"); val keep = drive.put("b.m4a", "y"); sync()
+        folder.data.remove("a.m4a"); folder.times.remove("a.m4a")
+        val r = sync()
+        assertEquals(1, r.trashedOnDrive)
+        assertEquals(listOf(keep), drive.items.keys.toList())
+    }
+
+    @Test fun emptyLocalListingNeverTrashesOnDrive() {
+        drive.put("a.m4a", "x"); sync()
+        folder.data.clear(); folder.times.clear()
+        assertEquals(0, sync().trashedOnDrive)
+        assertEquals(1, drive.items.size)
+    }
+
+    @Test fun localEditIsUploaded() {
+        drive.put("a.txt", "v1"); sync()
+        folder.put("a.txt", "v2 local")
+        assertEquals(1, sync().uploaded)
+        assertEquals("v2 local", drive.items.values.single().data)
+    }
+
+    @Test fun bothChangedNewerDriveWinsAndKeepsTheLocalVersion() {
+        val id = drive.put("a.txt", "v1"); sync()
+        folder.put("a.txt", "local edit")
+        drive.change(id, "drive edit"); drive.items.getValue(id).let { it.file = it.file.copy(modified = folder.times.getValue("a.txt") + 1) }
+        sync()
+        assertEquals("drive edit", folder.data["a.txt"])
+        assertEquals(listOf("a.txt"), folder.kept)
+    }
+
+    @Test fun bothChangedNewerLocalWins() {
+        val id = drive.put("a.txt", "v1"); sync()
+        drive.change(id, "drive edit"); drive.items.getValue(id).let { it.file = it.file.copy(modified = 5) }
+        folder.put("a.txt", "local edit")
+        sync()
+        assertEquals("local edit", drive.items.getValue(id).data)
+        assertEquals("local edit", folder.data["a.txt"])
+    }
+
+    @Test fun lostStateLinksIdenticalFilesInsteadOfDuplicating() {
+        drive.put("a.m4a", "same"); folder.put("a.m4a", "same")
+        val r = sync()
+        assertEquals(DriveSyncReport(), r)
+        assertEquals(1, drive.items.size)
+    }
+
+    @Test fun migratedStateAdoptsWithoutTransfer() {
+        val id = drive.put("a.m4a", "same"); folder.put("a.m4a", "same")
+        state[id] = SyncEntry("a.m4a", localSize = 4, localModified = folder.times.getValue("a.m4a"))
+        val r = sync()
+        assertEquals(DriveSyncReport(), r)
+        assertTrue(drive.calls.isEmpty())
+        assertFalse(state.getValue(id).remoteUnknown)
+    }
+
+    @Test fun unsafeAndUnsupportedDriveNamesAreIgnored() {
+        drive.put("../evil.txt", "x"); drive.put(".hidden.txt", "x"); drive.put("doc.pdf", "x"); drive.put("ok.txt", "x")
+        sync()
+        assertEquals(setOf("ok.txt"), folder.data.keys)
+    }
+
+    @Test fun driveDuplicatesAreIgnoredOldestWins() {
+        drive.put("a.txt", "newer", created = 50); drive.put("a.txt", "older", created = 10)
+        sync()
+        assertEquals("older", folder.data["a.txt"])
+    }
+
+    @Test fun localFileNamedLikeDriveFileWithOtherContentNewerDriveWins() {
+        folder.put("a.txt", "local"); drive.put("a.txt", "remote!!", modified = 99_999)
+        sync()
+        assertEquals("remote!!", folder.data["a.txt"])
+        assertEquals(listOf("a.txt"), folder.kept)
+        assertNull(folder.stat("a.txt.bak"))
+    }
+}

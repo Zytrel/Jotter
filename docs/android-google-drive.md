@@ -16,12 +16,16 @@ Two-way matters: Jotter on the phone renames recordings and adds transcripts, an
 
 ## Option 2 (optional): Sign in with Google inside Jotter
 
-Optional, one-way upload of the audio folder (recordings and transcripts) to a folder named `Jotter` in the user's Google Drive.
+Optional, two-way sync of the audio folder (recordings and transcripts) with a folder named `Jotter` in the user's Google Drive: the same folder and the same rules as the Windows app.
 
 - **Sign-in:** Google Play services Authorization API. No client secret and no refresh token in the app; Play services keeps the grant.
-- **Scope:** `drive.file` only (non-sensitive, no Google verification needed). The app sees only the folder and files it created itself.
-- **Direction:** phone to Drive. Files deleted or renamed on the phone go to the Drive trash. Nothing is downloaded.
-- **Code:** `android/core/.../DriveApi.kt`, `DriveSyncPlan.kt` (tested) and `android/app/.../cloud/`, UI in `ui/DriveSection.kt`.
+- **Scope:** `drive.file` only (non-sensitive, no Google verification needed). The app sees only the folder and files created by clients of the same Google Cloud project (this app and the Windows app).
+- **Direction:** both ways. New and changed Drive files are downloaded into the phone's destination folder (which acts as the local cache); Drive renames (e.g. the title the Windows app gives a recording) are applied locally; files removed on Drive are removed locally, into "Recently deleted" when that setting is on. New and changed local files are uploaded; files removed or renamed on the phone go to the Drive trash. Nothing is deleted for good on Drive.
+- **Safety rules:** a file that was removed on Drive but changed on the phone since the last sync is kept and uploaded again. An empty Drive or phone listing never removes anything. When both sides changed a file, the newer one wins and the loser is copied to the `Replaced` subfolder. Downloads go through a temp file, so a broken download never damages a local file.
+- **When it runs:** on "Sync now", whenever the app opens or notes change, and in the background about once an hour with a network connection (WorkManager).
+- **State:** the Drive file id of every synced file with the checksum/time Drive had and the size/time the local file had afterwards (app-private storage). Downloaded files are therefore never uploaded back. State written by the earlier one-way version is taken over.
+- **Limitation of `drive.file`:** a file in the `Jotter` folder that was not created by this Google Cloud project (added by hand in the Drive web UI, or by another OAuth client) is invisible to the app, so it is never downloaded. The Windows app uses the same project, so its files are visible.
+- **Code:** `android/core/.../DriveSync.kt` (the sync, tested with a fake Drive and a fake folder), `DriveApi.kt`, and `android/app/.../cloud/` (`DriveManager`, `SafLocalFolder`, `DriveSyncWorker`), UI in `ui/DriveSection.kt`.
 
 The Windows app signs in the same way (installed-app OAuth, `drive.file`) with a Desktop client of the same Google Cloud project and uses the same `Jotter` folder in My Drive, in both directions. `drive.file` only sees files that were created by clients of the same project, so keep the Android and the Desktop client in one project. Files that someone adds to the folder by hand are not visible to either app.
 

@@ -4,7 +4,7 @@ import android.content.Context
 import app.jotter.core.SyncEntry
 import org.json.JSONObject
 
-/** What the Drive upload remembers (no secrets: Google's tokens stay in Play services). */
+/** What the Drive sync remembers (no secrets: Google's tokens stay in Play services). */
 class DriveStore(context: Context) {
     private val prefs = context.getSharedPreferences("jotter_drive", Context.MODE_PRIVATE)
 
@@ -21,19 +21,29 @@ class DriveStore(context: Context) {
         get() = prefs.getLong("lastSync", 0)
         set(v) { prefs.edit().putLong("lastSync", v).apply() }
 
+    /** Drive file id to what the last sync knew about it. */
     fun entries(): MutableMap<String, SyncEntry> {
-        val out = mutableMapOf<String, SyncEntry>()
+        val out = linkedMapOf<String, SyncEntry>()
         runCatching {
+            val o = JSONObject(prefs.getString("entries2", null) ?: "{}")
+            o.keys().forEach { id ->
+                o.getJSONObject(id).let { out[id] = SyncEntry(it.getString("name"), it.getString("md5"), it.getLong("rsize"), it.getLong("rmod"), it.getLong("lsize"), it.getLong("lmod")) }
+            }
+        }
+        // The one-way version stored local name to (id, size, modified): keep those links, Drive's state is unknown until the next sync.
+        if (out.isEmpty()) runCatching {
             val o = JSONObject(prefs.getString("entries", "{}") ?: "{}")
-            o.keys().forEach { k -> o.getJSONObject(k).let { out[k] = SyncEntry(it.getString("id"), it.getLong("size"), it.getLong("modified")) } }
+            o.keys().forEach { name -> o.getJSONObject(name).let { out[it.getString("id")] = SyncEntry(name, localSize = it.getLong("size"), localModified = it.getLong("modified")) } }
         }
         return out
     }
 
     fun saveEntries(map: Map<String, SyncEntry>) {
         val o = JSONObject()
-        map.forEach { (k, v) -> o.put(k, JSONObject().put("id", v.driveId).put("size", v.size).put("modified", v.modified)) }
-        prefs.edit().putString("entries", o.toString()).apply()
+        map.forEach { (id, v) ->
+            o.put(id, JSONObject().put("name", v.name).put("md5", v.md5).put("rsize", v.remoteSize).put("rmod", v.remoteModified).put("lsize", v.localSize).put("lmod", v.localModified))
+        }
+        prefs.edit().putString("entries2", o.toString()).remove("entries").apply()
     }
 
     fun clear() { prefs.edit().clear().apply() }
