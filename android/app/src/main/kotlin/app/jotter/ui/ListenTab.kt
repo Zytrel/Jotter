@@ -1,6 +1,19 @@
 package app.jotter.ui
 
 import android.text.format.Formatter
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
+import app.jotter.cloud.DriveUiState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -37,6 +50,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -92,6 +106,10 @@ fun ListenTopBar(
     onQuery: (String?) -> Unit,
     sort: SortOrder,
     onSort: (SortOrder) -> Unit,
+    cloud: CloudIndicator?,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    onCloud: () -> Unit,
     onProcess: () -> Unit,
     onTrash: () -> Unit,
     onSettings: () -> Unit,
@@ -133,6 +151,8 @@ fun ListenTopBar(
                     }
                 }
             }
+            cloud?.let { CloudButton(it, onCloud) }
+            RefreshButton(refreshing, onRefresh)
             Box {
                 IconButton(onClick = { moreOpen = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
                 DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
@@ -143,6 +163,90 @@ fun ListenTopBar(
             }
         },
     )
+}
+
+/** What the cloud icon in the list's top bar shows; only exists while Google Drive sync is on. */
+sealed interface CloudIndicator {
+    data object Ok : CloudIndicator
+    /** A sync is running: the cloud pulses; a past error is hidden until this run ends. */
+    data object Syncing : CloudIndicator
+    data object Offline : CloudIndicator
+    data object SignInNeeded : CloudIndicator
+    /** The last sync failed; [reason] is already worded (English: provider errors are not translated). */
+    data class Failed(val reason: String) : CloudIndicator
+
+    companion object {
+        fun of(drive: DriveUiState, online: Boolean): CloudIndicator? = when {
+            !drive.signedIn -> null
+            drive.syncing -> Syncing
+            !online -> Offline
+            drive.needsSignIn -> SignInNeeded
+            drive.error != null -> Failed(drive.error)
+            else -> Ok
+        }
+    }
+}
+
+private val SineInOut = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)
+
+/** Small cloud: normal while Google Drive works, red and crossed out when offline or the sync failed. Opens the Drive settings. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CloudButton(cloud: CloudIndicator, onClick: () -> Unit) {
+    val description = when (cloud) {
+        CloudIndicator.Ok -> stringResource(R.string.drive_status_on)
+        CloudIndicator.Syncing -> stringResource(R.string.drive_status_syncing)
+        CloudIndicator.Offline -> stringResource(R.string.drive_status_off, stringResource(R.string.drive_offline))
+        CloudIndicator.SignInNeeded -> stringResource(R.string.drive_status_off, stringResource(R.string.drive_sign_in_needed))
+        is CloudIndicator.Failed -> stringResource(R.string.drive_status_off, cloud.reason)
+    }
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(description) } },
+        state = rememberTooltipState(),
+    ) {
+        // Like the desktop: an accent outline fades in and out (0.1 to 1, one second each way) while Drive syncs.
+        val pulse = if (cloud == CloudIndicator.Syncing) {
+            rememberInfiniteTransition(label = "drive-sync").animateFloat(
+                initialValue = 0.1f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(1000, easing = SineInOut), RepeatMode.Reverse),
+                label = "pulse",
+            )
+        } else null
+        IconButton(onClick = onClick) {
+            CloudGlyph(
+                alert = cloud != CloudIndicator.Ok && cloud != CloudIndicator.Syncing,
+                accent = MaterialTheme.colorScheme.primary,
+                pulse = { pulse?.value ?: 0f },
+                color = LocalContentColor.current,
+                danger = MaterialTheme.colorScheme.error,
+                background = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.size(24.dp).semantics { contentDescription = description },
+            )
+        }
+    }
+}
+
+/** Always there: rescan the folder, sync with Google Drive when it is on, process new recordings. Turns while it runs. */
+@Composable
+private fun RefreshButton(refreshing: Boolean, onClick: () -> Unit) {
+    val angle = remember { Animatable(0f) }
+    LaunchedEffect(refreshing) {
+        if (refreshing) {
+            while (true) angle.animateTo(angle.value + 360f, tween(800, easing = LinearEasing))
+        } else if (angle.value % 360f != 0f) {
+            // Finish the turn instead of snapping back.
+            val target = (kotlin.math.floor(angle.value / 360f) + 1) * 360f
+            angle.animateTo(target, tween(((target - angle.value) / 360f * 800).toInt(), easing = LinearEasing))
+            angle.snapTo(0f)
+        }
+    }
+    // A tap while it runs just joins the running refresh.
+    IconButton(onClick = onClick) {
+        val description = stringResource(R.string.refresh)
+        RefreshGlyph(angle.value, LocalContentColor.current, Modifier.size(24.dp).semantics { contentDescription = description })
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -165,7 +269,7 @@ fun ListenTab(state: UiState, vm: MainViewModel, query: String, sort: SortOrder,
     val scope = rememberCoroutineScope()
     PullToRefreshBox(
         isRefreshing = refreshing,
-        onRefresh = { scope.launch { refreshing = true; try { vm.pullRefresh() } finally { refreshing = false } } },
+        onRefresh = { scope.launch { refreshing = true; try { vm.refreshNow() } finally { refreshing = false } } },
         modifier = Modifier.fillMaxSize(),
     ) {
     LazyColumn(Modifier.fillMaxSize()) {

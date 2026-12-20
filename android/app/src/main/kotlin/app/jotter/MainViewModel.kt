@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.jotter.audio.AudioPlayer
 import app.jotter.audio.Recorder
+import app.jotter.cloud.Connectivity
 import app.jotter.cloud.DriveManager
 import app.jotter.core.ApiProvider
 import app.jotter.core.NoteNaming
@@ -26,9 +27,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -89,6 +92,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
+    /** Whether the phone is online; drives the cloud icon in the list's top bar. */
+    val online: StateFlow<Boolean> = Connectivity.online(app)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, Connectivity.isOnline(app))
+
+    private val _refreshing = MutableStateFlow(false)
+    /** True while a refresh started from the list (refresh button or pull) is scanning and syncing. */
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
     init {
         reloadSettings()
         refresh(process = true)
@@ -96,6 +107,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { Recorder.saved.drop(1).collect { refresh(process = true) } }
         // The Drive sync changed the folder (download, rename, removal): read it again.
         viewModelScope.launch { drive.localChanges.collect { refresh() } }
+        // Back online after a failed Drive run: try again right away, so the cloud icon does not stay red until the next change.
+        viewModelScope.launch { online.drop(1).collect { if (it && drive.enabled && drive.state.value.error != null) driveSync() } }
     }
 
     private fun reloadSettings() {
@@ -345,18 +358,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Google Drive sync (optional, two-way; see cloud/DriveManager) ---
 
-    /** Pull-to-refresh: rescans the folder and, when Google Drive sync is on, runs the Drive sync; returns when both are done. */
-    suspend fun pullRefresh() {
+    /**
+     * Refresh button and pull-to-refresh: rescans the folder, runs the Google Drive sync when it is on, then processes new
+     * recordings (including ones the sync just downloaded). Returns once the scan and the sync are done; the processing that
+     * follows shows its own progress bar. A second call while one is running just waits for it.
+     */
+    suspend fun refreshNow() {
         // Runs in the ViewModel's scope: leaving the list (which cancels the caller) must not cut a started Drive run short.
-        viewModelScope.async {
-            refresh()
-            job?.join()
-            if (!drive.enabled) return@async
-            lock.withLock {
-                val store = withContext(Dispatchers.IO) { store() } ?: return@withLock
-                drive.sync(store, _state.value.settings.trash)
+        val running = refreshRun?.takeIf { it.isActive } ?: viewModelScope.async {
+            _refreshing.value = true
+            try {
+                refresh()
+                job?.join()
+                if (drive.enabled) {
+                    lock.withLock {
+                        val store = withContext(Dispatchers.IO) { store() } ?: return@withLock
+                        drive.sync(store, _state.value.settings.trash)
+                    }
+                }
+            } finally {
+                _refreshing.value = false
             }
-        }.await()
+            refresh(process = true)
+        }.also { refreshRun = it }
+        running.await()
+    }
+    private var refreshRun: kotlinx.coroutines.Deferred<Unit>? = null
+
+    /** [refreshNow] without waiting for it (the refresh button). */
+    fun refreshNowAsync() {
+        viewModelScope.launch { refreshNow() }
     }
 
     /** Mirrors the audio folder with Google Drive, if the user signed in to Google. Waits for a running refresh or processing run. */
