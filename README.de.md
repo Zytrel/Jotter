@@ -35,6 +35,7 @@ Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz
 - Backups der Original-Aufnahmen, optional mit automatischer Löschfrist.
 - Tray-Symbol mit optionalem Beobachten im Hintergrund, minimiertem Start und Autostart mit Windows.
 - Bearbeitbares Transkript, Ungelesen-Punkt (grün) für neue Notizen, Positionsbalken, Retranskribieren, Umbenennen und Löschen.
+- Suchfeld über der Liste (Strg+F): filtert die Notizen nach Datum, Uhrzeit, Titel und Transkripttext; jedes Wort muss vorkommen, Groß-/Kleinschreibung und Akzente spielen keine Rolle.
 - Dunkles, helles oder System-Design; Oberfläche auf Englisch und Deutsch.
 - Android-Prototyp und Wear-OS-Rekorder im selben Repository (siehe Andere Plattformen).
 
