@@ -108,7 +108,7 @@ Jotter looks once a day for a newer version (one GET of the public GitHub releas
 The tray icon is always shown while Jotter runs; like the window and taskbar icon it is dark while the dark theme is shown. While the window is open, the audio folder is watched, so recordings that are copied or synced in later are processed too. Settings for the tray and for starting Jotter:
 
 1. **Move to the tray when the window is closed** (default: on). Off: closing ends the app.
-2. **Stay active in the tray** (only if 1 is on; default: off). On: Jotter keeps watching the audio folder and transcribes new recordings (after a short quiet period). Off: Jotter does nothing while hidden and processes new recordings when you open it again. If processing is running when you close in this mode, Jotter asks whether to finish in the background or keep the window open.
+2. **Stay active in the tray** (only if 1 is on; default: off). On: Jotter keeps watching the audio folder and transcribes new recordings (after a short quiet period). Off: Jotter does nothing while hidden and processes new recordings when you open it again. If processing is running when you close in this mode, Jotter asks whether to finish in the background or keep the window open. Tick "Don't ask again" to remember the answer; you can change it later in the settings under **Closing while processing** (Ask, Move to the tray and finish, Keep the window open).
 
 3. **Start minimized in the tray** (only if 1 is on; default: off). On: Jotter starts hidden in the tray on every start; off: the window is shown. It is independent of the next option.
 4. **Run at startup** (default: off). Starts Jotter when you sign in to Windows (a value under `HKCU\...\Run`, no admin rights). The Debug build uses its own entry.
