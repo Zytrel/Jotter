@@ -319,7 +319,7 @@
                 <!-- Round arrow around the 5: turning back for -5 s, forward (mirrored) for +5 s. -->
                 <Path Stroke="{Binding Foreground, ElementName=BackBtn}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                       Data="M12,4 A8,8 0 1 1 5.07,8 M14.4,1.6 L12,4 L14.4,6.4" Width="24" Height="24" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"></Path>
-                <TextBlock Text="5" FontSize="10" FontWeight="SemiBold" Foreground="{Binding Foreground, ElementName=BackBtn}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,1"/>
+                <TextBlock Text="5" FontSize="10" FontWeight="SemiBold" TextOptions.TextRenderingMode="Grayscale" Foreground="{Binding Foreground, ElementName=BackBtn}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,1"/>
               </Grid>
             </Button>
             <Button x:Name="PlayBtn" Grid.Column="1" Style="{StaticResource GoldRoundButton}" Margin="8,0" Click="Play_Click">
@@ -330,7 +330,7 @@
                 <!-- Round arrow around the 5: turning back for -5 s, forward (mirrored) for +5 s. -->
                 <Path Stroke="{Binding Foreground, ElementName=ForwardBtn}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                       Data="M12,4 A8,8 0 1 1 5.07,8 M14.4,1.6 L12,4 L14.4,6.4" Width="24" Height="24" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"><Path.RenderTransform><ScaleTransform ScaleX="-1" CenterX="12"/></Path.RenderTransform></Path>
-                <TextBlock Text="5" FontSize="10" FontWeight="SemiBold" Foreground="{Binding Foreground, ElementName=ForwardBtn}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,1"/>
+                <TextBlock Text="5" FontSize="10" FontWeight="SemiBold" TextOptions.TextRenderingMode="Grayscale" Foreground="{Binding Foreground, ElementName=ForwardBtn}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,1"/>
               </Grid>
             </Button>
             <TextBlock x:Name="PosText" Grid.Column="3" VerticalAlignment="Center" FontSize="12" MinWidth="36" Margin="10,0,0,0" TextAlignment="Right"/>
