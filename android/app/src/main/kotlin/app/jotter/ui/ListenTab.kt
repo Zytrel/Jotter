@@ -192,7 +192,7 @@ private val SineInOut = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)
 /** Small cloud: normal while Google Drive works, red and crossed out when offline or the sync failed. Opens the Drive settings. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CloudButton(cloud: CloudIndicator, onClick: () -> Unit) {
+fun CloudButton(cloud: CloudIndicator, onClick: () -> Unit) {
     val description = when (cloud) {
         CloudIndicator.Ok -> stringResource(R.string.drive_status_on)
         CloudIndicator.Syncing -> stringResource(R.string.drive_status_syncing)
@@ -230,7 +230,7 @@ private fun CloudButton(cloud: CloudIndicator, onClick: () -> Unit) {
 
 /** Always there: rescan the folder, sync with Google Drive when it is on, process new recordings. Turns while it runs. */
 @Composable
-private fun RefreshButton(refreshing: Boolean, onClick: () -> Unit) {
+fun RefreshButton(refreshing: Boolean, onClick: () -> Unit) {
     val angle = remember { Animatable(0f) }
     LaunchedEffect(refreshing) {
         if (refreshing) {
