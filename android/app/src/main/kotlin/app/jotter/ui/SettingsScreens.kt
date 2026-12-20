@@ -57,6 +57,9 @@ import androidx.compose.ui.unit.dp
 import app.jotter.MainViewModel
 import app.jotter.R
 import app.jotter.UiState
+import app.jotter.audio.RingerGuard
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import app.jotter.core.ApiProvider
 import app.jotter.core.BackupPrune
 import app.jotter.core.NoteNaming
@@ -213,11 +216,47 @@ fun AdvancedSettings(state: UiState, vm: MainViewModel) {
         SwitchRow(stringResource(R.string.dim_screen), s.dimScreen, stringResource(R.string.dim_screen_note)) { v -> vm.updateSettings { it.copy(dimScreen = v) } }
         SwitchRow(stringResource(R.string.audio_loss_check), s.audioLossCheck, stringResource(R.string.audio_loss_note)) { v -> vm.updateSettings { it.copy(audioLossCheck = v) } }
         SwitchRow(stringResource(R.string.background_playback), s.backgroundPlayback, stringResource(R.string.background_playback_note)) { v -> vm.updateSettings { it.copy(backgroundPlayback = v) } }
-        SwitchRow(stringResource(R.string.silence_device), s.silenceDevice, stringResource(R.string.silence_note)) { v -> vm.updateSettings { it.copy(silenceDevice = v) } }
+        SilenceRow(s.silenceDevice) { v -> vm.updateSettings { it.copy(silenceDevice = v) } }
         SwitchRow(stringResource(R.string.pause_on_call), s.pauseOnCall, stringResource(R.string.pause_on_call_note)) { v -> vm.updateSettings { it.copy(pauseOnCall = v) } }
         SwitchRow(stringResource(R.string.pause_others_playing), s.pauseOthersPlaying, stringResource(R.string.pause_others_playing_note)) { v -> vm.updateSettings { it.copy(pauseOthersPlaying = v) } }
         SwitchRow(stringResource(R.string.pause_others_recording), s.pauseOthersRecording, stringResource(R.string.pause_others_recording_note)) { v -> vm.updateSettings { it.copy(pauseOthersRecording = v) } }
         SwitchRow(stringResource(R.string.force_format), s.forceFormat, stringResource(R.string.force_format_note)) { v -> vm.updateSettings { it.copy(forceFormat = v) } }
+    }
+}
+
+/**
+ * Muting without vibration needs Do Not Disturb access: turning the switch on asks for it, and while it is missing the row says
+ * that the phone only vibrates. The access is checked again whenever the screen comes back from the system settings.
+ */
+@Composable
+private fun SilenceRow(checked: Boolean, onChange: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    var access by remember { mutableStateOf(RingerGuard.hasDndAccess(context)) }
+    var asking by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = RingerGuard.hasDndAccess(context) }
+    val openAccess = { runCatching { context.startActivity(RingerGuard.dndAccessIntent()) } }
+
+    SwitchRow(stringResource(R.string.silence_device), checked, stringResource(R.string.silence_note)) { v ->
+        onChange(v)
+        if (v && !access) asking = true
+    }
+    if (checked && !access) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.silence_vibrate_only), Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+            )
+            TextButton(onClick = { openAccess() }) { Text(stringResource(R.string.allow_dnd)) }
+        }
+    }
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(stringResource(R.string.dnd_title)) },
+            text = { Text(stringResource(R.string.dnd_text)) },
+            confirmButton = { TextButton(onClick = { asking = false; openAccess() }) { Text(stringResource(R.string.allow_dnd)) } },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text(stringResource(R.string.vibrate_only)) } },
+        )
     }
 }
 
