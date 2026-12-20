@@ -18,6 +18,7 @@ public partial class SettingsWindow : Window
     readonly Func<ISet<string>> modelsInUse;
     readonly Action<DriveSettings>? driveSaved;
     TextBlock driveHint = null!;
+    readonly Button folderBrowse = new();
 
     readonly ComboBox UiBox = new(), ThemeBox = new(), SpeechBox = new(), ModelBox = new(), DeviceBox = new(), PruneUnitBox = new() { Width = 100 };
     readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), PruneBox = new(), UpdateBox = new(), LlmBox = new();
@@ -172,9 +173,9 @@ public partial class SettingsWindow : Window
         var page = new StackPanel();
         page.Group(Strings.Get("AudioFolder"));
         FolderBox.Text = Result.Folder;
-        var browse = new Button { Content = Strings.Get("Browse") };
-        browse.Click += Browse_Click;
-        page.Children.Add(SettingsLayout.WithButton(FolderBox, browse));
+        folderBrowse.Content = Strings.Get("Browse");
+        folderBrowse.Click += Browse_Click;
+        page.Children.Add(SettingsLayout.WithButton(FolderBox, folderBrowse));
         var drive = new Button { Content = Strings.Get("DriveButton"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 3, 12, 3), Margin = new Thickness(0, 6, 0, 0) };
         drive.Click += Drive_Click;
         page.Children.Add(drive);
@@ -285,6 +286,7 @@ public partial class SettingsWindow : Window
     {
         var d = Result.Drive;
         driveHint.Visibility = d.Usable ? Visibility.Visible : Visibility.Collapsed;
+        FolderBox.IsEnabled = folderBrowse.IsEnabled = !d.Usable;   // greyed out while Drive is on
         if (d.Usable) driveHint.Text = Strings.Get("DriveOverridesFolder", d.FolderPath);
     }
 

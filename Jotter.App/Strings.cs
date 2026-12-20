@@ -11,7 +11,7 @@ public static class Strings
         ["DriveFolderLabel"] = ("Google Drive: {0}", "Google Drive: {0}"),
         ["DriveSyncFailed"] = ("Google Drive sync failed: {0}", "Google-Drive-Abgleich fehlgeschlagen: {0}"),
         ["DriveButton"] = ("Google Drive…", "Google Drive…"),
-        ["DriveOverridesFolder"] = ("Google Drive is on: recordings come from \"{0}\" (kept in a local working copy). The folder above is not used.", "Google Drive ist an: Die Aufnahmen kommen aus „{0}“ (in einer lokalen Arbeitskopie). Der Ordner oben wird nicht benutzt."),
+        ["DriveOverridesFolder"] = ("Google Drive is on: recordings come from \"{0}\" (kept in a local working copy). The audio folder above is greyed out while Google Drive is on.", "Google Drive ist an: Die Aufnahmen kommen aus „{0}“ (in einer lokalen Arbeitskopie). Der Audio-Ordner oben ist ausgegraut, solange Google Drive an ist."),
         ["DriveTitle"] = ("Google Drive", "Google Drive"),
         ["DriveIntro"] = ("Sync your recordings with Google Drive. Jotter keeps a local working copy of its own Drive folder: new recordings are downloaded, processed as usual, and the renamed recordings and transcripts are uploaded back. Removed notes go to the Drive trash, never deleted for good.", "Gleiche deine Aufnahmen mit Google Drive ab. Jotter hält eine lokale Arbeitskopie seines eigenen Drive-Ordners: Neue Aufnahmen werden heruntergeladen, wie gewohnt verarbeitet, und die umbenannten Aufnahmen samt Transkripten werden wieder hochgeladen. Entfernte Notizen landen im Drive-Papierkorb und werden nie endgültig gelöscht."),
         ["DriveEnable"] = ("Use Google Drive", "Google Drive verwenden"),

@@ -25,7 +25,15 @@ public partial class MainWindow : Window
     }
 
     /// <summary>The folder the app works on: the local working copy of the Drive folder when Google Drive is on, else the chosen audio folder.</summary>
-    string folder => settings.Drive.Usable ? settings.Drive.CacheDir : settings.Folder;
+    string folder => settings.Drive.Usable ? EnsureCacheDir(settings.Drive.CacheDir) : settings.Folder;
+
+    /// <summary>The Drive working copy is created by the first sync; until then (and if the sync fails) it must still exist, or every listing of it throws.</summary>
+    static string EnsureCacheDir(string dir)
+    {
+        try { Directory.CreateDirectory(dir); }
+        catch (Exception ex) { Log.Error("The Google Drive working folder cannot be created: " + dir, ex); }
+        return dir;
+    }
     readonly UnreadTracker unread = new(UnreadTracker.DefaultPath);
 
     /// <summary>Redraws the list entries (green "new" dots, tooltip language) without touching the selection.</summary>
@@ -217,7 +225,12 @@ public partial class MainWindow : Window
         UpdateWatching();
         UpdateDrivePoll();
         _ = UpdateTickAsync();
-        if (folderChanged) { StopPlayback(); SetTranscript(null, ""); _ = ScanAndProcessAsync(); }
+        if (folderChanged)
+        {
+            StopPlayback(); SetTranscript(null, "");
+            try { RefreshList(); } catch (Exception ex) { Log.Error("Listing the new folder failed", ex); }   // never show the old folder's notes for the new folder
+            _ = ScanAndProcessAsync();
+        }
     }
 
     /// <summary>
