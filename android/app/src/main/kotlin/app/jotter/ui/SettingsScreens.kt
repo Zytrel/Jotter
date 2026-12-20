@@ -24,10 +24,23 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -366,22 +379,53 @@ fun SwitchRow(label: String, checked: Boolean, supporting: String? = null, onCha
     }
 }
 
-/** A read-only field that opens a menu of [options] (id to label). */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * One setting with a few fixed [options] (id to label): the label on the left, like a switch row, and the current value in a
+ * pill on the right that opens the list. Without a [label] it is the pill alone.
+ */
 @Composable
 private fun Choice(label: String?, selected: String, options: List<Pair<String, String>>, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }, modifier = modifier) {
-        OutlinedTextField(
-            value = options.firstOrNull { it.first == selected }?.second ?: selected,
-            onValueChange = {},
-            readOnly = true,
-            label = if (label != null) { { Text(label) } } else null,
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
-            modifier = Modifier.menuAnchor().fillMaxWidth(),
-        )
-        ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { (id, text) -> DropdownMenuItem(text = { Text(text) }, onClick = { open = false; onSelect(id) }) }
+    val current = options.firstOrNull { it.first == selected }?.second ?: selected
+    val colors = MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (label != null) Text(label, Modifier.weight(1f).padding(end = 12.dp))
+        Box {
+            Surface(
+                onClick = { open = true },
+                modifier = Modifier.widthIn(max = 220.dp).semantics {
+                    role = Role.DropdownList
+                    if (label != null) contentDescription = "$label: $current"
+                },
+                shape = RoundedCornerShape(50),
+                color = colors.surfaceContainerHigh,
+                border = BorderStroke(1.dp, if (open) colors.primary else colors.outlineVariant),
+            ) {
+                Row(Modifier.heightIn(min = 40.dp).padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(current, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                    Icon(
+                        Icons.Filled.KeyboardArrowDown, null,
+                        Modifier.padding(start = 4.dp).size(20.dp).rotate(if (open) 180f else 0f),
+                        tint = if (open) colors.primary else colors.onSurfaceVariant,
+                    )
+                }
+            }
+            DropdownMenu(
+                expanded = open,
+                onDismissRequest = { open = false },
+                shape = RoundedCornerShape(14.dp),
+                containerColor = colors.surfaceContainerHigh,
+                border = BorderStroke(1.dp, colors.outlineVariant),
+            ) {
+                options.forEach { (id, text) ->
+                    val chosen = id == selected
+                    DropdownMenuItem(
+                        text = { Text(text, color = if (chosen) colors.primary else colors.onSurface, fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal) },
+                        trailingIcon = { if (chosen) Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = colors.primary) },
+                        onClick = { open = false; onSelect(id) },
+                    )
+                }
+            }
         }
     }
 }

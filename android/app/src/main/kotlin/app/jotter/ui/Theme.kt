@@ -1,6 +1,9 @@
 package app.jotter.ui
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -72,5 +75,7 @@ fun JotterTheme(content: @Composable () -> Unit) {
         error = Danger,
         onError = Bg,
     )
-    MaterialTheme(colorScheme = scheme, typography = Type, content = content)
+    // Menus and text fields get the rounder corners of the desktop app.
+    val shapes = Shapes(extraSmall = RoundedCornerShape(10.dp))
+    MaterialTheme(colorScheme = scheme, typography = Type, shapes = shapes, content = content)
 }
