@@ -23,6 +23,7 @@ import app.jotter.data.SettingsStore
 import app.jotter.data.TrashItem
 import app.jotter.data.UnreadTracker
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -343,13 +344,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Pull-to-refresh: rescans the folder and, when Google Drive sync is on, runs the Drive sync; returns when both are done. */
     suspend fun pullRefresh() {
-        refresh()
-        job?.join()
-        if (!drive.enabled) return
-        lock.withLock {
-            val store = withContext(Dispatchers.IO) { store() } ?: return@withLock
-            drive.sync(store, _state.value.settings.trash)
-        }
+        // Runs in the ViewModel's scope: leaving the list (which cancels the caller) must not cut a started Drive run short.
+        viewModelScope.async {
+            refresh()
+            job?.join()
+            if (!drive.enabled) return@async
+            lock.withLock {
+                val store = withContext(Dispatchers.IO) { store() } ?: return@withLock
+                drive.sync(store, _state.value.settings.trash)
+            }
+        }.await()
     }
 
     /** Mirrors the audio folder with Google Drive, if the user signed in to Google. Waits for a running refresh or processing run. */
