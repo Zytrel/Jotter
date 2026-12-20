@@ -4,13 +4,10 @@ import android.text.format.Formatter
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
-import androidx.compose.ui.graphics.graphicsLayer
 import app.jotter.cloud.DriveUiState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,6 +45,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -197,11 +195,13 @@ private fun CloudButton(cloud: CloudIndicator, onClick: () -> Unit) {
         state = rememberTooltipState(),
     ) {
         IconButton(onClick = onClick) {
-            if (cloud == CloudIndicator.Ok) {
-                Icon(Icons.Outlined.Cloud, description, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                Icon(Icons.Filled.CloudOff, description, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
-            }
+            CloudGlyph(
+                alert = cloud != CloudIndicator.Ok,
+                color = LocalContentColor.current,
+                danger = MaterialTheme.colorScheme.error,
+                background = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.size(24.dp).semantics { contentDescription = description },
+            )
         }
     }
 }
@@ -222,7 +222,8 @@ private fun RefreshButton(refreshing: Boolean, onClick: () -> Unit) {
     }
     // A tap while it runs just joins the running refresh.
     IconButton(onClick = onClick) {
-        Icon(Icons.Filled.Refresh, stringResource(R.string.refresh), Modifier.graphicsLayer { rotationZ = angle.value })
+        val description = stringResource(R.string.refresh)
+        RefreshGlyph(angle.value, LocalContentColor.current, Modifier.size(24.dp).semantics { contentDescription = description })
     }
 }
 
