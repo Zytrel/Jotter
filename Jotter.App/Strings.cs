@@ -7,6 +7,9 @@ public static class Strings
 
     static readonly Dictionary<string, (string en, string de)> T = new()
     {
+        ["DriveOn"] = ("Google Drive on", "Google Drive aktiv"),
+        ["DriveOff"] = ("Google Drive not reachable: {0}", "Google Drive nicht erreichbar: {0}"),
+        ["DriveRefreshNow"] = ("Sync now", "Jetzt abgleichen"),
         ["SyncingDrive"] = ("syncing with Google Drive…", "Abgleich mit Google Drive…"),
         ["DriveSyncFailed"] = ("Google Drive sync failed: {0}", "Google-Drive-Abgleich fehlgeschlagen: {0}"),
         ["DriveButton"] = ("Google Drive", "Google Drive"),
