@@ -653,8 +653,12 @@ public partial class MainWindow : Window
         try
         {
             StatusKey = "SyncingDrive"; SetStatus("");
-            var sync = new DriveSync(new DriveClient(new GoogleAuth(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)), d.FolderId, folder);
+            var api = new DriveClient(new GoogleAuth(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken));
+            var sync = new DriveSync(api, d.FolderId, folder);
             await Task.Run(() => sync.SyncAsync(token));
+            // Opened-here notes are marked on Drive; notes opened on another device lose their dot here.
+            var readElsewhere = await ReadMarks.SyncAsync(api, d.FolderId, unread.Opened, token);
+            if (unread.ApplyRead(readElsewhere)) RefreshDots();
             driveError = null;
             RefreshList();
             return null;

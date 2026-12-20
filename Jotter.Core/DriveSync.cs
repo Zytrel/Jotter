@@ -140,7 +140,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                     if (File.Exists(old) && !File.Exists(path)) { File.Move(old, path); Log.Info($"Drive: renamed {e.Name} to {r.Name}"); }
                     e.Name = r.Name;
                 }
-                if (e.Remote == r.Fingerprint) continue;
+                if (r.SameAs(e.Remote)) continue;
                 if (File.Exists(path) && LocalChanged(e, path))
                 {
                     // Changed on both sides: the newer version wins. A local winner stays marked as changed and is uploaded below.
