@@ -2,6 +2,11 @@ package app.jotter.ui
 
 import android.text.format.Formatter
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.PlainTooltip
@@ -163,6 +168,8 @@ fun ListenTopBar(
 /** What the cloud icon in the list's top bar shows; only exists while Google Drive sync is on. */
 sealed interface CloudIndicator {
     data object Ok : CloudIndicator
+    /** A sync is running: the cloud pulses; a past error is hidden until this run ends. */
+    data object Syncing : CloudIndicator
     data object Offline : CloudIndicator
     data object SignInNeeded : CloudIndicator
     /** The last sync failed; [reason] is already worded (English: provider errors are not translated). */
@@ -171,6 +178,7 @@ sealed interface CloudIndicator {
     companion object {
         fun of(drive: DriveUiState, online: Boolean): CloudIndicator? = when {
             !drive.signedIn -> null
+            drive.syncing -> Syncing
             !online -> Offline
             drive.needsSignIn -> SignInNeeded
             drive.error != null -> Failed(drive.error)
@@ -179,12 +187,15 @@ sealed interface CloudIndicator {
     }
 }
 
+private val SineInOut = CubicBezierEasing(0.37f, 0f, 0.63f, 1f)
+
 /** Small cloud: normal while Google Drive works, red and crossed out when offline or the sync failed. Opens the Drive settings. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CloudButton(cloud: CloudIndicator, onClick: () -> Unit) {
     val description = when (cloud) {
         CloudIndicator.Ok -> stringResource(R.string.drive_status_on)
+        CloudIndicator.Syncing -> stringResource(R.string.drive_status_syncing)
         CloudIndicator.Offline -> stringResource(R.string.drive_status_off, stringResource(R.string.drive_offline))
         CloudIndicator.SignInNeeded -> stringResource(R.string.drive_status_off, stringResource(R.string.drive_sign_in_needed))
         is CloudIndicator.Failed -> stringResource(R.string.drive_status_off, cloud.reason)
@@ -194,9 +205,20 @@ private fun CloudButton(cloud: CloudIndicator, onClick: () -> Unit) {
         tooltip = { PlainTooltip { Text(description) } },
         state = rememberTooltipState(),
     ) {
+        // Like the desktop: an accent outline fades in and out (0.1 to 1, one second each way) while Drive syncs.
+        val pulse = if (cloud == CloudIndicator.Syncing) {
+            rememberInfiniteTransition(label = "drive-sync").animateFloat(
+                initialValue = 0.1f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(1000, easing = SineInOut), RepeatMode.Reverse),
+                label = "pulse",
+            )
+        } else null
         IconButton(onClick = onClick) {
             CloudGlyph(
-                alert = cloud != CloudIndicator.Ok,
+                alert = cloud != CloudIndicator.Ok && cloud != CloudIndicator.Syncing,
+                accent = MaterialTheme.colorScheme.primary,
+                pulse = { pulse?.value ?: 0f },
                 color = LocalContentColor.current,
                 danger = MaterialTheme.colorScheme.error,
                 background = MaterialTheme.colorScheme.surface,

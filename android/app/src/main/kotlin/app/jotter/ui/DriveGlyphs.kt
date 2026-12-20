@@ -33,12 +33,25 @@ private inline fun DrawScope.inDesktopUnits(cx: Float, cy: Float, block: DrawSco
     }) { block() }
 }
 
-/** Outlined cloud; with [alert] it is red and crossed out (the line has a halo in [background] so it stands off the outline). */
+/**
+ * Outlined cloud; with [alert] it is red and crossed out (the line has a halo in [background] so it stands off the outline).
+ * [pulse] > 0 draws an outline in [accent] over it with that opacity (the sync animation).
+ */
 @Composable
-fun CloudGlyph(alert: Boolean, color: Color, danger: Color, background: Color, modifier: Modifier = Modifier.size(24.dp)) {
+fun CloudGlyph(
+    alert: Boolean,
+    color: Color,
+    danger: Color,
+    background: Color,
+    modifier: Modifier = Modifier.size(24.dp),
+    accent: Color = Color.Unspecified,
+    pulse: () -> Float = { 0f },
+) {
     Canvas(modifier) {
         inDesktopUnits(6f, 7f) {
             drawPath(cloudPath, if (alert) danger else color, style = Stroke(1.25f, join = StrokeJoin.Round))
+            val alpha = pulse()
+            if (alpha > 0f) drawPath(cloudPath, accent, alpha = alpha, style = Stroke(1.35f, join = StrokeJoin.Round))
             if (alert) {
                 val from = Offset(1.5f, 2.5f)
                 val to = Offset(10.5f, 11.5f)

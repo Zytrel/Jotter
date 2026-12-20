@@ -90,6 +90,7 @@
     <string name="drive_sign_in_again">Erneut anmelden</string>
     <string name="drive_sign_out">Abmelden</string>
     <string name="drive_error">Google Drive: %1$s</string>
+    <string name="drive_status_syncing">Abgleich mit Google Drive…</string>
     <string name="drive_status_on">Google Drive aktiv</string>
     <string name="drive_status_off">Google Drive nicht erreichbar: %1$s</string>
     <string name="drive_offline">keine Internetverbindung</string>
