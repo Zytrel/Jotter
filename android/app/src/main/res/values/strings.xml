@@ -91,6 +91,11 @@
     <string name="drive_sign_in_again">Sign in again</string>
     <string name="drive_sign_out">Sign out</string>
     <string name="drive_error">Google Drive: %1$s</string>
+    <string name="drive_status_on">Google Drive on</string>
+    <string name="drive_status_off">Google Drive not reachable: %1$s</string>
+    <string name="drive_offline">no internet connection</string>
+    <string name="drive_sign_in_needed">please sign in again</string>
+    <string name="refresh">Refresh</string>
     <string name="settings_tuning">Tuning</string>
     <string name="settings_tuning_summary">Microphone, format, sample rate, noise suppression</string>
     <string name="settings_files">Files</string>

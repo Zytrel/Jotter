@@ -1,6 +1,17 @@
 package app.jotter.ui
 
 import android.text.format.Formatter
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.ui.graphics.graphicsLayer
+import app.jotter.cloud.DriveUiState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -92,6 +103,10 @@ fun ListenTopBar(
     onQuery: (String?) -> Unit,
     sort: SortOrder,
     onSort: (SortOrder) -> Unit,
+    cloud: CloudIndicator?,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    onCloud: () -> Unit,
     onProcess: () -> Unit,
     onTrash: () -> Unit,
     onSettings: () -> Unit,
@@ -133,6 +148,8 @@ fun ListenTopBar(
                     }
                 }
             }
+            cloud?.let { CloudButton(it, onCloud) }
+            RefreshButton(refreshing, onRefresh)
             Box {
                 IconButton(onClick = { moreOpen = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
                 DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
@@ -143,6 +160,70 @@ fun ListenTopBar(
             }
         },
     )
+}
+
+/** What the cloud icon in the list's top bar shows; only exists while Google Drive sync is on. */
+sealed interface CloudIndicator {
+    data object Ok : CloudIndicator
+    data object Offline : CloudIndicator
+    data object SignInNeeded : CloudIndicator
+    /** The last sync failed; [reason] is already worded (English: provider errors are not translated). */
+    data class Failed(val reason: String) : CloudIndicator
+
+    companion object {
+        fun of(drive: DriveUiState, online: Boolean): CloudIndicator? = when {
+            !drive.signedIn -> null
+            !online -> Offline
+            drive.needsSignIn -> SignInNeeded
+            drive.error != null -> Failed(drive.error)
+            else -> Ok
+        }
+    }
+}
+
+/** Small cloud: normal while Google Drive works, red and crossed out when offline or the sync failed. Opens the Drive settings. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CloudButton(cloud: CloudIndicator, onClick: () -> Unit) {
+    val description = when (cloud) {
+        CloudIndicator.Ok -> stringResource(R.string.drive_status_on)
+        CloudIndicator.Offline -> stringResource(R.string.drive_status_off, stringResource(R.string.drive_offline))
+        CloudIndicator.SignInNeeded -> stringResource(R.string.drive_status_off, stringResource(R.string.drive_sign_in_needed))
+        is CloudIndicator.Failed -> stringResource(R.string.drive_status_off, cloud.reason)
+    }
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(description) } },
+        state = rememberTooltipState(),
+    ) {
+        IconButton(onClick = onClick) {
+            if (cloud == CloudIndicator.Ok) {
+                Icon(Icons.Outlined.Cloud, description, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Icon(Icons.Filled.CloudOff, description, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+/** Always there: rescan the folder, sync with Google Drive when it is on, process new recordings. Turns while it runs. */
+@Composable
+private fun RefreshButton(refreshing: Boolean, onClick: () -> Unit) {
+    val angle = remember { Animatable(0f) }
+    LaunchedEffect(refreshing) {
+        if (refreshing) {
+            while (true) angle.animateTo(angle.value + 360f, tween(800, easing = LinearEasing))
+        } else if (angle.value % 360f != 0f) {
+            // Finish the turn instead of snapping back.
+            val target = (kotlin.math.floor(angle.value / 360f) + 1) * 360f
+            angle.animateTo(target, tween(((target - angle.value) / 360f * 800).toInt(), easing = LinearEasing))
+            angle.snapTo(0f)
+        }
+    }
+    // A tap while it runs just joins the running refresh.
+    IconButton(onClick = onClick) {
+        Icon(Icons.Filled.Refresh, stringResource(R.string.refresh), Modifier.graphicsLayer { rotationZ = angle.value })
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -165,7 +246,7 @@ fun ListenTab(state: UiState, vm: MainViewModel, query: String, sort: SortOrder,
     val scope = rememberCoroutineScope()
     PullToRefreshBox(
         isRefreshing = refreshing,
-        onRefresh = { scope.launch { refreshing = true; try { vm.pullRefresh() } finally { refreshing = false } } },
+        onRefresh = { scope.launch { refreshing = true; try { vm.refreshNow() } finally { refreshing = false } } },
         modifier = Modifier.fillMaxSize(),
     ) {
     LazyColumn(Modifier.fillMaxSize()) {

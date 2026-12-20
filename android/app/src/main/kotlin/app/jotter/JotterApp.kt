@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import app.jotter.core.ApiProvider
 import app.jotter.ui.DeleteDialog
 import app.jotter.ui.ListenTab
+import app.jotter.ui.CloudIndicator
 import app.jotter.ui.ListenTopBar
 import app.jotter.ui.PlayerBar
 import app.jotter.ui.RecordTab
@@ -90,6 +91,9 @@ private enum class MainTab { Record, Listen }
 @Composable
 fun JotterApp(vm: MainViewModel) {
     val state by vm.state.collectAsState()
+    val drive by vm.drive.state.collectAsState()
+    val online by vm.online.collectAsState()
+    val refreshing by vm.refreshing.collectAsState()
     var screen by rememberSaveable { mutableStateOf(Screen.Main) }
     var page by rememberSaveable { mutableStateOf(SettingsPage.Tuning) }
     // Where "back" goes from the Recently deleted screen.
@@ -150,6 +154,10 @@ fun JotterApp(vm: MainViewModel) {
                         onQuery = { query = it },
                         sort = sort,
                         onSort = { sort = it },
+                        cloud = CloudIndicator.of(drive, online),
+                        refreshing = refreshing,
+                        onRefresh = { vm.refreshNowAsync() },
+                        onCloud = { page = SettingsPage.Files; screen = Screen.SettingsPage },
                         onProcess = { vm.refresh(process = true) },
                         onTrash = { trashReturn = Screen.Main; screen = Screen.Trash },
                         onSettings = { screen = Screen.Settings },
