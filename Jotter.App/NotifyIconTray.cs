@@ -11,7 +11,7 @@ public sealed class NotifyIconTray : ITray
     readonly Forms.NotifyIcon icon;
     System.Drawing.Icon plain = null!;
     System.Drawing.Icon? badge;
-    bool dark, badgeOn;
+    bool taskbarLight, badgeOn;
 
     public event Action? Activated;
 
@@ -19,6 +19,7 @@ public sealed class NotifyIconTray : ITray
     {
         BuildIcons();
         Theme.Changed += RefreshTheme;
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;   // the taskbar colour changes independently of the app theme
         icon = new Forms.NotifyIcon { Icon = plain, Text = "Jotter", Visible = true };
         icon.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) Activated?.Invoke(); };   // single left click opens; right click keeps the menu
         Log.Info($"Tray icon created ({plain.Width}x{plain.Height})");
@@ -50,6 +51,7 @@ public sealed class NotifyIconTray : ITray
     public void Dispose()
     {
         Theme.Changed -= RefreshTheme;
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         icon.Dispose();
         badge?.Dispose();
         if (plain != System.Drawing.SystemIcons.Application) plain.Dispose();
@@ -58,7 +60,7 @@ public sealed class NotifyIconTray : ITray
     /// <summary>Loads the tray icon of the current theme and makes its "new notes" variant.</summary>
     void BuildIcons()
     {
-        dark = Theme.IsDark;
+        taskbarLight = Theme.TaskbarIsLight;
         try
         {
             using var s = Application.GetResourceStream(Theme.TrayIconUri)!.Stream;
@@ -69,9 +71,11 @@ public sealed class NotifyIconTray : ITray
         try { badge = MakeBadgedIcon(plain); } catch (Exception ex) { Log.Error("Tray badge icon could not be created", ex); }
     }
 
+    void OnUserPreferenceChanged(object? sender, Microsoft.Win32.UserPreferenceChangedEventArgs e) => Application.Current?.Dispatcher.BeginInvoke(RefreshTheme);
+
     void RefreshTheme()
     {
-        if (Theme.IsDark == dark) return;
+        if (Theme.TaskbarIsLight == taskbarLight) return;
         var (oldPlain, oldBadge) = (plain, badge);
         BuildIcons();
         icon.Icon = badgeOn && badge != null ? badge : plain;

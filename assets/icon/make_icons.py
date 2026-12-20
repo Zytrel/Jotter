@@ -66,11 +66,11 @@ def svg(body, size=1024): return f'<svg xmlns="http://www.w3.org/2000/svg" viewB
 
 def full_icon(frac=0.66, tile=True, size=1024):
     tf = fit(full_cs, size, frac)
-    m = 36
+    m = round(size * 0.035)  # tile margin scales with the render size
     bg = f'<rect x="{m}" y="{m}" width="{size-2*m}" height="{size-2*m}" rx="{(size-2*m)*0.225:.0f}" fill="url(#b)"/>' if tile else ""
     return svg(f'<defs>{GRAD}{BG}</defs>{bg}<path fill="url(#f)" fill-rule="evenodd" d="{path_d(full_cs, tf)}"/>', size)
 
-def tray_icon(fill, size=256, thick=3):
+def tray_icon(fill, size=256, thick=0):
     # feather only, as large as possible, a little thicker so it survives 16px
     tf = fit(feather_cs, size, 0.94)
     d = path_d(feather_cs, tf)
@@ -92,9 +92,9 @@ png(full_icon(), 512).save(ROOT / "docs/icon.png")
 # ---------- Windows ----------
 A = ROOT / "Jotter.App/Assets"
 ico(A / "Jotter.ico", lambda s: full_icon(0.68 if s > 24 else 0.76, size=s * 4))
-# tray: cream feather for the dark theme, graphite feather for the light theme; thicker at small sizes
-ico(A / "TrayDark.ico", lambda s: tray_icon("#F6E8C4", s * 4, thick=s * 4 * (0.012 if s > 32 else 0.03)))
-ico(A / "TrayLight.ico", lambda s: tray_icon("#2B2E33", s * 4, thick=s * 4 * (0.012 if s > 32 else 0.03)))
+# tray: cream feather for a dark taskbar, graphite feather for a light one; only a hairline outline so the quill and notches stay open
+ico(A / "TrayDark.ico", lambda s: tray_icon("#F6E8C4", s * 4, thick=s * 4 * 0.006))
+ico(A / "TrayLight.ico", lambda s: tray_icon("#2B2E33", s * 4, thick=s * 4 * 0.006))
 
 # ---------- Android ----------
 AR = ROOT / "android/app/src/main/res"
