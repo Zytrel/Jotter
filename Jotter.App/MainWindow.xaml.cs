@@ -632,16 +632,16 @@ public partial class MainWindow : Window
     {
         var d = settings.Drive;
         if (!d.Usable || !AudioFolder.IsUsable(folder)) return null;
+        var token = runCts?.Token ?? CancellationToken.None;
         try
         {
             StatusKey = "SyncingDrive"; SetStatus("");
             var sync = new DriveSync(new DriveClient(new GoogleAuth(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)), d.FolderId, folder);
-            var token = runCts?.Token ?? CancellationToken.None;
             await Task.Run(() => sync.SyncAsync(token));
             RefreshList();
             return null;
         }
-        catch (OperationCanceledException) { return null; }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return null; }   // Stop pressed; an HTTP timeout is also an OperationCanceledException and is a real failure
         catch (Exception ex)
         {
             Log.Error("Google Drive sync failed", ex);

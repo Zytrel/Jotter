@@ -104,6 +104,7 @@ class DriveManager private constructor(private val app: Application) {
                 if (report.localChanged) _localChanges.tryEmit(Unit)
                 report
             } catch (e: Exception) { fail(e); null }
+            finally { _state.update { it.copy(syncing = false) } }   // also when cancelled: "syncing" must not stay on
         }
     }
 
