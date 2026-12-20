@@ -55,7 +55,9 @@ import androidx.core.content.ContextCompat
 import app.jotter.R
 import app.jotter.audio.AudioPlayer
 import app.jotter.audio.Recorder
-import app.jotter.core.WearHeader
+import app.jotter.audio.RecordWarning
+import app.jotter.core.NoteNaming
+import app.jotter.data.JotterSettings
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDateTime
@@ -64,10 +66,11 @@ import java.time.ZoneId
 private val RecordRed = Color(0xFFE5393A)
 
 @Composable
-fun RecordTab(player: AudioPlayer) {
+fun RecordTab(player: AudioPlayer, settings: JotterSettings) {
     val context = LocalContext.current
     val state by Recorder.state.collectAsState()
     val failed by Recorder.failed.collectAsState()
+    val warning by Recorder.warning.collectAsState()
     var denied by rememberSaveable { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -86,6 +89,7 @@ fun RecordTab(player: AudioPlayer) {
     fun start() {
         player.pause()
         Recorder.failed.value = false
+        Recorder.warning.value = null
         Recorder.start(context)
     }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
@@ -106,11 +110,12 @@ fun RecordTab(player: AudioPlayer) {
     }
 
     val startedAt = if (state.active) state.startedAt else now
-    val name = WearHeader.placeholderName(LocalDateTime.ofInstant(Instant.ofEpochMilli(startedAt), ZoneId.systemDefault()), emptyList())
+    val name = NoteNaming.placeholderName(LocalDateTime.ofInstant(Instant.ofEpochMilli(startedAt), ZoneId.systemDefault()), emptyList(), settings.alwaysCounter)
+    val extension = if (settings.format == "ogg") "ogg" else "m4a"
 
     Column(Modifier.fillMaxSize().navigationBarsPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
-        Text("$name.m4a", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Text("$name.$extension", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Text(
             stringResource(if (!state.active) R.string.ready_to_start else if (state.paused) R.string.paused else R.string.recording),
             Modifier.padding(top = 8.dp),
@@ -136,6 +141,22 @@ fun RecordTab(player: AudioPlayer) {
                 color = MaterialTheme.colorScheme.error,
                 textAlign = TextAlign.Center,
             )
+        }
+        warning?.let { w ->
+            Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(
+                        when (w) {
+                            RecordWarning.NoSound -> R.string.warning_no_sound
+                            RecordWarning.TooShort -> R.string.warning_too_short
+                            RecordWarning.Paused -> R.string.warning_call_paused
+                        },
+                    ),
+                    Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.error,
+                )
+                TextButton(onClick = { Recorder.warning.value = null }) { Text(stringResource(R.string.ok)) }
+            }
         }
         Levels(state.levels)
         if (storageMinutes >= 0) {
@@ -170,7 +191,7 @@ fun RecordTab(player: AudioPlayer) {
                 )
             }
             if (state.active) {
-                FilledTonalIconButton(onClick = { Recorder.togglePause(context) }, Modifier.size(56.dp)) {
+                FilledTonalIconButton(onClick = { Recorder.togglePause(context); if (warning == RecordWarning.Paused) Recorder.warning.value = null }, Modifier.size(56.dp)) {
                     Icon(
                         if (state.paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
                         stringResource(if (state.paused) R.string.resume else R.string.pause),

@@ -35,8 +35,8 @@ class WearInbox(private val context: Context) {
     }
 
     /** Takes over a finished recording made on this phone and moves it into the audio folder when that is usable. */
-    fun storeLocal(start: java.time.LocalDateTime, recorded: File) {
-        val name = WearHeader.placeholderName(start, pendingNames())
+    fun storeLocal(start: java.time.LocalDateTime, recorded: File, alwaysCounter: Boolean = false) {
+        val name = app.jotter.core.NoteNaming.placeholderName(start, pendingNames(), alwaysCounter)
         check(recorded.renameTo(File(dir, "$name.${recorded.extension}"))) { "Cannot move the recording into the inbox" }
         val settings = SettingsStore(context).load()
         if (settings.folderSet) NoteStore(context, settings.folderUri).takeIf { it.available }?.let { flush(it) }

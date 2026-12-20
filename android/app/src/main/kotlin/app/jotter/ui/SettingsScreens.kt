@@ -1,0 +1,350 @@
+package app.jotter.ui
+
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import app.jotter.MainViewModel
+import app.jotter.R
+import app.jotter.UiState
+import app.jotter.core.ApiProvider
+import app.jotter.core.BackupPrune
+import app.jotter.core.NoteNaming
+import app.jotter.data.FORMATS
+import app.jotter.data.MIC_SOURCES
+import app.jotter.data.SAMPLE_RATES
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+/** Where the settings screens lead to. */
+enum class SettingsPage { Tuning, Files, Advanced, Cloud }
+
+/** The settings categories. */
+@Composable
+fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        CategoryRow(Icons.Filled.Tune, R.string.settings_tuning, R.string.settings_tuning_summary) { onOpen(SettingsPage.Tuning) }
+        CategoryRow(Icons.Filled.Folder, R.string.settings_files, R.string.settings_files_summary) { onOpen(SettingsPage.Files) }
+        CategoryRow(Icons.Filled.Cloud, R.string.settings_cloud, R.string.settings_cloud_summary) { onOpen(SettingsPage.Cloud) }
+        CategoryRow(Icons.Filled.Build, R.string.settings_advanced, R.string.settings_advanced_summary) { onOpen(SettingsPage.Advanced) }
+    }
+}
+
+@Composable
+private fun CategoryRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: Int, summary: Int, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(stringResource(title)) },
+        supportingContent = { Text(stringResource(summary)) },
+        leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
+        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
+        modifier = Modifier.clickable(onClick = onClick),
+    )
+}
+
+@Composable
+fun SettingsTitle(page: SettingsPage) = stringResource(
+    when (page) {
+        SettingsPage.Tuning -> R.string.settings_tuning
+        SettingsPage.Files -> R.string.settings_files
+        SettingsPage.Advanced -> R.string.settings_advanced
+        SettingsPage.Cloud -> R.string.settings_cloud
+    },
+)
+
+@Composable
+fun TuningSettings(state: UiState, vm: MainViewModel) {
+    val s = state.settings
+    Page {
+        Choice(
+            stringResource(R.string.mic_source), s.micSource,
+            MIC_SOURCES.map { it to micName(it) },
+        ) { v -> vm.updateSettings { it.copy(micSource = v) } }
+        Choice(
+            stringResource(R.string.audio_format), s.format,
+            FORMATS.map { it to formatName(it) },
+        ) { v -> vm.updateSettings { it.copy(format = v) } }
+        if (s.format == "ogg" && Build.VERSION.SDK_INT < 29 && !s.forceFormat) {
+            Text(stringResource(R.string.opus_needs_android10), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+        Choice(
+            stringResource(R.string.sample_rate), s.sampleRate.toString(),
+            SAMPLE_RATES.map { it.toString() to "${it / 1000.0} kHz".replace(".0 ", " ") },
+        ) { v -> vm.updateSettings { it.copy(sampleRate = v.toInt()) } }
+        HorizontalDivider()
+        SwitchRow(stringResource(R.string.noise_suppression), s.noiseSuppression) { v -> vm.updateSettings { it.copy(noiseSuppression = v) } }
+        SwitchRow(stringResource(R.string.echo_cancellation), s.echoCancellation) { v -> vm.updateSettings { it.copy(echoCancellation = v) } }
+        Note(R.string.effects_note)
+    }
+}
+
+@Composable
+private fun micName(id: String) = stringResource(
+    when (id) {
+        "camcorder" -> R.string.mic_camcorder
+        "voice_recognition" -> R.string.mic_voice_recognition
+        "unprocessed" -> R.string.mic_unprocessed
+        else -> R.string.mic_default
+    },
+)
+
+@Composable
+private fun formatName(id: String) = stringResource(if (id == "ogg") R.string.format_ogg else R.string.format_m4a)
+
+@Composable
+fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit, onCloud: () -> Unit) {
+    val s = state.settings
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) vm.chooseFolder(uri) }
+    val sample = remember(s.alwaysCounter) {
+        NoteNaming.placeholderName(LocalDateTime.now(), emptyList(), s.alwaysCounter) + ".m4a"
+    }
+    Page {
+        Text(stringResource(R.string.destination_folder), style = MaterialTheme.typography.titleMedium)
+        Text(if (s.folderSet) android.net.Uri.decode(s.folderUri).substringAfterLast(':') else stringResource(R.string.folder_not_set))
+        OutlinedButton(onClick = { picker.launch(null) }) { Text(stringResource(R.string.choose_folder)) }
+        TextButton(onClick = onCloud) { Text(stringResource(R.string.settings_cloud)) }
+
+        HorizontalDivider()
+        Text(stringResource(R.string.default_file_name), style = MaterialTheme.typography.titleMedium)
+        Text(sample, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+        Note(R.string.file_name_note)
+        SwitchRow(stringResource(R.string.counter_always), s.alwaysCounter) { v -> vm.updateSettings { it.copy(alwaysCounter = v) } }
+
+        HorizontalDivider()
+        SwitchRow(stringResource(R.string.recently_deleted_toggle), s.trash) { v -> vm.updateSettings { it.copy(trash = v) } }
+        Note(R.string.recently_deleted_note)
+        if (s.trash) {
+            Choice(
+                stringResource(R.string.keep_days), s.trashDays.toString(),
+                listOf(7, 14, 30, 60, 90).map { it.toString() to stringResource(R.string.days_n, it) },
+            ) { v -> vm.updateSettings { it.copy(trashDays = v.toInt()) } }
+        }
+        OutlinedButton(onClick = onTrash, enabled = s.folderSet) { Text(stringResource(R.string.open_recently_deleted)) }
+
+        HorizontalDivider()
+        SwitchRow(stringResource(R.string.hide_from_media), s.hideFromMedia) { v -> vm.updateSettings { it.copy(hideFromMedia = v) } }
+        Note(R.string.hide_from_media_note)
+
+        HorizontalDivider()
+        SwitchRow(stringResource(R.string.backup_originals), s.backupOriginals) { v -> vm.updateSettings { it.copy(backupOriginals = v) } }
+        Note(R.string.backup_note)
+        SwitchRow(stringResource(R.string.prune_backups), s.backupPrune) { v -> vm.updateSettings { it.copy(backupPrune = v) } }
+        if (s.backupPrune) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    s.backupPruneValue.toString(),
+                    { v -> v.filter { it.isDigit() }.take(4).toIntOrNull()?.takeIf { it >= 1 }?.let { n -> vm.updateSettings { it.copy(backupPruneValue = n) } } },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.width(96.dp),
+                )
+                Choice(null, s.backupPruneUnit, BackupPrune.UNITS.map { it to unitName(it) }, Modifier.weight(1f)) { u ->
+                    vm.updateSettings { it.copy(backupPruneUnit = u) }
+                }
+            }
+            Note(R.string.prune_note)
+        }
+    }
+}
+
+@Composable
+fun AdvancedSettings(state: UiState, vm: MainViewModel) {
+    val s = state.settings
+    Page {
+        SwitchRow(stringResource(R.string.dim_screen), s.dimScreen, stringResource(R.string.dim_screen_note)) { v -> vm.updateSettings { it.copy(dimScreen = v) } }
+        SwitchRow(stringResource(R.string.audio_loss_check), s.audioLossCheck, stringResource(R.string.audio_loss_note)) { v -> vm.updateSettings { it.copy(audioLossCheck = v) } }
+        SwitchRow(stringResource(R.string.background_playback), s.backgroundPlayback, stringResource(R.string.background_playback_note)) { v -> vm.updateSettings { it.copy(backgroundPlayback = v) } }
+        SwitchRow(stringResource(R.string.silence_device), s.silenceDevice, stringResource(R.string.silence_note)) { v -> vm.updateSettings { it.copy(silenceDevice = v) } }
+        SwitchRow(stringResource(R.string.pause_on_call), s.pauseOnCall, stringResource(R.string.pause_on_call_note)) { v -> vm.updateSettings { it.copy(pauseOnCall = v) } }
+        SwitchRow(stringResource(R.string.pause_others_playing), s.pauseOthersPlaying, stringResource(R.string.pause_others_playing_note)) { v -> vm.updateSettings { it.copy(pauseOthersPlaying = v) } }
+        SwitchRow(stringResource(R.string.pause_others_recording), s.pauseOthersRecording, stringResource(R.string.pause_others_recording_note)) { v -> vm.updateSettings { it.copy(pauseOthersRecording = v) } }
+        SwitchRow(stringResource(R.string.force_format), s.forceFormat, stringResource(R.string.force_format_note)) { v -> vm.updateSettings { it.copy(forceFormat = v) } }
+    }
+}
+
+@Composable
+fun CloudSettings(state: UiState, vm: MainViewModel) {
+    val s = state.settings
+    var key by remember(s.provider) { mutableStateOf("") }
+    Page {
+        Note(R.string.cloud_note)
+        Choice(
+            stringResource(R.string.provider), s.provider.id,
+            ApiProvider.entries.map { it.id to it.displayName },
+        ) { id -> vm.updateSettings { it.copy(provider = ApiProvider.fromId(id)) } }
+        if (s.provider == ApiProvider.CUSTOM) {
+            OutlinedTextField(s.customUrl, { v -> vm.updateSettings { it.copy(customUrl = v) } }, label = { Text(stringResource(R.string.endpoint)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        }
+        OutlinedTextField(
+            value = key, onValueChange = { key = it }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+            label = { Text(stringResource(R.string.api_key)) },
+            placeholder = { if (state.hasKey) Text(stringResource(R.string.key_saved)) },
+            supportingText = { if (!state.hasKey && s.provider != ApiProvider.CUSTOM) Text(stringResource(R.string.key_missing, s.provider.displayName)) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { vm.saveKey(s.provider, key); key = "" }, enabled = key.isNotBlank()) { Text(stringResource(R.string.save_key)) }
+            if (state.hasKey) OutlinedButton(onClick = { vm.saveKey(s.provider, "") }) { Text(stringResource(R.string.remove_key)) }
+        }
+        OutlinedTextField(s.transcribeModel, { v -> vm.updateSettings { it.copy(transcribeModel = v.trim()) } }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.transcribe_model)) }, placeholder = { Text(s.provider.transcribeModel) })
+        OutlinedTextField(s.textModel, { v -> vm.updateSettings { it.copy(textModel = v.trim()) } }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.text_model)) }, placeholder = { Text(s.provider.textModel) })
+        Choice(
+            stringResource(R.string.speech_language), s.language,
+            listOf("auto", "en", "de").map { it to languageName(it) },
+        ) { code -> vm.updateSettings { it.copy(language = code) } }
+        HorizontalDivider()
+        SwitchRow(stringResource(R.string.ai_titles), s.aiTitles) { v -> vm.updateSettings { it.copy(aiTitles = v) } }
+    }
+}
+
+/** The "Recently deleted" folder: restore a recording or remove it for good. */
+@Composable
+fun TrashScreen(state: UiState, vm: MainViewModel) {
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    var emptying by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.loadTrash() }
+
+    Column(Modifier.fillMaxSize()) {
+        if (state.trash.isEmpty()) {
+            Text(stringResource(R.string.trash_empty_state), Modifier.padding(16.dp))
+        } else {
+            OutlinedButton(onClick = { emptying = true }, Modifier.padding(16.dp)) { Text(stringResource(R.string.empty_trash)) }
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(state.trash, key = { it.audio.uri.toString() }) { item ->
+                    val deleted = remember(item.deletedAt, locale) {
+                        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale)
+                            .format(Instant.ofEpochMilli(item.deletedAt).atZone(ZoneId.systemDefault()))
+                    }
+                    ListItem(
+                        headlineContent = { Text(item.title, maxLines = 2) },
+                        supportingContent = {
+                            Column {
+                                Text(stringResource(R.string.trash_deleted_on, deleted))
+                                Row {
+                                    TextButton(onClick = { vm.restore(item) }) { Text(stringResource(R.string.restore)) }
+                                    TextButton(onClick = { vm.deleteForever(item) }) { Text(stringResource(R.string.delete_forever)) }
+                                }
+                            }
+                        },
+                    )
+                    HorizontalDivider()
+                }
+            }
+        }
+    }
+    if (emptying) {
+        AlertDialog(
+            onDismissRequest = { emptying = false },
+            title = { Text(stringResource(R.string.empty_trash)) },
+            text = { Text(stringResource(R.string.empty_trash_confirm)) },
+            confirmButton = { TextButton(onClick = { emptying = false; vm.emptyTrash() }) { Text(stringResource(R.string.delete_forever)) } },
+            dismissButton = { TextButton(onClick = { emptying = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun Page(content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) { content() }
+}
+
+@Composable
+private fun Note(text: Int) = Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+fun SwitchRow(label: String, checked: Boolean, supporting: String? = null, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(label)
+            if (supporting != null) Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked, onChange)
+    }
+}
+
+/** A read-only field that opens a menu of [options] (id to label). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Choice(label: String?, selected: String, options: List<Pair<String, String>>, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }, modifier = modifier) {
+        OutlinedTextField(
+            value = options.firstOrNull { it.first == selected }?.second ?: selected,
+            onValueChange = {},
+            readOnly = true,
+            label = if (label != null) { { Text(label) } } else null,
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
+            modifier = Modifier.menuAnchor().fillMaxWidth(),
+        )
+        ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { (id, text) -> DropdownMenuItem(text = { Text(text) }, onClick = { open = false; onSelect(id) }) }
+        }
+    }
+}
+
+@Composable
+private fun unitName(u: String) = when (u) {
+    "weeks" -> stringResource(R.string.unit_weeks)
+    "months" -> stringResource(R.string.unit_months)
+    else -> stringResource(R.string.unit_days)
+}
+
+@Composable
+private fun languageName(code: String) = when (code) {
+    "en" -> stringResource(R.string.lang_en)
+    "de" -> stringResource(R.string.lang_de)
+    else -> stringResource(R.string.lang_auto)
+}

@@ -4,6 +4,7 @@ import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,7 +19,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.saveable.rememberSaveable
+import app.jotter.CloudState
+import android.content.ActivityNotFoundException
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -78,6 +90,7 @@ fun ListenTopBar(
     sort: SortOrder,
     onSort: (SortOrder) -> Unit,
     onProcess: () -> Unit,
+    onTrash: () -> Unit,
     onSettings: () -> Unit,
 ) {
     var sortOpen by remember { mutableStateOf(false) }
@@ -121,6 +134,7 @@ fun ListenTopBar(
                 IconButton(onClick = { moreOpen = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
                 DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.process_now)) }, onClick = { moreOpen = false; onProcess() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.recently_deleted)) }, onClick = { moreOpen = false; onTrash() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { moreOpen = false; onSettings() })
                 }
             }
@@ -131,7 +145,8 @@ fun ListenTopBar(
 @Composable
 fun ListenTab(state: UiState, vm: MainViewModel, query: String, sort: SortOrder, onOpen: (String) -> Unit) {
     if (!state.settings.folderSet || state.folderLost) return
-    val playing by vm.player.state.collectAsState()
+    val context = LocalContext.current
+    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<NoteItem?>(null) }
     var deleting by remember { mutableStateOf<NoteItem?>(null) }
     val notes = remember(state.notes, query, sort) {
@@ -146,61 +161,92 @@ fun ListenTab(state: UiState, vm: MainViewModel, query: String, sort: SortOrder,
         items(notes, key = { it.key }) { note ->
             NoteRow(
                 note,
-                loaded = playing.key == note.key,
-                onPlay = { vm.play(note.key) },
-                onOpen = { onOpen(note.key) },
+                expanded = expanded == note.key,
+                onToggle = {
+                    if (expanded == note.key) expanded = null else { expanded = note.key; vm.load(note.key) }
+                },
+                onShare = {
+                    val intent = vm.shareIntent(note.key)
+                    if (intent != null) try { context.startActivity(intent) } catch (_: ActivityNotFoundException) { }
+                },
                 onRename = { renaming = note },
                 onDelete = { deleting = note },
+                onRetranscribe = { vm.select(note.key); vm.retranscribe() },
+                onOpen = { onOpen(note.key) },
             )
             HorizontalDivider()
         }
     }
 
     renaming?.let { note -> RenameDialog(note.title, onDismiss = { renaming = null }) { vm.rename(note.key, it) } }
-    deleting?.let { note -> DeleteDialog(note.title, onDismiss = { deleting = null }) { vm.delete(note.key) } }
+    deleting?.let { note ->
+        DeleteDialog(note.title, toTrash = state.settings.trash, onDismiss = { deleting = null }) { vm.delete(note.key) }
+    }
 }
 
+/** One recording: a summary line; the selected row unfolds its actions underneath. */
 @Composable
-private fun NoteRow(note: NoteItem, loaded: Boolean, onPlay: () -> Unit, onOpen: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+private fun NoteRow(
+    note: NoteItem,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onShare: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    onRetranscribe: () -> Unit,
+    onOpen: () -> Unit,
+) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val date = remember(note.recordedAt, locale) {
         DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale)
             .format(Instant.ofEpochMilli(note.recordedAt).atZone(ZoneId.systemDefault()))
     }
-    var menuOpen by remember { mutableStateOf(false) }
+    var moreOpen by remember { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodySmall
     val unreadLabel = stringResource(R.string.unread)
+    val meta = listOfNotNull(
+        note.durationMs?.let { formatDuration(it) },
+        note.size?.let { Formatter.formatShortFileSize(context, it) },
+    ).joinToString(" · ")
 
-    Row(
-        Modifier.fillMaxWidth()
-            .background(if (loaded) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
-            .clickable(onClick = onPlay)
-            .padding(start = 8.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(8.dp).background(if (note.unread) StatusOn else Color.Transparent, CircleShape)
-                .then(if (note.unread) Modifier.semantics { contentDescription = unreadLabel } else Modifier),
-        )
-        Spacer(Modifier.size(8.dp))
-        Column(Modifier.weight(1f)) {
-            Text(note.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-            Text(date, style = small, color = muted)
-            if (!note.named) Text(stringResource(R.string.not_processed), style = small, color = muted)
-            note.error?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+    Column(Modifier.fillMaxWidth().background(if (expanded) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 8.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(8.dp).background(if (note.unread) StatusOn else Color.Transparent, CircleShape)
+                    .then(if (note.unread) Modifier.semantics { contentDescription = unreadLabel } else Modifier),
+            )
+            Spacer(Modifier.size(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(note.title, maxLines = if (expanded) 4 else 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+                Text(date, style = small, color = muted)
+                if (meta.isNotEmpty()) Text(meta, style = small, color = muted)
+                if (!note.named) Text(stringResource(R.string.not_processed), style = small, color = muted)
+                note.error?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+            }
+            Spacer(Modifier.size(8.dp))
+            when (note.cloud) {
+                CloudState.Done -> Icon(Icons.Filled.CloudDone, stringResource(R.string.cloud_done), tint = StatusOn)
+                CloudState.Pending -> Icon(Icons.Filled.CloudQueue, stringResource(R.string.cloud_pending), tint = muted)
+                CloudState.Error -> Icon(Icons.Filled.CloudOff, stringResource(R.string.cloud_error), tint = MaterialTheme.colorScheme.error)
+            }
         }
-        Column(Modifier.padding(start = 8.dp), horizontalAlignment = Alignment.End) {
-            Text(note.durationMs?.let { formatDuration(it) }.orEmpty(), style = MaterialTheme.typography.labelLarge)
-            Text(note.size?.let { Formatter.formatShortFileSize(context, it) }.orEmpty(), style = small, color = muted)
-        }
-        Box {
-            IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.open_transcript)) }, onClick = { menuOpen = false; onOpen() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { menuOpen = false; onRename() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { menuOpen = false; onDelete() })
+        AnimatedVisibility(expanded) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                IconButton(onClick = onShare) { Icon(Icons.Filled.Share, stringResource(R.string.share)) }
+                IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, stringResource(R.string.delete)) }
+                IconButton(onClick = onRename) { Icon(Icons.Filled.Edit, stringResource(R.string.rename)) }
+                Box {
+                    IconButton(onClick = { moreOpen = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
+                    DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.retranscribe)) }, onClick = { moreOpen = false; onRetranscribe() })
+                    }
+                }
+                IconButton(onClick = onOpen) { Icon(Icons.Filled.Fullscreen, stringResource(R.string.open_transcript)) }
             }
         }
     }

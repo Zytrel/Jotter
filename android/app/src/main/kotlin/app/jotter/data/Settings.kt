@@ -26,9 +26,48 @@ data class JotterSettings(
     val backupPruneUnit: String = "days",
     /** Ask the provider for a title; off = rule-based title only. */
     val aiTitles: Boolean = true,
+
+    // Tuning
+    /** "mic", "camcorder", "voice_recognition" or "unprocessed". */
+    val micSource: String = "mic",
+    /** "m4a" (AAC) or "ogg" (Opus, Android 10+). */
+    val format: String = "m4a",
+    val sampleRate: Int = 44_100,
+    /** The platform has no MediaRecorder hook for the effects: these two pick a microphone source that applies them. */
+    val noiseSuppression: Boolean = false,
+    val echoCancellation: Boolean = false,
+
+    // Files
+    /** Deleted recordings go to the "Recently deleted" folder first. */
+    val trash: Boolean = true,
+    val trashDays: Int = 30,
+    /** Number the first recording of a minute too: "2026-12-03 0505h (1)". */
+    val alwaysCounter: Boolean = false,
+    /** Keep a ".nomedia" file in the audio folder so gallery and music apps skip it. */
+    val hideFromMedia: Boolean = false,
+
+    // Advanced and troubleshooting
+    /** Dim the screen while recording or playing. */
+    val dimScreen: Boolean = false,
+    /** Warn when a recording picks up no sound or comes out shorter than it ran. */
+    val audioLossCheck: Boolean = true,
+    val backgroundPlayback: Boolean = true,
+    /** Put the ringer on vibrate while recording. */
+    val silenceDevice: Boolean = false,
+    val pauseOnCall: Boolean = true,
+    /** Ask other apps to pause their audio while a recording plays. */
+    val pauseOthersPlaying: Boolean = true,
+    /** Ask other apps to pause their audio while recording. */
+    val pauseOthersRecording: Boolean = false,
+    /** Use the chosen format even when the device does not list an encoder for it. */
+    val forceFormat: Boolean = false,
 ) {
     val folderSet get() = folderUri.isNotEmpty()
 }
+
+val MIC_SOURCES = listOf("mic", "camcorder", "voice_recognition", "unprocessed")
+val FORMATS = listOf("m4a", "ogg")
+val SAMPLE_RATES = listOf(16_000, 22_050, 32_000, 44_100, 48_000)
 
 /** Plain settings in SharedPreferences. Never holds an API key. */
 class SettingsStore(context: Context) {
@@ -46,6 +85,23 @@ class SettingsStore(context: Context) {
         backupPrune = prefs.getBoolean("backupPrune", false),
         backupPruneValue = prefs.getInt("backupPruneValue", 90).coerceAtLeast(1),
         backupPruneUnit = prefs.getString("backupPruneUnit", "days")?.takeIf { it in BackupPrune.UNITS } ?: "days",
+        micSource = prefs.getString("micSource", "mic")?.takeIf { it in MIC_SOURCES } ?: "mic",
+        format = prefs.getString("format", "m4a")?.takeIf { it in FORMATS } ?: "m4a",
+        sampleRate = prefs.getInt("sampleRate", 44_100).takeIf { it in SAMPLE_RATES } ?: 44_100,
+        noiseSuppression = prefs.getBoolean("noiseSuppression", false),
+        echoCancellation = prefs.getBoolean("echoCancellation", false),
+        trash = prefs.getBoolean("trash", true),
+        trashDays = prefs.getInt("trashDays", 30).coerceIn(1, 365),
+        alwaysCounter = prefs.getBoolean("alwaysCounter", false),
+        hideFromMedia = prefs.getBoolean("hideFromMedia", false),
+        dimScreen = prefs.getBoolean("dimScreen", false),
+        audioLossCheck = prefs.getBoolean("audioLossCheck", true),
+        backgroundPlayback = prefs.getBoolean("backgroundPlayback", true),
+        silenceDevice = prefs.getBoolean("silenceDevice", false),
+        pauseOnCall = prefs.getBoolean("pauseOnCall", true),
+        pauseOthersPlaying = prefs.getBoolean("pauseOthersPlaying", true),
+        pauseOthersRecording = prefs.getBoolean("pauseOthersRecording", false),
+        forceFormat = prefs.getBoolean("forceFormat", false),
     )
 
     fun save(s: JotterSettings) {
@@ -61,6 +117,23 @@ class SettingsStore(context: Context) {
             .putBoolean("backupPrune", s.backupPrune)
             .putInt("backupPruneValue", s.backupPruneValue)
             .putString("backupPruneUnit", s.backupPruneUnit)
+            .putString("micSource", s.micSource)
+            .putString("format", s.format)
+            .putInt("sampleRate", s.sampleRate)
+            .putBoolean("noiseSuppression", s.noiseSuppression)
+            .putBoolean("echoCancellation", s.echoCancellation)
+            .putBoolean("trash", s.trash)
+            .putInt("trashDays", s.trashDays)
+            .putBoolean("alwaysCounter", s.alwaysCounter)
+            .putBoolean("hideFromMedia", s.hideFromMedia)
+            .putBoolean("dimScreen", s.dimScreen)
+            .putBoolean("audioLossCheck", s.audioLossCheck)
+            .putBoolean("backgroundPlayback", s.backgroundPlayback)
+            .putBoolean("silenceDevice", s.silenceDevice)
+            .putBoolean("pauseOnCall", s.pauseOnCall)
+            .putBoolean("pauseOthersPlaying", s.pauseOthersPlaying)
+            .putBoolean("pauseOthersRecording", s.pauseOthersRecording)
+            .putBoolean("forceFormat", s.forceFormat)
             .apply()
     }
 }
