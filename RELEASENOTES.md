@@ -8,6 +8,7 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 - Android: the Play button of a note is now the same gold disc as the record button, with a ring that pulses during playback, and has a little more room around it.
 - Android: on the recording screen, the dot and "Recording…" are centred together under the time.
+- Windows and Android: in the release notes, the "Installed" badge is centred on the version number.
 
 ## 1.1.3-Alpha1 (2026-12-21)
 
