@@ -24,6 +24,8 @@ data class SyncEntry(
     val sha256: String = "",
     /** The note the Drive file belongs to (see [NoteIds]); "" until Drive gave one. */
     val noteId: String = "",
+    /** The Drive version with the original that was already fetched (or found here) for this file, so it is fetched only once. */
+    val originFetched: String = "",
 ) {
     val remoteUnknown get() = remoteSize < 0
 
@@ -51,6 +53,14 @@ interface LocalFolder {
     fun keepReplaced(name: String)
     /** The Drive properties of a recording this app edited (see [AudioProps]), or null. */
     fun audioMark(name: String): AudioProps? = null
+    /** Originals are kept here (backups on): only then is an original kept on Drive or fetched from there. */
+    val keepsOriginals: Boolean get() = false
+    /** The untouched original of the edited recording [name], when it is on this device. */
+    fun originalOf(name: String): (() -> InputStream)? = null
+    /** True when the untouched original with this SHA-256 is on this device. */
+    fun hasOriginal(origin: String): Boolean = true
+    /** Stores what [writer] gives as the untouched original of [name] (for Restore), when its SHA-256 is [origin]; false when it is not. */
+    fun adoptOriginal(name: String, origin: String, writer: (OutputStream) -> Unit): Boolean = false
 }
 
 data class DriveSyncReport(
@@ -59,9 +69,11 @@ data class DriveSyncReport(
     val dotsCleared: Boolean = false,
     /** Transcripts renamed (here and on Drive) to the name of their recording, found by the note id. */
     val paired: Int = 0,
+    /** Untouched originals of recordings edited elsewhere, fetched from Drive into the Backup folder (Restore works here then). */
+    val originals: Int = 0,
 ) {
     /** The audio folder's content changed (the note list has to be read again). */
-    val localChanged get() = downloaded + renamed + removedLocally + paired > 0 || dotsCleared
+    val localChanged get() = downloaded + renamed + removedLocally + paired + originals > 0 || dotsCleared
 }
 
 /**
@@ -79,7 +91,7 @@ class DriveSync(
     private val log: (String) -> Unit = {},
 ) {
     fun run(): DriveSyncReport {
-        var down = 0; var up = 0; var renamed = 0; var removed = 0; var trashed = 0; var paired = 0
+        var down = 0; var up = 0; var renamed = 0; var removed = 0; var trashed = 0; var paired = 0; var originals = 0
 
         var remoteFiles = remote.list(folderId)
             .filter { !it.isFolder && !it.isGoogleDoc && safeName(it.name) && DriveSyncRules.isSupported(it.name) }
@@ -211,6 +223,7 @@ class DriveSync(
         }
 
         paired = pairTranscripts(remoteFiles, held)
+        originals = fetchOriginals(remoteFiles, held)
 
         // 4. Push: new local files, then local changes.
         val localFiles = local.list().filter { DriveSyncRules.isSupported(it.name) && safeName(it.name) }
@@ -235,7 +248,20 @@ class DriveSync(
                 candidates.firstOrNull { it.sha256.equals(hash, ignoreCase = true) }?.let { AudioProps(it.audioMark + ":" + hash, it.audioOrigin.ifEmpty { null }) }
             }
             val note = noteOf(f.name) ?: NoteIds.new()
-            val created = remote.create(folderId, f.name, DriveSyncRules.mimeOf(f.name), property ?: local.audioMark(f.name), note) { local.open(f.name) }
+            val mime = DriveSyncRules.mimeOf(f.name)
+            val props = property ?: local.audioMark(f.name)
+            val origin = originToKeep(f.name, props)
+            val original = origin?.let { local.originalOf(f.name) }
+            var created: RemoteFile
+            if (origin != null && original != null) {
+                // Edited before its first upload: the original goes up first and is kept as a version, then the edit goes on top.
+                created = remote.create(folderId, f.name, mime, null, note) { original() }
+                val kept = keep(created, origin)
+                created = remote.updateContent(created.id, mime, props) { local.open(f.name) }.let { if (kept != null) it.copy(originRevision = kept) else it }
+            } else {
+                created = remote.create(folderId, f.name, mime, props, note) { local.open(f.name) }
+                if (origin != null) keep(created, origin)?.let { created = created.copy(originRevision = it) }
+            }
             state[created.id] = SyncEntry(f.name, noteId = note).withRemote(created).withLocal(local.stat(f.name) ?: f); up++
             log("Drive: uploaded ${f.name}"); save()
         }
@@ -244,7 +270,20 @@ class DriveSync(
             if (id in held) continue
             val f = local.stat(e.name) ?: continue
             if (!e.localChanged(f)) continue
-            val updated = remote.updateContent(id, DriveSyncRules.mimeOf(e.name), local.audioMark(e.name)) { local.open(e.name) }
+            val mime = DriveSyncRules.mimeOf(e.name)
+            val props = local.audioMark(e.name)
+            val origin = originToKeep(e.name, props)
+            val current = remoteFiles.firstOrNull { it.id == id }
+            var kept = current?.originRevision?.ifEmpty { null }
+            if (origin != null && kept == null) {
+                // Before the edit replaces the Drive content: keep the original there as a version. It is either what Drive has
+                // right now, or the copy here, uploaded first.
+                val original = local.originalOf(e.name)
+                if (current != null && current.sha256.equals(origin, ignoreCase = true)) kept = keep(current, origin)
+                else if (original != null) kept = keep(remote.updateContent(id, mime, null) { original() }, origin)
+            }
+            val updated = remote.updateContent(id, mime, props) { local.open(e.name) }
+            if (origin != null && kept == null) keep(updated, origin)   // only states were recorded: the audio is the original
             state[id] = e.withRemote(updated).withLocal(local.stat(e.name) ?: f); up++
             log("Drive: updated ${e.name}"); save()
         }
@@ -259,7 +298,48 @@ class DriveSync(
             }
         }
         save()
-        return DriveSyncReport(down, up, renamed, removed, trashed, paired = paired)
+        return DriveSyncReport(down, up, renamed, removed, trashed, paired = paired, originals = originals)
+    }
+
+    /** The SHA-256 of the untouched original of an edited recording, when originals are kept here. */
+    private fun originToKeep(name: String, props: AudioProps?): String? =
+        props?.origin?.takeIf { it.isNotEmpty() && local.keepsOriginals && !NoteIds.isTranscript(name) }
+
+    /** Keeps the Drive version of [file] when it is the original; returns its id, or null. */
+    private fun keep(file: RemoteFile, origin: String): String? {
+        if (file.headRevision.isEmpty() || !file.sha256.equals(origin, ignoreCase = true)) return null
+        remote.keepOriginal(file.id, file.headRevision)
+        log("Drive: kept the original of ${file.name} as a version on Drive")
+        return file.headRevision
+    }
+
+    /**
+     * A recording edited on another device: its untouched original, kept on Drive as a version, is fetched into the Backup folder
+     * once (when it is not here yet), so Restore works here too. Only with backups on, and only what matches the original's digest.
+     */
+    private fun fetchOriginals(remoteFiles: List<RemoteFile>, held: Set<String>): Int {
+        if (!local.keepsOriginals) return 0
+        var count = 0
+        for (r in remoteFiles) {
+            val rev = r.originRevision.ifEmpty { null } ?: continue
+            val origin = r.audioOrigin.ifEmpty { null } ?: continue
+            if (r.audioMark.isEmpty() || r.id in held || NoteIds.isTranscript(r.name)) continue
+            val e = state[r.id] ?: continue
+            if (e.originFetched == rev || e.name != r.name || local.stat(r.name) == null) continue
+            if (!local.hasOriginal(origin)) {
+                val ok = try {
+                    local.adoptOriginal(r.name, origin) { remote.downloadRevision(r.id, rev, it) }
+                } catch (ex: java.io.IOException) {
+                    log("Drive: fetching the original of ${r.name} failed, trying again next time: ${ex.message}"); continue
+                } catch (ex: IllegalStateException) {
+                    log("Drive: fetching the original of ${r.name} failed, trying again next time: ${ex.message}"); continue
+                }
+                if (ok) { count++; log("Drive: fetched the original of ${r.name} into the Backup folder") }
+                else log("Drive: the kept original of ${r.name} is not the one it was made from; not used")
+            }
+            state[r.id] = e.copy(originFetched = rev); save()
+        }
+        return count
     }
 
     /** A new local file belongs to the note of the synced file of the same name (its recording or transcript); null for a new note. */

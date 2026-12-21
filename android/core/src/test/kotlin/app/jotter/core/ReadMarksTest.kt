@@ -22,6 +22,8 @@ private class MarkDrive : RemoteDrive {
     override fun trash(id: String) = error("not used")
     override fun markRead(id: String) { files[id] = files.getValue(id).copy(read = true) }
     override fun setNoteId(id: String, noteId: String) = error("not used")
+    override fun keepOriginal(id: String, revision: String) = error("not used")
+    override fun downloadRevision(id: String, revision: String, sink: OutputStream) = error("not used")
 }
 
 class ReadMarksTest {

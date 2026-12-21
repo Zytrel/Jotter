@@ -267,6 +267,25 @@ class NoteStore(private val context: Context, treeUri: String) {
         return name
     }
 
+    /** Puts [source] into the "Backup" subfolder as [fileName] (or "name (2).ext" and so on when taken) and returns the copy's name. */
+    fun backupFrom(source: java.io.File, fileName: String): String {
+        val dir = root ?: error("No audio folder")
+        val backupDir = dir.findFile(BACKUP_FOLDER)?.takeIf { it.isDirectory } ?: dir.createDirectory(BACKUP_FOLDER) ?: error("Cannot create backup folder")
+        val base = fileName.substringBeforeLast('.')
+        val extension = fileName.substringAfterLast('.', "")
+        var name = fileName
+        var i = 2
+        while (backupDir.findFile(name) != null) name = "$base ($i).$extension".also { i++ }
+        val target = backupDir.createFile(mimeOfName(fileName), name) ?: error("Cannot create backup file")
+        try {
+            resolver.openOutputStream(target.uri)?.use { out -> source.inputStream().use { it.copyTo(out) } } ?: error("Cannot write backup")
+        } catch (e: Exception) {
+            target.delete()
+            throw e
+        }
+        return target.name ?: name
+    }
+
     /** A copy in the "Backup" subfolder by its name; null when it is gone. */
     fun findBackup(name: String): DocumentFile? = entries(backupDir()).firstOrNull { it.isFile && it.name == name }?.file
 

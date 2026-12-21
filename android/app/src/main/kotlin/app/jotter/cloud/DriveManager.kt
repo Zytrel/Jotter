@@ -104,12 +104,12 @@ class DriveManager private constructor(private val app: Application) {
      * Mirrors the audio folder with the Drive folder in both directions (see [DriveSync]). Safe to call often: runs one at a time.
      * Returns null when Drive is off or the run failed (the error is in [state]).
      */
-    suspend fun sync(store: NoteStore, toTrash: Boolean): DriveSyncReport? {
+    suspend fun sync(store: NoteStore, toTrash: Boolean, keepOriginals: Boolean): DriveSyncReport? {
         if (!this.store.enabled) return null
         return lock.withLock {
             _state.update { it.copy(syncing = true, error = null) }
             try {
-                val report = withContext(Dispatchers.IO) { run(store, toTrash) }
+                val report = withContext(Dispatchers.IO) { run(store, toTrash, keepOriginals) }
                 this.store.lastSync = System.currentTimeMillis()
                 val marks = withContext(Dispatchers.IO) { audio() }
                 _state.update { it.copy(syncing = false, error = null, needsSignIn = false, lastSync = this.store.lastSync, audio = marks) }
@@ -120,7 +120,7 @@ class DriveManager private constructor(private val app: Application) {
         }
     }
 
-    private suspend fun run(noteStore: NoteStore, toTrash: Boolean): DriveSyncReport {
+    private suspend fun run(noteStore: NoteStore, toTrash: Boolean, keepOriginals: Boolean): DriveSyncReport {
         val token = when (val r = GoogleAuthorizer.authorize(app)) {
             is AuthResult.Token -> r.accessToken
             is AuthResult.Consent -> throw SignInNeeded()
@@ -135,7 +135,7 @@ class DriveManager private constructor(private val app: Application) {
             entries.clear()
             store.saveEntries(entries)
         }
-        val report = DriveSync(api, SafLocalFolder(app, noteStore, toTrash), folder, entries, { store.saveEntries(entries) }).run()
+        val report = DriveSync(api, SafLocalFolder(app, noteStore, toTrash, keepOriginals), folder, entries, { store.saveEntries(entries) }).run()
         // Notes opened here are marked on Drive; notes opened on another device lose their dot here.
         val unread = UnreadTracker(app)
         val dotsCleared = unread.applyRead(ReadMarks.sync(api, folder, unread.opened()))

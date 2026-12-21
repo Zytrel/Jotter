@@ -11,6 +11,7 @@ import kotlin.test.assertTrue
 
 /** Drive's checksum of a file, as the real API gives it (lower-case hex). */
 private fun md5Of(data: String) = java.security.MessageDigest.getInstance("MD5").digest(data.toByteArray()).toHexString()
+private fun sha256Of(data: String) = java.security.MessageDigest.getInstance("SHA-256").digest(data.toByteArray()).toHexString()
 
 private class FakeDrive : RemoteDrive {
     class Item(var file: RemoteFile, var data: String)
@@ -22,10 +23,19 @@ private class FakeDrive : RemoteDrive {
 
     fun put(name: String, data: String, md5: String = md5Of(data), modified: Long = ++clock, created: Long = modified): String {
         val id = "D${nextId++}"
-        items[id] = Item(RemoteFile(id, name, "application/octet-stream", data.length.toLong(), md5, created, modified), data)
+        val rev = "R${++revs}"; revisions[id to rev] = data
+        items[id] = Item(RemoteFile(id, name, "application/octet-stream", data.length.toLong(), md5, created, modified, sha256 = sha256Of(data), headRevision = rev), data)
         return id
     }
-    fun change(id: String, data: String) { items.getValue(id).let { it.data = data; it.file = it.file.copy(size = data.length.toLong(), md5 = md5Of(data), modified = ++clock) } }
+    fun change(id: String, data: String) {
+        val rev = "R${++revs}"; revisions[id to rev] = data
+        items.getValue(id).let { it.data = data; it.file = it.file.copy(size = data.length.toLong(), md5 = md5Of(data), modified = ++clock, sha256 = sha256Of(data), headRevision = rev) }
+    }
+    var revs = 0
+    val revisions = mutableMapOf<Pair<String, String>, String>()
+    val kept = mutableListOf<Pair<String, String>>()
+    override fun keepOriginal(id: String, revision: String) { kept += id to revision; items.getValue(id).let { it.file = it.file.copy(originRevision = revision) } }
+    override fun downloadRevision(id: String, revision: String, sink: OutputStream) { calls += "revision $id $revision"; sink.write(revisions.getValue(id to revision).toByteArray()) }
     fun trashOnDrive(id: String) { items.remove(id); trashed += id }
 
     override fun list(folderId: String) = items.values.map { it.file }
@@ -84,6 +94,17 @@ private class FakeFolder : LocalFolder {
     val marks = mutableMapOf<String, String>()
     val origins = mutableMapOf<String, String>()
     override fun audioMark(name: String) = marks[name]?.let { AudioProps(it, origins[name]) }
+    /** Untouched originals here, by their SHA-256 (as the Backup folder holds them). */
+    val originals = mutableMapOf<String, String>()
+    var keeps = false
+    override val keepsOriginals get() = keeps
+    override fun originalOf(name: String): (() -> InputStream)? = origins[name]?.let { originals[it] }?.let { text -> { ByteArrayInputStream(text.toByteArray()) } }
+    override fun hasOriginal(origin: String) = origin in originals
+    override fun adoptOriginal(name: String, origin: String, writer: (OutputStream) -> Unit): Boolean {
+        val out = java.io.ByteArrayOutputStream(); writer(out)
+        if (!sha256Of(out.toString()).equals(origin, ignoreCase = true)) return false
+        originals[origin] = out.toString(); return true
+    }
 }
 
 class DriveSyncTest {
@@ -634,5 +655,90 @@ class DriveSyncTest {
         assertEquals(oldText, drive.items.getValue(text).file.name)
         assertEquals("transcript", folder.data[oldText])
         assertEquals("recorded", folder.data[old])
+    }
+
+    // The untouched original of an edited recording is kept on Drive as a version of its file, so every device can restore it.
+
+    private val original = "original audio"
+    private val origin = sha256Of(original)
+
+    /** What normalizing does here: the original into the Backup folder, the edited audio in its place, with its receipt. */
+    private fun FakeFolder.edit(name: String, content: String) {
+        originals[origin] = original
+        put(name, content); marks[name] = "N:" + sha256Of(content).uppercase(); origins[name] = origin
+    }
+
+    private inner class Phone {
+        val folder = FakeFolder().apply { keeps = true }
+        val state = linkedMapOf<String, SyncEntry>()
+        fun sync() = DriveSync(drive, folder, "F", state, {}).run()
+    }
+
+    @Test fun anEditKeepsTheOriginalOnDriveAndAnotherDeviceFetchesIt() {
+        folder.keeps = true
+        val id = drive.put("note.m4a", original)
+        val phone = Phone()
+        sync(); phone.sync()
+        folder.edit("note.m4a", "normalized")
+        sync()
+        val (file, rev) = drive.kept.single()
+        assertEquals(id, file)
+        assertEquals(original, drive.revisions.getValue(id to rev))
+        assertEquals("normalized", drive.items.getValue(id).data)
+        assertEquals(rev, drive.items.getValue(id).file.originRevision)
+
+        val r = phone.sync()
+        assertEquals(1, r.originals)
+        assertEquals("normalized", phone.folder.data["note.m4a"])
+        assertEquals(original, phone.folder.originals[origin])
+        assertEquals(0, phone.sync().originals)   // only once
+    }
+
+    @Test fun aRecordingEditedBeforeItsFirstUploadPutsItsOriginalUpFirst() {
+        folder.keeps = true
+        folder.edit("note.m4a", "normalized")
+        sync()
+        val (id, rev) = drive.kept.single()
+        assertEquals(original, drive.revisions.getValue(id to rev))
+        assertEquals(listOf("note.m4a"), drive.names())
+        assertEquals("normalized", drive.items.getValue(id).data)
+        val phone = Phone()
+        phone.sync()
+        assertEquals(original, phone.folder.originals[origin])
+    }
+
+    @Test fun withoutBackupsNothingIsKeptOrFetched() {
+        drive.put("note.m4a", original)
+        sync()
+        folder.edit("note.m4a", "normalized")
+        sync()
+        assertTrue(drive.kept.isEmpty())
+    }
+
+    @Test fun aKeptVersionThatIsNotTheOriginalIsNotUsedAndNotFetchedAgain() {
+        folder.keeps = true
+        val id = drive.put("note.m4a", original)
+        val phone = Phone()
+        sync(); phone.sync()
+        folder.edit("note.m4a", "normalized")
+        sync()
+        drive.revisions[drive.kept.single()] = "something else"
+        assertEquals(0, phone.sync().originals)
+        assertTrue(phone.folder.originals.isEmpty())
+        drive.calls.clear()
+        phone.sync()
+        assertTrue(drive.calls.isEmpty(), "nothing fetched again: ${drive.calls}")
+        assertEquals(origin, drive.items.getValue(id).file.audioOrigin)
+    }
+
+    @Test fun aSecondEditKeepsTheSameOriginal() {
+        folder.keeps = true
+        drive.put("note.m4a", original)
+        sync()
+        folder.edit("note.m4a", "normalized")
+        sync()
+        folder.edit("note.m4a", "normalized and trimmed")
+        sync()
+        assertEquals(1, drive.kept.size)
     }
 }

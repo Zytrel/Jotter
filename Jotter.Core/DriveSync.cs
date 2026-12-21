@@ -4,9 +4,10 @@ namespace Jotter.Core;
 
 /// <param name="Marked">Recordings whose edit status changed on Drive while their audio stayed the same.</param>
 /// <param name="Paired">Transcripts renamed (here and on Drive) to the name of their recording, found by the note id.</param>
-public record DriveSyncReport(int Downloaded, int Uploaded, int Trashed, int Skipped, int RemovedLocally = 0, int Marked = 0, int Paired = 0)
+/// <param name="Originals">Untouched originals of recordings edited elsewhere, fetched from Drive into the backup folder (Restore works here then).</param>
+public record DriveSyncReport(int Downloaded, int Uploaded, int Trashed, int Skipped, int RemovedLocally = 0, int Marked = 0, int Paired = 0, int Originals = 0)
 {
-    public bool Changed => Downloaded + Uploaded + Trashed + RemovedLocally + Paired > 0;
+    public bool Changed => Downloaded + Uploaded + Trashed + RemovedLocally + Paired + Originals > 0;
 }
 
 /// <summary>What was synced for one Drive file the last time: its name, remote fingerprint and the local file's size/time.</summary>
@@ -20,6 +21,8 @@ public class DriveSyncEntry
     public string AudioMark { get; set; } = "";
     /// <summary>The note the Drive file belongs to (see <see cref="NoteIds"/>); "" until Drive gave one.</summary>
     public string NoteId { get; set; } = "";
+    /// <summary>The Drive version with the original that was already fetched (or found here) for this file, so it is fetched only once.</summary>
+    public string OriginFetched { get; set; } = "";
 }
 
 public class DriveSyncState
@@ -32,8 +35,10 @@ public class DriveSyncState
 /// Two-way mirror between a Drive folder and a local working folder. Jotter itself only ever works on the local folder; this
 /// brings new recordings down before a run, and uploads results (renamed and normalized audio, transcripts) and removals after.
 /// Nothing is ever deleted for good: removals go to the Drive trash here, and a file deleted on Drive goes to the Recycle Bin here (when unchanged since the last sync; otherwise it stays and is uploaded again).
+/// With <paramref name="backup"/> (backups of originals on), the untouched original of an edited recording is kept on Drive as a version of
+/// its file, and an original kept there by another device is fetched into the backup folder, so Restore works on every device.
 /// </summary>
-public class DriveSync(IDriveApi api, string folderId, string localDir, string? stateDir = null, AudioEditHistory? audioHistory = null)
+public class DriveSync(IDriveApi api, string folderId, string localDir, string? stateDir = null, AudioEditHistory? audioHistory = null, OriginalBackup? backup = null)
 {
     /// <summary>Where the sync state lives: outside the audio folder, one file per local folder and Drive folder.</summary>
     public static string DefaultStateDir { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "drive-state");
@@ -111,7 +116,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     {
         Directory.CreateDirectory(localDir);
         var state = LoadState();
-        int down = 0, up = 0, trashed = 0, skipped = 0, removed = 0, marked = 0, paired = 0;
+        int down = 0, up = 0, trashed = 0, skipped = 0, removed = 0, marked = 0, paired = 0, originals = 0;
 
         var remote = (await api.ListAsync(folderId, ct))
             .Where(f => !f.IsFolder && !f.IsGoogleDoc && SafeName(f.Name) && IsSupported(f.Name))
@@ -269,6 +274,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         }
 
         paired = await PairTranscriptsAsync(remote, state, held, ct);
+        originals = await FetchOriginalsAsync(remote, state, held, ct);
 
         // Push, part 1: new local files and local changes.
         var tracked = state.Files.Values.Select(v => v.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -278,7 +284,21 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             var name = Path.GetFileName(path);
             if (tracked.Contains(name) || heldNames.Contains(name)) continue;
             var note = NoteOf(state, name) ?? NoteIds.New();
-            var created = await api.CreateAsync(folderId, name, path, note, ct);
+            var keep = OriginToKeep(path);
+            DriveFile created;
+            if (keep is { Local: { } original })
+            {
+                // Edited before its first upload: the original goes up first and is kept as a version, then the edit goes on top.
+                created = await api.CreateAsync(folderId, name, original, note, ct);
+                var kept = await KeepAsync(created, keep.Value.Origin, ct);
+                created = await api.UpdateContentAsync(created.Id, path, ct);
+                created = created with { OriginRevision = kept };
+            }
+            else
+            {
+                created = await api.CreateAsync(folderId, name, path, note, ct);
+                if (keep != null) created = created with { OriginRevision = await KeepAsync(created, keep.Value.Origin, ct) };
+            }
             var ne = new DriveSyncEntry(); Remember(ne, created, path); ne.NoteId = created.NoteId ?? note; state.Files[created.Id] = ne; up++;
             Log.Info("Drive: uploaded " + name);
             SaveState(state);
@@ -289,7 +309,18 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             if (held.Contains(id)) continue;
             var path = Path.Combine(localDir, e.Name);
             if (!File.Exists(path) || !LocalChanged(e, path)) continue;
+            var keep = OriginToKeep(path);
+            var current = remote.FirstOrDefault(f => f.Id == id);
+            string? kept = current?.OriginRevision;
+            if (keep != null && kept == null)
+            {
+                // Before the edit replaces the Drive content: keep the original there as a version. It is either what Drive has
+                // right now, or the copy here, uploaded first.
+                if (current != null && current.Sha256 == keep.Value.Origin) kept = await KeepAsync(current, keep.Value.Origin, ct);
+                else if (keep.Value.Local is { } original) kept = await KeepAsync(await api.UpdateContentAsync(id, original, ct), keep.Value.Origin, ct);
+            }
             var updated = await api.UpdateContentAsync(id, path, ct);
+            if (keep != null && kept == null) await KeepAsync(updated, keep.Value.Origin, ct);   // only states were recorded: the audio is the original
             Remember(e, updated, path); up++;
             Log.Info("Drive: updated " + e.Name);
             SaveState(state);
@@ -308,7 +339,60 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
 
         SaveState(state);
         Log.Info($"Drive sync: {down} downloaded, {up} uploaded, {trashed} moved to trash, {removed} removed here, {skipped} skipped");
-        return new DriveSyncReport(down, up, trashed, skipped, removed, marked, paired);
+        return new DriveSyncReport(down, up, trashed, skipped, removed, marked, paired, originals);
+    }
+
+    /// <summary>The digest of the untouched original of an edited recording, and where it is here (null when not on this computer).</summary>
+    (string Origin, string? Local)? OriginToKeep(string path)
+    {
+        if (audioHistory == null || backup == null || NoteIds.IsTranscript(path)) return null;
+        if (audioHistory.ExportMark(path) is not { Origin: { } origin }) return null;
+        return (origin, audioHistory.Read(path)?.Original);
+    }
+
+    /// <summary>Keeps the Drive version of <paramref name="file"/> when it is the original; returns its id, or null.</summary>
+    async Task<string?> KeepAsync(DriveFile file, string origin, CancellationToken ct)
+    {
+        if (file.HeadRevision.Length == 0 || !file.Sha256.Equals(origin, StringComparison.OrdinalIgnoreCase)) return null;
+        await api.KeepOriginalAsync(file.Id, file.HeadRevision, ct);
+        Log.Info($"Drive: kept the original of {file.Name} as a version on Drive");
+        return file.HeadRevision;
+    }
+
+    /// <summary>
+    /// A recording edited on another device: its untouched original, kept on Drive as a version, is fetched into the backup folder
+    /// once (when it is not here yet), so Restore works here too. Only with backups on, and only what matches the original's digest.
+    /// </summary>
+    async Task<int> FetchOriginalsAsync(List<DriveFile> remote, DriveSyncState state, HashSet<string> held, CancellationToken ct)
+    {
+        if (audioHistory == null || backup == null) return 0;
+        var count = 0;
+        foreach (var r in remote)
+        {
+            if (r.OriginRevision is not { } rev || r.AudioOrigin is not { } origin || r.AudioMark == null || held.Contains(r.Id)) continue;
+            if (!state.Files.TryGetValue(r.Id, out var e) || e.OriginFetched == rev || !e.Name.Equals(r.Name, StringComparison.Ordinal)) continue;
+            var path = Path.Combine(localDir, r.Name);
+            if (!File.Exists(path) || !Loudness.CanNormalize(path)) continue;
+            ct.ThrowIfCancellationRequested();
+            if (!audioHistory.HasOriginal(origin, path))
+            {
+                var target = backup.FreePath(r.Name);
+                var tmp = target + ".download";
+                try
+                {
+                    await api.DownloadRevisionAsync(r.Id, rev, tmp, ct);
+                    File.Move(tmp, target);
+                    if (audioHistory.AdoptOriginal(target, origin)) { count++; Log.Info($"Drive: fetched the original of {r.Name} into the backup folder"); }
+                    else { File.Delete(target); Log.Info($"Drive: the kept original of {r.Name} is not the one it was made from; not used"); }
+                }
+                catch (IOException ex) { Log.Info($"Drive: fetching the original of {r.Name} failed, trying again next time: {ex.Message}"); continue; }
+                catch (HttpRequestException ex) { Log.Info($"Drive: fetching the original of {r.Name} failed, trying again next time: {ex.Message}"); continue; }
+                finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
+            }
+            e.OriginFetched = rev;
+            SaveState(state);
+        }
+        return count;
     }
 
     /// <summary>A new local file belongs to the note of the synced file of the same name (its recording or transcript); null for a new note.</summary>

@@ -99,7 +99,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             }
 
             val drive = DriveManager.get(app)
-            if (drive.enabled) drive.sync(store, settings.trash)
+            if (drive.enabled) drive.sync(store, settings.trash, settings.backupOriginals)
             return Result.success()
         } catch (e: CancellationException) {
             throw e

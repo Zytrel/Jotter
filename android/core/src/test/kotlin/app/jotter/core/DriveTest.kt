@@ -115,6 +115,27 @@ class DriveTest {
         }
     }
 
+    @Test fun theOriginalVersionIsKeptForeverNamedAndDownloaded() {
+        MockWebServer().use { s ->
+            s.enqueue(MockResponse().setBody("""{"id":"R1"}""")); s.enqueue(MockResponse().setBody("""{"id":"F1"}""")); s.enqueue(MockResponse().setBody("original"))
+            s.enqueue(MockResponse().setBody("""{"files":[{"id":"F1","name":"a.m4a","headRevisionId":"R2","properties":{"jotterOriginRev":"R1"}},{"id":"F2","name":"b.m4a","properties":{"jotterOriginRev":"../x?y"}}]}"""))
+            val api = DriveApi({ "t" }, s.url("/").toString().trimEnd('/'))
+            api.keepOriginal("F1", "R1")
+            val keep = s.takeRequest()
+            assertEquals("PATCH", keep.method)
+            assertTrue(keep.path!!.startsWith("/drive/v3/files/F1/revisions/R1"))
+            assertEquals("""{"keepForever":true}""", keep.body.readUtf8())
+            assertEquals("""{"properties":{"jotterOriginRev":"R1"}}""", s.takeRequest().body.readUtf8())
+            val out = java.io.ByteArrayOutputStream()
+            api.downloadRevision("F1", "R1", out)
+            assertEquals("original", out.toString())
+            assertTrue(s.takeRequest().path!!.startsWith("/drive/v3/files/F1/revisions/R1?alt=media"))
+            val files = api.list("FOLD")
+            assertEquals(listOf("R1", ""), files.map { it.originRevision })   // a value that is not a plain id is ignored
+            assertEquals("R2", files[0].headRevision)
+        }
+    }
+
     @Test fun downloadStreamsTheContent() {
         MockWebServer().use { s ->
             s.enqueue(MockResponse().setBody("hello"))

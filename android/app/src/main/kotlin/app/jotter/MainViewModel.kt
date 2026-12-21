@@ -528,7 +528,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (drive.enabled) {
                     lock.withLock {
                         val store = withContext(Dispatchers.IO) { store() } ?: return@withLock
-                        drive.sync(store, _state.value.settings.trash)
+                        drive.sync(store, _state.value.settings.trash, _state.value.settings.backupOriginals)
                     }
                 }
             } finally {
@@ -551,7 +551,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             lock.withLock {
                 val store = withContext(Dispatchers.IO) { store() } ?: return@withLock
-                drive.sync(store, _state.value.settings.trash)
+                drive.sync(store, _state.value.settings.trash, _state.value.settings.backupOriginals)
             }
         }
     }

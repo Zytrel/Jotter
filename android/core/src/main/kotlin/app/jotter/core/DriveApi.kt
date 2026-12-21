@@ -36,6 +36,10 @@ data class RemoteFile(
     val audioOrigin: String = "",
     /** The note this file belongs to (see [NoteIds]); empty for a file uploaded before note ids existed. */
     val noteId: String = "",
+    /** Drive's id of the current content version; needed to keep it as the original before an edit replaces it. */
+    val headRevision: String = "",
+    /** The kept Drive version that holds the untouched original (see [DriveApi.ORIGIN_REVISION_PROPERTY]); empty when none was kept. */
+    val originRevision: String = "",
 ) {
     val isFolder get() = mimeType == DriveApi.FOLDER_MIME
     val isGoogleDoc get() = mimeType.startsWith("application/vnd.google-apps.") && !isFolder
@@ -65,6 +69,10 @@ interface RemoteDrive {
     fun markRead(id: String)
     /** Sets the note id of an existing file (only this property; content, name and the other properties stay). */
     fun setNoteId(id: String, noteId: String)
+    /** Keeps the version [revision] forever (Drive would drop older versions after 30 days) and names it in [DriveApi.ORIGIN_REVISION_PROPERTY]. */
+    fun keepOriginal(id: String, revision: String)
+    /** Downloads one stored version of the file. */
+    fun downloadRevision(id: String, revision: String, sink: OutputStream)
 }
 
 /**
@@ -167,6 +175,21 @@ class DriveApi(
         sendJson(Request.Builder().url("$baseUrl/drive/v3/files/$id?fields=id").patch(buildJsonObject { put("properties", props) }.toString().toRequestBody(JSON_MEDIA)))
     }
 
+    override fun keepOriginal(id: String, revision: String) {
+        sendJson(Request.Builder().url("$baseUrl/drive/v3/files/$id/revisions/$revision?fields=id").patch(buildJsonObject { put("keepForever", true) }.toString().toRequestBody(JSON_MEDIA)))
+        val props = buildJsonObject { put(ORIGIN_REVISION_PROPERTY, revision) }
+        sendJson(Request.Builder().url("$baseUrl/drive/v3/files/$id?fields=id").patch(buildJsonObject { put("properties", props) }.toString().toRequestBody(JSON_MEDIA)))
+    }
+
+    override fun downloadRevision(id: String, revision: String, sink: OutputStream) {
+        val req = Request.Builder().url("$baseUrl/drive/v3/files/$id/revisions/$revision?alt=media").header("Authorization", "Bearer " + token()).get().build()
+        http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw DriveException(errorText(r.code, r.body?.string().orEmpty()), r.code)
+            val body = r.body ?: throw DriveException("Drive sent no content")
+            body.byteStream().copyTo(sink)
+        }
+    }
+
     override fun rename(id: String, name: String): RemoteFile =
         sendFile(Request.Builder().url("$baseUrl/drive/v3/files/$id?fields=$FILE_FIELDS").patch(buildJsonObject { put("name", name) }.toString().toRequestBody(JSON_MEDIA)))
 
@@ -209,7 +232,9 @@ class DriveApi(
             sha256 = str("sha256Checksum"),
             // Only with a valid mark: a content replacement can leave old custom properties behind.
             audioOrigin = origin?.takeIf { mark.isNotEmpty() && DIGEST.matches(it) }?.uppercase().orEmpty(),
-            noteId = o["properties"]?.jsonObject?.get(NoteIds.PROPERTY)?.jsonPrimitive?.contentOrNull?.takeIf(NoteIds::valid).orEmpty())
+            noteId = o["properties"]?.jsonObject?.get(NoteIds.PROPERTY)?.jsonPrimitive?.contentOrNull?.takeIf(NoteIds::valid).orEmpty(),
+            headRevision = str("headRevisionId"),
+            originRevision = o["properties"]?.jsonObject?.get(ORIGIN_REVISION_PROPERTY)?.jsonPrimitive?.contentOrNull?.takeIf { REVISION.matches(it) }.orEmpty())
     }
 
     private fun parse(text: String): JsonObject = json.parseToJsonElement(text).jsonObject
@@ -231,7 +256,11 @@ class DriveApi(
     companion object {
         const val FOLDER_MIME = "application/vnd.google-apps.folder"
         const val FOLDER_NAME = "Jotter"
-        const val FILE_FIELDS = "id,name,mimeType,size,md5Checksum,sha256Checksum,createdTime,modifiedTime,properties"
+        const val FILE_FIELDS = "id,name,mimeType,size,md5Checksum,sha256Checksum,headRevisionId,createdTime,modifiedTime,properties"
+        /** Drive property naming the version (kept forever) with the untouched original of an edited recording, so every device can restore it. */
+        const val ORIGIN_REVISION_PROPERTY = "jotterOriginRev"
+        /** Drive's version ids are plain tokens; anything else in the property is ignored (it goes into a URL). */
+        private val REVISION = Regex("[A-Za-z0-9_-]{1,100}")
 
         // A content replacement can leave old custom properties on Drive. Never show stale edits.
         internal fun audioMark(mark: String?, checksum: String): String {

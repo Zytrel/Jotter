@@ -335,6 +335,32 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
      * The Drive properties of a file in the audio folder that Jotter edited: what was done, and the digest of the original
      * (also when another device keeps that original: it finds it again by this digest).
      */
+    /** The untouched original of the edited recording [name] in the Backup folder, when this phone has it (Drive keeps it as a version, see DriveSync). */
+    fun originalFileOf(name: String): androidx.documentfile.provider.DocumentFile? {
+        val origin = markOf(name)?.origin ?: return null
+        return edits.backupOf(origin)?.let { store.findBackup(it) }
+    }
+
+    /** True when the untouched original with this SHA-256 is in the Backup folder. */
+    fun hasOriginal(origin: String): Boolean = edits.backupOf(origin)?.let { store.findBackup(it) } != null
+
+    /**
+     * Takes what [writer] gives (fetched from Drive) as the untouched original of the recording [name] when its SHA-256 is
+     * [origin]: it goes into the Backup folder, and every recording made from it finds it there, so Restore works here although
+     * another device made the edit.
+     */
+    fun adoptOriginal(name: String, origin: String, writer: (java.io.OutputStream) -> Unit): Boolean {
+        work().use { w ->
+            w.original.outputStream().use(writer)
+            val digest = AudioEdits.sha256(w.original).uppercase()
+            if (!digest.equals(origin, ignoreCase = true)) return false
+            val backup = store.backupFrom(w.original, name)
+            val own = edits.get(digest)
+            edits.put(digest, own?.copy(original = backup, originalDigest = digest) ?: AudioEdit(AudioFlags(), backup, digest, pristine = true))
+            return true
+        }
+    }
+
     fun markOf(name: String): AudioProps? {
         if (!name.endsWith(".m4a", ignoreCase = true)) return null
         val file = store.find(name) ?: return null
