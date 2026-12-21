@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.wear.compose.material.TimeText
 import androidx.wear.compose.material.Scaffold
+import androidx.wear.compose.foundation.SwipeToDismissBox
 import androidx.wear.compose.material.ToggleChip
 import androidx.wear.compose.material.ToggleChipDefaults
 import androidx.wear.compose.material.ScalingLazyColumn
@@ -180,14 +181,22 @@ private fun Screen(
 ) {
     val state by Recording.state.collectAsStateWithLifecycle()
     var page by remember { mutableStateOf(Page.Main) }
+    val context = LocalContext.current
+    val pending by store.pendingCount.collectAsStateWithLifecycle()
     BackHandler(enabled = page != Page.Main) { page = if (page == Page.Settings) Page.Menu else Page.Main }
 
     // Graphite in the middle fading to black at the rim, so it blends into the watch's black bezel.
     val fade = Brush.radialGradient(0.55f to Graphite, 1f to Color.Black)
     Scaffold(modifier = Modifier.background(fade), timeText = { TimeText() }) {
-        when (page) {
-            Page.Menu -> MenuPage(onOpenOnPhone = onOpenOnPhone, onSettings = { page = Page.Settings })
-            Page.Settings -> SettingsPage(store)
+        @Composable
+        fun Render(p: Page) = when (p) {
+            Page.Menu -> MenuPage(
+                pending = pending,
+                onOpenOnPhone = onOpenOnPhone,
+                onSendNow = { SendWorker.enqueue(context, now = true, manual = true) },
+                onSettings = { page = Page.Settings },
+            )
+            Page.Settings -> SettingsPage()
             Page.Main -> Box(
                 modifier = Modifier.fillMaxSize()
                     // Long press anywhere opens the menu, like on the reference recorder.
@@ -195,6 +204,17 @@ private fun Screen(
             ) {
                 MainPage(state, hasPermission, onAllow, onRecord, onPause, onDiscard, onSave)
             }
+        }
+        if (page == Page.Main) {
+            Render(Page.Main)
+        } else {
+            // Swiping right goes back one screen (showing it underneath) instead of leaving the app.
+            val previous = if (page == Page.Settings) Page.Menu else Page.Main
+            SwipeToDismissBox(
+                onDismissed = { page = previous },
+                backgroundKey = previous,
+                contentKey = page,
+            ) { isBackground -> Render(if (isBackground) previous else page) }
         }
     }
 }
@@ -302,7 +322,7 @@ private fun SideButton(icon: Int, description: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun MenuPage(onOpenOnPhone: () -> Unit, onSettings: () -> Unit) {
+private fun MenuPage(pending: Int, onOpenOnPhone: () -> Unit, onSendNow: () -> Unit, onSettings: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.Center,
@@ -313,6 +333,14 @@ private fun MenuPage(onOpenOnPhone: () -> Unit, onSettings: () -> Unit) {
             icon = { Icon(painterResource(R.drawable.ic_phone), null, tint = GoldText) },
             colors = ChipDefaults.secondaryChipColors(),
         )
+        if (pending > 0) {
+            Chip(
+                onClick = onSendNow,
+                label = { Text(stringResource(R.string.waiting_to_send, pending)) },
+                secondaryLabel = { Text(stringResource(R.string.send_now)) },
+                colors = ChipDefaults.secondaryChipColors(),
+            )
+        }
         Chip(
             onClick = onSettings,
             label = { Text(stringResource(R.string.settings)) },
@@ -323,12 +351,11 @@ private fun MenuPage(onOpenOnPhone: () -> Unit, onSettings: () -> Unit) {
 }
 
 @Composable
-private fun SettingsPage(store: NoteStore) {
+private fun SettingsPage() {
     val context = LocalContext.current
     val settings = remember { WatchSettings.get(context) }
     val autoSync by settings.autoSync.collectAsStateWithLifecycle()
     val deleteAfterSync by settings.deleteAfterSync.collectAsStateWithLifecycle()
-    val pending by store.pendingCount.collectAsStateWithLifecycle()
     ScalingLazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = rememberScalingLazyListState(),
@@ -350,16 +377,6 @@ private fun SettingsPage(store: NoteStore) {
                 label = { Text(stringResource(R.string.delete_after_sync)) },
                 toggleControl = { Icon(ToggleChipDefaults.switchIcon(deleteAfterSync), null) },
             )
-        }
-        if (pending > 0) {
-            item {
-                Chip(
-                    onClick = { SendWorker.enqueue(context, now = true, manual = true) },
-                    label = { Text(stringResource(R.string.waiting_to_send, pending)) },
-                    secondaryLabel = { Text(stringResource(R.string.send_now)) },
-                    colors = ChipDefaults.secondaryChipColors(),
-                )
-            }
         }
     }
 }
