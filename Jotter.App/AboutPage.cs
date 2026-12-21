@@ -72,7 +72,6 @@ static class AboutPage
                 head.Children.Add(new Border
                 {
                     Background = SettingsLayout.Res("Gold"), CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 1, 8, 2), Margin = new Thickness(10, 0, 0, 1), VerticalAlignment = VerticalAlignment.Bottom,   // bottoms line up, so the badge text sits on the heading baseline
-                   
                     Child = new TextBlock { Text = Strings.Get("ReleaseNotesInstalled"), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = SettingsLayout.Res("OnGold") }
                 });
             }

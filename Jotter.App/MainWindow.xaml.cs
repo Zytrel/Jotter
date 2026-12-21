@@ -23,6 +23,8 @@ public partial class MainWindow : Window
         ApplyListWidth(settings.ListWidth);
         SizeChanged += (_, _) => { ListColumn.MaxWidth = MaxListWidth(); if (ListColumn.ActualWidth > MaxListWidth()) ApplyListWidth(MaxListWidth()); };
         NoWhiteFlash.Apply(this);
+        IsVisibleChanged += (_, _) => UpdateAnimations();
+        StateChanged += (_, _) => UpdateAnimations();
         Strings.Language = settings.UiLanguage;
         ApplyLanguage();
         UpdateTray();
@@ -202,6 +204,18 @@ public partial class MainWindow : Window
         UpdateLights();
     }
 
+    /// <summary>The window can be seen: neither hidden in the tray nor minimized. WPF keeps animating a hidden window, which costs CPU.</summary>
+    bool Showing => IsVisible && WindowState != WindowState.Minimized;
+    bool Animated => Showing && SystemParameters.ClientAreaAnimation;
+
+    /// <summary>Stops the endless animations while nobody can see them and picks them up again when the window comes back.</summary>
+    void UpdateAnimations()
+    {
+        UpdateLights();
+        UpdatePlayPulse();
+        FollowPlayback();
+    }
+
     bool plannedGpu;   // set when the services are created: the device the local speech model will use
     readonly StatusLights lights = new();
 
@@ -237,16 +251,18 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Fades a light between gray (idle) and gold (working, then pulsing). Every fade starts at the opacity shown at that moment, so
-    /// the light does not jump when the work ends in the middle of a pulse. Does nothing while the state stays the same.
+    /// the light does not jump when the work ends in the middle of a pulse. Does nothing while the state stays the same. Without
+    /// animations (window not visible, or switched off in Windows) a working light is steady gold.
     /// </summary>
-    static void FadeLight(UIElement idle, FrameworkElement glow, bool working)
+    void FadeLight(UIElement idle, FrameworkElement glow, bool working)
     {
-        if ((glow.Tag != null) == working) return;   // the tag holds the fade that made the light gold; null = idle
+        // The tag holds the fade that made the light gold, or false for a steady gold one; null = idle.
+        if ((glow.Tag != null) == working && (!working || glow.Tag is DoubleAnimation == Animated)) return;
         double gold = working ? 1 : 0;
         var time = TimeSpan.FromMilliseconds(400);
         var fade = new DoubleAnimation(gold, time);
-        glow.Tag = working ? fade : null;
-        if (!SystemParameters.ClientAreaAnimation)
+        glow.Tag = !working ? null : Animated ? fade : false;
+        if (!Animated)
         {
             idle.BeginAnimation(OpacityProperty, null); idle.Opacity = 1 - gold;
             glow.BeginAnimation(OpacityProperty, null); glow.Opacity = gold;
@@ -1819,9 +1835,18 @@ public partial class MainWindow : Window
         var playing = playback != null;
         PlayIcon.Data = playing ? PauseShape : PlayShape;
         PlayIcon.Margin = new Thickness(playing ? 0 : 3, 0, 0, 0);   // the triangle looks centered a little to the right
-        PlayBtn.Tag = playing ? "Playing" : null;   // runs the pulse ring of the button
+        UpdatePlayPulse();
         PlayBtn.ToolTip = Strings.Get(playing ? "Pause" : "Play");
         System.Windows.Automation.AutomationProperties.SetName(PlayBtn, Strings.Get(playing ? "Pause" : "Play"));
+    }
+
+    void UpdatePlayPulse() => PlayBtn.Tag = playback != null && Animated ? "Playing" : null;   // runs the pulse ring of the button
+
+    /// <summary>Moves the waveform with every frame while a recording plays and the window can be seen.</summary>
+    void FollowPlayback()
+    {
+        System.Windows.Media.CompositionTarget.Rendering -= Wave_Frame;
+        if (playback != null && Showing) System.Windows.Media.CompositionTarget.Rendering += Wave_Frame;
     }
 
     void Play_Click(object sender, RoutedEventArgs e)
@@ -1852,7 +1877,7 @@ public partial class MainWindow : Window
         UpdatePlayButton();
         posTimer ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         posTimer.Tick -= PosTimer_Tick; posTimer.Tick += PosTimer_Tick; posTimer.Start();
-        System.Windows.Media.CompositionTarget.Rendering -= Wave_Frame; System.Windows.Media.CompositionTarget.Rendering += Wave_Frame;
+        FollowPlayback();
         UpdateSeekUi();
     }
 

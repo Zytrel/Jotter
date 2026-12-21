@@ -6,6 +6,8 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 ## 1.1.3-Alpha1 (2026-12-21)
 
+- Windows und Android: Die Wiedergabetaste unter Windows und die Aufnahmetaste auf Android sind goldene Scheiben mit einem Ring, der bei Wiedergabe bzw. Aufnahme pulsiert. Die Statuslichter unter Windows pulsieren golden, solange sie arbeiten, und die Pegelbalken einer Aufnahme auf Android gleiten gleichmäßig.
+- Windows: Animationen pausieren, solange das Fenster im Tray versteckt oder minimiert ist. Jotter braucht im Hintergrund dadurch weniger CPU.
 - Windows: Benennt Google Drive eine Notiz auf den Namen einer anderen Aufnahme auf diesem PC um, wird diese Aufnahme nicht mehr von Drive zurückgehalten, bis eine der beiden von Hand umbenannt wird. Wie auf Android geht sie als eigene Notiz hoch, bekommt den nächsten Zähler („(2)“), und die umbenannte Notiz übernimmt danach ihren neuen Namen.
 - Windows und Android: Das Suchen nach Klopfgeräuschen (Entklicken, unter Windows auch beim Öffnen einer Notiz) ist etwa zehnmal schneller, mit genau demselben Ergebnis. Eine 30-minütige Aufnahme brauchte dafür über eine Sekunde, jetzt etwa ein Zehntel.
 - Windows: Eine noch unbetitelte Aufnahme vom Handy oder von der Uhr („2026-12-11 1930 (2)“) behält beim Betiteln hier ihre Aufnahmezeit und ihren Zähler. Bisher bekam sie die Zeit des Uploads zu Google Drive, oft eine spätere Minute, und kam dann auf den anderen Geräten als zweite Notiz an.

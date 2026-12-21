@@ -6,6 +6,8 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 ## 1.1.3-Alpha1 (2026-12-21)
 
+- Windows and Android: the Play button on Windows and the record button on Android are gold discs with a ring that pulses during playback or recording. The status lights on Windows pulse in gold while they work, and the level bars of a recording on Android slide smoothly.
+- Windows: animations pause while the window is hidden in the tray or minimized, so Jotter uses less CPU in the background.
 - Windows: when Google Drive renames a note to the name of another recording on this PC, that recording is no longer held back from Drive until one of them is renamed by hand. As on Android, it goes up as a note of its own, gets the next counter ("(2)") and the renamed note then takes its new name.
 - Windows and Android: finding thumps (De-click, and opening a note on Windows) is about ten times faster; the result is exactly the same. A 30-minute recording took over a second for this, now about a tenth.
 - Windows: an untitled recording from the phone or the watch ("2026-12-11 1930 (2)") keeps its recording time and counter when it gets its title here. It used to take the time of the Google Drive upload, often a later minute, and then came back on the other devices as a second note.
