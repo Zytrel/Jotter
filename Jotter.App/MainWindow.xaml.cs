@@ -1801,6 +1801,7 @@ public partial class MainWindow : Window
         var playing = playback != null;
         PlayIcon.Data = playing ? PauseShape : PlayShape;
         PlayIcon.Margin = new Thickness(playing ? 0 : 3, 0, 0, 0);   // the triangle looks centered a little to the right
+        PlayBtn.Tag = playing ? "Playing" : null;   // runs the pulse ring of the button
         PlayBtn.ToolTip = Strings.Get(playing ? "Pause" : "Play");
         System.Windows.Automation.AutomationProperties.SetName(PlayBtn, Strings.Get(playing ? "Pause" : "Play"));
     }

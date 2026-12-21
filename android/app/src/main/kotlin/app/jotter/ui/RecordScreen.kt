@@ -8,6 +8,12 @@ import android.os.StatFs
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.RepeatMode
+import kotlin.math.sqrt
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -32,7 +38,6 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,7 +56,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import app.jotter.data.SettingsStore
 import androidx.compose.ui.res.stringResource
@@ -104,13 +108,13 @@ fun rememberRecordStarter(player: AudioPlayer): RecordStarter {
 /** The gold button under the list: starts a recording, or leads back to the one that is running. */
 @Composable
 fun RecordButton(recording: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    FilledIconButton(onClick = onClick, modifier = modifier.size(72.dp), shape = CircleShape) {
-        Icon(
-            if (recording) Icons.Filled.GraphicEq else Icons.Filled.Mic,
-            stringResource(if (recording) R.string.recording else R.string.start_recording),
-            Modifier.size(32.dp),
-        )
-    }
+    GoldButton(
+        icon = if (recording) Icons.Filled.GraphicEq else Icons.Filled.Mic,
+        description = stringResource(if (recording) R.string.recording else R.string.start_recording),
+        onClick = onClick,
+        modifier = modifier,
+        pulse = recording,
+    )
 }
 
 /** What went wrong with a recording, if anything: stays until confirmed or the next recording starts. */
@@ -178,6 +182,8 @@ fun RecordScreen() {
             RecordingDot(running = state.active && !state.paused)
             Spacer(Modifier.size(8.dp))
             Text(stringResource(if (state.paused) R.string.paused else R.string.recording), style = MaterialTheme.typography.bodyMedium, color = muted)
+            // As wide as the dot and its gap, so the word itself sits exactly under the time.
+            Spacer(Modifier.size(16.dp))
         }
         Spacer(Modifier.weight(1f))
         RecordNotices(denied = false)
@@ -199,18 +205,14 @@ fun RecordScreen() {
             FilledTonalIconButton(onClick = { confirmDiscard = true }, Modifier.size(56.dp), enabled = state.active) {
                 Icon(Icons.Filled.Close, stringResource(R.string.discard))
             }
-            FilledIconButton(
+            GoldButton(
+                icon = if (state.paused) Icons.Filled.Mic else Icons.Filled.Pause,
+                description = stringResource(if (state.paused) R.string.resume else R.string.pause),
                 onClick = { Recorder.togglePause(context); if (warning == RecordWarning.Paused) Recorder.warning.value = null },
-                modifier = Modifier.size(88.dp),
+                size = 80.dp,
+                pulse = state.active && !state.paused,
                 enabled = state.active,
-                shape = CircleShape,
-            ) {
-                Icon(
-                    if (state.paused) Icons.Filled.Mic else Icons.Filled.Pause,
-                    stringResource(if (state.paused) R.string.resume else R.string.pause),
-                    Modifier.size(40.dp),
-                )
-            }
+            )
             FilledTonalIconButton(onClick = { Recorder.stop(context) }, Modifier.size(56.dp), enabled = state.active) {
                 Icon(Icons.Filled.Check, stringResource(R.string.stop_recording))
             }
@@ -242,17 +244,36 @@ private fun RecordingDot(running: Boolean) {
     Box(Modifier.size(8.dp).alpha(pulse?.value ?: 1f).background(if (running) Gold else Wave, CircleShape))
 }
 
-/** The microphone level of the last few seconds; a flat line while nothing is recorded. */
+/**
+ * The microphone level of the last seconds as bars like the player's: tinted by loudness, newest at the right, sliding
+ * left smoothly between the 100 ms samples. A flat line while nothing is recorded. It only redraws this canvas.
+ */
 @Composable
 private fun Levels(levels: List<Float>) {
+    val slide = remember { Animatable(1f) }
+    LaunchedEffect(levels.size, levels.lastOrNull()) {
+        slide.snapTo(0f)
+        slide.animateTo(1f, tween(100, easing = LinearEasing))
+    }
     Canvas(Modifier.fillMaxWidth().height(64.dp)) {
         val middle = size.height / 2
+        val step = 4.dp.toPx()
+        val gap = 1.5.dp.toPx()
+        val radius = CornerRadius(1.5.dp.toPx())
+        val shift = (1f - slide.value) * step
         drawLine(Wave, Offset(0f, middle), Offset(size.width, middle), strokeWidth = 2.dp.toPx())
-        val step = size.width / 60
         levels.forEachIndexed { i, level ->
-            val x = size.width - (levels.size - i - 0.5f) * step
-            val half = (level * middle).coerceAtLeast(1.dp.toPx())
-            drawLine(Gold, Offset(x, middle - half), Offset(x, middle + half), strokeWidth = step * 0.6f, cap = StrokeCap.Round)
+            val right = size.width - (levels.size - 1 - i) * step + shift
+            if (right < 0f) return@forEachIndexed
+            // A microphone level is small next to a full scale: the root lifts the quiet speech.
+            val loud = sqrt(level.coerceIn(0f, 1f))
+            val h = maxOf(3.dp.toPx(), loud * size.height * 0.85f)
+            drawRoundRect(
+                color = lerp(GoldQuiet, Gold, loud),
+                topLeft = Offset(right - (step - gap), middle - h / 2),
+                size = Size(step - gap, h),
+                cornerRadius = radius,
+            )
         }
     }
 }
