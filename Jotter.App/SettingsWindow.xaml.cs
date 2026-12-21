@@ -21,7 +21,7 @@ public partial class SettingsWindow : Window
     readonly TextBlock cacheBadge = new() { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), IsHitTestVisible = false };
 
     readonly ComboBox UiBox = new(), ThemeBox = new(), CloseBusyBox = new() { MinWidth = 220 }, SpeechBox = new(), ModelBox = new(), DeviceBox = new(), PruneUnitBox = new() { Width = 100 };
-    readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), PruneBox = new(), UpdateBox = new(), LlmBox = new(), ConfirmDeleteBox = new(), NormalizeBox = new(), TrimBox = new(), DeclickBox = new();
+    readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), OriginalsInDriveBox = new(), PruneBox = new(), UpdateBox = new(), LlmBox = new(), ConfirmDeleteBox = new(), NormalizeBox = new(), TrimBox = new(), DeclickBox = new();
     readonly TextBox FolderBox = new() { IsReadOnly = true }, BackupFolderBox = new() { IsReadOnly = true };
     readonly TextBox PruneValueBox = new() { Width = 54, MaxLength = 4, TextAlignment = TextAlignment.Right, Margin = new Thickness(8, 0, 8, 0) };
     DockPanel? backupFolderRow;
@@ -48,7 +48,7 @@ public partial class SettingsWindow : Window
         Result = new Settings
         {
             Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
-            Api = current.Api.Clone(), Drive = current.Drive.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction, CloseWhileBusy = current.CloseWhileBusy, ConfirmDelete = current.ConfirmDelete, NormalizeAudio = current.NormalizeAudio, TrimSilence = current.TrimSilence, DeclickAudio = current.DeclickAudio,StartInTray = current.StartInTray, BackupOriginals = current.BackupOriginals, BackupFolder = current.BackupFolder, BackupPrune = current.BackupPrune, BackupPruneValue = current.BackupPruneValue, BackupPruneUnit = current.BackupPruneUnit,
+            Api = current.Api.Clone(), Drive = current.Drive.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction, CloseWhileBusy = current.CloseWhileBusy, ConfirmDelete = current.ConfirmDelete, NormalizeAudio = current.NormalizeAudio, TrimSilence = current.TrimSilence, DeclickAudio = current.DeclickAudio,StartInTray = current.StartInTray, BackupOriginals = current.BackupOriginals, OriginalsInDrive = current.OriginalsInDrive, BackupFolder = current.BackupFolder, BackupPrune = current.BackupPrune, BackupPruneValue = current.BackupPruneValue, BackupPruneUnit = current.BackupPruneUnit,
             CheckForUpdates = current.CheckForUpdates, AutoUpdate = current.AutoUpdate, UpdatePrereleases = current.UpdatePrereleases, UpdatePopup = current.UpdatePopup
         };
         Title = Strings.Get("Settings");
@@ -246,12 +246,13 @@ public partial class SettingsWindow : Window
         DeclickBox.IsChecked = Result.DeclickAudio;
 
         page.Group(Strings.Get("GroupBackup"));
-        page.Check(BackupBox, Strings.Get("BackupOriginals"));
+        page.Check(BackupBox, Strings.Get("BackupOriginals"), Strings.Get("BackupOriginalsTip"));
         var backupBrowse = new Button { Content = Strings.Get("Browse") };
         backupBrowse.Click += BackupBrowse_Click;
         backupFolderRow = SettingsLayout.WithButton(BackupFolderBox, backupBrowse);
         backupFolderRow.Margin = new Thickness(SettingsLayout.Indent, 3, 0, 3);
         page.Children.Add(backupFolderRow);
+        page.Check(OriginalsInDriveBox, Strings.Get("OriginalsInDrive"), Strings.Get("OriginalsInDriveTip"), SettingsLayout.Indent);
 
         PruneBox.Content = Strings.Get("PruneBackups");
         PruneBox.VerticalAlignment = VerticalAlignment.Center;
@@ -261,6 +262,7 @@ public partial class SettingsWindow : Window
         pruneWarning = page.Note(Strings.Get("PruneWarning"), "Danger", SettingsLayout.Indent);
 
         BackupBox.IsChecked = Result.BackupOriginals;
+        OriginalsInDriveBox.IsChecked = Result.OriginalsInDrive;
         PruneBox.IsChecked = Result.BackupPrune;
         BackupBox.Click += (_, _) => UpdateEnabled();
         PruneBox.Click += (_, _) => UpdateEnabled();
@@ -323,7 +325,7 @@ public partial class SettingsWindow : Window
         PreBox.IsEnabled = PopupBox.IsEnabled = UpdateCheckBox.IsChecked == true;
         AutoUpdateBox.IsEnabled = UpdateCheckBox.IsChecked == true && !VersionInfo.IsDebug;
         if (backupFolderRow == null) return;
-        backupFolderRow.IsEnabled = BackupBox.IsChecked == true;
+        backupFolderRow.IsEnabled = OriginalsInDriveBox.IsEnabled = BackupBox.IsChecked == true;
         PruneValueBox.IsEnabled = PruneUnitBox.IsEnabled = PruneBox.IsChecked == true;
         pruneWarning.Visibility = PruneBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -399,6 +401,7 @@ public partial class SettingsWindow : Window
         Result.UseLlm = LlmBox.IsChecked == true;
         Result.CloseAction = CloseBox.IsChecked != true ? "exit" : ActiveBox.IsChecked == true ? "background" : "tray";
         Result.BackupOriginals = BackupBox.IsChecked == true;
+        Result.OriginalsInDrive = OriginalsInDriveBox.IsChecked == true;
         Result.BackupPrune = PruneBox.IsChecked == true && int.TryParse(PruneValueBox.Text.Trim(), out var pv) && pv >= 1;   // an invalid number never enables deleting
         if (int.TryParse(PruneValueBox.Text.Trim(), out var pv2) && pv2 >= 1) Result.BackupPruneValue = pv2;
         Result.BackupPruneUnit = Pick(PruneUnitBox);

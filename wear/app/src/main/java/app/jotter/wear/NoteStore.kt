@@ -77,15 +77,21 @@ class NoteStore private constructor(context: Context) {
             }
             .sortedBy { it.header.startedAt }
 
+    /**
+     * Notes the time of a send. The phone may have confirmed the note while it was being sent: then the note has already left
+     * the queue, and writing the time would put it back (sent again, or counted as waiting for good).
+     */
     fun markSent(note: PendingNote) {
-        note.meta.writeText(metaJson(note.header, System.currentTimeMillis()))
+        stampSent(note.meta, metaJson(note.header, System.currentTimeMillis()))
     }
 
     /** Called when the phone confirmed the note. */
     fun acknowledge(id: String) {
-        // The sidecar leaves the queue either way; the audio stays only when "Delete after sync" is off.
-        if (WatchSettings.get(appContext).deleteAfterSync.value) File(dir, "$id.m4a").delete()
-        File(dir, "$id.json").delete()
+        synchronized(QUEUE) {
+            // The sidecar leaves the queue either way; the audio stays only when "Delete after sync" is off.
+            if (WatchSettings.get(appContext).deleteAfterSync.value) File(dir, "$id.m4a").delete()
+            File(dir, "$id.json").delete()
+        }
         refresh()
     }
 
@@ -101,6 +107,21 @@ class NoteStore private constructor(context: Context) {
         .toString()
 
     companion object {
+        /** Guards a note's sidecar between the send loop and the phone's confirmation. */
+        private val QUEUE = Any()
+
+        /**
+         * Replaces the sidecar [meta] with [json] only while it is still there (still queued). Written next to it and renamed
+         * over it, so a sidecar is never left half written. Returns whether it was written.
+         */
+        internal fun stampSent(meta: File, json: String): Boolean = synchronized(QUEUE) {
+            if (!meta.exists()) return false
+            val next = File(meta.parentFile, meta.name + ".tmp")
+            next.writeText(json)
+            if (!next.renameTo(meta)) { next.delete(); return false }
+            true
+        }
+
         @Volatile
         private var instance: NoteStore? = null
 

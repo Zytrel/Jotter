@@ -23,14 +23,14 @@ public class DriveSyncTests : IDisposable
             return id;
         }
 
-        void Put(string id, string name, string content, string mime)
+        public void Put(string id, string name, string content, string mime)
         {
             var data = Encoding.UTF8.GetBytes(content);
             var rev = "rev" + Version;
             Revisions[(id, rev)] = data;
             var meta = new DriveFile(id, name, mime, data.Length, Convert.ToHexString(System.Security.Cryptography.MD5.HashData(data)).ToLowerInvariant(), new DateTime(2026, 12, 3, 5, 5, 0, DateTimeKind.Utc), new DateTime(2026, 12, 3, 5, 5, 0, DateTimeKind.Utc).AddSeconds(Version++))
                 { Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)), HeadRevision = rev };
-            Items[id] = (Items.TryGetValue(id, out var old) ? meta with { Read = old.Meta.Read, NoteId = old.Meta.NoteId, OriginRevision = old.Meta.OriginRevision } : meta, data, false);   // a content update keeps the properties, like Drive
+            Items[id] = (Items.TryGetValue(id, out var old) ? meta with { Read = old.Meta.Read, NoteId = old.Meta.NoteId, OriginRevision = old.Meta.OriginRevision, OriginRevisionFor = old.Meta.OriginRevisionFor } : meta, data, false);   // a content update keeps the properties, like Drive
         }
 
         public Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default) =>
@@ -60,16 +60,20 @@ public class DriveSyncTests : IDisposable
         }
         public readonly Dictionary<(string, string), byte[]> Revisions = new();
         public readonly List<(string File, string Revision)> Kept = new();
-        public Task KeepOriginalAsync(string fileId, string revisionId, CancellationToken ct = default)
+        public Task KeepOriginalAsync(string fileId, string revisionId, string originSha256, CancellationToken ct = default)
         {
             Kept.Add((fileId, revisionId));
-            Items[fileId] = Items[fileId] with { Meta = Items[fileId].Meta with { OriginRevision = revisionId } };
+            Items[fileId] = Items[fileId] with { Meta = Items[fileId].Meta with { OriginRevision = revisionId, OriginRevisionFor = originSha256 } };
             return Task.CompletedTask;
         }
         public Task DownloadRevisionAsync(string fileId, string revisionId, string destPath, CancellationToken ct = default) { File.WriteAllBytes(destPath, Revisions[(fileId, revisionId)]); return Task.CompletedTask; }
         public string? NoteOf(string name) => Items.Values.Single(i => !i.Trashed && i.Meta.Name == name).Meta.NoteId;
+        /// <summary>The upload with this number (1 = the first) fails, as when the connection drops.</summary>
+        public int FailUpdateAt;
+        int updates;
         public Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default)
         {
+            if (++updates == FailUpdateAt) throw new IOException("connection lost");
             Put(fileId, Items[fileId].Meta.Name, File.ReadAllText(localPath), Items[fileId].Meta.MimeType); Mark(fileId, localPath); return Task.FromResult(Items[fileId].Meta);
         }
         public List<string> Renames = new();
@@ -780,6 +784,128 @@ public class DriveSyncTests : IDisposable
         await a.SyncAsync(d);
         Assert.Single(d.Kept);
     }
+
+    // Review of 214777b.
+
+    [Fact] public async Task An_upload_cut_short_after_the_original_resumes_with_the_edit()
+    {
+        var a = Device.Make(stateDir, "phone");
+        var d = new FakeDrive { History = a.History, FailUpdateAt = 1 };
+        Directory.CreateDirectory(a.Dir);
+        File.WriteAllText(a.PathOf("note.m4a"), "original");
+        a.Edit("note.m4a", "normalized");
+        await Assert.ThrowsAsync<IOException>(() => a.SyncAsync(d));   // the original is up, the edit is not
+        Assert.Equal("original", Encoding.UTF8.GetString(d.Items.Values.Single().Data));
+        var only = d.Items.Keys.Single();
+        d.Items[only] = d.Items[only] with { Meta = d.Items[only].Meta with { Modified = DateTime.UtcNow.AddMinutes(5) } };   // uploaded after the edit
+        await a.SyncAsync(d);
+        Assert.Equal("normalized", File.ReadAllText(a.PathOf("note.m4a")));
+        Assert.Equal("normalized", Encoding.UTF8.GetString(d.Items.Values.Single().Data));
+        Assert.False(Directory.Exists(Path.Combine(a.Dir, ".replaced")));
+        Assert.Single(d.Kept);
+    }
+
+    [Fact] public async Task An_update_that_stops_between_original_and_edit_does_not_roll_the_edit_back()
+    {
+        var a = Device.Make(stateDir, "desktop");
+        var d = new FakeDrive { History = a.History };
+        var id = d.Add("note.m4a", "original");
+        await a.SyncAsync(d, backups: false);
+        a.Edit("note.m4a", "normalized");
+        await a.SyncAsync(d, backups: false);
+        var encoded = a.PathOf("note.m4a") + ".tmp.m4a";
+        File.WriteAllText(encoded, "normalized and trimmed");
+        a.History.Commit(a.PathOf("note.m4a"), encoded, normalized: true, trimmed: true, backup: null);
+        d.FailUpdateAt = 3;   // upload 1 was the first edit; now the original goes up (2) and the edit (3) fails
+        await Assert.ThrowsAsync<IOException>(() => a.SyncAsync(d));
+        Assert.Equal("original", Encoding.UTF8.GetString(d.Items[id].Data));
+        d.Items[id] = d.Items[id] with { Meta = d.Items[id].Meta with { Modified = DateTime.UtcNow.AddMinutes(5) } };   // newer than the edit here
+        d.FailUpdateAt = 0;
+        await a.SyncAsync(d);
+        Assert.Equal("normalized and trimmed", File.ReadAllText(a.PathOf("note.m4a")));
+        Assert.Equal("normalized and trimmed", Encoding.UTF8.GetString(d.Items[id].Data));
+        Assert.False(Directory.Exists(Path.Combine(a.Dir, ".replaced")));
+        Assert.Equal("original", Encoding.UTF8.GetString(d.Revisions[d.Kept.Single()]));
+        d.Put(id, "note.m4a", "original", "audio/mp4");   // restored on another device: a real change now, not the cut-short upload any more
+        d.Items[id] = d.Items[id] with { Meta = d.Items[id].Meta with { Modified = DateTime.UtcNow.AddMinutes(10) } };
+        await a.SyncAsync(d);
+        Assert.Equal("original", File.ReadAllText(a.PathOf("note.m4a")));
+    }
+
+    [Fact] public async Task Another_recording_under_the_same_name_gets_its_own_kept_original()
+    {
+        var a = Device.Make(stateDir, "desktop"); var b = Device.Make(stateDir, "phone");
+        var d = new FakeDrive { History = a.History };
+        var id = d.Add("note.m4a", "original");
+        await a.SyncAsync(d); await b.SyncAsync(d);
+        a.Edit("note.m4a", "normalized");
+        await a.SyncAsync(d); await b.SyncAsync(d);
+        File.WriteAllText(a.PathOf("note.m4a"), "another recording");   // replaced under the same name
+        a.Edit("note.m4a", "another, normalized");
+        await a.SyncAsync(d);
+        Assert.Equal(2, d.Kept.Count);
+        Assert.Equal(Sha("another recording"), d.Items[id].Meta.OriginRevisionFor);
+        Assert.Equal(1, (await b.SyncAsync(d)).Originals);
+        Assert.Equal("another recording", File.ReadAllText(b.History.Read(b.PathOf("note.m4a"))!.Original!));
+    }
+
+    [Fact] public async Task Two_notes_of_one_name_on_Drive_both_come_down_under_their_own_names()
+    {
+        var d = new FakeDrive();
+        const string Name = "2026-12-21 0503 - Test";
+        var a1 = d.Add(Name + ".m4a", "first recording"); var t1 = d.Add(Name + ".txt", "first transcript", "text/plain");
+        var a2 = d.Add(Name + ".m4a", "second recording"); var t2 = d.Add(Name + ".txt", "second transcript", "text/plain");
+        foreach (var (i, m) in new[] { (a2, 1), (t2, 1) }) d.Items[i] = d.Items[i] with { Meta = d.Items[i].Meta with { Created = d.Items[i].Meta.Created.AddMinutes(m) } };
+        SetNote(d, a1, "N1"); SetNote(d, t1, "N1"); SetNote(d, a2, "N2"); SetNote(d, t2, "N2");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        string[] all = [Name + ".m4a", Name + ".txt", "2026-12-21 0503 (2) - Test.m4a", "2026-12-21 0503 (2) - Test.txt"];
+        Assert.Equal(all.Order().ToArray(), LocalNames);
+        Assert.Equal("second recording", File.ReadAllText(Path.Combine(dir, "2026-12-21 0503 (2) - Test.m4a")));
+        Assert.Equal("second transcript", File.ReadAllText(Path.Combine(dir, "2026-12-21 0503 (2) - Test.txt")));
+        Assert.Equal(all.Order().ToArray(), d.LiveNames.ToArray());
+        Assert.False((await new DriveSync(d, "folder", dir, stateDir).SyncAsync()).Changed);
+    }
+
+    [Fact] public async Task A_note_uploaded_here_under_a_name_another_device_used_first_stays_here()
+    {
+        var d = new FakeDrive();
+        File.WriteAllText(Path.Combine(dir, Titled), "recorded here");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        var other = d.Add(Titled, "recorded on the phone");
+        d.Items[other] = d.Items[other] with { Meta = d.Items[other].Meta with { Created = d.Items[other].Meta.Created.AddDays(-1) } };   // the older one
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.Equal([Titled, "2026-12-21 0503 (2) - Test.m4a"], LocalNames);
+        Assert.Equal("recorded on the phone", File.ReadAllText(Path.Combine(dir, Titled)));
+        Assert.Equal("recorded here", File.ReadAllText(Path.Combine(dir, "2026-12-21 0503 (2) - Test.m4a")));
+        Assert.Equal(0, d.Items.Values.Count(i => i.Trashed));
+    }
+
+    [Fact] public async Task The_same_file_twice_on_Drive_is_still_taken_once()
+    {
+        var d = new FakeDrive();
+        d.Add(Old, "recorded"); d.Add(Old, "recorded");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.Equal([Old], LocalNames);
+        Assert.Empty(d.Renames);
+    }
+
+    [Fact] public async Task A_transcript_made_for_a_held_recording_waits_and_then_follows_it()
+    {
+        var d = new FakeDrive();
+        var audio = d.Add(Old, "recorded");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        File.WriteAllText(Path.Combine(dir, Titled), "another recording");   // the Drive name is taken here
+        File.WriteAllText(Path.Combine(dir, "2026-12-21 0503.txt"), "transcript");
+        ChangeOnDrive(d, audio, Titled);
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.Equal([Titled], d.LiveNames.ToArray());   // nothing uploaded meanwhile
+        File.Move(Path.Combine(dir, Titled), Path.Combine(stateDir, "moved away.m4a"));
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        string[] note = [Titled, "2026-12-21 0503 - Test.txt"];
+        Assert.Equal(note, LocalNames);
+        Assert.Equal(note, d.LiveNames.ToArray());
+        Assert.Equal("recorded", File.ReadAllText(Path.Combine(dir, Titled)));
+    }
 }
 
 public class DriveClientTests
@@ -859,9 +985,9 @@ public class DriveClientTests
             return req.RequestUri!.Query.Contains("alt=media") ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("original") } : Json("""{"id":"f"}""");
         });
         var client = new DriveClient(_ => Task.FromResult("token"), new HttpClient(h), "https://drive.test");
-        await client.KeepOriginalAsync("f", "R1");
+        await client.KeepOriginalAsync("f", "R1", new string('a', 64));
         Assert.Equal("PATCH /drive/v3/files/f/revisions/R1 {\"keepForever\":true}", requests[0]);
-        Assert.Equal("PATCH /drive/v3/files/f {\"properties\":{\"jotterOriginRev\":\"R1\"}}", requests[1]);
+        Assert.Equal("PATCH /drive/v3/files/f {\"properties\":{\"jotterOriginRev\":\"R1\",\"jotterOriginSha\":\"" + new string('A', 64) + "\"}}", requests[1]);
         var dir = Directory.CreateTempSubdirectory("jotter-rev-");
         try
         {
@@ -1064,7 +1190,7 @@ public class DriveImportTests
         {
             var i = Remote.FindIndex(r => r.Id == fileId); Remote[i] = Remote[i] with { NoteId = noteId }; return Task.CompletedTask;
         }
-        public Task KeepOriginalAsync(string fileId, string revisionId, CancellationToken ct = default) => Task.CompletedTask;
+        public Task KeepOriginalAsync(string fileId, string revisionId, string originSha256, CancellationToken ct = default) => Task.CompletedTask;
         public Task DownloadRevisionAsync(string fileId, string revisionId, string destPath, CancellationToken ct = default) => Task.CompletedTask;
     }
 
@@ -1133,6 +1259,14 @@ public class DriveTokenClientTests
         Assert.False(d.SignedIn); Assert.True(d.ReauthNeeded); Assert.False(d.ReauthNoticed);
         Assert.Equal("f", d.FolderId);   // the folder stays: the same one is used after signing in again
         Assert.False(d.DropUnreadableToken(new Readable(false)));   // nothing left to drop
+    }
+
+    [Fact]
+    public void Without_a_platform_store_the_sign_in_is_left_alone()
+    {
+        var d = Signed("mine.apps.googleusercontent.com");
+        Assert.False(d.DropUnreadableToken(new UnavailableSecretStore()));   // e.g. the Avalonia app on the same settings: it cannot judge
+        Assert.True(d.SignedIn); Assert.False(d.ReauthNeeded);
     }
 
     [Fact]

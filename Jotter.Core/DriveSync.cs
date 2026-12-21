@@ -23,6 +23,9 @@ public class DriveSyncEntry
     public string NoteId { get; set; } = "";
     /// <summary>The Drive version with the original that was already fetched (or found here) for this file, so it is fetched only once.</summary>
     public string OriginFetched { get; set; } = "";
+    /// <summary>The digest of the original being put on Drive ahead of the edited recording; set until the edit is up, so an
+    /// interrupted upload is resumed (the original on Drive is no newer version that wins over the edit here).</summary>
+    public string UploadingOriginal { get; set; } = "";
 }
 
 public class DriveSyncState
@@ -105,6 +108,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         audioHistory?.Import(path, remote.AudioMark, remote.AudioOrigin);
         e.AudioMark = remote.AudioMark ?? "";
         if (remote.NoteId != null) e.NoteId = remote.NoteId;
+        e.UploadingOriginal = "";
         e.Name = remote.Name; e.Remote = remote.Fingerprint;
         (e.LocalLength, e.LocalWriteTicks) = Stamp(path);
     }
@@ -118,9 +122,24 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         var state = LoadState();
         int down = 0, up = 0, trashed = 0, skipped = 0, removed = 0, marked = 0, paired = 0, originals = 0;
 
-        var remote = (await api.ListAsync(folderId, ct))
-            .Where(f => !f.IsFolder && !f.IsGoogleDoc && SafeName(f.Name) && IsSupported(f.Name))
-            .GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderBy(f => f.Created).First()).ToList();   // Drive allows duplicate names; the oldest wins
+        var listed = (await api.ListAsync(folderId, ct))
+            .Where(f => !f.IsFolder && !f.IsGoogleDoc && SafeName(f.Name) && IsSupported(f.Name)).ToList();
+
+        // Note ids: every Drive file gets the id of its note (files from before ids existed are paired by today's names, nothing is
+        // renamed), and a copy becomes a note of its own. From here on, a recording and its transcript are paired by this id. Done
+        // on the whole listing, before files of the same name are sorted out below, so that those are told apart too.
+        foreach (var (fileId, note) in NoteIds.Settle(listed.Select(f => new NoteIds.Item(f.Id, f.Name, f.Created, f.NoteId)).ToList()))
+        {
+            ct.ThrowIfCancellationRequested();
+            await api.SetNoteIdAsync(fileId, note, ct);
+            var i = listed.FindIndex(f => f.Id == fileId);
+            listed[i] = listed[i] with { NoteId = note };
+            Log.Info($"Drive: {listed[i].Name} belongs to note {note}");
+        }
+        var remote = await SettleDuplicatesAsync(listed, ct);
+        foreach (var r in remote)
+            if (r.NoteId != null && state.Files.TryGetValue(r.Id, out var entry) && entry.NoteId != r.NoteId) entry.NoteId = r.NoteId;
+        SaveState(state);
         var remoteIds = remote.Select(f => f.Id).ToHashSet();
 
         // Files that vanished from Drive (deleted there, same rule as the Android app): unchanged here since the last sync, they go
@@ -182,20 +201,6 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             SaveState(state);
         }
 
-        // Note ids: every Drive file gets the id of its note (files from before ids existed are paired by today's names, nothing is
-        // renamed), and a copy becomes a note of its own. From here on, a recording and its transcript are paired by this id.
-        foreach (var (fileId, note) in NoteIds.Settle(remote.Select(f => new NoteIds.Item(f.Id, f.Name, f.Created, f.NoteId)).ToList()))
-        {
-            ct.ThrowIfCancellationRequested();
-            await api.SetNoteIdAsync(fileId, note, ct);
-            var i = remote.FindIndex(f => f.Id == fileId);
-            remote[i] = remote[i] with { NoteId = note };
-            Log.Info($"Drive: {remote[i].Name} belongs to note {note}");
-        }
-        foreach (var r in remote)
-            if (r.NoteId != null && state.Files.TryGetValue(r.Id, out var entry) && entry.NoteId != r.NoteId) entry.NoteId = r.NoteId;
-        SaveState(state);
-
         // Drive files whose rename could not be applied here (the new name is taken by another local file), and that name: neither is
         // uploaded, changed or trashed until it can be settled. Taking the new name over anyway paired the Drive file with the
         // wrong local recording.
@@ -203,7 +208,8 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         var heldNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         // Pull: new or changed files from Drive.
-        foreach (var r in remote)
+        // Renames of files known here go first: a file that moves away frees its name for the Drive file that has it now.
+        foreach (var r in remote.OrderBy(r => state.Files.TryGetValue(r.Id, out var known) && !known.Name.Equals(r.Name, StringComparison.Ordinal) ? 0 : 1).ToList())
         {
             ct.ThrowIfCancellationRequested();
             var path = Path.Combine(localDir, r.Name);
@@ -226,6 +232,15 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                     }
                     e.Name = r.Name;
                 }
+                if (e.UploadingOriginal.Length > 0 && r.Sha256.Equals(e.UploadingOriginal, StringComparison.OrdinalIgnoreCase) && !r.SameAs(e.Remote))
+                {
+                    // The original this device put up ahead of an edit that did not follow (the upload was cut short): no new
+                    // version from elsewhere. The edit here is still marked as changed and goes up below.
+                    e.Remote = r.Fingerprint;
+                    SaveState(state);
+                    Log.Info($"Drive: resuming the upload of the edited {r.Name}");
+                    continue;
+                }
                 if (r.SameAs(e.Remote))
                 {
                     // The same audio, but another device recorded a new edit status for it (an action that left the audio as it
@@ -247,6 +262,13 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 }
                 await DownloadAsync(r, path, ct);
                 Remember(e, r, path); down++;
+            }
+            else if (File.Exists(path) && state.Files.Values.Any(v => v.Name.Equals(r.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                // The local file of that name belongs to another Drive file (its rename is held): never pair it with this one.
+                held.Add(r.Id);
+                Log.Info($"Drive: {r.Name} is the name of another synced file here; left for the next sync");
+                continue;
             }
             else if (File.Exists(path))
             {
@@ -273,6 +295,11 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             SaveState(state);
         }
 
+        // A transcript made here for a recording whose rename is held waits with it: uploaded now, it stayed behind under the old
+        // name as a second text file. Once the recording takes its Drive name, the transcript goes along (FollowTranscript).
+        foreach (var id in held)
+            if (state.Files.TryGetValue(id, out var he) && !NoteIds.IsTranscript(he.Name)) heldNames.Add(NoteIds.TranscriptName(he.Name));
+
         paired = await PairTranscriptsAsync(remote, state, held, ct);
         originals = await FetchOriginalsAsync(remote, state, held, ct);
 
@@ -289,15 +316,18 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             if (keep is { Local: { } original })
             {
                 // Edited before its first upload: the original goes up first and is kept as a version, then the edit goes on top.
+                // The file is remembered as changed here in between, so a cut-short run resumes with the edit (see UploadingOriginal).
                 created = await api.CreateAsync(folderId, name, original, note, ct);
+                state.Files[created.Id] = new DriveSyncEntry { Name = name, Remote = created.Fingerprint, LocalLength = -1, NoteId = created.NoteId ?? note, UploadingOriginal = keep.Value.Origin };
+                SaveState(state);
                 var kept = await KeepAsync(created, keep.Value.Origin, ct);
                 created = await api.UpdateContentAsync(created.Id, path, ct);
-                created = created with { OriginRevision = kept };
+                created = created with { OriginRevision = kept, OriginRevisionFor = kept != null ? keep.Value.Origin : null };
             }
             else
             {
                 created = await api.CreateAsync(folderId, name, path, note, ct);
-                if (keep != null) created = created with { OriginRevision = await KeepAsync(created, keep.Value.Origin, ct) };
+                if (keep != null && await KeepAsync(created, keep.Value.Origin, ct) is { } kept) created = created with { OriginRevision = kept, OriginRevisionFor = keep.Value.Origin };
             }
             var ne = new DriveSyncEntry(); Remember(ne, created, path); ne.NoteId = created.NoteId ?? note; state.Files[created.Id] = ne; up++;
             Log.Info("Drive: uploaded " + name);
@@ -311,13 +341,22 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             if (!File.Exists(path) || !LocalChanged(e, path)) continue;
             var keep = OriginToKeep(path);
             var current = remote.FirstOrDefault(f => f.Id == id);
-            string? kept = current?.OriginRevision;
+            // A kept version only counts for the original it holds: another recording put under this name has another original.
+            string? kept = keep != null && current?.OriginRevisionFor is { } kf && kf.Equals(keep.Value.Origin, StringComparison.OrdinalIgnoreCase) ? current.OriginRevision : null;
             if (keep != null && kept == null)
             {
                 // Before the edit replaces the Drive content: keep the original there as a version. It is either what Drive has
-                // right now, or the copy here, uploaded first.
-                if (current != null && current.Sha256 == keep.Value.Origin) kept = await KeepAsync(current, keep.Value.Origin, ct);
-                else if (keep.Value.Local is { } original) kept = await KeepAsync(await api.UpdateContentAsync(id, original, ct), keep.Value.Origin, ct);
+                // right now, or the copy here, uploaded first (remembered, so a cut-short run resumes with the edit).
+                if (current != null && current.Sha256.Equals(keep.Value.Origin, StringComparison.OrdinalIgnoreCase)) kept = await KeepAsync(current, keep.Value.Origin, ct);
+                else if (keep.Value.Local is { } original)
+                {
+                    e.UploadingOriginal = keep.Value.Origin;
+                    SaveState(state);
+                    var up0 = await api.UpdateContentAsync(id, original, ct);
+                    e.Remote = up0.Fingerprint;
+                    SaveState(state);
+                    kept = await KeepAsync(up0, keep.Value.Origin, ct);
+                }
             }
             var updated = await api.UpdateContentAsync(id, path, ct);
             if (keep != null && kept == null) await KeepAsync(updated, keep.Value.Origin, ct);   // only states were recorded: the audio is the original
@@ -342,6 +381,37 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         return new DriveSyncReport(down, up, trashed, skipped, removed, marked, paired, originals);
     }
 
+    /// <summary>
+    /// Drive allows several files of one name. The oldest keeps the name; another one with the same content is the same file twice and
+    /// is left out, as before. One with other content is another note (two devices gave two recordings one name): it gets a free
+    /// name on Drive (the next counter of its minute, its recording's name for a transcript), so it comes down here as a note of its
+    /// own instead of being hidden behind the first one.
+    /// </summary>
+    async Task<List<DriveFile>> SettleDuplicatesAsync(List<DriveFile> listed, CancellationToken ct)
+    {
+        var taken = new HashSet<string>(listed.Select(f => f.Name), StringComparer.OrdinalIgnoreCase);
+        foreach (var p in Directory.EnumerateFiles(localDir)) taken.Add(Path.GetFileName(p));
+        var result = new List<DriveFile>();
+        foreach (var g in listed.GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase).OrderBy(g => NoteIds.IsTranscript(g.Key)).ToList())
+        {
+            var ordered = g.OrderBy(f => f.Created).ThenBy(f => f.Id, StringComparer.Ordinal).ToList();
+            result.Add(ordered[0]);
+            foreach (var other in ordered.Skip(1))
+            {
+                if (other.Md5.Length > 0 && other.Md5.Equals(ordered[0].Md5, StringComparison.OrdinalIgnoreCase)) continue;
+                var audio = NoteIds.IsTranscript(other.Name) && other.NoteId != null
+                    ? result.FirstOrDefault(f => f.NoteId == other.NoteId && !NoteIds.IsTranscript(f.Name)) : null;
+                var target = audio != null && !taken.Contains(NoteIds.TranscriptName(audio.Name)) ? NoteIds.TranscriptName(audio.Name) : NoteIds.FreeName(other.Name, taken);
+                ct.ThrowIfCancellationRequested();
+                await api.RenameAsync(other.Id, target, ct);
+                taken.Add(target);
+                result.Add(other with { Name = target });
+                Log.Info($"Drive: another note was also named {other.Name}; it is now {target}");
+            }
+        }
+        return result;
+    }
+
     /// <summary>The digest of the untouched original of an edited recording, and where it is here (null when not on this computer).</summary>
     (string Origin, string? Local)? OriginToKeep(string path)
     {
@@ -354,7 +424,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     async Task<string?> KeepAsync(DriveFile file, string origin, CancellationToken ct)
     {
         if (file.HeadRevision.Length == 0 || !file.Sha256.Equals(origin, StringComparison.OrdinalIgnoreCase)) return null;
-        await api.KeepOriginalAsync(file.Id, file.HeadRevision, ct);
+        await api.KeepOriginalAsync(file.Id, file.HeadRevision, origin, ct);
         Log.Info($"Drive: kept the original of {file.Name} as a version on Drive");
         return file.HeadRevision;
     }
@@ -370,6 +440,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         foreach (var r in remote)
         {
             if (r.OriginRevision is not { } rev || r.AudioOrigin is not { } origin || r.AudioMark == null || held.Contains(r.Id)) continue;
+            if (r.OriginRevisionFor is { } kf && !kf.Equals(origin, StringComparison.OrdinalIgnoreCase)) continue;   // kept for an earlier original
             if (!state.Files.TryGetValue(r.Id, out var e) || e.OriginFetched == rev || !e.Name.Equals(r.Name, StringComparison.Ordinal)) continue;
             var path = Path.Combine(localDir, r.Name);
             if (!File.Exists(path) || !Loudness.CanNormalize(path)) continue;

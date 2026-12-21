@@ -62,6 +62,12 @@ public class Settings
     public bool StartInTray { get; set; } = false;
     /// <summary>Copy each recording to the backup folder before Jotter normalizes (replaces) or deletes it. On by default.</summary>
     public bool BackupOriginals { get; set; } = true;
+    /// <summary>
+    /// With backups on and Google Drive in use: the untouched original of an edited recording is also kept on Drive (as a version
+    /// of its file), and originals kept there by other devices are fetched into the backup folder, so Restore works on every
+    /// device. On by default.
+    /// </summary>
+    public bool OriginalsInDrive { get; set; } = true;
     /// <summary>Backup folder; empty = a "Backup" subfolder of the audio folder.</summary>
     public string BackupFolder { get; set; } = "";
     /// <summary>Delete backups older than BackupPruneValue BackupPruneUnit (permanent). Off by default: backups are kept forever.</summary>
@@ -279,7 +285,10 @@ public class DriveSettings
     /// </summary>
     public bool DropUnreadableToken(ISecretStore? store = null)
     {
-        if (RefreshTokenProtected.Length == 0 || (store ?? SecretStores.Current).Unprotect(RefreshTokenProtected).Length > 0) return false;
+        store ??= SecretStores.Current;
+        // Without a platform store (the Avalonia app so far) nothing can be read: that says nothing about the sign-in, which
+        // stays for the app that wrote it.
+        if (RefreshTokenProtected.Length == 0 || !store.CanRead || store.Unprotect(RefreshTokenProtected).Length > 0) return false;
         Log.Info("The stored Google sign-in cannot be read on this account: dropped");
         MarkExpired();
         return true;

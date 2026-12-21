@@ -17,6 +17,10 @@ public record DriveFile(string Id, string Name, string MimeType, long Size, stri
     public string HeadRevision { get; init; } = "";
     /// <summary>The kept Drive version that holds the untouched original (see <see cref="OriginRevisionProperty"/>); null when none was kept.</summary>
     public string? OriginRevision { get; init; }
+    /// <summary>The digest of the original that <see cref="OriginRevision"/> holds (<see cref="OriginShaProperty"/>); null when not recorded (older version).</summary>
+    public string? OriginRevisionFor { get; init; }
+    /// <summary>Drive property with the SHA-256 of the original in <see cref="OriginRevisionProperty"/>: a kept version only counts for that original.</summary>
+    public const string OriginShaProperty = "jotterOriginSha";
     /// <summary>Drive property naming the version (kept forever) with the untouched original of an edited recording, so every device can restore it.</summary>
     public const string OriginRevisionProperty = "jotterOriginRev";
     public const string FolderMime = "application/vnd.google-apps.folder";
@@ -53,8 +57,9 @@ public interface IDriveApi
     Task TrashAsync(string fileId, CancellationToken ct = default);
     /// <summary>Sets the note id of an existing file (only this property; content, name and the other properties stay).</summary>
     Task SetNoteIdAsync(string fileId, string noteId, CancellationToken ct = default);
-    /// <summary>Keeps the version <paramref name="revisionId"/> forever (Drive would drop older versions after 30 days) and names it in <see cref="DriveFile.OriginRevisionProperty"/>.</summary>
-    Task KeepOriginalAsync(string fileId, string revisionId, CancellationToken ct = default);
+    /// <summary>Keeps the version <paramref name="revisionId"/> forever (Drive would drop older versions after 30 days) and names it, with the
+    /// digest of the original it holds, in <see cref="DriveFile.OriginRevisionProperty"/> and <see cref="DriveFile.OriginShaProperty"/>.</summary>
+    Task KeepOriginalAsync(string fileId, string revisionId, string originSha256, CancellationToken ct = default);
     /// <summary>Downloads one stored version of the file.</summary>
     Task DownloadRevisionAsync(string fileId, string revisionId, string destPath, CancellationToken ct = default);
     /// <summary>Marks the file as read (the note was opened on some device); see <see cref="ReadMarks"/>.</summary>
@@ -122,7 +127,9 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
         Sha256 = f.TryGetProperty("sha256Checksum", out var sha) ? (sha.GetString() ?? "").ToUpperInvariant() : "",
         HeadRevision = f.TryGetProperty("headRevisionId", out var head) ? head.GetString() ?? "" : "",
         OriginRevision = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(DriveFile.OriginRevisionProperty, out var rev)
-            && rev.ValueKind == JsonValueKind.String && IsRevisionId(rev.GetString()) ? rev.GetString() : null
+            && rev.ValueKind == JsonValueKind.String && IsRevisionId(rev.GetString()) ? rev.GetString() : null,
+        OriginRevisionFor = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(DriveFile.OriginShaProperty, out var revSha)
+            && revSha.ValueKind == JsonValueKind.String && revSha.GetString() is { Length: 64 } h && h.All(char.IsAsciiHexDigit) ? h.ToUpperInvariant() : null
     };
 
     /// <summary>Drive's version ids are plain tokens; anything else in the property is ignored (it goes into a URL).</summary>
@@ -181,11 +188,11 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
     public Task DownloadRevisionAsync(string fileId, string revisionId, string destPath, CancellationToken ct = default) =>
         DownloadUrlAsync($"{baseUrl}/drive/v3/files/{Q(fileId)}/revisions/{Q(revisionId)}?alt=media&supportsAllDrives=true", destPath, ct);
 
-    public async Task KeepOriginalAsync(string fileId, string revisionId, CancellationToken ct = default)
+    public async Task KeepOriginalAsync(string fileId, string revisionId, string originSha256, CancellationToken ct = default)
     {
         using (await SendAsync(HttpMethod.Patch, $"{baseUrl}/drive/v3/files/{Q(fileId)}/revisions/{Q(revisionId)}?fields=id",
             new StringContent("{\"keepForever\":true}", Encoding.UTF8, "application/json"), ct)) { }
-        var body = JsonSerializer.Serialize(new { properties = new Dictionary<string, string> { [DriveFile.OriginRevisionProperty] = revisionId } });
+        var body = JsonSerializer.Serialize(new { properties = new Dictionary<string, string> { [DriveFile.OriginRevisionProperty] = revisionId, [DriveFile.OriginShaProperty] = originSha256.ToUpperInvariant() } });
         using (await SendAsync(HttpMethod.Patch, $"{baseUrl}/drive/v3/files/{Q(fileId)}?supportsAllDrives=true&fields=id",
             new StringContent(body, Encoding.UTF8, "application/json"), ct)) { }
     }

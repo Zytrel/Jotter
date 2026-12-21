@@ -23,6 +23,24 @@ object NoteIds {
 
     private fun base(name: String) = name.substringBeforeLast('.').lowercase()
 
+    private val timed = Regex("""^(\d{4}-\d{2}-\d{2} \d{4}h?)(?: \((\d+)\))?((?: - | ).*)?$""")
+
+    /**
+     * A name for another note that has [name] too: the next free counter of its minute ("2026-12-21 0503 (2) - Title.m4a", the
+     * counter rule of the apps), or " (2)" before the extension for other names. [taken] holds lower-case names.
+     */
+    fun freeName(name: String, taken: Set<String>): String {
+        val stem = name.substringBeforeLast('.')
+        val ext = if ('.' in name) "." + name.substringAfterLast('.') else ""
+        val m = timed.matchEntire(stem)
+        var n = 2
+        while (true) {
+            val candidate = if (m != null) "${m.groupValues[1]} ($n)${m.groupValues[3]}$ext" else "$stem ($n)$ext"
+            if (candidate.lowercase() !in taken) return candidate
+            n++
+        }
+    }
+
     data class Item(val id: String, val name: String, val created: Long, val noteId: String)
 
     /**

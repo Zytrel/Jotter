@@ -10,6 +10,8 @@ public interface ISecretStore
     string Protect(string plain);
     /// <summary>Returns the secret, or "" if the value is empty or cannot be read on this machine or account.</summary>
     string Unprotect(string protectedValue);
+    /// <summary>False when this store cannot read any secret at all (no platform store): an empty result then says nothing about the value.</summary>
+    bool CanRead => true;
 }
 
 /// <summary>The store used by <see cref="ProviderConfig"/>. Each app sets its platform store once at startup.</summary>
@@ -24,4 +26,5 @@ public sealed class UnavailableSecretStore : ISecretStore
 {
     public string Protect(string plain) => "";
     public string Unprotect(string protectedValue) => "";
+    public bool CanRead => false;
 }

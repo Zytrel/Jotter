@@ -21,6 +21,23 @@ public static class NoteIds
     public static string TranscriptName(string audioName) => Path.GetFileNameWithoutExtension(audioName) + ".txt";
 
     static string Base(string name) => Path.GetFileNameWithoutExtension(name);
+
+    static readonly System.Text.RegularExpressions.Regex Timed = new(@"^(\d{4}-\d{2}-\d{2} \d{4}h?)(?: \((\d+)\))?((?: - | ).*)?$");
+
+    /// <summary>
+    /// A name for another note that has <paramref name="name"/> too: the next free counter of its minute ("2026-12-21 0503 (2) - Title.m4a",
+    /// the counter rule of the apps), or " (2)" before the extension for other names.
+    /// </summary>
+    public static string FreeName(string name, ISet<string> taken)
+    {
+        var ext = Path.GetExtension(name);
+        var m = Timed.Match(Base(name));
+        for (var n = 2; ; n++)
+        {
+            var candidate = m.Success ? $"{m.Groups[1].Value} ({n}){m.Groups[3].Value}{ext}" : $"{Base(name)} ({n}){ext}";
+            if (!taken.Contains(candidate)) return candidate;
+        }
+    }
     static bool SameBase(string a, string b) => Base(a).Equals(Base(b), StringComparison.OrdinalIgnoreCase);
 
     public record Item(string Id, string Name, DateTime Created, string? NoteId);

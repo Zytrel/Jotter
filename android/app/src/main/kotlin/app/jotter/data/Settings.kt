@@ -19,8 +19,14 @@ data class JotterSettings(
     val textModel: String = "",
     /** "auto" or an ISO 639-1 code. */
     val language: String = "auto",
-    /** Copy a recording to the Backup folder before the app deletes it (default on). */
+    /** Copy a recording to the Backup folder before the app edits or deletes it (default on). */
     val backupOriginals: Boolean = true,
+    /**
+     * With backups on and Google Drive in use: the untouched original of an edited recording is also kept on Drive (as a version
+     * of its file), and originals kept there by other devices are fetched into the Backup folder, so Restore works on every
+     * device. On by default.
+     */
+    val originalsInDrive: Boolean = true,
     /** Delete backups older than [backupPruneValue] [backupPruneUnit] (permanent). Off by default: backups are kept forever. */
     val backupPrune: Boolean = false,
     val backupPruneValue: Int = 90,
@@ -72,6 +78,9 @@ data class JotterSettings(
 ) {
     val folderSet get() = folderUri.isNotEmpty()
 
+    /** Originals go to Drive (and come from there) only when they are kept here too. */
+    val keepsOriginalsInDrive get() = backupOriginals && originalsInDrive
+
     /** The level whose sample rate and bitrate are set, or null when the two were adjusted by hand ("Custom"). */
     val quality get() = SoundQuality.entries.firstOrNull { it.sampleRate == sampleRate && it.bitRate == bitRate }
 }
@@ -122,6 +131,7 @@ class SettingsStore(context: Context) {
         textModel = prefs.getString("textModel", "") ?: "",
         language = prefs.getString("language", "auto") ?: "auto",
         backupOriginals = prefs.getBoolean("backupOriginals", true),
+        originalsInDrive = prefs.getBoolean("originalsInDrive", true),
         aiTitles = prefs.getBoolean("aiTitles", true),
         backupPrune = prefs.getBoolean("backupPrune", false),
         backupPruneValue = prefs.getInt("backupPruneValue", 90).coerceAtLeast(1),
@@ -164,6 +174,7 @@ class SettingsStore(context: Context) {
             .putString("textModel", s.textModel)
             .putString("language", s.language)
             .putBoolean("backupOriginals", s.backupOriginals)
+            .putBoolean("originalsInDrive", s.originalsInDrive)
             .putBoolean("aiTitles", s.aiTitles)
             .putBoolean("backupPrune", s.backupPrune)
             .putInt("backupPruneValue", s.backupPruneValue)
