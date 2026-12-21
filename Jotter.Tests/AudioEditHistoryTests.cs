@@ -70,7 +70,7 @@ public sealed class AudioEditHistoryTests : IDisposable
         var before = File.GetLastWriteTimeUtc(path);
         Thread.Sleep(20);
 
-        history.MarkNormalized(path, touch: true);
+        history.Mark(path, normalized: true, touch: true);
         Assert.Equal("original", File.ReadAllText(path));
         Assert.True(File.GetLastWriteTimeUtc(path) > before);   // Drive sync uploads it with the new mark
         Assert.Equal(new AudioEditHistory.Edit(true, false, backup, history.Read(path)!.OriginalHash), history.Read(path));
@@ -82,11 +82,40 @@ public sealed class AudioEditHistoryTests : IDisposable
     }
 
     [Fact]
+    public void De_click_is_a_state_of_its_own_and_travels_with_the_mark()
+    {
+        var history = new AudioEditHistory(Path.Combine(dir, "local"));
+        var other = new AudioEditHistory(Path.Combine(dir, "other"));
+        var path = Write("a.wav", "original");
+        var backup = Write("backup.wav", "original");
+        history.Commit(path, Write("b.wav", "declicked"), false, false, backup, declicked: true);
+        Assert.Equal(new AudioEditHistory.Edit(false, false, backup, history.Read(path)!.OriginalHash, true), history.Read(path));
+        Assert.StartsWith("D:", history.Export(path));
+
+        // Normalize and trim keep it; the mark lists all three in a fixed order.
+        history.Commit(path, Write("b.wav", "trimmed"), false, true, null);
+        history.Mark(path, normalized: true);
+        var mark = history.Export(path)!;
+        Assert.StartsWith("NTD:", mark);
+        other.Import(path, mark);
+        Assert.True(other.Read(path) is { Normalized: true, Trimmed: true, Declicked: true, Original: null });
+
+        // Unknown or out-of-order letters are not imported.
+        var third = new AudioEditHistory(Path.Combine(dir, "third"));
+        third.Import(path, "DN:" + mark.Split(':')[1]);
+        Assert.Null(third.Read(path));
+
+        history.Restore(path, history.Read(path)!);
+        Assert.False(history.Read(path)!.Declicked);
+        Assert.Null(history.Export(path));
+    }
+
+    [Fact]
     public void A_file_without_receipt_can_be_marked_normalized_without_an_original()
     {
         var history = new AudioEditHistory(dir);
         var path = Write("a.wav", "level");
-        history.MarkNormalized(path);
+        history.Mark(path, normalized: true);
         Assert.Equal(new AudioEditHistory.Edit(true, false, null, null), history.Read(path));
     }
 

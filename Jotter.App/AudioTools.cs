@@ -32,12 +32,12 @@ public class AudioTools : IAudioTools
     public bool Declick { get; init; }
 
     /// <summary>What a recording would need: its loudness outline for the waveform, the normalizing gain (1 = already even) and the part to keep after trimming (null = nothing to cut).</summary>
-    public sealed record Analysis(float[] Peaks, double Gain, (double Start, double End)? Keep);
+    public sealed record Analysis(float[] Peaks, double Gain, (double Start, double End)? Keep, int Thumps = 0);
 
     /// <summary>Gain per <see cref="ClickFilter.Window"/> for the thumps of a recording; null when it has none.</summary>
-    sealed record Thumps(float[] Gains, int WindowFrames, int Count);
+    sealed record ThumpGains(float[] Gains, int WindowFrames, int Count);
 
-    static Thumps? FindThumps(string path, Func<bool> cancelled)
+    static ThumpGains? FindThumps(string path, Func<bool> cancelled)
     {
         using var reader = new MediaFoundationReader(path);
         var sp = reader.ToSampleProvider();
@@ -59,11 +59,11 @@ public class AudioTools : IAudioTools
         if (ClickFilter.Gains(rms, steps, rate) is not { } gains) return null;
         int count = 0;
         for (int i = 0; i < gains.Length; i++) if (gains[i] < 1 && (i == 0 || gains[i - 1] >= 1)) count++;
-        return new Thumps(gains, windowFrames, count);
+        return new ThumpGains(gains, windowFrames, count);
     }
 
     /// <summary>Applies the thump gains while the samples stream through, on all channels.</summary>
-    sealed class ThumpFilter(ISampleProvider source, Thumps thumps) : ISampleProvider
+    sealed class ThumpFilter(ISampleProvider source, ThumpGains thumps) : ISampleProvider
     {
         long frame;
         public WaveFormat WaveFormat => source.WaveFormat;
@@ -81,21 +81,23 @@ public class AudioTools : IAudioTools
 
     /// <summary>
     /// Decodes the whole file (call off the UI thread). <paramref name="slices"/> sets the waveform resolution; returns null
-    /// when <paramref name="cancelled"/> says so. With <paramref name="declick"/> the gain and the part to keep are measured
-    /// as they will be after the thumps are turned down; the waveform still shows the file as it is.
+    /// when <paramref name="cancelled"/> says so. <paramref name="findThumps"/> also counts the thumps (<see cref="Analysis.Thumps"/>);
+    /// with <paramref name="declick"/> the gain and the part to keep are measured as they will be after the thumps are
+    /// turned down. The waveform always shows the file as it is.
     /// </summary>
-    public static Analysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false)
+    public static Analysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false)
     {
-        Thumps? thumps = null;
-        if (declick)
+        ThumpGains? thumps = null;
+        if (declick || findThumps)
         {
             thumps = FindThumps(path, cancelled);
             if (cancelled()) return null;
         }
-        return Analyze(path, slices, cancelled, thumps);
+        var a = Analyze(path, slices, cancelled, declick ? thumps : null);
+        return a == null ? null : a with { Thumps = thumps?.Count ?? 0 };
     }
 
-    static Analysis? Analyze(string path, int slices, Func<bool> cancelled, Thumps? thumps)
+    static Analysis? Analyze(string path, int slices, Func<bool> cancelled, ThumpGains? thumps)
     {
         using var reader = new MediaFoundationReader(path);
         var sp = reader.ToSampleProvider();
@@ -129,7 +131,8 @@ public class AudioTools : IAudioTools
     }
 
     /// <summary>Normalizes and/or trims silence in one decode and one encode; the original is only replaced by a complete file.
-    /// With <see cref="Declick"/>, thumps are turned down in the same encode (only when there is something to normalize or trim).</summary>
+    /// With <see cref="Declick"/>, thumps are turned down first, in the same encode, and the recording counts as de-clicked.
+    /// Both edits off and <see cref="Declick"/> on: only the thumps are turned down.</summary>
     public void EditInPlace(string path, bool normalize, bool trim, string? backupPath = null)
     {
         // The AAC encoder writes an MP4 container: only an .m4a may get that. A .wav is written as WAV again. Other formats
@@ -142,7 +145,7 @@ public class AudioTools : IAudioTools
         var a = Analyze(path, 1, () => false, thumps)!;
         var gain = normalize ? a.Gain : 1;
         var keep = trim ? a.Keep : null;
-        if (gain == 1 && keep == null) return;
+        if (gain == 1 && keep == null && thumps == null) return;
 
         var tmp = path + ".tmp" + ext;
         try
@@ -157,7 +160,7 @@ public class AudioTools : IAudioTools
                 if (ext == ".wav") WaveFileWriter.CreateWaveFile(tmp, wave16);
                 else MediaFoundationEncoder.EncodeToAac(wave16, tmp, 96000);
             }
-            History.Commit(path, tmp, gain != 1, keep != null, backupPath);
+            History.Commit(path, tmp, gain != 1, keep != null, backupPath, declicked: Declick);
             Log.Info($"Audio edited ({(gain != 1 ? $"gain {gain:0.00}" : "no gain")}{(keep is { } kk ? $", kept {kk.Start:0.00}–{kk.End:0.00} s" : "")}{(thumps != null ? $", {thumps.Count} thump(s) turned down" : "")}): {path}");
         }
         finally { if (File.Exists(tmp)) File.Delete(tmp); }

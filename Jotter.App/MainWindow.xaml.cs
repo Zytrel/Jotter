@@ -1437,7 +1437,7 @@ public partial class MainWindow : Window
         {
             try
             {
-                var a = AudioTools.Analyze(path, 400, () => token.IsCancellationRequested || peaksNote != name, declick);
+                var a = AudioTools.Analyze(path, 400, () => token.IsCancellationRequested || peaksNote != name, declick, findThumps: true);
                 if (a == null || token.IsCancellationRequested) return;
                 var edit = ReadAudioEdit(path);
                 Dispatcher.BeginInvoke(() =>
@@ -1474,21 +1474,23 @@ public partial class MainWindow : Window
             return;
         }
         AudioText.Inlines.Clear();
-        void ActionText(string key, bool done, bool normalize)
+        void ActionText(string key, bool done, AudioAction action)
         {
             AudioText.Inlines.Add(new System.Windows.Documents.Run("  ·  "));
             var text = new System.Windows.Documents.Run(Strings.Get(key));
             if (done) { AudioText.Inlines.Add(text); return; }
             var link = new System.Windows.Documents.Hyperlink(text) { TextDecorations = null, Cursor = System.Windows.Input.Cursors.Hand };
             link.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Accent");
-            link.Click += (_, _) => _ = EditAudioAsync(name, normalize ? AudioAction.Normalize : AudioAction.Trim);
+            link.Click += (_, _) => _ = EditAudioAsync(name, action);
             AudioText.Inlines.Add(link);
         }
+        if (audioEdit?.Declicked == true) ActionText("Declicked", true, AudioAction.Declick);
+        else if (a.Thumps > 0) ActionText("DeclickNow", false, AudioAction.Declick);
         var normalized = IsNormalized(audioEdit, a);
-        ActionText(normalized ? "Normalized" : "NormalizeNow", normalized, true);
-        if (audioEdit?.Trimmed == true) ActionText("Trimmed", true, false);
-        else if (a.Keep != null) ActionText("TrimNow", false, false);
-        RestoreAudio.Visibility = audioEdit is { Original: not null } e && (e.Normalized || e.Trimmed)
+        ActionText(normalized ? "Normalized" : "NormalizeNow", normalized, AudioAction.Normalize);
+        if (audioEdit?.Trimmed == true) ActionText("Trimmed", true, AudioAction.Trim);
+        else if (a.Keep != null) ActionText("TrimNow", false, AudioAction.Trim);
+        RestoreAudio.Visibility = audioEdit is { Original: not null, Any: true }
             ? Visibility.Visible : Visibility.Collapsed;
         AudioActions.Visibility = Visibility.Visible;
     }
@@ -1498,7 +1500,7 @@ public partial class MainWindow : Window
         if (analyzedNote is { } name) _ = EditAudioAsync(name, AudioAction.Restore);
     }
 
-    enum AudioAction { Normalize, Trim, Restore }
+    enum AudioAction { Declick, Normalize, Trim, Restore }
 
     /// <summary>Once Jotter keeps a receipt for the file (after an edit or a restore), only the receipt counts:
     /// a trim changes the loudness the analysis measures, and a restored original must offer both actions.
@@ -1516,13 +1518,16 @@ public partial class MainWindow : Window
         if (action != AudioAction.Restore && (a == null || analyzedNote != name)) return;
         // After waiting for a sync: only what the line still offers.
         if (action == AudioAction.Normalize && IsNormalized(edit, a!) ||
-            action == AudioAction.Trim && (edit?.Trimmed == true || a!.Keep == null)) return;
-        // Already at the target loudness: nothing to encode, the click only records the state.
-        var markOnly = action == AudioAction.Normalize && a!.Gain == 1;
+            action == AudioAction.Trim && (edit?.Trimmed == true || a!.Keep == null) ||
+            action == AudioAction.Declick && (edit?.Declicked == true || a!.Thumps == 0)) return;
+        // With the switch on, Normalize and Trim turn the thumps down first; De-click does only that.
+        var declick = action == AudioAction.Declick || action != AudioAction.Restore && settings.DeclickAudio && edit?.Declicked != true;
+        // Already at the target loudness and no thumps to turn down: nothing to encode, the click only records the state.
+        var markOnly = action == AudioAction.Normalize && a!.Gain == 1 && (!declick || a.Thumps == 0);
         // Each action changes only its own state: a trim keeps "normalized" even when it shifts the loudness.
         var markNormalized = action == AudioAction.Normalize || action == AudioAction.Trim && IsNormalized(edit, a!);
         var dir = folder;
-        var declick = settings.DeclickAudio;
+        var declickSetting = settings.DeclickAudio;
         var backup = OriginalBackup.FromSettings(true, settings.BackupFolder, dir);
         if (action != AudioAction.Restore && !markOnly && edit == null && !settings.BackupOriginals &&
             JotterMessage.Show(this, Strings.Get("EditBackup", backup?.Folder ?? ""), "Jotter", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
@@ -1544,9 +1549,10 @@ public partial class MainWindow : Window
                         var copy = edit == null ? backup?.Backup(path) : null;
                         new AudioTools { Declick = declick }.EditInPlace(path, action == AudioAction.Normalize, action == AudioAction.Trim, copy);
                     }
-                    if (markNormalized) AudioTools.History.MarkNormalized(path, touch: markOnly);
+                    // Also when the audio stayed the same (nothing to change): the action is done.
+                    AudioTools.History.Mark(path, normalized: markNormalized, declicked: declick, touch: markOnly);
                 }
-                return (Analysis: AudioTools.Analyze(path, 400, () => false, declick)!, Edit: ReadAudioEdit(path));
+                return (Analysis: AudioTools.Analyze(path, 400, () => false, declickSetting, findThumps: true)!, Edit: ReadAudioEdit(path));
             });
             if (dir == folder)
             {
