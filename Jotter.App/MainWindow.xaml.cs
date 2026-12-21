@@ -1416,11 +1416,12 @@ public partial class MainWindow : Window
     /// </summary>
     List<string> Filtered(List<string> names, string? keep)
     {
-        var query = SearchBox.Text.Trim();
+        // Every word must be found (in the title or the transcript); case and accents do not matter (see NoteSearch). The
+        // redesign had replaced this with one plain substring, so "kleingeld automat" or "munze" found nothing.
+        var terms = NoteSearch.Terms(SearchBox.Text);
         var unreadOnly = UnreadFilter.IsChecked == true;
-        if (query.Length == 0 && !unreadOnly) return names;
-        return names.Where(n => (!unreadOnly || unread.IsUnread(n) || n == keep)
-            && (query.Length == 0 || n.Contains(query, StringComparison.CurrentCultureIgnoreCase) || TranscriptOf(n).Contains(query, StringComparison.CurrentCultureIgnoreCase))).ToList();
+        if (terms.Length == 0 && !unreadOnly) return names;
+        return names.Where(n => (!unreadOnly || unread.IsUnread(n) || n == keep) && NoteSearch.Matches(n, () => TranscriptOf(n), terms)).ToList();
     }
 
     /// <summary>The transcript of a note for the search; read again only when its file changed.</summary>
