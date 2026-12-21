@@ -311,6 +311,34 @@
       }
     },
     {
+      "case": "changed on both sides: an edit during the download that keeps size and time is the version kept aside",
+      "steps": [
+        {"drive": "put", "name": "a.txt", "content": "10:00", "as": "a"},
+        {"sync": "A"},
+        {"local": "put", "name": "a.txt", "content": "11:00"},
+        {"drive": "change", "file": "a", "content": "12:00"},
+        {"sync": "A", "duringDownload": [{"local": "put", "name": "a.txt", "content": "13:00", "keepTime": true}]}
+      ],
+      "expect": {
+        "drive": {"a.txt": "12:00"},
+        "local": {"A": {"a.txt": "12:00"}},
+        "keptAside": {"A": {"a.txt": "13:00"}}
+      }
+    },
+    {
+      "case": "an unsynced local file edited during the download with unchanged size and time is kept aside as edited",
+      "steps": [
+        {"local": "put", "name": "a.txt", "content": "11:00"},
+        {"drive": "put", "name": "a.txt", "content": "10:00"},
+        {"sync": "A", "duringDownload": [{"local": "put", "name": "a.txt", "content": "13:00", "keepTime": true}]}
+      ],
+      "expect": {
+        "drive": {"a.txt": "10:00"},
+        "local": {"A": {"a.txt": "10:00"}},
+        "keptAside": {"A": {"a.txt": "13:00"}}
+      }
+    },
+    {
       "case": "a local edit that keeps size and time is kept aside before a download",
       "why": "an unchanged file is then just replaced, with no second copy",
       "steps": [

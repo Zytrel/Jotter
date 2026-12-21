@@ -711,6 +711,34 @@ class DriveSyncTest {
         assertDriveKept(id, "remote")
     }
 
+    @Test fun anEditWhileADriveDeletionIsCheckedKeepsTheFile() {
+        val id = drive.put("a.txt", "before")
+        drive.put("b.txt", "other")
+        sync()
+        drive.trashOnDrive(id)
+        val editing = object : LocalFolder by folder {
+            override fun open(name: String): InputStream =
+                folder.open(name).also { if (folder.data[name] == "before") folder.put(name, "new local edit") }
+        }
+        val report = DriveSync(drive, editing, "F", state, {}).run()
+        assertEquals(0, report.removedLocally)
+        assertEquals("new local edit", folder.data["a.txt"])
+    }
+
+    @Test fun aFileThatCannotBeReadWhileDeletedOnDriveWaitsAndTheRestIsSynced() {
+        val id = drive.put("a.txt", "before")
+        drive.put("b.txt", "other")
+        sync()
+        drive.trashOnDrive(id)
+        drive.put("c.txt", "new")
+        val unreadable = object : LocalFolder by folder {
+            override fun open(name: String): InputStream = if (name == "a.txt") throw java.io.IOException("in use") else folder.open(name)
+        }
+        assertEquals(DriveSyncReport(downloaded = 1), DriveSync(drive, unreadable, "F", state, {}).run())
+        assertEquals("before", folder.data["a.txt"])
+        assertEquals(1, sync().removedLocally)
+    }
+
     @Test fun readMarksUseOneListingUnlessTheSyncChangedDriveNamesOrMembership() {
         val id = drive.put(old, "audio")
         val sync = DriveSync(drive, folder, "F", state, {})

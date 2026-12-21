@@ -393,6 +393,25 @@ public class DriveSyncTests : IDisposable
         Assert.Contains(Path.GetFileNameWithoutExtension(Titled), await Run(1));
     }
 
+    [Fact] public async Task A_file_in_use_while_deleted_on_Drive_waits_and_the_rest_is_synced()
+    {
+        var d = new FakeDrive();
+        var id = d.Add("a.m4a", "audio");
+        d.Add("b.m4a", "other");
+        await Sync(d).SyncAsync();
+        await d.TrashAsync(id);
+        d.Add("c.m4a", "new");
+        var path = Path.Combine(dir, "a.m4a");
+        using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var report = await Sync(d).SyncAsync();
+            Assert.Equal((1, 0, 0, 0), (report.Downloaded, report.Uploaded, report.Trashed, report.RemovedLocally));
+        }
+        Assert.True(File.Exists(path));
+        Assert.Equal(1, (await Sync(d).SyncAsync()).RemovedLocally);
+        Assert.False(File.Exists(path));
+    }
+
     [Fact] public async Task An_idle_sync_does_not_rewrite_the_state()
     {
         var d = new FakeDrive();

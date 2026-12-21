@@ -169,36 +169,45 @@ class DriveSync(
         }
         if (idsChanged) saveSoon()
 
+        // Drive files that could not be settled in this run (such as a rename), and the local files that belong to them: neither is
+        // uploaded nor trashed until a later run settles it. Without this, a missing old name looked like a deletion here, and the
+        // newer version on Drive went to the trash.
+        val held = mutableSetOf<String>()
+        val heldNames = mutableSetOf<String>()
+
         // 1. Files that are gone from Drive. Unchanged here: remove locally. Changed here (or the Drive listing is empty, which
         //    looks like a read problem more than "everything was deleted"): only drop the link, the file is uploaded again below.
         //    A name that is still on Drive (another file, e.g. uploaded again) is no deletion either: it is weighed in the pull below.
         for ((id, e) in state.toList()) {
             if (id in remoteIndex) continue
             val f = local.stat(e.name)
-            if (f != null && remoteFiles.isNotEmpty() && e.name.lowercase() !in remoteNames && !e.localChanged(f) &&
-                (e.md5.isEmpty() || md5Of(f.name).equals(e.md5, ignoreCase = true))) {
+            var unchanged = f != null && remoteFiles.isNotEmpty() && e.name.lowercase() !in remoteNames && !e.localChanged(f)
+            if (unchanged) {
+                // Reading a recording can take time, so the stamp is checked again afterwards.
+                try { unchanged = !editedUnderSameStamp(e) && local.freshStat(e.name) == f }
+                catch (ex: Exception) {
+                    held += id
+                    log("Drive: ${e.name} was removed on Drive, but cannot be read here; left for the next sync (${ex.message})")
+                    continue
+                }
+            }
+            if (unchanged) {
                 local.remove(e.name); removed++
                 log("Drive: ${e.name} was removed on Drive; removed here")
             } else log("Drive: ${e.name} is gone from Drive; keeping the local copy")
             state.remove(id); saveSoon()
         }
 
-        // Drive files whose rename could not be settled in this run, and the local files that belong to them: neither is uploaded
-        // nor trashed until a later run settles it. Without this, a missing old name looked like a deletion here, and the newer
-        // version on Drive went to the trash.
-        val held = mutableSetOf<String>()
-        val heldNames = mutableSetOf<String>()
-
-        fun download(r: RemoteFile, before: LocalFile?, expectedMd5: String = "") {
+        fun download(r: RemoteFile, before: LocalFile?, synced: SyncEntry? = null) {
             val saved = try {
                 local.write(r.name, DriveSyncRules.mimeOf(r.name)) { sink ->
                     remote.download(r.id, sink)
                     // The writer can still abort without touching the destination.
                     if (local.freshStat(r.name) != before) throw DestinationChanged()
-                    // Hashing and keeping a recording can take time. Recheck the stamp before committing the download.
-                    if (expectedMd5.isNotEmpty()) {
-                        if (!md5Of(r.name).equals(expectedMd5, ignoreCase = true) && !keptReplaced(r, held, heldNames))
-                            throw CopyFailed()
+                    // The local version is kept only now, so that an edit during the transfer is in the copy even when size and time
+                    // stayed the same. Reading and copying a recording can take time, so the stamp is checked again afterwards.
+                    if (before != null) {
+                        if (!keptReplaced(r, held, heldNames, synced)) throw CopyFailed()
                         if (local.freshStat(r.name) != before) throw DestinationChanged()
                     }
                 }
@@ -288,7 +297,7 @@ class DriveSync(
                 when {
                     own == null -> download(r, null)
                     sameContent(own, r) -> update(r.id, SyncEntry(r.name).withRemote(r).withLocal(own))
-                    r.modified > own.modified -> if (keptReplaced(r, held, heldNames)) download(r, own)
+                    r.modified > own.modified -> download(r, own)
                     else -> update(r.id, SyncEntry(r.name).withRemote(r))   // the local file is newer: linked as changed, so it replaces the Drive content below
                 }
                 continue
@@ -333,9 +342,8 @@ class DriveSync(
                 if (file != null && !sameStamp) {
                     // Changed on both sides: the newer one wins. A local winner stays marked as changed and is uploaded below.
                     if (r.modified <= file.modified) { log("Drive: ${r.name} changed on both sides; the local version is newer"); update(r.id, entry); continue }
-                    if (!keptReplaced(r, held, heldNames, entry.name)) continue
                 }
-                download(r, file, if (sameStamp) entry.md5 else "")
+                download(r, file, if (sameStamp) entry else null)
                 continue
             } else entry = entry.withRemote(r)   // e.g. only renamed on Drive
             update(r.id, entry)   // an unchanged file saves nothing
@@ -444,16 +452,17 @@ class DriveSync(
     }
 
     /**
-     * Keeps the local version [name] that loses against the newer [r] from Drive. When that copy cannot be made, only this file
+     * Keeps the local version that loses against the newer [r] from Drive. When that copy cannot be made, only this file
      * waits (left as it is here, not uploaded, not overwritten) and the rest of the sync goes on; the next sync tries again.
+     * With [synced] (size and time are those of the last sync) a copy is only made when the content differs from what was synced then.
      */
-    private fun keptReplaced(r: RemoteFile, held: MutableSet<String>, heldNames: MutableSet<String>, name: String = r.name): Boolean =
+    private fun keptReplaced(r: RemoteFile, held: MutableSet<String>, heldNames: MutableSet<String>, synced: SyncEntry?): Boolean =
         try {
-            local.keepReplaced(name)
+            if (synced == null || editedUnderSameStamp(synced)) local.keepReplaced(r.name)
             true
         } catch (e: Exception) {
             held += r.id; heldNames += r.name.lowercase()
-            log("Drive: the local $name could not be kept before the newer Drive version replaces it; left as it is until the next sync (${e.message})")
+            log("Drive: the local ${r.name} could not be kept before the newer Drive version replaces it; left as it is until the next sync (${e.message})")
             false
         }
 
@@ -592,6 +601,9 @@ class DriveSync(
         }
         return md5.digest().toHexString()
     }
+
+    /** Before overwriting or removing a file that looks unchanged: does it differ from the last synced content? False when Drive gave no MD5. */
+    private fun editedUnderSameStamp(e: SyncEntry) = e.md5.isNotEmpty() && !md5Of(e.name).equals(e.md5, ignoreCase = true)
 
     private class DestinationChanged : Exception()
     private class CopyFailed : Exception()
