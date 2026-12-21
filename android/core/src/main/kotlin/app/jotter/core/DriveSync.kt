@@ -199,7 +199,7 @@ class DriveSync(
                 when {
                     own == null -> { download(r); down++ }
                     sameContent(own, r) -> state[r.id] = SyncEntry(r.name).withRemote(r).withLocal(own)   // same file already here: just link it
-                    r.modified > own.modified -> { local.keepReplaced(r.name); download(r); down++ }
+                    r.modified > own.modified -> { if (!keptReplaced(r, held, heldNames)) continue; download(r); down++ }
                     else -> state[r.id] = SyncEntry(r.name).withRemote(r)   // the local file is newer: linked as changed, so it replaces the Drive content below
                 }
                 save(); continue
@@ -242,7 +242,7 @@ class DriveSync(
                 if (file != null && entry.localChanged(file)) {
                     // Changed on both sides: the newer one wins. A local winner stays marked as changed and is uploaded below.
                     if (r.modified <= file.modified) { log("Drive: ${r.name} changed on both sides; the local version is newer"); state[r.id] = entry; save(); continue }
-                    local.keepReplaced(entry.name)
+                    if (!keptReplaced(r, held, heldNames, entry.name)) continue
                 }
                 download(r); down++
                 continue
@@ -340,6 +340,20 @@ class DriveSync(
         save()
         return DriveSyncReport(down, up, renamed, removed, trashed, paired = paired, originals = originals)
     }
+
+    /**
+     * Keeps the local version [name] that loses against the newer [r] from Drive. When that copy cannot be made, only this file
+     * waits (left as it is here, not uploaded, not overwritten) and the rest of the sync goes on; the next sync tries again.
+     */
+    private fun keptReplaced(r: RemoteFile, held: MutableSet<String>, heldNames: MutableSet<String>, name: String = r.name): Boolean =
+        try {
+            local.keepReplaced(name)
+            true
+        } catch (e: Exception) {
+            held += r.id; heldNames += r.name.lowercase()
+            log("Drive: the local $name could not be kept before the newer Drive version replaces it; left as it is until the next sync (${e.message})")
+            false
+        }
 
     /**
      * The oldest recording keeps the name. Its transcript gets priority even if another note was transcribed first.

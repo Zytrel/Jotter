@@ -459,15 +459,22 @@ class NoteStore(private val context: Context, treeUri: String) {
         sha.digest()
     }
 
-    /** Deletes audio files directly inside the "Backup" folder whose copy is older than the period (file modified time = when the copy was made). Returns how many were removed. */
+    /**
+     * Deletes audio files directly inside the "Backup" folder whose copy is older than the period (file modified time = when the copy
+     * was made), and recordings and transcripts in the "Replaced" folder (local versions that lost against a newer one from Google
+     * Drive) after the same period. Returns how many were removed.
+     */
     fun pruneBackups(value: Int, unit: String, nowMillis: Long = System.currentTimeMillis()): Int {
         var removed = 0
-        for (e in entries(backupDir())) {   // one query for the folder instead of three per backup
-            try {
-                val ext = e.name.substringAfterLast('.', "").lowercase()
-                if (!e.isFile || ext !in AUDIO_EXTENSIONS) continue
-                if (BackupPrune.isOld(e.modified, value, unit, nowMillis) && e.file.delete()) removed++
-            } catch (_: Exception) { }
+        val replaced = entries().firstOrNull { !it.isFile && it.name == REPLACED_FOLDER }?.file
+        for ((dir, texts) in listOf(backupDir() to false, replaced to true)) {
+            for (e in entries(dir)) {   // one query for the folder instead of three per file
+                try {
+                    val ext = e.name.substringAfterLast('.', "").lowercase()
+                    if (!e.isFile || (ext !in AUDIO_EXTENSIONS && !(texts && ext == "txt"))) continue
+                    if (BackupPrune.isOld(e.modified, value, unit, nowMillis) && e.file.delete()) removed++
+                } catch (_: Exception) { }
+            }
         }
         return removed
     }

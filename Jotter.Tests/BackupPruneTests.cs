@@ -20,6 +20,16 @@ public class BackupPruneTests : IDisposable
         Assert.False(s.BackupPrune);
     }
 
+    [Fact] public void The_replaced_folder_loses_old_transcripts_too()
+    {
+        var dir = Path.Combine(Audio, DriveSync.ReplacedFolder); Directory.CreateDirectory(dir);
+        var audio = Make(dir, "a.m4a"); var text = Make(dir, "a.txt"); var fresh = Make(dir, "b.txt");
+        var ages = new Dictionary<string, DateTime> { ["a.m4a"] = Now.AddDays(-31), ["a.txt"] = Now.AddDays(-31), ["b.txt"] = Now.AddDays(-1) };
+        Assert.Equal(new[] { audio, text }, BackupPruner.Prune(dir, Audio, 30, BackupPruner.Days, Now, Ages(ages), transcriptsToo: true).OrderBy(p => p));
+        Assert.True(File.Exists(fresh));
+        Assert.Empty(BackupPruner.Prune(Bk, Audio, 30, BackupPruner.Days, Now, Ages(ages)));   // backups: audio only, as before
+    }
+
     [Fact] public void Removes_only_files_older_than_the_period()
     {
         var old = Make(Bk, "old.m4a"); var edge = Make(Bk, "edge.m4a"); var fresh = Make(Bk, "fresh.m4a");
