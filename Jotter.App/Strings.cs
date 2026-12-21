@@ -109,7 +109,7 @@ public static class Strings
         ["GroupProcessing"] = ("Processing", "Verarbeitung"),
         ["NormalizeAudio"] = ("Normalize volume of new recordings", "Lautstärke neuer Aufnahmen normalisieren"),
         ["TrimSilence"] = ("Trim silence at start and end", "Stille am Anfang und Ende kürzen"),
-        ["DeclickAudio"] = ("Filter clicks and knocks first", "Vorher Klicks und Klopfgeräusche filtern"),
+        ["DeclickAudio"] = ("Filter clicks and knocks", "Klicks und Klopfgeräusche filtern"),
         ["DeclickAudioTip"] = ("Turns down short, loud thumps such as the record button before normalizing or trimming. Speech stays as it is.",
             "Dämpft kurze, laute Schläge wie den Aufnahme-Knopf, bevor normalisiert oder gekürzt wird. Sprache bleibt unverändert."),
         ["TranscriptOnly"] = ("Transcript only (the recording is missing)", "Nur Transkript (die Aufnahme fehlt)"),
