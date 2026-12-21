@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -26,10 +28,24 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        // Release key lives outside the repo, see signing/README.md. Without it release builds stay unsigned.
+        val props = Properties()
+        rootProject.file("../keystore.properties").takeIf { it.exists() }?.inputStream()?.use { props.load(it) }
+        fun prop(key: String, env: String): String? = props.getProperty(key) ?: System.getenv(env)
+        val releaseStore = prop("storeFile", "JOTTER_KEYSTORE_FILE")
+        if (releaseStore != null) {
+            create("release") {
+                storeFile = file(releaseStore)
+                storePassword = prop("storePassword", "JOTTER_KEYSTORE_PASSWORD")
+                keyAlias = prop("keyAlias", "JOTTER_KEY_ALIAS") ?: "jotter"
+                keyPassword = prop("keyPassword", "JOTTER_KEY_PASSWORD") ?: storePassword
+            }
+        }
     }
 
     buildTypes {
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = false
         }
     }

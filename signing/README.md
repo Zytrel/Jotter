@@ -6,3 +6,17 @@ Data Layer only connects apps with the same application ID **and** the same sign
 different CI runners (or machines) would not talk to each other.
 
 Never use it for release builds, the Play Store or anything that needs trust: anyone can sign with it.
+
+## Release key
+
+The release keystore is **not** in the repo. Create `keystore.properties` in the repo root (gitignored):
+
+```
+storeFile=C:/Development/Jotter.private/jotter-release.jks
+storePassword=...
+keyAlias=jotter
+```
+
+(`keyPassword` is optional and defaults to `storePassword`.) Alternatively set `JOTTER_KEYSTORE_FILE`,
+`JOTTER_KEYSTORE_PASSWORD`, `JOTTER_KEY_ALIAS`, `JOTTER_KEY_PASSWORD`. Without them, release builds stay unsigned.
+Phone and watch must be signed with the same release key.
