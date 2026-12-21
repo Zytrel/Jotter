@@ -41,10 +41,10 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
 
         /** Schedules a send pass; [now] replaces a pending retry so that the pass starts immediately. */
-        fun enqueue(context: Context, now: Boolean = false, manual: Boolean = false) {
+        fun enqueue(context: Context, now: Boolean = false, manual: Boolean = false, force: Boolean = now) {
             val request = OneTimeWorkRequestBuilder<SendWorker>()
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-                .setInputData(androidx.work.workDataOf(KEY_FORCE to now, KEY_MANUAL to manual))
+                .setInputData(androidx.work.workDataOf(KEY_FORCE to force, KEY_MANUAL to manual))
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 UNIQUE_NAME,

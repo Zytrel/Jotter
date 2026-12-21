@@ -7,6 +7,7 @@ or "## Version (date)") and the same number of entries.
 
 ## Unreleased
 
+- Wear OS: the menu says why notes are still waiting (phone not reachable, phone not confirming, sending failed), opening the app tries to send right away, and swiping up now follows the finger and slides the menu in smoothly.
 - Windows: a Google Drive sign-in that Google no longer accepts is no longer shown as "Signed in": the cloud icon turns red with "Sign-in expired", the stored token is dropped, and a one-time notice asks for a new sign-in.
 
 - Android: a newer version on Drive is no longer moved to the Drive trash when a rename could not be settled (both devices gave the same title, a download failed after a rename, or the file could not be renamed here). Such a note is left alone until the rename works.

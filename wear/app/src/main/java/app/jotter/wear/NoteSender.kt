@@ -21,8 +21,15 @@ class NoteSender(private val context: Context) {
 
     suspend fun sendPending(force: Boolean = false): Outcome {
         val notes = store.pending()
-        if (notes.isEmpty()) return Outcome.NOTHING_PENDING
-        val node = findPhone() ?: return Outcome.PHONE_UNREACHABLE
+        if (notes.isEmpty()) {
+            store.setSendStatus(SendStatus.IDLE)
+            return Outcome.NOTHING_PENDING
+        }
+        val node = runCatching { findPhone() }.getOrNull()
+        if (node == null) {
+            store.setSendStatus(SendStatus.PHONE_UNREACHABLE)
+            return Outcome.PHONE_UNREACHABLE
+        }
         val now = System.currentTimeMillis()
         var failed = false
         for (note in notes) {
@@ -37,6 +44,7 @@ class NoteSender(private val context: Context) {
                 failed = true
             }
         }
+        store.setSendStatus(if (failed) SendStatus.FAILED else SendStatus.AWAITING_ACK)
         return if (failed) Outcome.FAILED else Outcome.SENT_AWAITING_ACK
     }
 
