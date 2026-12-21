@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -46,6 +47,10 @@ import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
+import androidx.wear.compose.material.Typography
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.wear.compose.material.TimeText
 import androidx.wear.compose.material.Scaffold
 import androidx.wear.compose.material.ToggleChip
@@ -76,7 +81,7 @@ class MainActivity : ComponentActivity() {
         SendWorker.schedulePeriodic(this)
         refreshPermission()
         setContent {
-            MaterialTheme(colors = JotterColors) {
+            MaterialTheme(colors = JotterColors, typography = JotterTypography) {
                 Screen(
                     store = store,
                     hasPermission = hasPermission,
@@ -129,7 +134,7 @@ class MainActivity : ComponentActivity() {
 
 private enum class Page { Main, Menu, Settings }
 
-// Jotter's graphite and gold (Jotter.App/Themes/Dark.xaml); the background stays black for the watch's display.
+// Jotter's graphite and gold, the same palette as the Android app and Jotter.App/Themes/Dark.xaml.
 private val Gold = Color(0xFFE0B050)
 private val GoldText = Color(0xFFE6BC66)
 private val Graphite = Color(0xFF1B1D20)
@@ -141,6 +146,7 @@ private val JotterColors = Colors(
     primaryVariant = Gold,
     secondary = Gold,
     secondaryVariant = Gold,
+    background = Color.Transparent,
     surface = Color(0xFF222427),
     error = Color(0xFFFF8A80),
     onPrimary = Graphite,
@@ -149,6 +155,15 @@ private val JotterColors = Colors(
     onSurface = Ink,
     onSurfaceVariant = Color(0xFFA3A6AC),
     onError = Graphite,
+)
+
+/** Newsreader, the typeface of Jotter's titles (SIL Open Font License, see THIRD-PARTY-NOTICES.md). */
+private val Serif = FontFamily(Font(R.font.newsreader_display, FontWeight.Medium))
+
+private val JotterTypography = Typography(
+    title2 = Typography().title2.copy(fontFamily = Serif),
+    title3 = Typography().title3.copy(fontFamily = Serif),
+    display3 = Typography().display3.copy(fontFamily = Serif),
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -167,7 +182,9 @@ private fun Screen(
     var page by remember { mutableStateOf(Page.Main) }
     BackHandler(enabled = page != Page.Main) { page = if (page == Page.Settings) Page.Menu else Page.Main }
 
-    Scaffold(timeText = { TimeText() }) {
+    // Graphite in the middle fading to black at the rim, so it blends into the watch's black bezel.
+    val fade = Brush.radialGradient(0.55f to Graphite, 1f to Color.Black)
+    Scaffold(modifier = Modifier.background(fade), timeText = { TimeText() }) {
         when (page) {
             Page.Menu -> MenuPage(onOpenOnPhone = onOpenOnPhone, onSettings = { page = Page.Settings })
             Page.Settings -> SettingsPage(store)
@@ -222,6 +239,7 @@ private fun MainPage(
             Spacer(Modifier.height(10.dp))
             Text(
                 text = stringResource(if (state.failed) R.string.recording_failed else R.string.ready_to_start),
+                style = MaterialTheme.typography.title3,
                 textAlign = TextAlign.Center,
             )
             return@Column
@@ -247,7 +265,7 @@ private fun MainPage(
             SideButton(R.drawable.ic_check, R.string.save, onSave)
         }
         Spacer(Modifier.height(8.dp))
-        Text(formatElapsed(elapsed), color = GoldText, textAlign = TextAlign.Center)
+        Text(formatElapsed(elapsed), style = MaterialTheme.typography.title2, color = GoldText, textAlign = TextAlign.Center)
     }
 }
 
@@ -316,7 +334,7 @@ private fun SettingsPage(store: NoteStore) {
         state = rememberScalingLazyListState(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        item { Text(stringResource(R.string.settings), color = GoldText, textAlign = TextAlign.Center) }
+        item { Text(stringResource(R.string.settings), style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center) }
         item {
             ToggleChip(
                 checked = autoSync,
