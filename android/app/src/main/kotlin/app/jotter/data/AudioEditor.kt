@@ -258,7 +258,9 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
             val steps = AudioFlags(settings.normalizeAudio && !done.normalized, settings.trimSilence && !done.trimmed, settings.declickAudio && !done.declicked)
             if (!steps.any) { edits.markSeen(stamp); return false }
             val a = prepare(w, edit, steps)
-            val flags = AudioFlags(done.normalized || steps.normalized, done.trimmed || a.keep != null, done.declicked || a.thumps != null)
+            // De-click counts as done once the recording was checked for thumps, also when there were none (as in the Windows
+            // app): otherwise the note shows nothing about it after the processing ran.
+            val flags = AudioFlags(done.normalized || steps.normalized, done.trimmed || a.keep != null, done.declicked || steps.declicked)
             val changed = commit(note, w, digest, a, edit, flags, settings.backupOriginals)
             edits.markSeen(stamp)
             return changed
