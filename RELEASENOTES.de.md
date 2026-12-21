@@ -14,6 +14,7 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 - Windows: „Klicks filtern“ allein wird auf neue Aufnahmen angewendet, ein auf einem anderen Gerät gesetzter Bearbeitungsstatus kommt über Google Drive an, und Aufnahmen mit 16, 22,05 oder 32 kHz lassen sich bearbeiten. Die Statuszeile zeigt bei einer selbst gestarteten Bearbeitung Aktivität, und der Ungelesen-Filter zeigt die geöffnete Notiz nicht mehr.
 - Windows und Android: Gruppe „Gestern“ in der Notizliste, zwischen Heute und Diese Woche.
 - Windows: Ein Klick auf das Ordnersymbol oder den Pfad in der Statuszeile öffnet den Audio-Ordner.
+- Windows und Android: Während ein selbst gestartetes Klicks filtern, Normalisieren oder Kürzen läuft, wandert eine Welle durch die Wellenform.
 - Wear OS: Das Menü lässt sich scrollen, auch mit Krone oder Lünette.
 - Wear OS: „Warten auf Senden / Jetzt senden“ ist von den Einstellungen ins Hauptmenü gewandert, Wischen nach rechts geht einen Bildschirm zurück, statt die App zu verlassen, und Wischen nach oben öffnet auf dem Hauptbildschirm zuverlässig das Menü.
 - Android: Einstellung „Mikrofon-Preset“ (Sprachnotizen, Meetings und Vorträge, Musik und Rohklang) wählt das Mikrofon und seine Verarbeitung.

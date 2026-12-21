@@ -231,7 +231,7 @@ fun JotterApp(vm: MainViewModel) {
                 if (screen == Screen.Main || screen == Screen.Detail) ProcessingBar(state.status)
             }
         },
-        bottomBar = { if (screen == Screen.Detail) PlayerBar(vm.player) },
+        bottomBar = { if (screen == Screen.Detail) PlayerBar(vm.player, working = state.audioBusy) },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (screen) {

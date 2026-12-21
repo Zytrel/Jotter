@@ -19,11 +19,17 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Column
@@ -59,11 +65,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.jotter.R
 import app.jotter.audio.AudioPlayer
+import app.jotter.core.WaveMotion
 
-/** The player under a note: position, seek bar, 5 second skips, speed. */
+/** The player under a note: position, seek bar, 5 second skips, speed. While [working] (the recording is being edited) the wave moves. */
 @Composable
-fun PlayerBar(player: AudioPlayer) {
+fun PlayerBar(player: AudioPlayer, working: Boolean = false) {
     val state by player.state.collectAsState()
+    // The player lets go of the file while it is edited: the wave keeps the outline it had until the new one is there.
+    val lastPeaks = remember { arrayOfNulls<FloatArray>(1) }
+    state.peaks?.let { lastPeaks[0] = it }
     val loaded = state.key != null
     val speedLabel = stringResource(R.string.speed)
     val positionLabel = stringResource(R.string.position)
@@ -83,9 +93,10 @@ fun PlayerBar(player: AudioPlayer) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(formatDuration(state.positionMs.toLong()), Modifier.width(timeWidth), style = timeStyle, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
                 Waveform(
-                    peaks = state.peaks,
+                    peaks = state.peaks ?: if (working) lastPeaks[0] else null,
                     progress = if (state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else 0f,
                     enabled = loaded,
+                    working = working,
                     onSeek = { player.seekTo((it * state.durationMs).toInt()) },
                     modifier = Modifier.weight(1f).height(48.dp).padding(horizontal = 12.dp).semantics { contentDescription = positionLabel },
                 )
@@ -128,13 +139,21 @@ private fun speedText(speed: Float) = speed.toString().removeSuffix(".0") + "x"
  * the full gold. Tap or drag to seek. Same look as the desktop player.
  */
 @Composable
-private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSeek: (Float) -> Unit, modifier: Modifier = Modifier) {
+private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSeek: (Float) -> Unit, modifier: Modifier = Modifier, working: Boolean = false) {
     val played = MaterialTheme.colorScheme.primary
     val seek by rememberUpdatedState(onSeek)
     val active by rememberUpdatedState(enabled)
     // Bars grow from the flat placeholder to their height once the outline is decoded, instead of jumping.
     val grow = remember(peaks) { Animatable(0f) }
     LaunchedEffect(peaks) { if (peaks != null) grow.animateTo(1f, tween(durationMillis = 600, easing = FastOutSlowInEasing)) }
+    // While the recording is edited a wave runs through the bars; it fades in and out. Its values are read while drawing only,
+    // so the movement redraws the canvas and nothing else.
+    val ripple = animateFloatAsState(if (working) 1f else 0f, tween(WaveMotion.FADE_MS), label = "ripple")
+    val fading by remember { derivedStateOf { ripple.value > 0f } }
+    val phase = if (working || fading) {
+        rememberInfiniteTransition(label = "wave")
+            .animateFloat(0f, 1f, infiniteRepeatable(tween(WaveMotion.PERIOD_MS, easing = LinearEasing)), label = "phase")
+    } else null
     Canvas(
         modifier
             .semantics {
@@ -154,6 +173,8 @@ private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSe
         val barWidth = size.width / bars - gap
         val radius = CornerRadius(1.5.dp.toPx())
         val g = grow.value
+        val moving = ripple.value
+        val at = phase?.value ?: 0f
         for (i in 0 until bars) {
             var level = 0.12f
             var loudness = 0f
@@ -167,6 +188,7 @@ private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSe
                 loudness = max.coerceIn(0f, 1f) * g
             }
             // Loudest bars stay a little short of the edges instead of touching them.
+            if (moving > 0f) level = WaveMotion.level(level, i, at, moving)
             val h = maxOf(3.dp.toPx(), level * size.height * 0.85f)
             drawRoundRect(
                 color = if ((i + 0.5f) / bars <= progress) lerp(GoldQuiet, played, loudness) else lerp(Wave, WaveLoud, loudness),

@@ -1601,6 +1601,7 @@ public partial class MainWindow : Window
         StopPlayback();
         AudioActions.IsEnabled = false;
         PlayBtn.IsEnabled = false;
+        Wave.Working = true;   // the bars move like a wave until the edit is done
         StatusKey = "Working"; SetStatus("");   // the status line used to say "idle" during a clicked edit
         try
         {
@@ -1645,6 +1646,7 @@ public partial class MainWindow : Window
             AudioActions.IsEnabled = true;
             PlayBtn.IsEnabled = Selected is { } selected && HasAudio(selected);
             scanning = false;
+            Wave.Working = false;
             StatusKey = "Ready"; UpdateHeader();   // an error text set in the catch above stays
         }
         if (dir == folder) await SyncNowAsync();
