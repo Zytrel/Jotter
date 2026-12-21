@@ -40,10 +40,17 @@ private class FakeDrive : RemoteDrive {
     fun trashOnDrive(id: String) { items.remove(id); trashed += id }
 
     override fun list(folderId: String) = items.values.map { it.file }
-    override fun download(id: String, sink: OutputStream) { calls += "download $id"; sink.write(items.getValue(id).data.toByteArray()) }
+    var duringDownload: (() -> Unit)? = null
+    var afterUpload: (() -> Unit)? = null
+    override fun download(id: String, sink: OutputStream) {
+        calls += "download $id"
+        duringDownload?.invoke()
+        sink.write(items.getValue(id).data.toByteArray())
+    }
     override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, content: () -> InputStream): RemoteFile {
         calls += "create $name"
         val id = put(name, content().readBytes().decodeToString())
+        afterUpload?.invoke()
         val item = items.getValue(id)
         item.file = item.file.copy(audioMark = audio?.mark?.substringBefore(':').orEmpty(), audioOrigin = audio?.origin.orEmpty(), noteId = noteId.orEmpty())
         return item.file
@@ -55,6 +62,7 @@ private class FakeDrive : RemoteDrive {
         if (++updates == failUpdateAt) throw java.io.IOException("connection lost")
         calls += "update $id"
         change(id, content().readBytes().decodeToString())
+        afterUpload?.invoke()
         if (audio != null) items.getValue(id).let { it.file = it.file.copy(audioMark = audio.mark.substringBefore(':'), audioOrigin = audio.origin.orEmpty()) }
         return items.getValue(id).file
     }
@@ -835,6 +843,51 @@ class DriveSyncTest {
         sync()
         assertEquals(setOf(old), folder.data.keys)
         assertTrue(drive.calls.none { it.startsWith("rename") })
+    }
+
+    @Test fun editsAfterDriveReadsTheUploadAreStillPending() {
+        for (tracked in listOf(false, true)) {
+            val name = "upload-$tracked.txt"
+            if (tracked) { drive.put(name, "original"); sync() }
+            folder.put(name, "first edit")
+            drive.afterUpload = { drive.afterUpload = null; folder.put(name, "second edit") }
+            sync()
+            sync()
+            assertEquals("second edit", drive.items.values.single { it.file.name == name }.data)
+            assertEquals(DriveSyncReport(), sync())
+        }
+    }
+
+    @Test fun aLocalEditDuringDownloadSurvivesAndIsResolvedOnRetry() {
+        for (tracked in listOf(false, true)) {
+            val name = "download-$tracked.txt"
+            val id = drive.put(name, "original")
+            if (tracked) sync()
+            drive.change(id, "remote")
+            drive.duringDownload = { folder.put(name, "new local edit") }
+            sync()
+            assertEquals("new local edit", folder.data[name])
+            assertEquals("remote", drive.items.getValue(id).data)
+            drive.duringDownload = null
+            sync()
+            assertEquals("new local edit", drive.items.values.single { it.file.name == name }.data)
+            assertEquals(DriveSyncReport(), sync())
+        }
+    }
+
+    @Test fun anUnlinkedRecordingHeldForAFailedCopyAlsoHoldsItsNewLocalTranscript() {
+        drive.put("a.m4a", "recording", modified = 50_000)
+        folder.put("a.m4a", "local recording")
+        folder.put("a.txt", "new text")
+        folder.put("b.txt", "independent")
+        val full = object : LocalFolder by folder {
+            override fun keepReplaced(name: String) = throw java.io.IOException("no space")
+        }
+        DriveSync(drive, full, "F", state, {}).run()
+        assertEquals(listOf("a.m4a", "b.txt"), drive.names())
+        sync()
+        assertEquals(drive.noteOf("a.m4a"), drive.noteOf("a.txt"))
+        assertEquals(DriveSyncReport(), sync())
     }
 
     @Test fun aFailedConflictCopyLeavesTheLocalEditInPlaceUntilRetry() {

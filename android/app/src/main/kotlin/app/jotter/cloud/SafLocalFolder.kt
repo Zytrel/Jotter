@@ -33,6 +33,11 @@ class SafLocalFolder(private val context: Context, private val store: NoteStore,
 
     override fun stat(name: String): LocalFile? = files()[name]
 
+    override fun freshStat(name: String): LocalFile? {
+        changed()
+        return stat(name)
+    }
+
     override fun open(name: String): InputStream =
         context.contentResolver.openInputStream((store.find(name) ?: error("$name is gone")).uri) ?: error("Cannot read $name")
 
