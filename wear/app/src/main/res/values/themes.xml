@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="jotter_background">#1B1D20</color>
+    <color name="jotter_background">#000000</color>
     <style name="Theme.Jotter" parent="@android:style/Theme.DeviceDefault">
         <item name="android:windowBackground">@color/jotter_background</item>
     </style>

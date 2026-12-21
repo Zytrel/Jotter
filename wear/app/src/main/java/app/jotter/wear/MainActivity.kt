@@ -30,7 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -145,7 +147,7 @@ private val JotterColors = Colors(
     primaryVariant = Gold,
     secondary = Gold,
     secondaryVariant = Gold,
-    background = Graphite,
+    background = Color.Transparent,
     surface = Color(0xFF222427),
     error = Color(0xFFFF8A80),
     onPrimary = Graphite,
@@ -181,7 +183,9 @@ private fun Screen(
     var page by remember { mutableStateOf(Page.Main) }
     BackHandler(enabled = page != Page.Main) { page = if (page == Page.Settings) Page.Menu else Page.Main }
 
-    Scaffold(timeText = { TimeText() }) {
+    // Graphite in the middle fading to black at the rim, so it blends into the watch's black bezel.
+    val fade = Brush.radialGradient(0.55f to Graphite, 1f to Color.Black)
+    Scaffold(modifier = Modifier.background(fade), timeText = { TimeText() }) {
         when (page) {
             Page.Menu -> MenuPage(onOpenOnPhone = onOpenOnPhone, onSettings = { page = Page.Settings })
             Page.Settings -> SettingsPage(store)
