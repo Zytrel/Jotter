@@ -38,6 +38,20 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
@@ -155,6 +169,8 @@ private enum class Page { Main, Menu, Settings }
 
 // Jotter's graphite and gold, the same palette as the Android app and Jotter.App/Themes/Dark.xaml.
 private val Gold = Color(0xFFE0B050)
+private val GoldHigh = Color(0xFFF0CB7A)
+private val GoldLow = Color(0xFFC4903A)
 private val GoldText = Color(0xFFE6BC66)
 private val Graphite = Color(0xFF1B1D20)
 private val Raised = Color(0xFF2B2E32)
@@ -311,7 +327,7 @@ private fun MainPage(
             return@Column
         }
         if (!state.recording) {
-            RoundButton(R.drawable.ic_mic, R.string.record, 76, 40, onRecord)
+            RoundButton(R.drawable.ic_mic, R.string.record, 76, 40, onClick = onRecord)
             Spacer(Modifier.height(10.dp))
             Text(
                 text = stringResource(if (state.failed) R.string.recording_failed else R.string.ready_to_start),
@@ -336,7 +352,8 @@ private fun MainPage(
                 if (state.paused) R.string.resume else R.string.pause,
                 76,
                 40,
-                onPause,
+                pulse = !state.paused,
+                onClick = onPause,
             )
             SideButton(R.drawable.ic_check, R.string.save, onSave)
         }
@@ -345,17 +362,56 @@ private fun MainPage(
     }
 }
 
+/**
+ * The big gold button: a soft gradient disc with a light rim, a hairline ring around it and a drop shadow. It sinks a little
+ * when pressed. [pulse] sends a ring outward in a slow loop (recording); idle the ring just rests.
+ */
 @Composable
-private fun RoundButton(icon: Int, description: Int, size: Int, iconSize: Int, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        modifier = Modifier.size(size.dp),
-        colors = ButtonDefaults.buttonColors(backgroundColor = Gold),
+private fun RoundButton(icon: Int, description: Int, size: Int, iconSize: Int, pulse: Boolean = false, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val press by animateFloatAsState(if (pressed) 0.92f else 1f, tween(90), label = "press")
+    val wave by rememberInfiniteTransition(label = "pulse").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = LinearOutSlowInEasing)),
+        label = "wave",
+    )
+    val box = size + 12
+    val label = stringResource(description)
+    Box(
+        modifier = Modifier
+            .size(box.dp)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
     ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val c = center
+            val r = size.dp.toPx() / 2 * press
+            // Resting hairline ring, 4 dp outside the disc.
+            drawCircle(Gold.copy(alpha = 0.35f), r + 4.dp.toPx(), c, style = Stroke(1.dp.toPx()))
+            if (pulse) {
+                drawCircle(Gold.copy(alpha = 0.5f * (1f - wave)), r + 4.dp.toPx() + 2.dp.toPx() * wave, c, style = Stroke(2.dp.toPx() * (1f - wave) + 0.5.dp.toPx()))
+            }
+            // Shadow, then the disc, then the rim.
+            drawCircle(
+                Brush.radialGradient(listOf(Color(0x66000000), Color.Transparent), c + Offset(0f, 3.dp.toPx()), r + 5.dp.toPx()),
+                r + 5.dp.toPx(),
+                c + Offset(0f, 3.dp.toPx()),
+            )
+            drawCircle(Brush.verticalGradient(listOf(GoldHigh, Gold, GoldLow), c.y - r, c.y + r), r, c)
+            drawCircle(
+                Brush.verticalGradient(listOf(Color(0xAAFFF0C8), Color(0x00FFF0C8), Color(0x33000000)), c.y - r, c.y + r),
+                r - 0.75.dp.toPx(),
+                c,
+                style = Stroke(1.5.dp.toPx()),
+            )
+        }
         Icon(
             painter = painterResource(icon),
-            contentDescription = stringResource(description),
-            modifier = Modifier.size(iconSize.dp),
+            contentDescription = null,
+            modifier = Modifier.size((iconSize * press).dp),
             tint = Graphite,
         )
     }

@@ -46,6 +46,7 @@ class RecordTileService : TileService() {
         Futures.immediateFuture(
             ResourceBuilders.Resources.Builder()
                 .setVersion(RESOURCES_VERSION)
+                .addIdToImageMapping(DISC, image(R.drawable.record_disc))
                 .addIdToImageMapping(ICON_MIC, image(R.drawable.ic_mic))
                 .addIdToImageMapping(ICON_PAUSE, image(R.drawable.ic_pause))
                 .addIdToImageMapping(ICON_PLAY, image(R.drawable.ic_play))
@@ -101,18 +102,37 @@ class RecordTileService : TileService() {
             .addContent(side(ICON_CHECK, R.string.save, id("save", state)))
             .build()
 
-    /** The big gold disc, 76 dp like in the app. */
+    /** The big gold button as in the app: gradient disc, hairline ring around it, 84 dp in all. */
     private fun disc(icon: String, description: Int, click: ModifiersBuilders.Clickable): LayoutElementBuilders.LayoutElement =
         LayoutElementBuilders.Box.Builder()
-            .setWidth(dp(76f))
-            .setHeight(dp(76f))
+            .setWidth(dp(84f))
+            .setHeight(dp(84f))
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
             .setModifiers(
-                modifiers(76f, GOLD)
+                ModifiersBuilders.Modifiers.Builder()
+                    .setBorder(
+                        ModifiersBuilders.Border.Builder().setWidth(dp(1f)).setColor(argb(GOLD_RING)).build(),
+                    )
+                    .setBackground(
+                        ModifiersBuilders.Background.Builder()
+                            .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(42f)).build())
+                            .build(),
+                    )
                     .setClickable(click)
                     .setSemantics(
                         ModifiersBuilders.Semantics.Builder().setContentDescription(getString(description)).build(),
+                    )
+                    .build(),
+            )
+            .addContent(
+                LayoutElementBuilders.Box.Builder()
+                    .setWidth(dp(76f))
+                    .setHeight(dp(76f))
+                    .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+                    .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+                    .addContent(
+                        LayoutElementBuilders.Image.Builder().setResourceId(DISC).setWidth(dp(76f)).setHeight(dp(76f)).build(),
                     )
                     .build(),
             )
@@ -185,14 +205,15 @@ class RecordTileService : TileService() {
     }
 
     private companion object {
-        const val RESOURCES_VERSION = "2"
+        const val RESOURCES_VERSION = "3"
+        const val DISC = "disc"
         const val ICON_MIC = "mic"
         const val ICON_PAUSE = "pause"
         const val ICON_PLAY = "play"
         const val ICON_CLOSE = "close"
         const val ICON_CHECK = "check"
         // Jotter's graphite and gold, as in the app.
-        const val GOLD = 0xFFE0B050.toInt()
+        const val GOLD_RING = 0x59E0B050.toInt()
         const val GOLD_TEXT = 0xFFE6BC66.toInt()
         const val GRAPHITE = 0xFF1B1D20.toInt()
         const val SIDE = 0xFF2B2E32.toInt()
