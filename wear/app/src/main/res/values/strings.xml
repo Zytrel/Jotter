@@ -5,6 +5,7 @@
     <string name="stop">Stop</string>
     <string name="waiting_to_send">%1$d waiting to send</string>
     <string name="send_now">Send now</string>
+    <string name="sending">Sending…</string>
     <string name="mic_permission_needed">Microphone permission is needed</string>
     <string name="grant_permission">Allow</string>
     <string name="recording_failed">Recording failed</string>

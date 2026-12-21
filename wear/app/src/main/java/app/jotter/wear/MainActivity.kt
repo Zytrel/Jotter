@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.requiredSize
@@ -45,6 +46,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.geometry.Offset
@@ -82,9 +85,6 @@ import androidx.wear.compose.material.Scaffold
 import androidx.wear.compose.material.SwipeToDismissBox
 import androidx.wear.compose.material.ToggleChip
 import androidx.wear.compose.material.ToggleChipDefaults
-import androidx.wear.compose.material.ScalingLazyColumn
-import androidx.wear.compose.material.ScalingLazyListScope
-import androidx.wear.compose.material.rememberScalingLazyListState
 import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
 import androidx.wear.compose.foundation.rememberActiveFocusRequester
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
@@ -217,7 +217,19 @@ private fun Screen(
     var page by remember { mutableStateOf(Page.Main) }
     val context = LocalContext.current
     val pending by store.pendingCount.collectAsStateWithLifecycle()
-    val sendStatus by store.sendStatus.collectAsStateWithLifecycle()
+    val sendState by store.sendTracker.state.collectAsStateWithLifecycle()
+    // Collected here, not in the menu, so the menu opens already knowing whether the phone has stopped answering.
+    var notConfirmed by remember { mutableStateOf(false) }
+    LaunchedEffect(sendState) {
+        val wait = sendState.warnInMs(System.currentTimeMillis())
+        if (wait == null) {
+            notConfirmed = false
+        } else {
+            if (wait > 0L) notConfirmed = false
+            delay(wait)
+            notConfirmed = true
+        }
+    }
     val scope = rememberCoroutineScope()
     // 1 = fully shown. The menu slides in from below after the swipe up; the main page follows the finger meanwhile.
     val menuEnter = remember { Animatable(1f) }
@@ -243,9 +255,11 @@ private fun Screen(
                     translationY = (1f - menuEnter.value) * 56.dp.toPx()
                 },
                 pending = pending,
-                sendStatus = sendStatus,
+                sendStatus = sendState.status,
+                notConfirmed = notConfirmed,
                 onOpenOnPhone = onOpenOnPhone,
-                onSendNow = { SendWorker.enqueue(context, now = true, manual = true) },
+                // A second tap while sending would stop the running pass and send its note again.
+                onSendNow = { if (!NoteSender.isSending) SendWorker.enqueue(context, now = true, manual = true) },
                 onSettings = { page = Page.Settings },
             )
             Page.Settings -> SettingsPage()
@@ -434,64 +448,65 @@ private fun SideButton(icon: Int, description: Int, onClick: () -> Unit) {
 }
 
 /**
- * A list for the round screen: it scrolls by touch and with the crown or bezel, so nothing is out of reach when the rows do
- * not fit (larger font, small watch, an extra row).
+ * A list for the round screen: the rows sit centred as a group, and it scrolls by touch and with the crown or bezel when they
+ * do not fit (larger font, small watch). Not a lazy list on purpose: every row is laid out in the first frame, so none
+ * appears after the screen is already visible.
  */
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
-private fun WatchList(modifier: Modifier = Modifier, content: ScalingLazyListScope.() -> Unit) {
-    val list = rememberScalingLazyListState()
+private fun WatchList(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
     val focus = rememberActiveFocusRequester()
-    ScalingLazyColumn(
-        modifier = modifier.fillMaxSize().rotaryScrollable(RotaryScrollableDefaults.behavior(list), focus),
-        state = list,
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .rotaryScrollable(RotaryScrollableDefaults.behavior(scroll), focus)
+            .verticalScroll(scroll)
+            .padding(horizontal = 14.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
         content = content,
     )
 }
 
 @Composable
-private fun MenuPage(modifier: Modifier = Modifier, pending: Int, sendStatus: SendStatus, onOpenOnPhone: () -> Unit, onSendNow: () -> Unit, onSettings: () -> Unit) {
+private fun MenuPage(modifier: Modifier = Modifier, pending: Int, sendStatus: SendStatus, notConfirmed: Boolean, onOpenOnPhone: () -> Unit, onSendNow: () -> Unit, onSettings: () -> Unit) {
     WatchList(modifier) {
-        item {
-            Chip(
-                onClick = onOpenOnPhone,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.open_on_phone)) },
-                icon = { Icon(painterResource(R.drawable.ic_phone), null, tint = GoldText) },
-                colors = ChipDefaults.secondaryChipColors(),
-            )
-        }
-        if (pending > 0) item {
+        Chip(
+            onClick = onOpenOnPhone,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.open_on_phone)) },
+            icon = { Icon(painterResource(R.drawable.ic_phone), null, tint = GoldText) },
+            colors = ChipDefaults.secondaryChipColors(),
+        )
+        if (pending > 0) {
             Chip(
                 onClick = onSendNow,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.waiting_to_send, pending)) },
                 secondaryLabel = {
+                    val problem = when {
+                        notConfirmed -> R.string.status_no_confirmation
+                        sendStatus == SendStatus.PHONE_UNREACHABLE -> R.string.status_phone_unreachable
+                        sendStatus == SendStatus.FAILED -> R.string.status_send_failed
+                        else -> null
+                    }
+                    val idle = if (sendStatus == SendStatus.IDLE) R.string.send_now else R.string.sending
                     Text(
-                        stringResource(
-                            when (sendStatus) {
-                                SendStatus.PHONE_UNREACHABLE -> R.string.status_phone_unreachable
-                                SendStatus.AWAITING_ACK -> R.string.status_no_confirmation
-                                SendStatus.FAILED -> R.string.status_send_failed
-                                SendStatus.IDLE -> R.string.send_now
-                            },
-                        ),
-                        color = if (sendStatus == SendStatus.IDLE) Color.Unspecified else MaterialTheme.colors.error,
+                        stringResource(problem ?: idle),
+                        color = if (problem == null) Color.Unspecified else MaterialTheme.colors.error,
                     )
                 },
                 colors = ChipDefaults.secondaryChipColors(),
             )
         }
-        item {
-            Chip(
-                onClick = onSettings,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.settings)) },
-                icon = { Icon(painterResource(R.drawable.ic_settings), null, tint = GoldText) },
-                colors = ChipDefaults.secondaryChipColors(),
-            )
-        }
+        Chip(
+            onClick = onSettings,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.settings)) },
+            icon = { Icon(painterResource(R.drawable.ic_settings), null, tint = GoldText) },
+            colors = ChipDefaults.secondaryChipColors(),
+        )
     }
 }
 
@@ -502,23 +517,24 @@ private fun SettingsPage() {
     val autoSync by settings.autoSync.collectAsStateWithLifecycle()
     val deleteAfterSync by settings.deleteAfterSync.collectAsStateWithLifecycle()
     WatchList {
-        item { Text(stringResource(R.string.settings), style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center) }
-        item {
-            ToggleChip(
-                checked = autoSync,
-                onCheckedChange = settings::setAutoSync,
-                label = { Text(stringResource(R.string.auto_sync)) },
-                toggleControl = { Icon(ToggleChipDefaults.switchIcon(autoSync), null) },
-            )
-        }
-        item {
-            ToggleChip(
-                checked = deleteAfterSync,
-                onCheckedChange = settings::setDeleteAfterSync,
-                label = { Text(stringResource(R.string.delete_after_sync)) },
-                toggleControl = { Icon(ToggleChipDefaults.switchIcon(deleteAfterSync), null) },
-            )
-        }
+        Text(stringResource(R.string.settings), style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center)
+        ToggleChip(
+            checked = autoSync,
+            onCheckedChange = {
+                settings.setAutoSync(it)
+                if (it) SendWorker.sendWaiting(context)
+            },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.auto_sync)) },
+            toggleControl = { Icon(ToggleChipDefaults.switchIcon(autoSync), null) },
+        )
+        ToggleChip(
+            checked = deleteAfterSync,
+            onCheckedChange = settings::setDeleteAfterSync,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.delete_after_sync)) },
+            toggleControl = { Icon(ToggleChipDefaults.switchIcon(deleteAfterSync), null) },
+        )
     }
 }
 

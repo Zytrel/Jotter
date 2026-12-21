@@ -58,7 +58,7 @@ Beide Apps müssen dieselbe **Application-ID** nutzen (`app.jotter` auf dem Hand
 
 ## Uhr-Einstellungen, die die Auslieferung beeinflussen
 
-- **Auto-Sync zum Handy** (Standard: an). Aus: Fertige Notizen bleiben auf der Uhr in der Warteschlange und werden nur gesendet, wenn die Nutzerin oder der Nutzer in den Uhr-Einstellungen "Jetzt senden" antippt. Das Übertragungsprotokoll ändert sich nicht.
+- **Auto-Sync zum Handy** (Standard: an). Aus: Fertige Notizen bleiben auf der Uhr in der Warteschlange und werden nur gesendet, wenn die Nutzerin oder der Nutzer im Uhr-Menü "Jetzt senden" antippt. Beim Einschalten werden die wartenden Notizen sofort gesendet. Das Übertragungsprotokoll ändert sich nicht.
 - **Nach Sync löschen** (Standard: an). Aus: Nach dem Ack des Handys entfernt die Uhr die Notiz aus ihrer Warteschlange, behält aber die Audiodatei. Die obigen Ack-Regeln bleiben unverändert.
 
 ## Auf dem Handy öffnen (Uhr-Menü)
