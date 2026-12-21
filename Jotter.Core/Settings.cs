@@ -54,6 +54,8 @@ public class Settings
     public bool NormalizeAudio { get; set; } = true;
     /// <summary>Cut silence at the start and end of new recordings. On by default.</summary>
     public bool TrimSilence { get; set; } = true;
+    /// <summary>Turn down short thumps (record button, knocks) whenever a recording is normalized or trimmed. On by default.</summary>
+    public bool DeclickAudio { get; set; } = true;
     /// <summary>Start hidden in the tray instead of showing the window (every start, not only the Windows autostart). Only applies while the tray is enabled (CloseAction is not "exit").</summary>
     public bool StartInTray { get; set; } = false;
     /// <summary>Copy each recording to the backup folder before Jotter normalizes (replaces) or deletes it. On by default.</summary>

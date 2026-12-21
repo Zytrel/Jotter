@@ -294,6 +294,7 @@ public partial class MainWindow : Window
         settings.BackupOriginals = r.BackupOriginals; settings.BackupFolder = r.BackupFolder;
         settings.BackupPrune = r.BackupPrune; settings.BackupPruneValue = r.BackupPruneValue; settings.BackupPruneUnit = r.BackupPruneUnit;
         settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
+        settings.DeclickAudio = r.DeclickAudio;
         var channelChanged = settings.UpdatePrereleases != r.UpdatePrereleases;
         settings.CheckForUpdates = r.CheckForUpdates; settings.AutoUpdate = r.AutoUpdate; settings.UpdatePrereleases = r.UpdatePrereleases; settings.UpdatePopup = r.UpdatePopup;
         if (channelChanged) { settings.LastUpdateCheck = DateTime.MinValue; update = null; settings.PendingUpdate = null; }   // another channel: look again
@@ -1080,7 +1081,7 @@ public partial class MainWindow : Window
             var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, w => { CloudFailed(true); Warn(w); }, policy);
             titles = fb; corrector = fb;
         }
-        s.Proc = new NoteProcessor(PlatformServices.CreateAudioTools(), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder))
+        s.Proc = new NoteProcessor(PlatformServices.CreateAudioTools(settings.DeclickAudio), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder))
             { Normalize = settings.NormalizeAudio, Trim = settings.TrimSilence };
         return s;
     }
@@ -1431,11 +1432,12 @@ public partial class MainWindow : Window
         try { path = AudioPath(name); } catch { return; }
         peaksNote = name;
         var token = probes.Token;
+        var declick = settings.DeclickAudio;   // the offers must match what an edit will do
         peaksTask = Task.Run(() =>
         {
             try
             {
-                var a = AudioTools.Analyze(path, 400, () => token.IsCancellationRequested || peaksNote != name);
+                var a = AudioTools.Analyze(path, 400, () => token.IsCancellationRequested || peaksNote != name, declick);
                 if (a == null || token.IsCancellationRequested) return;
                 var edit = ReadAudioEdit(path);
                 Dispatcher.BeginInvoke(() =>
@@ -1520,6 +1522,7 @@ public partial class MainWindow : Window
         // Each action changes only its own state: a trim keeps "normalized" even when it shifts the loudness.
         var markNormalized = action == AudioAction.Normalize || action == AudioAction.Trim && IsNormalized(edit, a!);
         var dir = folder;
+        var declick = settings.DeclickAudio;
         var backup = OriginalBackup.FromSettings(true, settings.BackupFolder, dir);
         if (action != AudioAction.Restore && !markOnly && edit == null && !settings.BackupOriginals &&
             JotterMessage.Show(this, Strings.Get("EditBackup", backup?.Folder ?? ""), "Jotter", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
@@ -1539,11 +1542,11 @@ public partial class MainWindow : Window
                     if (!markOnly)
                     {
                         var copy = edit == null ? backup?.Backup(path) : null;
-                        new AudioTools().EditInPlace(path, action == AudioAction.Normalize, action == AudioAction.Trim, copy);
+                        new AudioTools { Declick = declick }.EditInPlace(path, action == AudioAction.Normalize, action == AudioAction.Trim, copy);
                     }
                     if (markNormalized) AudioTools.History.MarkNormalized(path, touch: markOnly);
                 }
-                return (Analysis: AudioTools.Analyze(path, 400, () => false)!, Edit: ReadAudioEdit(path));
+                return (Analysis: AudioTools.Analyze(path, 400, () => false, declick)!, Edit: ReadAudioEdit(path));
             });
             if (dir == folder)
             {
