@@ -715,11 +715,53 @@ public partial class MainWindow : Window
             if (value && !scanningFlag) lights.ResetFailures();   // a new run: forget the failures of the last one
             if (value) ReleaseAudioProbes();   // a run renames and rewrites recordings: nothing of ours may hold them open
             var ended = scanningFlag && !value;
+            if (value != scanningFlag) syncOnly = false;   // whoever starts a run says so if it only syncs
             scanningFlag = value;
             if (!value) lights.Activity = null;
             UpdateLights();
             if (ended) Dispatcher.BeginInvoke(() => { if (NotesList.ItemsSource is List<string> shown) StartDurationScan(shown); if (Selected is { } open && Wave.Peaks == null && HasAudio(open)) LoadPeaks(open); });
+            if (ended) WakeWaitingAction();
         }
+    }
+
+    /// <summary>True while the run only syncs with Drive (after every edit, every 2 minutes, at the start and end of a scan).</summary>
+    bool syncOnly
+    {
+        get => syncOnlyFlag;
+        set { syncOnlyFlag = value; if (!value) WakeWaitingAction(); }   // real work starts: a waiting action is refused
+    }
+    bool syncOnlyFlag;
+    TaskCompletionSource? idle;
+    void WakeWaitingAction() { if (idle is { } done) { idle = null; done.TrySetResult(); } }
+    bool actionWaiting;
+
+    /// <summary>
+    /// For an action the user clicked (trim, normalize, restore, re-transcribe). A Drive sync takes a few
+    /// seconds and starts after every edit, so a click in that time used to be dropped with "busy" and
+    /// needed a second one. Now the action waits for the sync and then runs. Real work (transcribing,
+    /// another edit) still refuses it. False when it must not run; a second click while one waits is ignored.
+    /// </summary>
+    async Task<bool> ReadyForActionAsync()
+    {
+        if (actionWaiting) return false;
+        while (scanning)
+        {
+            if (!syncOnly) { SetStatus(Strings.Get("Busy")); return false; }
+            actionWaiting = true;
+            AudioActions.IsEnabled = RetranscribeBtn.IsEnabled = false;   // shows that the click was taken
+            try
+            {
+                idle ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                await idle.Task;
+            }
+            finally
+            {
+                actionWaiting = false;
+                AudioActions.IsEnabled = true;
+                RetranscribeBtn.IsEnabled = Selected != null;
+            }
+        }
+        return !quitting;
     }
 
     async Task ScanAndProcessAsync()
@@ -728,12 +770,13 @@ public partial class MainWindow : Window
         if (autoPaused) { RefreshList(); UpdateHeader(); return; }
         if (modelLoadBlocked) return;   // the model could not be loaded: no new attempt for every folder change, only after Retry or a settings change
         scanning = true;
+        syncOnly = true;   // until ScanCoreAsync finds recordings to process
         runCts = new CancellationTokenSource();
         string? driveWarning = null;
         try
         {
             driveWarning = await SyncDriveAsync();   // new recordings from Drive first
-            try { await ScanCoreAsync(); }
+            try { await ScanCoreAsync(); syncOnly = true; }
             catch (Exception ex)
             {
                 // E.g. the folder vanished during the run: show it like any other failed run instead of crashing or staying on "working".
@@ -811,7 +854,7 @@ public partial class MainWindow : Window
     async Task SyncNowAsync()
     {
         if (!settings.Drive.Usable || scanning) return;
-        scanning = true; runCts = new CancellationTokenSource();
+        scanning = true; syncOnly = true; runCts = new CancellationTokenSource();
         string? warning;
         try { warning = await SyncDriveAsync(); }
         finally { scanning = false; runCts.Dispose(); runCts = null; SetReady(); }
@@ -1095,6 +1138,7 @@ public partial class MainWindow : Window
         var plan = ScanPlan.Build(files, noSpeech);
         var todo = plan.Todo; var transcribeOnly = plan.TranscribeOnly;
         if (todo.Count == 0) { SetReady(); ProgressStrip.Visibility = Visibility.Collapsed; return; }
+        syncOnly = false;   // real work from here on: a clicked action is refused, not queued
 
         var api = settings.Api;
         var firstStart = (!api.TranscribeEnabled && !File.Exists(Path.Combine(ModelsDir, "ggml-" + WhisperModels.Get(settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel).Type + ".bin")))
@@ -1118,12 +1162,13 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Creates the transcript of the selected note again, with a new title: the recording and its transcript are renamed to match.</summary>
-    void Retranscribe_Click(object sender, RoutedEventArgs e)
+    async void Retranscribe_Click(object sender, RoutedEventArgs e)
     {
-        if (Selected == null) return;
-        if (editedNotes.Contains(Selected) && JotterMessage.Show(this, Strings.Get("EditedRetranscribe"), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (Selected is not { } name) return;
+        if (editedNotes.Contains(name) && JotterMessage.Show(this, Strings.Get("EditedRetranscribe"), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (!await ReadyForActionAsync() || Selected != name) return;
         transcriptDirty = false;   // the user agreed to replace the edits
-        _ = HasAudio(Selected) ? RetranscribeAsync(Selected) : RetitleOrphanAsync(Selected);
+        _ = HasAudio(name) ? RetranscribeAsync(name) : RetitleOrphanAsync(name);
     }
 
     /// <summary>Transcript-only note: new title (and date) from its text, the .txt is renamed.</summary>
@@ -1461,12 +1506,15 @@ public partial class MainWindow : Window
 
     async Task EditAudioAsync(string name, AudioAction action)
     {
-        if (scanning) { SetStatus(Strings.Get("Busy")); return; }
+        if (!await ReadyForActionAsync()) return;
         if (name != Selected || NoteFiles.FindAudio(folder, name) is not { } path) return;
         var edit = audioEdit;
         if (action == AudioAction.Restore && edit?.Original == null) return;
         var a = analysis;
         if (action != AudioAction.Restore && (a == null || analyzedNote != name)) return;
+        // After waiting for a sync: only what the line still offers.
+        if (action == AudioAction.Normalize && IsNormalized(edit, a!) ||
+            action == AudioAction.Trim && (edit?.Trimmed == true || a!.Keep == null)) return;
         // Already at the target loudness: nothing to encode, the click only records the state.
         var markOnly = action == AudioAction.Normalize && a!.Gain == 1;
         // Each action changes only its own state: a trim keeps "normalized" even when it shifts the loudness.
@@ -1475,7 +1523,7 @@ public partial class MainWindow : Window
         var backup = OriginalBackup.FromSettings(true, settings.BackupFolder, dir);
         if (action != AudioAction.Restore && !markOnly && edit == null && !settings.BackupOriginals &&
             JotterMessage.Show(this, Strings.Get("EditBackup", backup?.Folder ?? ""), "Jotter", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
-        if (scanning || name != Selected || dir != folder) return;
+        if (scanning && !await ReadyForActionAsync() || name != Selected || dir != folder || audioEdit != edit) return;
         scanning = true;
         StopPlayback();
         AudioActions.IsEnabled = false;
