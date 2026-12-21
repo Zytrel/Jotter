@@ -44,6 +44,8 @@ interface LocalFolder {
     fun remove(name: String)
     /** Keeps a copy of a local version that is about to lose against a newer one from Drive. */
     fun keepReplaced(name: String)
+    /** The Drive mark ([AudioFlags.mark]) of a recording this app edited, or null. */
+    fun audioMark(name: String): String? = null
 }
 
 data class DriveSyncReport(
@@ -149,14 +151,14 @@ class DriveSync(
                 val hash = sha.digest().toHexString().uppercase()
                 candidates.firstOrNull { it.sha256.equals(hash, ignoreCase = true) }?.let { it.audioMark + ":" + hash }
             }
-            val created = remote.create(folderId, f.name, DriveSyncRules.mimeOf(f.name), property) { local.open(f.name) }
+            val created = remote.create(folderId, f.name, DriveSyncRules.mimeOf(f.name), property ?: local.audioMark(f.name)) { local.open(f.name) }
             state[created.id] = SyncEntry(f.name).withRemote(created).withLocal(local.stat(f.name) ?: f); up++
             log("Drive: uploaded ${f.name}"); save()
         }
         for ((id, e) in state.toList()) {
             val f = local.stat(e.name) ?: continue
             if (!e.localChanged(f)) continue
-            val updated = remote.updateContent(id, DriveSyncRules.mimeOf(e.name)) { local.open(e.name) }
+            val updated = remote.updateContent(id, DriveSyncRules.mimeOf(e.name), local.audioMark(e.name)) { local.open(e.name) }
             state[id] = e.withRemote(updated).withLocal(local.stat(e.name) ?: f); up++
             log("Drive: updated ${e.name}"); save()
         }

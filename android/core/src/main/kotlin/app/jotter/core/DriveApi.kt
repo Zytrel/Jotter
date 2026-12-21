@@ -43,7 +43,8 @@ interface RemoteDrive {
     fun list(folderId: String): List<RemoteFile>
     fun download(id: String, sink: OutputStream)
     fun create(folderId: String, name: String, mime: String, audioProperty: String? = null, content: () -> InputStream): RemoteFile
-    fun updateContent(id: String, mime: String, content: () -> InputStream): RemoteFile
+    /** [audioProperty] is the edit mark of the new content (see [AudioFlags.mark]); null leaves the file's properties as they are. */
+    fun updateContent(id: String, mime: String, audioProperty: String? = null, content: () -> InputStream): RemoteFile
     /** Moves the file to the Drive trash (recoverable); a file that is already gone counts as done. */
     fun trash(id: String)
     /** Marks the file as read (the note was opened on some device). */
@@ -125,8 +126,16 @@ class DriveApi(
     }
 
     /** Replaces the content of an uploaded file. */
-    override fun updateContent(id: String, mime: String, content: () -> InputStream): RemoteFile =
-        sendFile(Request.Builder().url("$baseUrl/upload/drive/v3/files/$id?uploadType=media&fields=$FILE_FIELDS").patch(streaming(mime, content)))
+    override fun updateContent(id: String, mime: String, audioProperty: String?, content: () -> InputStream): RemoteFile {
+        if (audioProperty == null)
+            return sendFile(Request.Builder().url("$baseUrl/upload/drive/v3/files/$id?uploadType=media&fields=$FILE_FIELDS").patch(streaming(mime, content)))
+        val meta = buildJsonObject { put("properties", buildJsonObject { put("jotterAudio", audioProperty) }) }
+        val body = MultipartBody.Builder().setType("multipart/related".toMediaType())
+            .addPart(meta.toString().toRequestBody(JSON_MEDIA))
+            .addPart(streaming(mime, content))
+            .build()
+        return sendFile(Request.Builder().url("$baseUrl/upload/drive/v3/files/$id?uploadType=multipart&fields=$FILE_FIELDS").patch(body))
+    }
 
     /** Sets the read mark as a public custom property (appProperties are private to one OAuth client, and the apps use different ones). */
     override fun markRead(id: String) {

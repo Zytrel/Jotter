@@ -35,9 +35,11 @@ private class FakeDrive : RemoteDrive {
         item.file = item.file.copy(audioMark = audioProperty?.substringBefore(':').orEmpty())
         return item.file
     }
-    override fun updateContent(id: String, mime: String, content: () -> InputStream): RemoteFile {
+    override fun updateContent(id: String, mime: String, audioProperty: String?, content: () -> InputStream): RemoteFile {
         calls += "update $id"
-        change(id, content().readBytes().decodeToString()); return items.getValue(id).file
+        change(id, content().readBytes().decodeToString())
+        if (audioProperty != null) items.getValue(id).let { it.file = it.file.copy(audioMark = audioProperty.substringBefore(':')) }
+        return items.getValue(id).file
     }
     override fun trash(id: String) { calls += "trash $id"; items.remove(id); trashed += id }
     override fun markRead(id: String) { calls += "read $id"; items.getValue(id).let { it.file = it.file.copy(read = true, modified = ++clock) } }
@@ -69,6 +71,8 @@ private class FakeFolder : LocalFolder {
     }
     override fun remove(name: String) { data.remove(name); times.remove(name); removed += name }
     override fun keepReplaced(name: String) { kept += name }
+    val marks = mutableMapOf<String, String>()
+    override fun audioMark(name: String) = marks[name]
 }
 
 class DriveSyncTest {
@@ -92,6 +96,17 @@ class DriveSyncTest {
         drive.change(next.file.id, "original")
         sync()
         assertEquals("", state.values.single().audioMark)
+    }
+
+    @Test fun recordingsEditedHereAreUploadedWithTheirMark() {
+        folder.put("a.m4a", "raw")
+        folder.marks["a.m4a"] = "D:" + "AB".repeat(32)
+        sync()
+        assertEquals("D", drive.items.values.single().file.audioMark)
+        folder.put("a.m4a", "edited")
+        folder.marks["a.m4a"] = "NTD:" + "CD".repeat(32)
+        sync()
+        assertEquals("NTD", drive.items.values.single().file.audioMark)
     }
 
     @Test fun newDriveFilesAreDownloaded() {

@@ -13,6 +13,11 @@ import app.jotter.audio.Recorder
 import app.jotter.data.JotterSettings
 import app.jotter.ui.AboutScreen
 import app.jotter.ui.AdvancedSettings
+import app.jotter.ui.ProcessingSettings
+import app.jotter.data.AudioAction
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.filled.Replay
 import app.jotter.ui.ReleaseNotesScreen
 import app.jotter.ui.CloudSettings
 import app.jotter.ui.FilesSettings
@@ -251,6 +256,7 @@ fun JotterApp(vm: MainViewModel) {
                 Screen.Settings -> SettingsHome(onOpen = { page = it; screen = Screen.SettingsPage })
                 Screen.SettingsPage -> when (page) {
                     SettingsPage.Tuning -> TuningSettings(state, vm)
+                    SettingsPage.Processing -> ProcessingSettings(state, vm)
                     SettingsPage.Files -> FilesSettings(
                         state, vm,
                         onTrash = { trashReturn = Screen.SettingsPage; screen = Screen.Trash },
@@ -339,6 +345,70 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
     }
 }
 
+/**
+ * The audio state of the open note on its own line below the date: what was done (De-clicked, Volume normalized, Trimmed) and,
+ * in gold, what can still be done (a tap runs it; with "De-click" on in Processing, Normalize and Trim filter the clicks first),
+ * plus Restore once Jotter keeps the original. Until the note is measured, only the states known from Drive are shown.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AudioLine(state: UiState, vm: MainViewModel, audioMark: String) {
+    val audio = state.audio
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val style = MaterialTheme.typography.bodySmall
+    var confirm by remember(state.selectedKey) { mutableStateOf<AudioAction?>(null) }
+    var confirmOpen by remember(state.selectedKey) { mutableStateOf(false) }
+    // (text, action to run, or null when it is done)
+    val items = if (audio == null) listOfNotNull(
+        if ('D' in audioMark) stringResource(R.string.audio_declicked) to null else null,
+        if ('N' in audioMark) stringResource(R.string.audio_normalized) to null else null,
+        if ('T' in audioMark) stringResource(R.string.audio_trimmed) to null else null,
+    ) else listOfNotNull(
+        when {
+            audio.declicked -> stringResource(R.string.audio_declicked) to null
+            audio.offers(AudioAction.Declick) -> stringResource(R.string.audio_declick) to AudioAction.Declick
+            else -> null
+        },
+        if (audio.normalized) stringResource(R.string.audio_normalized) to null else stringResource(R.string.audio_normalize) to AudioAction.Normalize,
+        when {
+            audio.trimmed -> stringResource(R.string.audio_trimmed) to null
+            audio.offers(AudioAction.Trim) -> stringResource(R.string.audio_trim) to AudioAction.Trim
+            else -> null
+        },
+    )
+    if (items.isEmpty() && audio?.canRestore != true) return
+    fun run(action: AudioAction) {
+        if (vm.editLosesOriginal()) { confirm = action; confirmOpen = true } else vm.editAudio(action)
+    }
+    FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp), verticalArrangement = Arrangement.Center) {
+        items.forEachIndexed { i, (text, action) ->
+            if (i > 0) Text("  ·  ", style = style, color = muted, modifier = Modifier.align(Alignment.CenterVertically))
+            if (action == null) Text(text, style = style, color = muted, modifier = Modifier.align(Alignment.CenterVertically))
+            else Text(
+                text, style = style, color = if (state.audioBusy) muted else Gold,
+                modifier = Modifier.align(Alignment.CenterVertically).clickable(enabled = !state.audioBusy) { run(action) },
+            )
+        }
+        if (state.audioBusy) {
+            Spacer(Modifier.size(8.dp))
+            CircularProgressIndicator(Modifier.size(14.dp).align(Alignment.CenterVertically), strokeWidth = 2.dp, color = Gold)
+        } else if (audio?.canRestore == true) {
+            IconButton(onClick = { vm.editAudio(null) }, modifier = Modifier.size(28.dp).align(Alignment.CenterVertically)) {
+                Icon(Icons.Filled.Replay, stringResource(R.string.audio_restore), Modifier.size(18.dp), tint = Gold)
+            }
+        }
+    }
+    val pending = confirm
+    if (confirmOpen && pending != null) {
+        AlertDialog(
+            onDismissRequest = { confirmOpen = false },
+            text = { Text(stringResource(R.string.audio_edit_backup)) },
+            confirmButton = { TextButton(onClick = { confirmOpen = false; vm.editAudio(pending, keepOriginal = true) }) { Text(stringResource(R.string.audio_edit_backup_yes)) } },
+            dismissButton = { TextButton(onClick = { confirmOpen = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
 /** One note: when it was recorded, its title (a tap renames it) and the transcript, which can be edited in place. */
 @Composable
 private fun NoteDetail(
@@ -361,13 +431,8 @@ private fun NoteDetail(
     val transcriptStyle = TextStyle(fontFamily = Serif, fontSize = 18.sp, lineHeight = 28.sp, color = MaterialTheme.colorScheme.onSurface)
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        val details = listOfNotNull(
-            meta.takeIf { it.isNotBlank() },
-            if ('N' in audioMark) stringResource(R.string.audio_normalized) else null,
-            if ('T' in audioMark) stringResource(R.string.audio_trimmed) else null,
-            if ('D' in audioMark) stringResource(R.string.audio_declicked) else null,
-        )
-        Text(details.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = muted)
+        Text(meta, style = MaterialTheme.typography.bodySmall, color = muted)
+        AudioLine(state, vm, audioMark)
         Text(
             note?.title.orEmpty(),
             Modifier.fillMaxWidth().padding(top = 6.dp).clickable(enabled = note != null, onClickLabel = renameLabel) { renameOpen = true },

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -102,13 +103,14 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 /** Where the settings screens lead to. */
-enum class SettingsPage { Tuning, Files, Advanced, Cloud, About, ReleaseNotes }
+enum class SettingsPage { Tuning, Processing, Files, Advanced, Cloud, About, ReleaseNotes }
 
 /** The settings categories. */
 @Composable
 fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         CategoryRow(Icons.Filled.Tune, R.string.settings_tuning, R.string.settings_tuning_summary) { onOpen(SettingsPage.Tuning) }
+        CategoryRow(Icons.Filled.GraphicEq, R.string.settings_processing, R.string.settings_processing_summary) { onOpen(SettingsPage.Processing) }
         CategoryRow(Icons.Filled.Folder, R.string.settings_files, R.string.settings_files_summary) { onOpen(SettingsPage.Files) }
         CategoryRow(Icons.Filled.Cloud, R.string.settings_cloud, R.string.settings_cloud_summary) { onOpen(SettingsPage.Cloud) }
         CategoryRow(Icons.Filled.Build, R.string.settings_advanced, R.string.settings_advanced_summary) { onOpen(SettingsPage.Advanced) }
@@ -132,6 +134,7 @@ private fun CategoryRow(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 fun SettingsTitle(page: SettingsPage) = stringResource(
     when (page) {
         SettingsPage.Tuning -> R.string.settings_tuning
+        SettingsPage.Processing -> R.string.settings_processing
         SettingsPage.Files -> R.string.settings_files
         SettingsPage.Advanced -> R.string.settings_advanced
         SettingsPage.Cloud -> R.string.settings_cloud
@@ -178,6 +181,21 @@ fun TuningSettings(state: UiState, vm: MainViewModel) {
         if (s.format == "ogg" && Build.VERSION.SDK_INT < 29 && !s.forceFormat) {
             Text(stringResource(R.string.opus_needs_android10), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
+    }
+}
+
+/** What happens to new recordings after they are saved (the same steps as in the Windows app). */
+@Composable
+fun ProcessingSettings(state: UiState, vm: MainViewModel) {
+    val s = state.settings
+    Page {
+        Note(R.string.processing_intro)
+        SwitchRow(stringResource(R.string.declick_audio), s.declickAudio, stringResource(R.string.declick_audio_note)) { v -> vm.updateSettings { it.copy(declickAudio = v) } }
+        SwitchRow(stringResource(R.string.normalize_audio), s.normalizeAudio, stringResource(R.string.normalize_audio_note)) { v -> vm.updateSettings { it.copy(normalizeAudio = v) } }
+        SwitchRow(stringResource(R.string.trim_silence), s.trimSilence, stringResource(R.string.trim_silence_note)) { v -> vm.updateSettings { it.copy(trimSilence = v) } }
+        HorizontalDivider()
+        if (s.backupOriginals) Note(R.string.processing_backup_note)
+        else Text(stringResource(R.string.processing_backup_off), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     }
 }
 

@@ -5,6 +5,7 @@ import androidx.documentfile.provider.DocumentFile
 import app.jotter.core.DriveSyncRules
 import app.jotter.core.LocalFile
 import app.jotter.core.LocalFolder
+import app.jotter.data.AudioEditor
 import app.jotter.data.NoteStore
 import java.io.File
 import java.io.InputStream
@@ -54,4 +55,7 @@ class SafLocalFolder(private val context: Context, private val store: NoteStore,
     override fun keepReplaced(name: String) {
         store.find(name)?.let { runCatching { store.keepReplaced(it) } }
     }
+
+    /** The mark of a recording Jotter edited here, so the Windows app shows the same state; unknown or unreadable: none. */
+    override fun audioMark(name: String): String? = runCatching { AudioEditor(context, store).markOf(name) }.getOrNull()
 }

@@ -10,6 +10,7 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 - Android: "Sound quality" setting (High: 48 kHz, 160 kbps; Medium: 44.1 kHz, 128 kbps; Low: 32 kHz, 64 kbps) sets sample rate and bitrate, and both can also be adjusted on their own; the free-space estimate follows the bitrate.
 - New defaults for new installations. Windows: trim silence on, Groq as the preselected online service, alpha versions off in the update check. Android: cloud service off, audio folder hidden from media apps.
 - Windows and Android: About page with version, license, links and credits, and these release notes as a settings page of their own.
+- Android: audio processing like on Windows. New recordings are de-clicked, normalized and trimmed (Settings > Processing, each step can be switched off). The note view shows the state on its own line below the date; a step not done yet can be tapped, and Restore brings back the original from the Backup folder. The state is shared with the Windows app through Google Drive.
 
 ## 1.1.2-Alpha1 (2026-12-21)
 
