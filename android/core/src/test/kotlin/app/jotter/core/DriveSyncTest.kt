@@ -145,9 +145,78 @@ class DriveSyncTest {
         sync()
         folder.rename(old, titled)
         drive.rename(id, "2026-12-21 0503 - Other.m4a")
-        sync()
+        assertEquals(1, sync().renamed)   // the note list has to show the Drive title
         assertEquals(listOf("2026-12-21 0503 - Other.m4a"), drive.items.values.map { it.file.name })
         assertEquals(setOf("2026-12-21 0503 - Other.m4a"), folder.data.keys)
+    }
+
+    // From the third review: Android must never trash a newer Drive version because a rename could not be settled.
+    private fun assertDriveKept(id: String, content: String) {
+        assertFalse(id in drive.trashed, "the Drive file was trashed")
+        assertEquals(content, drive.items.getValue(id).data)
+    }
+
+    @Test fun bothDevicesGiveTheSameTitleAndTheDesktopEditIsKept() {
+        val id = drive.put(old, "recorded")
+        sync()
+        folder.rename(old, titled)
+        drive.clock = 50_000
+        drive.rename(id, titled); drive.change(id, "edited on the desktop")
+        sync()
+        assertDriveKept(id, "edited on the desktop")
+        assertEquals(mapOf(titled to "edited on the desktop"), folder.data.toMap())
+        assertEquals(listOf(titled), drive.items.values.map { it.file.name })
+    }
+
+    @Test fun aDownloadThatFailsAfterFollowingADriveRenameDoesNotTrashTheDriveVersion() {
+        val id = drive.put(old, "recorded")
+        sync()
+        drive.clock = 50_000
+        drive.rename(id, titled); drive.change(id, "edited on the desktop")
+        folder.failWrites = true
+        runCatching { sync() }   // the phone storage is full
+        folder.failWrites = false
+        sync()
+        assertDriveKept(id, "edited on the desktop")
+        assertEquals(mapOf(titled to "edited on the desktop"), folder.data.toMap())
+    }
+
+    @Test fun aLocalRenameThatFailsLeavesTheDriveVersionAloneUntilItWorks() {
+        val id = drive.put(old, "recorded")
+        sync()
+        folder.rename(old, titled)
+        drive.clock = 50_000
+        drive.rename(id, "2026-12-21 0503 - Other.m4a"); drive.change(id, "edited on the desktop")
+        folder.refuseRename = true
+        sync()
+        assertDriveKept(id, "edited on the desktop")
+        assertEquals(listOf("2026-12-21 0503 - Other.m4a"), drive.items.values.map { it.file.name })   // nothing uploaded meanwhile
+        folder.refuseRename = false
+        sync()
+        assertDriveKept(id, "edited on the desktop")
+        assertEquals(mapOf("2026-12-21 0503 - Other.m4a" to "edited on the desktop"), folder.data.toMap())
+    }
+
+    @Test fun aNoteRemovedHereButEditedOnDriveIsBroughtBackNotTrashed() {
+        val id = drive.put(old, "recorded")
+        folder.put("other.txt", "another note")   // the folder is not empty (an empty listing never trashes anything)
+        sync()
+        folder.remove(old)
+        drive.change(id, "edited on the desktop")
+        sync()
+        assertDriveKept(id, "edited on the desktop")
+        assertEquals("edited on the desktop", folder.data[old])
+    }
+
+    @Test fun theTranscriptFollowsWhenBothDevicesTitleANewRecordingDifferently() {
+        val id = drive.put(old, "recorded")
+        sync()
+        folder.rename(old, "2026-12-21 0503 - Phone.m4a"); folder.put("2026-12-21 0503 - Phone.txt", "phone transcript")
+        drive.rename(id, "2026-12-21 0503 - Desktop.m4a"); drive.put("2026-12-21 0503 - Desktop.txt", "desktop transcript")
+        sync()
+        val note = setOf("2026-12-21 0503 - Desktop.m4a", "2026-12-21 0503 - Desktop.txt")
+        assertEquals(note, folder.data.keys)
+        assertEquals(note, drive.items.values.map { it.file.name }.toSet())
     }
 
     @Test fun aFileOfTheSameSizeButOtherContentIsNotTakenForTheSame() {

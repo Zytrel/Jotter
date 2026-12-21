@@ -325,13 +325,22 @@ class NoteStore(private val context: Context, treeUri: String) {
             // The write stops here when that copy cannot be made: the file itself was not touched yet.
             val saved = if (side == null && existing != null && previous == null) keepCopy(existing, name) else null
             val fallback = previous ?: saved
+            var rescue = false   // the private copy is the only good version left: it stays
             try {
                 val target = existing ?: dir.createFile(mime, name) ?: run { side?.delete(); error("Cannot create $name") }
                 try {
                     write(target, source)
                     if (!complete(target)) error("Writing $name did not complete.")
                 } catch (e: Exception) {
-                    val back = fallback != null && runCatching { write(target, fallback); true }.getOrDefault(false)
+                    // Put back only counts once the file reads back as what it held before.
+                    val back = fallback != null && runCatching {
+                        write(target, fallback)
+                        (resolver.openInputStream(target.uri) ?: error("Cannot read $name")).let { sha256(it) }.contentEquals(sha256(fallback.inputStream()))
+                    }.getOrDefault(false)
+                    if (!back && saved != null) {
+                        rescue = true
+                        android.util.Log.w("Jotter", "Replacing $name failed and so did putting it back; its previous content is kept at ${saved.path}")
+                    }
                     if (back || (existing == null && side == null)) {
                         runCatching { side?.delete() }
                         if (existing == null) runCatching { target.delete() }
@@ -341,13 +350,17 @@ class NoteStore(private val context: Context, treeUri: String) {
                 runCatching { side?.delete() }
                 target
             } finally {
-                saved?.delete()
+                if (!rescue) saved?.delete()
             }
         }
 
-    /** A private copy of [file] in the app's cache, to put back when replacing it fails halfway. */
+    /**
+     * A private copy of [file] in the app's own storage (not the cache, which the system may clear), to put back when replacing
+     * it fails halfway. It is removed once the file is written, or put back and checked.
+     */
     private fun keepCopy(file: DocumentFile, name: String): java.io.File {
-        val copy = java.io.File.createTempFile("jotter-put", ".keep", context.cacheDir)
+        val dir = java.io.File(context.filesDir, "rescue").apply { mkdirs() }
+        val copy = java.io.File(dir, System.currentTimeMillis().toString() + "-" + name.replace(Regex("[^A-Za-z0-9._ -]"), "_"))
         try {
             (resolver.openInputStream(file.uri) ?: error("Cannot read $name")).use { input -> copy.outputStream().use { input.copyTo(it) } }
             return copy

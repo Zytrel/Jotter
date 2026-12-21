@@ -7,6 +7,10 @@ or "## Version (date)") and the same number of entries.
 
 ## Unreleased
 
+- Android: a newer version on Drive is no longer moved to the Drive trash when a rename could not be settled (both devices gave the same title, a download failed after a rename, or the file could not be renamed here). Such a note is left alone until the rename works.
+- Windows and Android: when both devices title a new recording differently, the transcript follows the recording to the Drive title instead of staying behind as a second transcript.
+- Android: the note list shows the new title when a recording takes the title another device gave it.
+- Android: if replacing a file fails and putting the old content back fails too, the private copy of it is kept instead of being deleted.
 - Windows and Android: a note edited on one device while another gave it a title (or edited it too) is no longer lost: the newer version wins, the older one is kept, and an edit made before a rename is still uploaded.
 - Windows and Android: a note renamed on one device while the other edits it stays one note.
 - Windows and Android: a file that already exists on both sides with the same size but other content (such as a transcript with another time in it) is no longer taken for the same file.
