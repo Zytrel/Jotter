@@ -12,7 +12,7 @@ data class JotterSettings(
     /** Persisted tree URI of the audio folder (Storage Access Framework); empty = not chosen. */
     val folderUri: String = "",
     /** Send recordings to the provider for transcription and titles; off = the app only records, plays and syncs. */
-    val useCloud: Boolean = true,
+    val useCloud: Boolean = false,
     val provider: ApiProvider = ApiProvider.GROQ,
     val customUrl: String = "",
     val transcribeModel: String = "",
@@ -44,7 +44,7 @@ data class JotterSettings(
     val trash: Boolean = true,
     val trashDays: Int = 30,
     /** Keep a ".nomedia" file in the audio folder so gallery and music apps skip it. */
-    val hideFromMedia: Boolean = false,
+    val hideFromMedia: Boolean = true,
 
     // Advanced and troubleshooting
     /** Dim the screen while recording or playing. */
@@ -107,7 +107,7 @@ class SettingsStore(context: Context) {
 
     fun load() = JotterSettings(
         folderUri = prefs.getString("folderUri", "") ?: "",
-        useCloud = prefs.getBoolean("useCloud", true),
+        useCloud = prefs.getBoolean("useCloud", false),
         provider = ApiProvider.fromId(prefs.getString("provider", ApiProvider.GROQ.id) ?: ApiProvider.GROQ.id),
         customUrl = prefs.getString("customUrl", "") ?: "",
         transcribeModel = prefs.getString("transcribeModel", "") ?: "",
@@ -125,7 +125,7 @@ class SettingsStore(context: Context) {
         format = prefs.getString("format", "m4a")?.takeIf { it in FORMATS } ?: "m4a",
         trash = prefs.getBoolean("trash", true),
         trashDays = prefs.getInt("trashDays", 30).coerceIn(1, 365),
-        hideFromMedia = prefs.getBoolean("hideFromMedia", false),
+        hideFromMedia = prefs.getBoolean("hideFromMedia", true),
         dimScreen = prefs.getBoolean("dimScreen", false),
         audioLossCheck = prefs.getBoolean("audioLossCheck", true),
         backgroundPlayback = prefs.getBoolean("backgroundPlayback", true),

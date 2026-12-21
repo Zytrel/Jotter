@@ -8,6 +8,7 @@ Beide Dateien sind in die Apps eingebaut und stehen unter About > Release Notes.
 
 - Android: Einstellung „Mikrofon-Preset“ (Sprachnotizen, Meetings und Vorträge, Musik und Rohklang) wählt das Mikrofon und seine Verarbeitung.
 - Android: Einstellung „Klangqualität“ (Hoch, Mittel, Niedrig) legt Abtastrate und Bitrate fest, beide lassen sich auch einzeln einstellen; die Anzeige des freien Speichers richtet sich nach der Bitrate.
+- Neue Standardwerte für neue Installationen. Windows: Stille kürzen an, Groq als vorgewählter Online-Dienst, Alpha-Versionen bei der Update-Prüfung aus. Android: Cloud-Dienst aus, Audio-Ordner vor Medien-Apps versteckt.
 - Windows und Android: About-Seite mit Version, Lizenz, Links und Mitwirkenden, darunter diese Release Notes.
 
 ## 1.1.2-Alpha1 (2026-12-21)
