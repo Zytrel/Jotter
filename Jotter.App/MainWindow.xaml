@@ -162,16 +162,10 @@
           <ControlTemplate TargetType="ToggleButton">
             <StackPanel Orientation="Horizontal" Background="Transparent">
               <ContentPresenter Margin="0,0,8,0" VerticalAlignment="Center"/>
-              <Border x:Name="Track" Width="32" Height="18" CornerRadius="9" Background="{DynamicResource Line}" VerticalAlignment="Center">
-                <Ellipse x:Name="Knob" Width="14" Height="14" Fill="{DynamicResource Muted}" HorizontalAlignment="Left" Margin="2,0"/>
-              </Border>
+              <local:SwitchTrack Width="32" Height="18" VerticalAlignment="Center" IsOn="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}}"
+                                 TrackOff="{DynamicResource Line}" TrackOn="{DynamicResource Gold}" KnobOff="{DynamicResource Muted}" KnobOn="{DynamicResource OnGold}"/>
             </StackPanel>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Track" Property="Background" Value="{DynamicResource Gold}"/>
-                <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource OnGold}"/>
-                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
-              </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Foreground" Value="{DynamicResource Text}"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
