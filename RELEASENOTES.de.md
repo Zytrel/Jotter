@@ -6,7 +6,7 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna.
 
-## Unreleased
+## 1.1.3-Alpha2 (2026-12-21)
 
 - Windows: Release-Kanal wählbar (Release, Beta oder Alpha) statt des Alpha-Schalters.
 - Windows: Kein Absturz mehr nach dem Hinweis zur Google-Drive-Anmeldung.
