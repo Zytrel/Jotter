@@ -12,6 +12,16 @@ import app.jotter.ui.JotterTheme
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 
+    override fun onStart() {
+        super.onStart()
+        app.jotter.data.WearProcessWorker.appOpen++
+    }
+
+    override fun onStop() {
+        app.jotter.data.WearProcessWorker.appOpen--
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Always dark, so the system bar icons stay light.

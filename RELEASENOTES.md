@@ -2,7 +2,8 @@
 
 Notable changes to Jotter for Windows, Android and Wear OS. Newest first. German: [RELEASENOTES.de.md](RELEASENOTES.de.md).
 
-Both files are built into the apps and shown under Settings > Release Notes. Keep them in step: same headings ("## Unreleased" or "## Version (date)") and the same number of entries.
+Both files are built into the apps and shown under Settings > Release Notes. Keep them in step: same headings ("## Unreleased" - Android: recordings sent from the watch are processed in the background, also when the app is closed: saved, de-clicked/normalized/trimmed as set, transcribed and titled when the cloud service is on (waiting for a connection if offline), and synced to Google Drive.
+or "## Version (date)") and the same number of entries.
 
 ## Unreleased
 

@@ -88,6 +88,8 @@
     <string name="discard_confirm">Diese Aufnahme verwerfen? Sie kann nicht wiederhergestellt werden.</string>
     <string name="mic_denied">Zum Aufnehmen braucht Jotter die Mikrofon-Berechtigung. Erlaube sie in den App-Einstellungen von Android.</string>
     <string name="record_failed">Die Aufnahme ist fehlgeschlagen. Nutzt eine andere App das Mikrofon?</string>
+    <string name="processing_channel">Verarbeitung</string>
+    <string name="processing_notification">Aufnahmen werden verarbeitet</string>
     <string name="recording_notification">Aufnahme läuft</string>
     <string name="recording_channel">Aufnahme</string>
     <string name="play">Abspielen</string>
