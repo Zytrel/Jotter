@@ -7,6 +7,14 @@ bzw. "## Version (Datum)") und gleich viele Einträge.
 
 ## Unreleased
 
+- Windows und Android: Neue Einstellung „Originale auch in Google Drive behalten“ (standardmäßig an; nur mit Sicherung der Originale und Google Drive). Ausgeschaltet bleiben die Originale nur auf dem Gerät. Auf Android heißt die Sicherung jetzt „Originale im Ordner „Backup“ behalten“, und beide Einstellungen erklären, was sie tun.
+- Windows und Android: Ein abgebrochener Upload einer bearbeiteten Aufnahme (etwa durch eine unterbrochene Verbindung) holt beim nächsten Abgleich nicht mehr das unbearbeitete Original zurück; die Bearbeitung wird dann hochgeladen.
+- Windows und Android: Das auf Google Drive behaltene Original gehört zu genau einer Aufnahme: Eine spätere andere Aufnahme unter demselben Namen bekommt ihr eigenes Original.
+- Windows und Android: Zwei verschiedene Notizen mit demselben Namen auf Google Drive kommen beide an, jede unter einem eigenen Namen, statt dass eine fehlt oder mit der anderen vermischt wird.
+- Windows und Android: Ein Transkript zu einer Aufnahme, deren Umbenennung noch wartet, bleibt nicht mehr als zusätzliche Textdatei zurück.
+- Android: Die private Kopie des bisherigen Audios entsteht, bevor eine Datei ersetzt wird, und ist damit auch da, wenn das Schreiben wegen vollem Speicher scheitert.
+- Wear OS: Eine Notiz, die das Handy noch während des Sendens bestätigt hat, landet nicht mehr wieder in der Warteschlange.
+- Linux-Vorschau-App: Eine gespeicherte Google-Anmeldung wird nicht mehr verworfen, nur weil diese App sie nicht lesen kann.
 - Windows und Android: Bei eingeschalteter Sicherung der Originale wird das unbearbeitete Original einer bearbeiteten Aufnahme jetzt als Version der Datei auf Google Drive behalten, und die anderen Geräte holen es in ihren Backup-Ordner. Wiederherstellen klappt dadurch auch auf einem Gerät, das die Bearbeitung nicht gemacht hat (zum Beispiel eine auf dem Handy normalisierte Aufnahme am Computer).
 - Windows und Android: Jede Notiz hat jetzt eine feste ID auf Google Drive, die Aufnahme und Transkript gemeinsam tragen. Die Geräte ordnen beide über diese ID statt über den Dateinamen zu: Ein Transkript, das schon auf Drive liegt, folgt seiner Aufnahme, wenn ein anderes Gerät sie umbenennt, und eine Notiz, die auf zwei Geräten verschieden betitelt wurde, landet unter einem Namen. Vorhandene Notizen bekommen ihre ID beim ersten Abgleich; keine Datei wird umbenannt.
 - Windows und Android: Eine in Google Drive erstellte Kopie („Kopie erstellen“) wird eine eigene Notiz, statt mit dem Original vermischt zu werden.

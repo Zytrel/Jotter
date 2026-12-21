@@ -43,7 +43,10 @@
     <string name="ai_titles_note">Off: simple rule-based titles</string>
     <string name="decrease">Less</string>
     <string name="increase">More</string>
-    <string name="backup_originals">Back up originals before deleting</string>
+    <string name="backup_originals">Keep originals in the Backup folder</string>
+    <string name="backup_originals_note">Before the app edits or deletes a recording, a copy goes to the Backup folder on this phone.</string>
+    <string name="originals_in_drive">Keep originals in Google Drive too</string>
+    <string name="originals_in_drive_note">When a recording is edited, Google Drive keeps its untouched version, so Restore works on every device. Only with Google Drive.</string>
     <string name="prune_backups">Auto delete backups</string>
     <string name="unit_days">days</string>
     <string name="unit_weeks">weeks</string>

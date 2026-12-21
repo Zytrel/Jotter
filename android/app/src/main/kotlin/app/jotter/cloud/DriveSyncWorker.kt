@@ -16,7 +16,7 @@ class DriveSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         val settings = SettingsStore(app).load()
         if (!settings.folderSet) return Result.success()
         val store = NoteStore(app, settings.folderUri).takeIf { it.available } ?: return Result.success()
-        drive.sync(store, settings.trash, settings.backupOriginals)   // problems are shown in the Drive settings; the next period tries again
+        drive.sync(store, settings.trash, settings.keepsOriginalsInDrive)   // problems are shown in the Drive settings; the next period tries again
         return Result.success()
     }
 }

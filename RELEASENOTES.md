@@ -7,6 +7,14 @@ or "## Version (date)") and the same number of entries.
 
 ## Unreleased
 
+- Windows and Android: new setting "Keep originals in Google Drive too" (on by default; only with backups of originals and Google Drive). Switched off, originals stay on the device only. On Android the backup setting is now called "Keep originals in the Backup folder", and both settings say what they do.
+- Windows and Android: an upload of an edited recording that is cut short (for example by a lost connection) no longer brings back the unedited original on the next sync; the edit is uploaded then.
+- Windows and Android: the original kept on Google Drive belongs to one recording: another recording saved later under the same name gets its own kept original.
+- Windows and Android: two different notes with the same name on Google Drive both arrive, each under its own name, instead of one being left out or mixed up with the other.
+- Windows and Android: a transcript made for a recording whose rename is still waiting no longer stays behind as an extra text file.
+- Android: the private copy of the previous audio is made before a file is replaced, so it is there even when the write fails because the storage is full.
+- Wear OS: a note the phone confirmed while it was still being sent no longer goes back into the queue.
+- Linux preview app: a stored Google sign-in is no longer dropped just because this app cannot read it.
 - Windows and Android: with backups of originals on, the untouched original of an edited recording is now kept on Google Drive as a version of the file, and the other devices fetch it into their backup folder. Restore therefore also works on a device that did not make the edit (for example, a recording normalized on the phone can be restored on the computer).
 - Windows and Android: every note now has a fixed ID on Google Drive, shared by the recording and its transcript. Devices pair the two by this ID instead of by the file name, so a transcript that is already on Drive follows its recording when another device renames it, and a note titled differently on two devices ends up under one name. Existing notes get their ID on the first sync; no file is renamed.
 - Windows and Android: a copy made in Google Drive ("Make a copy") becomes a note of its own instead of being mixed up with the original.

@@ -276,7 +276,10 @@ fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit) {
         SwitchRow(stringResource(R.string.hide_from_media), s.hideFromMedia) { v -> vm.updateSettings { it.copy(hideFromMedia = v) } }
 
         HorizontalDivider()
-        SwitchRow(stringResource(R.string.backup_originals), s.backupOriginals) { v -> vm.updateSettings { it.copy(backupOriginals = v) } }
+        SwitchRow(stringResource(R.string.backup_originals), s.backupOriginals, stringResource(R.string.backup_originals_note)) { v -> vm.updateSettings { it.copy(backupOriginals = v) } }
+        SwitchRow(stringResource(R.string.originals_in_drive), s.originalsInDrive, stringResource(R.string.originals_in_drive_note), enabled = s.backupOriginals) { v ->
+            vm.updateSettings { it.copy(originalsInDrive = v) }
+        }
         SwitchRow(stringResource(R.string.prune_backups), s.backupPrune) { v -> vm.updateSettings { it.copy(backupPrune = v) } }
         if (s.backupPrune) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -42,7 +42,10 @@
     <string name="ai_titles_note">Aus: einfache regelbasierte Titel</string>
     <string name="decrease">Weniger</string>
     <string name="increase">Mehr</string>
-    <string name="backup_originals">Originale vor dem Löschen sichern</string>
+    <string name="backup_originals">Originale im Ordner „Backup“ behalten</string>
+    <string name="backup_originals_note">Bevor die App eine Aufnahme bearbeitet oder löscht, kommt eine Kopie in den Ordner „Backup“ auf diesem Handy.</string>
+    <string name="originals_in_drive">Originale auch in Google Drive behalten</string>
+    <string name="originals_in_drive_note">Beim Bearbeiten behält Google Drive die unbearbeitete Fassung, damit „Wiederherstellen“ auf jedem Gerät geht. Nur mit Google Drive.</string>
     <string name="prune_backups">Backups automatisch löschen</string>
     <string name="unit_days">Tage</string>
     <string name="unit_weeks">Wochen</string>
