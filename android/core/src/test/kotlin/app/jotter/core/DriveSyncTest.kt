@@ -860,6 +860,28 @@ class DriveSyncTest {
         assertEquals(listOf("a.txt"), folder.kept)
     }
 
+    @Test fun anUnchangedSyncSavesTheStateNoMoreThanTwice() {
+        for (i in 0 until 50) { drive.put("n$i.m4a", "audio $i"); drive.put("n$i.txt", "text $i") }
+        var saves = 0
+        DriveSync(drive, folder, "F", state, { saves++ }).run()
+        assertTrue(saves < 10, "first sync of 100 files saved $saves times")   // in batches, not once per file
+        saves = 0
+        assertEquals(DriveSyncReport(), DriveSync(drive, folder, "F", state, { saves++ }).run())
+        assertTrue(saves <= 2, "an unchanged sync saved $saves times")
+    }
+
+    @Test fun aSyncThatFailsHalfwayStillRemembersTheFilesItBroughtDown() {
+        for (i in 0 until 8) drive.put("n$i.txt", "text $i")
+        var downloads = 0
+        drive.duringDownload = { if (++downloads == 6) throw java.io.IOException("connection lost") }
+        val saved = linkedMapOf<String, SyncEntry>()
+        assertFailsWith<java.io.IOException> { DriveSync(drive, folder, "F", state, { saved.clear(); saved.putAll(state) }).run() }
+        assertEquals(5, saved.size)   // saved in batches: what was done before the failure is still written
+        drive.duringDownload = null
+        state.clear(); state.putAll(saved)
+        assertEquals(3, sync().downloaded)   // only the three that were not down yet
+    }
+
     @Test fun editsAfterDriveReadsTheUploadAreStillPending() {
         for (tracked in listOf(false, true)) {
             val name = "upload-$tracked.txt"

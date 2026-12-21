@@ -63,9 +63,10 @@ public static class NoteIds
         var ordered = files.OrderBy(f => f.Created).ThenBy(f => f.Id, StringComparer.Ordinal).ToList();
 
         // 1. Missing ids: one per name, shared with a file of that name that has one (the recording's first).
+        var withId = ordered.Where(f => ids[f.Id] != null).ToLookup(f => Base(f.Name), StringComparer.OrdinalIgnoreCase);   // by name, looked up once per name
         foreach (var g in ordered.Where(f => ids[f.Id] == null).GroupBy(f => Base(f.Name), StringComparer.OrdinalIgnoreCase).ToList())
         {
-            var note = ordered.Where(f => ids[f.Id] != null && Base(f.Name).Equals(g.Key, StringComparison.OrdinalIgnoreCase)).OrderBy(f => IsTranscript(f.Name)).Select(f => ids[f.Id]).FirstOrDefault() ?? newId();
+            var note = withId[g.Key].OrderBy(f => IsTranscript(f.Name)).Select(f => ids[f.Id]).FirstOrDefault() ?? newId();
             foreach (var f in g) Set(f.Id, note);
         }
 
@@ -88,12 +89,17 @@ public static class NoteIds
         }
 
         // 3. A lone transcript named like a lone recording: one note.
-        bool Has(string note, bool transcript) => ordered.Any(f => ids[f.Id] == note && IsTranscript(f.Name) == transcript);
+        // Which notes have a recording or a transcript, and the recordings by name: looked up once instead of a scan per transcript.
+        var withAudio = ordered.Where(f => !IsTranscript(f.Name)).Select(f => ids[f.Id]!).ToHashSet();
+        var withText = ordered.Where(f => IsTranscript(f.Name)).Select(f => ids[f.Id]!).ToHashSet();
+        var audioByBase = ordered.Where(f => !IsTranscript(f.Name)).ToLookup(f => Base(f.Name), StringComparer.OrdinalIgnoreCase);
         foreach (var t in ordered.Where(f => IsTranscript(f.Name)).ToList())
         {
-            if (Has(ids[t.Id]!, transcript: false)) continue;
-            var a = ordered.FirstOrDefault(f => !IsTranscript(f.Name) && SameBase(f.Name, t.Name) && !Has(ids[f.Id]!, transcript: true));
-            if (a != null) Set(t.Id, ids[a.Id]!);
+            if (withAudio.Contains(ids[t.Id]!)) continue;
+            var a = audioByBase[Base(t.Name)].FirstOrDefault(f => !withText.Contains(ids[f.Id]!));
+            if (a == null) continue;
+            Set(t.Id, ids[a.Id]!);
+            withText.Add(ids[a.Id]!);   // that recording has its transcript now: no other one takes it
         }
         return changes;
     }

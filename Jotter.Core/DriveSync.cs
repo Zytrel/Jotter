@@ -96,9 +96,25 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
 
     void SaveState(DriveSyncState s)
     {
+        unsaved = 0;
         Directory.CreateDirectory(Path.GetDirectoryName(StatePath)!);
         AtomicFile.WriteAllText(StatePath, JsonSerializer.Serialize(s));
     }
+
+    /// <summary>
+    /// Saves after a step whose loss a later sync repairs by itself (a download or upload it would link again by its content, a
+    /// removal it would see again): written with the next save, at the latest after <see cref="SaveEvery"/> such steps and at the end
+    /// of the run (also when it fails). The whole state is written each time, so saving after every file made a first sync of
+    /// thousands of files quadratic. Steps that must be on disk before the next one (renames, an original going up ahead of its
+    /// edit) still use <see cref="SaveState"/>.
+    /// </summary>
+    void SaveSoon(DriveSyncState s)
+    {
+        if (++unsaved >= SaveEvery) SaveState(s);
+    }
+
+    int unsaved;
+    const int SaveEvery = 50;
 
     static (long, long) Stamp(string path) { var f = new FileInfo(path); return (f.Length, f.LastWriteTimeUtc.Ticks); }
     static (long, long)? StampIfPresent(string path)
@@ -126,6 +142,13 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     {
         Directory.CreateDirectory(localDir);
         var state = LoadState();
+        unsaved = 0;
+        try { return await SyncAsync(state, ct); }
+        finally { if (unsaved > 0) SaveState(state); }
+    }
+
+    async Task<DriveSyncReport> SyncAsync(DriveSyncState state, CancellationToken ct)
+    {
         RemoveStaleDownloads();
         int down = 0, up = 0, trashed = 0, skipped = 0, removed = 0, marked = 0, paired = 0, originals = 0;
 
@@ -135,11 +158,13 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         // Note ids: every Drive file gets the id of its note (files from before ids existed are paired by today's names, nothing is
         // renamed), and a copy becomes a note of its own. From here on, a recording and its transcript are paired by this id. Done
         // on the whole listing, before files of the same name are sorted out below, so that those are told apart too.
-        foreach (var (fileId, note) in NoteIds.Settle(listed.Select(f => new NoteIds.Item(f.Id, f.Name, f.Created, f.NoteId)).ToList()))
+        var settled = NoteIds.Settle(listed.Select(f => new NoteIds.Item(f.Id, f.Name, f.Created, f.NoteId)).ToList());
+        var indexOf = settled.Count == 0 ? [] : listed.Select((f, i) => (f.Id, i)).ToDictionary(x => x.Id, x => x.i);
+        foreach (var (fileId, note) in settled)
         {
             ct.ThrowIfCancellationRequested();
             await api.SetNoteIdAsync(fileId, note, ct);
-            var i = listed.FindIndex(f => f.Id == fileId);
+            var i = indexOf[fileId];
             listed[i] = listed[i] with { NoteId = note };
             Log.Info($"Drive: {listed[i].Name} belongs to note {note}");
         }
@@ -164,7 +189,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             }
             else Log.Info($"Drive: {e.Name} is gone from Drive; keeping the local copy");
             state.Files.Remove(id);
-            SaveState(state);
+            SaveSoon(state);
         }
 
         // Renames made here. A recording that got its title here (the new name has the same date, time and counter as the old one,
@@ -176,7 +201,8 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         var known = state.Files.Values.Select(v => v.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string? KeyOf(string n) => NoteNaming.RecordingKey(Path.GetFileNameWithoutExtension(n)) is { } k ? k + Path.GetExtension(n).ToLowerInvariant() : null;
         var fresh = present.Where(n => !known.Contains(n)).GroupBy(KeyOf).Where(g => g.Key != null).ToDictionary(g => g.Key!, g => g.ToList());
-        var vanished = state.Files.Where(kv => remoteIds.Contains(kv.Key) && !present.Contains(kv.Value.Name, StringComparer.OrdinalIgnoreCase))
+        var presentNames = present.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var vanished = state.Files.Where(kv => remoteIds.Contains(kv.Key) && !presentNames.Contains(kv.Value.Name))
             .GroupBy(kv => KeyOf(kv.Value.Name)).Where(g => g.Key != null).ToDictionary(g => g.Key!, g => g.ToList());
         // A transcript renamed here along with its recording is one of these renames itself: it is renamed on Drive below (and then
         // takes the recording's name by the note id), not moved along as a new transcript, which uploaded it again and trashed the old one.
@@ -243,6 +269,9 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             }
         }
 
+        // Names of the synced files here (kept up to date below), so an untracked Drive file is checked against them in one step.
+        var syncedNames = state.Files.Values.Select(v => v.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         // Pull recordings before transcripts. Within each group, renames go first to free their old names.
         var recordings = remote.Where(f => !NoteIds.IsTranscript(f.Name) && f.NoteId != null).ToDictionary(f => f.NoteId!);
         var pullOrder = remote.OrderBy(r => NoteIds.IsTranscript(r.Name))
@@ -276,6 +305,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                         FollowTranscript(e.Name, r.Name, known);
                     }
                     e.Name = r.Name;
+                    syncedNames.Add(r.Name);
                 }
                 if (e.UploadingOriginal.Length > 0 && r.Sha256.Equals(e.UploadingOriginal, StringComparison.OrdinalIgnoreCase) && !r.SameAs(e.Remote))
                 {
@@ -294,7 +324,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                     {
                         if (audioHistory?.Import(path, r.AudioMark, r.AudioOrigin) == true) { marked++; Log.Info($"Drive: new edit status for {r.Name}"); }
                         e.AudioMark = r.AudioMark ?? "";
-                        SaveState(state);
+                        SaveSoon(state);
                     }
                     continue;
                 }
@@ -315,7 +345,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 if (!await DownloadAsync(r, path, before)) continue;
                 Remember(e, r, path); down++;
             }
-            else if (File.Exists(path) && state.Files.Values.Any(v => v.Name.Equals(r.Name, StringComparison.OrdinalIgnoreCase)))
+            else if (File.Exists(path) && syncedNames.Contains(r.Name))
             {
                 // The local file of that name belongs to another Drive file (its rename is held): never pair it with this one.
                 held.Add(r.Id);
@@ -344,7 +374,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 if (!await DownloadAsync(r, path, null)) continue;
                 var ne = new DriveSyncEntry(); Remember(ne, r, path); state.Files[r.Id] = ne; down++;
             }
-            SaveState(state);
+            SaveSoon(state);
         }
 
         // Hold the local transcript as well, including on the first sync when there is no state entry yet.
@@ -356,13 +386,24 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
 
         // Push, part 1: new local files and local changes.
         var tracked = state.Files.Values.Select(v => v.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // A new local file belongs to the note of the synced file of the same name (its recording first, else its transcript).
+        var noteOfName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var ofRecording = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Known(string fileName, string noteId)
+        {
+            if (noteId.Length == 0) return;
+            var key = Path.GetFileNameWithoutExtension(fileName);
+            if (!NoteIds.IsTranscript(fileName)) { if (ofRecording.Add(key)) noteOfName[key] = noteId; }
+            else noteOfName.TryAdd(key, noteId);
+        }
+        foreach (var v in state.Files.Values) Known(v.Name, v.NoteId);
         foreach (var path in Directory.EnumerateFiles(localDir).Where(p => IsSupported(p) && SafeName(Path.GetFileName(p))).OrderBy(p => p).ToList())
         {
             ct.ThrowIfCancellationRequested();
             var name = Path.GetFileName(path);
             if (tracked.Contains(name) || heldNames.Contains(name)) continue;
             var uploading = Stamp(path);
-            var note = NoteOf(state, name) ?? NoteIds.New();
+            var note = noteOfName.GetValueOrDefault(Path.GetFileNameWithoutExtension(name)) ?? NoteIds.New();
             var keep = OriginToKeep(path);
             DriveFile created;
             if (keep is { Local: { } original })
@@ -382,8 +423,9 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 if (keep != null && await KeepAsync(created, keep.Value.Origin, ct) is { } kept) created = created with { OriginRevision = kept, OriginRevisionFor = keep.Value.Origin };
             }
             var ne = new DriveSyncEntry(); Remember(ne, created, path, uploading); ne.NoteId = created.NoteId ?? note; state.Files[created.Id] = ne; up++;
+            Known(name, ne.NoteId);
             Log.Info("Drive: uploaded " + name);
-            SaveState(state);
+            SaveSoon(state);
         }
         foreach (var (id, e) in state.Files.ToList())
         {
@@ -425,7 +467,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             await api.TrashAsync(id, ct);
             state.Files.Remove(id); trashed++;
             Log.Info("Drive: moved to the Drive trash: " + e.Name);
-            SaveState(state);
+            SaveSoon(state);
         }
 
         SaveState(state);
@@ -518,15 +560,10 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
             }
             e.OriginFetched = rev;
-            SaveState(state);
+            SaveSoon(state);
         }
         return count;
     }
-
-    /// <summary>A new local file belongs to the note of the synced file of the same name (its recording or transcript); null for a new note.</summary>
-    static string? NoteOf(DriveSyncState state, string name) => state.Files.Values
-        .Where(v => v.NoteId.Length > 0 && Path.GetFileNameWithoutExtension(v.Name).Equals(Path.GetFileNameWithoutExtension(name), StringComparison.OrdinalIgnoreCase))
-        .OrderBy(v => NoteIds.IsTranscript(v.Name)).Select(v => v.NoteId).FirstOrDefault();
 
     /// <summary>
     /// A transcript whose recording (same note id) has another name takes the recording's name, here and on Drive: however the two

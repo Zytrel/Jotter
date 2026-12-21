@@ -454,6 +454,17 @@ public class DriveSyncTests : IDisposable
         Assert.Single(Directory.GetFiles(Path.Combine(dir, DriveSync.ReplacedFolder)));
     }
 
+    [Fact] public async Task A_sync_that_fails_halfway_still_remembers_the_files_it_brought_down()
+    {
+        var d = new FakeDrive();
+        for (var i = 0; i < 8; i++) d.Add($"n{i}.txt", "text " + i, "text/plain");
+        var downloads = 0;
+        d.DuringDownload = () => { if (++downloads == 6) throw new IOException("connection lost"); };
+        await Assert.ThrowsAsync<IOException>(() => Sync(d).SyncAsync());   // saved in batches: what was done before is still written
+        d.DuringDownload = null;
+        Assert.Equal(3, (await Sync(d).SyncAsync()).Downloaded);   // only the three that were not down yet
+    }
+
     [Fact] public async Task A_download_left_from_a_crash_is_removed_and_a_recent_one_is_left_alone()
     {
         var d = new FakeDrive();
