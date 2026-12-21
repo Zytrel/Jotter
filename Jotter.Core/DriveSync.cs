@@ -296,7 +296,9 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                     {
                         if (File.Exists(path) && !e.Name.Equals(r.Name, StringComparison.OrdinalIgnoreCase))
                         {
-                            held.Add(r.Id); heldNames.Add(r.Name);
+                            // Only this file waits. The other local file of that name is a note of its own: it goes up like any new
+                            // file, the two notes of one name are told apart on Drive (SettleDuplicates) and the name comes free.
+                            held.Add(r.Id);
                             Log.Info($"Drive: {e.Name} could not take the Drive name {r.Name}, another file has it; left as it is until it can");
                             continue;
                         }

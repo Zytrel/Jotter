@@ -708,11 +708,10 @@
         "drive": {"a.txt": "edited elsewhere", "b.txt": "edited b"},
         "local": {"A": {"a.txt": "edited elsewhere", "b.txt": "edited b"}}
       }
-    }
-  ],
-  "differences": [
+    },
     {
-      "case": "a Drive rename onto the name of another local recording",
+      "case": "a Drive rename onto the name of another local recording: that one goes up as a note of its own, then the rename follows",
+      "why": "the newer of the two notes of one name gets the next counter on Drive, which frees the name",
       "steps": [
         {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},
         {"sync": "A"},
@@ -722,8 +721,52 @@
         {"sync": "A"},
         {"sync": "A"}
       ],
-      "windows": "The recording waits under its old name and the other local recording is held as well: it does not go up until one of them is renamed or moved away by hand.",
-      "android": "The recording waits; the other local recording goes up as a new note, the two notes of one name are told apart on Drive (the newer becomes 2026-12-21 0504 (2) - Other.m4a), then the recording takes the Drive name."
+      "expect": {
+        "drive": {"2026-12-21 0504 - Other.m4a": "recorded", "2026-12-21 0504 (2) - Other.m4a": "another recording"},
+        "local": {"A": {"2026-12-21 0504 - Other.m4a": "recorded", "2026-12-21 0504 (2) - Other.m4a": "another recording"}},
+        "files": {"a": "2026-12-21 0504 - Other.m4a"}
+      }
+    },
+    {
+      "case": "a transcript made for a recording whose Drive name is taken here follows it once the name is free",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"local": "put", "name": "2026-12-21 0503 - Test.m4a", "content": "another recording"},
+        {"local": "put", "name": "2026-12-21 0503.txt", "content": "transcript"},
+        {"drive": "change", "file": "a", "name": "2026-12-21 0503 - Test.m4a"},
+        {"sync": "A"},
+        {"sync": "A"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Test.m4a": "recorded", "2026-12-21 0503 - Test.txt": "transcript", "2026-12-21 0503 (2) - Test.m4a": "another recording"},
+        "local": {"A": {"2026-12-21 0503 - Test.m4a": "recorded", "2026-12-21 0503 - Test.txt": "transcript", "2026-12-21 0503 (2) - Test.m4a": "another recording"}},
+        "notes": [["2026-12-21 0503 - Test.m4a", "2026-12-21 0503 - Test.txt"], ["2026-12-21 0503 (2) - Test.m4a"]],
+        "files": {"a": "2026-12-21 0503 - Test.m4a"}
+      }
+    },
+    {
+      "case": "a new Drive transcript waits for its recording whose Drive name is taken here",
+      "why": "the transcript written here is newer than the one on Drive",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"local": "put", "name": "2026-12-21 0503 - Test.m4a", "content": "unrelated"},
+        {"drive": "change", "file": "a", "name": "2026-12-21 0503 - Test.m4a"},
+        {"drive": "put", "name": "2026-12-21 0503 - Test.txt", "content": "other text"},
+        {"local": "put", "name": "2026-12-21 0503.txt", "content": "local text"},
+        {"sync": "A"},
+        {"sync": "A"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Test.m4a": "recorded", "2026-12-21 0503 - Test.txt": "local text", "2026-12-21 0503 (2) - Test.m4a": "unrelated"},
+        "local": {"A": {"2026-12-21 0503 - Test.m4a": "recorded", "2026-12-21 0503 - Test.txt": "local text", "2026-12-21 0503 (2) - Test.m4a": "unrelated"}},
+        "notes": [["2026-12-21 0503 - Test.m4a", "2026-12-21 0503 - Test.txt"], ["2026-12-21 0503 (2) - Test.m4a"]],
+        "files": {"a": "2026-12-21 0503 - Test.m4a"}
+      }
     }
-  ]
+  ],
+  "differences": []
 }

@@ -87,5 +87,5 @@ Steps:
 - `trashed`: aliases that went to the Drive trash.
 - `idle`: one more sync on every device changes nothing anywhere. Checked unless `"idle": false`.
 
-`differences` lists scenarios where the two apps behave differently on purpose or until it is decided, with what each does.
+`differences` lists scenarios where the two apps behave differently until it is decided, with what each does (`windows`, `android`).
 They are not run. Once decided, the scenario moves to `scenarios` with the expected outcome.

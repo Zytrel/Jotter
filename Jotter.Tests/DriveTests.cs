@@ -111,23 +111,6 @@ public class DriveSyncTests : IDisposable
         d.Items[id] = (item.Meta with { Name = name ?? item.Meta.Name, Size = data.Length, Md5 = md5, Modified = when ?? item.Meta.Modified.AddSeconds(1) }, data, false);
     }
 
-    [Fact] public async Task A_Drive_rename_onto_a_name_that_another_local_recording_has_is_held_not_taken_over()
-    {
-        var d = new FakeDrive();
-        var id = d.Add(Old, "recorded");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        const string Other = "2026-12-21 0504 - Other.m4a";
-        File.WriteAllText(Path.Combine(dir, Other), "another recording");
-        ChangeOnDrive(d, id, Other);
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        Assert.Equal("recorded", File.ReadAllText(Path.Combine(dir, Old)));
-        Assert.Equal("another recording", File.ReadAllText(Path.Combine(dir, Other)));
-        Assert.Equal("recorded", Encoding.UTF8.GetString(d.Items[id].Data));   // the other recording was not uploaded over it
-        Assert.Single(d.LiveNames);
-        Assert.Equal(0, d.Items.Values.Count(i => i.Trashed));
-    }
-
     [Fact] public async Task A_recording_that_got_its_title_is_renamed_on_Drive_not_uploaded_again()
     {
         var d = new FakeDrive();
@@ -732,45 +715,6 @@ public class DriveSyncTests : IDisposable
         Assert.Equal("another recording", File.ReadAllText(b.History.Read(b.PathOf("note.m4a"))!.Original!));
     }
 
-    [Fact] public async Task A_new_Drive_transcript_waits_for_a_blocked_recording_before_resolving_a_local_text_conflict()
-    {
-        var d = new FakeDrive();
-        var audio = d.Add(Old, "recorded");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        File.WriteAllText(Path.Combine(dir, Titled), "unrelated");
-        var local = Path.Combine(dir, Path.ChangeExtension(Old, ".txt"));
-        var target = Path.ChangeExtension(Titled, ".txt");
-        File.WriteAllText(local, "local text");
-        ChangeOnDrive(d, audio, Titled);
-        var text = d.Add(target, "other text", "text/plain");
-        File.SetLastWriteTimeUtc(local, d.Items[text].Meta.Modified.AddMinutes(1));
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        Assert.False(File.Exists(Path.Combine(dir, target)));
-        File.Move(Path.Combine(dir, Titled), Path.Combine(stateDir, "unrelated.m4a"));
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        Assert.Equal([Titled, target], LocalNames);
-        Assert.Equal([Titled, target], d.LiveNames.ToArray());
-        Assert.Equal("local text", Encoding.UTF8.GetString(d.Items[text].Data));
-        Assert.False((await new DriveSync(d, "folder", dir, stateDir).SyncAsync()).Changed);
-    }
-
-    [Fact] public async Task A_transcript_made_for_a_held_recording_waits_and_then_follows_it()
-    {
-        var d = new FakeDrive();
-        var audio = d.Add(Old, "recorded");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        File.WriteAllText(Path.Combine(dir, Titled), "another recording");   // the Drive name is taken here
-        File.WriteAllText(Path.Combine(dir, "2026-12-21 0503.txt"), "transcript");
-        ChangeOnDrive(d, audio, Titled);
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        Assert.Equal([Titled], d.LiveNames.ToArray());   // nothing uploaded meanwhile
-        File.Move(Path.Combine(dir, Titled), Path.Combine(stateDir, "moved away.m4a"));
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        string[] note = [Titled, "2026-12-21 0503 - Test.txt"];
-        Assert.Equal(note, LocalNames);
-        Assert.Equal(note, d.LiveNames.ToArray());
-        Assert.Equal("recorded", File.ReadAllText(Path.Combine(dir, Titled)));
-    }
 }
 
 public class DriveClientTests
