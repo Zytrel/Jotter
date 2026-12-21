@@ -12,6 +12,7 @@ import app.jotter.cloud.Connectivity
 import app.jotter.cloud.DriveManager
 import app.jotter.core.ApiProvider
 import app.jotter.core.NoteNaming
+import app.jotter.data.WearProcessWorker
 import app.jotter.data.AudioAction
 import app.jotter.data.AudioEditor
 import app.jotter.data.AudioInfoCache
@@ -129,7 +130,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         checkCloud()
         refresh(process = true)
         // A recording from the watch was stored: list and process it.
-        viewModelScope.launch { app.jotter.data.WearProcessWorker.received.collect { refresh(process = true) } }
+        viewModelScope.launch { WearProcessWorker.received.collect { refresh(process = true) } }
         // A recording made on the phone was saved: list and process it.
         viewModelScope.launch { Recorder.saved.drop(1).collect { refresh(process = true) } }
         // The Drive sync changed the folder (download, rename, removal): read it again.

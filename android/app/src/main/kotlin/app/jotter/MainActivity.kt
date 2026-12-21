@@ -12,11 +12,6 @@ import app.jotter.ui.JotterTheme
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 
-    override fun onStart() {
-        super.onStart()
-        app.jotter.data.WearProcessWorker.appOpen++
-    }
-
     override fun onStop() {
         app.jotter.data.WearProcessWorker.appOpen--
         super.onStop()
@@ -31,7 +26,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Processing only runs while the app is open, like the desktop app.
+        app.jotter.data.WearProcessWorker.appOpen++
+        // While the app is on screen the view model processes; otherwise the background worker does.
         vm.refresh(process = true)
     }
 }

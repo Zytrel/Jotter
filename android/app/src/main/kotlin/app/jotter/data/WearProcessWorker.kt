@@ -18,6 +18,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.jotter.R
 import app.jotter.cloud.Connectivity
+import app.jotter.core.ApiProvider
 import app.jotter.cloud.DriveManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
