@@ -7,7 +7,7 @@ or "## Version (date)") and the same number of entries.
 
 ## Unreleased
 
-- Windows: a Google Drive sign-in that Google rejects, or that belongs to another Google client (for example after this update), is no longer shown as "Signed in": the cloud icon turns red with "Sign-in expired", the stored token is dropped, and a one-time notice asks for a new sign-in.
+- Windows: a Google Drive sign-in that Google no longer accepts is no longer shown as "Signed in": the cloud icon turns red with "Sign-in expired", the stored token is dropped, and a one-time notice asks for a new sign-in.
 
 - Android: a newer version on Drive is no longer moved to the Drive trash when a rename could not be settled (both devices gave the same title, a download failed after a rename, or the file could not be renamed here). Such a note is left alone until the rename works.
 - Windows and Android: when both devices title a new recording differently, the transcript follows the recording to the Drive title instead of staying behind as a second transcript.
