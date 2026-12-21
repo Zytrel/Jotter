@@ -185,24 +185,25 @@
     <Border Grid.Row="0" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="16,9">
       <Grid>
         <!-- Equal side columns keep the name centred in the window; the search box fills the left one. -->
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="200"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*" MinWidth="200"/></Grid.ColumnDefinitions>
-        <Grid Grid.Column="0">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="376"/><ColumnDefinition Width="0"/></Grid.ColumnDefinitions>
-        <Border Height="34" CornerRadius="17" Margin="0,0,16,0" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="12,0">
+        <Grid.ColumnDefinitions><ColumnDefinition x:Name="HeaderListColumn" Width="324"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <!-- The search box is exactly as wide as the note list below it (HeaderListColumn follows the divider); the name is centred in the bar. -->
+        <Grid Grid.Column="0" Panel.ZIndex="1">
+        <Border x:Name="SearchBar" Height="34" CornerRadius="17" HorizontalAlignment="Left" Width="292" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="12,0">
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <Path Stroke="{DynamicResource Muted}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,8,0"
                   Data="M11,6.5 A4.5,4.5 0 1 1 2,6.5 A4.5,4.5 0 1 1 11,6.5 M9.9,9.9 L13,13"/>
             <TextBlock x:Name="SearchHint" Grid.Column="1" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"/>
-            <TextBox x:Name="SearchBox" Grid.Column="1" Style="{StaticResource PageText}" VerticalAlignment="Center" TextChanged="Search_Changed" PreviewKeyDown="Search_KeyDown"/>
+            <TextBox x:Name="SearchBox" Grid.Column="1" Style="{StaticResource PageText}" VerticalAlignment="Center" TextChanged="Search_Changed" PreviewKeyDown="Search_KeyDown"
+                     GotKeyboardFocus="SearchBox_FocusChanged" LostKeyboardFocus="SearchBox_FocusChanged"/>
           </Grid>
         </Border>
         </Grid>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+        <StackPanel Grid.ColumnSpan="3" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
           <Image Source="Assets/Logo.png" Width="28" Height="28" RenderOptions.BitmapScalingMode="HighQuality"/>
           <TextBlock Text="Jotter" Margin="10,0,0,1" FontFamily="{StaticResource SerifDisplay}" FontSize="22" VerticalAlignment="Center"/>
         </StackPanel>
-        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Panel.ZIndex="1">
           <Button x:Name="ThemeBtn" Style="{StaticResource IconButton}" Click="Theme_Click">
             <Path x:Name="ThemeIcon" Stroke="{Binding Foreground, ElementName=ThemeBtn}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
           </Button>
@@ -231,10 +232,14 @@
     </Border>
 
     <Grid Grid.Row="2">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="340"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition x:Name="ListColumn" Width="340" MinWidth="260"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*" MinWidth="360"/></Grid.ColumnDefinitions>
+
+      <!-- Divider: drag to change the width of the note list (remembered) -->
+      <GridSplitter Grid.Column="1" Width="6" Margin="-3,0" Background="Transparent" HorizontalAlignment="Center" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext" ResizeDirection="Columns"
+                    Cursor="SizeWE" Panel.ZIndex="2" DragCompleted="ListSplitter_DragCompleted" AutomationProperties.Name="Resize note list"/>
 
       <!-- Note list, grouped by day -->
-      <Border Grid.Column="0" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+      <Border x:Name="ListPanel" Grid.Column="0" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0" SizeChanged="ListPanel_SizeChanged">
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <DockPanel Margin="20,14,16,6">
@@ -280,7 +285,7 @@
       </Border>
 
       <!-- The selected note as a page, the player below it -->
-      <Grid x:Name="NotePage" Grid.Column="1">
+      <Grid x:Name="NotePage" Grid.Column="2">
         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <Grid MaxWidth="760" Margin="48,26,48,14">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -358,7 +363,7 @@
       </Grid>
 
       <!-- Nothing selected -->
-      <StackPanel x:Name="EmptyPage" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+      <StackPanel x:Name="EmptyPage" Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
         <Image Source="Assets/Logo.png" Width="64" Height="64" Opacity="0.6" RenderOptions.BitmapScalingMode="HighQuality"/>
         <TextBlock x:Name="EmptyText" Margin="0,14,0,0" FontFamily="{StaticResource SerifDisplay}" FontSize="20" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center"/>
       </StackPanel>

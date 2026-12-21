@@ -50,6 +50,8 @@ public class Settings
     public string CloseWhileBusy { get; set; } = "ask";
     /// <summary>Ask before a note is moved to the Recycle Bin. "Don't ask again" in that question switches this off.</summary>
     public bool ConfirmDelete { get; set; } = true;
+    /// <summary>Width of the note list in pixels (the divider can be dragged).</summary>
+    public double ListWidth { get; set; } = 340;
     /// <summary>Bring new recordings to an even volume (replaces the file; the backup keeps the original). On by default, as before.</summary>
     public bool NormalizeAudio { get; set; } = true;
     /// <summary>Cut silence at the start and end of new recordings. On by default.</summary>

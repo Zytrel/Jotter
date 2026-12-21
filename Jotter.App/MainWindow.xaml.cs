@@ -20,6 +20,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ApplyListWidth(settings.ListWidth);
+        SizeChanged += (_, _) => { ListColumn.MaxWidth = MaxListWidth(); if (ListColumn.ActualWidth > MaxListWidth()) ApplyListWidth(MaxListWidth()); };
         NoWhiteFlash.Apply(this);
         Strings.Language = settings.UiLanguage;
         ApplyLanguage();
@@ -125,6 +127,50 @@ public partial class MainWindow : Window
     }
 
     void Pause_Click(object sender, RoutedEventArgs e) => TogglePause();
+
+    // ---- Width of the note list: the divider moves it, the search box above follows it ----
+    const double MinListWidth = 260;
+
+    /// <summary>The list may take at most about half the window, so the name in the middle of the bar keeps its place.</summary>
+    double MaxListWidth() => ActualWidth <= 0 ? 1000 : Math.Max(MinListWidth, ActualWidth / 2 - 110);   // before the first layout there is no window width yet
+
+    void ApplyListWidth(double width)
+    {
+        width = Math.Clamp(width, MinListWidth, MaxListWidth());
+        ListColumn.Width = new GridLength(width);
+        ListColumn.MaxWidth = MaxListWidth();
+        HeaderListColumn.Width = new GridLength(Math.Max(120, width - 16));   // the bar has 16 px padding; the box ends 16 px before the list does
+    }
+
+    /// <summary>While dragging (and when the window is resized) the search box above keeps the width of the list.</summary>
+    void ListPanel_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        HeaderListColumn.Width = new GridLength(Math.Max(120, ListPanel.ActualWidth - 16));
+        UpdateSearchWidth(animate: false);
+    }
+
+    /// <summary>
+    /// The search box is as wide as the list; while typing it grows to the right, up to the name in the middle of the bar, and goes
+    /// back when the box is emptied or left.
+    /// </summary>
+    void UpdateSearchWidth(bool animate)
+    {
+        double narrow = Math.Max(120, ListPanel.ActualWidth - 32);
+        double wide = Math.Max(narrow, ActualWidth / 2 - 83);   // ends 20 px before the logo (about 47 px left of the centre)
+        bool grow = SearchBox.IsKeyboardFocusWithin && SearchBox.Text.Length > 0;
+        double target = grow ? wide : narrow;
+        if (!animate || !SystemParameters.ClientAreaAnimation) { SearchBar.BeginAnimation(WidthProperty, null); SearchBar.Width = target; return; }
+        SearchBar.BeginAnimation(WidthProperty, new DoubleAnimation(SearchBar.ActualWidth, target, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } }, HandoffBehavior.SnapshotAndReplace);
+    }
+
+    void SearchBox_FocusChanged(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => UpdateSearchWidth(animate: true);
+
+    void ListSplitter_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        ApplyListWidth(ListColumn.ActualWidth);
+        settings.ListWidth = Math.Round(ListColumn.ActualWidth);
+        try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
+    }
 
     void TogglePause()
     {
@@ -290,7 +336,7 @@ public partial class MainWindow : Window
         var folderChanged = r.Folder != settings.Folder || folder != oldFolder;
         if (folderChanged) recordingCount = null;
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
-        settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction; settings.CloseWhileBusy = r.CloseWhileBusy; settings.ConfirmDelete = r.ConfirmDelete; settings.StartInTray = r.StartInTray;
+        settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction; settings.CloseWhileBusy = r.CloseWhileBusy; settings.ConfirmDelete = r.ConfirmDelete; settings.NormalizeAudio = r.NormalizeAudio; settings.TrimSilence = r.TrimSilence; settings.StartInTray = r.StartInTray;
         settings.BackupOriginals = r.BackupOriginals; settings.BackupFolder = r.BackupFolder;
         settings.BackupPrune = r.BackupPrune; settings.BackupPruneValue = r.BackupPruneValue; settings.BackupPruneUnit = r.BackupPruneUnit;
         settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
@@ -1300,6 +1346,7 @@ public partial class MainWindow : Window
     void Search_Changed(object sender, TextChangedEventArgs e)
     {
         SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (IsLoaded) UpdateSearchWidth(animate: true);
         if (IsLoaded) ApplyFilter();
     }
 
