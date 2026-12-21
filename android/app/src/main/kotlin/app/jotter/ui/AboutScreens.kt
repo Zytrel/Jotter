@@ -24,8 +24,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Gavel
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +50,7 @@ import app.jotter.R
 import app.jotter.core.ReleaseNotes
 import app.jotter.core.ReleaseEntry
 
+const val HOMEPAGE_URL = "https://pji-soft.github.io/Jotter"
 const val REPO_URL = "https://github.com/Zytrel/Jotter"
 private const val LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
 
@@ -59,7 +61,7 @@ fun appVersion(context: Context): String = try {
     ""
 }
 
-/** Logo, name and version, then links (source, license, issues) and credits. */
+/** Logo, name and version, then links (homepage, the Windows app, license, issues) and credits. */
 @Composable
 fun AboutScreen() {
     val context = LocalContext.current
@@ -90,7 +92,9 @@ fun AboutScreen() {
             )
         }
         HorizontalDivider()
-        LinkRow(Icons.Filled.Code, stringResource(R.string.about_source), "github.com/Zytrel/Jotter") { uri.openUri(REPO_URL) }
+        LinkRow(Icons.Filled.Home, stringResource(R.string.about_homepage), "pji-soft.github.io/Jotter") { uri.openUri(HOMEPAGE_URL) }
+        // The desktop app is the other half of Jotter; the homepage has its download.
+        LinkRow(Icons.Filled.Computer, stringResource(R.string.about_windows), stringResource(R.string.about_windows_hint)) { uri.openUri(HOMEPAGE_URL) }
         LinkRow(Icons.Filled.Gavel, stringResource(R.string.about_license), "GPL-3.0-or-later") { uri.openUri(LICENSE_URL) }
         LinkRow(Icons.Filled.BugReport, stringResource(R.string.about_issues), null) { uri.openUri("$REPO_URL/issues") }
         HorizontalDivider()

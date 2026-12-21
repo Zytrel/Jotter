@@ -140,7 +140,9 @@
     <string name="release_notes_unreleased">In development</string>
     <string name="release_notes_installed">Installed</string>
     <string name="release_notes_missing">The release notes are not part of this build.</string>
-    <string name="about_source">Source code on GitHub</string>
+    <string name="about_homepage">Homepage</string>
+    <string name="about_windows">Jotter for Windows</string>
+    <string name="about_windows_hint">Transcribes on your PC, also without a cloud service, and syncs with this app through Google Drive. Download on the homepage.</string>
     <string name="about_license">License</string>
     <string name="about_issues">Report a problem</string>
     <string name="about_credits">Credits</string>
