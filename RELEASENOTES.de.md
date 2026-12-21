@@ -6,6 +6,7 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 ## Unreleased
 
+- Windows: Benennt Google Drive eine Notiz auf den Namen einer anderen Aufnahme auf diesem PC um, wird diese Aufnahme nicht mehr von Drive zurückgehalten, bis eine der beiden von Hand umbenannt wird. Wie auf Android geht sie als eigene Notiz hoch, bekommt den nächsten Zähler („(2)“), und die umbenannte Notiz übernimmt danach ihren neuen Namen.
 - Windows und Android: Das Suchen nach Klopfgeräuschen (Entklicken, unter Windows auch beim Öffnen einer Notiz) ist etwa zehnmal schneller, mit genau demselben Ergebnis. Eine 30-minütige Aufnahme brauchte dafür über eine Sekunde, jetzt etwa ein Zehntel.
 - Windows: Eine noch unbetitelte Aufnahme vom Handy oder von der Uhr („2026-12-11 1930 (2)“) behält beim Betiteln hier ihre Aufnahmezeit und ihren Zähler. Bisher bekam sie die Zeit des Uploads zu Google Drive, oft eine spätere Minute, und kam dann auf den anderen Geräten als zweite Notiz an.
 - Windows: Auch bei ausgeschalteter „Auto-Transkription“ gleicht Google Drive ab (beim Start, alle zwei Minuten und mit dem Abgleich-Knopf), neue Aufnahmen vom Handy erscheinen also. Bisher wurde Drive dann nur nach einer Änderung hier abgeglichen.

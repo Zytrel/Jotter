@@ -6,6 +6,7 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 ## Unreleased
 
+- Windows: when Google Drive renames a note to the name of another recording on this PC, that recording is no longer held back from Drive until one of them is renamed by hand. As on Android, it goes up as a note of its own, gets the next counter ("(2)") and the renamed note then takes its new name.
 - Windows and Android: finding thumps (De-click, and opening a note on Windows) is about ten times faster; the result is exactly the same. A 30-minute recording took over a second for this, now about a tenth.
 - Windows: an untitled recording from the phone or the watch ("2026-12-11 1930 (2)") keeps its recording time and counter when it gets its title here. It used to take the time of the Google Drive upload, often a later minute, and then came back on the other devices as a second note.
 - Windows: with "Auto-transcribe" off, Google Drive still syncs (at the start, every two minutes and with the refresh button), so new recordings from the phone show up. Before, Drive was only synced after a change made here.
