@@ -1,0 +1,84 @@
+[English](wear-protocol.md) | Deutsch
+
+# Übergabeprotokoll von Wear OS ans Handy (Version 1)
+
+Die Uhr-App (Pixel Watch 1, Wear OS 3.5, API 30+) **nimmt nur auf** und **liefert aus**. Sie transkribiert nie. Die Handy-App ([android/](../android)) empfängt die Aufnahme, legt sie im Audio-Ordner der Nutzerin oder des Nutzers ab und verarbeitet sie wie jede andere Notiz.
+
+Transport: die Wearable Data Layer (Google Play-Dienste, `com.google.android.gms:play-services-wearable`). Große Nutzdaten laufen über `ChannelClient` (ein Stream), kleine Steuernachrichten über `MessageClient`.
+
+Beide Apps müssen dieselbe **Application-ID** nutzen (`app.jotter` auf dem Handy, `app.jotter` auf der Uhr) und mit demselben Schlüssel signiert sein (für den Prototyp genügt der Debug-Schlüssel), sonst routet die Data Layer nicht zwischen ihnen.
+
+## Bezeichner
+
+| Name | Wert |
+|---|---|
+| Handy-Capability (von der Handy-App in `res/values/wear.xml` deklariert) | `jotter_phone_receiver` |
+| Kanalpfad (Uhr zum Handy) | `/jotter/recording/v1` |
+| Ack-Nachrichtenpfad (Handy zur Uhr) | `/jotter/ack/v1` |
+| Status-Nachrichtenpfad (Uhr zum Handy, optional) | `/jotter/ping/v1` |
+
+## Aufnahmeformat
+
+- Container MPEG-4-Audio, Endung `m4a`, MIME `audio/mp4`; AAC-LC, mono, 16 kHz, 64 kbit/s (`MediaRecorder.OutputFormat.MPEG_4`, `AudioEncoder.AAC`, Abtastrate 16000, Kanäle 1, Bitrate 64000). Etwa 0,5 MB pro Minute.
+- Nur Sprache. Keine Lautstärke-Normalisierung auf der Uhr (das entscheidet die Handy-Seite).
+
+## Auslieferung
+
+1. Die Uhr behält jede fertige Aufnahme in ihrem app-privaten Speicher zusammen mit einer kleinen Sidecar-Datei (`<id>.json`), die den unten beschriebenen Header enthält, bis das Handy sie bestätigt hat.
+2. Zum Ausliefern sucht die Uhr Knoten mit `CapabilityClient.getCapability("jotter_phone_receiver", FILTER_REACHABLE)` und wählt den nahen Knoten (der erste genügt; normalerweise gibt es genau einen).
+3. Sie öffnet `ChannelClient.openChannel(nodeId, "/jotter/recording/v1")` und schreibt in den Ausgabestrom des Kanals:
+   1. Eine UTF-8-JSON-Zeile (den Header), beendet mit `\n`.
+   2. Genau `size` Bytes der Audiodatei.
+4. Sie schließt den Ausgabestrom und den Kanal.
+5. Das Handy antwortet mit einer `MessageClient`-Nachricht an den Uhr-Knoten auf `/jotter/ack/v1`, Nutzdaten = die Aufnahme-`id` als UTF-8, **nachdem** die Datei dauerhaft auf dem Handy gespeichert ist. Die Uhr löscht Aufnahme und Sidecar erst nach Erhalt dieses Acks.
+6. Kein Ack innerhalb von 60 s oder kein erreichbares Handy: Datei behalten und später erneut versuchen (wenn das Handy verbunden ist, beim Start der App oder über einen periodischen `WorkManager`-Job, höchstens alle 15 Minuten). Dieselbe Aufnahme zweimal zu senden ist unproblematisch: Das Handy ignoriert bereits gespeicherte IDs und bestätigt nur erneut.
+
+### Header (eine JSON-Zeile)
+
+```json
+{"v":1,"id":"3f2b7c0e-6c1f-4f2e-9a43-1f0f7d3b5a10","startedAt":"2026-12-07T06:15:30+01:00","durationMs":48210,"ext":"m4a","size":412345,"source":"wear"}
+```
+
+| Feld | Typ | Bedeutung |
+|---|---|---|
+| `v` | int | Protokollversion, derzeit `1`. Das Handy lehnt andere Versionen ab (es schließt den Kanal ohne Ack). |
+| `id` | string | Zufällige UUID pro Aufnahme, der Idempotenzschlüssel. |
+| `startedAt` | string | Aufnahmebeginn, ISO-8601 mit dem UTC-Offset der Uhr. Das Handy leitet daraus den Dateinamen ab. |
+| `durationMs` | int | Länge in Millisekunden (informativ). |
+| `ext` | string | Dateiendung ohne Punkt. Version 1: `m4a`. |
+| `size` | int | Bytelänge des Audios, das auf die Header-Zeile folgt. |
+| `source` | string | Immer `wear`. |
+
+## Was das Handy tut
+
+1. `JotterWearListenerService` (ein `WearableListenerService`) empfängt `onChannelOpened`, liest die Header-Zeile, dann `size` Bytes.
+2. Er prüft die ID gegen seine Liste empfangener IDs (30 Tage aufbewahrt).
+3. Er speichert das Audio als `JJJJ-MM-TT HHmmh.m4a` (Ortszeit von `startedAt`, mit ` (2)` usw., falls diese Minute belegt ist) im **Audio-Ordner**, den die Nutzerin oder der Nutzer in der App gewählt hat. Das ist ein Platzhaltername; die normale Pipeline (transkribieren, Titel, Umbenennen in `JJJJ-MM-TT HHmmh (n) - Titel.m4a`) benennt später um. Ist noch kein Ordner gewählt oder nicht beschreibbar, landet die Datei im privaten `inbox/` der App und wird in den Ordner verschoben, sobald einer verfügbar ist. Beide Orte gelten als dauerhaft gespeichert.
+4. Sendet das Ack. Die Verarbeitung (Bearbeitung, Transkription, Titel, Umbenennen, Drive-Abgleich) läuft direkt nach dem Speichern der Datei im Hintergrund über einen WorkManager-Job (`WearProcessWorker`), auch bei geschlossener App; bei geöffneter App übernimmt das deren ViewModel; der grüne "Neue Notiz"-Punkt erscheint für die Aufnahme wie bei jeder neuen Notiz.
+
+## Uhr-Einstellungen, die die Auslieferung beeinflussen
+
+- **Auto-Sync zum Handy** (Standard: an). Aus: Fertige Notizen bleiben auf der Uhr in der Warteschlange und werden nur gesendet, wenn die Nutzerin oder der Nutzer in den Uhr-Einstellungen "Jetzt senden" antippt. Das Übertragungsprotokoll ändert sich nicht.
+- **Nach Sync löschen** (Standard: an). Aus: Nach dem Ack des Handys entfernt die Uhr die Notiz aus ihrer Warteschlange, behält aber die Audiodatei. Die obigen Ack-Regeln bleiben unverändert.
+
+## Auf dem Handy öffnen (Uhr-Menü)
+
+Der Menüeintrag "Auf dem Handy öffnen" nutzt `RemoteActivityHelper.startRemoteActivity` mit `ACTION_VIEW`, Kategorie `BROWSABLE`, Daten `jotter://open` und Paket `app.jotter`. Die Handy-App muss einen Activity-Intent-Filter für das Schema `jotter`, Host `open` (browsable) deklarieren, der den Hauptbildschirm öffnet. Es ist weder eine Nachricht noch ein Kanal beteiligt.
+
+## Fehler
+
+| Situation | Uhr | Handy |
+|---|---|---|
+| Handy-App nicht installiert | Die Capability-Suche liefert keinen Knoten. "Handy-App nicht gefunden" anzeigen, Datei behalten. | entfällt |
+| Handy außer Reichweite | Behalten und später erneut versuchen. | entfällt |
+| Kanal bricht mitten in der Übertragung ab | Behalten und die ganze Datei erneut versuchen. | Teildatei löschen, kein Ack senden. |
+| Header hat unbekanntes `v` oder `size` passt nicht | entfällt | Kanal schließen, kein Ack. Die Uhr behält die Datei und zeigt "Handy-App aktualisieren". |
+
+## Optionaler Status-Ping
+
+Die Uhr darf eine leere `MessageClient`-Nachricht auf `/jotter/ping/v1` senden, um herauszufinden, ob die Handy-App erreichbar ist; das Handy antwortet mit `/jotter/ack/v1` und leeren Nutzdaten. Für die Auslieferung nicht nötig.
+
+## Kompatibilitätsregeln für spätere Versionen
+
+- Neue optionale Header-Felder dürfen ohne Änderung von `v` hinzukommen; beide Seiten ignorieren unbekannte Felder.
+- Alles, was das Stream-Layout ändert, bekommt `v: 2` und den Pfad `/jotter/recording/v2`; das Handy lauscht dann auf beiden Pfaden.

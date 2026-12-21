@@ -1,0 +1,32 @@
+[English](android.md) | Deutsch
+
+# Jotter für Android (Alpha)
+
+Native Kotlin-App (Jetpack Compose) in [`android/`](../android). Mobil gibt es nur Cloud: Aufnahmen werden zur Transkription und Titelerzeugung an einen OpenAI-kompatiblen Anbieter (Groq, OpenAI oder einen eigenen Endpunkt) gesendet. Nur Debug-Builds, signiert mit dem gemeinsamen öffentlichen Debug-Schlüssel in [`signing/`](../signing).
+
+## Was die App kann
+
+- Immer dunkel, eine Liste der Notizen nach Datum gruppiert (Heute, Diese Woche, ...) mit Titel, Datum, Dauer und Größe sowie Suche. Ein goldener Aufnahme-Knopf öffnet den Aufnahmebildschirm (Pause, Verwerfen, Speichern); die Aufnahme läuft bei ausgeschaltetem Bildschirm weiter, und eine Benachrichtigung zeigt sie an und kann sie beenden. Aufnahmen sind AAC-`.m4a`, mono, 64 kbit/s.
+- Der Notizbildschirm zeigt das Transkript und einen Player mit nach Lautstärke eingefärbter Wellenform (Abspielen, 5 Sekunden zurück und vor, Tempo); Umbenennen, Teilen und Löschen sind im Menü.
+- Optionale Google-Drive-Synchronisierung, siehe [android-google-drive.de.md](android-google-drive.de.md).
+- Sie wählen einen Audio-Ordner (Storage Access Framework). Solange die App geöffnet ist, transkribiert sie Aufnahmen ohne richtigen Namen, schreibt `<Name>.txt` daneben und benennt sie in `JJJJ-MM-TT HHmm (n) - Titel.m4a` um (der Zähler erscheint erst ab der zweiten Aufnahme in einer Minute).
+- Neue, noch nicht geöffnete Notizen zeigen einen grünen Punkt. Öffnen Sie das Transkript einer Notiz, um es zu bearbeiten oder erneut zu transkribieren.
+- Aufnahmen ohne Sprache werden gelöscht. Mit **Originale sichern** (Standard: an) werden sie vorher nach `Backup/` im Audio-Ordner kopiert.
+- API-Schlüssel werden verschlüsselt gespeichert (Android Keystore). Das Schlüsselfeld bleibt leer und zeigt "Gespeichert".
+- Standardmäßig Englisch, Deutsch verfügbar (Systemsprache oder Android-Einstellung "Sprache pro App").
+- Aufnahmen der Wear-OS-App kommen über das Protokoll in [wear-protocol.de.md](wear-protocol.de.md) an.
+
+Noch nicht: Lautstärke-Normalisierung, andere Anbieter als OpenAI-kompatible, Verarbeitung im Hintergrund (läuft nur, solange die App geöffnet ist).
+
+## Auf dem Handy installieren
+
+1. Öffnen Sie im Repository den Tab **Actions**, den neuesten erfolgreichen **Android**-Lauf auf `main`, und laden Sie das Artefakt `Jotter-android-debug` herunter (eine Zip-Datei mit `app-debug.apk`).
+2. Entpacken Sie sie und kopieren Sie `app-debug.apk` aufs Handy, oder öffnen Sie die Zip-Datei auf dem Handy.
+3. Öffnen Sie die APK auf dem Handy und erlauben Sie "Unbekannte Apps installieren" für die App, mit der Sie sie geöffnet haben.
+4. In Jotter: Audio-Ordner wählen, die Einstellungen öffnen, einen Anbieter wählen (Groq ist kostenlos), den API-Schlüssel eingeben und speichern.
+
+Mit `adb` über USB (Entwickleroptionen an):
+
+```
+adb install -r app-debug.apk
+```

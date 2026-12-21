@@ -1,3 +1,5 @@
+English | [Deutsch](wear-protocol.de.md)
+
 # Wear OS to phone hand-off protocol (version 1)
 
 The watch app (Pixel Watch 1, Wear OS 3.5, API 30+) only **records** and **delivers**. It never transcribes. The phone app ([android/](../android)) receives the recording, stores it in the user's audio folder and processes it like any other note.

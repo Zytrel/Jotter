@@ -1,3 +1,5 @@
+English | [Deutsch](README.de.md)
+
 # Shared debug keystore
 
 `jotter-debug.keystore` (store/key password `android`, alias `androiddebugkey`) is a **public, debug-only** key.

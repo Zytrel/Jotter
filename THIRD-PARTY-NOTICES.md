@@ -1,3 +1,5 @@
+English | [Deutsch](THIRD-PARTY-NOTICES.de.md)
+
 # Third-party notices
 
 Jotter is licensed under the GNU General Public License, version 3 or (at your option) any later version (see `LICENSE`). It uses the components below. All of them are under licenses that are compatible with GPL-3.0-or-later. This file is informational and is not legal advice.
