@@ -34,16 +34,9 @@ object ClickFilter {
         if (n == 0 || meanStep.size != n) return null
         val context = (CONTEXT / WINDOW).roundToInt()
         val maxWindows = (MAX_LENGTH / WINDOW).roundToInt()
-        val median = FloatArray(n)
-        fun median(i: Int): Float {
-            if (median[i] > 0) return median[i]
-            val from = max(0, i - context)
-            val to = min(n - 1, i + context)
-            val scratch = rms.copyOfRange(from, to + 1)
-            scratch.sort()
-            median[i] = max(1e-5f, scratch[scratch.size / 2])
-            return median[i]
-        }
+        if (rms.none { it > MIN_LEVEL }) return null   // nothing loud enough to be a thump
+        val median = medians(rms, context)
+        fun median(i: Int) = median[i]
         fun loud(i: Int) = rms[i] > MIN_LEVEL && rms[i] > EVENT_RATIO * median(i)
 
         var gains: FloatArray? = null
@@ -74,6 +67,39 @@ object ClickFilter {
             i = end + 1
         }
         return gains
+    }
+
+    /**
+     * The median of the windows around each window ([context] each way, fewer at the edges), at least 1e-5. The surroundings are
+     * kept sorted while they slide along: each step takes one value out and puts one in, instead of copying and sorting all of
+     * them again for every window (same result, about ten times faster). Same as ClickFilter.Medians in the Windows app.
+     */
+    private fun medians(rms: FloatArray, context: Int): FloatArray {
+        val n = rms.size
+        val result = FloatArray(n)
+        val sorted = FloatArray(min(n, 2 * context + 1))
+        var count = 0
+        fun insert(v: Float) {
+            var at = java.util.Arrays.binarySearch(sorted, 0, count, v)
+            if (at < 0) at = -at - 1
+            System.arraycopy(sorted, at, sorted, at + 1, count - at)
+            sorted[at] = v
+            count++
+        }
+        fun remove(v: Float) {
+            val at = java.util.Arrays.binarySearch(sorted, 0, count, v)   // equal values are the same value: any of them will do
+            System.arraycopy(sorted, at + 1, sorted, at, count - at - 1)
+            count--
+        }
+        for (j in 0..min(n - 1, context)) insert(rms[j])
+        for (i in 0 until n) {
+            if (i > 0) {
+                if (i - context - 1 >= 0) remove(rms[i - context - 1])   // out first: the buffer holds one full window
+                if (i + context <= n - 1) insert(rms[i + context])
+            }
+            result[i] = max(1e-5f, sorted[count / 2])
+        }
+        return result
     }
 
     /** The gain for one sample frame: linear between the centres of the windows, so a turned-down stretch fades in and out. */
