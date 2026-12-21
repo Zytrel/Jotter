@@ -25,11 +25,11 @@ Die Oberfläche zeigt die nach Datum gruppierte Liste der Notizen (Heute, Gester
 
 > Die App benennt Dateien um und löscht sie vollautomatisch. Probiere sie zuerst an einer Kopie deines Ordners aus.
 
-![Jotter-Hauptfenster (dunkles Design)](docs/screenshots/main-dark.png)
+![Jotter-Hauptfenster (dunkles Design)](docs/screenshots/main-dark-de.png)
 
-*Das Hauptfenster: links die nach Datum gruppierten Notizen, rechts Titel, Transkript und Player mit Wellenform. Alle gezeigten Notizen sind ausgedachte Demo-Daten (die Oberfläche ist hier englisch).*
+*Das Hauptfenster: links die nach Datum gruppierten Notizen, rechts Titel, Transkript und Player mit Wellenform. Alle gezeigten Notizen sind ausgedachte Demo-Daten.*
 
-![Einstellungen, Seite Allgemein (dunkles Design)](docs/screenshots/settings-dark.png)
+![Einstellungen, Seite Allgemein (dunkles Design)](docs/screenshots/settings-dark-de.png)
 
 ## Funktionen im Überblick
 
