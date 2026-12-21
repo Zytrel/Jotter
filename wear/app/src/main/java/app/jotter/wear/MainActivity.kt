@@ -27,6 +27,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import kotlin.math.abs
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -447,6 +454,25 @@ private fun SideButton(icon: Int, description: Int, onClick: () -> Unit) {
     }
 }
 
+/** The visible area of the surrounding [WatchList], for [shrinkAtRim]. */
+private val LocalViewport = compositionLocalOf<() -> LayoutCoordinates?> { { null } }
+
+/** Makes a row of a [WatchList] smaller towards the top and bottom, where the round screen gets narrow. */
+@Composable
+private fun Modifier.shrinkAtRim(): Modifier {
+    val viewport = LocalViewport.current
+    var distance by remember { mutableFloatStateOf(0f) }
+    return onGloballyPositioned { row ->
+        val list = viewport()?.takeIf { it.isAttached } ?: return@onGloballyPositioned
+        val half = list.size.height / 2f
+        distance = abs(list.localPositionOf(row, Offset(0f, row.size.height / 2f)).y - half) / half
+    }.graphicsLayer {
+        val scale = 1f - 0.3f * ((distance - 0.3f) / 0.7f).coerceIn(0f, 1f)
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
 /**
  * A list for the round screen: the rows sit centred as a group, and it scrolls by touch and with the crown or bezel when they
  * do not fit (larger font, small watch). Not a lazy list on purpose: every row is laid out in the first frame, so none
@@ -457,16 +483,20 @@ private fun SideButton(icon: Int, description: Int, onClick: () -> Unit) {
 private fun WatchList(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
     val focus = rememberActiveFocusRequester()
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .rotaryScrollable(RotaryScrollableDefaults.behavior(scroll), focus)
-            .verticalScroll(scroll)
-            .padding(horizontal = 14.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        content = content,
-    )
+    val viewport = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    CompositionLocalProvider(LocalViewport provides { viewport[0] }) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .onPlaced { viewport[0] = it }
+                .rotaryScrollable(RotaryScrollableDefaults.behavior(scroll), focus)
+                .verticalScroll(scroll)
+                .padding(horizontal = 14.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            content = content,
+        )
+    }
 }
 
 @Composable
@@ -474,7 +504,7 @@ private fun MenuPage(modifier: Modifier = Modifier, pending: Int, sendStatus: Se
     WatchList(modifier) {
         Chip(
             onClick = onOpenOnPhone,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().shrinkAtRim(),
             label = { Text(stringResource(R.string.open_on_phone)) },
             icon = { Icon(painterResource(R.drawable.ic_phone), null, tint = GoldText) },
             colors = ChipDefaults.secondaryChipColors(),
@@ -482,7 +512,7 @@ private fun MenuPage(modifier: Modifier = Modifier, pending: Int, sendStatus: Se
         if (pending > 0) {
             Chip(
                 onClick = onSendNow,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().shrinkAtRim(),
                 label = { Text(stringResource(R.string.waiting_to_send, pending)) },
                 secondaryLabel = {
                     val problem = when {
@@ -502,7 +532,7 @@ private fun MenuPage(modifier: Modifier = Modifier, pending: Int, sendStatus: Se
         }
         Chip(
             onClick = onSettings,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().shrinkAtRim(),
             label = { Text(stringResource(R.string.settings)) },
             icon = { Icon(painterResource(R.drawable.ic_settings), null, tint = GoldText) },
             colors = ChipDefaults.secondaryChipColors(),
@@ -524,14 +554,14 @@ private fun SettingsPage() {
                 settings.setAutoSync(it)
                 if (it) SendWorker.sendWaiting(context)
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().shrinkAtRim(),
             label = { Text(stringResource(R.string.auto_sync)) },
             toggleControl = { Icon(ToggleChipDefaults.switchIcon(autoSync), null) },
         )
         ToggleChip(
             checked = deleteAfterSync,
             onCheckedChange = settings::setDeleteAfterSync,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().shrinkAtRim(),
             label = { Text(stringResource(R.string.delete_after_sync)) },
             toggleControl = { Icon(ToggleChipDefaults.switchIcon(deleteAfterSync), null) },
         )
