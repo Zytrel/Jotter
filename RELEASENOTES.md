@@ -2,11 +2,16 @@
 
 Notable changes to Jotter for Windows, Android and Wear OS. Newest first. German: [RELEASENOTES.de.md](RELEASENOTES.de.md).
 
-Both files are built into the apps and shown under Settings > Release Notes. Keep them in step: same headings ("## Unreleased" - Android: recordings sent from the watch are processed in the background, also when the app is closed: saved, de-clicked/normalized/trimmed as set, transcribed and titled when the cloud service is on (waiting for a connection if offline), and synced to Google Drive.
-or "## Version (date)") and the same number of entries.
+Both files are built into the apps and shown under Settings > Release Notes. Keep them in step: same headings ("## Unreleased" or "## Version (date)") and the same number of entries.
 
 ## Unreleased
 
+- Windows: an untitled recording from the phone or the watch ("2026-12-11 1930 (2)") keeps its recording time and counter when it gets its title here. It used to take the time of the Google Drive upload, often a later minute, and then came back on the other devices as a second note.
+- Windows: with "Auto-transcribe" off, Google Drive still syncs (at the start, every two minutes and with the refresh button), so new recordings from the phone show up. Before, Drive was only synced after a change made here.
+- Windows: the search finds every word again in any order, ignores accents ("munze" finds "Münze"), also searches unsaved edits of the open transcript, and Ctrl+F jumps to it; Enter goes on to the results.
+- Android: the search also takes every word on its own and ignores accents, like on Windows.
+- Android: a file replaced on Google Drive by another one of the same name is no longer removed here first (same rule as on Windows). Old backups are cleaned up at most once an hour instead of on every refresh.
+- Wear OS: when sending is stopped by the system, the remaining notes are no longer marked as failed.
 - Windows and Android: syncing many notes is much faster. Android no longer writes its whole sync state once per file, also when nothing changed, and both apps save it in batches during a first sync and look up note IDs and names directly instead of searching the list again and again.
 - Windows and Android: before a newer version from Google Drive replaces a local file that looks unchanged, its content is checked too, so an edit that kept the file's size and time is kept aside instead of being lost.
 - Windows and Android: a local edit made while Google Drive downloads a newer version of the same note is no longer overwritten; the note waits for the next sync. Downloads are staged first, and leftovers from an interrupted download are cleaned up on Windows.
@@ -34,6 +39,7 @@ or "## Version (date)") and the same number of entries.
 - Wear OS: the menu says why notes are still waiting (phone not reachable, phone not confirming, sending failed), opening the app tries to send right away, and swiping up now follows the finger and slides the menu in smoothly.
 - Windows: a Google Drive sign-in that Google no longer accepts is no longer shown as "Signed in": the cloud icon turns red with "Sign-in expired", the stored token is dropped, and a one-time notice asks for a new sign-in.
 
+- Android: recordings sent from the watch are processed in the background, also when the app is closed: saved, de-clicked/normalized/trimmed as set, transcribed and titled when the cloud service is on (waiting for a connection if offline), and synced to Google Drive.
 - Android: an offline edit on the phone no longer overwrites a newer version on Drive (or rolls back its title) while a rename from another device cannot be applied yet; the note stays untouched until the rename works.
 - Windows: when Drive renames a recording to a name another local recording already has, the rename waits instead of pairing the Drive file with the wrong recording.
 - Windows and Android: a transcript created here while another device renames the recording follows it to the new name, so no transcript is left behind.

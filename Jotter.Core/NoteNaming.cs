@@ -29,10 +29,21 @@ public static class NoteNaming
 
     static readonly Regex Recorded = new(@"(\d{4})-(\d{2})-(\d{2})[ _T](\d{2})[-.:](\d{2})", RegexOptions.Compiled);
 
-    /// <summary>Recording time from names like "Recording 2026-12-05 15-52"; null when the name has none.</summary>
+    /// <summary>
+    /// Recording time from names like "Recording 2026-12-05 15-52", or from a name in the app format ("2026-12-11 1930", the
+    /// untitled recordings of the phone and the watch); null when the name has none.
+    /// </summary>
     public static DateTime? TimeFromFileName(string fileNameWithoutExtension)
     {
         var m = Recorded.Match(fileNameWithoutExtension);
+        if (!m.Success) return CurrentTime(fileNameWithoutExtension);
+        try { return new DateTime(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), int.Parse(m.Groups[4].Value), int.Parse(m.Groups[5].Value), 0); }
+        catch (ArgumentOutOfRangeException) { return null; }
+    }
+
+    static DateTime? CurrentTime(string name)
+    {
+        var m = Current.Match(name);
         if (!m.Success) return null;
         try { return new DateTime(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), int.Parse(m.Groups[4].Value), int.Parse(m.Groups[5].Value), 0); }
         catch (ArgumentOutOfRangeException) { return null; }
@@ -56,9 +67,10 @@ public static class NoteNaming
             if (!n.StartsWith(p, StringComparison.Ordinal)) continue;
             var rest = n[p.Length..];
             if (rest.StartsWith('h')) rest = rest[1..];   // a name in the former format takes its counter just the same
-            var m = Regex.Match(rest, @"^ \((\d+)\) - ");
+            // An untitled recording ("2026-12-11 1930", "2026-12-11 1930 (2)") holds its counter as well.
+            var m = CounterPart.Match(rest);
             if (m.Success) used.Add(int.Parse(m.Groups[1].Value));
-            else if (rest.StartsWith(" - ") || rest.StartsWith(" ")) used.Add(1);
+            else if (rest.Length == 0 || rest.StartsWith(' ')) used.Add(1);
         }
         return used;
     }
@@ -72,7 +84,10 @@ public static class NoteNaming
         return i;
     }
 
-    static readonly Regex Current = new(@"^(\d{4})-(\d{2})-(\d{2}) (\d{2})(\d{2})h?(?: \((\d+)\))?(?: - | ).*$", RegexOptions.Compiled);
+    static readonly Regex CounterPart = new(@"^ \((\d+)\)(?: .*)?$", RegexOptions.Compiled);
+
+    // Also untitled names without anything after the time or counter.
+    static readonly Regex Current = new(@"^(\d{4})-(\d{2})-(\d{2}) (\d{2})(\d{2})h?(?: \((\d+)\))?(?:(?: - | ).*)?$", RegexOptions.Compiled);
 
     /// <summary>
     /// The new name of an existing note whose title changed: keeps the time (and the counter, when the name is already in the

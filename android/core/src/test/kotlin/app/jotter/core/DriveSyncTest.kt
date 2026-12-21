@@ -467,6 +467,18 @@ class DriveSyncTest {
         assertTrue(drive.calls.none { it.startsWith("create") }, "must not upload it again")
     }
 
+    @Test fun aFileReplacedOnDriveUnderTheSameNameIsNotRemovedHere() {
+        // Another file of the same name took its place (uploaded again): no deletion, same rule as the Windows app.
+        val id = drive.put("a.m4a", "audio"); drive.put("keep.m4a", "k"); sync()
+        drive.trashOnDrive(id); val again = drive.put("a.m4a", "audio")
+        val r = sync()
+        assertEquals(0, r.removedLocally)
+        assertTrue(folder.removed.isEmpty())
+        assertEquals("audio", folder.data["a.m4a"])
+        assertEquals("a.m4a", state[again]?.name)
+        assertTrue(drive.calls.none { it == "download $again" }, "the same content is only linked")
+    }
+
     @Test fun trashedOnDriveButChangedHereIsKeptAndUploadedAgain() {
         val id = drive.put("a.txt", "v1"); sync()
         drive.trashOnDrive(id); folder.put("a.txt", "v2 edited here")

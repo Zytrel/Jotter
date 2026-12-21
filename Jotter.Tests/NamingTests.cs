@@ -28,6 +28,22 @@ public class NamingTests
 
     [Fact] public void TitleSkipsFillerEnglish() =>
         Assert.Equal("Call the dentist tomorrow", new HeuristicTitleGenerator().Generate("Okay so I need to call the dentist tomorrow. Also milk."));
+
+    [Fact] public void Untitled_names_hold_their_counter()
+    {
+        // The phone and the watch name a recording "2026-12-03 0505" ("(2)" for the second in that minute) until it has a title.
+        Assert.Equal(3, NoteNaming.NextCounter(T, ["2026-12-03 0505", "2026-12-03 0505 (2)"]));
+        Assert.Equal(2, NoteNaming.NextCounter(T, ["2026-12-03 0505h"]));
+        Assert.Equal(3, NoteNaming.NextCounter(T, ["2026-12-03 0505", "2026-12-03 0505h (2) Alter Titel"]));
+    }
+
+    [Fact] public void Untitled_names_give_their_recording_time()
+    {
+        Assert.Equal(T, NoteNaming.TimeFromFileName("2026-12-03 0505"));
+        Assert.Equal(T, NoteNaming.TimeFromFileName("2026-12-03 0505 (2)"));
+        Assert.Equal("2026-12-03 0505 (2) - Neu", NoteNaming.RenamedFor("2026-12-03 0505 (2)", "Neu", ["2026-12-03 0505"], DateTime.Now, DateTime.Now));
+        Assert.Equal("2026-12-03 0505 (2) - Neu", NoteNaming.RenamedFor("2026-12-03 0505", "Neu", ["2026-12-03 0505 - Andere"], DateTime.Now, DateTime.Now));
+    }
 }
 
 /// <summary>Until December 2026 the time in a name ended in "h" ("0505h"). Such names keep working and lose the "h" with a new title.</summary>
@@ -132,4 +148,5 @@ public class RecordingKeyTests
     [InlineData("2026-12-21 05031 Titel")]
     [InlineData("note")]
     public void Names_without_a_recording_time_have_no_key(string name) => Assert.Null(NoteNaming.RecordingKey(name));
+
 }

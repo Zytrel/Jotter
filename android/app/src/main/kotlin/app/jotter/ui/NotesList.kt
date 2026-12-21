@@ -83,6 +83,7 @@ import app.jotter.MainViewModel
 import app.jotter.NoteItem
 import app.jotter.R
 import app.jotter.UiState
+import app.jotter.core.NoteSearch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -283,8 +284,9 @@ private fun dayGroup(day: LocalDate, today: LocalDate, firstDayOfWeek: DayOfWeek
 fun NotesList(state: UiState, vm: MainViewModel, query: String, sort: SortOrder, listState: LazyListState, onOpen: (String) -> Unit) {
     if (!state.settings.folderSet || state.folderLost) return
     val notes = remember(state.notes, query, sort) {
-        val q = query.trim()
-        state.notes.filter { it.title.contains(q, true) || it.fileName.contains(q, true) }.sortedWith(sort.comparator)
+        // Every word must be in the name (which holds the title); case and accents do not matter, as in the Windows app.
+        val terms = NoteSearch.terms(query)
+        state.notes.filter { NoteSearch.matches(it.fileName, terms) }.sortedWith(sort.comparator)
     }
     val grouped = sort == SortOrder.Newest || sort == SortOrder.Oldest
     val today = remember(state.notes) { LocalDate.now() }

@@ -2,11 +2,16 @@
 
 Wichtige Änderungen an Jotter für Windows, Android und Wear OS. Neueste zuerst. Englisch: [RELEASENOTES.md](RELEASENOTES.md).
 
-Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Notes. Bitte synchron halten: gleiche Überschriften ("## Unreleased" - Android: Aufnahmen von der Uhr werden im Hintergrund verarbeitet, auch bei geschlossener App: gespeichert, wie eingestellt entrauscht/normalisiert/getrimmt, bei aktivem Cloud-Dienst transkribiert und betitelt (ohne Verbindung wird gewartet) und mit Google Drive abgeglichen.
-bzw. "## Version (Datum)") und gleich viele Einträge.
+Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Notes. Bitte synchron halten: gleiche Überschriften ("## Unreleased" bzw. "## Version (Datum)") und gleich viele Einträge.
 
 ## Unreleased
 
+- Windows: Eine noch unbetitelte Aufnahme vom Handy oder von der Uhr („2026-12-11 1930 (2)“) behält beim Betiteln hier ihre Aufnahmezeit und ihren Zähler. Bisher bekam sie die Zeit des Uploads zu Google Drive, oft eine spätere Minute, und kam dann auf den anderen Geräten als zweite Notiz an.
+- Windows: Auch bei ausgeschalteter „Auto-Transkription“ gleicht Google Drive ab (beim Start, alle zwei Minuten und mit dem Abgleich-Knopf), neue Aufnahmen vom Handy erscheinen also. Bisher wurde Drive dann nur nach einer Änderung hier abgeglichen.
+- Windows: Die Suche findet wieder jedes Wort in beliebiger Reihenfolge, ignoriert Akzente („munze“ findet „Münze“), durchsucht auch ungespeicherte Änderungen am offenen Transkript, und Strg+F springt hinein; Enter geht weiter zu den Treffern.
+- Android: Auch die Suche nimmt jedes Wort einzeln und ignoriert Akzente, wie unter Windows.
+- Android: Eine Datei, die auf Google Drive durch eine andere gleichnamige ersetzt wurde, wird hier nicht mehr zuerst entfernt (gleiche Regel wie unter Windows). Alte Backups werden höchstens einmal pro Stunde aufgeräumt statt bei jedem Aktualisieren.
+- Wear OS: Beendet das System das Senden, gelten die übrigen Notizen nicht mehr als fehlgeschlagen.
 - Windows und Android: Der Abgleich vieler Notizen ist deutlich schneller. Android schreibt den Sync-Zustand nicht mehr für jede Datei komplett neu, auch nicht, wenn sich nichts geändert hat, und beide Apps speichern ihn beim ersten Abgleich gebündelt und finden Notiz-IDs und Namen direkt, statt die Liste immer wieder zu durchsuchen.
 - Windows und Android: Bevor eine neuere Fassung von Google Drive eine scheinbar unveränderte lokale Datei ersetzt, wird auch ihr Inhalt geprüft. Eine Änderung, die Größe und Zeit gleich ließ, wird so zur Seite gelegt statt verloren zu gehen.
 - Windows und Android: Eine lokale Änderung, während Google Drive eine neuere Fassung derselben Notiz herunterlädt, wird nicht mehr überschrieben; die Notiz wartet auf den nächsten Abgleich. Downloads landen zuerst in einer Zwischendatei, Reste abgebrochener Downloads räumt Windows auf.
@@ -34,6 +39,7 @@ bzw. "## Version (Datum)") und gleich viele Einträge.
 - Wear OS: Das Menü zeigt, warum Notizen noch warten (Handy nicht erreichbar, Handy bestätigt nicht, Senden fehlgeschlagen), beim Öffnen der App wird sofort gesendet, und das Wischen nach oben folgt dem Finger und blendet das Menü weich ein.
 - Windows: Eine Google-Drive-Anmeldung, die Google nicht mehr akzeptiert, wird nicht mehr als „Angemeldet“ gezeigt: Die Wolke wird rot mit „Anmeldung abgelaufen“, das gespeicherte Token wird verworfen, und ein einmaliger Hinweis bittet um eine neue Anmeldung.
 
+- Android: Aufnahmen von der Uhr werden im Hintergrund verarbeitet, auch bei geschlossener App: gespeichert, wie eingestellt entrauscht/normalisiert/getrimmt, bei aktivem Cloud-Dienst transkribiert und betitelt (ohne Verbindung wird gewartet) und mit Google Drive abgeglichen.
 - Android: Eine Offline-Bearbeitung auf dem Handy überschreibt keine neuere Fassung auf Drive mehr (und setzt deren Titel nicht zurück), solange eine Umbenennung von einem anderen Gerät noch nicht übernommen werden kann; die Notiz bleibt unangetastet, bis die Umbenennung klappt.
 - Windows: Benennt Drive eine Aufnahme in einen Namen um, den lokal schon eine andere Aufnahme trägt, wartet die Umbenennung, statt die Drive-Datei der falschen Aufnahme zuzuordnen.
 - Windows und Android: Ein hier erstelltes Transkript folgt der Aufnahme, wenn ein anderes Gerät sie umbenennt, sodass kein Transkript zurückbleibt.

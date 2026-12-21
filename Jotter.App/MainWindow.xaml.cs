@@ -832,7 +832,14 @@ public partial class MainWindow : Window
     async Task ScanAndProcessAsync()
     {
         if (scanning || quitting) return; // a run is already in progress
-        if (autoPaused) { RefreshList(); UpdateHeader(); return; }
+        if (autoPaused)
+        {
+            // Nothing is processed, but Google Drive still syncs: new recordings show up, renames and deletions go up. This used
+            // to skip the sync as well, so with "Auto-transcribe" off (the default) Drive was only synced after a manual change.
+            await SyncDriveOnlyAsync();
+            RefreshList(); UpdateHeader();
+            return;
+        }
         if (modelLoadBlocked) return;   // the model could not be loaded: no new attempt for every folder change, only after Retry or a settings change
         scanning = true;
         syncOnly = true;   // until ScanCoreAsync finds recordings to process
@@ -997,15 +1004,20 @@ public partial class MainWindow : Window
         _ = ScanAndProcessAsync();
     }
 
-    /// <summary>Only the Drive sync, without transcribing or editing audio (hidden in the tray as "inactive"). Does nothing during a run.</summary>
+    /// <summary>
+    /// Only the Drive sync, without transcribing or editing audio (hidden in the tray as "inactive", or "Auto-transcribe" off).
+    /// Does nothing during a run.
+    /// </summary>
     async Task SyncDriveOnlyAsync()
     {
         if (scanning || quitting || !settings.Drive.Usable) return;
         scanning = true;
         syncOnly = true;
         runCts = new CancellationTokenSource();
-        try { await SyncDriveAsync(); }   // a failure is logged there; the warning strip only shows after a manual sync
+        string? warning;
+        try { warning = await SyncDriveAsync(); }   // a failure is logged there
         finally { scanning = false; runCts.Dispose(); runCts = null; }
+        if (warning != null) ShowDriveWarning(warning);   // the strip only shows after a manual sync (the refresh button)
     }
 
     int curIndex, curTotal;
@@ -1404,16 +1416,18 @@ public partial class MainWindow : Window
     /// </summary>
     List<string> Filtered(List<string> names, string? keep)
     {
-        var query = SearchBox.Text.Trim();
+        // Every word must be found (in the title or the transcript); case and accents do not matter (see NoteSearch). The
+        // redesign had replaced this with one plain substring, so "kleingeld automat" or "munze" found nothing.
+        var terms = NoteSearch.Terms(SearchBox.Text);
         var unreadOnly = UnreadFilter.IsChecked == true;
-        if (query.Length == 0 && !unreadOnly) return names;
-        return names.Where(n => (!unreadOnly || unread.IsUnread(n) || n == keep)
-            && (query.Length == 0 || n.Contains(query, StringComparison.CurrentCultureIgnoreCase) || TranscriptOf(n).Contains(query, StringComparison.CurrentCultureIgnoreCase))).ToList();
+        if (terms.Length == 0 && !unreadOnly) return names;
+        return names.Where(n => (!unreadOnly || unread.IsUnread(n) || n == keep) && NoteSearch.Matches(n, () => TranscriptOf(n), terms)).ToList();
     }
 
-    /// <summary>The transcript of a note for the search; read again only when its file changed.</summary>
+    /// <summary>The transcript of a note for the search: the text box for the shown note (it may hold unsaved edits), otherwise the .txt, read again only when it changed.</summary>
     string TranscriptOf(string name)
     {
+        if (name == shownNote) return TranscriptBox.Text;
         try
         {
             var txt = new FileInfo(Path.Combine(folder, name + ".txt"));
@@ -1442,17 +1456,40 @@ public partial class MainWindow : Window
 
     void SearchClear_Click(object sender, RoutedEventArgs e) { SearchBox.Clear(); SearchBox.Focus(); }
 
+    System.Windows.Threading.DispatcherTimer? searchTimer;
+
     void Search_Changed(object sender, TextChangedEventArgs e)
     {
-        SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        SearchClearBtn.Visibility = SearchBox.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        if (IsLoaded) ApplyFilter();
+        var empty = SearchBox.Text.Length == 0;
+        SearchHint.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        SearchClearBtn.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        if (!IsLoaded) return;
+        // A short pause while typing, so a long list is not filtered (and its transcripts read) after every key.
+        searchTimer ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(150), System.Windows.Threading.DispatcherPriority.Input,
+            (_, _) => { searchTimer!.Stop(); ApplyFilter(); }, Dispatcher) { IsEnabled = false };
+        searchTimer.Stop();
+        if (empty) ApplyFilter(); else searchTimer.Start();
     }
 
     void Search_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key == System.Windows.Input.Key.Escape && SearchBox.Text.Length > 0) { e.Handled = true; SearchBox.Clear(); }
-        else if (e.Key == System.Windows.Input.Key.Down) { e.Handled = true; NotesList.Focus(); }
+        else if (e.Key is System.Windows.Input.Key.Down or System.Windows.Input.Key.Enter)
+        {
+            // On to the results: the selected note, or the first one.
+            e.Handled = true;
+            searchTimer?.Stop(); ApplyFilter();
+            if (NotesList.Items.Count > 0 && NotesList.SelectedIndex < 0) NotesList.SelectedIndex = 0;
+            NotesList.Focus();
+        }
+    }
+
+    /// <summary>Ctrl+F: to the search box (lost in the redesign).</summary>
+    void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != System.Windows.Input.Key.F || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
+        e.Handled = true;
+        SearchBox.Focus(); SearchBox.SelectAll();
     }
 
     // The open note is always read. It only stays in the filtered list when it was opened from that list (see Filtered),

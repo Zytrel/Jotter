@@ -144,10 +144,12 @@ class DriveSync(
 
         // 1. Files that are gone from Drive. Unchanged here: remove locally. Changed here (or the Drive listing is empty, which
         //    looks like a read problem more than "everything was deleted"): only drop the link, the file is uploaded again below.
+        //    A name that is still on Drive (another file, e.g. uploaded again) is no deletion either: it is weighed in the pull below.
+        val remoteNames = remoteFiles.map { it.name.lowercase() }.toSet()
         for ((id, e) in state.toList()) {
             if (id in remoteIds) continue
             val f = local.stat(e.name)
-            if (f != null && remoteFiles.isNotEmpty() && !e.localChanged(f)) {
+            if (f != null && remoteFiles.isNotEmpty() && e.name.lowercase() !in remoteNames && !e.localChanged(f)) {
                 local.remove(e.name); removed++
                 log("Drive: ${e.name} was removed on Drive; removed here")
             } else log("Drive: ${e.name} is gone from Drive; keeping the local copy")

@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:Jotter.App"
         Title="Jotter" Icon="Assets/Jotter.ico" Height="700" Width="1080" MinHeight="480" MinWidth="820"
         Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" FontSize="13"
-        Loaded="Window_Loaded" Closed="Window_Closed" Closing="Window_Closing">
+        Loaded="Window_Loaded" Closed="Window_Closed" Closing="Window_Closing" PreviewKeyDown="Window_PreviewKeyDown">
   <Window.Resources>
 
     <!-- Round button that only shows its icon; the icon takes the button's foreground. -->

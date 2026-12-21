@@ -4,7 +4,6 @@ import android.content.Context
 import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.tasks.await
-import java.io.IOException
 
 object Protocol {
     const val PHONE_CAPABILITY = "jotter_phone_receiver"
@@ -38,8 +37,8 @@ class NoteSender(private val context: Context) {
             try {
                 send(node, note)
                 store.markSent(note)
-            } catch (e: IOException) {
-                failed = true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e   // the worker was stopped: no further notes, and no "failed" status for them
             } catch (e: Exception) {
                 failed = true
             }

@@ -113,6 +113,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val info = AudioInfoCache(app)
     val drive = DriveManager.get(app)
     private var lastPurge = 0L
+    private var lastPrune = 0L
     val player = AudioPlayer(app, viewModelScope, takeFocus = { _state.value.settings.pauseOthersPlaying }) { message -> _state.update { it.copy(message = text(R.string.error_play, message)) } }
 
     private val _state = MutableStateFlow(UiState())
@@ -181,7 +182,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     lastPurge = System.currentTimeMillis()
                     withContext(Dispatchers.IO) { runCatching { store.purgeTrash(s.trashDays) } }
                 }
-                if (s.backupPrune) withContext(Dispatchers.IO) { runCatching { store.pruneBackups(s.backupPruneValue, s.backupPruneUnit) } }
+                // Like the trash: at most once an hour, not on every refresh (three folder listings each time, slow through the
+                // storage framework, and a refresh follows every Drive change).
+                if (s.backupPrune && System.currentTimeMillis() - lastPrune > PURGE_EVERY_MS) {
+                    lastPrune = System.currentTimeMillis()
+                    withContext(Dispatchers.IO) { runCatching { store.pruneBackups(s.backupPruneValue, s.backupPruneUnit) } }
+                }
                 withContext(Dispatchers.IO) { all = store.list() }
                 withContext(Dispatchers.IO) { unread.sync(s.folderUri, all.map { it.baseName }) }
                 publish(all)
@@ -608,6 +614,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val before = _state.value.settings
         val next = change(before)
         settingsStore.save(next)
+        // A new clean-up period takes effect with the next refresh, not an hour later.
+        if (next.backupPrune != before.backupPrune || next.backupPruneValue != before.backupPruneValue || next.backupPruneUnit != before.backupPruneUnit) lastPrune = 0L
         if (next.hideFromMedia != before.hideFromMedia || (next.hideFromMedia && next.folderUri != before.folderUri)) {
             viewModelScope.launch {
                 withContext(Dispatchers.IO) {

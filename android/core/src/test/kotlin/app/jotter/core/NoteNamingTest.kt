@@ -93,6 +93,12 @@ class NoteNamingTest {
         assertEquals(3, NoteNaming.nextCounter(t, listOf("2026-12-03 0505h - First", "2026-12-03 0505 (2) - Second")))
         assertEquals("2026-12-03 0505 (2)", NoteNaming.placeholderName(t, listOf("2026-12-03 0505h")))
     }
+
+    @Test fun untitledAndFormerNamesHoldTheirCounter() {
+        // Same counting as the Windows app.
+        assertEquals(3, NoteNaming.nextCounter(t, listOf("2026-12-03 0505", "2026-12-03 0505 (2)")))
+        assertEquals(3, NoteNaming.nextCounter(t, listOf("2026-12-03 0505", "2026-12-03 0505h (2) Alter Titel")))
+    }
 }
 
 class RecordingKeyTest {
