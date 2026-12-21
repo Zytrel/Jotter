@@ -1,3 +1,5 @@
+English | [Deutsch](android.de.md)
+
 # Jotter for Android (alpha)
 
 Native Kotlin app (Jetpack Compose) in [`android/`](../android). Mobile is cloud-only: recordings are sent to an OpenAI-compatible provider (Groq, OpenAI or a custom endpoint) for transcription and titles. Debug builds only, signed with the shared public debug key in [`signing/`](../signing).

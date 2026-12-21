@@ -1,3 +1,5 @@
+English | [Deutsch](android-google-drive.de.md)
+
 # Android: getting recordings to Google Drive / the PC
 
 Two ways. The first needs nothing from Google's developer console and is the recommended default.

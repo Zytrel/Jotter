@@ -49,7 +49,7 @@ Die Oberfläche zeigt die nach Datum gruppierte Liste der Notizen (Heute, Gester
 
 ## Andere Plattformen
 
-Die **Android-App** in [`android/`](android) (dunkle Oberfläche, eine Notizliste mit goldenem Aufnahme-Knopf und Player mit Wellenform, Cloud-Transkription, optionaler Google-Drive-Abgleich mit demselben Ordner `Jotter` wie die Windows-App, Uhr-Aufnahmen werden im Hintergrund verarbeitet) ist in [docs/android.md](docs/android.md) und [docs/android-google-drive.md](docs/android-google-drive.md) beschrieben (englisch). Die **Wear-OS-App** in [`wear/`](wear) nimmt auf der Uhr auf (Aufnahme-Knopf, Pause, Verwerfen, Speichern; App und Kachel) und sendet die Aufnahmen an die Handy-App ([Protokoll](docs/wear-protocol.md)). Beide sind noch Alpha, werden von GitHub Actions als Debug-APK gebaut und haben noch keine lokale Transkription. Plattform-Plan: [docs/cross-platform.md](docs/cross-platform.md).
+Die **Android-App** in [`android/`](android) (dunkle Oberfläche, eine Notizliste mit goldenem Aufnahme-Knopf und Player mit Wellenform, Cloud-Transkription, optionaler Google-Drive-Abgleich mit demselben Ordner `Jotter` wie die Windows-App, Uhr-Aufnahmen werden im Hintergrund verarbeitet) ist in [docs/android.de.md](docs/android.de.md) und [docs/android-google-drive.de.md](docs/android-google-drive.de.md) beschrieben. Die **Wear-OS-App** in [`wear/`](wear) nimmt auf der Uhr auf (Aufnahme-Knopf, Pause, Verwerfen, Speichern; App und Kachel) und sendet die Aufnahmen an die Handy-App ([Protokoll](docs/wear-protocol.de.md)). Beide sind noch Alpha, werden von GitHub Actions als Debug-APK gebaut und haben noch keine lokale Transkription. Plattform-Plan: [docs/cross-platform.de.md](docs/cross-platform.de.md).
 
 ## Voraussetzungen
 
@@ -160,4 +160,4 @@ Ein Repository, mehrere Apps:
 
 ## Lizenz
 
-Jotter ist freie Software: Sie können es unter den Bedingungen der GNU General Public License, wie von der Free Software Foundation veröffentlicht, weitergeben und/oder ändern, entweder gemäß Version 3 der Lizenz oder (nach Ihrer Wahl) jeder späteren Version (SPDX: `GPL-3.0-or-later`). Siehe [LICENSE](LICENSE) (englischer Originaltext). Drittkomponenten und heruntergeladene KI-Modelle behalten ihre eigenen Lizenzen, siehe [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Jotter ist freie Software: Sie können es unter den Bedingungen der GNU General Public License, wie von der Free Software Foundation veröffentlicht, weitergeben und/oder ändern, entweder gemäß Version 3 der Lizenz oder (nach Ihrer Wahl) jeder späteren Version (SPDX: `GPL-3.0-or-later`). Siehe [LICENSE](LICENSE) (englischer Originaltext). Drittkomponenten und heruntergeladene KI-Modelle behalten ihre eigenen Lizenzen, siehe [THIRD-PARTY-NOTICES.de.md](THIRD-PARTY-NOTICES.de.md).
