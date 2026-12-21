@@ -6,6 +6,12 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals.
 
+## Unreleased
+
+- Android: the note's Play button is a gold disc like the record button.
+- Android: "Recording…" is centred under the time.
+- Windows and Android: the "Installed" badge in the release notes is aligned.
+
 ## 1.1.3-Alpha1 (2026-12-21)
 
 - Android: recordings from the watch are processed in the background, even when the app is closed.

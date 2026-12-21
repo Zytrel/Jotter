@@ -6,6 +6,12 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna.
 
+## Unreleased
+
+- Android: Die Wiedergabetaste einer Notiz ist eine goldene Scheibe wie die Aufnahmetaste.
+- Android: „Aufnahme läuft…“ steht mittig unter der Zeit.
+- Windows und Android: Die Marke „Installiert“ in den Release Notes sitzt jetzt richtig.
+
 ## 1.1.3-Alpha1 (2026-12-21)
 
 - Android: Aufnahmen von der Uhr werden im Hintergrund verarbeitet, auch bei geschlossener App.

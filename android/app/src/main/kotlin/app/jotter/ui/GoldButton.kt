@@ -37,7 +37,7 @@ private val OnGold = Color(0xFF1B1D20)
 
 /**
  * The big gold button, same look as on the watch: a soft gradient disc with a light rim and a drop shadow, a hairline ring
- * around it, sinking a little when pressed. [pulse] sends a ring outward in a slow loop (recording). The ring and the shadow
+ * around it, sinking a little when pressed. [pulse] sends a ring outward in a slow loop (recording, playback). The ring and the shadow
  * lie outside [size], so the button takes [size] + 12 dp.
  */
 @Composable

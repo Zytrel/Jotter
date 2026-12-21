@@ -178,12 +178,11 @@ fun RecordScreen() {
         Spacer(Modifier.weight(1f))
         Text(name, style = MaterialTheme.typography.bodyMedium, color = muted, textAlign = TextAlign.Center)
         Text(formatDuration(state.elapsedMs), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"))   // digits of one width: the time does not wobble
+        // Dot and word are centred under the time as one group.
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             RecordingDot(running = state.active && !state.paused)
             Spacer(Modifier.size(8.dp))
             Text(stringResource(if (state.paused) R.string.paused else R.string.recording), style = MaterialTheme.typography.bodyMedium, color = muted)
-            // As wide as the dot and its gap, so the word itself sits exactly under the time.
-            Spacer(Modifier.size(16.dp))
         }
         Spacer(Modifier.weight(1f))
         RecordNotices(denied = false)

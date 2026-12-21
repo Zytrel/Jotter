@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import app.jotter.R
 import app.jotter.core.ReleaseNotes
 import app.jotter.core.ReleaseEntry
+import kotlin.math.roundToInt
 
 const val HOMEPAGE_URL = "https://pji-soft.github.io/Jotter/"
 const val REPO_URL = "https://github.com/Zytrel/Jotter"
@@ -180,19 +181,21 @@ fun ReleaseNotesScreen() {
 private fun ReleaseSection(release: ReleaseEntry, installed: Boolean) {
     val colors = MaterialTheme.colorScheme
     val unreleased = release.version.equals("Unreleased", ignoreCase = true)
-    val badgeBaseline = with(LocalDensity.current) { 5.dp.roundToPx() }   // badge bottom to its text baseline: padding plus descent
+    val versionSize = 22.sp
+    // Half the height of Newsreader's digits and capitals (0.69 em): the badge is centred on what is seen, not on the line box.
+    val halfCapHeight = with(LocalDensity.current) { (versionSize.toPx() * 0.69f / 2).roundToInt() }
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp)) {
         Row {
             Text(
                 if (unreleased) stringResource(R.string.release_notes_unreleased) else release.version,
                 fontFamily = SerifDisplay,
-                fontSize = 22.sp,
+                fontSize = versionSize,
                 color = colors.onSurface,
-                modifier = Modifier.alignBy(FirstBaseline),
+                modifier = Modifier.alignBy { it[FirstBaseline] - halfCapHeight },
             )
             if (installed) {
                 Spacer(Modifier.width(10.dp))
-                Surface(shape = RoundedCornerShape(50), color = colors.primary, modifier = Modifier.alignBy { it.measuredHeight - badgeBaseline }) {   // badge text on the heading baseline
+                Surface(shape = RoundedCornerShape(50), color = colors.primary, modifier = Modifier.alignBy { it.measuredHeight / 2 }) {
                     Text(
                         stringResource(R.string.release_notes_installed),
                         Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
