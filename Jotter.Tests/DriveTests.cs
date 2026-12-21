@@ -714,3 +714,17 @@ public class DriveImportTests
         finally { Directory.Delete(dir, true); foreach (var x in Directory.GetDirectories(Path.GetTempPath(), "jotter-state*")) try { Directory.Delete(x, true); } catch { } }
     }
 }
+
+public class GoogleClientBuiltInTests
+{
+    [Fact]
+    public void Built_in_client_is_consistent_and_not_plain_text()
+    {
+        // Without google-client.json at build time (CI) there is no built-in client; with it, it must decode to an id and a secret.
+        var (id, secret) = GoogleClientConfig.Load(Path.Combine(Path.GetTempPath(), "jotter-no-such-dir"));
+        if (id.Length == 0) { Assert.Equal("", secret); return; }
+        Assert.EndsWith(".apps.googleusercontent.com", id);
+        Assert.NotEmpty(secret);
+        Assert.DoesNotContain(id, System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(typeof(GoogleClientConfig).Assembly.Location)));
+    }
+}

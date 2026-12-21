@@ -42,4 +42,4 @@ A release build signed with another key needs its own Android OAuth client with 
 
 ### Desktop client (Windows app)
 
-**Credentials > Create credentials > OAuth client ID > Desktop app.** The client ID is built into the Windows app (`GoogleClientConfig`); the secret goes into the git-ignored `google-client.json` in the repository root, which the build copies next to the exe and the installer ships.
+**Credentials > Create credentials > OAuth client ID > Desktop app.** The Windows build compiles the client (id and secret) in, lightly obfuscated, from the git-ignored `google-client.json` in the repository root (`GoogleClientConfig`); nothing is copied next to the exe.

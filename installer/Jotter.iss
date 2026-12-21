@@ -45,6 +45,10 @@ german.JotterStillRunning=Jotter konnte nicht beendet werden. Beende es (Rechtsk
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+[InstallDelete]
+; Older versions shipped google-client.json next to the exe; the client is now compiled in, and a stale file would shadow it.
+Type: files; Name: "{app}\google-client.json"
+
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
