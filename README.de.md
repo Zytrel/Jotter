@@ -4,31 +4,40 @@
 
 [English](README.md) | Deutsch
 
-Windows-App (WPF, .NET 10), die deine Sprachnotizen automatisch aufräumt. Sobald du einen Audio-Ordner gewählt hast, verarbeitet sie beim Öffnen jede Aufnahme darin, die noch keinen richtigen Namen hat:
+Jotter räumt deine Sprachnotizen automatisch auf. Es ist eine Windows-App (WPF, .NET 10) im dunklen „Graphit und Gold“-Design mit optionalem Google-Drive-Abgleich, dazu gibt es eine Android- und eine Wear-OS-App zum Aufnehmen unterwegs.
+
+Die Windows-App: Sobald du einen Audio-Ordner gewählt hast, verarbeitet sie beim Öffnen jede Aufnahme darin, die noch keinen richtigen Namen hat:
 
 1. Transkribiert sie lokal mit Whisper (Nvidia-GPU über CUDA, sonst CPU).
 2. Löscht Aufnahmen ohne Sprache.
 3. Sichert die Original-Aufnahme (Option in den Einstellungen, standardmäßig an; siehe unten) und normalisiert dann die Lautstärke.
 4. Erzeugt lokal einen kurzen Titel mit einem kleinen lokalen KI-Modell (Qwen2.5 3B über LLamaSharp, kein Cloud-Dienst). Ist das Modell nicht verfügbar oder in den Einstellungen abgeschaltet, wird ein regelbasierter Titel verwendet.
 5. Markiert Wörter, bei denen sich Whisper unsicher war, im Transkript als `("Wort"?)` und das lokale KI-Modell korrigiert sie und behält das Original: `korrigiertesWort ("Wort"?)`. Weicht eine Korrektur zu stark vom Original ab, wird sie verworfen.
-6. Benennt die Datei in `JJJJ-MM-TT HHmmh (n) - Titel.m4a` um und schreibt das Transkript als `.txt` daneben. Die erste Aufnahme einer Minute hat keinen Zähler, weitere bekommen `(2)`, `(3)`, ...
+6. Benennt die Datei in `JJJJ-MM-TT HHmm (n) - Titel.m4a` um und schreibt das Transkript als `.txt` daneben. Die erste Aufnahme einer Minute hat keinen Zähler, weitere bekommen `(2)`, `(3)`, ...
 
 Es gibt keinen Standard-Audio-Ordner, eine frische Installation rührt also nichts an: Die Statuszeile bittet dich, die Einstellungen (Zahnrad) zu öffnen und deinen Ordner zu wählen, und die Ordnerzeile zeigt "Ordner: nicht gewählt". Bis du einen Ordner gewählt hast, wird nichts gescannt, überwacht, umbenannt, normalisiert oder gelöscht. Ein früher gewählter Ordner bleibt erhalten; verschwindet er später, bittet Jotter dich, einen neuen zu wählen.
 
 **Backup:** Ist "Original-Aufnahmen sichern" an (Standard), wird jede Aufnahme unverändert in einen Ordner `Backup` im Audio-Ordner (oder einen selbst gewählten Ordner) kopiert, bevor ihre Lautstärke normalisiert oder sie wegen fehlender Sprache gelöscht wird. Was Jotter löscht (auch über den Löschen-Button, samt Transkript), landet im Papierkorb. Vor dem Löschen per Button fragt Jotter nach; mit „Nicht mehr fragen“ entfällt die Frage (wieder einschaltbar in den Einstellungen unter Aufnahmen). Schlägt die Kopie fehl, bleibt die Aufnahme unangetastet und wird erneut versucht. Dateien im Backup-Ordner werden nie verarbeitet. Das braucht etwa so viel zusätzlichen Speicher wie die Aufnahmen; in den Einstellungen abschaltbar. Optional löscht "Backups löschen, die älter sind als N Tage/Wochen/Monate" alte Backups dauerhaft (Standard: aus; gezählt ab dem Zeitpunkt der Kopie; Prüfung beim Start und täglich; nur Audiodateien direkt im Backup-Ordner).
 
-Das Zahnrad in der Kopfzeile öffnet die Einstellungen: Sprache der Oberfläche, Sprache der Erkennung, Audio-Ordner (oder Google-Drive-Ordner, siehe unten), Design (dunkel, hell, System folgen) was beim Schließen des Fensters passiert und ob Jotter im Tray oder mit Windows startet (siehe Tray) sowie Modell- und Geräte-Wahl. Die drei kleinen Statuslichter in der Kopfzeile (GPU, CPU, Cloud) leuchten grün, solange dieser Teil arbeitet, und zeigen ein rotes x, wenn im letzten Durchlauf etwas fehlgeschlagen ist.
+Das Zahnrad in der Kopfzeile öffnet die Einstellungen (ein Blatt am rechten Fensterrand mit Seiten wie Allgemein, Aufnahmen, Online-Dienste, Google Drive und Updates): Sprache der Oberfläche, Sprache der Erkennung, Audio-Ordner (oder Google-Drive-Ordner, siehe unten), Design (dunkel, hell, System folgen) was beim Schließen des Fensters passiert und ob Jotter im Tray oder mit Windows startet (siehe Tray) sowie Modell- und Geräte-Wahl. Die drei kleinen Statuslichter in der Kopfzeile (GPU, CPU, Cloud) leuchten grün, solange dieser Teil arbeitet, und zeigen ein rotes x, wenn im letzten Durchlauf etwas fehlgeschlagen ist.
 
-Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz (du kannst es bearbeiten; es wird gespeichert, sobald du das Feld verlässt) sowie die Buttons Abspielen / Retranskribieren / Umbenennen / Löschen. Benannte Aufnahmen ohne Transkript bekommen ein Transkript, ohne umbenannt zu werden. Die Oberflächensprache ist Englisch oder Deutsch (Standard: Englisch); die Sprache der Erkennung kann automatisch erkannt oder fest eingestellt werden.
+Die Oberfläche zeigt die nach Datum gruppierte Liste der Notizen (Heute, Gestern, Diese Woche, Diesen Monat, Dieses Jahr, Älter; ein Ungelesen-Punkt markiert neue Notizen) und zur gewählten Notiz den Titel (anklicken zum Ändern, benennt die Dateien um), das Transkript (du kannst es bearbeiten; es wird gespeichert, sobald du das Feld verlässt) sowie einen Player mit nach Lautstärke gefärbter Wellenform, Positionsbalken, 5-Sekunden-Sprüngen und Wiedergabegeschwindigkeit. Retranskribieren und Löschen stehen neben dem Titel. Alte Namen, die die Uhrzeit mit `h` beenden, werden weiter gelesen und beim nächsten neuen Titel umgestellt. Benannte Aufnahmen ohne Transkript bekommen ein Transkript, ohne umbenannt zu werden. Die Oberflächensprache ist Englisch oder Deutsch (Standard: Englisch); die Sprache der Erkennung kann automatisch erkannt oder fest eingestellt werden.
 
 > Die App benennt Dateien um und löscht sie vollautomatisch. Probiere sie zuerst an einer Kopie deines Ordners aus.
 
-![Jotter main window](docs/screenshot.png)
+![Jotter-Hauptfenster (dunkles Design)](docs/screenshots/main-dark.png)
+
+*Das Hauptfenster: links die nach Datum gruppierten Notizen, rechts Titel, Transkript und Player mit Wellenform. Alle gezeigten Notizen sind ausgedachte Demo-Daten (die Oberfläche ist hier englisch).*
+
+![Einstellungen, Seite Allgemein (dunkles Design)](docs/screenshots/settings-dark.png)
+
+![Einstellungen, Seite Aufnahmen (dunkles Design)](docs/screenshots/settings-recordings-dark.png)
 
 ## Funktionen im Überblick
 
 - Tägliche Suche nach neuen Jotter-Versionen (Alpha- oder Stable-Kanal) mit automatischem Update (standardmäßig an, in den Einstellungen abschaltbar).
-- Vollautomatische Verarbeitung: lokale Whisper-Transkription, Entfernen von Aufnahmen ohne Sprache, Lautstärke-Normalisierung, lokaler oder Cloud-Titel samt Korrektur, Umbenennen in `JJJJ-MM-TT HHmmh (n) - Titel.m4a` (siehe oben).
+- Neues dunkles „Graphit und Gold“-Design mit nach Datum gruppierter Liste und Player mit Wellenform, 5-Sekunden-Sprung und Geschwindigkeit.
+- Vollautomatische Verarbeitung: lokale Whisper-Transkription, Entfernen von Aufnahmen ohne Sprache, Lautstärke-Normalisierung, lokaler oder Cloud-Titel samt Korrektur, Umbenennen in `JJJJ-MM-TT HHmm (n) - Titel.m4a` (siehe oben).
 - Modellverwaltung (laden, neu laden, löschen) und täglicher Update-Check der lokalen Modelle (Download nur nach Rückfrage).
 - Optionale Cloud-Anbieter (OpenAI, Groq, Google Gemini, Deepgram, AssemblyAI, Anthropic, eigener OpenAI-kompatibler Server), standardmäßig aus; Schlüssel werden verschlüsselt gespeichert (DPAPI).
 - Drei Statuslichter (GPU, CPU, Cloud) zeigen, welcher Teil arbeitet, und bei Fehlern ein rotes x.
@@ -37,11 +46,12 @@ Die Oberfläche zeigt die Liste der Notizen, das Transkript der gewählten Notiz
 - Bearbeitbares Transkript, Ungelesen-Punkt (grün) für neue Notizen, Positionsbalken, Retranskribieren, Umbenennen und Löschen.
 - Suchfeld über der Liste (Strg+F): filtert die Notizen nach Datum, Uhrzeit, Titel und Transkripttext; jedes Wort muss vorkommen, Groß-/Kleinschreibung und Akzente spielen keine Rolle.
 - Dunkles, helles oder System-Design; Oberfläche auf Englisch und Deutsch.
-- Android-Prototyp und Wear-OS-Rekorder im selben Repository (siehe Andere Plattformen).
+- Optionaler Google-Drive-Abgleich deiner Notizen, gemeinsam mit der Android-App (siehe Google Drive).
+- Android-App und Wear-OS-Rekorder im selben Repository (siehe Andere Plattformen).
 
 ## Andere Plattformen
 
-Ein Android-Prototyp (nur Cloud, Debug-Builds) liegt in [`android/`](android), siehe [docs/android.md](docs/android.md) (englisch). Der Wear-OS-Rekorder in [`wear/`](wear) nimmt auf der Uhr auf und sendet die Aufnahmen an die Handy-App ([Protokoll](docs/wear-protocol.md)). Beides sind Prototypen, die GitHub Actions als Debug-APK baut; mobil gibt es noch keine lokale Transkription. Plattform-Plan: [docs/cross-platform.md](docs/cross-platform.md).
+Die **Android-App** in [`android/`](android) (dunkle Oberfläche, eine Notizliste mit goldenem Aufnahme-Knopf und Player mit Wellenform, Cloud-Transkription, optionaler Google-Drive-Abgleich mit demselben Ordner `Jotter` wie die Windows-App, Uhr-Aufnahmen werden im Hintergrund verarbeitet) ist in [docs/android.md](docs/android.md) und [docs/android-google-drive.md](docs/android-google-drive.md) beschrieben (englisch). Die **Wear-OS-App** in [`wear/`](wear) nimmt auf der Uhr auf (Aufnahme-Knopf, Pause, Verwerfen, Speichern; App und Kachel) und sendet die Aufnahmen an die Handy-App ([Protokoll](docs/wear-protocol.md)). Beide sind noch Alpha, werden von GitHub Actions als Debug-APK gebaut und haben noch keine lokale Transkription. Plattform-Plan: [docs/cross-platform.md](docs/cross-platform.md).
 
 ## Voraussetzungen
 
@@ -144,7 +154,7 @@ Ein Repository, mehrere Apps:
 - `Jotter.App`: die Windows-App (WPF-Oberfläche, Tray, Audio-Dekodierung und -Normalisierung mit NAudio, DPAPI)
 - `Jotter.Avalonia`: minimaler plattformübergreifender UI-Beweis (Liste und Transkript, läuft unter Linux)
 - `Jotter.Tests`: Unit-Tests
-- `android/`: Android-Prototyp (Kotlin, Jetpack Compose, nur Cloud)
+- `android/`: Android-App (Kotlin, Jetpack Compose, Cloud-Transkription)
 - `wear/`: Wear-OS-Rekorder, der Aufnahmen an die Android-App übergibt
 - `installer/`: Inno-Setup-Skript und Build-Skript für den Windows-Installer
 - `signing/`: gemeinsamer öffentlicher Debug-Schlüssel für die Debug-Builds von Android und Wear OS
