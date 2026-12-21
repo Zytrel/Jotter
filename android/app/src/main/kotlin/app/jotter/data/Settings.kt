@@ -94,7 +94,7 @@ val BIT_RATES = listOf(24_000, 32_000, 48_000, 64_000, 96_000, 128_000, 160_000,
 enum class SoundQuality(val id: String, val sampleRate: Int, val bitRate: Int) {
     High("high", 48_000, 160_000),
     Medium("medium", 44_100, 128_000),
-    Low("low", 16_000, 64_000);
+    Low("low", 32_000, 64_000);
 
     companion object {
         fun fromId(id: String?) = entries.firstOrNull { it.id == id }
