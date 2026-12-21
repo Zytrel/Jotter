@@ -12,6 +12,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: switches slide softly instead of jumping.
 - Watch: the tile looks like the app: same background, button and lettering.
 - Watch: starting from the tile shows no splash icon and fades in softly.
+- Watch: a running recording shows the Jotter feather on the watch face instead of a second microphone.
 - Watch: the menu is centred and appears complete at once.
 - Watch: switching on auto sync sends waiting recordings right away.
 - Watch: no more false "Same app version?" warning while sending.

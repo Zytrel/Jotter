@@ -128,6 +128,10 @@ vector(AR / "drawable/ic_launcher_monochrome.xml", f'    <path android:fillColor
 # notification icon: feather silhouette only, 24dp
 tf_n = fit(small_cs, 24, 0.94)
 vector(AR / "drawable/ic_stat_feather.xml", f'    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="{path_d(small_cs, tf_n, 1)}" />\n', w=24, vp=24)
+# watch face icon while recording: feather and line, a little bolder; the arcs would blur at that size
+watch = small.copy(); watch[(xx > 318) & (yy > 340)] = 0
+watch_cs = trace(cv2.dilate(watch, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))))
+vector(ROOT / "wear/app/src/main/res/drawable/ic_stat_feather.xml", f'    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="{path_d(watch_cs, fit(watch_cs, 24, 0.96), 1)}" />\n', w=24, vp=24)
 # legacy launcher PNGs (square and round) for the density buckets
 for dens, px in {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}.items():
     out = AR / f"mipmap-{dens}"; out.mkdir(exist_ok=True)
