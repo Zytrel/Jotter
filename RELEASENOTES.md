@@ -12,6 +12,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: the note's Play button is a gold disc like the record button.
 - Android: "Recording…" is centred under the time.
 - Windows and Android: the "Installed" badge in the release notes is aligned.
+- Android: the note list shows “Working …” while loading instead of wrongly reporting an empty folder.
 
 ## 1.1.3-Alpha1 (2026-12-21)
 

@@ -8,6 +8,7 @@
     <string name="no_folder">Choose the folder that holds your voice notes. Jotter transcribes, titles and renames the recordings in it while the app is open.</string>
     <string name="folder_lost">The audio folder is no longer available. Please choose it again.</string>
     <string name="choose_folder">Choose folder</string>
+    <string name="working">Working …</string>
     <string name="no_notes">No recordings in this folder yet.</string>
     <string name="not_processed">Not processed yet</string>
     <string name="key_missing">No API key for %1$s yet. Recordings are processed once you add one.</string>

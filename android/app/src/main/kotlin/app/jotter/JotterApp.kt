@@ -134,6 +134,9 @@ fun JotterApp(vm: MainViewModel) {
     var query by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf(SortOrder.Newest) }
     val snackbar = remember { SnackbarHostState() }
+    // Recordings may still be on their way: the folder is not read yet, or it is empty and Drive is filling it for the first time.
+    val listLoading = !state.listed ||
+        (state.notes.isEmpty() && (state.listStale || (drive.signedIn && drive.syncing && drive.lastSync <= state.folderSince)))
 
     LaunchedEffect(state.message) {
         state.message?.let { snackbar.showSnackbar(it); vm.consumeMessage() }
@@ -199,7 +202,7 @@ fun JotterApp(vm: MainViewModel) {
                 when (screen) {
                     Screen.Record -> { }
                     Screen.Main -> NotesTopBar(
-                        count = state.notes.size,
+                        count = if (listLoading) null else state.notes.size,
                         query = query,
                         onQuery = { query = it },
                         sort = sort,
@@ -238,7 +241,7 @@ fun JotterApp(vm: MainViewModel) {
                 Screen.Main -> Box(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize()) {
                         FolderHints(state, onSettings = { page = SettingsPage.Files; screen = Screen.SettingsPage })
-                        NotesList(state, vm, query.orEmpty(), sort, listState, onOpen = { draft = null; vm.select(it); screen = Screen.Detail })
+                        NotesList(state, vm, listLoading, query.orEmpty(), sort, listState, onOpen = { draft = null; vm.select(it); screen = Screen.Detail })
                     }
                     Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
