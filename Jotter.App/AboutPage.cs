@@ -66,12 +66,13 @@ static class AboutPage
         foreach (var release in releases)
         {
             var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, page.Children.Count == 0 ? 6 : 22, 0, 0) };
-            head.Children.Add(new TextBlock { Text = release.IsUnreleased ? Strings.Get("ReleaseNotesUnreleased") : release.Version, FontFamily = serif, FontSize = 21, VerticalAlignment = VerticalAlignment.Center });
+            head.Children.Add(new TextBlock { Text = release.IsUnreleased ? Strings.Get("ReleaseNotesUnreleased") : release.Version, FontFamily = serif, FontSize = 21, VerticalAlignment = VerticalAlignment.Bottom });
             if (release.Version.Equals(VersionInfo.Current, StringComparison.OrdinalIgnoreCase))
             {
                 head.Children.Add(new Border
                 {
-                    Background = SettingsLayout.Res("Gold"), CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 1, 8, 2), Margin = new Thickness(10, 2, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+                    Background = SettingsLayout.Res("Gold"), CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 1, 8, 2), Margin = new Thickness(10, 0, 0, 1), VerticalAlignment = VerticalAlignment.Bottom,   // bottoms line up, so the badge text sits on the heading baseline
+                   
                     Child = new TextBlock { Text = Strings.Get("ReleaseNotesInstalled"), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = SettingsLayout.Res("OnGold") }
                 });
             }

@@ -39,6 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -178,17 +180,19 @@ fun ReleaseNotesScreen() {
 private fun ReleaseSection(release: ReleaseEntry, installed: Boolean) {
     val colors = MaterialTheme.colorScheme
     val unreleased = release.version.equals("Unreleased", ignoreCase = true)
+    val badgeBaseline = with(LocalDensity.current) { 5.dp.roundToPx() }   // badge bottom to its text baseline: padding plus descent
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row {
             Text(
                 if (unreleased) stringResource(R.string.release_notes_unreleased) else release.version,
                 fontFamily = SerifDisplay,
                 fontSize = 22.sp,
                 color = colors.onSurface,
+                modifier = Modifier.alignBy(FirstBaseline),
             )
             if (installed) {
                 Spacer(Modifier.width(10.dp))
-                Surface(shape = RoundedCornerShape(50), color = colors.primary) {
+                Surface(shape = RoundedCornerShape(50), color = colors.primary, modifier = Modifier.alignBy { it.measuredHeight - badgeBaseline }) {   // badge text on the heading baseline
                     Text(
                         stringResource(R.string.release_notes_installed),
                         Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
