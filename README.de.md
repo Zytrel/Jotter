@@ -31,8 +31,6 @@ Die Oberfläche zeigt die nach Datum gruppierte Liste der Notizen (Heute, Gester
 
 ![Einstellungen, Seite Allgemein (dunkles Design)](docs/screenshots/settings-dark.png)
 
-![Einstellungen, Seite Aufnahmen (dunkles Design)](docs/screenshots/settings-recordings-dark.png)
-
 ## Funktionen im Überblick
 
 - Tägliche Suche nach neuen Jotter-Versionen (Alpha- oder Stable-Kanal) mit automatischem Update (standardmäßig an, in den Einstellungen abschaltbar).

@@ -31,8 +31,6 @@ The UI shows the list of notes grouped by date (Today, Yesterday, This week, Thi
 
 ![Settings, General page (dark theme)](docs/screenshots/settings-dark.png)
 
-![Settings, Recordings page (dark theme)](docs/screenshots/settings-recordings-dark.png)
-
 ## Features at a glance
 
 - Daily check for new Jotter versions (alpha or stable channel) with automatic update (on by default, can be switched off in the settings).
