@@ -243,7 +243,6 @@ public static class Strings
         ["AboutVersion"] = ("Version {0}", "Version {0}"),
         ["AboutTagline"] = ("Speak a thought. Jotter writes it down and gives it a name.", "Sprich einen Gedanken aus. Jotter schreibt ihn auf und gibt ihm einen Namen."),
         ["AboutLinks"] = ("Jotter", "Jotter"),
-        ["AboutShowReleaseNotes"] = ("What's new", "Was ist neu"),
         ["AboutSource"] = ("Source code", "Quellcode"),
         ["AboutLicense"] = ("License", "Lizenz"),
         ["AboutIssues"] = ("Problems and ideas", "Probleme und Ideen"),

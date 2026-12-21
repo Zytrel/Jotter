@@ -132,10 +132,11 @@
     <string name="settings_advanced">Advanced and troubleshooting</string>
     <string name="settings_advanced_summary">Screen, audio focus, calls, playback</string>
     <string name="settings_about">About Jotter</string>
-    <string name="settings_about_summary">Version, release notes, license, credits</string>
+    <string name="settings_about_summary">Version, license, credits</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_tagline">Speak a thought. Jotter writes it down and gives it a name.</string>
     <string name="release_notes">Release Notes</string>
+    <string name="release_notes_summary">What is new in each version</string>
     <string name="release_notes_unreleased">In development</string>
     <string name="release_notes_installed">Installed</string>
     <string name="release_notes_missing">The release notes are not part of this build.</string>
