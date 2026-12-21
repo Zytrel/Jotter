@@ -7,6 +7,7 @@ or "## Version (date)") and the same number of entries.
 
 ## Unreleased
 
+- Windows and Android: syncing many notes is much faster. Android no longer writes its whole sync state once per file, also when nothing changed, and both apps save it in batches during a first sync and look up note IDs and names directly instead of searching the list again and again.
 - Windows and Android: before a newer version from Google Drive replaces a local file that looks unchanged, its content is checked too, so an edit that kept the file's size and time is kept aside instead of being lost.
 - Windows and Android: a local edit made while Google Drive downloads a newer version of the same note is no longer overwritten; the note waits for the next sync. Downloads are staged first, and leftovers from an interrupted download are cleaned up on Windows.
 - Windows and Android: a change made while a note is being uploaded stays marked and goes up on the next sync.

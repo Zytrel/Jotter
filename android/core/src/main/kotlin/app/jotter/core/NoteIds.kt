@@ -60,8 +60,9 @@ object NoteIds {
         val ordered = files.sortedWith(compareBy<Item> { it.created }.thenBy { it.id })
 
         // 1. Missing ids: one per name, shared with a file of that name that has one (the recording's first).
+        val withId = ordered.filter { ids[it.id] != null }.groupBy { base(it.name) }   // by name, looked up once per name
         for ((key, group) in ordered.filter { ids[it.id] == null }.groupBy { base(it.name) }) {
-            val note = ordered.filter { ids[it.id] != null && base(it.name) == key }.sortedBy { isTranscript(it.name) }.firstOrNull()?.let { ids[it.id] } ?: newId()
+            val note = withId[key].orEmpty().sortedBy { isTranscript(it.name) }.firstOrNull()?.let { ids[it.id] } ?: newId()
             group.forEach { set(it.id, note) }
         }
 
@@ -82,11 +83,15 @@ object NoteIds {
         }
 
         // 3. A lone transcript named like a lone recording: one note.
-        fun has(note: String, transcript: Boolean) = ordered.any { ids[it.id] == note && isTranscript(it.name) == transcript }
+        // Which notes have a recording or a transcript, and the recordings by name: looked up once instead of a scan per transcript.
+        val withAudio = ordered.filter { !isTranscript(it.name) }.map { ids[it.id]!! }.toSet()
+        val withText = ordered.filter { isTranscript(it.name) }.map { ids[it.id]!! }.toMutableSet()
+        val audioByBase = ordered.filter { !isTranscript(it.name) }.groupBy { base(it.name) }
         for (t in ordered.filter { isTranscript(it.name) }) {
-            if (has(ids[t.id]!!, transcript = false)) continue
-            val a = ordered.firstOrNull { !isTranscript(it.name) && base(it.name) == base(t.name) && !has(ids[it.id]!!, transcript = true) }
-            if (a != null) set(t.id, ids[a.id]!!)
+            if (ids[t.id]!! in withAudio) continue
+            val a = audioByBase[base(t.name)].orEmpty().firstOrNull { ids[it.id]!! !in withText } ?: continue
+            set(t.id, ids[a.id]!!)
+            withText += ids[a.id]!!   // that recording has its transcript now: no other one takes it
         }
         return changes
     }
