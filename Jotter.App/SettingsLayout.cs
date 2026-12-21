@@ -57,9 +57,10 @@ static class SettingsLayout
             box.IsChecked = box.IsChecked != true;
             box.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, box));
         };
-        var head = new DockPanel { LastChildFill = true };
-        if (tip != null) { var icon = UiHelp.Icon(tip); DockPanel.SetDock(icon, Dock.Right); icon.HorizontalAlignment = HorizontalAlignment.Left; head.Children.Add(icon); }
-        head.Children.Add(label);
+        // The (?) sits directly behind the text, not at the far right next to the switch.
+        label.MaxWidth = 380;
+        var head = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { label } };
+        if (tip != null) head.Children.Add(UiHelp.Icon(tip));
         var row = new DockPanel();
         DockPanel.SetDock(box, Dock.Right);
         row.Children.Add(box); row.Children.Add(head);
