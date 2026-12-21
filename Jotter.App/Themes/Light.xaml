@@ -19,6 +19,8 @@
   <SolidColorBrush x:Key="DangerLine" Color="#E8B4B6"/>
   <SolidColorBrush x:Key="StatusOn" Color="#1E7B3A"/>
   <SolidColorBrush x:Key="StatusIdle" Color="Transparent"/>
+  <!-- Outline of a light that is not working: hollow ring, dark on light, light gray on graphite. -->
+  <SolidColorBrush x:Key="StatusRim" Color="#1F2124"/>
   <SolidColorBrush x:Key="Scrim" Color="#59282A2E"/>
   <SolidColorBrush x:Key="ScrollThumb" Color="#C2C4C9"/>
   <SolidColorBrush x:Key="ScrollThumbHover" Color="#9A9DA3"/>
