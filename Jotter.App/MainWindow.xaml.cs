@@ -832,7 +832,14 @@ public partial class MainWindow : Window
     async Task ScanAndProcessAsync()
     {
         if (scanning || quitting) return; // a run is already in progress
-        if (autoPaused) { RefreshList(); UpdateHeader(); return; }
+        if (autoPaused)
+        {
+            // Nothing is processed, but Google Drive still syncs: new recordings show up, renames and deletions go up. This used
+            // to skip the sync as well, so with "Auto-transcribe" off (the default) Drive was only synced after a manual change.
+            await SyncDriveOnlyAsync();
+            RefreshList(); UpdateHeader();
+            return;
+        }
         if (modelLoadBlocked) return;   // the model could not be loaded: no new attempt for every folder change, only after Retry or a settings change
         scanning = true;
         syncOnly = true;   // until ScanCoreAsync finds recordings to process
@@ -997,15 +1004,20 @@ public partial class MainWindow : Window
         _ = ScanAndProcessAsync();
     }
 
-    /// <summary>Only the Drive sync, without transcribing or editing audio (hidden in the tray as "inactive"). Does nothing during a run.</summary>
+    /// <summary>
+    /// Only the Drive sync, without transcribing or editing audio (hidden in the tray as "inactive", or "Auto-transcribe" off).
+    /// Does nothing during a run.
+    /// </summary>
     async Task SyncDriveOnlyAsync()
     {
         if (scanning || quitting || !settings.Drive.Usable) return;
         scanning = true;
         syncOnly = true;
         runCts = new CancellationTokenSource();
-        try { await SyncDriveAsync(); }   // a failure is logged there; the warning strip only shows after a manual sync
+        string? warning;
+        try { warning = await SyncDriveAsync(); }   // a failure is logged there
         finally { scanning = false; runCts.Dispose(); runCts = null; }
+        if (warning != null) ShowDriveWarning(warning);   // the strip only shows after a manual sync (the refresh button)
     }
 
     int curIndex, curTotal;
