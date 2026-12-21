@@ -147,7 +147,7 @@ private fun Credit(name: String, what: String) {
     }
 }
 
-/** CHANGELOG.md from the app's assets (copied in at build time), one card-less section per release. */
+/** The release notes: CHANGELOG.md from the app's assets (copied in at build time), one section per release. */
 @Composable
 fun ChangelogScreen() {
     val context = LocalContext.current
@@ -194,7 +194,7 @@ private fun ReleaseSection(release: ChangelogRelease, installed: Boolean) {
                 }
             }
         }
-        if (release.date != null) Text(release.date, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        release.date?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
         Spacer(Modifier.height(8.dp))
         release.items.forEach { item ->
             Row(Modifier.padding(vertical = 3.dp)) {

@@ -8,7 +8,7 @@ using Jotter.Core;
 
 namespace Jotter.App;
 
-/// <summary>The About and Changelog pages of the settings sheet.</summary>
+/// <summary>The About page of the settings sheet and the Release Notes page below it.</summary>
 static class AboutPage
 {
     public const string RepoUrl = "https://github.com/Zytrel/Jotter";
@@ -56,7 +56,7 @@ static class AboutPage
         return page;
     }
 
-    /// <summary>The built-in CHANGELOG.md, newest release first; the running version is marked.</summary>
+    /// <summary>The release notes: the built-in CHANGELOG.md, newest release first; the running version is marked.</summary>
     public static StackPanel ChangelogPage()
     {
         var page = new StackPanel();

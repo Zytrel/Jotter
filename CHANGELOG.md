@@ -6,7 +6,7 @@ Notable changes to Jotter for Windows, Android and Wear OS. Newest first.
 
 - Android: "Mic preset" setting (Voice notes, Meetings and lectures, Music and raw sound) picks the microphone and its processing.
 - Android: "Sound quality" setting (High, Medium, Low) sets sample rate and bitrate; the free-space estimate follows it.
-- Windows and Android: About page with version, license, links and credits, and this changelog in the app.
+- Windows and Android: About page with version, license, links and credits, and these release notes below it.
 
 ## 1.1.2-Alpha1 (2026-12-21)
 
