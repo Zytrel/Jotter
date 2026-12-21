@@ -413,9 +413,8 @@ public partial class MainWindow : Window
         if (IsVisible) return;
         if (hiddenProcessed > 0) { SetBadge(true); return; }
         if (!AudioFolder.IsUsable(folder)) return;
-        var f = folder;
-        _ = Task.Run(() => { try { return NoteProcessor.FindNew(f).Any(); } catch { return false; } })
-            .ContinueWith(t => Dispatcher.BeginInvoke(() => { if (!IsVisible && t.Result) SetBadge(true); }), TaskContinuationOptions.OnlyOnRanToCompletion);
+        try { RefreshList(); }   // shows what arrived (also notes named by the phone) and lights the dot for new ones
+        catch (Exception ex) { Log.Error("Looking for new recordings failed", ex); }
     }
 
     public void ShowFromTray()
@@ -447,7 +446,8 @@ public partial class MainWindow : Window
         return true;
     }
 
-    // The audio folder is watched while the window is shown and, in background mode, while it is hidden. New recordings (made,
+    // The audio folder is watched while the app runs, also while the window is hidden. In "inactive" tray mode new recordings only
+    // appear in the list (and light the tray dot); transcribing and audio processing wait until the window is opened. New recordings (made,
     // copied or synced while Jotter runs, also during a run) are processed after a short quiet period, because they are often
     // still being written when they appear.
     FileSystemWatcher? watcher;
@@ -459,7 +459,7 @@ public partial class MainWindow : Window
     /// <summary>Starts, moves or stops the folder watcher to match the window state, the settings and the folder.</summary>
     void UpdateWatching()
     {
-        var wanted = AudioFolder.IsUsable(folder) && (IsVisible || settings.CloseAction == "background");
+        var wanted = AudioFolder.IsUsable(folder);   // also while hidden in the tray as "inactive": new recordings are noticed, only the processing waits
         if (!wanted) { StopWatching(); return; }
         if (watcher?.Path == folder) return;
         StopWatching();
@@ -496,7 +496,7 @@ public partial class MainWindow : Window
         {
             if (!AudioFolder.IsUsable(folder)) return;
             RefreshList();
-            if (!autoPaused && NoteProcessor.HasPending(folder, noSpeech, failedFiles)) _ = ScanAndProcessAsync();
+            if (!autoPaused && ProcessingActive && NoteProcessor.HasPending(folder, noSpeech, failedFiles)) _ = ScanAndProcessAsync();
         }
         catch (Exception ex) { Log.Error("Looking for new recordings failed", ex); }
     }
@@ -980,10 +980,24 @@ public partial class MainWindow : Window
         drivePoll.Start();
     }
 
+    /// <summary>False while the window is hidden in the tray as "inactive": new recordings are only detected then, not processed.</summary>
+    bool ProcessingActive => IsVisible || settings.CloseAction == "background";
+
     void DrivePoll_Tick(object? sender, EventArgs e)
     {
-        if (!IsVisible && settings.CloseAction != "background") return;   // hidden in the tray as "inactive": no processing
+        if (!ProcessingActive) { _ = SyncDriveOnlyAsync(); return; }   // hidden as "inactive": fetch new recordings, no processing
         _ = ScanAndProcessAsync();
+    }
+
+    /// <summary>Only the Drive sync, without transcribing or editing audio (hidden in the tray as "inactive"). Does nothing during a run.</summary>
+    async Task SyncDriveOnlyAsync()
+    {
+        if (scanning || quitting || !settings.Drive.Usable) return;
+        scanning = true;
+        syncOnly = true;
+        runCts = new CancellationTokenSource();
+        try { await SyncDriveAsync(); }   // a failure is logged there; the warning strip only shows after a manual sync
+        finally { scanning = false; runCts.Dispose(); runCts = null; }
     }
 
     int curIndex, curTotal;
@@ -1338,7 +1352,9 @@ public partial class MainWindow : Window
         var files = NoteProcessor.ListFiles(folder);
         recordingCount = files.Count(NoteFiles.IsAudio);
         allNames = NoteFiles.Names(files);
+        var unreadBefore = unread.Count;
         var dotsChanged = unread.Sync(folder, allNames);
+        if (!IsVisible && unread.Count > unreadBefore) SetBadge(true);   // new notes while hidden in the tray
         if (sel != null && IsVisible && unread.MarkRead(sel)) dotsChanged = true;   // the note on screen is not "new" any more
         var names = Filtered(allNames, keep: sel);
         if (NotesList.ItemsSource is List<string> current && current.SequenceEqual(names))
