@@ -26,7 +26,7 @@ public class DriveSyncTests : IDisposable
         void Put(string id, string name, string content, string mime)
         {
             var data = Encoding.UTF8.GetBytes(content);
-            var meta = new DriveFile(id, name, mime, data.Length, "md5-" + content, new DateTime(2026, 12, 3, 5, 5, 0, DateTimeKind.Utc), new DateTime(2026, 12, 3, 5, 5, 0, DateTimeKind.Utc).AddSeconds(Version++));
+            var meta = new DriveFile(id, name, mime, data.Length, Convert.ToHexString(System.Security.Cryptography.MD5.HashData(data)).ToLowerInvariant(), new DateTime(2026, 12, 3, 5, 5, 0, DateTimeKind.Utc), new DateTime(2026, 12, 3, 5, 5, 0, DateTimeKind.Utc).AddSeconds(Version++));
             Items[id] = (Items.TryGetValue(id, out var old) ? meta with { Read = old.Meta.Read } : meta, data, false);   // a content update keeps the read mark, like Drive
         }
 
@@ -51,6 +51,89 @@ public class DriveSyncTests : IDisposable
         public Task TrashAsync(string fileId, CancellationToken ct = default) { Items[fileId] = Items[fileId] with { Trashed = true }; return Task.CompletedTask; }
         public Task MarkReadAsync(string fileId, CancellationToken ct = default) { Items[fileId] = Items[fileId] with { Meta = Items[fileId].Meta with { Read = true, Modified = Items[fileId].Meta.Modified.AddSeconds(Version++) } }; return Task.CompletedTask; }
         public IEnumerable<string> LiveNames => Items.Values.Where(i => !i.Trashed).Select(i => i.Meta.Name).OrderBy(n => n);
+    }
+
+    // Combined cases from the review of 1.1.2-Alpha1: a rename on one side together with a change on the other.
+    const string Old = "2026-12-21 0503.m4a", Titled = "2026-12-21 0503 - Test.m4a";
+
+    /// <summary>What another device does on Drive: new name and/or new content, at <paramref name="when"/>.</summary>
+    static void ChangeOnDrive(FakeDrive d, string id, string? name = null, string? content = null, DateTime? when = null)
+    {
+        var item = d.Items[id];
+        var data = content == null ? item.Data : Encoding.UTF8.GetBytes(content);
+        var md5 = Convert.ToHexString(System.Security.Cryptography.MD5.HashData(data)).ToLowerInvariant();
+        d.Items[id] = (item.Meta with { Name = name ?? item.Meta.Name, Size = data.Length, Md5 = md5, Modified = when ?? item.Meta.Modified.AddSeconds(1) }, data, false);
+    }
+
+    [Fact] public async Task Edited_here_offline_while_retitled_and_edited_elsewhere_the_newer_version_wins_and_the_other_is_kept()
+    {
+        var d = new FakeDrive();
+        var id = d.Add(Old, "recorded");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        File.WriteAllText(Path.Combine(dir, Old), "edited here");
+        ChangeOnDrive(d, id, Titled, "edited on the phone", DateTime.UtcNow.AddHours(1));
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.Equal("edited on the phone", File.ReadAllText(Path.Combine(dir, Titled)));
+        Assert.Equal("edited here", File.ReadAllText(Path.Combine(dir, ".replaced", Titled)));
+        Assert.False(File.Exists(Path.Combine(dir, Old)));
+    }
+
+    [Fact] public async Task Edited_here_offline_while_only_retitled_elsewhere_the_edit_is_still_uploaded()
+    {
+        var d = new FakeDrive();
+        var id = d.Add(Old, "recorded");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        File.WriteAllText(Path.Combine(dir, Old), "edited here");
+        ChangeOnDrive(d, id, Titled);
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.Equal("edited here", Encoding.UTF8.GetString(d.Items[id].Data));
+        Assert.Equal([Titled], d.LiveNames.ToList());
+        Assert.False((await new DriveSync(d, "folder", dir, stateDir).SyncAsync()).Changed);
+    }
+
+    [Fact] public async Task Retitled_here_while_edited_elsewhere_one_note_remains_with_the_new_content()
+    {
+        var d = new FakeDrive();
+        var id = d.Add(Old, "recorded");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        File.Move(Path.Combine(dir, Old), Path.Combine(dir, Titled));
+        ChangeOnDrive(d, id, content: "edited on the phone");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.Equal([Titled], d.LiveNames.ToList());
+        Assert.Equal([Titled], Directory.GetFiles(dir).Select(Path.GetFileName).ToList());
+        Assert.Equal("edited on the phone", File.ReadAllText(Path.Combine(dir, Titled)));
+    }
+
+    [Fact] public async Task Retitled_on_both_devices_one_note_remains_under_the_Drive_name()
+    {
+        var d = new FakeDrive();
+        var id = d.Add(Old, "recorded");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        File.Move(Path.Combine(dir, Old), Path.Combine(dir, Titled));
+        ChangeOnDrive(d, id, "2026-12-21 0503 - Other.m4a");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.Equal(["2026-12-21 0503 - Other.m4a"], d.LiveNames.ToList());
+        Assert.Equal(["2026-12-21 0503 - Other.m4a"], Directory.GetFiles(dir).Select(Path.GetFileName).ToList());
+    }
+
+    [Fact] public async Task A_file_of_the_same_size_but_other_content_is_not_taken_for_the_same()
+    {
+        var d = new FakeDrive();
+        File.WriteAllText(Path.Combine(dir, "n.txt"), "11:00");
+        var id = d.Add("n.txt", "10:00", "text/plain");
+        ChangeOnDrive(d, id, when: DateTime.UtcNow.AddHours(1));   // newer on Drive
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.Equal("10:00", File.ReadAllText(Path.Combine(dir, "n.txt")));
+        Assert.Equal("11:00", File.ReadAllText(Path.Combine(dir, ".replaced", "n.txt")));
+    }
+
+    [Fact] public async Task A_newer_local_file_of_the_same_size_replaces_the_Drive_content()
+    {
+        var d = new FakeDrive();
+        var id = d.Add("n.txt", "10:00", "text/plain");   // older than the local file
+        File.WriteAllText(Path.Combine(dir, "n.txt"), "11:00");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.Equal("11:00", Encoding.UTF8.GetString(d.Items[id].Data));
     }
 
     [Fact] public async Task A_recording_that_got_its_title_is_renamed_on_Drive_not_uploaded_again()

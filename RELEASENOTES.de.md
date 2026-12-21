@@ -6,6 +6,11 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 ## Unreleased
 
+- Windows und Android: Eine Notiz, die auf einem Gerät bearbeitet wurde, während ein anderes ihr einen Titel gab (oder sie ebenfalls bearbeitete), geht nicht mehr verloren: Die neuere Fassung gewinnt, die ältere bleibt erhalten, und eine Änderung vor dem Umbenennen wird weiterhin hochgeladen.
+- Windows und Android: Eine Notiz, die auf einem Gerät umbenannt wird, während das andere sie bearbeitet, bleibt eine Notiz.
+- Windows und Android: Eine Datei, die auf beiden Seiten mit gleicher Größe, aber anderem Inhalt liegt (etwa ein Transkript mit einer anderen Uhrzeit), gilt nicht mehr als dieselbe Datei.
+- Windows und Android: Eine Aufnahme, die ein anderes Gerät nur markiert hat (normalisiert, schon in der Ziellautstärke), wird vor der ersten echten Bearbeitung hier trotzdem gesichert.
+- Android: Verweigert der Speicher die temporäre Kopie beim Ersetzen einer Datei, behält Jotter stattdessen eine private Kopie, sodass ein fehlgeschlagener Schreibvorgang (etwa ein abgebrochener Drive-Download) rückgängig gemacht werden kann.
 - Windows und Android: „Stille kürzen“ schneidet kein leises letztes Wort mehr ab und auch kein kurzes Wort wie „Ja.“ vor oder nach einer Pause.
 - Windows und Android: Klicks filtern, Normalisieren und Kürzen führen in jeder Reihenfolge und auf jedem Gerät zum gleichen Ergebnis. Die Lautstärke wird am gesprochenen Teil gemessen, und solange das Original im Backup-Ordner liegt, geht jeder Schritt von ihm aus; das Audio wird so nur einmal komprimiert.
 - Windows und Android: Das Original lässt sich auf dem Gerät wiederherstellen, das es aufbewahrt, auch nachdem ein anderes Gerät die Aufnahme bearbeitet oder umbenannt hat.

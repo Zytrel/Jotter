@@ -77,7 +77,7 @@ class DriveSync(
     fun run(): DriveSyncReport {
         var down = 0; var up = 0; var renamed = 0; var removed = 0; var trashed = 0
 
-        val remoteFiles = remote.list(folderId)
+        var remoteFiles = remote.list(folderId)
             .filter { !it.isFolder && !it.isGoogleDoc && safeName(it.name) && DriveSyncRules.isSupported(it.name) }
             .groupBy { it.name.lowercase() }.map { (_, g) -> g.minBy { it.created } }   // Drive allows duplicate names; the oldest wins
         val remoteIds = remoteFiles.map { it.id }.toSet()
@@ -94,14 +94,42 @@ class DriveSync(
             state.remove(id); save()
         }
 
-        // 2. Pull: new, renamed and changed files from Drive.
+        // 2. Renames made here. A recording that got its title here (the new name has the same date, time and counter as the old
+        //    one, one file on each side) is renamed on Drive instead of being uploaded as a new file with the old one trashed: a
+        //    device that still holds the old name follows the rename and does not bring it back as a second note. Done before the
+        //    pull, so a change made on Drive meanwhile lands in the renamed file. Only the name is taken over: what the sync knew
+        //    about the content on both sides stays, so a change on either side is still seen below.
+        fun keyOf(n: String) = NoteNaming.recordingKey(n.substringBeforeLast('.'))?.let { it + n.substringAfterLast('.', "").lowercase() }
+        val listed = local.list().filter { DriveSyncRules.isSupported(it.name) && safeName(it.name) }
+        val known = state.values.map { it.name.lowercase() }.toSet()
+        val fresh = listed.filter { it.name.lowercase() !in known }.groupBy { keyOf(it.name) }.filterKeys { it != null }
+        val vanished = state.entries.filter { it.key in remoteIds && local.stat(it.value.name) == null }.groupBy { keyOf(it.value.name) }.filterKeys { it != null }
+        for ((key, names) in fresh) {
+            val old = vanished[key]?.singleOrNull() ?: continue
+            val now = names.singleOrNull() ?: continue
+            val (id, e) = old.toPair()
+            val r = remoteFiles.firstOrNull { it.id == id } ?: continue
+            if (r.name != e.name) {
+                // Renamed on Drive as well: the Drive name wins here too, so both devices end up with one note of one name.
+                if (local.stat(r.name) != null || local.rename(now.name, r.name) == null) continue
+                state[id] = e.copy(name = r.name); save()
+                log("Drive: ${now.name} was renamed on Drive as well; it keeps the Drive name ${r.name}")
+                continue
+            }
+            val moved = remote.rename(id, now.name)
+            remoteFiles = remoteFiles.map { if (it.id == id) it.copy(name = moved.name) else it }
+            state[id] = e.copy(name = now.name); save()
+            log("Drive: renamed ${e.name} to ${now.name}")
+        }
+
+        // 3. Pull: new, renamed and changed files from Drive.
         for (r in remoteFiles) {
             val e = state[r.id]
             if (e == null) {
                 val own = local.stat(r.name)
                 when {
                     own == null -> { download(r); down++ }
-                    own.size == r.size -> state[r.id] = SyncEntry(r.name).withRemote(r).withLocal(own)   // same file already here: just link it
+                    sameContent(own, r) -> state[r.id] = SyncEntry(r.name).withRemote(r).withLocal(own)   // same file already here: just link it
                     r.modified > own.modified -> { local.keepReplaced(r.name); download(r); down++ }
                     else -> state[r.id] = SyncEntry(r.name).withRemote(r)   // the local file is newer: linked as changed, so it replaces the Drive content below
                 }
@@ -113,9 +141,12 @@ class DriveSync(
                 if (old != null) {
                     val moved = if (local.stat(r.name) == null) local.rename(entry.name, r.name) else null
                     if (moved == null) { log("Drive: could not rename ${entry.name} to ${r.name}"); continue }
-                    entry = entry.copy(name = r.name).withLocal(moved); renamed++
+                    // A change made here before the rename stays a change: the old stamp is kept, so it is uploaded or weighed
+                    // against a change on Drive below instead of being taken for synced.
+                    entry = if (entry.localChanged(old)) entry.copy(name = r.name) else entry.copy(name = r.name).withLocal(moved)
+                    renamed++
                     log("Drive: renamed ${e.name} to ${r.name}")
-                } else continue   // removed here and not yet trashed on Drive: handled in step 4
+                } else continue   // removed here and not yet trashed on Drive: handled in step 5
             }
             val file = local.stat(entry.name)
             if (entry.remoteUnknown) {
@@ -132,23 +163,8 @@ class DriveSync(
             state[r.id] = entry; save()
         }
 
-        // 3. Push: new local files, then local changes.
+        // 4. Push: new local files, then local changes.
         val localFiles = local.list().filter { DriveSyncRules.isSupported(it.name) && safeName(it.name) }
-        // A recording that got its title here (the new name has the same date, time and counter) is renamed on Drive instead of being
-        // uploaded as a new file with the old one trashed: another device that still holds the old name follows the rename and does
-        // not upload its copy again as a second note. The content, if it changed as well, is uploaded below.
-        fun keyOf(n: String) = NoteNaming.recordingKey(n.substringBeforeLast('.'))?.let { it + n.substringAfterLast('.', "").lowercase() }
-        val known = state.values.map { it.name.lowercase() }.toSet()
-        val fresh = localFiles.filter { it.name.lowercase() !in known }.groupBy { keyOf(it.name) }.filterKeys { it != null }
-        val vanished = state.entries.filter { it.key in remoteIds && local.stat(it.value.name) == null }.groupBy { keyOf(it.value.name) }.filterKeys { it != null }
-        for ((key, names) in fresh) {
-            val old = vanished[key] ?: continue
-            if (names.size != 1 || old.size != 1) continue
-            val (id, e) = old[0].toPair()
-            val renamedOnDrive = remote.rename(id, names[0].name)
-            state[id] = e.copy(name = names[0].name, md5 = renamedOnDrive.md5, remoteSize = renamedOnDrive.size, remoteModified = renamedOnDrive.modified)   // the local stamp stays: a changed file is uploaded below
-            log("Drive: renamed ${e.name} to ${names[0].name}"); save()
-        }
         val tracked = state.values.map { it.name.lowercase() }.toSet()
         // A local rename is uploaded as a new Drive file. Transfer the old mark
         // only if the removed file and its replacement have identical content.
@@ -181,7 +197,7 @@ class DriveSync(
             log("Drive: updated ${e.name}"); save()
         }
 
-        // 4. Local removals (and renames: the new name was uploaded above) go to the Drive trash, last, so nothing is trashed
+        // 5. Local removals (and renames: the new name was uploaded above) go to the Drive trash, last, so nothing is trashed
         //    before its replacement is up. An empty local listing is far more likely a read problem than "deleted everything".
         if (localFiles.isNotEmpty()) {
             for ((id, e) in state.toList()) {
@@ -192,6 +208,18 @@ class DriveSync(
         }
         save()
         return DriveSyncReport(down, up, renamed, removed, trashed)
+    }
+
+    /** Same size is not enough: two transcripts that differ only in a digit have it too. Drive's MD5 decides when it has one. */
+    private fun sameContent(own: LocalFile, r: RemoteFile): Boolean {
+        if (own.size != r.size) return false
+        if (r.md5.isEmpty()) return true
+        val md5 = MessageDigest.getInstance("MD5")
+        local.open(own.name).use { input ->
+            val buffer = ByteArray(65536)
+            while (true) { val n = input.read(buffer); if (n < 0) break; md5.update(buffer, 0, n) }
+        }
+        return md5.digest().toHexString().equals(r.md5, ignoreCase = true)
     }
 
     private fun download(r: RemoteFile) {

@@ -6,6 +6,11 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 ## Unreleased
 
+- Windows and Android: a note edited on one device while another gave it a title (or edited it too) is no longer lost: the newer version wins, the older one is kept, and an edit made before a rename is still uploaded.
+- Windows and Android: a note renamed on one device while the other edits it stays one note.
+- Windows and Android: a file that already exists on both sides with the same size but other content (such as a transcript with another time in it) is no longer taken for the same file.
+- Windows and Android: a recording that another device only marked (normalized, already at the target loudness) is still backed up before the first real edit here.
+- Android: if the storage refuses the temporary copy used while a file is replaced, a private copy is kept instead, so a failed write (such as an interrupted Drive download) can be undone.
 - Windows and Android: "Trim silence" no longer cuts off a quiet last word, or a short word such as "Yes." before or after a pause.
 - Windows and Android: de-click, normalize and trim give the same result in any order and on either device. The volume is measured on the spoken part, and while the original is in the Backup folder every step starts from it, so the audio is compressed only once.
 - Windows and Android: the original can be restored on the device that keeps it, also after another device edited or renamed the recording.

@@ -177,7 +177,10 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
         )
         val origin = own?.originalDigest ?: theirs?.origin?.takeIf { other.any && it.isNotEmpty() }
         val original = own?.original ?: origin?.let { edits.backupOf(it) }
-        return AudioEdit(flags, original, origin, pristine = own?.pristine == true)
+        // Another device that only recorded states sends the digest of the audio itself as its origin: the audio is still as it
+        // was made, so the first real edit here keeps a copy of it.
+        val untouched = own?.pristine ?: theirs?.origin.equals(digest, ignoreCase = true)
+        return AudioEdit(flags, original, origin, pristine = untouched)
     }
 
     /** The untouched original as a private copy in [w]; null when it is not on this phone, or no longer what it was. */
@@ -339,7 +342,10 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
             store.copyOut(file, w.source)
             val digest = AudioEdits.sha256(w.source)
             val edit = edits.get(digest) ?: return null
-            return AudioFlags.mark(edit.flags, digest)?.let { AudioProps(it, edit.originalDigest) }
+            // Audio that only got a state (nothing was encoded) is still its own original: its own digest as the origin tells the
+            // other devices so.
+            val origin = edit.originalDigest ?: digest.takeIf { edit.pristine }
+            return AudioFlags.mark(edit.flags, digest)?.let { AudioProps(it, origin) }
         }
     }
 
