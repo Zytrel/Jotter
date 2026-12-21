@@ -12,3 +12,7 @@ google-client.json
 # Release signing secrets (keystore itself lives outside the repo)
 keystore.properties
 *.jks
+
+# Built Android packages: never in the repo
+*.apk
+*.aab
