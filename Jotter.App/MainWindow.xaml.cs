@@ -1343,9 +1343,12 @@ public partial class MainWindow : Window
         UpdateListHeader();
     }
 
+    void SearchClear_Click(object sender, RoutedEventArgs e) { SearchBox.Clear(); SearchBox.Focus(); }
+
     void Search_Changed(object sender, TextChangedEventArgs e)
     {
         SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SearchClearBtn.Visibility = SearchBox.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (IsLoaded) UpdateSearchWidth(animate: true);
         if (IsLoaded) ApplyFilter();
     }
