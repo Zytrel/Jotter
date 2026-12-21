@@ -686,6 +686,32 @@ public class DriveSyncTests : IDisposable
         Assert.Equal("recorded", File.ReadAllText(Path.Combine(dir, Old)));
     }
 
+    [Theory]
+    [InlineData("audio B", "second")]
+    [InlineData("audio B", "first")]
+    [InlineData("audio A", "second")]
+    public async Task Duplicate_names_keep_each_transcript_with_its_recording_whatever_the_order_or_content(string audioB, string textB)
+    {
+        var d = new FakeDrive();
+        var dir = Path.Combine(stateDir, "dup"); Directory.CreateDirectory(dir);
+        void Put(string name, string content, string mime, int created, string note)
+        {
+            var id = d.Add(name, content, mime);
+            d.Items[id] = d.Items[id] with { Meta = d.Items[id].Meta with { Created = new DateTime(2026, 12, 1, 0, 0, created, DateTimeKind.Utc), NoteId = note } };
+        }
+        const string A = "11111111-1111-1111-1111-111111111111", B = "22222222-2222-2222-2222-222222222222";
+        Put("dup.m4a", "audio A", "audio/mp4", 1, A);
+        Put("dup.m4a", audioB, "audio/mp4", 2, B);
+        Put("dup.txt", textB, "text/plain", 3, B);   // B's transcript is older than A's
+        Put("dup.txt", "first", "text/plain", 4, A);
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.Equal(A, d.NoteOf("dup.txt"));
+        Assert.Equal(B, d.NoteOf("dup (2).txt"));
+        Assert.Equal("first", File.ReadAllText(Path.Combine(dir, "dup.txt")));
+        Assert.Equal(textB, File.ReadAllText(Path.Combine(dir, "dup (2).txt")));
+        Assert.Equal(new DriveSyncReport(0, 0, 0, 0, 0, 0, 0, 0), await new DriveSync(d, "folder", dir, stateDir).SyncAsync());
+    }
+
     // The untouched original of an edited recording is kept on Drive as a version of its file, so every device can restore it.
 
     sealed record Device(string Dir, string State, AudioEditHistory History, OriginalBackup Backup)

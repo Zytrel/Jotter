@@ -7,6 +7,9 @@ or "## Version (date)") and the same number of entries.
 
 ## Unreleased
 
+- Windows and Android: two recordings with the same name on Google Drive each keep their own transcript, whichever was created or transcribed first, also when their text or audio is identical.
+- Windows and Android: when a recording cannot take its new name from Google Drive yet, its transcript waits with it instead of coming down early or staying behind.
+- Windows and Android: if the copy of a local version that loses against a newer one from Google Drive cannot be saved, the local version is not overwritten. On Windows, earlier copies in ".replaced" are no longer overwritten either.
 - Windows and Android: new setting "Keep originals in Google Drive too" (on by default; only with backups of originals and Google Drive). Switched off, originals stay on the device only. On Android the backup setting is now called "Keep originals in the Backup folder", and both settings say what they do.
 - Windows and Android: an upload of an edited recording that is cut short (for example by a lost connection) no longer brings back the unedited original on the next sync; the edit is uploaded then.
 - Windows and Android: the original kept on Google Drive belongs to one recording: another recording saved later under the same name gets its own kept original.

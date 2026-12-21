@@ -7,6 +7,9 @@ bzw. "## Version (Datum)") und gleich viele Einträge.
 
 ## Unreleased
 
+- Windows und Android: Zwei gleichnamige Aufnahmen auf Google Drive behalten jeweils ihr eigenes Transkript, egal welche zuerst entstand oder transkribiert wurde, auch bei identischem Text oder Audio.
+- Windows und Android: Kann eine Aufnahme ihren neuen Namen von Google Drive noch nicht übernehmen, wartet ihr Transkript mit ihr, statt zu früh herunterzukommen oder zurückzubleiben.
+- Windows und Android: Lässt sich die Kopie einer lokalen Fassung, die gegen eine neuere auf Google Drive verliert, nicht sichern, wird die lokale Fassung nicht überschrieben. Unter Windows werden ältere Kopien in „.replaced“ auch nicht mehr überschrieben.
 - Windows und Android: Neue Einstellung „Originale auch in Google Drive behalten“ (standardmäßig an; nur mit Sicherung der Originale und Google Drive). Ausgeschaltet bleiben die Originale nur auf dem Gerät. Auf Android heißt die Sicherung jetzt „Originale im Ordner „Backup“ behalten“, und beide Einstellungen erklären, was sie tun.
 - Windows und Android: Ein abgebrochener Upload einer bearbeiteten Aufnahme (etwa durch eine unterbrochene Verbindung) holt beim nächsten Abgleich nicht mehr das unbearbeitete Original zurück; die Bearbeitung wird dann hochgeladen.
 - Windows und Android: Das auf Google Drive behaltene Original gehört zu genau einer Aufnahme: Eine spätere andere Aufnahme unter demselben Namen bekommt ihr eigenes Original.
