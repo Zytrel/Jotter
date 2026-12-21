@@ -72,11 +72,11 @@
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
-              <Grid.RenderTransform><ScaleTransform x:Name="Press" ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
+              <Grid.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
               <!-- Resting hairline ring and the ring that runs outward while playing (Tag="Playing"). -->
               <Ellipse Stroke="{DynamicResource Gold}" StrokeThickness="1" Opacity="0.35" Margin="-4"/>
               <Ellipse x:Name="Pulse" Stroke="{DynamicResource Gold}" StrokeThickness="2" Margin="-4" Opacity="0" RenderTransformOrigin="0.5,0.5">
-                <Ellipse.RenderTransform><ScaleTransform x:Name="PulseScale" ScaleX="1" ScaleY="1"/></Ellipse.RenderTransform>
+                <Ellipse.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Ellipse.RenderTransform>
               </Ellipse>
               <Ellipse x:Name="E" Fill="{DynamicResource Gold}">
                 <Ellipse.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="2" Direction="270" Opacity="0.45" Color="Black"/></Ellipse.Effect>
@@ -102,7 +102,7 @@
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="E" Property="Opacity" Value="0.88"/></Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="Press" Property="ScaleX" Value="0.92"/><Setter TargetName="Press" Property="ScaleY" Value="0.92"/>
+                <Setter TargetName="Root" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="0.92" ScaleY="0.92"/></Setter.Value></Setter>
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
@@ -111,8 +111,8 @@
                   <BeginStoryboard x:Name="PulseStory">
                     <Storyboard RepeatBehavior="Forever">
                       <DoubleAnimation Storyboard.TargetName="Pulse" Storyboard.TargetProperty="Opacity" From="0.5" To="0" Duration="0:0:1.8"/>
-                      <DoubleAnimation Storyboard.TargetName="PulseScale" Storyboard.TargetProperty="ScaleX" From="1" To="1.08" Duration="0:0:1.8"/>
-                      <DoubleAnimation Storyboard.TargetName="PulseScale" Storyboard.TargetProperty="ScaleY" From="1" To="1.08" Duration="0:0:1.8"/>
+                      <DoubleAnimation Storyboard.TargetName="Pulse" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" From="1" To="1.08" Duration="0:0:1.8"/>
+                      <DoubleAnimation Storyboard.TargetName="Pulse" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" From="1" To="1.08" Duration="0:0:1.8"/>
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.EnterActions>
