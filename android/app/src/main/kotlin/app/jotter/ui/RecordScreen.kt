@@ -251,8 +251,11 @@ private fun RecordingDot(running: Boolean) {
 @Composable
 private fun Levels(levels: List<Float>) {
     val slide = remember { Animatable(1f) }
-    LaunchedEffect(levels.size, levels.lastOrNull()) {
+    // The bars change together with the start of the slide: drawn on their own, they would show one frame a step too far left.
+    var shown by remember { mutableStateOf(levels) }
+    LaunchedEffect(levels) {
         slide.snapTo(0f)
+        shown = levels
         slide.animateTo(1f, tween(100, easing = LinearEasing))
     }
     Canvas(Modifier.fillMaxWidth().height(64.dp)) {
@@ -262,8 +265,8 @@ private fun Levels(levels: List<Float>) {
         val radius = CornerRadius(1.5.dp.toPx())
         val shift = (1f - slide.value) * step
         drawLine(Wave, Offset(0f, middle), Offset(size.width, middle), strokeWidth = 2.dp.toPx())
-        levels.forEachIndexed { i, level ->
-            val right = size.width - (levels.size - 1 - i) * step + shift
+        shown.forEachIndexed { i, level ->
+            val right = size.width - (shown.size - 1 - i) * step + shift
             if (right < 0f) return@forEachIndexed
             // A microphone level is small next to a full scale: the root lifts the quiet speech.
             val loud = sqrt(level.coerceIn(0f, 1f))
