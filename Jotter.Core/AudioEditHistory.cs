@@ -136,6 +136,23 @@ public sealed class AudioEditHistory(string directory)
         return candidates.FirstOrDefault(c => IsOriginal(c, path, hash));
     }
 
+    /// <summary>True when an untouched original with this digest is on this computer.</summary>
+    public bool HasOriginal(string hash, string path) => Directory.Exists(directory) && FindOriginal(hash.ToUpperInvariant(), path) != null;
+
+    /// <summary>
+    /// Takes <paramref name="original"/> (fetched from Drive, see <see cref="DriveSync"/>) as the untouched original with this digest:
+    /// every recording made from it finds it again, so Restore works here although another device made the edit.
+    /// </summary>
+    public bool AdoptOriginal(string original, string hash)
+    {
+        hash = hash.ToUpperInvariant();
+        if (!IsDigest(hash) || !File.Exists(original) || Hash(original) != hash) return false;
+        Directory.CreateDirectory(directory);
+        AtomicFile.WriteAllText(Receipt(original, hash), JsonSerializer.Serialize(new Edit(false, false, original, hash, Pristine: true)));
+        Known(hash, original);
+        return true;
+    }
+
     public Edit? Read(string path)
     {
         if (!Directory.Exists(directory)) return null;

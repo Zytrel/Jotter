@@ -11,6 +11,14 @@ public record DriveFile(string Id, string Name, string MimeType, long Size, stri
     public string? AudioOrigin { get; init; }
     /// <summary>The note this file belongs to (see <see cref="NoteIds"/>); null for a file uploaded before note ids existed.</summary>
     public string? NoteId { get; init; }
+    /// <summary>SHA-256 of the content as Drive computed it (upper-case hex); "" when Drive gave none.</summary>
+    public string Sha256 { get; init; } = "";
+    /// <summary>Drive's id of the current content version; needed to keep it as the original before an edit replaces it.</summary>
+    public string HeadRevision { get; init; } = "";
+    /// <summary>The kept Drive version that holds the untouched original (see <see cref="OriginRevisionProperty"/>); null when none was kept.</summary>
+    public string? OriginRevision { get; init; }
+    /// <summary>Drive property naming the version (kept forever) with the untouched original of an edited recording, so every device can restore it.</summary>
+    public const string OriginRevisionProperty = "jotterOriginRev";
     public const string FolderMime = "application/vnd.google-apps.folder";
     public bool IsFolder => MimeType == FolderMime;
     public bool IsGoogleDoc => MimeType.StartsWith("application/vnd.google-apps.", StringComparison.Ordinal) && !IsFolder;
@@ -45,6 +53,10 @@ public interface IDriveApi
     Task TrashAsync(string fileId, CancellationToken ct = default);
     /// <summary>Sets the note id of an existing file (only this property; content, name and the other properties stay).</summary>
     Task SetNoteIdAsync(string fileId, string noteId, CancellationToken ct = default);
+    /// <summary>Keeps the version <paramref name="revisionId"/> forever (Drive would drop older versions after 30 days) and names it in <see cref="DriveFile.OriginRevisionProperty"/>.</summary>
+    Task KeepOriginalAsync(string fileId, string revisionId, CancellationToken ct = default);
+    /// <summary>Downloads one stored version of the file.</summary>
+    Task DownloadRevisionAsync(string fileId, string revisionId, string destPath, CancellationToken ct = default);
     /// <summary>Marks the file as read (the note was opened on some device); see <see cref="ReadMarks"/>.</summary>
     Task MarkReadAsync(string fileId, CancellationToken ct = default);
 }
@@ -53,7 +65,7 @@ public interface IDriveApi
 public class DriveClient(Func<CancellationToken, Task<string>> accessToken, HttpClient? http = null, string baseUrl = "https://www.googleapis.com") : IDriveApi
 {
     public AudioEditHistory? AudioHistory { get; init; }
-    const string Fields = "id,name,mimeType,size,md5Checksum,createdTime,modifiedTime,properties";
+    const string Fields = "id,name,mimeType,size,md5Checksum,sha256Checksum,headRevisionId,createdTime,modifiedTime,properties";
     readonly HttpClient http = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
 
     public DriveClient(GoogleAuth auth) : this(auth.GetAccessTokenAsync) { }
@@ -106,8 +118,15 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
         AudioOrigin = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(AudioEditHistory.OriginProperty, out var origin)
             && origin.ValueKind == JsonValueKind.String ? origin.GetString() : null,
         NoteId = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(NoteIds.Property, out var note)
-            && note.ValueKind == JsonValueKind.String && NoteIds.Valid(note.GetString()) ? note.GetString() : null
+            && note.ValueKind == JsonValueKind.String && NoteIds.Valid(note.GetString()) ? note.GetString() : null,
+        Sha256 = f.TryGetProperty("sha256Checksum", out var sha) ? (sha.GetString() ?? "").ToUpperInvariant() : "",
+        HeadRevision = f.TryGetProperty("headRevisionId", out var head) ? head.GetString() ?? "" : "",
+        OriginRevision = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(DriveFile.OriginRevisionProperty, out var rev)
+            && rev.ValueKind == JsonValueKind.String && IsRevisionId(rev.GetString()) ? rev.GetString() : null
     };
+
+    /// <summary>Drive's version ids are plain tokens; anything else in the property is ignored (it goes into a URL).</summary>
+    public static bool IsRevisionId(string? id) => !string.IsNullOrEmpty(id) && id.Length <= 100 && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
     public async Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default) => await ListAsync(folderId, null, ct);
 
@@ -156,12 +175,27 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
         return Parse(JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct)).RootElement);
     }
 
-    public async Task DownloadAsync(string fileId, string destPath, CancellationToken ct = default)
+    public Task DownloadAsync(string fileId, string destPath, CancellationToken ct = default) =>
+        DownloadUrlAsync($"{baseUrl}/drive/v3/files/{Q(fileId)}?alt=media&supportsAllDrives=true", destPath, ct);
+
+    public Task DownloadRevisionAsync(string fileId, string revisionId, string destPath, CancellationToken ct = default) =>
+        DownloadUrlAsync($"{baseUrl}/drive/v3/files/{Q(fileId)}/revisions/{Q(revisionId)}?alt=media&supportsAllDrives=true", destPath, ct);
+
+    public async Task KeepOriginalAsync(string fileId, string revisionId, CancellationToken ct = default)
+    {
+        using (await SendAsync(HttpMethod.Patch, $"{baseUrl}/drive/v3/files/{Q(fileId)}/revisions/{Q(revisionId)}?fields=id",
+            new StringContent("{\"keepForever\":true}", Encoding.UTF8, "application/json"), ct)) { }
+        var body = JsonSerializer.Serialize(new { properties = new Dictionary<string, string> { [DriveFile.OriginRevisionProperty] = revisionId } });
+        using (await SendAsync(HttpMethod.Patch, $"{baseUrl}/drive/v3/files/{Q(fileId)}?supportsAllDrives=true&fields=id",
+            new StringContent(body, Encoding.UTF8, "application/json"), ct)) { }
+    }
+
+    async Task DownloadUrlAsync(string url, string destPath, CancellationToken ct)
     {
         var tmp = destPath + ".download";
         try
         {
-            using (var r = await SendAsync(HttpMethod.Get, $"{baseUrl}/drive/v3/files/{Q(fileId)}?alt=media&supportsAllDrives=true", null, ct, HttpCompletionOption.ResponseHeadersRead))
+            using (var r = await SendAsync(HttpMethod.Get, url, null, ct, HttpCompletionOption.ResponseHeadersRead))
             await using (var src = await r.Content.ReadAsStreamAsync(ct))
             await using (var dst = File.Create(tmp))
                 await src.CopyToAsync(dst, ct);

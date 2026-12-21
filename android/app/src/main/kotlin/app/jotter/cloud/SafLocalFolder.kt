@@ -15,7 +15,7 @@ import java.io.OutputStream
  * The audio folder (Storage Access Framework) as the Drive sync sees it. Removals follow the "Recently deleted" setting.
  * One object serves one sync run.
  */
-class SafLocalFolder(private val context: Context, private val store: NoteStore, private val toTrash: Boolean) : LocalFolder {
+class SafLocalFolder(private val context: Context, private val store: NoteStore, private val toTrash: Boolean, private val keepOriginals: Boolean = false) : LocalFolder {
     // The sync asks for the state of single files many times per run, and every question to the storage framework lists the
     // whole folder: one listing is kept for a moment and dropped whenever this run changes the folder itself.
     private var listing: Map<String, LocalFile>? = null
@@ -70,6 +70,18 @@ class SafLocalFolder(private val context: Context, private val store: NoteStore,
 
     /** What Jotter did to a recording here (and its original's digest), so the other devices show the same state; unknown or unreadable: none. */
     override fun audioMark(name: String): AudioProps? = runCatching { AudioEditor(context, store).markOf(name) }.getOrNull()
+
+    override val keepsOriginals get() = keepOriginals
+
+    override fun originalOf(name: String): (() -> InputStream)? {
+        val copy = runCatching { AudioEditor(context, store).originalFileOf(name) }.getOrNull() ?: return null
+        return { context.contentResolver.openInputStream(copy.uri) ?: error("Cannot read ${copy.name}") }
+    }
+
+    override fun hasOriginal(origin: String): Boolean = AudioEditor(context, store).hasOriginal(origin)
+
+    override fun adoptOriginal(name: String, origin: String, writer: (OutputStream) -> Unit): Boolean =
+        AudioEditor(context, store).adoptOriginal(name, origin, writer)
 
     private companion object {
         const val FRESH_NS = 1_000_000_000L

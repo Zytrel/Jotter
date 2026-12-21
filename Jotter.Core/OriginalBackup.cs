@@ -27,13 +27,20 @@ public sealed class OriginalBackup(string folder)
     /// <summary>Copies the file and returns the backup path. Throws if the copy cannot be made, so the caller leaves the original untouched.</summary>
     public string Backup(string path)
     {
-        Directory.CreateDirectory(Folder);
-        var name = Path.GetFileNameWithoutExtension(path);
-        var ext = Path.GetExtension(path);
-        var target = Path.Combine(Folder, name + ext);
-        for (var i = 2; File.Exists(target); i++) target = Path.Combine(Folder, $"{name} ({i}){ext}");
+        var target = FreePath(Path.GetFileName(path));
         File.Copy(path, target);
         Log.Info($"Backed up {path} to {target}");
+        return target;
+    }
+
+    /// <summary>A path in the backup folder for a copy named <paramref name="fileName"/> that is not taken yet ("name (2).m4a" and so on).</summary>
+    public string FreePath(string fileName)
+    {
+        Directory.CreateDirectory(Folder);
+        var name = Path.GetFileNameWithoutExtension(fileName);
+        var ext = Path.GetExtension(fileName);
+        var target = Path.Combine(Folder, name + ext);
+        for (var i = 2; File.Exists(target); i++) target = Path.Combine(Folder, $"{name} ({i}){ext}");
         return target;
     }
 }

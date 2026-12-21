@@ -7,6 +7,7 @@ or "## Version (date)") and the same number of entries.
 
 ## Unreleased
 
+- Windows and Android: with backups of originals on, the untouched original of an edited recording is now kept on Google Drive as a version of the file, and the other devices fetch it into their backup folder. Restore therefore also works on a device that did not make the edit (for example, a recording normalized on the phone can be restored on the computer).
 - Windows and Android: every note now has a fixed ID on Google Drive, shared by the recording and its transcript. Devices pair the two by this ID instead of by the file name, so a transcript that is already on Drive follows its recording when another device renames it, and a note titled differently on two devices ends up under one name. Existing notes get their ID on the first sync; no file is renamed.
 - Windows and Android: a copy made in Google Drive ("Make a copy") becomes a note of its own instead of being mixed up with the original.
 - Windows and Android: a transcript renamed here together with its recording, while another device renamed the recording, is no longer uploaded a second time with the old one moved to the Drive trash.

@@ -873,10 +873,11 @@ public partial class MainWindow : Window
             });
             StatusKey = "SyncingDrive"; SetStatus("");
             var api = new DriveClient(new GoogleAuth(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)) { AudioHistory = AudioTools.History };
-            var sync = new DriveSync(api, d.FolderId, folder, audioHistory: AudioTools.History);
+            var sync = new DriveSync(api, d.FolderId, folder, audioHistory: AudioTools.History,
+                backup: OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, folder));
             var report = await Task.Run(() => sync.SyncAsync(token));
-            // Another device recorded a new edit status for the open recording (same audio): show it.
-            if (report.Marked > 0 && analyzedNote is { } marked && marked == Selected && NoteFiles.FindAudio(folder, marked) is { } markedPath)
+            // Another device recorded a new edit status for the open recording (same audio), or its original arrived: show it.
+            if (report.Marked + report.Originals > 0 && analyzedNote is { } marked && marked == Selected && NoteFiles.FindAudio(folder, marked) is { } markedPath)
             {
                 var edit = await Task.Run(() => ReadAudioEdit(markedPath));
                 if (analyzedNote == marked && Selected == marked) { audioEdit = edit; RenderAudioActions(); }

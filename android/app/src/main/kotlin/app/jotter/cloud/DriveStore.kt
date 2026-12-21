@@ -27,7 +27,7 @@ class DriveStore(context: Context) {
         runCatching {
             val o = JSONObject(prefs.getString("entries2", null) ?: "{}")
             o.keys().forEach { id ->
-                o.getJSONObject(id).let { out[id] = SyncEntry(it.getString("name"), it.getString("md5"), it.getLong("rsize"), it.getLong("rmod"), it.getLong("lsize"), it.getLong("lmod"), it.optString("edits"), it.optString("origin"), it.optString("sha"), it.optString("note")) }
+                o.getJSONObject(id).let { out[id] = SyncEntry(it.getString("name"), it.getString("md5"), it.getLong("rsize"), it.getLong("rmod"), it.getLong("lsize"), it.getLong("lmod"), it.optString("edits"), it.optString("origin"), it.optString("sha"), it.optString("note"), it.optString("ofetch")) }
             }
         }
         // The one-way version stored local name to (id, size, modified): keep those links, Drive's state is unknown until the next sync.
@@ -41,7 +41,7 @@ class DriveStore(context: Context) {
     fun saveEntries(map: Map<String, SyncEntry>) {
         val o = JSONObject()
         map.forEach { (id, v) ->
-            o.put(id, JSONObject().put("name", v.name).put("md5", v.md5).put("rsize", v.remoteSize).put("rmod", v.remoteModified).put("lsize", v.localSize).put("lmod", v.localModified).put("edits", v.audioMark).put("origin", v.audioOrigin).put("sha", v.sha256).put("note", v.noteId))
+            o.put(id, JSONObject().put("name", v.name).put("md5", v.md5).put("rsize", v.remoteSize).put("rmod", v.remoteModified).put("lsize", v.localSize).put("lmod", v.localModified).put("edits", v.audioMark).put("origin", v.audioOrigin).put("sha", v.sha256).put("note", v.noteId).put("ofetch", v.originFetched))
         }
         prefs.edit().putString("entries2", o.toString()).remove("entries").apply()
     }
