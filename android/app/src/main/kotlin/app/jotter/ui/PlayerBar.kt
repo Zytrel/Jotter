@@ -43,7 +43,6 @@ import androidx.compose.material.icons.filled.Forward5
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay5
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -89,7 +88,7 @@ fun PlayerBar(player: AudioPlayer, working: Boolean = false) {
         with(density) { (0..9).maxOf { digit -> measurer.measure(total.replace(Regex("[0-9]"), digit.toString()), timeStyle).size.width }.toDp() }
     }
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 10.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(formatDuration(state.positionMs.toLong()), Modifier.width(timeWidth), style = timeStyle, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
                 Waveform(
@@ -102,7 +101,7 @@ fun PlayerBar(player: AudioPlayer, working: Boolean = false) {
                 )
                 Text(total, Modifier.width(timeWidth), style = timeStyle, color = muted, maxLines = 1, softWrap = false, textAlign = TextAlign.End)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(64.dp)) {
                     TextButton(onClick = { speedOpen = true }, enabled = loaded, modifier = Modifier.semantics { contentDescription = speedLabel }) {
                         Text(speedText(state.speed))
@@ -118,13 +117,15 @@ fun PlayerBar(player: AudioPlayer, working: Boolean = false) {
                     }
                 }
                 IconButton(onClick = { player.skip(-5000) }, enabled = loaded) { Icon(Icons.Filled.Replay5, stringResource(R.string.back_5)) }
-                FilledIconButton(onClick = { player.toggle() }, modifier = Modifier.size(64.dp), enabled = loaded) {
-                    Icon(
-                        if (state.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        stringResource(if (state.playing) R.string.pause else R.string.play),
-                        Modifier.size(32.dp),
-                    )
-                }
+                // Same button as for recording; the ring pulses only while sound plays (no frames are drawn in the background).
+                GoldButton(
+                    icon = if (state.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    description = stringResource(if (state.playing) R.string.pause else R.string.play),
+                    onClick = { player.toggle() },
+                    size = 64.dp,
+                    pulse = state.playing,
+                    enabled = loaded,
+                )
                 IconButton(onClick = { player.skip(5000) }, enabled = loaded) { Icon(Icons.Filled.Forward5, stringResource(R.string.forward_5)) }
                 Spacer(Modifier.width(64.dp))
             }

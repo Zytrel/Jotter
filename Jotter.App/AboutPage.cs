@@ -66,14 +66,17 @@ static class AboutPage
         foreach (var release in releases)
         {
             var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, page.Children.Count == 0 ? 6 : 22, 0, 0) };
-            head.Children.Add(new TextBlock { Text = release.IsUnreleased ? Strings.Get("ReleaseNotesUnreleased") : release.Version, FontFamily = serif, FontSize = 21, VerticalAlignment = VerticalAlignment.Bottom });
+            var title = new TextBlock { Text = release.IsUnreleased ? Strings.Get("ReleaseNotesUnreleased") : release.Version, FontFamily = serif, FontSize = 21, VerticalAlignment = VerticalAlignment.Top };
+            head.Children.Add(title);
             if (release.Version.Equals(VersionInfo.Current, StringComparison.OrdinalIgnoreCase))
             {
-                head.Children.Add(new Border
+                var badge = new Border
                 {
-                    Background = SettingsLayout.Res("Gold"), CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 1, 8, 2), Margin = new Thickness(10, 0, 0, 1), VerticalAlignment = VerticalAlignment.Bottom,   // bottoms line up, so the badge text sits on the heading baseline
+                    Background = SettingsLayout.Res("Gold"), CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 1, 8, 2), VerticalAlignment = VerticalAlignment.Top,
                     Child = new TextBlock { Text = Strings.Get("ReleaseNotesInstalled"), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = SettingsLayout.Res("OnGold") }
-                });
+                };
+                CentreOnCapitals(badge, title);
+                head.Children.Add(badge);
             }
             page.Children.Add(head);
             if (release.Date != null) page.Children.Add(new TextBlock { Text = release.Date, FontSize = 12, Foreground = SettingsLayout.Res("Muted"), Margin = new Thickness(0, 0, 0, 2) });
@@ -89,6 +92,20 @@ static class AboutPage
             page.Children.Add(new Border { BorderBrush = SettingsLayout.Res("Line"), BorderThickness = new Thickness(0, 0, 0, 1), Margin = new Thickness(0, 16, 0, 0) });
         }
         return page;
+    }
+
+    /// <summary>
+    /// Puts the middle of <paramref name="badge"/> on the middle of the digits and capitals of <paramref name="title"/>
+    /// (both top aligned). The line box of the serif font has its middle elsewhere.
+    /// </summary>
+    static void CentreOnCapitals(FrameworkElement badge, TextBlock title)
+    {
+        var unlimited = new Size(double.PositiveInfinity, double.PositiveInfinity);
+        title.Measure(unlimited);
+        badge.Measure(unlimited);
+        var capHeight = new Typeface(title.FontFamily, title.FontStyle, title.FontWeight, title.FontStretch).CapsHeight * title.FontSize;
+        var top = title.BaselineOffset - capHeight / 2 - badge.DesiredSize.Height / 2;
+        badge.Margin = new Thickness(10, Math.Max(0, top), 0, 0);
     }
 
     static TextBlock Plain(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Foreground = SettingsLayout.Res("Muted") };

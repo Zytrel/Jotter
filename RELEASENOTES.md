@@ -4,6 +4,12 @@ Notable changes to Jotter for Windows, Android and Wear OS. Newest first. German
 
 Both files are built into the apps and shown under Settings > Release Notes. Keep them in step: same headings ("## Unreleased" or "## Version (date)") and the same number of entries.
 
+## Unreleased
+
+- Android: the Play button of a note is now the same gold disc as the record button, with a ring that pulses during playback, and has a little more room around it.
+- Android: on the recording screen, the dot and "Recording…" are centred together under the time.
+- Windows and Android: in the release notes, the "Installed" badge is centred on the version number.
+
 ## 1.1.3-Alpha1 (2026-12-21)
 
 - Windows and Android: the Play button on Windows and the record button on Android are gold discs with a ring that pulses during playback or recording. The status lights on Windows pulse in gold while they work, and the level bars of a recording on Android slide smoothly.

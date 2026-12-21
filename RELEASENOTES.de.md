@@ -4,6 +4,12 @@ Wichtige Änderungen an Jotter für Windows, Android und Wear OS. Neueste zuerst
 
 Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Notes. Bitte synchron halten: gleiche Überschriften ("## Unreleased" bzw. "## Version (Datum)") und gleich viele Einträge.
 
+## Unreleased
+
+- Android: Die Wiedergabetaste einer Notiz ist jetzt dieselbe goldene Scheibe wie die Aufnahmetaste, mit einem Ring, der bei Wiedergabe pulsiert, und hat etwas mehr Platz um sich.
+- Android: Im Aufnahmebildschirm stehen der Punkt und „Aufnahme läuft…“ gemeinsam mittig unter der Zeit.
+- Windows und Android: In den Release Notes steht die Marke „Installiert“ mittig neben der Versionsnummer.
+
 ## 1.1.3-Alpha1 (2026-12-21)
 
 - Windows und Android: Die Wiedergabetaste unter Windows und die Aufnahmetaste auf Android sind goldene Scheiben mit einem Ring, der bei Wiedergabe bzw. Aufnahme pulsiert. Die Statuslichter unter Windows pulsieren golden, solange sie arbeiten, und die Pegelbalken einer Aufnahme auf Android gleiten gleichmäßig.
