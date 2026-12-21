@@ -8,6 +8,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ## Unreleased
 
+- Windows: Release-Kanal wählbar (Release, Beta oder Alpha) statt des Alpha-Schalters.
 - Uhr: Das Menü ist zentriert und erscheint sofort vollständig.
 - Uhr: Beim Einschalten von „Automatisch senden“ gehen wartende Aufnahmen sofort raus.
 - Uhr: Keine falsche Versionswarnung mehr beim Senden.

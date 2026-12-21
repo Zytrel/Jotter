@@ -8,6 +8,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ## Unreleased
 
+- Windows: choose the release channel (Release, Beta or Alpha) instead of the alpha switch.
 - Watch: the menu is centred and appears complete at once.
 - Watch: switching on auto sync sends waiting recordings right away.
 - Watch: no more false "Same app version?" warning while sending.

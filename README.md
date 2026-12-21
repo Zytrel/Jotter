@@ -109,7 +109,7 @@ The sign-in is the OAuth "installed app" flow (system browser, loopback redirect
 Jotter looks once a day for a newer version (one GET of the public GitHub release list of `Zytrel/Jotter`; nothing about you is sent). A new version is shown as a popup (with "Don't show again" for that version), as a hint in the settings and as an entry in the tray menu. In the settings (the "Updates" page) you can
 
 - switch the check off, and press "Check now" for an immediate check,
-- choose the channel: with "Include alpha / pre-release versions" off, only stable releases count,
+- choose the release channel: "Release" (default) offers releases only, "Beta" offers betas and releases, "Alpha" offers every version. An older version than the installed one is never offered,
 - "Install updates automatically" (on by default, switch it off here): Jotter downloads the installer (`Jotter-Setup-v<Version>-Release.exe`), verifies size and SHA-256 checksum against GitHub, closes itself, installs silently and starts again. Without a checksum from GitHub nothing is installed automatically (the release page opens instead). The Debug build only notifies.
 
 ## Tray
