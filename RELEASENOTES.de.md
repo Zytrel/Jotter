@@ -8,6 +8,8 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ## Unreleased
 
+- Uhr: Die Kachel sieht aus wie die App: gleicher Hintergrund, Knopf und Schrift.
+- Uhr: Der Start über die Kachel zeigt kein Splash-Symbol und blendet weich ein.
 - Uhr: Das Menü ist zentriert und erscheint sofort vollständig.
 - Uhr: Beim Einschalten von „Automatisch senden“ gehen wartende Aufnahmen sofort raus.
 - Uhr: Keine falsche Versionswarnung mehr beim Senden.

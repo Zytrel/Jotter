@@ -1,30 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The gold gradient disc of the record button, for the tile (the app draws the same look with Compose). -->
+<!-- The record button without its icon (ring, shadow, gold disc, rim), for the tile. The app draws the same with Compose. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="76dp"
-    android:height="76dp"
-    android:viewportWidth="76"
-    android:viewportHeight="76">
-    <path android:pathData="M38,38m-38,0a38,38 0,1 1,76 0a38,38 0,1 1,-76 0">
-        <aapt:attr xmlns:aapt="http://schemas.android.com/aapt" name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="38" android:startY="0"
-                android:endX="38" android:endY="76">
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="88dp" android:height="88dp" android:viewportWidth="88" android:viewportHeight="88">
+    <path android:pathData="M44,44m-42,0a42,42 0,1 1,84 0a42,42 0,1 1,-84 0" android:strokeColor="#59E0B050" android:strokeWidth="1" />
+    <path android:pathData="M44,47m-43,0a43,43 0,1 1,86 0a43,43 0,1 1,-86 0">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="44" android:centerY="47" android:gradientRadius="43">
+                <item android:offset="0" android:color="#66000000" />
+                <item android:offset="1" android:color="#00000000" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M44,44m-38,0a38,38 0,1 1,76 0a38,38 0,1 1,-76 0">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="44" android:startY="6" android:endX="44" android:endY="82">
                 <item android:offset="0" android:color="#FFF0CB7A" />
                 <item android:offset="0.5" android:color="#FFE0B050" />
                 <item android:offset="1" android:color="#FFC4903A" />
             </gradient>
         </aapt:attr>
     </path>
-    <path
-        android:pathData="M38,38m-37.25,0a37.25,37.25 0,1 1,74.5 0a37.25,37.25 0,1 1,-74.5 0"
-        android:strokeWidth="1.5">
-        <aapt:attr xmlns:aapt="http://schemas.android.com/aapt" name="android:strokeColor">
-            <gradient
-                android:type="linear"
-                android:startX="38" android:startY="0"
-                android:endX="38" android:endY="76">
+    <path android:pathData="M44,44m-37.25,0a37.25,37.25 0,1 1,74.5 0a37.25,37.25 0,1 1,-74.5 0" android:strokeWidth="1.5">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="44" android:startY="6" android:endX="44" android:endY="82">
                 <item android:offset="0" android:color="#AAFFF0C8" />
                 <item android:offset="0.5" android:color="#00FFF0C8" />
                 <item android:offset="1" android:color="#33000000" />

@@ -4,7 +4,6 @@ import androidx.wear.protolayout.ActionBuilders
 import androidx.wear.protolayout.ColorBuilders.argb
 import androidx.wear.protolayout.DimensionBuilders.dp
 import androidx.wear.protolayout.DimensionBuilders.expand
-import androidx.wear.protolayout.DimensionBuilders.sp
 import androidx.wear.protolayout.LayoutElementBuilders
 import androidx.wear.protolayout.ModifiersBuilders
 import androidx.wear.protolayout.ResourceBuilders
@@ -33,7 +32,7 @@ class RecordTileService : TileService() {
         val state = Recording.state.value
 
         val tile = TileBuilders.Tile.Builder()
-            .setResourcesVersion(RESOURCES_VERSION)
+            .setResourcesVersion(resourcesVersion())
             .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(state)))
         // Keeps the timer moving while recording.
         if (state.recording && !state.paused) tile.setFreshnessIntervalMillis(1000)
@@ -42,18 +41,25 @@ class RecordTileService : TileService() {
 
     override fun onTileResourcesRequest(
         request: RequestBuilders.ResourcesRequest,
-    ): ListenableFuture<ResourceBuilders.Resources> =
-        Futures.immediateFuture(
-            ResourceBuilders.Resources.Builder()
-                .setVersion(RESOURCES_VERSION)
-                .addIdToImageMapping(DISC, image(R.drawable.record_disc))
-                .addIdToImageMapping(ICON_MIC, image(R.drawable.ic_mic))
-                .addIdToImageMapping(ICON_PAUSE, image(R.drawable.ic_pause))
-                .addIdToImageMapping(ICON_PLAY, image(R.drawable.ic_play))
-                .addIdToImageMapping(ICON_CLOSE, image(R.drawable.ic_close))
-                .addIdToImageMapping(ICON_CHECK, image(R.drawable.ic_check))
-                .build(),
-        )
+    ): ListenableFuture<ResourceBuilders.Resources> {
+        val resources = ResourceBuilders.Resources.Builder().setVersion(resourcesVersion())
+        val ids = mapOf(
+            BACKGROUND to R.drawable.screen_background,
+            DISC to R.drawable.record_disc,
+            ICON_MIC to R.drawable.ic_mic,
+            ICON_PAUSE to R.drawable.ic_pause,
+            ICON_PLAY to R.drawable.ic_play,
+            ICON_CLOSE to R.drawable.ic_close,
+            ICON_CHECK to R.drawable.ic_check,
+            TEXT_READY to R.drawable.tile_ready,
+            TEXT_FAILED to R.drawable.tile_failed,
+        ) + GLYPHS.values.associate { (id, drawable) -> id to drawable }
+        ids.forEach { (id, drawable) -> resources.addIdToImageMapping(id, image(drawable)) }
+        return Futures.immediateFuture(resources.build())
+    }
+
+    /** The text images differ by language, so a language change has to fetch them again. */
+    private fun resourcesVersion() = "$RESOURCES_VERSION-${resources.configuration.locales[0].language}"
 
     private fun image(resId: Int) = ResourceBuilders.ImageResource.Builder()
         .setAndroidResourceByResId(
@@ -68,13 +74,14 @@ class RecordTileService : TileService() {
             column
                 .addContent(controls(state))
                 .addContent(spacer(8f))
-                .addContent(text(formatElapsed(Recording.elapsedMs()), 16f, GOLD_TEXT))
+                .addContent(time(formatElapsed(Recording.elapsedMs())))
         } else {
             column
                 .addContent(disc(ICON_MIC, R.string.record, clickable(state)))
                 .addContent(spacer(10f))
                 .addContent(
-                    text(getString(if (state.failed) R.string.recording_failed else R.string.ready_to_start), 14f, INK),
+                    if (state.failed) label(TEXT_FAILED, R.drawable.tile_failed, R.string.recording_failed)
+                    else label(TEXT_READY, R.drawable.tile_ready, R.string.ready_to_start),
                 )
         }
         return LayoutElementBuilders.Box.Builder()
@@ -82,15 +89,51 @@ class RecordTileService : TileService() {
             .setHeight(expand())
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+            .addContent(
+                LayoutElementBuilders.Image.Builder()
+                    .setResourceId(BACKGROUND)
+                    .setWidth(expand())
+                    .setHeight(expand())
+                    .setContentScaleMode(LayoutElementBuilders.CONTENT_SCALE_MODE_FILL_BOUNDS)
+                    .build(),
+            )
             .addContent(column.build())
             .build()
     }
+
+    /** A text image at its own size, read out as [description]. */
+    private fun label(id: String, drawable: Int, description: Int): LayoutElementBuilders.LayoutElement =
+        LayoutElementBuilders.Box.Builder()
+            .setModifiers(described(getString(description)))
+            .addContent(sized(id, drawable))
+            .build()
+
+    /** The elapsed time, one image per character. */
+    private fun time(value: String): LayoutElementBuilders.LayoutElement {
+        val row = LayoutElementBuilders.Row.Builder().setModifiers(described(value))
+        value.forEach { c -> GLYPHS[c]?.let { (id, drawable) -> row.addContent(sized(id, drawable)) } }
+        return row.build()
+    }
+
+    private fun sized(id: String, drawable: Int): LayoutElementBuilders.LayoutElement {
+        val picture = checkNotNull(getDrawable(drawable))
+        val density = resources.displayMetrics.density
+        return LayoutElementBuilders.Image.Builder()
+            .setResourceId(id)
+            .setWidth(dp(picture.intrinsicWidth / density))
+            .setHeight(dp(picture.intrinsicHeight / density))
+            .build()
+    }
+
+    private fun described(text: String) = ModifiersBuilders.Modifiers.Builder()
+        .setSemantics(ModifiersBuilders.Semantics.Builder().setContentDescription(text).build())
+        .build()
 
     private fun controls(state: RecordingState): LayoutElementBuilders.LayoutElement =
         LayoutElementBuilders.Row.Builder()
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
             .addContent(side(ICON_CLOSE, R.string.discard, id("discard", state)))
-            .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(8f)).build())
+            .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(6f)).build())
             .addContent(
                 disc(
                     if (state.paused) ICON_PLAY else ICON_PAUSE,
@@ -98,27 +141,19 @@ class RecordTileService : TileService() {
                     loadClickable(id("pause", state)),
                 ),
             )
-            .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(8f)).build())
+            .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(6f)).build())
             .addContent(side(ICON_CHECK, R.string.save, id("save", state)))
             .build()
 
-    /** The big gold button as in the app: gradient disc, hairline ring around it, 84 dp in all. */
+    /** The big gold button as in the app: the disc with its ring and shadow, 88 dp in all, and the icon on top. */
     private fun disc(icon: String, description: Int, click: ModifiersBuilders.Clickable): LayoutElementBuilders.LayoutElement =
         LayoutElementBuilders.Box.Builder()
-            .setWidth(dp(84f))
-            .setHeight(dp(84f))
+            .setWidth(dp(88f))
+            .setHeight(dp(88f))
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
             .setModifiers(
                 ModifiersBuilders.Modifiers.Builder()
-                    .setBorder(
-                        ModifiersBuilders.Border.Builder().setWidth(dp(1f)).setColor(argb(GOLD_RING)).build(),
-                    )
-                    .setBackground(
-                        ModifiersBuilders.Background.Builder()
-                            .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(42f)).build())
-                            .build(),
-                    )
                     .setClickable(click)
                     .setSemantics(
                         ModifiersBuilders.Semantics.Builder().setContentDescription(getString(description)).build(),
@@ -126,27 +161,19 @@ class RecordTileService : TileService() {
                     .build(),
             )
             .addContent(
-                LayoutElementBuilders.Box.Builder()
-                    .setWidth(dp(76f))
-                    .setHeight(dp(76f))
-                    .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-                    .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-                    .addContent(
-                        LayoutElementBuilders.Image.Builder().setResourceId(DISC).setWidth(dp(76f)).setHeight(dp(76f)).build(),
-                    )
-                    .build(),
+                LayoutElementBuilders.Image.Builder().setResourceId(DISC).setWidth(dp(88f)).setHeight(dp(88f)).build(),
             )
             .addContent(icon(icon, 40f, GRAPHITE))
             .build()
 
     private fun side(icon: String, description: Int, clickId: String): LayoutElementBuilders.LayoutElement =
         LayoutElementBuilders.Box.Builder()
-            .setWidth(dp(40f))
-            .setHeight(dp(40f))
+            .setWidth(dp(36f))
+            .setHeight(dp(36f))
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
             .setModifiers(
-                modifiers(40f, SIDE)
+                modifiers(36f, SIDE)
                     .setClickable(loadClickable(clickId))
                     .setSemantics(
                         ModifiersBuilders.Semantics.Builder().setContentDescription(getString(description)).build(),
@@ -189,12 +216,6 @@ class RecordTileService : TileService() {
             .build()
     }
 
-    private fun text(value: String, size: Float, color: Int) = LayoutElementBuilders.Text.Builder()
-        .setText(value)
-        .setMaxLines(1)
-        .setFontStyle(LayoutElementBuilders.FontStyle.Builder().setSize(sp(size)).setColor(argb(color)).build())
-        .build()
-
     private fun spacer(height: Float) = LayoutElementBuilders.Spacer.Builder().setHeight(dp(height)).build()
 
     private fun id(action: String, state: RecordingState) = "$action:${state.startedAt}:${state.paused}"
@@ -205,16 +226,30 @@ class RecordTileService : TileService() {
     }
 
     private companion object {
-        const val RESOURCES_VERSION = "3"
+        const val RESOURCES_VERSION = "4"
+        const val BACKGROUND = "background"
+        const val TEXT_READY = "ready"
+        const val TEXT_FAILED = "failed"
         const val DISC = "disc"
         const val ICON_MIC = "mic"
         const val ICON_PAUSE = "pause"
         const val ICON_PLAY = "play"
         const val ICON_CLOSE = "close"
         const val ICON_CHECK = "check"
+        /** Character of the elapsed time to resource id and drawable. */
+        val GLYPHS: Map<Char, Pair<String, Int>> = listOf(
+            R.drawable.tile_digit_0,
+            R.drawable.tile_digit_1,
+            R.drawable.tile_digit_2,
+            R.drawable.tile_digit_3,
+            R.drawable.tile_digit_4,
+            R.drawable.tile_digit_5,
+            R.drawable.tile_digit_6,
+            R.drawable.tile_digit_7,
+            R.drawable.tile_digit_8,
+            R.drawable.tile_digit_9,
+        ).withIndex().associate { (i, drawable) -> '0' + i to ("digit$i" to drawable) } + (':' to ("colon" to R.drawable.tile_colon))
         // Jotter's graphite and gold, as in the app.
-        const val GOLD_RING = 0x59E0B050.toInt()
-        const val GOLD_TEXT = 0xFFE6BC66.toInt()
         const val GRAPHITE = 0xFF1B1D20.toInt()
         const val SIDE = 0xFF2B2E32.toInt()
         const val INK = 0xFFECEAE4.toInt()
