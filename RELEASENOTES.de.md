@@ -7,6 +7,8 @@ bzw. "## Version (Datum)") und gleich viele Einträge.
 
 ## Unreleased
 
+- Windows: Solange das Fenster im Tray versteckt ist und „Stay active“ aus ist, werden neue Aufnahmen (aus dem Ordner oder von Google Drive) trotzdem erkannt: Sie erscheinen in der Liste und der Tray-Punkt leuchtet; nur Transkribieren und Audio-Verarbeitung warten, bis das Fenster geöffnet wird.
+- Windows: Entklicken, Normalisieren und Trimmen laufen jetzt vor der Transkription, sodass das Transkript aus dem fertigen Audio entsteht.
 - Wear OS: Das Menü zeigt, warum Notizen noch warten (Handy nicht erreichbar, Handy bestätigt nicht, Senden fehlgeschlagen), beim Öffnen der App wird sofort gesendet, und das Wischen nach oben folgt dem Finger und blendet das Menü weich ein.
 - Windows: Eine Google-Drive-Anmeldung, die Google nicht mehr akzeptiert, wird nicht mehr als „Angemeldet“ gezeigt: Die Wolke wird rot mit „Anmeldung abgelaufen“, das gespeicherte Token wird verworfen, und ein einmaliger Hinweis bittet um eine neue Anmeldung.
 

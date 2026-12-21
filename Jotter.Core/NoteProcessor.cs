@@ -130,6 +130,20 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     public async Task<ProcessResult> ProcessAsync(string path, CancellationToken ct = default)
     {
         Log.Info($"Processing {path}");
+        // The audio edits (de-click, normalize, trim) come first, so the transcript is made from the final audio. The edit
+        // keeps a receipt of what was done, so a run that is stopped later does not edit the same recording twice.
+        string? backupPath = null;
+        if (Normalize || Trim || audio.Declick)
+        {
+            await EnsureStableAsync(path, ct);   // never replace a recording that is still being written or synced
+            ct.ThrowIfCancellationRequested();
+            backupPath = backup?.Backup(path);   // if the copy fails, the error leaves the recording untouched and queued for Retry
+            report?.Invoke(new ProgressInfo(ProgressKind.Normalizing));
+            // Loudness is a nicety: if it fails (unusual sample rate, codec problem), the recording keeps its original audio and is
+            // still transcribed and renamed, instead of failing again on every scan.
+            try { audio.EditInPlace(path, Normalize, Trim, backupPath); }
+            catch (Exception ex) { Log.Error("Normalizing/trimming failed, keeping the original audio of " + path, ex); }
+        }
         var before = Stamp(path);
         string text;
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
@@ -141,7 +155,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         if (text.Count(char.IsLetter) < 3)
         {
             EnsureUnchanged(path, before);   // a file that is still being written may only look silent so far
-            backup?.Backup(path);
+            if (backupPath == null) backup?.Backup(path);
             Log.Info("No speech, moving to the recycle bin: " + path);
             Trash.Remove(path);
             var silentTxt = Path.ChangeExtension(path, ".txt");   // unless another recording of the same name still uses it
@@ -162,15 +176,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         // Point of no return: from here on nothing is cancelled any more.
         ct.ThrowIfCancellationRequested();
         EnsureUnchanged(path, before);   // the transcript would only cover part of a recording that grew meanwhile
-        var backupPath = backup?.Backup(path);   // if the copy fails, the error leaves the recording untouched and queued for Retry
-        report?.Invoke(new ProgressInfo(ProgressKind.Normalizing));
-        // Loudness is a nicety: if it fails (unusual sample rate, codec problem), the recording keeps its original audio and is still
-        // transcribed and renamed, instead of failing again on every scan.
-        if (Normalize || Trim || audio.Declick)
-        {
-            try { audio.EditInPlace(path, Normalize, Trim, backupPath); }
-            catch (Exception ex) { Log.Error("Normalizing/trimming failed, keeping the original audio of " + path, ex); }
-        }
+        backupPath ??= backup?.Backup(path);   // if the copy fails, the error leaves the recording untouched and queued for Retry
         var existing = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>();
         var name = NoteNaming.Build(when, NoteNaming.NextCounter(when, existing), title);
 
@@ -196,6 +202,17 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         Log.Info($"Renamed to {newPath}");
         return new(path, newPath, text, false);
     }
+
+    /// <summary>Throws when the file changes within a moment: it is still being written or synced and must not be edited yet.</summary>
+    static async Task EnsureStableAsync(string path, CancellationToken ct)
+    {
+        var before = Stamp(path);
+        await Task.Delay(StableCheck, ct);
+        EnsureUnchanged(path, before);
+    }
+
+    /// <summary>How long a recording must stay unchanged before its audio is edited (tests shorten it).</summary>
+    public static TimeSpan StableCheck { get; set; } = TimeSpan.FromMilliseconds(500);
 
     static (long Length, DateTime Written) Stamp(string path) { var f = new FileInfo(path); return (f.Length, f.LastWriteTimeUtc); }
 
