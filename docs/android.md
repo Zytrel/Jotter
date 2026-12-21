@@ -18,15 +18,17 @@ Native Kotlin app (Jetpack Compose) in [`android/`](../android). Mobile is cloud
 
 Not yet: loudness normalization, other providers than OpenAI-compatible ones, background processing (it only runs while the app is open).
 
-## Install on a phone
+## Build and install
 
-1. Open the repository's **Actions** tab, the latest successful **Android** run on `main`, and download the artifact `Jotter-android-debug` (a zip with `app-debug.apk`).
-2. Unzip it and copy `app-debug.apk` to the phone, or open the zip on the phone.
-3. Open the APK on the phone and allow "Install unknown apps" for the app you opened it from.
+There are no ready-made APKs in this repository; build the app from source. You need JDK 17 and the Android SDK (platform 35), for example from Android Studio.
+
+1. In the folder `android`, run `./gradlew :app:assembleDebug` (on Windows `.\gradlew.bat :app:assembleDebug`). The watch app is built the same way in the folder `wear`.
+2. The APK is then in `app/build/outputs/apk/debug/app-debug.apk`. Install it with `adb` as shown below, or copy it to the phone.
+3. If you open the copied APK on the phone, allow "Install unknown apps" for the app you opened it from.
 4. In Jotter: choose the audio folder, open the settings, pick a provider (Groq is free), enter its API key and save it.
 
 With `adb` over USB (developer mode on):
 
 ```
-adb install -r app-debug.apk
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
