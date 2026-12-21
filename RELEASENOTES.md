@@ -6,7 +6,7 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 ## Unreleased
 
-- Wear OS: "waiting to send / Send now" moved from Settings to the main menu, and swiping right goes back one screen instead of leaving the app.
+- Wear OS: "waiting to send / Send now" moved from Settings to the main menu, swiping right goes back one screen instead of leaving the app, and swiping up on the main screen reliably opens the menu.
 - Android: "Mic preset" setting (Voice notes, Meetings and lectures, Music and raw sound) picks the microphone and its processing.
 - Android: "Sound quality" setting (High: 48 kHz, 160 kbps; Medium: 44.1 kHz, 128 kbps; Low: 32 kHz, 64 kbps) sets sample rate and bitrate, and both can also be adjusted on their own; the free-space estimate follows the bitrate.
 - New defaults for new installations. Windows: trim silence on, Groq as the preselected online service, alpha versions off in the update check. Android: cloud service off, audio folder hidden from media apps.

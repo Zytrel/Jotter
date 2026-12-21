@@ -6,7 +6,7 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 ## Unreleased
 
-- Wear OS: „Warten auf Senden / Jetzt senden“ ist von den Einstellungen ins Hauptmenü gewandert, und Wischen nach rechts geht einen Bildschirm zurück, statt die App zu verlassen.
+- Wear OS: „Warten auf Senden / Jetzt senden“ ist von den Einstellungen ins Hauptmenü gewandert, Wischen nach rechts geht einen Bildschirm zurück, statt die App zu verlassen, und Wischen nach oben öffnet auf dem Hauptbildschirm zuverlässig das Menü.
 - Android: Einstellung „Mikrofon-Preset“ (Sprachnotizen, Meetings und Vorträge, Musik und Rohklang) wählt das Mikrofon und seine Verarbeitung.
 - Android: Einstellung „Klangqualität“ (Hoch: 48 kHz, 160 kbps; Mittel: 44,1 kHz, 128 kbps; Niedrig: 32 kHz, 64 kbps) legt Abtastrate und Bitrate fest, beide lassen sich auch einzeln einstellen; die Anzeige des freien Speichers richtet sich nach der Bitrate.
 - Neue Standardwerte für neue Installationen. Windows: Stille kürzen an, Groq als vorgewählter Online-Dienst, Alpha-Versionen bei der Update-Prüfung aus. Android: Cloud-Dienst aus, Audio-Ordner vor Medien-Apps versteckt.

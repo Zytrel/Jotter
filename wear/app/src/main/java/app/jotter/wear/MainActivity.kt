@@ -13,11 +13,14 @@ import androidx.compose.foundation.background
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -53,7 +56,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.wear.compose.material.TimeText
 import androidx.wear.compose.material.Scaffold
-import androidx.wear.compose.foundation.SwipeToDismissBox
+import androidx.wear.compose.material.SwipeToDismissBox
 import androidx.wear.compose.material.ToggleChip
 import androidx.wear.compose.material.ToggleChipDefaults
 import androidx.wear.compose.material.ScalingLazyColumn
@@ -199,7 +202,21 @@ private fun Screen(
             Page.Settings -> SettingsPage()
             Page.Main -> Box(
                 modifier = Modifier.fillMaxSize()
-                    // Long press anywhere opens the menu, like on the reference recorder.
+                    // Swiping up or a long press anywhere opens the menu, like on the reference recorder.
+                    .pointerInput(Unit) {
+                        var dragged = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { dragged = 0f },
+                            onDragEnd = { dragged = 0f },
+                            onDragCancel = { dragged = 0f },
+                        ) { _, delta ->
+                            dragged += delta
+                            if (dragged < -24.dp.toPx()) {
+                                dragged = 0f
+                                page = Page.Menu
+                            }
+                        }
+                    }
                     .combinedClickable(onClick = {}, onLongClick = { page = Page.Menu }),
             ) {
                 MainPage(state, hasPermission, onAllow, onRecord, onPause, onDiscard, onSave)
@@ -241,7 +258,7 @@ private fun MainPage(
         }
     }
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -273,7 +290,7 @@ private fun MainPage(
             }
             return@Column
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SideButton(R.drawable.ic_close, R.string.discard) { confirmDiscard = true }
             RoundButton(
                 if (state.paused) R.drawable.ic_play else R.drawable.ic_pause,
@@ -309,13 +326,13 @@ private fun RoundButton(icon: Int, description: Int, size: Int, iconSize: Int, o
 private fun SideButton(icon: Int, description: Int, onClick: () -> Unit) {
     Button(
         onClick = onClick,
-        modifier = Modifier.size(40.dp),
+        modifier = Modifier.requiredSize(36.dp),
         colors = ButtonDefaults.buttonColors(backgroundColor = Raised),
     ) {
         Icon(
             painter = painterResource(icon),
             contentDescription = stringResource(description),
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(22.dp),
             tint = Ink,
         )
     }
