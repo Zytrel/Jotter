@@ -8,6 +8,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ## Unreleased
 
+- Windows: Schalter gleiten weich, statt zu springen.
 - Uhr: Die Kachel sieht aus wie die App: gleicher Hintergrund, Knopf und Schrift.
 - Uhr: Der Start über die Kachel zeigt kein Splash-Symbol und blendet weich ein.
 - Uhr: Das Menü ist zentriert und erscheint sofort vollständig.
