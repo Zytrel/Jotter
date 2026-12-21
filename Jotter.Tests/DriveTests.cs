@@ -728,3 +728,52 @@ public class GoogleClientBuiltInTests
         Assert.DoesNotContain(id, System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(typeof(GoogleClientConfig).Assembly.Location)));
     }
 }
+
+public class DriveTokenClientTests
+{
+    static DriveSettings Signed(string tokenClient = "", string clientId = "mine.apps.googleusercontent.com")
+    {
+        var d = new DriveSettings { Enabled = true, ClientId = clientId, RefreshTokenProtected = "tok", TokenClientId = tokenClient, FolderId = "f", FolderPath = "p", AccountHint = "a@b" };
+        return d;
+    }
+
+    [Fact]
+    public void Token_of_the_same_client_stays()
+    {
+        var d = Signed("mine.apps.googleusercontent.com");
+        Assert.False(d.ReconcileClient());
+        Assert.True(d.SignedIn); Assert.False(d.ReauthNeeded); Assert.Equal("f", d.FolderId);
+    }
+
+    [Fact]
+    public void Token_of_another_client_is_dropped_and_flagged()
+    {
+        var d = Signed("old.apps.googleusercontent.com");
+        Assert.True(d.ReconcileClient());
+        Assert.False(d.SignedIn); Assert.True(d.ReauthNeeded); Assert.False(d.ReauthNoticed);
+        Assert.Equal("", d.FolderId); Assert.Equal("", d.AccountHint);
+    }
+
+    [Fact]
+    public void Token_without_client_id_belongs_to_the_old_built_in_client_or_the_own_one()
+    {
+        var own = Signed("", "mine.apps.googleusercontent.com");
+        Assert.True(own.ReconcileClient() == false && own.SignedIn && own.TokenClientId == "mine.apps.googleusercontent.com");
+        var builtIn = Signed("", "");   // built-in client in use (new one, if compiled in)
+        if (builtIn.EffectiveClientId.Length > 0 && builtIn.EffectiveClientId != DriveSettings.LegacyBuiltInClientId)
+        {
+            Assert.True(builtIn.ReconcileClient());
+            Assert.False(builtIn.SignedIn); Assert.True(builtIn.ReauthNeeded);
+        }
+    }
+
+    [Fact]
+    public void Expired_keeps_the_folder_and_signing_in_clears_the_flag()
+    {
+        var d = Signed("mine.apps.googleusercontent.com");
+        d.MarkExpired();
+        Assert.False(d.SignedIn); Assert.True(d.ReauthNeeded); Assert.Equal("f", d.FolderId);
+        d.MarkSignedIn("mine.apps.googleusercontent.com");
+        Assert.False(d.ReauthNeeded);
+    }
+}

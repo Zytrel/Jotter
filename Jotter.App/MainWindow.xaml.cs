@@ -176,17 +176,18 @@ public partial class MainWindow : Window
     /// <summary>Header right side: folder · note count · processing status.</summary>
     void UpdateHeader()
     {
-        var driveOn = settings.Drive.Usable;
+        var driveExpired = settings.Drive.Enabled && settings.Drive.ReauthNeeded && !settings.Drive.SignedIn;
+        var driveOn = settings.Drive.Usable || driveExpired;
         if ((DriveCloudHost.Visibility == Visibility.Visible) != driveOn)
         {
             DriveCloudHost.Visibility = driveOn ? Visibility.Visible : Visibility.Collapsed;
             DriveIcons.UpdateLayout();
         }
-        bool showError = !driveSyncing && driveError != null;
+        bool showError = driveExpired || (!driveSyncing && driveError != null);
         DriveCloud.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, showError ? "Danger" : "StatusOn");
         DriveCloudAlert.Visibility = showError ? Visibility.Visible : Visibility.Collapsed;
         DriveCloudHost.ToolTip = driveSyncing ? Strings.Get("SyncingDrive")
-            : driveError == null ? Strings.Get("DriveOn") : Strings.Get("DriveOff", driveError);
+            : driveExpired ? Strings.Get("DriveExpired") : driveError == null ? Strings.Get("DriveOn") : Strings.Get("DriveOff", driveError);
         DriveRefresh.ToolTip = Strings.Get(driveOn ? "DriveRefreshNow" : "RefreshNow");
         FitFolder();
         FolderText.ToolTip = settings.Drive.Usable ? folder + "\n" + settings.Drive.FolderPath : folder;
@@ -600,6 +601,13 @@ public partial class MainWindow : Window
             settings.AlphaNoticeShown = true;
             try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
         }
+        if (settings.Drive.Enabled && settings.Drive.ReauthNeeded && !settings.Drive.ReauthNoticed)
+        {
+            // The stored Google sign-in no longer works (after an update to a new Google client, or it was revoked): ask once for a new one.
+            settings.Drive.ReauthNoticed = true;
+            try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
+            if (JotterMessage.Show(Strings.Get("DriveReauthNotice"), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes) OpenSettings(true);
+        }
         // Fresh install = only a hint; folder set but gone = pick a new one right away.
         {
             if (!AudioFolder.IsSet(folder)) { SetStatus(Strings.Get("FolderNotSet")); return; }   // fresh install: no folder yet, nothing is touched until the user picks one in the settings
@@ -890,6 +898,13 @@ public partial class MainWindow : Window
         {
             Log.Error("Google Drive sync failed", ex);
             driveError = ex.Message;   // the warning strip only appears after a manual sync
+            if (ex is DriveAuthException { SignInExpired: true } || ex.InnerException is DriveAuthException { SignInExpired: true })
+            {
+                // Google rejected the stored sign-in: do not keep showing "signed in"; the cloud turns red until the user signs in again.
+                settings.Drive.MarkExpired(); driveError = null;
+                try { settings.Save(); } catch (Exception se) { Log.Error("Saving the settings failed", se); }
+                UpdateHeader();
+            }
             return Strings.Get("DriveSyncFailed", ex.Message);
         }
         finally

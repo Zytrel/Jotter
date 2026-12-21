@@ -125,7 +125,8 @@ public class Settings
             if (File.Exists(PathOnDisk))
             {
                 var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(PathOnDisk)) ?? new();
-                if (s.Migrate(autostartEnabled)) { try { s.Save(); } catch { } }
+                var migrated = s.Migrate(autostartEnabled); var reconciled = s.Drive.ReconcileClient();
+                if (migrated || reconciled) { try { s.Save(); } catch { } }
                 Log.Info("Settings loaded; API: " + s.Api.KeySummary());
                 return s;
             }
@@ -229,6 +230,12 @@ public class DriveSettings
     public string ClientId { get; set; } = "";
     public string ClientSecretProtected { get; set; } = "";
     public string RefreshTokenProtected { get; set; } = "";
+    /// <summary>The client id the refresh token was issued for: a token only works with its own client.</summary>
+    public string TokenClientId { get; set; } = "";
+    /// <summary>The stored sign-in was rejected by Google or belonged to another client and was dropped: shown as "Sign-in expired" until the user signs in again.</summary>
+    public bool ReauthNeeded { get; set; }
+    /// <summary>The one-time notice about <see cref="ReauthNeeded"/> was shown.</summary>
+    public bool ReauthNoticed { get; set; }
     /// <summary>Name of the Drive folder in My Drive; fixed, the same name the Android app uses.</summary>
     public const string FolderName = "Jotter";
     /// <summary>Drive id of that folder (found or created at sign-in) and its display path.</summary>
@@ -246,6 +253,35 @@ public class DriveSettings
     /// <summary>Ready to sync: switched on, signed in and a folder chosen.</summary>
     [JsonIgnore] public bool Usable => Enabled && SignedIn && FolderId.Length > 0 && EffectiveClientId.Length > 0;
 
+
+    /// <summary>The built-in client of versions before 1.1.2, whose tokens carry no client id.</summary>
+    public const string LegacyBuiltInClientId = "256996675323-dgnuc8rjcrrjalhtkap3gdi2qtpu4mqo.apps.googleusercontent.com";
+
+    /// <summary>
+    /// Drops a stored sign-in that belongs to another client than the one in use now (for example after an update that moved to a new Google project):
+    /// Google would reject it, so it must not be shown as signed in. The Drive folder of the old project is not visible to the new one and is forgotten too.
+    /// Returns true when something changed.
+    /// </summary>
+    public bool ReconcileClient()
+    {
+        if (!SignedIn || EffectiveClientId.Length == 0) return false;
+        if (TokenClientId.Length == 0) { TokenClientId = ClientId.Length > 0 ? ClientId : LegacyBuiltInClientId; }   // written by an older version
+        if (TokenClientId == EffectiveClientId) return false;
+        Log.Info("The stored Google sign-in belongs to another client: dropped");
+        RefreshTokenProtected = ""; TokenClientId = ""; AccountHint = ""; FolderId = ""; FolderPath = "";
+        ReauthNeeded = true; ReauthNoticed = false;
+        return true;
+    }
+
+    /// <summary>Google rejected the stored sign-in (revoked, expired, wrong client): drop it, keep the folder, ask for a new sign-in.</summary>
+    public void MarkExpired()
+    {
+        RefreshTokenProtected = ""; TokenClientId = ""; AccountHint = "";
+        ReauthNeeded = true; ReauthNoticed = false;
+    }
+
+    /// <summary>A fresh sign-in with the client <paramref name="clientId"/> succeeded.</summary>
+    public void MarkSignedIn(string clientId) { TokenClientId = clientId; ReauthNeeded = false; ReauthNoticed = false; }
 
     public DriveSettings Clone() => (DriveSettings)MemberwiseClone();
 }
