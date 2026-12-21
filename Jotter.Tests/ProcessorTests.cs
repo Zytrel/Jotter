@@ -277,6 +277,19 @@ public class ProcessorTests : IDisposable
         var t = new (string, float)[] { (" Call", .9f), (" Dr", .8f), ("ewes", .2f), (" tomorrow", .9f), (".", .9f) };
         Assert.Equal(" Call (\"Drewes\"?) tomorrow.", UnclearMarker.Render(t));
     }
+
+    [Fact] public async Task An_untitled_phone_recording_keeps_its_time_and_counter()
+    {
+        // "2026-12-11 1930 (2)" from the phone or the watch, synced here: the file times are those of the upload (later, often
+        // another minute). The name used to lose its time and counter, so Drive saw a new note instead of a rename.
+        var first = Make("2026-12-11 1930.m4a");
+        var second = Make("2026-12-11 1930 (2).m4a");
+        var proc = new NoteProcessor(new FakeAudio(), new FakeTranscriber("Einkaufsliste für morgen."), new HeuristicTitleGenerator()) { Normalize = false };
+        var r2 = await proc.ProcessAsync(second);
+        var r1 = await proc.ProcessAsync(first);
+        Assert.Equal(Path.Combine(dir, "2026-12-11 1930 (2) - Einkaufsliste für morgen.m4a"), r2.NewPath);
+        Assert.Equal(Path.Combine(dir, "2026-12-11 1930 - Einkaufsliste für morgen.m4a"), r1.NewPath);
+    }
 }
 
 public class LlmHelperTests
@@ -345,4 +358,5 @@ public class CorrectorTests
         Assert.NotNull(Jotter.Core.TextTasks.StylePrompt("en"));
         Assert.Null(Jotter.Core.TextTasks.StylePrompt("auto"));
     }
+
 }

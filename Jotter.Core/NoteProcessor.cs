@@ -167,9 +167,6 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         if (corrector != null) text = await corrector.CorrectAsync(text, ct);
 
         var folder = Path.GetDirectoryName(path)!;
-        // Prefer the time in the file name ("Recording 2026-12-05 15-52"); copied files carry the copy time otherwise.
-        var when = NoteNaming.TimeFromFileName(Path.GetFileNameWithoutExtension(path))
-            ?? (File.GetCreationTime(path) < File.GetLastWriteTime(path) ? File.GetCreationTime(path) : File.GetLastWriteTime(path));
         report?.Invoke(new ProgressInfo(ProgressKind.Titling));
         var title = await TitleAsync(text, ct);
 
@@ -177,8 +174,11 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         ct.ThrowIfCancellationRequested();
         EnsureUnchanged(path, before);   // the transcript would only cover part of a recording that grew meanwhile
         backupPath ??= backup?.Backup(path);   // if the copy fails, the error leaves the recording untouched and queued for Retry
-        var existing = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>();
-        var name = NoteNaming.Build(when, NoteNaming.NextCounter(when, existing), title);
+        // The time in the file name wins ("Recording 2026-12-05 15-52", or "2026-12-11 1930 (2)" from the phone or the watch, whose
+        // counter stays too); copied or synced files carry the copy time otherwise. Same rule as the Android app.
+        var oldName = Path.GetFileNameWithoutExtension(path);
+        var existing = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>().Where(n => !FileNames.Same(n, oldName));
+        var name = NoteNaming.RenamedFor(oldName, title, existing, File.GetCreationTime(path), File.GetLastWriteTime(path));
 
         var newPath = Path.Combine(folder, name + Path.GetExtension(path));
         File.Move(path, newPath);

@@ -17,6 +17,8 @@ object NoteNaming {
     private val titlePart = Regex("""^\d{4}-\d{2}-\d{2} (?:\d{4}h?|\d{2}-\d{2})(?: \(\d+\))?(?: - | )(.+)$""")
     private val prefixFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HHmm")
 
+    private val counterPart = Regex("""^ \((\d+)\)( .*)?$""")
+
     private val untitled = Regex("""^\d{4}-\d{2}-\d{2} \d{4}h?( \(\d+\))?$""")
 
     fun isAlreadyNamed(nameWithoutExtension: String): Boolean {
@@ -68,7 +70,7 @@ object NoteNaming {
         for (n in existing) {
             if (!n.startsWith(p)) continue
             val rest = n.substring(p.length).removePrefix("h")   // a name in the former format takes its counter just the same
-            val m = Regex("""^ \((\d+)\)( - .*)?$""").find(rest)
+            val m = counterPart.find(rest)   // also "(2) Title" of the former scheme without " - "
             if (m != null) used.add(m.groupValues[1].toInt())
             else if (rest.isEmpty() || rest.startsWith(" - ") || rest.startsWith(" ")) used.add(1)
         }
