@@ -223,9 +223,10 @@ public partial class MainWindow : Window
         {
             host.Opacity = off ? 0.4 : 1;   // switched off in the settings ("CPU only" / "GPU only")
             if (off) { on = ready = failed = false; }
-            var look = on ? "Gold" : ready ? "StatusOn" : "StatusIdle";
-            dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, look);
-            dot.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, on || ready ? look : "Muted");
+            // Idle (ready or not available) = hollow ring; working = filled gold and pulsing. Not available is just fainter.
+            if (!ready && !off) host.Opacity = 0.55;
+            dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, on ? "Gold" : "StatusIdle");
+            dot.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, on ? "Gold" : "StatusRim");
             dot.Visibility = failed ? Visibility.Collapsed : Visibility.Visible;
             x.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
             // The pulse is only (re)started when the state changes: this method runs with every status update.
