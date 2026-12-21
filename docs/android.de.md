@@ -18,15 +18,17 @@ Native Kotlin-App (Jetpack Compose) in [`android/`](../android). Mobil gibt es n
 
 Noch nicht: Lautstärke-Normalisierung, andere Anbieter als OpenAI-kompatible, Verarbeitung im Hintergrund (läuft nur, solange die App geöffnet ist).
 
-## Auf dem Handy installieren
+## Bauen und installieren
 
-1. Öffnen Sie im Repository den Tab **Actions**, den neuesten erfolgreichen **Android**-Lauf auf `main`, und laden Sie das Artefakt `Jotter-android-debug` herunter (eine Zip-Datei mit `app-debug.apk`).
-2. Entpacken Sie sie und kopieren Sie `app-debug.apk` aufs Handy, oder öffnen Sie die Zip-Datei auf dem Handy.
-3. Öffnen Sie die APK auf dem Handy und erlauben Sie "Unbekannte Apps installieren" für die App, mit der Sie sie geöffnet haben.
+Fertige APKs gibt es in diesem Repository nicht; bauen Sie die App aus dem Quellcode. Sie brauchen JDK 17 und das Android SDK (Plattform 35), zum Beispiel über Android Studio.
+
+1. Führen Sie im Ordner `android` den Befehl `./gradlew :app:assembleDebug` aus (unter Windows `.\gradlew.bat :app:assembleDebug`). Die Uhr-App wird im Ordner `wear` genauso gebaut.
+2. Die APK liegt danach unter `app/build/outputs/apk/debug/app-debug.apk`. Installieren Sie sie wie unten gezeigt mit `adb`, oder kopieren Sie sie aufs Handy.
+3. Wenn Sie die kopierte APK auf dem Handy öffnen, erlauben Sie "Unbekannte Apps installieren" für die App, mit der Sie sie geöffnet haben.
 4. In Jotter: Audio-Ordner wählen, die Einstellungen öffnen, einen Anbieter wählen (Groq ist kostenlos), den API-Schlüssel eingeben und speichern.
 
 Mit `adb` über USB (Entwickleroptionen an):
 
 ```
-adb install -r app-debug.apk
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```

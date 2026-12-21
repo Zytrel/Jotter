@@ -1,6 +1,6 @@
 name: Wear OS
 
-# Builds the watch app in wear/ (debug APK only, unsigned, no release). Runs only when wear/ or this file changes.
+# Builds the watch app in wear/ (debug APK as a build check only; it is not uploaded, on purpose: no ready-made APKs on GitHub). Runs only when wear/ or this file changes.
 on:
   push:
     branches: [main]
@@ -36,8 +36,3 @@ jobs:
 
       - name: Unit tests and debug APK
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: jotter-wear-debug-apk
-          path: wear/app/build/outputs/apk/debug/*.apk

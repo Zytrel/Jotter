@@ -49,7 +49,7 @@ The UI shows the list of notes grouped by date (Today, Yesterday, This week, Thi
 
 ## Other platforms
 
-The **Android app** in [`android/`](android) (dark UI, one list of notes with a gold record button and a player with waveform, cloud transcription, optional Google Drive sync with the same `Jotter` folder as the Windows app, watch recordings processed in the background) is described in [docs/android.md](docs/android.md) and [docs/android-google-drive.md](docs/android-google-drive.md). The **Wear OS app** in [`wear/`](wear) records on the watch (record button, pause, discard, save; app and tile) and sends the recordings to the phone app ([protocol](docs/wear-protocol.md)). Both are still alpha, are built by GitHub Actions as debug APKs and have no local transcription yet. Platform plan: [docs/cross-platform.md](docs/cross-platform.md).
+The **Android app** in [`android/`](android) (dark UI, one list of notes with a gold record button and a player with waveform, cloud transcription, optional Google Drive sync with the same `Jotter` folder as the Windows app, watch recordings processed in the background) is described in [docs/android.md](docs/android.md) and [docs/android-google-drive.md](docs/android-google-drive.md). The **Wear OS app** in [`wear/`](wear) records on the watch (record button, pause, discard, save; app and tile) and sends the recordings to the phone app ([protocol](docs/wear-protocol.md)). Both are still alpha, have no local transcription yet, and are not offered as ready-made APKs here: build them from source ([how to](docs/android.md#build-and-install)). Platform plan: [docs/cross-platform.md](docs/cross-platform.md).
 
 ## Requirements
 
