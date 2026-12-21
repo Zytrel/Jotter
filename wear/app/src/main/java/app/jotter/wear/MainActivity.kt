@@ -99,8 +99,9 @@ import androidx.wear.compose.foundation.rotary.rotaryScrollable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import kotlinx.coroutines.delay
+import java.lang.ref.WeakReference
 
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
     /** Set by the tile; consumed once the activity is visible and may use the microphone. */
     private var recordRequested = false
     private var hasPermission by mutableStateOf(false)
@@ -110,6 +111,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Tile and app list open two classes of this screen; only the newest stays. A destroyed one is left alone: after a
+        // recreation it shares its window token with this instance.
+        current?.get()?.takeIf { it !== this && !it.isDestroyed }?.finish()
+        current = WeakReference(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // A recreated activity or one reopened from the recents list must not start recording again.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
@@ -169,6 +174,20 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_RECORD = "app.jotter.wear.RECORD"
+        private var current: WeakReference<MainActivity>? = null
+    }
+}
+
+/** [MainActivity] as the tile opens it: no splash icon, and the splash fades out. */
+class TileStartActivity : MainActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 31) {
+            // Only what is on top fades; the recording starts underneath without waiting.
+            splashScreen.setOnExitAnimationListener { splash ->
+                splash.animate().alpha(0f).setDuration(150).withEndAction { splash.remove() }
+            }
+        }
     }
 }
 

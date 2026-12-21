@@ -2,6 +2,8 @@
 <resources>
     <color name="jotter_background">#000000</color>
     <style name="Theme.Jotter" parent="@android:style/Theme.DeviceDefault">
-        <item name="android:windowBackground">@color/jotter_background</item>
+        <item name="android:windowBackground">@drawable/screen_background</item>
     </style>
+    <!-- A start from the tile, which should look like the tile carrying on. -->
+    <style name="Theme.Jotter.Tile" />
 </resources>
