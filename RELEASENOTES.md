@@ -7,6 +7,9 @@ or "## Version (date)") and the same number of entries.
 
 ## Unreleased
 
+- Windows and Android: a local edit made while Google Drive downloads a newer version of the same note is no longer overwritten; the note waits for the next sync. Downloads are staged first, and leftovers from an interrupted download are cleaned up on Windows.
+- Windows and Android: a change made while a note is being uploaded stays marked and goes up on the next sync.
+- Windows and Android: on the first sync, a transcript waits with its recording when the recording is held back.
 - Windows and Android: if the copy of a local version that loses against a newer one from Google Drive cannot be saved, only that note waits; the rest of the sync goes on, and the next sync tries again.
 - Windows and Android: "Delete backups older than" now also clears old copies of replaced local versions (".replaced" on Windows, "Replaced" on Android) after the same period.
 - Windows and Android: two recordings with the same name on Google Drive each keep their own transcript, whichever was created or transcribed first, also when their text or audio is identical.

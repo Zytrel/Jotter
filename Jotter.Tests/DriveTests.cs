@@ -435,6 +435,19 @@ public class DriveSyncTests : IDisposable
         Assert.False((await Sync(d).SyncAsync()).Changed);
     }
 
+    [Fact] public async Task A_download_left_from_a_crash_is_removed_and_a_recent_one_is_left_alone()
+    {
+        var d = new FakeDrive();
+        var old = Path.Combine(dir, ".0123456789abcdef0123456789abcdef.download");
+        var recent = Path.Combine(dir, ".fedcba9876543210fedcba9876543210.download");
+        File.WriteAllText(old, "half"); File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddHours(-2));
+        File.WriteAllText(recent, "under way");
+        await Sync(d).SyncAsync();
+        Assert.False(File.Exists(old));
+        Assert.True(File.Exists(recent));   // another instance may be downloading it right now
+        Assert.Empty(d.LiveNames);
+    }
+
     [Fact] public async Task Cancelling_a_download_before_replacement_keeps_the_file_and_cleans_up_the_staged_copy()
     {
         var d = new FakeDrive();

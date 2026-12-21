@@ -126,6 +126,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     {
         Directory.CreateDirectory(localDir);
         var state = LoadState();
+        RemoveStaleDownloads();
         int down = 0, up = 0, trashed = 0, skipped = 0, removed = 0, marked = 0, paired = 0, originals = 0;
 
         var listed = (await api.ListAsync(folderId, ct))
@@ -609,6 +610,30 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             return false;
         }
     }
+
+    /// <summary>
+    /// Staged downloads (".&lt;id&gt;.download") left behind when the app was closed or crashed in the middle of one. Only old ones go,
+    /// so a download that another running instance has under way is never touched.
+    /// </summary>
+    void RemoveStaleDownloads()
+    {
+        try
+        {
+            foreach (var p in Directory.EnumerateFiles(localDir, ".*.download", SearchOption.TopDirectoryOnly))
+            {
+                try
+                {
+                    if (DateTime.UtcNow - File.GetLastWriteTimeUtc(p) < StaleDownload) continue;
+                    File.Delete(p);
+                    Log.Info("Drive: removed a download left from an earlier run: " + Path.GetFileName(p));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Info("Removing an old staged download failed: " + ex.Message); }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Info("Looking for old staged downloads failed: " + ex.Message); }
+    }
+
+    static readonly TimeSpan StaleDownload = TimeSpan.FromHours(1);
 
     /// <summary>Where local versions that lost against a newer one from Drive are kept (inside the audio folder, ignored by the sync).</summary>
     public const string ReplacedFolder = ".replaced";
