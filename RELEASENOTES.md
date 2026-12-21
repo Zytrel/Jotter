@@ -8,6 +8,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ## Unreleased
 
+- Windows: choose the release channel (Release, Beta or Alpha) instead of the alpha switch.
 - Windows: no more crash after answering the Google Drive sign-in notice.
 - Windows: switches slide softly instead of jumping.
 - Watch: the tile looks like the app: same background, button and lettering.

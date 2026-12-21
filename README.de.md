@@ -108,7 +108,7 @@ Die Anmeldung nutzt den OAuth-Ablauf für installierte Apps (System-Browser, Loo
 Jotter sucht einmal täglich nach einer neueren Version (ein GET der öffentlichen GitHub-Release-Liste von `Zytrel/Jotter`; es werden keine Daten über dich gesendet). Eine neue Version erscheint als Popup (mit „Nicht mehr anzeigen“ für diese Version), als Hinweis in den Einstellungen und als Eintrag im Tray-Menü. In den Einstellungen (Seite „Updates“) kannst du
 
 - die Suche abschalten und mit „Jetzt prüfen“ sofort prüfen,
-- den Kanal wählen: Ist „Auch Alpha-/Vorabversionen berücksichtigen“ aus, zählen nur stabile Versionen,
+- den Release-Kanal wählen: „Release“ (Standard) bietet nur Releases an, „Beta“ Betas und Releases, „Alpha“ jede Version. Eine ältere als die installierte Version wird nie angeboten,
 - „Updates automatisch installieren“ (standardmäßig an, hier abschaltbar): Jotter lädt den Installer (`Jotter-Setup-v<Version>-Release.exe`), prüft Größe und SHA-256-Prüfsumme gegen GitHub, beendet sich, installiert still und startet neu. Ohne Prüfsumme von GitHub wird nichts automatisch installiert (stattdessen öffnet sich die Release-Seite). Der Debug-Build meldet nur.
 
 ## Tray

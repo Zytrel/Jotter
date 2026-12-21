@@ -8,6 +8,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ## Unreleased
 
+- Windows: Release-Kanal wählbar (Release, Beta oder Alpha) statt des Alpha-Schalters.
 - Windows: Kein Absturz mehr nach dem Hinweis zur Google-Drive-Anmeldung.
 - Windows: Schalter gleiten weich, statt zu springen.
 - Uhr: Die Kachel sieht aus wie die App: gleicher Hintergrund, Knopf und Schrift.

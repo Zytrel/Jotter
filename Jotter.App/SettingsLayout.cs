@@ -67,6 +67,20 @@ static class SettingsLayout
         page.Children.Add(Line(row, indent));
     }
 
+    /// <summary>A drop-down on its own line, laid out like a switch: the text and its "?" on the left, the box on the right.</summary>
+    public static void Choice(this Panel page, ComboBox box, string text, Border icon, double indent = 0)
+    {
+        System.Windows.Automation.AutomationProperties.SetName(box, text);
+        box.VerticalAlignment = VerticalAlignment.Center;
+        box.Margin = new Thickness(12, 0, 0, 0);
+        var label = new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center };
+        box.IsEnabledChanged += (_, _) => label.Opacity = box.IsEnabled ? 1 : 0.4;
+        var row = new DockPanel();
+        DockPanel.SetDock(box, Dock.Right);
+        row.Children.Add(box); row.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { label, icon } });
+        page.Children.Add(Line(row, indent));
+    }
+
     public static TextBlock Note(this Panel page, string text, string brush = "Muted", double indent = 0)
     {
         var note = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Res(brush), Margin = new Thickness(indent, 2, 0, 4) };

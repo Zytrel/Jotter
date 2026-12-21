@@ -73,6 +73,35 @@ public sealed class AppVersion : IComparable<AppVersion>
     public override string ToString() => $"{Major}.{Minor}.{Patch}" + (Pre.Length > 0 ? "-" + Pre : "");
 }
 
+/// <summary>Which versions are offered as updates. Each channel includes the ones before it.</summary>
+public enum ReleaseChannel { Release, Beta, Alpha }
+
+public static class ReleaseChannels
+{
+    public const string Release = "release", Beta = "beta", Alpha = "alpha";
+
+    static readonly Regex BetaName = new(@"^beta\.?\d*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    /// <summary>The channel a setting names; anything unknown is the careful one, Release.</summary>
+    public static ReleaseChannel Parse(string? setting)
+        => string.Equals(setting, Alpha, StringComparison.OrdinalIgnoreCase) ? ReleaseChannel.Alpha
+         : string.Equals(setting, Beta, StringComparison.OrdinalIgnoreCase) ? ReleaseChannel.Beta : ReleaseChannel.Release;
+
+    /// <summary>
+    /// The smallest channel that offers a version, decided by its name ("-Beta2", "-Alpha1", none). Anything unclear (another
+    /// suffix, or no suffix although GitHub marks it as pre-release) is only offered on Alpha, which gets every version.
+    /// </summary>
+    public static ReleaseChannel Of(AppVersion version, bool flaggedPrerelease)
+    {
+        if (!version.IsPrerelease) return flaggedPrerelease ? ReleaseChannel.Alpha : ReleaseChannel.Release;
+        return BetaName.IsMatch(version.Pre) ? ReleaseChannel.Beta : ReleaseChannel.Alpha;
+    }
+
+    /// <summary>Whether a found release may be offered on this channel (also for one kept from an earlier check).</summary>
+    public static bool Offers(string? setting, UpdateInfo u)
+        => AppVersion.TryParse(u.Tag) is { } v && Of(v, u.Prerelease && !v.IsPrerelease) <= Parse(setting);
+}
+
 /// <summary>A newer release found on GitHub. Plain properties so it can be kept in the settings file.</summary>
 public sealed class UpdateInfo
 {
@@ -104,7 +133,7 @@ sealed class NoSelfInstall(Regex name) : IUpdateInstaller
 public static class UpdateChecker
 {
     public const string Repo = "Zytrel/Jotter";
-    public static string ListUrl => $"https://api.github.com/repos/{Repo}/releases?per_page=30";
+    public static string ListUrl => $"https://api.github.com/repos/{Repo}/releases?per_page=100";
     /// <summary>The installer built by installer/build-installer.ps1 for a Release build.</summary>
     public static readonly Regex WindowsInstallerName = new(@"^Jotter-Setup-v.+-Release\.exe$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     /// <summary>The platform's installer rule; the UI sets it at start-up (default: the Windows installer name, nothing can be started).</summary>
@@ -114,7 +143,7 @@ public static class UpdateChecker
     /// <summary>True when the check may happen now: at most once a day, unless the last attempt is in the future (clock change).</summary>
     public static bool Due(DateTime last, DateTime now) => last > now || now - last >= TimeSpan.FromHours(24);
 
-    public static async Task<UpdateResult> CheckAsync(string currentVersion, bool includePrereleases, CancellationToken ct, HttpMessageHandler? handler = null, TimeSpan? timeout = null)
+    public static async Task<UpdateResult> CheckAsync(string currentVersion, string channel, CancellationToken ct, HttpMessageHandler? handler = null, TimeSpan? timeout = null)
     {
         try
         {
@@ -123,7 +152,7 @@ public static class UpdateChecker
             req.Headers.Accept.ParseAdd("application/vnd.github+json");
             using var resp = await http.SendAsync(req, ct);
             if (!resp.IsSuccessStatusCode) return new(null, $"HTTP {(int)resp.StatusCode}");
-            return new(Pick(await resp.Content.ReadAsStringAsync(ct), currentVersion, includePrereleases), null);
+            return new(Pick(await resp.Content.ReadAsStringAsync(ct), currentVersion, channel), null);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         // Everything else is a failed check, also the HttpClient timeout (a TaskCanceledException): thrown out of a timer tick or a
@@ -132,7 +161,7 @@ public static class UpdateChecker
     }
 
     /// <summary>The newest release that is newer than <paramref name="currentVersion"/> and allowed by the channel, or null.</summary>
-    public static UpdateInfo? Pick(string json, string currentVersion, bool includePrereleases, IUpdateInstaller? installer = null)
+    public static UpdateInfo? Pick(string json, string currentVersion, string channel, IUpdateInstaller? installer = null)
     {
         var assetName = (installer ?? Installer).AssetName;
         var current = AppVersion.TryParse(currentVersion);
@@ -147,7 +176,7 @@ public static class UpdateChecker
             var v = AppVersion.TryParse(tag);
             if (v == null) continue;
             var pre = Bool(r, "prerelease") || v.IsPrerelease;
-            if (pre && !includePrereleases) continue;
+            if (ReleaseChannels.Of(v, Bool(r, "prerelease")) > ReleaseChannels.Parse(channel)) continue;
             if (v.CompareTo(current) <= 0 || (bestVersion != null && v.CompareTo(bestVersion) <= 0)) continue;
             var info = new UpdateInfo { Version = v.ToString(), Tag = tag, Prerelease = pre, PageUrl = SafePage(Str(r, "html_url"), tag) };
             if (r.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)

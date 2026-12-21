@@ -356,7 +356,7 @@ public partial class MainWindow : Window
         if (!SaveTranscript()) return;
         var folderBefore = folder;
         var driveBefore = settings.Drive.Usable ? settings.Drive.FolderId : "";   // the Drive dialog saves its settings at once, so the old folder has to be noted before
-        var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm), update, pre => CheckUpdatesAsync(manual: true, includePrereleases: pre), SaveDriveNow, openDrive).OwnedBy(this);
+        var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm), update, channel => CheckUpdatesAsync(manual: true, channel), SaveDriveNow, openDrive).OwnedBy(this);
         // The window may delete or replace model files: release the loaded models first (they are loaded again at the next run).
         if (!scanning) DisposeModels();
         // The settings open as a sheet on the right side of this window; the rest is dimmed meanwhile.
@@ -379,8 +379,8 @@ public partial class MainWindow : Window
         settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
         var declickChanged = settings.DeclickAudio != r.DeclickAudio;
         settings.DeclickAudio = r.DeclickAudio;
-        var channelChanged = settings.UpdatePrereleases != r.UpdatePrereleases;
-        settings.CheckForUpdates = r.CheckForUpdates; settings.AutoUpdate = r.AutoUpdate; settings.UpdatePrereleases = r.UpdatePrereleases; settings.UpdatePopup = r.UpdatePopup;
+        var channelChanged = settings.UpdateChannel != r.UpdateChannel;
+        settings.CheckForUpdates = r.CheckForUpdates; settings.AutoUpdate = r.AutoUpdate; settings.UpdateChannel = r.UpdateChannel; settings.UpdatePopup = r.UpdatePopup;
         if (channelChanged) { settings.LastUpdateCheck = DateTime.MinValue; update = null; settings.PendingUpdate = null; }   // another channel: look again
         try { settings.Save(); Log.Info("Settings saved. " + settings.Api.KeySummary()); }
         catch (Exception ex) { Log.Error("Settings could not be saved", ex); JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
@@ -716,9 +716,9 @@ public partial class MainWindow : Window
 
     void StartUpdateChecks()
     {
-        // A kept offer counts only while it is still newer than this version (the user may have updated by hand).
+        // A kept offer counts only while it is still newer than this version (the user may have updated by hand) and fits the channel.
         var kept = settings.PendingUpdate;
-        update = kept != null && IsNewer(kept.Tag) ? kept : null;
+        update = kept != null && IsNewer(kept.Tag) && ReleaseChannels.Offers(settings.UpdateChannel, kept) ? kept : null;
         if (update == null && settings.PendingUpdate != null) { settings.PendingUpdate = null; try { settings.Save(); } catch { } }
         UpdateTray();
         updateTimer ??= new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromHours(3) };
@@ -733,14 +733,16 @@ public partial class MainWindow : Window
     async Task UpdateTickAsync()
     {
         if (!settings.CheckForUpdates || installingUpdate || !UpdateChecker.Due(settings.LastUpdateCheck, DateTime.Now)) { await MaybeAutoUpdateAsync(); return; }
-        await CheckUpdatesAsync(manual: false, settings.UpdatePrereleases);
+        await CheckUpdatesAsync(manual: false, settings.UpdateChannel);
     }
 
     /// <summary>One request to GitHub. Manual checks (the "Check now" button) ignore the daily limit and never open the popup.</summary>
-    async Task<UpdateResult> CheckUpdatesAsync(bool manual, bool includePrereleases)
+    async Task<UpdateResult> CheckUpdatesAsync(bool manual, string channel)
     {
-        var r = await Task.Run(() => UpdateChecker.CheckAsync(VersionInfo.Current, includePrereleases, CancellationToken.None));
+        var r = await Task.Run(() => UpdateChecker.CheckAsync(VersionInfo.Current, channel, CancellationToken.None));
         if (r.Error != null) { Log.Info("Update check: " + r.Error); return r; }
+        // "Check now" with a channel that is not saved (yet): only show the result, never keep or install it.
+        if (channel != settings.UpdateChannel) return r;
         settings.LastUpdateCheck = DateTime.Now;
         var isNew = r.Update != null && r.Update.Tag != update?.Tag;
         update = r.Update;
