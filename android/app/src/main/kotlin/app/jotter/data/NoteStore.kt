@@ -337,9 +337,12 @@ class NoteStore(private val context: Context, treeUri: String) {
                         write(target, fallback)
                         (resolver.openInputStream(target.uri) ?: error("Cannot read $name")).let { sha256(it) }.contentEquals(sha256(fallback.inputStream()))
                     }.getOrDefault(false)
-                    if (!back && saved != null) {
+                    if (!back && fallback != null) {
+                        // The caller's copy ([previous]) is a temporary file that is deleted when the edit ends: the only good
+                        // version left is moved to the app's own storage, where it stays.
                         rescue = true
-                        android.util.Log.w("Jotter", "Replacing $name failed and so did putting it back; its previous content is kept at ${saved.path}")
+                        val kept = saved ?: runCatching { keepFile(fallback, name) }.getOrNull() ?: fallback
+                        android.util.Log.w("Jotter", "Replacing $name failed and so did putting it back; its previous content is kept at ${kept.path}")
                     }
                     if (back || (existing == null && side == null)) {
                         runCatching { side?.delete() }
@@ -358,9 +361,24 @@ class NoteStore(private val context: Context, treeUri: String) {
      * A private copy of [file] in the app's own storage (not the cache, which the system may clear), to put back when replacing
      * it fails halfway. It is removed once the file is written, or put back and checked.
      */
-    private fun keepCopy(file: DocumentFile, name: String): java.io.File {
+    private fun keepFile(file: java.io.File, name: String): java.io.File {
+        val copy = rescueFile(name)
+        try {
+            file.inputStream().use { input -> copy.outputStream().use { input.copyTo(it) } }
+            return copy
+        } catch (e: Exception) {
+            copy.delete()
+            throw e
+        }
+    }
+
+    private fun rescueFile(name: String): java.io.File {
         val dir = java.io.File(context.filesDir, "rescue").apply { mkdirs() }
-        val copy = java.io.File(dir, System.currentTimeMillis().toString() + "-" + name.replace(Regex("[^A-Za-z0-9._ -]"), "_"))
+        return java.io.File(dir, System.currentTimeMillis().toString() + "-" + name.replace(Regex("[^A-Za-z0-9._ -]"), "_"))
+    }
+
+    private fun keepCopy(file: DocumentFile, name: String): java.io.File {
+        val copy = rescueFile(name)
         try {
             (resolver.openInputStream(file.uri) ?: error("Cannot read $name")).use { input -> copy.outputStream().use { input.copyTo(it) } }
             return copy
@@ -471,6 +489,15 @@ class NoteStore(private val context: Context, treeUri: String) {
          * on the watch). Such a file is not "maybe still growing", however new it is.
          */
         fun wroteCompletely(fileName: String) = fileName in COMPLETE
+
+        /** How long after its last change an unnamed recording written by something else may still be growing. */
+        const val SETTLE_MS = 3_000L
+
+        /** Unnamed recordings that were written within the last moments by something other than this app: they wait. */
+        fun stillWritten(notes: List<Note>): Set<String> {
+            val now = System.currentTimeMillis()
+            return notes.filter { !it.named && now - it.modifiedAt in 0..SETTLE_MS && !wroteCompletely(it.fileName) }.mapTo(HashSet()) { it.baseName }
+        }
         val AUDIO_EXTENSIONS = setOf("m4a", "mp3", "wav", "ogg", "opus", "aac", "flac", "amr", "3gp", "mp4")
     }
 }

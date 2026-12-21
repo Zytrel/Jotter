@@ -101,7 +101,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val settingsStore = SettingsStore(app)
     private val secrets = SecretStore(app)
     private val unread = UnreadTracker(app)
-    private val lock = Mutex()
+    /** Shared with the watch-recording worker: only one of them processes notes at a time (see [WearProcessWorker.processLock]). */
+    private val lock = WearProcessWorker.processLock
     private var all: List<Note> = emptyList()
     private val errors = mutableMapOf<String, String>()
     private var job: Job? = null
@@ -197,10 +198,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Unnamed recordings that were written within the last moments by something other than this app (see [NoteStore.createAudio]). */
-    private fun stillWritten(notes: List<Note>): Set<String> {
-        val now = System.currentTimeMillis()
-        return notes.filter { !it.named && now - it.modifiedAt in 0..SETTLE_MS && !NoteStore.wroteCompletely(it.fileName) }.mapTo(HashSet()) { it.baseName }
-    }
+    private fun stillWritten(notes: List<Note>): Set<String> = NoteStore.stillWritten(notes)
 
     private var laterJob: Job? = null
 
@@ -658,7 +656,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val PURGE_EVERY_MS = 60L * 60 * 1000
         /** How long a recording written by another app is left alone: it may still be growing. */
-        const val SETTLE_MS = 3_000L
+        const val SETTLE_MS = NoteStore.SETTLE_MS
     }
 
     override fun onCleared() {

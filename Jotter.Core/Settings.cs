@@ -125,7 +125,7 @@ public class Settings
             if (File.Exists(PathOnDisk))
             {
                 var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(PathOnDisk)) ?? new();
-                var migrated = s.Migrate(autostartEnabled); var reconciled = s.Drive.ReconcileClient();
+                var migrated = s.Migrate(autostartEnabled); var reconciled = s.Drive.ReconcileClient() | s.Drive.DropUnreadableToken();
                 if (migrated || reconciled) { try { s.Save(); } catch { } }
                 Log.Info("Settings loaded; API: " + s.Api.KeySummary());
                 return s;
@@ -270,6 +270,18 @@ public class DriveSettings
         Log.Info("The stored Google sign-in belongs to another client: dropped");
         RefreshTokenProtected = ""; TokenClientId = ""; AccountHint = ""; FolderId = ""; FolderPath = "";
         ReauthNeeded = true; ReauthNoticed = false;
+        return true;
+    }
+
+    /// <summary>
+    /// A stored sign-in that cannot be decrypted here (another Windows account, a damaged value) is no sign-in: it is shown as
+    /// expired, so the user signs in again instead of seeing "signed in" while every sync fails. Returns true when something changed.
+    /// </summary>
+    public bool DropUnreadableToken(ISecretStore? store = null)
+    {
+        if (RefreshTokenProtected.Length == 0 || (store ?? SecretStores.Current).Unprotect(RefreshTokenProtected).Length > 0) return false;
+        Log.Info("The stored Google sign-in cannot be read on this account: dropped");
+        MarkExpired();
         return true;
     }
 

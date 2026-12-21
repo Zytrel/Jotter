@@ -9,6 +9,13 @@ bzw. "## Version (Datum)") und gleich viele Einträge.
 
 - Windows: Eine Google-Drive-Anmeldung, die Google nicht mehr akzeptiert, wird nicht mehr als „Angemeldet“ gezeigt: Die Wolke wird rot mit „Anmeldung abgelaufen“, das gespeicherte Token wird verworfen, und ein einmaliger Hinweis bittet um eine neue Anmeldung.
 
+- Android: Eine Offline-Bearbeitung auf dem Handy überschreibt keine neuere Fassung auf Drive mehr (und setzt deren Titel nicht zurück), solange eine Umbenennung von einem anderen Gerät noch nicht übernommen werden kann; die Notiz bleibt unangetastet, bis die Umbenennung klappt.
+- Windows: Benennt Drive eine Aufnahme in einen Namen um, den lokal schon eine andere Aufnahme trägt, wartet die Umbenennung, statt die Drive-Datei der falschen Aufnahme zuzuordnen.
+- Windows und Android: Ein hier erstelltes Transkript folgt der Aufnahme, wenn ein anderes Gerät sie umbenennt, sodass kein Transkript zurückbleibt.
+- Android: Aufnahmen von der Uhr werden nicht mehr doppelt verarbeitet (auch nicht bei minimierter App), werden auch dann verarbeitet, wenn die Bestätigung an die Uhr scheitert, und warten, solange noch etwas anderes in sie schreibt.
+- Android: Lässt sich eine Bearbeitung (Klicks filtern, Normalisieren, Kürzen) nicht schreiben und der alte Inhalt nicht zurücklegen, bleibt eine private Kopie des alten Audios erhalten.
+- Windows: Eine Google-Anmeldung, die auf diesem Windows-Konto nicht gelesen werden kann, wird als abgelaufen gezeigt, sodass du dich neu anmelden kannst.
+- Windows: Beim Update bleibt eine google-client.json, die du selbst neben das Programm gelegt hast.
 - Android: Eine neuere Fassung auf Drive landet nicht mehr im Drive-Papierkorb, wenn sich eine Umbenennung nicht klären ließ (beide Geräte vergaben denselben Titel, ein Download scheiterte nach einer Umbenennung, oder die Datei ließ sich hier nicht umbenennen). Eine solche Notiz bleibt unangetastet, bis die Umbenennung klappt.
 - Windows und Android: Geben beide Geräte einer neuen Aufnahme verschiedene Titel, folgt das Transkript der Aufnahme zum Drive-Titel, statt als zweites Transkript liegen zu bleiben.
 - Android: Die Notizliste zeigt den neuen Titel, wenn eine Aufnahme den Titel eines anderen Geräts übernimmt.

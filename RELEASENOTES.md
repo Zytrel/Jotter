@@ -9,6 +9,13 @@ or "## Version (date)") and the same number of entries.
 
 - Windows: a Google Drive sign-in that Google no longer accepts is no longer shown as "Signed in": the cloud icon turns red with "Sign-in expired", the stored token is dropped, and a one-time notice asks for a new sign-in.
 
+- Android: an offline edit on the phone no longer overwrites a newer version on Drive (or rolls back its title) while a rename from another device cannot be applied yet; the note stays untouched until the rename works.
+- Windows: when Drive renames a recording to a name another local recording already has, the rename waits instead of pairing the Drive file with the wrong recording.
+- Windows and Android: a transcript created here while another device renames the recording follows it to the new name, so no transcript is left behind.
+- Android: recordings from the watch are no longer processed twice (also not while the app is minimized), are still processed when the confirmation to the watch fails, and wait while something else is still writing them.
+- Android: if an edit (de-click, normalize, trim) cannot be written and the old content cannot be put back, a private copy of the old audio is kept.
+- Windows: a Google sign-in that cannot be read on this Windows account is shown as expired, so you can sign in again.
+- Windows: updating keeps a google-client.json you put next to the program yourself.
 - Android: a newer version on Drive is no longer moved to the Drive trash when a rename could not be settled (both devices gave the same title, a download failed after a rename, or the file could not be renamed here). Such a note is left alone until the rename works.
 - Windows and Android: when both devices title a new recording differently, the transcript follows the recording to the Drive title instead of staying behind as a second transcript.
 - Android: the note list shows the new title when a recording takes the title another device gave it.

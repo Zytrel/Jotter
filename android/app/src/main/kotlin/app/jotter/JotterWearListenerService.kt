@@ -25,6 +25,7 @@ class JotterWearListenerService : WearableListenerService() {
             input.use {
                 val header = WearHeader.parse(readLine(it))
                 if (inbox.alreadyReceived(header.id)) {
+                    app.jotter.data.WearProcessWorker.onReceived(this)   // the earlier run may have been cut off before it started the processing
                     ack(channel.nodeId, header.id)   // a retry of something already stored
                     return
                 }
@@ -32,8 +33,10 @@ class JotterWearListenerService : WearableListenerService() {
                 copyExactly(it, part, header.size)
                 inbox.store(header, part)
                 partial = null
+                // Stored: processing starts whether or not the watch hears about it (a failed ack makes the watch send it again,
+                // which is then recognized, see above).
+                app.jotter.data.WearProcessWorker.onReceived(this)
                 ack(channel.nodeId, header.id)
-                app.jotter.data.WearProcessWorker.onReceived(this)   // process it even when the app is not open
             }
         } catch (e: Exception) {
             // No ack: the watch keeps the recording and retries.

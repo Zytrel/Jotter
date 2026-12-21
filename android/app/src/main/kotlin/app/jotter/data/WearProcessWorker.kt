@@ -24,6 +24,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Processes recordings that arrived while the app is not open (from the watch): de-click/normalize/trim, transcription and title
@@ -44,6 +46,12 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
 
     override suspend fun doWork(): Result {
         if (appOpen > 0) return Result.success()   // the open app's view model picks the recording up (see [received])
+        // The view model also lives while the app is minimized and reacts to [received] too: the lock keeps the two from
+        // processing (and paying for) the same recording at once, and what is listed below is what the other one left.
+        return processLock.withLock { process() }
+    }
+
+    private suspend fun process(): Result {
         val app = applicationContext as Application
         val settings = SettingsStore(app).load()
         if (!settings.folderSet) return Result.success()   // the recording waits in the inbox until a folder is chosen
@@ -52,13 +60,16 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             runCatching { setForeground(getForegroundInfo()) }   // may be refused (quota, background start): then it runs as plain work
             runCatching { WearInbox(app).flush(store) }
             var notes = store.list()
+            // Something else may still be writing into the folder: those recordings wait for the next run.
+            val waiting = NoteStore.stillWritten(notes)
+            if (waiting.isNotEmpty()) enqueue(app, needsNetwork = false, delayMs = NoteStore.SETTLE_MS + 500)
             val unread = UnreadTracker(app)
             unread.sync(settings.folderUri, notes.map { it.baseName })
 
             if (settings.declickAudio || settings.normalizeAudio || settings.trimSilence) {
                 val editor = AudioEditor(app, store)
                 val drive = DriveManager.get(app)
-                notes.filter { !it.named && AudioEditor.editable(it) }.forEach { note ->
+                notes.filter { !it.named && AudioEditor.editable(it) && it.baseName !in waiting }.forEach { note ->
                     runCatching { editor.autoProcess(note, settings, drive.state.value.audio[note.fileName]) }
                         .onFailure { android.util.Log.w(TAG, "Processing ${note.fileName} failed: ${it.message}") }
                 }
@@ -68,7 +79,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             val secrets = SecretStore(app)
             val askable = if (settings.provider == ApiProvider.CUSTOM) settings.customUrl.isNotBlank() else secrets.hasKey(settings.provider)
             if (settings.useCloud && askable) {
-                val pending = notes.filter { !it.named || it.transcript == null }
+                val pending = notes.filter { (!it.named || it.transcript == null) && it.baseName !in waiting }
                 if (pending.isNotEmpty() && !Connectivity.isOnline(app)) {
                     enqueue(app, needsNetwork = true)   // try again as soon as there is a connection
                 } else if (pending.isNotEmpty()) {
@@ -117,10 +128,14 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             enqueue(context.applicationContext, needsNetwork = false)
         }
 
-        private fun enqueue(context: Context, needsNetwork: Boolean) {
+        /** One at a time between this worker and the view model. */
+        val processLock = Mutex()
+
+        private fun enqueue(context: Context, needsNetwork: Boolean, delayMs: Long = 0) {
             val request = OneTimeWorkRequestBuilder<WearProcessWorker>()
                 .apply {
                     if (needsNetwork) setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                    else if (delayMs > 0) setInitialDelay(delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)   // expedited work cannot be delayed
                     else setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 }
                 .build()

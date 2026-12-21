@@ -164,6 +164,7 @@ class DriveSync(
                     // against a change on Drive below instead of being taken for synced.
                     entry = if (entry.localChanged(old)) entry.copy(name = r.name) else entry.copy(name = r.name).withLocal(moved)
                     renamed++
+                    followTranscript(e.name, r.name, known)
                     state[r.id] = entry; save()   // remembered before the content is touched: a failed download must not make the
                                                    // renamed file look new here and the Drive file look deleted
                     log("Drive: renamed ${e.name} to ${r.name}")
@@ -218,6 +219,8 @@ class DriveSync(
             log("Drive: uploaded ${f.name}"); save()
         }
         for ((id, e) in state.toList()) {
+            // A held file's rename is still open: uploading the old local version now would overwrite the newer one on Drive.
+            if (id in held) continue
             val f = local.stat(e.name) ?: continue
             if (!e.localChanged(f)) continue
             val updated = remote.updateContent(id, DriveSyncRules.mimeOf(e.name), local.audioMark(e.name)) { local.open(e.name) }
