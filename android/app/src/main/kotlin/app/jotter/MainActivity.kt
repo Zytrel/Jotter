@@ -12,6 +12,11 @@ import app.jotter.ui.JotterTheme
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 
+    override fun onStop() {
+        app.jotter.data.WearProcessWorker.appOpen--
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Always dark, so the system bar icons stay light.
@@ -21,7 +26,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Processing only runs while the app is open, like the desktop app.
+        app.jotter.data.WearProcessWorker.appOpen++
+        // While the app is on screen the view model processes; otherwise the background worker does.
         vm.refresh(process = true)
     }
 }

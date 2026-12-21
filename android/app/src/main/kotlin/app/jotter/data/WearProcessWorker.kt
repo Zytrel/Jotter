@@ -1,0 +1,131 @@
+package app.jotter.data
+
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.ServiceInfo
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.work.CoroutineWorker
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import app.jotter.R
+import app.jotter.cloud.Connectivity
+import app.jotter.core.ApiProvider
+import app.jotter.cloud.DriveManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+
+/**
+ * Processes recordings that arrived while the app is not open (from the watch): de-click/normalize/trim, transcription and title
+ * when the cloud service is on, then the Drive sync. While the app is open its view model does the same, so this stays out of the way.
+ */
+class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+
+    override suspend fun getForegroundInfo(): ForegroundInfo {
+        val nm = applicationContext.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, applicationContext.getString(R.string.processing_channel), NotificationManager.IMPORTANCE_LOW))
+        val n = NotificationCompat.Builder(applicationContext, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_feather)
+            .setContentTitle(applicationContext.getString(R.string.processing_notification))
+            .setOngoing(true)
+            .build()
+        return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else ForegroundInfo(NOTIFICATION_ID, n)
+    }
+
+    override suspend fun doWork(): Result {
+        if (appOpen > 0) return Result.success()   // the open app's view model picks the recording up (see [received])
+        val app = applicationContext as Application
+        val settings = SettingsStore(app).load()
+        if (!settings.folderSet) return Result.success()   // the recording waits in the inbox until a folder is chosen
+        val store = NoteStore(app, settings.folderUri).takeIf { it.available } ?: return Result.success()
+        try {
+            runCatching { setForeground(getForegroundInfo()) }   // may be refused (quota, background start): then it runs as plain work
+            runCatching { WearInbox(app).flush(store) }
+            var notes = store.list()
+            val unread = UnreadTracker(app)
+            unread.sync(settings.folderUri, notes.map { it.baseName })
+
+            if (settings.declickAudio || settings.normalizeAudio || settings.trimSilence) {
+                val editor = AudioEditor(app, store)
+                val drive = DriveManager.get(app)
+                notes.filter { !it.named && AudioEditor.editable(it) }.forEach { note ->
+                    runCatching { editor.autoProcess(note, settings, drive.state.value.audio[note.fileName]) }
+                        .onFailure { android.util.Log.w(TAG, "Processing ${note.fileName} failed: ${it.message}") }
+                }
+                notes = store.list()
+            }
+
+            val secrets = SecretStore(app)
+            val askable = if (settings.provider == ApiProvider.CUSTOM) settings.customUrl.isNotBlank() else secrets.hasKey(settings.provider)
+            if (settings.useCloud && askable) {
+                val pending = notes.filter { !it.named || it.transcript == null }
+                if (pending.isNotEmpty() && !Connectivity.isOnline(app)) {
+                    enqueue(app, needsNetwork = true)   // try again as soon as there is a connection
+                } else if (pending.isNotEmpty()) {
+                    val pipeline = Pipeline(app, settings, secrets)
+                    pending.forEach { note ->
+                        try {
+                            val outcome = pipeline.process(store, note, allowDeleteWithoutSpeech = !note.named, renameToTitle = !note.named)
+                            if (outcome is Outcome.Renamed && outcome.newBase != outcome.oldBase) unread.rename(outcome.oldBase, outcome.newBase)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            android.util.Log.w(TAG, "Transcribing ${note.fileName} failed: ${e.message}")   // the note shows as not processed
+                        }
+                    }
+                    unread.sync(settings.folderUri, store.list().map { it.baseName })
+                }
+            }
+
+            val drive = DriveManager.get(app)
+            if (drive.enabled) drive.sync(store, settings.trash)
+            return Result.success()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w(TAG, "Background processing failed: ${e.message}")
+            return Result.retry()
+        }
+    }
+
+    companion object {
+        private const val TAG = "JotterWear"
+        private const val CHANNEL = "processing"
+        private const val NOTIFICATION_ID = 7202
+        private const val UNIQUE = "wear-process"
+
+        /** Number of visible activities: while the app is on screen its view model does the processing itself. */
+        @Volatile var appOpen = 0
+
+        private val _received = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        /** A recording was stored while the app is open: the view model lists and processes it. */
+        val received: SharedFlow<Unit> = _received.asSharedFlow()
+
+        /** Call after a recording from the watch is stored. */
+        fun onReceived(context: Context) {
+            _received.tryEmit(Unit)
+            enqueue(context.applicationContext, needsNetwork = false)
+        }
+
+        private fun enqueue(context: Context, needsNetwork: Boolean) {
+            val request = OneTimeWorkRequestBuilder<WearProcessWorker>()
+                .apply {
+                    if (needsNetwork) setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                    else setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                }
+                .build()
+            // APPEND_OR_REPLACE: a recording that arrives during a run gets its own run afterwards.
+            WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        }
+    }
+}

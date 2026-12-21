@@ -33,6 +33,7 @@ class JotterWearListenerService : WearableListenerService() {
                 inbox.store(header, part)
                 partial = null
                 ack(channel.nodeId, header.id)
+                app.jotter.data.WearProcessWorker.onReceived(this)   // process it even when the app is not open
             }
         } catch (e: Exception) {
             // No ack: the watch keeps the recording and retries.

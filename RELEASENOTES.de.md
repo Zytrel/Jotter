@@ -2,7 +2,8 @@
 
 Wichtige Änderungen an Jotter für Windows, Android und Wear OS. Neueste zuerst. Englisch: [RELEASENOTES.md](RELEASENOTES.md).
 
-Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Notes. Bitte synchron halten: gleiche Überschriften ("## Unreleased" bzw. "## Version (Datum)") und gleich viele Einträge.
+Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Notes. Bitte synchron halten: gleiche Überschriften ("## Unreleased" - Android: Aufnahmen von der Uhr werden im Hintergrund verarbeitet, auch bei geschlossener App: gespeichert, wie eingestellt entrauscht/normalisiert/getrimmt, bei aktivem Cloud-Dienst transkribiert und betitelt (ohne Verbindung wird gewartet) und mit Google Drive abgeglichen.
+bzw. "## Version (Datum)") und gleich viele Einträge.
 
 ## Unreleased
 
