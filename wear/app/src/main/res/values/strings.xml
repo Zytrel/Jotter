@@ -29,4 +29,7 @@
     <string name="auto_sync">Auto sync to phone</string>
     <string name="delete_after_sync">Delete after sync</string>
     <string name="paused">Paused</string>
+    <string name="status_phone_unreachable">Phone not reachable. Tap to retry</string>
+    <string name="status_no_confirmation">Phone app not confirming. Same app version?</string>
+    <string name="status_send_failed">Sending failed. Tap to retry</string>
 </resources>

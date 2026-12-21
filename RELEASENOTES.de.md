@@ -7,6 +7,7 @@ bzw. "## Version (Datum)") und gleich viele Einträge.
 
 ## Unreleased
 
+- Wear OS: Das Menü zeigt, warum Notizen noch warten (Handy nicht erreichbar, Handy bestätigt nicht, Senden fehlgeschlagen), beim Öffnen der App wird sofort gesendet, und das Wischen nach oben folgt dem Finger und blendet das Menü weich ein.
 - Windows: Eine Google-Drive-Anmeldung, die Google nicht mehr akzeptiert, wird nicht mehr als „Angemeldet“ gezeigt: Die Wolke wird rot mit „Anmeldung abgelaufen“, das gespeicherte Token wird verworfen, und ein einmaliger Hinweis bittet um eine neue Anmeldung.
 
 - Android: Eine neuere Fassung auf Drive landet nicht mehr im Drive-Papierkorb, wenn sich eine Umbenennung nicht klären ließ (beide Geräte vergaben denselben Titel, ein Download scheiterte nach einer Umbenennung, oder die Datei ließ sich hier nicht umbenennen). Eine solche Notiz bleibt unangetastet, bis die Umbenennung klappt.

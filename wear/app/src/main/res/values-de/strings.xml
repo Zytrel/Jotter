@@ -29,4 +29,7 @@
     <string name="auto_sync">Automatisch zum Handy senden</string>
     <string name="delete_after_sync">Nach Sync löschen</string>
     <string name="paused">Pausiert</string>
+    <string name="status_phone_unreachable">Handy nicht erreichbar. Tippen zum Wiederholen</string>
+    <string name="status_no_confirmation">Handy-App bestätigt nicht. Gleiche App-Version?</string>
+    <string name="status_send_failed">Senden fehlgeschlagen. Tippen zum Wiederholen</string>
 </resources>

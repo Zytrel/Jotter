@@ -32,6 +32,14 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -87,7 +95,8 @@ class MainActivity : ComponentActivity() {
             readIntent(intent)
         }
         val store = NoteStore.get(this)
-        SendWorker.enqueue(this)
+        // Opening the app tries right away, even when an earlier retry is still waiting out its backoff.
+        SendWorker.enqueue(this, now = true, force = false)
         SendWorker.schedulePeriodic(this)
         refreshPermission()
         setContent {
@@ -192,15 +201,33 @@ private fun Screen(
     var page by remember { mutableStateOf(Page.Main) }
     val context = LocalContext.current
     val pending by store.pendingCount.collectAsStateWithLifecycle()
+    val sendStatus by store.sendStatus.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    // 1 = fully shown. The menu slides in from below after the swipe up; the main page follows the finger meanwhile.
+    val menuEnter = remember { Animatable(1f) }
+    val drag = remember { Animatable(0f) }
+    fun openMenu() {
+        scope.launch {
+            menuEnter.snapTo(0f)
+            page = Page.Menu
+            drag.snapTo(0f)
+            menuEnter.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
+        }
+    }
     BackHandler(enabled = page != Page.Main) { page = if (page == Page.Settings) Page.Menu else Page.Main }
 
     // Graphite in the middle fading to black at the rim, so it blends into the watch's black bezel.
-    val fade = Brush.radialGradient(0.55f to Graphite, 1f to Color.Black)
+    val fade = remember { Brush.radialGradient(0.55f to Graphite, 1f to Color.Black) }
     Scaffold(modifier = Modifier.background(fade), timeText = { TimeText() }) {
         @Composable
         fun Render(p: Page) = when (p) {
             Page.Menu -> MenuPage(
+                modifier = Modifier.graphicsLayer {
+                    alpha = menuEnter.value
+                    translationY = (1f - menuEnter.value) * 56.dp.toPx()
+                },
                 pending = pending,
+                sendStatus = sendStatus,
                 onOpenOnPhone = onOpenOnPhone,
                 onSendNow = { SendWorker.enqueue(context, now = true, manual = true) },
                 onSettings = { page = Page.Settings },
@@ -208,22 +235,28 @@ private fun Screen(
             Page.Settings -> SettingsPage()
             Page.Main -> Box(
                 modifier = Modifier.fillMaxSize()
-                    // Swiping up or a long press anywhere opens the menu, like on the reference recorder.
+                    // Swiping up (the page follows the finger) or a long press opens the menu, like on the reference recorder.
                     .pointerInput(Unit) {
-                        var dragged = 0f
+                        val trigger = 40.dp.toPx()
+                        val maxPull = 120.dp.toPx()
                         detectVerticalDragGestures(
-                            onDragStart = { dragged = 0f },
-                            onDragEnd = { dragged = 0f },
-                            onDragCancel = { dragged = 0f },
-                        ) { _, delta ->
-                            dragged += delta
-                            if (dragged < -24.dp.toPx()) {
-                                dragged = 0f
-                                page = Page.Menu
-                            }
+                            onDragStart = { scope.launch { drag.stop() } },
+                            onDragEnd = {
+                                if (drag.value < -trigger) openMenu() else scope.launch { drag.animateTo(0f, spring(stiffness = Spring.StiffnessMedium)) }
+                            },
+                            onDragCancel = { scope.launch { drag.animateTo(0f, spring(stiffness = Spring.StiffnessMedium)) } },
+                        ) { change, delta ->
+                            change.consume()
+                            // Only upwards; resistance grows with the distance.
+                            val next = (drag.value + delta * 0.6f).coerceIn(-maxPull, 0f)
+                            scope.launch { drag.snapTo(next) }
                         }
                     }
-                    .combinedClickable(onClick = {}, onLongClick = { page = Page.Menu }),
+                    .combinedClickable(onClick = {}, onLongClick = { openMenu() })
+                    .graphicsLayer {
+                        translationY = drag.value
+                        alpha = 1f + drag.value / (4f * 120.dp.toPx())
+                    },
             ) {
                 MainPage(state, hasPermission, onAllow, onRecord, onPause, onDiscard, onSave)
             }
@@ -350,11 +383,11 @@ private fun SideButton(icon: Int, description: Int, onClick: () -> Unit) {
  */
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
-private fun WatchList(content: ScalingLazyListScope.() -> Unit) {
+private fun WatchList(modifier: Modifier = Modifier, content: ScalingLazyListScope.() -> Unit) {
     val list = rememberScalingLazyListState()
     val focus = rememberActiveFocusRequester()
     ScalingLazyColumn(
-        modifier = Modifier.fillMaxSize().rotaryScrollable(RotaryScrollableDefaults.behavior(list), focus),
+        modifier = modifier.fillMaxSize().rotaryScrollable(RotaryScrollableDefaults.behavior(list), focus),
         state = list,
         horizontalAlignment = Alignment.CenterHorizontally,
         content = content,
@@ -362,8 +395,8 @@ private fun WatchList(content: ScalingLazyListScope.() -> Unit) {
 }
 
 @Composable
-private fun MenuPage(pending: Int, onOpenOnPhone: () -> Unit, onSendNow: () -> Unit, onSettings: () -> Unit) {
-    WatchList {
+private fun MenuPage(modifier: Modifier = Modifier, pending: Int, sendStatus: SendStatus, onOpenOnPhone: () -> Unit, onSendNow: () -> Unit, onSettings: () -> Unit) {
+    WatchList(modifier) {
         item {
             Chip(
                 onClick = onOpenOnPhone,
@@ -378,7 +411,19 @@ private fun MenuPage(pending: Int, onOpenOnPhone: () -> Unit, onSendNow: () -> U
                 onClick = onSendNow,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.waiting_to_send, pending)) },
-                secondaryLabel = { Text(stringResource(R.string.send_now)) },
+                secondaryLabel = {
+                    Text(
+                        stringResource(
+                            when (sendStatus) {
+                                SendStatus.PHONE_UNREACHABLE -> R.string.status_phone_unreachable
+                                SendStatus.AWAITING_ACK -> R.string.status_no_confirmation
+                                SendStatus.FAILED -> R.string.status_send_failed
+                                SendStatus.IDLE -> R.string.send_now
+                            },
+                        ),
+                        color = if (sendStatus == SendStatus.IDLE) Color.Unspecified else MaterialTheme.colors.error,
+                    )
+                },
                 colors = ChipDefaults.secondaryChipColors(),
             )
         }
