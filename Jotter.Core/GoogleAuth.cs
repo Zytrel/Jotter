@@ -7,7 +7,11 @@ using System.Text.Json;
 namespace Jotter.Core;
 
 /// <summary>The sign-in is no longer valid (revoked, expired or never done); the user has to sign in again.</summary>
-public class DriveAuthException(string message) : Exception(message);
+/// <param name="signInExpired">Google rejected the stored sign-in itself (revoked, expired, wrong client): the user has to sign in again.</param>
+public class DriveAuthException(string message, bool signInExpired = false) : Exception(message)
+{
+    public bool SignInExpired { get; } = signInExpired;
+}
 
 /// <summary>
 /// Google OAuth for desktop apps: the browser sign-in returns to a local loopback address (PKCE), and the long-lived refresh
@@ -127,7 +131,7 @@ public class GoogleAuth(string clientId, string clientSecret, string refreshToke
         var body = await resp.Content.ReadAsStringAsync(ct);
         if (resp.IsSuccessStatusCode) return string.IsNullOrWhiteSpace(body) ? JsonDocument.Parse("{}").RootElement : JsonDocument.Parse(body).RootElement.Clone();
         var (err, desc) = ParseError(body);
-        if (err == "invalid_grant") throw new DriveAuthException("The Google sign-in has expired or was revoked. Please sign in again in the Google Drive settings.");
+        if (err is "invalid_grant" or "invalid_client" or "unauthorized_client") throw new DriveAuthException("The Google sign-in has expired or was revoked. Please sign in again in the Google Drive settings.", signInExpired: true);
         throw new DriveAuthException($"Google sign-in error ({(int)resp.StatusCode}): {err} {desc}".Trim());
     }
 

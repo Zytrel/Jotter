@@ -96,10 +96,11 @@ public partial class DriveSettingsWindow : Window
 
     void Refresh()
     {
-        signState.Text = Result.SignedIn
+        var expired = !Result.SignedIn && Result.ReauthNeeded;
+        signState.Text = expired ? Strings.Get("DriveExpired") : Result.SignedIn
             ? Strings.Get("DriveSignedIn", Result.AccountHint.Length > 0 ? Result.AccountHint : "Google")
             : Strings.Get("DriveNotSignedIn");
-        signState.Foreground = Result.SignedIn ? Res("Text") : Res("Muted");
+        signState.Foreground = expired ? Res("Danger") : Result.SignedIn ? Res("Text") : Res("Muted");
         signInBtn.Content = Strings.Get(Result.SignedIn ? "DriveSignInAgain" : "DriveSignIn");
         signOutBtn.IsEnabled = Result.SignedIn;
     }
@@ -123,7 +124,7 @@ public partial class DriveSettingsWindow : Window
         try
         {
             var token = await auth.SignInAsync(url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }), signInCts.Token);
-            Result.ClientId = clientId.Text.Trim(); if (secret.Password.Length > 0 && secret.Password != SecretPlaceholder) Result.ClientSecret = secret.Password; Result.RefreshToken = token;
+            Result.ClientId = clientId.Text.Trim(); if (secret.Password.Length > 0 && secret.Password != SecretPlaceholder) Result.ClientSecret = secret.Password; Result.RefreshToken = token; Result.MarkSignedIn(CurrentClientId);
             signedInHere = true;
             var drive = new DriveClient(auth);
             try { Result.AccountHint = await drive.AccountEmailAsync(); } catch (Exception ex) { Log.Info("Reading the Drive account failed: " + ex.Message); }
@@ -138,7 +139,7 @@ public partial class DriveSettingsWindow : Window
     async void SignOut_Click(object sender, RoutedEventArgs e)
     {
         try { await MakeAuth().SignOutAsync(); } catch (Exception ex) { Log.Info("Sign-out: " + ex.Message); }
-        Result.RefreshTokenProtected = ""; Result.AccountHint = ""; Result.FolderId = ""; Result.FolderPath = "";
+        Result.RefreshTokenProtected = ""; Result.AccountHint = ""; Result.FolderId = ""; Result.FolderPath = ""; Result.TokenClientId = ""; Result.ReauthNeeded = false;
         Log.Info("Signed out of Google Drive");
         Refresh();
     }

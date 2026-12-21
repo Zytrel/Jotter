@@ -75,7 +75,7 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
     {
         string msg = body;
         try { msg = JsonDocument.Parse(body).RootElement.GetProperty("error").GetProperty("message").GetString() ?? body; } catch { }
-        if (code == 401) return new DriveAuthException("Google Drive refused the sign-in: " + msg);
+        if (code == 401) return new DriveAuthException("Google Drive refused the sign-in: " + msg, signInExpired: true);
         if (code == 403 && body.Contains("accessNotConfigured")) return new DriveAuthException("The Google Drive API is not switched on for your Google Cloud project (APIs & Services > Library > Google Drive API > Enable).");
         return new IOException($"Google Drive error {code}: {msg}");
     }
