@@ -435,6 +435,25 @@ public class DriveSyncTests : IDisposable
         Assert.False((await Sync(d).SyncAsync()).Changed);
     }
 
+    [Fact] public async Task A_local_edit_that_keeps_size_and_time_is_kept_aside_before_a_download()
+    {
+        var d = new FakeDrive();
+        var id = d.Add("a.txt", "10:00", "text/plain");
+        await Sync(d).SyncAsync();
+        var path = Path.Combine(dir, "a.txt");
+        var time = File.GetLastWriteTimeUtc(path);
+        File.WriteAllText(path, "11:00");   // same length
+        File.SetLastWriteTimeUtc(path, time);   // and the same time: looks unchanged
+        ChangeOnDrive(d, id, content: "12:00", when: DateTime.UtcNow.AddHours(1));
+        await Sync(d).SyncAsync();
+        Assert.Equal("12:00", File.ReadAllText(path));
+        Assert.Equal("11:00", File.ReadAllText(Path.Combine(dir, DriveSync.ReplacedFolder, "a.txt")));
+        ChangeOnDrive(d, id, content: "13:00", when: DateTime.UtcNow.AddHours(2));
+        await Sync(d).SyncAsync();   // an unchanged file is just replaced, no copy
+        Assert.Equal("13:00", File.ReadAllText(path));
+        Assert.Single(Directory.GetFiles(Path.Combine(dir, DriveSync.ReplacedFolder)));
+    }
+
     [Fact] public async Task A_download_left_from_a_crash_is_removed_and_a_recent_one_is_left_alone()
     {
         var d = new FakeDrive();

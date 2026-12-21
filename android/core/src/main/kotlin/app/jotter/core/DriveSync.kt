@@ -264,6 +264,10 @@ class DriveSync(
                     // Changed on both sides: the newer one wins. A local winner stays marked as changed and is uploaded below.
                     if (r.modified <= file.modified) { log("Drive: ${r.name} changed on both sides; the local version is newer"); state[r.id] = entry; save(); continue }
                     if (!keptReplaced(r, held, heldNames, entry.name)) continue
+                } else if (file != null && entry.md5.isNotEmpty() && !md5Of(file.name).equals(entry.md5, ignoreCase = true)) {
+                    // Size and time say "unchanged", the content does not (a tool that keeps both): the local version is kept aside.
+                    log("Drive: ${r.name} was changed here although its size and time are the same; the local version is kept")
+                    if (!keptReplaced(r, held, heldNames, entry.name)) continue
                 }
                 download(r, file)
                 continue
@@ -506,12 +510,17 @@ class DriveSync(
     private fun sameContent(own: LocalFile, r: RemoteFile): Boolean {
         if (own.size != r.size) return false
         if (r.md5.isEmpty()) return true
+        return md5Of(own.name).equals(r.md5, ignoreCase = true)
+    }
+
+    /** The MD5 of the local file [name] (one read; used only for the file about to be compared or replaced). */
+    private fun md5Of(name: String): String {
         val md5 = MessageDigest.getInstance("MD5")
-        local.open(own.name).use { input ->
+        local.open(name).use { input ->
             val buffer = ByteArray(65536)
             while (true) { val n = input.read(buffer); if (n < 0) break; md5.update(buffer, 0, n) }
         }
-        return md5.digest().toHexString().equals(r.md5, ignoreCase = true)
+        return md5.digest().toHexString()
     }
 
     private class DestinationChanged : Exception()
