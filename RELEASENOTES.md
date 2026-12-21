@@ -8,6 +8,9 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ## Unreleased
 
+- Watch: the menu is centred and appears complete at once.
+- Watch: switching on auto sync sends waiting recordings right away.
+- Watch: no more false "Same app version?" warning while sending.
 - Windows and Android: "Trim silence" also cuts a recording that was stopped late.
 - Android: the note's Play button is a gold disc like the record button.
 - Android: "Recording…" is centred under the time.

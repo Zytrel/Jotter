@@ -40,6 +40,14 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             )
         }
 
+        /**
+         * "Auto sync" was just switched on: sends what is waiting now. Notes sent a moment ago and still waiting for the ack
+         * are left alone. A pass that is already sending is not interrupted, or its note would go out twice.
+         */
+        fun sendWaiting(context: Context) {
+            if (!NoteSender.isSending) enqueue(context, now = true, force = false)
+        }
+
         /** Schedules a send pass; [now] replaces a pending retry so that the pass starts immediately. */
         fun enqueue(context: Context, now: Boolean = false, manual: Boolean = false, force: Boolean = now) {
             val request = OneTimeWorkRequestBuilder<SendWorker>()

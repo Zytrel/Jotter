@@ -3,6 +3,8 @@ package app.jotter.wear
 import android.content.Context
 import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.Wearable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 
 object Protocol {
@@ -18,15 +20,25 @@ class NoteSender(private val context: Context) {
     /** Result of one send pass. */
     enum class Outcome { NOTHING_PENDING, PHONE_UNREACHABLE, SENT_AWAITING_ACK, FAILED }
 
-    suspend fun sendPending(force: Boolean = false): Outcome {
+    /** Passes never overlap (one-time and periodic work could), so a note is not sent by two of them at once. */
+    suspend fun sendPending(force: Boolean = false): Outcome = passes.withLock {
+        try {
+            sendPass(force)
+        } finally {
+            store.sendTracker.stopped()
+        }
+    }
+
+    private suspend fun sendPass(force: Boolean): Outcome {
         val notes = store.pending()
         if (notes.isEmpty()) {
-            store.setSendStatus(SendStatus.IDLE)
+            store.sendTracker.idle()
             return Outcome.NOTHING_PENDING
         }
+        store.sendTracker.sending()
         val node = runCatching { findPhone() }.getOrNull()
         if (node == null) {
-            store.setSendStatus(SendStatus.PHONE_UNREACHABLE)
+            store.sendTracker.unreachable()
             return Outcome.PHONE_UNREACHABLE
         }
         val now = System.currentTimeMillis()
@@ -43,7 +55,8 @@ class NoteSender(private val context: Context) {
                 failed = true
             }
         }
-        store.setSendStatus(if (failed) SendStatus.FAILED else SendStatus.AWAITING_ACK)
+        store.refresh()
+        if (failed) store.sendTracker.failed() else store.sendTracker.sent(store.pendingCount.value)
         return if (failed) Outcome.FAILED else Outcome.SENT_AWAITING_ACK
     }
 
@@ -70,5 +83,9 @@ class NoteSender(private val context: Context) {
 
     companion object {
         private const val RESEND_AFTER_MS = 2 * 60 * 1000L
+        private val passes = Mutex()
+
+        /** True while a pass is delivering notes. */
+        val isSending: Boolean get() = passes.isLocked
     }
 }
