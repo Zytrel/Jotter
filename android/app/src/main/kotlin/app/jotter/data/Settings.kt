@@ -39,6 +39,14 @@ data class JotterSettings(
     /** "m4a" (AAC) or "ogg" (Opus, Android 10+). */
     val format: String = "m4a",
 
+    // Processing (new recordings, as in the Windows app; each can also be run by hand from the note view)
+    /** Turn down short thumps (record button, knocks) before normalizing and trimming. */
+    val declickAudio: Boolean = true,
+    /** Bring the volume to an even level. */
+    val normalizeAudio: Boolean = true,
+    /** Cut silence at the start and end. */
+    val trimSilence: Boolean = true,
+
     // Files
     /** Deleted recordings go to the "Recently deleted" folder first. */
     val trash: Boolean = true,
@@ -123,6 +131,9 @@ class SettingsStore(context: Context) {
         sampleRate = prefs.getInt("sampleRate", SoundQuality.Medium.sampleRate).takeIf { it in SAMPLE_RATES } ?: SoundQuality.Medium.sampleRate,
         bitRate = prefs.getInt("bitRate", SoundQuality.Medium.bitRate).takeIf { it in BIT_RATES } ?: SoundQuality.Medium.bitRate,
         format = prefs.getString("format", "m4a")?.takeIf { it in FORMATS } ?: "m4a",
+        declickAudio = prefs.getBoolean("declickAudio", true),
+        normalizeAudio = prefs.getBoolean("normalizeAudio", true),
+        trimSilence = prefs.getBoolean("trimSilence", true),
         trash = prefs.getBoolean("trash", true),
         trashDays = prefs.getInt("trashDays", 30).coerceIn(1, 365),
         hideFromMedia = prefs.getBoolean("hideFromMedia", true),
@@ -161,6 +172,9 @@ class SettingsStore(context: Context) {
             .putInt("sampleRate", s.sampleRate)
             .putInt("bitRate", s.bitRate)
             .putString("format", s.format)
+            .putBoolean("declickAudio", s.declickAudio)
+            .putBoolean("normalizeAudio", s.normalizeAudio)
+            .putBoolean("trimSilence", s.trimSilence)
             .putBoolean("trash", s.trash)
             .putInt("trashDays", s.trashDays)
             .putBoolean("hideFromMedia", s.hideFromMedia)

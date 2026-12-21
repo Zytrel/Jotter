@@ -208,17 +208,37 @@ class NoteStore(private val context: Context, treeUri: String) {
 
     fun isHiddenFromMedia(): Boolean = root?.findFile(NOMEDIA) != null
 
-    /** Copies the recording unchanged into the "Backup" subfolder. Throws if the copy fails, so the caller keeps the original. */
-    fun backup(note: Note) {
+    /** Copies the recording unchanged into the "Backup" subfolder and returns the copy's name. Throws if the copy fails, so the caller keeps the original. */
+    fun backup(note: Note): String {
         val dir = root ?: error("No audio folder")
         val backupDir = dir.findFile(BACKUP_FOLDER)?.takeIf { it.isDirectory } ?: dir.createDirectory(BACKUP_FOLDER) ?: error("Cannot create backup folder")
         var name = note.fileName
         var i = 2
         while (backupDir.findFile(name) != null) name = "${note.baseName} ($i).${note.extension}".also { i++ }
         val target = backupDir.createFile(mimeOf(note), name) ?: error("Cannot create backup file")
-        resolver.openInputStream(note.audio.uri)?.use { input ->
-            resolver.openOutputStream(target.uri)?.use { out -> input.copyTo(out) } ?: error("Cannot write backup")
-        } ?: error("Cannot read ${note.fileName}")
+        try {
+            resolver.openInputStream(note.audio.uri)?.use { input ->
+                resolver.openOutputStream(target.uri)?.use { out -> input.copyTo(out) } ?: error("Cannot write backup")
+            } ?: error("Cannot read ${note.fileName}")
+        } catch (e: Exception) {
+            target.delete()
+            throw e
+        }
+        return name
+    }
+
+    /** A copy in the "Backup" subfolder by its name; null when it is gone. */
+    fun findBackup(name: String): DocumentFile? =
+        root?.findFile(BACKUP_FOLDER)?.takeIf { it.isDirectory }?.findFile(name)?.takeIf { it.isFile }
+
+    /** Copies [file] (a recording or a backup) into the private [target] file. */
+    fun copyOut(file: DocumentFile, target: java.io.File) {
+        resolver.openInputStream(file.uri)?.use { input -> target.outputStream().use { input.copyTo(it) } } ?: error("Cannot read ${file.name}")
+    }
+
+    /** Replaces the content of the recording with [source]. Throws when the provider refuses. */
+    fun replaceAudio(note: Note, source: java.io.File) {
+        resolver.openOutputStream(note.audio.uri, "wt")?.use { out -> source.inputStream().use { it.copyTo(out) } } ?: error("Cannot write ${note.fileName}")
     }
 
     /** Deletes audio files directly inside the "Backup" folder whose copy is older than the period (file modified time = when the copy was made). Returns how many were removed. */

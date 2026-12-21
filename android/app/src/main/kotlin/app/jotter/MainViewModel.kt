@@ -12,7 +12,10 @@ import app.jotter.cloud.Connectivity
 import app.jotter.cloud.DriveManager
 import app.jotter.core.ApiProvider
 import app.jotter.core.NoteNaming
+import app.jotter.data.AudioAction
+import app.jotter.data.AudioEditor
 import app.jotter.data.AudioInfoCache
+import app.jotter.data.NoteAudio
 import app.jotter.data.JotterSettings
 import app.jotter.data.MissingKeyException
 import app.jotter.data.Note
@@ -76,6 +79,10 @@ data class UiState(
     val folderLost: Boolean = false,
     /** Contents of the "Recently deleted" folder; loaded when that screen opens. */
     val trash: List<TrashItem> = emptyList(),
+    /** The open note's audio state (null while it is measured, or when it cannot be edited). */
+    val audio: NoteAudio? = null,
+    /** An audio action (or Restore) runs on the open note. */
+    val audioBusy: Boolean = false,
 ) {
     val selected get() = notes.firstOrNull { it.key == selectedKey }
 
@@ -163,6 +170,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) { all = store.list() }
                 withContext(Dispatchers.IO) { unread.sync(s.folderUri, all.map { it.baseName }) }
                 publish(all)
+                if (process) autoProcess(store)
                 if (process && _state.value.cloudReady) runPipeline(store, all.filter { !it.named || it.transcript == null })
             }
             driveSync()
@@ -178,6 +186,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         rerunList = false
         job = null
         refresh(process = process)
+    }
+
+    /**
+     * De-click, normalize and trim new recordings (not yet titled) as the Processing settings say, before they are transcribed.
+     * Each content is looked at once; a failure leaves the recording as it is.
+     */
+    private suspend fun autoProcess(store: NoteStore) {
+        val s = _state.value.settings
+        if (!(s.declickAudio || s.normalizeAudio || s.trimSilence)) return
+        // A file that was written a moment ago may still be growing: it is taken on the next refresh.
+        val now = System.currentTimeMillis()
+        val pending = all.filter { !it.named && AudioEditor.editable(it) && now - it.modifiedAt > 3_000 }
+        if (pending.isEmpty()) return
+        val editor = AudioEditor(getApplication(), store)
+        var changed = false
+        pending.forEachIndexed { i, note ->
+            _state.update { it.copy(status = Status.Working(i, pending.size)) }
+            withContext(Dispatchers.IO) {
+                runCatching { if (editor.autoProcess(note, s)) changed = true }
+                    .onFailure { android.util.Log.w("Jotter", "Processing ${note.fileName} failed: ${it.message}") }
+            }
+        }
+        _state.update { it.copy(status = Status.Idle) }
+        if (changed) {
+            withContext(Dispatchers.IO) { all = store.list() }
+            publish(all)
+        }
     }
 
     private suspend fun runPipeline(store: NoteStore, pending: List<Note>) {
@@ -214,6 +249,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun publish(notes: List<Note>) {
         publishItems(notes)
+        // The open note's file changed (processed, downloaded from Drive): measure it again for its status line.
+        _state.value.selectedKey?.let { key ->
+            val note = notes.firstOrNull { it.baseName == key }
+            if (note != null && note.modifiedAt != analyzedStamp && !_state.value.audioBusy) analyzeAudio(key)
+        }
         // Duration and size are slow to read through the storage framework: fill them in afterwards.
         infoJob?.cancel()
         infoJob = viewModelScope.launch {
@@ -285,15 +325,82 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun select(key: String?) {
-        if (key == null) { _state.update { it.copy(selectedKey = null, transcript = "") }; return }
+        analysisJob?.cancel()
+        if (key == null) { _state.update { it.copy(selectedKey = null, transcript = "", audio = null) }; return }
         unread.markRead(key)
-        _state.update { it.copy(selectedKey = key, transcript = "") }
+        _state.update { it.copy(selectedKey = key, transcript = "", audio = if (it.selectedKey == key) it.audio else null) }
+        analyzeAudio(key)
         publishItems(all)
         if (player.state.value.key != key) play(key, start = false)
         viewModelScope.launch {
             val note = all.firstOrNull { it.baseName == key } ?: return@launch
             val text = withContext(Dispatchers.IO) { store()?.readTranscript(note).orEmpty() }
             _state.update { if (it.selectedKey == key) it.copy(transcript = text) else it }
+        }
+    }
+
+    private var analysisJob: Job? = null
+    private var analyzedStamp = 0L
+
+    /** Measures the open note's audio for the status line (thumps, loudness, silence); runs in the background. */
+    private fun analyzeAudio(key: String) {
+        analysisJob?.cancel()
+        val note = all.firstOrNull { it.baseName == key } ?: return
+        analyzedStamp = note.modifiedAt
+        if (!AudioEditor.editable(note)) { _state.update { it.copy(audio = null) }; return }
+        val store = store() ?: return
+        val declick = _state.value.settings.declickAudio
+        val mark = drive.state.value.audioMarks[note.fileName].orEmpty()
+        analysisJob = viewModelScope.launch {
+            val job = coroutineContext[Job]
+            val audio = withContext(Dispatchers.IO) {
+                runCatching { AudioEditor(getApplication(), store).analyze(note, declick, mark) { job?.isActive == false } }
+                    .onFailure { android.util.Log.w("Jotter", "Measuring ${note.fileName} failed: ${it.message}") }
+                    .getOrNull()
+            }
+            _state.update { if (it.selectedKey == key) it.copy(audio = audio) else it }
+        }
+    }
+
+    /**
+     * Runs an audio action on the open note, as offered in its status line. With the Backup setting off the original is only
+     * kept when [keepOriginal] (the user agreed to it), so Restore can still bring it back.
+     */
+    fun editAudio(action: AudioAction?, keepOriginal: Boolean = false) = audioJob { store, note, audio, editor ->
+        val s = _state.value.settings
+        val mark = drive.state.value.audioMarks[note.fileName].orEmpty()
+        if (action == null) editor.restore(note, audio.digest)
+        else editor.edit(note, action, s.declickAudio, s.backupOriginals || keepOriginal, mark, audio.digest)
+    }
+
+    /** Whether running [action] on the open note replaces it without keeping the original (Backup setting off, nothing kept yet). */
+    fun editLosesOriginal(): Boolean {
+        val audio = _state.value.audio ?: return false
+        return !_state.value.settings.backupOriginals && audio.edit?.original == null && (audio.edit == null || audio.edit.pristine)
+    }
+
+    private fun audioJob(block: (NoteStore, Note, NoteAudio, AudioEditor) -> Unit) {
+        val key = _state.value.selectedKey ?: return
+        val audio = _state.value.audio ?: return
+        val note = all.firstOrNull { it.baseName == key } ?: return
+        val store = store() ?: return
+        if (_state.value.audioBusy) return
+        _state.update { it.copy(audioBusy = true) }
+        viewModelScope.launch {
+            lock.withLock {
+                // The player lets go of the file while it is rewritten; it is loaded again below.
+                player.release()
+                val failure = withContext(Dispatchers.IO) { runCatching { block(store, note, audio, AudioEditor(getApplication(), store)) }.exceptionOrNull() }
+                if (failure != null) _state.update { it.copy(message = "Could not edit the recording: ${failure.message}") }
+                withContext(Dispatchers.IO) { all = store.list() }
+                publish(all)
+                _state.update { it.copy(audioBusy = false) }
+                if (_state.value.selectedKey == key) {
+                    play(key, start = false)
+                    analyzeAudio(key)
+                }
+            }
+            driveSync()
         }
     }
 

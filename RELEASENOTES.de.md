@@ -10,6 +10,7 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 - Android: Einstellung „Klangqualität“ (Hoch: 48 kHz, 160 kbps; Mittel: 44,1 kHz, 128 kbps; Niedrig: 32 kHz, 64 kbps) legt Abtastrate und Bitrate fest, beide lassen sich auch einzeln einstellen; die Anzeige des freien Speichers richtet sich nach der Bitrate.
 - Neue Standardwerte für neue Installationen. Windows: Stille kürzen an, Groq als vorgewählter Online-Dienst, Alpha-Versionen bei der Update-Prüfung aus. Android: Cloud-Dienst aus, Audio-Ordner vor Medien-Apps versteckt.
 - Windows und Android: About-Seite mit Version, Lizenz, Links und Mitwirkenden, dazu diese Release Notes als eigene Einstellungsseite.
+- Android: Audio-Verarbeitung wie unter Windows. Neue Aufnahmen werden von Klicks befreit, normalisiert und gekürzt (Einstellungen > Verarbeitung, jeder Schritt lässt sich abschalten). Die Notiz zeigt den Stand in einer eigenen Zeile unter dem Datum; noch nicht erledigte Schritte lassen sich antippen, Wiederherstellen holt das Original aus dem Backup-Ordner zurück. Der Stand wird über Google Drive mit der Windows-App geteilt.
 
 ## 1.1.2-Alpha1 (2026-12-21)
 
