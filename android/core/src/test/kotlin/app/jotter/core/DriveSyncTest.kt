@@ -28,17 +28,17 @@ private class FakeDrive : RemoteDrive {
 
     override fun list(folderId: String) = items.values.map { it.file }
     override fun download(id: String, sink: OutputStream) { calls += "download $id"; sink.write(items.getValue(id).data.toByteArray()) }
-    override fun create(folderId: String, name: String, mime: String, audioProperty: String?, content: () -> InputStream): RemoteFile {
+    override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, content: () -> InputStream): RemoteFile {
         calls += "create $name"
         val id = put(name, content().readBytes().decodeToString())
         val item = items.getValue(id)
-        item.file = item.file.copy(audioMark = audioProperty?.substringBefore(':').orEmpty())
+        item.file = item.file.copy(audioMark = audio?.mark?.substringBefore(':').orEmpty(), audioOrigin = audio?.origin.orEmpty())
         return item.file
     }
-    override fun updateContent(id: String, mime: String, audioProperty: String?, content: () -> InputStream): RemoteFile {
+    override fun updateContent(id: String, mime: String, audio: AudioProps?, content: () -> InputStream): RemoteFile {
         calls += "update $id"
         change(id, content().readBytes().decodeToString())
-        if (audioProperty != null) items.getValue(id).let { it.file = it.file.copy(audioMark = audioProperty.substringBefore(':')) }
+        if (audio != null) items.getValue(id).let { it.file = it.file.copy(audioMark = audio.mark.substringBefore(':'), audioOrigin = audio.origin.orEmpty()) }
         return items.getValue(id).file
     }
     override fun trash(id: String) { calls += "trash $id"; items.remove(id); trashed += id }
@@ -72,7 +72,8 @@ private class FakeFolder : LocalFolder {
     override fun remove(name: String) { data.remove(name); times.remove(name); removed += name }
     override fun keepReplaced(name: String) { kept += name }
     val marks = mutableMapOf<String, String>()
-    override fun audioMark(name: String) = marks[name]
+    val origins = mutableMapOf<String, String>()
+    override fun audioMark(name: String) = marks[name]?.let { AudioProps(it, origins[name]) }
 }
 
 class DriveSyncTest {
@@ -96,6 +97,29 @@ class DriveSyncTest {
         drive.change(next.file.id, "original")
         sync()
         assertEquals("", state.values.single().audioMark)
+    }
+
+    @Test fun theDigestOfTheOriginalTravelsWithAnEditedRecordingAlsoThroughARename() {
+        val origin = "EF".repeat(32)
+        folder.put("a.m4a", "edited")
+        folder.marks["a.m4a"] = "N:" + "AB".repeat(32)
+        folder.origins["a.m4a"] = origin
+        sync()
+        assertEquals(origin, drive.items.values.single().file.audioOrigin)
+        assertEquals(origin, state.values.single().audioOrigin)
+
+        // Renamed on another device: the new Drive file keeps mark and origin as long as the audio is the same.
+        val other = linkedMapOf<String, SyncEntry>()
+        val phone = FakeFolder()
+        val item = drive.items.values.single()
+        item.file = item.file.copy(sha256 = java.security.MessageDigest.getInstance("SHA-256").digest("edited".toByteArray()).toHexString())
+        DriveSync(drive, phone, "F", other, {}).run()
+        phone.rename("a.m4a", "b.m4a")
+        DriveSync(drive, phone, "F", other, {}).run()
+        val renamed = drive.items.values.single().file
+        assertEquals("b.m4a", renamed.name)
+        assertEquals("N", renamed.audioMark)
+        assertEquals(origin, renamed.audioOrigin)
     }
 
     @Test fun recordingsEditedHereAreUploadedWithTheirMark() {

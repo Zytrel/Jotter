@@ -2,9 +2,12 @@ package app.jotter.data
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import app.jotter.core.BackupPrune
+import app.jotter.core.LocalFile
 import app.jotter.core.NoteNaming
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -40,23 +43,57 @@ class NoteStore(private val context: Context, treeUri: String) {
 
     val available get() = root != null && root.canRead() && root.canWrite()
 
+    /** One child of a folder as the provider listed it. */
+    private class Entry(val file: DocumentFile, val name: String, val isFile: Boolean, val size: Long, val modified: Long)
+
+    /**
+     * The children of [dir] with name, kind, size and time from a single query. (Through DocumentFile every property of every
+     * file is a query of its own, and finding one file by name asks for the name of each: a few hundred recordings then cost
+     * thousands of calls per refresh and far more per Drive sync.) Falls back to DocumentFile when the provider refuses.
+     */
+    private fun entries(dir: DocumentFile? = root): List<Entry> {
+        dir ?: return emptyList()
+        try {
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(dir.uri, DocumentsContract.getDocumentId(dir.uri))
+            val columns = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            )
+            resolver.query(children, columns, null, null, null)?.use { c ->
+                val out = ArrayList<Entry>(c.count)
+                while (c.moveToNext()) {
+                    val id = c.getString(0) ?: continue
+                    val name = c.getString(1) ?: continue
+                    val mime = c.getString(2)
+                    val file = DocumentFile.fromTreeUri(context, DocumentsContract.buildDocumentUriUsingTree(dir.uri, id)) ?: continue
+                    out += Entry(
+                        file, name, !mime.isNullOrEmpty() && mime != DocumentsContract.Document.MIME_TYPE_DIR,
+                        if (c.isNull(3)) 0L else c.getLong(3), if (c.isNull(4)) 0L else c.getLong(4),
+                    )
+                }
+                return out
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("Jotter", "Listing the folder in one query failed: ${e.message}")
+        }
+        return dir.listFiles().mapNotNull { f -> f.name?.let { Entry(f, it, f.isFile, f.length(), f.lastModified()) } }
+    }
+
     fun list(): List<Note> {
-        // Every DocumentFile property is a separate query to the storage provider: read each name once and ask "is it a file"
-        // only for recordings and transcripts, not for every entry (large folders listed several times per refresh).
-        val entries = names()
-        val transcripts = entries.filter { (f, name) -> name.endsWith(".txt", true) && f.isFile }
-            .associate { (f, name) -> name.dropLast(4).lowercase() to f }
-        return entries.mapNotNull { (f, name) ->
+        val entries = rootEntries()
+        val transcripts = entries.filter { it.isFile && it.name.endsWith(".txt", true) }
+            .associate { it.name.dropLast(4).lowercase() to it.file }
+        return entries.mapNotNull { e ->
+            val name = e.name
             val ext = name.substringAfterLast('.', "").lowercase()
-            if (ext !in AUDIO_EXTENSIONS || !f.isFile) return@mapNotNull null
+            if (ext !in AUDIO_EXTENSIONS || !e.isFile) return@mapNotNull null
             val base = name.dropLast(ext.length + 1)
-            Note(base, ext, f, transcripts[base.lowercase()], f.lastModified())
+            Note(base, ext, e.file, transcripts[base.lowercase()], e.modified)
         }.sortedByDescending { it.modifiedAt }
     }
 
-    /** The folder's entries with their names (one provider query per name). */
-    private fun names(): List<Pair<DocumentFile, String>> =
-        root?.listFiles().orEmpty().mapNotNull { f -> f.name?.let { f to it } }
+    /** The folder's entries with their names. */
+    private fun names(): List<Pair<DocumentFile, String>> = entries().map { it.file to it.name }
 
     fun readTranscript(note: Note): String =
         note.transcript?.let { f -> resolver.openInputStream(f.uri)?.use { String(it.readBytes(), Charsets.UTF_8) } }.orEmpty()
@@ -134,9 +171,12 @@ class NoteStore(private val context: Context, treeUri: String) {
     // --- Google Drive sync (see cloud/SafLocalFolder) ---
 
     /** The files directly inside the audio folder, with their names. */
-    fun files(): List<Pair<DocumentFile, String>> = names().filter { (f, _) -> f.isFile }
+    fun files(): List<Pair<DocumentFile, String>> = entries().filter { it.isFile }.map { it.file to it.name }
 
-    fun find(name: String): DocumentFile? = root?.findFile(name)?.takeIf { it.isFile }
+    /** Name, size and time of every file directly inside the audio folder, in one query (after an interrupted write was finished). */
+    fun fileStamps(): List<LocalFile> = rootEntries().filter { it.isFile }.map { LocalFile(it.name, it.size, it.modified) }
+
+    fun find(name: String): DocumentFile? = entries().firstOrNull { it.isFile && it.name == name }?.file
 
     fun createFile(mime: String, name: String): DocumentFile? = root?.createFile(mime, name)
 
@@ -228,39 +268,142 @@ class NoteStore(private val context: Context, treeUri: String) {
     }
 
     /** A copy in the "Backup" subfolder by its name; null when it is gone. */
-    fun findBackup(name: String): DocumentFile? =
-        root?.findFile(BACKUP_FOLDER)?.takeIf { it.isDirectory }?.findFile(name)?.takeIf { it.isFile }
+    fun findBackup(name: String): DocumentFile? = entries(backupDir()).firstOrNull { it.isFile && it.name == name }?.file
+
+    /** The names of the copies in the "Backup" subfolder, in one query. */
+    fun backupNames(): Set<String> = entries(backupDir()).filter { it.isFile }.mapTo(HashSet()) { it.name }
+
+    private fun backupDir(): DocumentFile? = entries().firstOrNull { !it.isFile && it.name == BACKUP_FOLDER }?.file
 
     /** Copies [file] (a recording or a backup) into the private [target] file. */
     fun copyOut(file: DocumentFile, target: java.io.File) {
         resolver.openInputStream(file.uri)?.use { input -> target.outputStream().use { input.copyTo(it) } } ?: error("Cannot read ${file.name}")
     }
 
-    /** Replaces the content of the recording with [source]. Throws when the provider refuses. */
-    fun replaceAudio(note: Note, source: java.io.File) {
-        resolver.openOutputStream(note.audio.uri, "wt")?.use { out -> source.inputStream().use { it.copyTo(out) } } ?: error("Cannot write ${note.fileName}")
+    /** Replaces the content of the recording with [source]; [previous] is what it holds now, if the caller has that. See [put]. */
+    fun replaceAudio(note: Note, source: java.io.File, previous: java.io.File? = null) {
+        put(note.fileName, mimeOf(note), source, note.audio, previous)
+    }
+
+    /**
+     * Puts [source] into the audio folder as [name], over [existing] if that is given, so that no failure leaves a damaged file
+     * behind for good:
+     *  1. The content is first written to a sidecar next to it ("<name>.<start of its SHA-256>.part") and read back. If that
+     *     fails (full disk, provider error), nothing else was touched.
+     *  2. Then the file itself is written and read back; after that the sidecar is removed.
+     * If the app dies in step 2, the next listing ([rootEntries]) finds the sidecar, sees by its name that it is complete, and
+     * finishes the job. A failed write in step 2 puts [previous] back when there is one, otherwise the sidecar stays for the
+     * next listing. The file keeps its place in the folder (same document, same name) throughout, so nothing that looks at the
+     * folder meanwhile (the Drive sync) takes the recording for deleted.
+     */
+    fun put(name: String, mime: String, source: java.io.File, existing: DocumentFile? = find(name), previous: java.io.File? = null): DocumentFile =
+        synchronized(WRITING) {
+            val dir = root ?: error("No audio folder")
+            val wanted = sha256(source.inputStream())
+            fun complete(f: DocumentFile) = (resolver.openInputStream(f.uri) ?: error("Cannot read $name")).let { sha256(it) }.contentEquals(wanted)
+            fun write(f: DocumentFile, from: java.io.File) =
+                resolver.openOutputStream(f.uri, "wt")?.use { out -> from.inputStream().use { it.copyTo(out) } } ?: error("Cannot write $name")
+
+            val sideName = name + "." + hex(wanted).take(SIDE_DIGEST) + PART
+            entries().filter { it.isFile && it.name == sideName }.forEach { it.file.delete() }   // left from an earlier attempt
+            // Where the provider cannot keep such a file (or changes its name, so it would not be recognized later), go without.
+            val side = runCatching { dir.createFile("application/octet-stream", sideName) }.getOrNull()
+                ?.let { if (it.name == sideName) it else null.also { _ -> it.delete() } }
+            if (side != null) {
+                try {
+                    write(side, source)
+                    if (!complete(side)) error("Writing $name did not complete.")
+                } catch (e: Exception) {
+                    runCatching { side.delete() }
+                    throw e   // the file itself was not touched
+                }
+            }
+
+            val target = existing ?: dir.createFile(mime, name) ?: run { side?.delete(); error("Cannot create $name") }
+            try {
+                write(target, source)
+                if (!complete(target)) error("Writing $name did not complete.")
+            } catch (e: Exception) {
+                val back = previous != null && runCatching { write(target, previous); true }.getOrDefault(false)
+                if (back || (existing == null && side == null)) {
+                    runCatching { side?.delete() }
+                    if (existing == null) runCatching { target.delete() }
+                }
+                throw e
+            }
+            runCatching { side?.delete() }
+            target
+        }
+
+    /** The folder's entries, after a write that was interrupted has been finished (see [put]). */
+    private fun rootEntries(): List<Entry> {
+        val first = entries()
+        if (first.none { it.isFile && it.name.endsWith(PART) }) return first
+        return synchronized(WRITING) {   // waits for a write that is under way: its sidecar is gone afterwards
+            val entries = entries()
+            var changed = false
+            for (side in entries.filter { it.isFile && it.name.endsWith(PART) }) {
+                runCatching {
+                    val stem = side.name.removeSuffix(PART)
+                    val mark = stem.substringAfterLast('.', "")
+                    val name = stem.substringBeforeLast('.', "")
+                    if (mark.length != SIDE_DIGEST || name.isEmpty()) return@runCatching   // not one of ours
+                    val digest = (resolver.openInputStream(side.file.uri) ?: return@runCatching).let { sha256(it) }
+                    val target = entries.firstOrNull { it.isFile && it.name == name }
+                    if (!hex(digest).startsWith(mark, ignoreCase = true)) {
+                        side.file.delete()   // incomplete itself: the write stopped before the file was touched
+                    } else if (target == null) {
+                        side.file.renameTo(name)   // complete, and the file was not created yet
+                    } else {
+                        val same = resolver.openInputStream(target.file.uri)?.let { sha256(it) }.contentEquals(digest)
+                        if (!same) {
+                            resolver.openInputStream(side.file.uri)?.use { input ->
+                                resolver.openOutputStream(target.file.uri, "wt")?.use { input.copyTo(it) }
+                            } ?: return@runCatching
+                            if (!resolver.openInputStream(target.file.uri)?.let { sha256(it) }.contentEquals(digest)) return@runCatching
+                        }
+                        side.file.delete()
+                    }
+                    changed = true
+                }.onFailure { android.util.Log.w("Jotter", "Finishing an interrupted write failed: ${it.message}") }
+            }
+            if (changed) entries() else entries
+        }
+    }
+
+    private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02X".format(it) }
+
+    private fun sha256(input: java.io.InputStream): ByteArray = input.use {
+        val sha = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(1 shl 16)
+        while (true) {
+            val n = it.read(buffer)
+            if (n < 0) break
+            sha.update(buffer, 0, n)
+        }
+        sha.digest()
     }
 
     /** Deletes audio files directly inside the "Backup" folder whose copy is older than the period (file modified time = when the copy was made). Returns how many were removed. */
     fun pruneBackups(value: Int, unit: String, nowMillis: Long = System.currentTimeMillis()): Int {
-        val backupDir = root?.findFile(BACKUP_FOLDER)?.takeIf { it.isDirectory } ?: return 0
         var removed = 0
-        for (f in backupDir.listFiles()) {
+        for (e in entries(backupDir())) {   // one query for the folder instead of three per backup
             try {
-                val ext = f.name?.substringAfterLast('.', "")?.lowercase() ?: continue
-                if (!f.isFile || ext !in AUDIO_EXTENSIONS) continue
-                if (BackupPrune.isOld(f.lastModified(), value, unit, nowMillis) && f.delete()) removed++
+                val ext = e.name.substringAfterLast('.', "").lowercase()
+                if (!e.isFile || ext !in AUDIO_EXTENSIONS) continue
+                if (BackupPrune.isOld(e.modified, value, unit, nowMillis) && e.file.delete()) removed++
             } catch (_: Exception) { }
         }
         return removed
     }
 
-    /** Writes a new recording "<baseName>.<ext>" into the audio folder from [input]. */
+    /** Writes a new recording "<baseName>.<ext>" into the audio folder from [input]; it is complete when this returns (see [wroteCompletely]). */
     fun createAudio(baseName: String, ext: String, input: java.io.InputStream) {
         val dir = root ?: error("No audio folder")
         val file = dir.createFile(mimeOfExtension(ext), "$baseName.$ext") ?: error("Cannot create $baseName.$ext")
         try {
             resolver.openOutputStream(file.uri)?.use { input.copyTo(it) } ?: error("Cannot write $baseName.$ext")
+            COMPLETE += "$baseName.$ext"
         } catch (e: Exception) {
             file.delete()
             throw e
@@ -281,6 +424,18 @@ class NoteStore(private val context: Context, treeUri: String) {
         const val REPLACED_FOLDER = "Replaced"
         const val TRASH_FOLDER = "Recently deleted"
         const val NOMEDIA = ".nomedia"
+        /** Ending of the sidecar a file is written to first (see [put]); in front of it the start of the content's SHA-256. */
+        const val PART = ".part"
+        private const val SIDE_DIGEST = 16
+        /** One write into the folder at a time, in the whole app (also against the listing that finishes an interrupted one). */
+        private val WRITING = Any()
+        private val COMPLETE: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+
+        /**
+         * Whether this app itself wrote the recording with this file name in full since it started (a recording made here or
+         * on the watch). Such a file is not "maybe still growing", however new it is.
+         */
+        fun wroteCompletely(fileName: String) = fileName in COMPLETE
         val AUDIO_EXTENSIONS = setOf("m4a", "mp3", "wav", "ogg", "opus", "aac", "flac", "amr", "3gp", "mp4")
     }
 }

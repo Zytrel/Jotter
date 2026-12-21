@@ -173,7 +173,7 @@ fun RecordScreen() {
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
         Text(name, style = MaterialTheme.typography.bodyMedium, color = muted, textAlign = TextAlign.Center)
-        Text(formatDuration(state.elapsedMs), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.displayMedium)
+        Text(formatDuration(state.elapsedMs), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"))   // digits of one width: the time does not wobble
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             RecordingDot(running = state.active && !state.paused)
             Spacer(Modifier.size(8.dp))

@@ -53,6 +53,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.jotter.R
 import app.jotter.audio.AudioPlayer
@@ -66,10 +69,19 @@ fun PlayerBar(player: AudioPlayer) {
     val positionLabel = stringResource(R.string.position)
     var speedOpen by remember { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    // The running time keeps one width, that of the widest digits in the shape of the total time: digits differ in width, and
+    // the wave next to it would otherwise change its width with every second and twitch.
+    val timeStyle = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val total = formatDuration(state.durationMs.toLong())
+    val timeWidth = remember(total.length, timeStyle, density) {
+        with(density) { (0..9).maxOf { digit -> measurer.measure(total.replace(Regex("[0-9]"), digit.toString()), timeStyle).size.width }.toDp() }
+    }
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(formatDuration(state.positionMs.toLong()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                Text(formatDuration(state.positionMs.toLong()), Modifier.width(timeWidth), style = timeStyle, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
                 Waveform(
                     peaks = state.peaks,
                     progress = if (state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else 0f,
@@ -77,7 +89,7 @@ fun PlayerBar(player: AudioPlayer) {
                     onSeek = { player.seekTo((it * state.durationMs).toInt()) },
                     modifier = Modifier.weight(1f).height(48.dp).padding(horizontal = 12.dp).semantics { contentDescription = positionLabel },
                 )
-                Text(formatDuration(state.durationMs.toLong()), style = MaterialTheme.typography.bodySmall, color = muted)
+                Text(total, Modifier.width(timeWidth), style = timeStyle, color = muted, maxLines = 1, softWrap = false, textAlign = TextAlign.End)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(64.dp)) {

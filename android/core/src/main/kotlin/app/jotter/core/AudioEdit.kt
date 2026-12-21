@@ -33,8 +33,15 @@ data class AudioFlags(val normalized: Boolean = false, val trimmed: Boolean = fa
 /** The gain per [ClickFilter.WINDOW] that turns the thumps of a recording down. */
 class ThumpGains(val gains: FloatArray, val windowFrames: Int, val count: Int)
 
-/** What a recording would need: the normalizing gain (1 = already even), the part to keep after trimming (null = nothing to cut), the thumps found. */
-data class AudioAnalysis(val gain: Double, val keep: Pair<Double, Double>?, val thumps: Int)
+/**
+ * What a recording would need: the normalizing gain (1 = already even), the part to keep after trimming (null = nothing to cut),
+ * the thumps found. [gainTrimmed] is the gain when the silence is cut off in the same edit: then only the peaks of the part
+ * that stays limit it.
+ */
+data class AudioAnalysis(val gain: Double, val keep: Pair<Double, Double>?, val thumps: Int, val gainTrimmed: Double = gain) {
+    /** The gain an edit applies: none unless it normalizes; [trimming] says whether it also cuts the silence off. */
+    fun gainFor(normalize: Boolean, trimming: Boolean) = if (!normalize) 1.0 else if (trimming && keep != null) gainTrimmed else gain
+}
 
 /** The measuring passes of the Windows app (AudioTools.Analyze): the same numbers decide what each action offers and does. */
 object AudioAnalyzer {
@@ -80,39 +87,52 @@ object AudioAnalyzer {
     fun analyze(src: PcmSource, thumps: ThumpGains?, cancelled: () -> Boolean = { false }): AudioAnalysis? {
         val channels = max(1, src.channels)
         val windowFrames = max(1, (src.sampleRate * SilenceTrim.WINDOW).toInt())
+        // Per window: the loudness of the first channel (for the trim), and the squares, sample count and peak of all channels (for the gain).
         val windows = ArrayList<Float>()
-        var sum = 0.0
+        val squares = ArrayList<Double>()
+        val samples = ArrayList<Int>()
+        val peaks = ArrayList<Float>()
+        var allSum = 0.0
+        var windowPeak = 0f
         var windowSum = 0.0
-        var peak = 0f
-        var count = 0L
         var frame = 0L
         var inWindow = 0
+        fun close() {
+            windows.add(sqrt(windowSum / inWindow).toFloat()); squares.add(allSum); samples.add(inWindow * channels); peaks.add(windowPeak)
+            windowSum = 0.0; allSum = 0.0; windowPeak = 0f; inWindow = 0
+        }
         val buf = ShortArray(CHUNK_FRAMES * channels)
         src.open().use { reader ->
             while (true) {
                 val n = reader.read(buf)
                 if (n <= 0) break
                 if (cancelled()) return null
-                count += n - n % channels
                 var i = 0
                 while (i + channels <= n) {
                     val g = if (thumps == null) 1f else ClickFilter.gainAt(thumps.gains, frame, thumps.windowFrames)
                     for (c in 0 until channels) {
                         val v = buf[i + c] / 32768f * g
-                        sum += v * v
+                        allSum += v * v
                         val a = abs(v)
-                        if (a > peak) peak = a
+                        if (a > windowPeak) windowPeak = a
                     }
                     val first = buf[i] / 32768f * g
                     windowSum += first * first
-                    if (++inWindow == windowFrames) { windows.add(sqrt(windowSum / inWindow).toFloat()); windowSum = 0.0; inWindow = 0 }
+                    if (++inWindow == windowFrames) close()
                     i += channels
                     frame++
                 }
             }
         }
-        if (inWindow > 0) windows.add(sqrt(windowSum / inWindow).toFloat())
-        return AudioAnalysis(Loudness.computeGain(sum, peak, count), SilenceTrim.range(windows.toFloatArray()), thumps?.count ?: 0)
+        if (inWindow > 0) close()
+        val keep = SilenceTrim.range(windows.toFloatArray())
+        val sq = squares.toDoubleArray()
+        val counts = samples.toIntArray()
+        val pk = peaks.toFloatArray()
+        return AudioAnalysis(
+            Loudness.speechGain(sq, counts, pk, keep, trimmed = false), keep, thumps?.count ?: 0,
+            gainTrimmed = Loudness.speechGain(sq, counts, pk, keep, trimmed = true),
+        )
     }
 }
 

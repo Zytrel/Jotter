@@ -25,10 +25,10 @@ class AudioEditTest {
     }
 
     /** Silence, a thump, silence, quiet speech-like tone, silence. */
-    private fun recording(): ShortArray {
+    private fun recording(thump: Boolean = true): ShortArray {
         val s = FloatArray(rate * 6)
         for (i in s.indices) s[i] = ((i * 7919 % 101) - 50) / 50f * 0.0005f
-        for (i in 0 until (0.04 * rate).toInt()) s[(0.1 * rate).toInt() + i] += (0.7 * sin(2 * PI * 100 * i / rate)).toFloat()
+        if (thump) for (i in 0 until (0.04 * rate).toInt()) s[(0.1 * rate).toInt() + i] += (0.7 * sin(2 * PI * 100 * i / rate)).toFloat()
         for (i in 0 until rate * 2) s[2 * rate + i] += (0.02 * sin(2 * PI * 1500 * i / rate)).toFloat()
         return ShortArray(s.size) { (s[it] * 32767).toInt().toShort() }
     }
@@ -49,6 +49,29 @@ class AudioEditTest {
         assertTrue(clean.gain > raw.gain, "the thump capped the gain: ${raw.gain} vs ${clean.gain}")
         val keep = assertNotNull(clean.keep)
         assertTrue(keep.first > 1.0 && keep.second < 5.0, "keep $keep")
+    }
+
+    @Test fun theLoudnessIsThatOfTheSpokenPartSoTrimmingBeforeOrAfterGivesTheSameVolume() {
+        val data = recording(thump = false)
+        val whole = assertNotNull(AudioAnalyzer.analyze(Samples(rate, 1, data), null))
+        val keep = assertNotNull(whole.keep)
+        val cut = data.copyOfRange((keep.first * rate).toInt(), (keep.second * rate).toInt())
+        val trimmed = assertNotNull(AudioAnalyzer.analyze(Samples(rate, 1, cut), null))
+        assertNull(trimmed.keep)
+        // Normalizing first and trimming afterwards, or the other way round: the same gain (it used to differ by the silence).
+        assertEquals(whole.gain, trimmed.gain, whole.gain * 0.02)
+        assertEquals(whole.gain, whole.gainTrimmed, 1e-9)
+        assertEquals(whole.gain, whole.gainFor(normalize = true, trimming = true), 1e-9)
+        assertEquals(1.0, whole.gainFor(normalize = false, trimming = true), 0.0)
+    }
+
+    @Test fun aBangInTheSilenceLimitsTheGainOnlyWhileItStaysInTheRecording() {
+        val raw = assertNotNull(AudioAnalyzer.analyze(Samples(rate, 1, recording()), null))
+        assertNotNull(raw.keep)
+        assertTrue(raw.gain < 1.5, "the bang is part of the file: ${raw.gain}")
+        assertTrue(raw.gainTrimmed > 5, "cut off together with the silence it no longer counts: ${raw.gainTrimmed}")
+        assertEquals(raw.gainTrimmed, raw.gainFor(normalize = true, trimming = true), 0.0)
+        assertEquals(raw.gain, raw.gainFor(normalize = true, trimming = false), 0.0)
     }
 
     @Test fun theFilterTrimsAndAmplifies() {

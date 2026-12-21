@@ -263,19 +263,21 @@ fun RefreshButton(refreshing: Boolean, onClick: () -> Unit) {
 }
 
 /**
- * Which heading a recording goes under while the list is sorted by time: the narrowest that fits. The week begins on
+ * Which heading a recording goes under while the list is sorted by time: the narrowest that fits (yesterday also when that
+ * was last week, month or year). The week begins on
  * [firstDayOfWeek] and may reach back into last month or year; a day in the future counts as today. Same rule as the
  * desktop app (Jotter.Core NoteGroups).
  */
 private fun dayGroup(day: LocalDate, today: LocalDate, firstDayOfWeek: DayOfWeek): Int = when {
     !day.isBefore(today) -> R.string.group_today
+    day == today.minusDays(1) -> R.string.group_yesterday
     !day.isBefore(today.with(TemporalAdjusters.previousOrSame(firstDayOfWeek))) -> R.string.group_week
     day.year != today.year -> R.string.group_older
     day.month == today.month -> R.string.group_month
     else -> R.string.group_year
 }
 
-/** The recordings under Today / This week / This month / This year / Older (no headings when not sorted by time). A tap opens a note. */
+/** The recordings under Today / Yesterday / This week / This month / This year / Older (no headings when not sorted by time). A tap opens a note. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotesList(state: UiState, vm: MainViewModel, query: String, sort: SortOrder, listState: LazyListState, onOpen: (String) -> Unit) {
@@ -312,7 +314,7 @@ fun NotesList(state: UiState, vm: MainViewModel, query: String, sort: SortOrder,
                     item(key = "\u0000$group", contentType = "group") { GroupHeading(stringResource(group)) }
                 }
                 item(key = note.key, contentType = "note") {
-                    NoteRow(note, timeOnly = group == R.string.group_today, cloud = state.cloudReady, onOpen = { onOpen(note.key) })
+                    NoteRow(note, timeOnly = group == R.string.group_today || group == R.string.group_yesterday, cloud = state.cloudReady, onOpen = { onOpen(note.key) })
                 }
             }
         }

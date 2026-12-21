@@ -1,7 +1,7 @@
 package app.jotter.cloud
 
 import android.content.Context
-import androidx.documentfile.provider.DocumentFile
+import app.jotter.core.AudioProps
 import app.jotter.core.DriveSyncRules
 import app.jotter.core.LocalFile
 import app.jotter.core.LocalFolder
@@ -11,51 +11,67 @@ import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 
-/** The audio folder (Storage Access Framework) as the Drive sync sees it. Removals follow the "Recently deleted" setting. */
+/**
+ * The audio folder (Storage Access Framework) as the Drive sync sees it. Removals follow the "Recently deleted" setting.
+ * One object serves one sync run.
+ */
 class SafLocalFolder(private val context: Context, private val store: NoteStore, private val toTrash: Boolean) : LocalFolder {
-    private fun stamp(f: DocumentFile, name: String) = LocalFile(name, f.length(), f.lastModified())
+    // The sync asks for the state of single files many times per run, and every question to the storage framework lists the
+    // whole folder: one listing is kept for a moment and dropped whenever this run changes the folder itself.
+    private var listing: Map<String, LocalFile>? = null
+    private var listedAt = 0L
 
-    override fun list(): List<LocalFile> =
-        store.files().filter { (_, name) -> DriveSyncRules.isSupported(name) }.map { (f, name) -> stamp(f, name) }
+    private fun files(): Map<String, LocalFile> {
+        val now = System.nanoTime()
+        listing?.let { if (now - listedAt < FRESH_NS) return it }
+        return store.fileStamps().associateBy { it.name }.also { listing = it; listedAt = System.nanoTime() }
+    }
 
-    override fun stat(name: String): LocalFile? = store.find(name)?.let { stamp(it, name) }
+    private fun changed() { listing = null }
+
+    override fun list(): List<LocalFile> { changed(); return files().values.filter { DriveSyncRules.isSupported(it.name) } }
+
+    override fun stat(name: String): LocalFile? = files()[name]
 
     override fun open(name: String): InputStream =
         context.contentResolver.openInputStream((store.find(name) ?: error("$name is gone")).uri) ?: error("Cannot read $name")
 
     override fun write(name: String, mime: String, writer: (OutputStream) -> Unit): LocalFile {
-        // Downloaded to a private temp file first: a broken download must never leave a half-written recording behind.
+        // Downloaded to a private temp file first, then put into the folder so that neither a broken download nor a write that
+        // is cut short leaves a damaged recording behind (see NoteStore.put).
         val tmp = File.createTempFile("drive-", ".part", context.cacheDir)
         try {
             tmp.outputStream().use(writer)
-            val existing = store.find(name)
-            val target = existing ?: store.createFile(mime, name) ?: error("Cannot create $name")
-            try {
-                context.contentResolver.openOutputStream(target.uri, "wt")?.use { out -> tmp.inputStream().use { it.copyTo(out) } } ?: error("Cannot write $name")
-            } catch (e: Exception) {
-                if (existing == null) target.delete()
-                throw e
-            }
+            store.put(name, mime, tmp)
         } finally {
             tmp.delete()
+            changed()
         }
         return stat(name) ?: error("$name vanished after writing")
     }
 
     override fun rename(from: String, to: String): LocalFile? {
+        changed()
         if (store.find(to) != null) return null
         val f = store.find(from) ?: return null
-        return if (f.renameTo(to)) stat(to) else null
+        val renamed = f.renameTo(to)
+        changed()
+        return if (renamed) stat(to) else null
     }
 
     override fun remove(name: String) {
         store.find(name)?.let { store.removeFile(it, toTrash) }
+        changed()
     }
 
     override fun keepReplaced(name: String) {
         store.find(name)?.let { runCatching { store.keepReplaced(it) } }
     }
 
-    /** The mark of a recording Jotter edited here, so the Windows app shows the same state; unknown or unreadable: none. */
-    override fun audioMark(name: String): String? = runCatching { AudioEditor(context, store).markOf(name) }.getOrNull()
+    /** What Jotter did to a recording here (and its original's digest), so the other devices show the same state; unknown or unreadable: none. */
+    override fun audioMark(name: String): AudioProps? = runCatching { AudioEditor(context, store).markOf(name) }.getOrNull()
+
+    private companion object {
+        const val FRESH_NS = 1_000_000_000L
+    }
 }

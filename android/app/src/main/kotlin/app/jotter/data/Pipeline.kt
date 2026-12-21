@@ -1,5 +1,6 @@
 package app.jotter.data
 
+import app.jotter.R
 import app.jotter.core.Annotations
 import app.jotter.core.HeuristicTitle
 import app.jotter.core.NoteNaming
@@ -14,17 +15,17 @@ sealed interface Outcome {
 class MissingKeyException : Exception("No API key set. Open the settings and enter the key of your provider.")
 
 /** One recording through the cloud pipeline: transcribe, delete if there is no speech, title, rename, write the transcript. */
-class Pipeline(private val settings: JotterSettings, private val secrets: SecretStore) {
+class Pipeline(private val context: android.content.Context, private val settings: JotterSettings, private val secrets: SecretStore) {
     private val endpoint = settings.endpoint(secrets)
     private val client by lazy { OpenAiCompatClient(endpoint) }
 
     fun process(store: NoteStore, note: Note, allowDeleteWithoutSpeech: Boolean, renameToTitle: Boolean = true): Outcome {
         if (endpoint.key.isBlank() && !endpoint.baseUrl.contains("localhost")) throw MissingKeyException()
-        if (store.sizeOf(note) > MAX_BYTES) throw IllegalStateException("${note.fileName} is larger than 25 MB, which providers do not accept.")
+        if (store.sizeOf(note) > MAX_BYTES) throw IllegalStateException(context.getString(R.string.pipeline_too_large, note.fileName))
         val text = Annotations.strip(client.transcribe(store.readAudio(note), note.fileName, store.mimeOf(note), settings.language))
 
         if (isNoSpeech(text)) {
-            if (!allowDeleteWithoutSpeech) throw IllegalStateException("No speech found in ${note.fileName}.")
+            if (!allowDeleteWithoutSpeech) throw IllegalStateException(context.getString(R.string.pipeline_no_speech, note.fileName))
             if (settings.backupOriginals) store.backup(note)   // throws on failure: the original then stays
             store.delete(note)
             return Outcome.DeletedNoSpeech
@@ -43,7 +44,7 @@ class Pipeline(private val settings: JotterSettings, private val secrets: Secret
         val transcriptFile = store.writeTranscript(note.baseName, note.transcript, text)
         if (newBase == note.baseName) return Outcome.Renamed(note.baseName, newBase)
         val renamed = store.rename(note.copy(transcript = transcriptFile), newBase)
-        if (!renamed) throw IllegalStateException("The storage provider refused to rename ${note.fileName}.")
+        if (!renamed) throw IllegalStateException(context.getString(R.string.pipeline_rename_refused, note.fileName))
         return Outcome.Renamed(note.baseName, newBase)
     }
 
