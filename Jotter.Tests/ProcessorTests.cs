@@ -4,7 +4,23 @@ using Xunit;
 public class ProcessorTests : IDisposable
 {
     readonly string dir = Directory.CreateTempSubdirectory("jotter").FullName;
+    public ProcessorTests() => NoteProcessor.StableCheck = TimeSpan.FromMilliseconds(20);
     public void Dispose() => Directory.Delete(dir, true);
+
+    sealed class OrderAudio(List<string> log) : IAudioTools
+    {
+        public Stream DecodeTo16kWav(string path) { log.Add("decode"); return new MemoryStream(); }
+        public void NormalizeInPlace(string path) { }
+        public void EditInPlace(string path, bool normalize, bool trim, string? backupPath = null) => log.Add("edit");
+    }
+
+    [Fact] public async Task Audio_edits_run_before_the_transcription()
+    {
+        var log = new List<string>();
+        await new NoteProcessor(new OrderAudio(log), new FakeTranscriber("Etwas Text hier."), new HeuristicTitleGenerator())
+            .ProcessAsync(Make("Neue Aufnahme.m4a"));
+        Assert.Equal(["edit", "decode"], log);
+    }
 
     sealed class FakeAudio : IAudioTools
     {
@@ -61,7 +77,7 @@ public class ProcessorTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => proc.ProcessAsync(path, cts.Token));
         Assert.True(File.Exists(path));
         Assert.Equal("x", File.ReadAllText(path));
-        Assert.Equal(0, audio.Normalized);
+        Assert.Equal(1, audio.Normalized);   // the audio edit comes before the transcription
         Assert.Equal([path], Directory.GetFiles(dir));   // no .txt, no .tmp, no renamed file
     }
 
@@ -198,7 +214,7 @@ public class ProcessorTests : IDisposable
         var r = await new NoteProcessor(audio, new FakeTranscriber(""), new HeuristicTitleGenerator()).ProcessAsync(p);
         Assert.True(r.Deleted);
         Assert.False(File.Exists(p));
-        Assert.Equal(0, audio.Normalized);
+        Assert.Equal(1, audio.Normalized);   // the audio edit comes before the transcription
     }
 
     /// <summary>Simulates a recording that is still being synced: the file grows while it is transcribed.</summary>
@@ -218,7 +234,7 @@ public class ProcessorTests : IDisposable
         await Assert.ThrowsAsync<IOException>(() => proc.ProcessAsync(p));
         Assert.True(File.Exists(p));
         Assert.Equal("xmore audio", File.ReadAllText(p));
-        Assert.Equal(0, audio.Normalized);
+        Assert.Equal(1, audio.Normalized);   // the audio edit comes before the transcription
         Assert.Equal([p], Directory.GetFiles(dir));
         Assert.Equal([p], NoteProcessor.FindNew(dir));   // still queued for the next scan
     }

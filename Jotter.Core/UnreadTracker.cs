@@ -30,6 +30,7 @@ public sealed class UnreadTracker
 
     public bool IsUnread(string name) => unread.Contains(name);
     public bool Any => unread.Count > 0;
+    public int Count => unread.Count;
 
     /// <summary>Call with the names currently listed. Unknown names become unread, except on the first sight of the folder.</summary>
     /// <returns>True if anything changed.</returns>
