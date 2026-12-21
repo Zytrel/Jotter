@@ -18,6 +18,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: „Aufnahme läuft…“ steht mittig unter der Zeit.
 - Windows und Android: Die Marke „Installiert“ in den Release Notes sitzt jetzt richtig.
 - Android: Die Notizliste zeigt beim Laden „Wird geladen …“ statt fälschlich einen leeren Ordner zu melden.
+- Windows und Android: Aufnahmen mit nur Hintergrundrauschen bleiben nicht mehr als „Thank you“ stehen.
 
 ## 1.1.3-Alpha1 (2026-12-21)
 

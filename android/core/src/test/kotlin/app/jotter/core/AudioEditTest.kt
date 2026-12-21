@@ -33,6 +33,14 @@ class AudioEditTest {
         return ShortArray(s.size) { (s[it] * 32767).toInt().toShort() }
     }
 
+    @Test fun levelsShowWhetherAnythingStandsOutFromTheNoise() {
+        val noise = ShortArray(rate * 6) { ((it * 7919 % 101) - 50).toShort() }
+        val levels = AudioAnalyzer.levels(Samples(rate, 1, noise))
+        assertEquals(300, levels.size)
+        assertEquals(false, PhantomText.hasSound(levels))
+        assertTrue(PhantomText.hasSound(AudioAnalyzer.levels(Samples(rate, 1, recording(thump = false)))))
+    }
+
     @Test fun flagsMatchTheDriveMarkOfTheWindowsApp() {
         assertEquals("NTD", AudioFlags(normalized = true, trimmed = true, declicked = true).letters)
         assertEquals("ND:ABCD", AudioFlags.mark(AudioFlags(normalized = true, declicked = true), "abcd"))

@@ -83,6 +83,30 @@ object AudioAnalyzer {
         return ThumpGains(gains, windowFrames, count)
     }
 
+    /** The loudness (RMS) of the first channel per [SilenceTrim.WINDOW], for [PhantomText.hasSound]. */
+    fun levels(src: PcmSource): FloatArray {
+        val channels = max(1, src.channels)
+        val windowFrames = max(1, (src.sampleRate * SilenceTrim.WINDOW).toInt())
+        val windows = ArrayList<Float>()
+        var sum = 0.0
+        var inWindow = 0
+        val buf = ShortArray(CHUNK_FRAMES * channels)
+        src.open().use { reader ->
+            while (true) {
+                val n = reader.read(buf)
+                if (n <= 0) break
+                var i = 0
+                while (i + channels <= n) {
+                    val v = buf[i] / 32768f
+                    sum += v * v
+                    if (++inWindow == windowFrames) { windows.add(sqrt(sum / inWindow).toFloat()); sum = 0.0; inWindow = 0 }
+                    i += channels
+                }
+            }
+        }
+        return windows.toFloatArray()
+    }
+
     /** Gain and part to keep, measured as they will be after the [thumps] are turned down; null when [cancelled] says so. */
     fun analyze(src: PcmSource, thumps: ThumpGains?, cancelled: () -> Boolean = { false }): AudioAnalysis? {
         val channels = max(1, src.channels)

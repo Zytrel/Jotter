@@ -9,6 +9,7 @@ import app.jotter.core.AudioAnalyzer
 import app.jotter.core.AudioEditFilter
 import app.jotter.core.AudioFlags
 import app.jotter.core.AudioProps
+import app.jotter.core.PhantomText
 import app.jotter.core.ThumpGains
 import java.io.File
 import java.security.MessageDigest
@@ -220,6 +221,14 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
         val originalHere = edit?.original != null && edit.flags.any && store.findBackup(edit.original) != null
         return NoteAudio(digest!!, analysis!!, edit, originalHere)
     }
+
+    /** Whether something in the recording could be a word ([PhantomText.hasSound]); true when it cannot be decoded. */
+    fun hasSound(note: Note): Boolean = runCatching {
+        work().use { w ->
+            store.copyOut(note.audio, w.source)
+            PhantomText.hasSound(AudioAnalyzer.levels(AudioCodec.decode(w.source, w.pcm)))
+        }
+    }.getOrDefault(true)
 
     /**
      * Runs one action of the note view, as in the Windows app: with [declickSetting] on, Normalize and Trim turn the thumps down

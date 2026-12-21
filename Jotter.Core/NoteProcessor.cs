@@ -152,7 +152,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
 
         // No (meaningful) speech: delete the recording.
         ct.ThrowIfCancellationRequested();
-        if (text.Count(char.IsLetter) < 3)
+        if (IsNoSpeech(path, text))
         {
             EnsureUnchanged(path, before);   // a file that is still being written may only look silent so far
             if (backupPath == null) backup?.Backup(path);
@@ -203,6 +203,24 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         return new(path, newPath, text, false);
     }
 
+    /// <summary>
+    /// No words in the transcript, or only a stock phrase that the speech model invented for noise (<see cref="PhantomText"/>).
+    /// The audio is only looked at for a stock phrase; if it cannot be read, the text counts as speech.
+    /// </summary>
+    bool IsNoSpeech(string audioPath, string text)
+    {
+        if (text.Count(char.IsLetter) < 3) return true;
+        if (!PhantomText.IsStockPhrase(text)) return false;
+        try
+        {
+            using var wav = audio.DecodeTo16kWav(audioPath);
+            if (PhantomText.HasSound(PhantomText.WindowsOf(wav))) return false;
+        }
+        catch (Exception ex) { Log.Error("Could not check the audio for speech: " + audioPath, ex); return false; }
+        Log.Info("Only background noise; the transcript is a stock phrase of the speech model: " + audioPath);
+        return true;
+    }
+
     /// <summary>Throws when the file changes within a moment: it is still being written or synced and must not be edited yet.</summary>
     static async Task EnsureStableAsync(string path, CancellationToken ct)
     {
@@ -241,7 +259,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
             text = Annotations.Strip(await transcriber.TranscribeAsync(wav, ct));
         // A recording that is still being written or synced can look silent so far: that must not count as "no speech" (the scan
         // would then remember it as silent and never try again), it is an error that leaves the file queued for the next scan.
-        if (text.Count(char.IsLetter) < 3) { EnsureUnchanged(audioPath, before); throw new NoSpeechException("No speech found; the existing transcript was kept."); }
+        if (IsNoSpeech(audioPath, text)) { EnsureUnchanged(audioPath, before); throw new NoSpeechException("No speech found; the existing transcript was kept."); }
         if (corrector != null) { report?.Invoke(new ProgressInfo(ProgressKind.Correcting)); text = await corrector.CorrectAsync(text, ct); }
         ct.ThrowIfCancellationRequested();   // the old transcript stays untouched when cancelled
         EnsureUnchanged(audioPath, before);   // never keep a transcript of a recording that is still being synced
@@ -265,7 +283,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         string text;
         await using (var wav = (Stream)audio.DecodeTo16kWav(audioPath))
             text = Annotations.Strip(await transcriber.TranscribeAsync(wav, ct));
-        if (text.Count(char.IsLetter) < 3) throw new NoSpeechException("No speech found; the existing transcript was kept.");
+        if (IsNoSpeech(audioPath, text)) throw new NoSpeechException("No speech found; the existing transcript was kept.");
         if (corrector != null) { report?.Invoke(new ProgressInfo(ProgressKind.Correcting)); text = await corrector.CorrectAsync(text, ct); }
         report?.Invoke(new ProgressInfo(ProgressKind.Titling));
         var title = await TitleAsync(text, ct);
