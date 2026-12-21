@@ -7,6 +7,8 @@ namespace Jotter.Core;
 public record DriveFile(string Id, string Name, string MimeType, long Size, string Md5, DateTime Created, DateTime Modified, bool Read = false)
 {
     public string? AudioMark { get; init; }
+    /// <summary>SHA-256 of the untouched original the edited file was made from (see <see cref="AudioEditHistory.OriginProperty"/>).</summary>
+    public string? AudioOrigin { get; init; }
     public const string FolderMime = "application/vnd.google-apps.folder";
     public bool IsFolder => MimeType == FolderMime;
     public bool IsGoogleDoc => MimeType.StartsWith("application/vnd.google-apps.", StringComparison.Ordinal) && !IsFolder;
@@ -93,7 +95,9 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
         f.TryGetProperty("properties", out var props) && props.ValueKind == JsonValueKind.Object && props.TryGetProperty(ReadMarks.Key, out var rv) && rv.GetString() == ReadMarks.Value)
     {
         AudioMark = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(AudioEditHistory.Property, out var mark)
-            && mark.ValueKind == JsonValueKind.String ? mark.GetString() : null
+            && mark.ValueKind == JsonValueKind.String ? mark.GetString() : null,
+        AudioOrigin = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(AudioEditHistory.OriginProperty, out var origin)
+            && origin.ValueKind == JsonValueKind.String ? origin.GetString() : null
     };
 
     public async Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default) => await ListAsync(folderId, null, ct);
@@ -160,8 +164,12 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
     public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, CancellationToken ct = default)
     {
         var metadata = new Dictionary<string, object> { ["name"] = name, ["parents"] = new[] { folderId } };
-        if (AudioHistory?.Export(localPath) is { } mark)
-            metadata["properties"] = new Dictionary<string, string> { [AudioEditHistory.Property] = mark };
+        if (AudioHistory?.ExportMark(localPath) is { } mark)
+        {
+            var properties = new Dictionary<string, string> { [AudioEditHistory.Property] = mark.Mark };
+            if (mark.Origin != null) properties[AudioEditHistory.OriginProperty] = mark.Origin;
+            metadata["properties"] = properties;
+        }
         return UploadAsync(HttpMethod.Post, $"{baseUrl}/upload/drive/v3/files?uploadType=resumable&fields={Q(Fields)}&supportsAllDrives=true",
             JsonSerializer.Serialize(metadata), localPath, ct);
     }
@@ -169,9 +177,12 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
     public Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default)
     {
         // A null property removes the mark on restore. Do not touch the read mark.
-        var metadata = AudioHistory != null && Loudness.CanNormalize(localPath)
-            ? JsonSerializer.Serialize(new { properties = new Dictionary<string, string?> { [AudioEditHistory.Property] = AudioHistory.Export(localPath) } })
-            : "{}";
+        var metadata = "{}";
+        if (AudioHistory != null && Loudness.CanNormalize(localPath))
+        {
+            var mark = AudioHistory.ExportMark(localPath);
+            metadata = JsonSerializer.Serialize(new { properties = new Dictionary<string, string?> { [AudioEditHistory.Property] = mark?.Mark, [AudioEditHistory.OriginProperty] = mark?.Origin } });
+        }
         return UploadAsync(HttpMethod.Patch, $"{baseUrl}/upload/drive/v3/files/{Q(fileId)}?uploadType=resumable&fields={Q(Fields)}&supportsAllDrives=true", metadata, localPath, ct);
     }
 

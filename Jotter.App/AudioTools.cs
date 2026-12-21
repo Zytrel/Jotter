@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO;
 using Jotter.Core;
 using NAudio.MediaFoundation;
@@ -31,8 +32,15 @@ public class AudioTools : IAudioTools
     /// <summary>Turn down short thumps (record button, knocks) before normalizing and trimming (setting "Filter clicks").</summary>
     public bool Declick { get; init; }
 
-    /// <summary>What a recording would need: its loudness outline for the waveform, the normalizing gain (1 = already even) and the part to keep after trimming (null = nothing to cut).</summary>
-    public sealed record Analysis(float[] Peaks, double Gain, (double Start, double End)? Keep, int Thumps = 0);
+    /// <summary>
+    /// What a recording would need: its loudness outline for the waveform, the normalizing gain (1 = already even) and the part
+    /// to keep after trimming (null = nothing to cut). <see cref="GainTrimmed"/> is the gain when the silence is cut off in the
+    /// same edit: then only the peaks of the part that stays limit it.
+    /// </summary>
+    public sealed record Analysis(float[] Peaks, double Gain, (double Start, double End)? Keep, int Thumps = 0)
+    {
+        public double GainTrimmed { get; init; } = Gain;
+    }
 
     /// <summary>Gain per <see cref="ClickFilter.Window"/> for the thumps of a recording; null when it has none.</summary>
     sealed record ThumpGains(float[] Gains, int WindowFrames, int Count);
@@ -79,6 +87,10 @@ public class AudioTools : IAudioTools
         }
     }
 
+    // What the note view measured, by file (path, size, time) and question: opening a note again, or coming back to it after a
+    // sync, does not decode the whole recording once more. An edit changes the file's time, so it is measured anew.
+    static readonly ConcurrentDictionary<string, Analysis> Measured = new();
+
     /// <summary>
     /// Decodes the whole file (call off the UI thread). <paramref name="slices"/> sets the waveform resolution; returns null
     /// when <paramref name="cancelled"/> says so. <paramref name="findThumps"/> also counts the thumps (<see cref="Analysis.Thumps"/>);
@@ -87,6 +99,9 @@ public class AudioTools : IAudioTools
     /// </summary>
     public static Analysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false)
     {
+        var file = new FileInfo(path);
+        var key = $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|{slices}|{declick}|{findThumps}";
+        if (Measured.TryGetValue(key, out var known)) return known;
         ThumpGains? thumps = null;
         if (declick || findThumps)
         {
@@ -94,7 +109,12 @@ public class AudioTools : IAudioTools
             if (cancelled()) return null;
         }
         var a = Analyze(path, slices, cancelled, declick ? thumps : null);
-        return a == null ? null : a with { Thumps = thumps?.Count ?? 0 };
+        if (a == null) return null;
+        a = a with { Thumps = thumps?.Count ?? 0 };
+        if (Measured.Count > 200) Measured.Clear();
+        file.Refresh();
+        if (file.Exists && key.StartsWith($"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|", StringComparison.Ordinal)) Measured[key] = a;   // not while the file is being written
+        return a;
     }
 
     static Analysis? Analyze(string path, int slices, Func<bool> cancelled, ThumpGains? thumps)
@@ -105,34 +125,52 @@ public class AudioTools : IAudioTools
         int windowFrames = Math.Max(1, (int)(sp.WaveFormat.SampleRate * SilenceTrim.Window));
         long totalFrames = Math.Max(1, (long)(reader.TotalTime.TotalSeconds * sp.WaveFormat.SampleRate));
         var peaks = new float[slices];
-        var windows = new List<float>((int)(totalFrames / windowFrames) + 1);
-        double sum = 0, windowSum = 0; float peak = 0; long count = 0, frame = 0; int inWindow = 0;
+        int capacity = (int)(totalFrames / windowFrames) + 1;
+        // Per window: the loudness of the first channel (for the trim), and the squares, sample count and peak of all channels (for the gain).
+        var windows = new List<float>(capacity);
+        var squares = new List<double>(capacity);
+        var samples = new List<int>(capacity);
+        var windowPeaks = new List<float>(capacity);
+        double windowSum = 0, allSum = 0; float windowPeak = 0; long frame = 0; int inWindow = 0;
+        void Close()
+        {
+            windows.Add((float)Math.Sqrt(windowSum / inWindow)); squares.Add(allSum); samples.Add(inWindow * channels); windowPeaks.Add(windowPeak);
+            windowSum = allSum = 0; windowPeak = 0; inWindow = 0;
+        }
         var buf = new float[16384 * channels];
         for (int n; (n = sp.Read(buf, 0, buf.Length)) > 0;)
         {
             if (cancelled()) return null;
-            count += n - n % channels;
             for (int i = 0; i + channels <= n; i += channels, frame++)
             {
                 float raw = Math.Abs(buf[i]);
                 int slice = (int)Math.Min(slices - 1, frame * slices / totalFrames);
                 if (raw > peaks[slice]) peaks[slice] = raw;
                 var g = thumps == null ? 1 : ClickFilter.GainAt(thumps.Gains, frame, thumps.WindowFrames);
-                for (int c = 0; c < channels; c++) { var v = buf[i + c] * g; sum += v * v; var a = Math.Abs(v); if (a > peak) peak = a; }
+                for (int c = 0; c < channels; c++) { var v = buf[i + c] * g; allSum += v * v; var a = Math.Abs(v); if (a > windowPeak) windowPeak = a; }
                 var first = buf[i] * g;
                 windowSum += first * first;
-                if (++inWindow == windowFrames) { windows.Add((float)Math.Sqrt(windowSum / inWindow)); windowSum = 0; inWindow = 0; }
+                if (++inWindow == windowFrames) Close();
             }
         }
-        if (inWindow > 0) windows.Add((float)Math.Sqrt(windowSum / inWindow));
+        if (inWindow > 0) Close();
         float max = peaks.Length > 0 ? peaks.Max() : 0;
         if (max > 0) for (int i = 0; i < slices; i++) peaks[i] = MathF.Sqrt(peaks[i] / max);   // square root: quiet passages stay visible
-        return new Analysis(peaks, Loudness.ComputeGain(sum, peak, count), SilenceTrim.Range(windows));
+        var keep = SilenceTrim.Range(windows);
+        return new Analysis(peaks, Loudness.SpeechGain(squares, samples, windowPeaks, keep, trimmed: false), keep)
+        {
+            GainTrimmed = Loudness.SpeechGain(squares, samples, windowPeaks, keep, trimmed: true),
+        };
     }
 
-    /// <summary>Normalizes and/or trims silence in one decode and one encode; the original is only replaced by a complete file.
+    /// <summary>
+    /// Normalizes and/or trims silence in one decode and one encode; the recording is only replaced by a complete file.
     /// With <see cref="Declick"/>, thumps are turned down first, in the same encode, and the recording counts as de-clicked.
-    /// Both edits off and <see cref="Declick"/> on: only the thumps are turned down.</summary>
+    /// Both edits off and <see cref="Declick"/> on: only the thumps are turned down.
+    /// What the receipt says was done already (here or on another device) is not done a second time. While the untouched original
+    /// is still on this computer, the edit starts from it and repeats what was done before: the recording is then compressed once,
+    /// not once per edit, and the result does not depend on the order of the edits.
+    /// </summary>
     public void EditInPlace(string path, bool normalize, bool trim, string? backupPath = null)
     {
         // The AAC encoder writes an MP4 container: only an .m4a may get that. A .wav is written as WAV again. Other formats
@@ -140,28 +178,41 @@ public class AudioTools : IAudioTools
         // getting AAC data under the wrong extension, which many players cannot open.
         var ext = Path.GetExtension(path).ToLowerInvariant();
         if (!Loudness.CanNormalize(path)) { Log.Info($"Normalizing/trimming skipped for {ext} files (format kept): {path}"); return; }
+        var declick = Declick;
+        var source = path;
+        var done = History.Read(path);
+        if (done != null) { normalize &= !done.Normalized; trim &= !done.Trimmed; declick &= !done.Declicked; }
+        if (!normalize && !trim && !declick) return;
+        if (done is { Any: true, Original: { } original }) { source = original; normalize |= done.Normalized; trim |= done.Trimmed; declick |= done.Declicked; }
+
         // Measuring passes first (instead of holding every sample in memory, which a long recording would need GBs for).
-        var thumps = Declick ? FindThumps(path, () => false) : null;
-        var a = Analyze(path, 1, () => false, thumps)!;
-        var gain = normalize ? a.Gain : 1;
+        var thumps = declick ? FindThumps(source, () => false) : null;
+        var a = Analyze(source, 1, () => false, thumps)!;
         var keep = trim ? a.Keep : null;
+        var gain = !normalize ? 1 : keep != null ? a.GainTrimmed : a.Gain;
         if (gain == 1 && keep == null && thumps == null) return;
 
         var tmp = path + ".tmp" + ext;
         try
         {
-            using (var reader = new MediaFoundationReader(path))   // closed before the original is replaced
+            using (var reader = new MediaFoundationReader(source))   // closed before the recording is replaced
             {
                 ISampleProvider sp = reader.ToSampleProvider();
                 if (thumps != null) sp = new ThumpFilter(sp, thumps);   // on the original timeline, before the trim
                 if (keep is { } k) sp = new OffsetSampleProvider(sp) { SkipOver = TimeSpan.FromSeconds(k.Start), Take = TimeSpan.FromSeconds(k.End - k.Start) };
                 if (gain != 1) sp = new VolumeSampleProvider(sp) { Volume = (float)gain };
-                var wave16 = new SampleToWaveProvider16(sp);
-                if (ext == ".wav") WaveFileWriter.CreateWaveFile(tmp, wave16);
-                else MediaFoundationEncoder.EncodeToAac(wave16, tmp, 96000);
+                if (ext == ".wav") WaveFileWriter.CreateWaveFile(tmp, new SampleToWaveProvider16(sp));
+                else
+                {
+                    // The Windows AAC encoder only takes 44.1 and 48 kHz. Recordings of a phone or watch at 16, 22.05 or 32 kHz
+                    // are brought to the next of the two; they used to fail here and stayed unedited.
+                    int rate = sp.WaveFormat.SampleRate;
+                    if (rate != 44100 && rate != 48000) sp = new WdlResamplingSampleProvider(sp, 44100 % rate == 0 ? 44100 : 48000);
+                    MediaFoundationEncoder.EncodeToAac(new SampleToWaveProvider16(sp), tmp, 96000);
+                }
             }
-            History.Commit(path, tmp, gain != 1, keep != null, backupPath, declicked: Declick);
-            Log.Info($"Audio edited ({(gain != 1 ? $"gain {gain:0.00}" : "no gain")}{(keep is { } kk ? $", kept {kk.Start:0.00}–{kk.End:0.00} s" : "")}{(thumps != null ? $", {thumps.Count} thump(s) turned down" : "")}): {path}");
+            History.Commit(path, tmp, gain != 1, keep != null, backupPath, declicked: declick);
+            Log.Info($"Audio edited ({(gain != 1 ? $"gain {gain:0.00}" : "no gain")}{(keep is { } kk ? $", kept {kk.Start:0.00}–{kk.End:0.00} s" : "")}{(thumps != null ? $", {thumps.Count} thump(s) turned down" : "")}{(source != path ? ", from the original" : "")}): {path}");
         }
         finally { if (File.Exists(tmp)) File.Delete(tmp); }
     }

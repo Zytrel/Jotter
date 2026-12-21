@@ -46,12 +46,12 @@ public sealed class NoteRow : IValueConverter
         }
     }
 
-    /// <summary>"19:12 · 0:24"; notes from before today start with their date. Empty for names without a date part.</summary>
+    /// <summary>"19:12 · 0:24"; notes from before yesterday start with their date. Empty for names without a date part.</summary>
     static string SubLine(string name)
     {
         if (NoteNaming.Parts(name) is not { } p) return "";
         var parts = new List<string>();
-        if (DayKey(name, DateTime.Today) != "GroupToday") parts.Add(p.Date);   // under "Today" the heading already names the day
+        if (DayKey(name, DateTime.Today) is not ("GroupToday" or "GroupYesterday")) parts.Add(p.Date);   // under "Today" and "Yesterday" the heading already names the day
         parts.Add(p.Time.Length == 4 ? p.Time[..2] + ":" + p.Time[2..] : p.Time);
         if (Durations.TryGetValue(name, out var d) && d > TimeSpan.Zero) parts.Add(AudioTime.Format(d));
         return string.Join("  ·  ", parts);
@@ -65,6 +65,7 @@ public sealed class NoteRow : IValueConverter
         return NoteGroups.Of(day, today, CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek) switch
         {
             NoteGroup.Today => "GroupToday",
+            NoteGroup.Yesterday => "GroupYesterday",
             NoteGroup.ThisWeek => "GroupWeek",
             NoteGroup.ThisMonth => "GroupMonth",
             NoteGroup.ThisYear => "GroupYear",

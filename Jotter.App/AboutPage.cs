@@ -11,7 +11,7 @@ namespace Jotter.App;
 /// <summary>The About page and the Release Notes page of the settings sheet.</summary>
 static class AboutPage
 {
-    public const string HomepageUrl = "https://pji-soft.github.io/Jotter";
+    public const string HomepageUrl = "https://pji-soft.github.io/jotter.html";
     public const string RepoUrl = "https://github.com/Zytrel/Jotter";
     const string LicenseUrl = "https://www.gnu.org/licenses/gpl-3.0.html";
 
@@ -41,7 +41,7 @@ static class AboutPage
         });
 
         page.Group(Strings.Get("AboutLinks"));
-        page.Row(Strings.Get("AboutHomepage"), Link("pji-soft.github.io/Jotter", () => Open(HomepageUrl)));
+        page.Row(Strings.Get("AboutHomepage"), Link("pji-soft.github.io/jotter.html", () => Open(HomepageUrl)));
         page.Row(Strings.Get("AboutLicense"), Link("GPL-3.0-or-later", () => Open(LicenseUrl)));
         page.Row(Strings.Get("AboutIssues"), Link(Strings.Get("AboutIssuesLink"), () => Open(RepoUrl + "/issues")));
 

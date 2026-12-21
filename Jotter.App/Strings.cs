@@ -54,6 +54,7 @@ public static class Strings
         ["NoNoteSelected"] = ("No note selected", "Keine Notiz ausgewählt"),
         ["UnreadCount"] = ("Unread {0}", "Ungelesen {0}"),
         ["GroupToday"] = ("Today", "Heute"),
+        ["GroupYesterday"] = ("Yesterday", "Gestern"),
         ["GroupWeek"] = ("This week", "Diese Woche"),
         ["GroupMonth"] = ("This month", "Dieser Monat"),
         ["GroupYear"] = ("This year", "Dieses Jahr"),

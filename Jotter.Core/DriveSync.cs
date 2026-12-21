@@ -2,7 +2,8 @@ using System.Text.Json;
 
 namespace Jotter.Core;
 
-public record DriveSyncReport(int Downloaded, int Uploaded, int Trashed, int Skipped, int RemovedLocally = 0)
+/// <param name="Marked">Recordings whose edit status changed on Drive while their audio stayed the same.</param>
+public record DriveSyncReport(int Downloaded, int Uploaded, int Trashed, int Skipped, int RemovedLocally = 0, int Marked = 0)
 {
     public bool Changed => Downloaded + Uploaded + Trashed + RemovedLocally > 0;
 }
@@ -14,6 +15,8 @@ public class DriveSyncEntry
     public string Remote { get; set; } = "";
     public long LocalLength { get; set; }
     public long LocalWriteTicks { get; set; }
+    /// <summary>The edit status Drive had for the file (see <see cref="AudioEditHistory.Property"/>); it can change without the content.</summary>
+    public string AudioMark { get; set; } = "";
 }
 
 public class DriveSyncState
@@ -91,7 +94,8 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
 
     void Remember(DriveSyncEntry e, DriveFile remote, string path)
     {
-        audioHistory?.Import(path, remote.AudioMark);
+        audioHistory?.Import(path, remote.AudioMark, remote.AudioOrigin);
+        e.AudioMark = remote.AudioMark ?? "";
         e.Name = remote.Name; e.Remote = remote.Fingerprint;
         (e.LocalLength, e.LocalWriteTicks) = Stamp(path);
     }
@@ -103,7 +107,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     {
         Directory.CreateDirectory(localDir);
         var state = LoadState();
-        int down = 0, up = 0, trashed = 0, skipped = 0, removed = 0;
+        int down = 0, up = 0, trashed = 0, skipped = 0, removed = 0, marked = 0;
 
         var remote = (await api.ListAsync(folderId, ct))
             .Where(f => !f.IsFolder && !f.IsGoogleDoc && SafeName(f.Name) && IsSupported(f.Name))
@@ -141,7 +145,18 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                     if (File.Exists(old) && !File.Exists(path)) { File.Move(old, path); Log.Info($"Drive: renamed {e.Name} to {r.Name}"); }
                     e.Name = r.Name;
                 }
-                if (r.SameAs(e.Remote)) continue;
+                if (r.SameAs(e.Remote))
+                {
+                    // The same audio, but another device recorded a new edit status for it (an action that left the audio as it
+                    // was, such as normalizing a recording that is already at the target loudness): take the status over.
+                    if ((r.AudioMark ?? "") != e.AudioMark && File.Exists(path) && !LocalChanged(e, path))
+                    {
+                        if (audioHistory?.Import(path, r.AudioMark, r.AudioOrigin) == true) { marked++; Log.Info($"Drive: new edit status for {r.Name}"); }
+                        e.AudioMark = r.AudioMark ?? "";
+                        SaveState(state);
+                    }
+                    continue;
+                }
                 if (File.Exists(path) && LocalChanged(e, path))
                 {
                     // Changed on both sides: the newer version wins. A local winner stays marked as changed and is uploaded below.
@@ -213,7 +228,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
 
         SaveState(state);
         Log.Info($"Drive sync: {down} downloaded, {up} uploaded, {trashed} moved to trash, {removed} removed here, {skipped} skipped");
-        return new DriveSyncReport(down, up, trashed, skipped, removed);
+        return new DriveSyncReport(down, up, trashed, skipped, removed, marked);
     }
 
     /// <summary>True when the Drive version was modified after the local file.</summary>

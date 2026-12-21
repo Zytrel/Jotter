@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Jotter.Core;
 
@@ -8,11 +9,19 @@ namespace Jotter.Core;
 /// A gain of one or a lack of silence is not evidence that Jotter edited a file.</summary>
 public sealed class AudioEditHistory(string directory)
 {
-    public sealed record Edit(bool Normalized, bool Trimmed, string? Original, string? OriginalHash, bool Declicked = false)
+    /// <summary>
+    /// What was done to one version of a recording. <see cref="Original"/> is the untouched copy on this computer (null when
+    /// there is none), <see cref="OriginalHash"/> its SHA-256, which also travels with the recording through Drive, so the
+    /// copy is found again when the recording comes back edited further or renamed by another device.
+    /// <see cref="Pristine"/>: only states were recorded, the audio is still as it was made (so a backup of it is the original).
+    /// </summary>
+    public sealed record Edit(bool Normalized, bool Trimmed, string? Original, string? OriginalHash, bool Declicked = false, bool Pristine = false)
     {
         /// <summary>The Drive mark letters in their fixed order: N normalized, T trimmed, D de-clicked.</summary>
         [System.Text.Json.Serialization.JsonIgnore] public string Flags => (Normalized ? "N" : "") + (Trimmed ? "T" : "") + (Declicked ? "D" : "");
         [System.Text.Json.Serialization.JsonIgnore] public bool Any => Normalized || Trimmed || Declicked;
+        /// <summary>The audio was never changed and no copy of it is kept: the next edit has to keep one.</summary>
+        [System.Text.Json.Serialization.JsonIgnore] public bool Unsaved => Pristine && Original == null;
     }
 
     static string Hash(string path)
@@ -21,29 +30,51 @@ public sealed class AudioEditHistory(string directory)
         return Convert.ToHexString(SHA256.HashData(stream));
     }
 
+    /// <summary>Drive property with the operations and the digest of the edited file.</summary>
     public const string Property = "jotterAudio";
+    /// <summary>Drive property with the digest of the untouched original (the copy itself never leaves the device that made it).</summary>
+    public const string OriginProperty = "jotterOrigin";
 
-    // The only data shared with Drive: operations and the digest of the *edited*
-    // file. The backup name, path and original digest never leave this device.
-    public string? Export(string path)
+    static bool IsDigest(string? text) => text != null && Regex.IsMatch(text, "^[A-F0-9]{64}$");
+
+    // The only data shared with Drive: the operations, the digest of the *edited* file and the digest
+    // of the original. The backup's name and path never leave this device.
+    public string? Export(string path) => ExportMark(path)?.Mark;
+
+    /// <summary>The values of <see cref="Property"/> and <see cref="OriginProperty"/> for a file; null when Jotter did not edit it.</summary>
+    public (string Mark, string? Origin)? ExportMark(string path)
     {
         if (!Loudness.CanNormalize(path) || !Directory.Exists(directory)) return null;
         var digest = Hash(path);
         var edit = Load(Receipt(path, digest));
         if (edit == null || !edit.Any) return null; // a restored original carries no mark
-        return edit.Flags + ":" + digest;
+        return (edit.Flags + ":" + digest, IsDigest(edit.OriginalHash) ? edit.OriginalHash : null);
     }
 
-    public void Import(string path, string? mark)
+    /// <summary>
+    /// Takes over what another device recorded for exactly this audio (<paramref name="mark"/>) and which original it was made
+    /// from (<paramref name="origin"/>). A receipt of our own keeps its link to our original; states recorded elsewhere for the
+    /// same audio are added. Returns true when the receipt changed.
+    /// </summary>
+    public bool Import(string path, string? mark, string? origin = null)
     {
-        if (!Loudness.CanNormalize(path) || mark == null) return;
+        if (!Loudness.CanNormalize(path) || mark == null) return false;
         var fields = mark.Split(':');
-        if (fields.Length != 2 || !System.Text.RegularExpressions.Regex.IsMatch(fields[0], "^(?=.)N?T?D?$") || Hash(path) != fields[1]) return;
+        if (fields.Length != 2 || !Regex.IsMatch(fields[0], "^(?=.)N?T?D?$") || Hash(path) != fields[1]) return false;
+        if (!IsDigest(origin)) origin = null;
         var receipt = Receipt(path, fields[1]);
-        if (File.Exists(receipt)) return; // keep the link to our own original
+        var existing = Load(receipt);
+        var edit = existing == null
+            ? new Edit(fields[0].Contains('N'), fields[0].Contains('T'), null, origin, fields[0].Contains('D'))
+            : existing with
+            {
+                Normalized = existing.Normalized || fields[0].Contains('N'), Trimmed = existing.Trimmed || fields[0].Contains('T'),
+                Declicked = existing.Declicked || fields[0].Contains('D'), OriginalHash = existing.OriginalHash ?? origin,
+            };
+        if (edit == existing) return false;
         Directory.CreateDirectory(directory);
-        var edit = new Edit(fields[0].Contains('N'), fields[0].Contains('T'), null, null, fields[0].Contains('D'));
         AtomicFile.WriteAllText(receipt, JsonSerializer.Serialize(edit));
+        return true;
     }
 
     string Receipt(string path, string? digest = null)
@@ -57,16 +88,59 @@ public sealed class AudioEditHistory(string directory)
     static Edit? Load(string receipt) => File.Exists(receipt)
         ? JsonSerializer.Deserialize<Edit>(File.ReadAllText(receipt)) : null;
 
+    // Every original a receipt on this computer points to, by its digest; read from the receipts when first needed.
+    Dictionary<string, List<string>>? originals;
+    readonly object gate = new();
+
+    void Known(string hash, string original)
+    {
+        lock (gate)
+        {
+            if (originals == null) return;   // not read yet: the receipt just written is found when it is
+            if (!originals.TryGetValue(hash, out var list)) originals[hash] = list = new();
+            if (!list.Contains(original)) list.Add(original);
+        }
+    }
+
+    static bool IsOriginal(string original, string path, string? hash) =>
+        File.Exists(original) && Path.GetExtension(original).Equals(Path.GetExtension(path), StringComparison.OrdinalIgnoreCase)
+        && Hash(original) == hash;
+
+    /// <summary>The untouched copy with this digest that some receipt here points to, if it is still there.</summary>
+    string? FindOriginal(string hash, string path)
+    {
+        List<string> candidates;
+        lock (gate)
+        {
+            if (originals == null)
+            {
+                originals = new();
+                foreach (var file in Directory.EnumerateFiles(directory, "*.json"))
+                {
+                    try
+                    {
+                        if (Load(file) is not { Original: { } o, OriginalHash: { } h }) continue;
+                        if (!originals.TryGetValue(h, out var list)) originals[h] = list = new();
+                        if (!list.Contains(o)) list.Add(o);
+                    }
+                    catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
+                }
+            }
+            if (!originals.TryGetValue(hash, out var found)) return null;
+            candidates = found.ToList();
+        }
+        return candidates.FirstOrDefault(c => IsOriginal(c, path, hash));
+    }
+
     public Edit? Read(string path)
     {
         if (!Directory.Exists(directory)) return null;
         var edit = Load(Receipt(path));
-        if (edit?.Original is not { } original) return edit;
+        if (edit == null) return null;
         // A pruned backup may later be replaced by a different file under the same name.
-        if (!File.Exists(original) || !Path.GetExtension(original).Equals(Path.GetExtension(path), StringComparison.OrdinalIgnoreCase)
-            || Hash(original) != edit.OriginalHash)
-            return edit with { Original = null, OriginalHash = null };
-        return edit;
+        if (edit.Original is { } original && IsOriginal(original, path, edit.OriginalHash)) return edit;
+        // Edited further or renamed by another device and synced back: the original is the one an earlier receipt kept.
+        return edit with { Original = edit.OriginalHash is { } hash ? FindOriginal(hash, path) : null };
     }
 
     /// <summary>Record the completed encode before publishing it. A later trim or gain change
@@ -80,12 +154,15 @@ public sealed class AudioEditHistory(string directory)
         if (digest == sourceHash) return;
         if (backup != null && Hash(backup) != sourceHash)
             throw new IOException("The recording changed during processing.");
+        // Still the audio as it was recorded (no receipt, or only states were recorded): the backup is its original.
+        var fresh = previous == null || previous.Unsaved;
         var edit = new Edit(normalized || previous?.Normalized == true, trimmed || previous?.Trimmed == true,
-            previous == null ? backup : previous.Original,
-            previous == null && backup != null ? sourceHash : previous?.OriginalHash,
+            fresh ? backup : previous!.Original,
+            fresh && backup != null ? sourceHash : previous?.OriginalHash,
             declicked || previous?.Declicked == true);
         Directory.CreateDirectory(directory);
         AtomicFile.WriteAllText(Receipt(encoded, digest), JsonSerializer.Serialize(edit));
+        if (edit is { Original: { } o, OriginalHash: { } h }) Known(h, o);
         File.Move(encoded, path, overwrite: true);
     }
 
@@ -96,7 +173,7 @@ public sealed class AudioEditHistory(string directory)
     {
         if (!normalized && !declicked) return;
         var previous = Read(path);
-        var before = previous ?? new Edit(false, false, null, null);
+        var before = previous ?? new Edit(false, false, null, null, Pristine: true);
         var edit = before with { Normalized = before.Normalized || normalized, Declicked = before.Declicked || declicked };
         if (edit == previous) return;
         if (touch) File.SetLastWriteTimeUtc(path, DateTime.UtcNow);

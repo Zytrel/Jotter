@@ -9,6 +9,9 @@ public static class SilenceTrim
     const int BlockWindows = 5;      // 100 ms blocks
     const int Span = 10;             // speech needs at least MinActive loud blocks within one second ...
     const int MinActive = 4;         // ... so a click or two does not count as speech
+    const int WordSpan = 5;          // a short word on its own ("Yes.") counts as well: within half a second ...
+    const int WordWindows = 12;      // ... 240 ms of sound: the press of the record button rings for up to about 0.2 s
+    const float LoudFloor = 0.03f;   // quieter than this share of the loud blocks is never speech
 
     /// <summary>
     /// The part to keep, in seconds, from the loudness (RMS) of consecutive <see cref="Window"/>-long windows; null when there
@@ -16,6 +19,9 @@ public static class SilenceTrim
     /// would look wrong (less than a third of the recording would stay).
     /// The level of speech is taken from the loud-but-not-loudest windows (80th percentile), not from the single loudest one, so
     /// short clicks and bangs neither raise the bar nor count as speech themselves.
+    /// Every level is relative to the recording itself, so the result does not depend on how loud the recording is:
+    /// trimming before or after normalizing keeps the same part. (A fixed floor used to cut quiet endings of quiet recordings.)
+    /// When in doubt the sound stays: a single short word before or after a pause is kept, only what is as short as a click is not.
     /// </summary>
     public static (double Start, double End)? Range(IReadOnlyList<float> windowRms, double margin = 0.35, double minRemoved = 0.6)
     {
@@ -34,16 +40,33 @@ public static class SilenceTrim
         Array.Sort(sorted);
         float speech = sorted[(int)(blocks * 0.8)];
         if (speech < 1e-4f) return null;
-        var threshold = Math.Max(0.002f, speech * 0.25f);
+        // A block counts as loud from a quarter of the speech level. In a recording that is mostly silence the 80th percentile
+        // is silence too: there, a block must also reach 3 % (about -30 dB) of the loud parts (95th percentile).
+        var threshold = Math.Max(sorted[(int)(blocks * 0.95)] * LoudFloor, speech * 0.25f);
+
+        // Loud windows before each window, to count the sound in a stretch of blocks.
+        var loud = new int[blocks * BlockWindows + 1];
+        for (int i = 0; i < loud.Length - 1; i++) loud[i + 1] = loud[i] + (windowRms[i] >= threshold ? 1 : 0);
+        int Sound(int from, int to) => loud[Math.Clamp(to, 0, blocks) * BlockWindows] - loud[Math.Clamp(from, 0, blocks) * BlockWindows];
 
         bool Active(int b) => b >= 0 && b < blocks && level[b] >= threshold;
-        bool SpeechAt(int b) { int c = 0; for (int k = 0; k < Span; k++) if (Active(b + k)) c++; return c >= MinActive; }
+        bool SpeechAt(int b)
+        {
+            int c = 0;
+            for (int k = 0; k < Span; k++) if (Active(b + k)) c++;
+            return c >= MinActive || Sound(b, b + WordSpan) >= WordWindows;
+        }
+        bool SpeechBefore(int b)
+        {
+            int c = 0;
+            for (int k = 0; k < Span; k++) if (Active(b - k)) c++;
+            return c >= MinActive || Sound(b - WordSpan + 1, b + 1) >= WordWindows;
+        }
 
         int first = 0;
         while (first < blocks && !SpeechAt(first)) first++;
         if (first >= blocks) return null;
         int last = blocks - 1;
-        bool SpeechBefore(int b) { int c = 0; for (int k = 0; k < Span; k++) if (Active(b - k)) c++; return c >= MinActive; }
         while (last > first && !SpeechBefore(last)) last--;
         // the first block of the run that counts as speech, and the last one
         while (first < last && !Active(first)) first++;

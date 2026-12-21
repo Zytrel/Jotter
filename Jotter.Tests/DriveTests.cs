@@ -46,6 +46,26 @@ public class DriveSyncTests : IDisposable
         public IEnumerable<string> LiveNames => Items.Values.Where(i => !i.Trashed).Select(i => i.Meta.Name).OrderBy(n => n);
     }
 
+    [Fact] public async Task A_new_edit_status_for_the_same_audio_is_taken_over()
+    {
+        var d = new FakeDrive();
+        var id = d.Add("note.m4a", "audio");
+        var history = new AudioEditHistory(Path.Combine(stateDir, "history"));
+        var path = Path.Combine(dir, "note.m4a");
+        await new DriveSync(d, "folder", dir, stateDir, history).SyncAsync();
+        Assert.Null(history.Read(path));
+
+        // The phone recorded "normalized" for a recording that was already at the target loudness: same content, new property.
+        var item = d.Items[id];
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(item.Data));
+        d.Items[id] = item with { Meta = item.Meta with { AudioMark = "N:" + hash, Modified = item.Meta.Modified.AddSeconds(30) } };
+        var r = await new DriveSync(d, "folder", dir, stateDir, history).SyncAsync();
+        Assert.Equal(1, r.Marked);
+        Assert.Equal(0, r.Downloaded + r.Uploaded);
+        Assert.True(history.Read(path)!.Normalized);
+        Assert.Equal(0, (await new DriveSync(d, "folder", dir, stateDir, history).SyncAsync()).Marked);
+    }
+
     [Fact] public async Task Download_imports_the_audio_mark_without_a_restore_path()
     {
         var d = new FakeDrive();
@@ -311,7 +331,7 @@ public class DriveSyncTests : IDisposable
 
 public class DriveClientTests
 {
-    [Fact] public async Task Audio_upload_and_restore_only_patch_the_versioned_audio_property()
+    [Fact] public async Task Audio_upload_and_restore_only_patch_the_audio_properties()
     {
         var dir = Directory.CreateTempSubdirectory("jotter-upload-");
         try
@@ -324,13 +344,15 @@ public class DriveClientTests
             history.Commit(path, encoded, true, true, new OriginalBackup(Path.Combine(dir.FullName, "backup")).Backup(path));
             var mark = history.Export(path);
             var properties = new List<string?>();
+            var origins = new List<string?>();
             var h = new Handler(req =>
             {
                 if (req.Method == HttpMethod.Put) return Json("""{"id":"f","name":"note.wav","properties":{"jotterRead":"1"}}""");
                 var json = System.Text.Json.JsonDocument.Parse(req.Content!.ReadAsStream());
-                var prop = Assert.Single(json.RootElement.GetProperty("properties").EnumerateObject());
-                Assert.Equal("jotterAudio", prop.Name);
-                properties.Add(prop.Value.GetString());
+                var sent = json.RootElement.GetProperty("properties");
+                Assert.Equal(new[] { "jotterAudio", "jotterOrigin" }, sent.EnumerateObject().Select(p => p.Name).Order());   // never the read mark
+                properties.Add(sent.GetProperty("jotterAudio").GetString());
+                origins.Add(sent.GetProperty("jotterOrigin").GetString());
                 var response = Json("{}");
                 response.Headers.Location = new Uri("https://example.invalid/upload");
                 return response;
@@ -341,6 +363,9 @@ public class DriveClientTests
             history.Restore(path, history.Read(path)!);
             Assert.True((await client.UpdateContentAsync("f", path)).Read);
             Assert.Equal(new string?[] { mark, mark, null }, properties);
+            // The digest of the original travels along, so the computer that keeps the copy finds it again; a restored original has neither.
+            var origin = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes("original")));
+            Assert.Equal(new string?[] { origin, origin, null }, origins);
         }
         finally { dir.Delete(true); }
     }

@@ -11,6 +11,8 @@ public interface IAudioTools
     /// On failure the original must stay untouched.
     /// </summary>
     void EditInPlace(string path, bool normalize, bool trim, string? backupPath = null) { if (normalize) NormalizeInPlace(path); }
+    /// <summary>Whether <see cref="EditInPlace"/> also turns down thumps (setting "Filter clicks"); then it has work to do with both edits off.</summary>
+    bool Declick => false;
 }
 
 public record ProcessResult(string OriginalPath, string? NewPath, string Transcript, bool Deleted);
@@ -164,7 +166,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         report?.Invoke(new ProgressInfo(ProgressKind.Normalizing));
         // Loudness is a nicety: if it fails (unusual sample rate, codec problem), the recording keeps its original audio and is still
         // transcribed and renamed, instead of failing again on every scan.
-        if (Normalize || Trim)
+        if (Normalize || Trim || audio.Declick)
         {
             try { audio.EditInPlace(path, Normalize, Trim, backupPath); }
             catch (Exception ex) { Log.Error("Normalizing/trimming failed, keeping the original audio of " + path, ex); }

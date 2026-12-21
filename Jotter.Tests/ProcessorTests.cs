@@ -32,6 +32,26 @@ public class ProcessorTests : IDisposable
         public Task<string> TranscribeAsync(Stream s, CancellationToken ct = default) { cts.Cancel(); return Task.FromResult("Etwas Text hier."); }
     }
 
+    sealed class DeclickingAudio : IAudioTools
+    {
+        public readonly List<(bool Normalize, bool Trim)> Edits = new();
+        public Stream DecodeTo16kWav(string path) => new MemoryStream();
+        public void NormalizeInPlace(string path) { }
+        public void EditInPlace(string path, bool normalize, bool trim, string? backupPath = null) => Edits.Add((normalize, trim));
+        public bool Declick { get; init; }
+    }
+
+    [Fact] public async Task De_click_alone_still_edits_new_recordings()
+    {
+        // With "Normalize volume" and "Trim silence" both off, the edit used to be skipped altogether, thumps included.
+        var on = new DeclickingAudio { Declick = true };
+        await new NoteProcessor(on, new FakeTranscriber("Etwas Text hier."), new HeuristicTitleGenerator()) { Normalize = false, Trim = false }.ProcessAsync(Make("Neue Aufnahme.m4a"));
+        Assert.Equal([(false, false)], on.Edits);
+        var off = new DeclickingAudio();
+        await new NoteProcessor(off, new FakeTranscriber("Etwas Text hier."), new HeuristicTitleGenerator()) { Normalize = false, Trim = false }.ProcessAsync(Make("Neue Aufnahme 2.m4a"));
+        Assert.Empty(off.Edits);
+    }
+
     [Fact] public async Task Cancel_leaves_original_name_content_and_no_transcript()
     {
         using var cts = new CancellationTokenSource();
