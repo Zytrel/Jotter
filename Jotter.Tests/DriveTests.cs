@@ -27,16 +27,26 @@ public class DriveSyncTests : IDisposable
         {
             var data = Encoding.UTF8.GetBytes(content);
             var meta = new DriveFile(id, name, mime, data.Length, Convert.ToHexString(System.Security.Cryptography.MD5.HashData(data)).ToLowerInvariant(), new DateTime(2026, 12, 3, 5, 5, 0, DateTimeKind.Utc), new DateTime(2026, 12, 3, 5, 5, 0, DateTimeKind.Utc).AddSeconds(Version++));
-            Items[id] = (Items.TryGetValue(id, out var old) ? meta with { Read = old.Meta.Read } : meta, data, false);   // a content update keeps the read mark, like Drive
+            Items[id] = (Items.TryGetValue(id, out var old) ? meta with { Read = old.Meta.Read, NoteId = old.Meta.NoteId } : meta, data, false);   // a content update keeps the properties, like Drive
         }
 
         public Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default) =>
             Task.FromResult(Items.Values.Where(i => !i.Trashed).Select(i => i.Meta).ToList());
         public Task DownloadAsync(string fileId, string destPath, CancellationToken ct = default) { File.WriteAllBytes(destPath, Items[fileId].Data); return Task.CompletedTask; }
-        public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, CancellationToken ct = default)
+        public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, CancellationToken ct = default)
         {
-            var id = "id" + next++; Put(id, name, File.ReadAllText(localPath), DriveClient.MimeFor(localPath)); return Task.FromResult(Items[id].Meta);
+            var id = "id" + next++; Put(id, name, File.ReadAllText(localPath), DriveClient.MimeFor(localPath));
+            Items[id] = Items[id] with { Meta = Items[id].Meta with { NoteId = noteId } };
+            return Task.FromResult(Items[id].Meta);
         }
+        public List<string> NoteIdWrites = new();
+        public Task SetNoteIdAsync(string fileId, string noteId, CancellationToken ct = default)
+        {
+            NoteIdWrites.Add(Items[fileId].Meta.Name);
+            Items[fileId] = Items[fileId] with { Meta = Items[fileId].Meta with { NoteId = noteId } };
+            return Task.CompletedTask;
+        }
+        public string? NoteOf(string name) => Items.Values.Single(i => !i.Trashed && i.Meta.Name == name).Meta.NoteId;
         public Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default)
         {
             Put(fileId, Items[fileId].Meta.Name, File.ReadAllText(localPath), Items[fileId].Meta.MimeType); return Task.FromResult(Items[fileId].Meta);
@@ -494,6 +504,141 @@ public class DriveSyncTests : IDisposable
         await new DriveSync(d, "another-folder", dir, stateDir).SyncAsync();   // not trashed: state of the first folder does not apply
         Assert.Equal(["a.m4a"], d.LiveNames.Take(1));
     }
+
+    // Persistent note ids: a recording and its transcript are paired by the id on Drive, not by their names.
+
+    static void SetNote(FakeDrive d, string id, string note) => d.Items[id] = d.Items[id] with { Meta = d.Items[id].Meta with { NoteId = note } };
+    string[] LocalNames => Directory.GetFiles(dir).Select(Path.GetFileName).Order().OfType<string>().ToArray();
+
+    [Fact] public async Task Existing_files_get_note_ids_from_their_names_without_being_renamed()
+    {
+        var d = new FakeDrive();
+        d.Add(Titled, "recorded");
+        d.Add("2026-12-21 0503 - Test.txt", "transcript", "text/plain");
+        d.Add("2026-12-21 0600.m4a", "other");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.Equal(d.NoteOf(Titled), d.NoteOf("2026-12-21 0503 - Test.txt"));
+        Assert.NotEqual(d.NoteOf(Titled), d.NoteOf("2026-12-21 0600.m4a"));
+        Assert.True(d.Items.Values.All(i => NoteIds.Valid(i.Meta.NoteId)));
+        Assert.Empty(d.Renames);
+        Assert.Equal(["2026-12-21 0503 - Test.m4a", "2026-12-21 0503 - Test.txt", "2026-12-21 0600.m4a"], d.LiveNames.ToArray());
+        d.NoteIdWrites.Clear();
+        Assert.False((await new DriveSync(d, "folder", dir, stateDir).SyncAsync()).Changed);
+        Assert.Empty(d.NoteIdWrites);   // settled: nothing is written again
+    }
+
+    [Fact] public async Task Files_synced_before_note_ids_get_them_without_any_transfer()
+    {
+        var d = new FakeDrive();
+        d.Add(Titled, "recorded");
+        d.Add("2026-12-21 0503 - Test.txt", "transcript", "text/plain");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        foreach (var id in d.Items.Keys.ToList()) d.Items[id] = d.Items[id] with { Meta = d.Items[id].Meta with { NoteId = null } };   // as an older version left them
+        var report = await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.Equal((0, 0, 0), (report.Downloaded, report.Uploaded, report.Trashed));
+        Assert.NotNull(d.NoteOf(Titled));
+        Assert.Equal(d.NoteOf(Titled), d.NoteOf("2026-12-21 0503 - Test.txt"));
+    }
+
+    [Fact] public async Task A_new_note_is_uploaded_with_one_id_for_recording_and_transcript()
+    {
+        var d = new FakeDrive();
+        File.WriteAllText(Path.Combine(dir, Titled), "recorded");
+        File.WriteAllText(Path.Combine(dir, "2026-12-21 0503 - Test.txt"), "transcript");
+        File.WriteAllText(Path.Combine(dir, "2026-12-21 0600.m4a"), "other");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.Equal(d.NoteOf(Titled), d.NoteOf("2026-12-21 0503 - Test.txt"));
+        Assert.NotEqual(d.NoteOf(Titled), d.NoteOf("2026-12-21 0600.m4a"));
+        Assert.Empty(d.NoteIdWrites);   // set with the upload, no extra request
+    }
+
+    [Fact] public async Task A_transcript_made_later_joins_the_note_of_its_recording()
+    {
+        var d = new FakeDrive();
+        d.Add(Old, "recorded");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        File.WriteAllText(Path.Combine(dir, "2026-12-21 0503.txt"), "transcript");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.Equal(d.NoteOf(Old), d.NoteOf("2026-12-21 0503.txt"));
+    }
+
+    [Fact] public async Task A_synced_transcript_follows_its_recording_renamed_on_another_device()
+    {
+        // Name-based pairing could only move a transcript that was not on Drive yet; the id also finds one that is.
+        var d = new FakeDrive();
+        var audio = d.Add(Old, "recorded");
+        d.Add("2026-12-21 0503.txt", "transcript", "text/plain");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        ChangeOnDrive(d, audio, Titled);   // e.g. an older app version renamed only the recording
+        var report = await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        string[] note = [Titled, "2026-12-21 0503 - Test.txt"];
+        Assert.Equal(note, LocalNames);
+        Assert.Equal(note, d.LiveNames.ToArray());
+        Assert.Equal(1, report.Paired);
+        Assert.Equal("transcript", File.ReadAllText(Path.Combine(dir, "2026-12-21 0503 - Test.txt")));
+        Assert.False((await new DriveSync(d, "folder", dir, stateDir).SyncAsync()).Changed);
+        Assert.False(File.Exists(Path.Combine(dir, ".replaced", "2026-12-21 0503 - Test.txt")));
+    }
+
+    [Fact] public async Task Titled_here_while_retitled_elsewhere_recording_and_synced_transcript_end_up_under_one_name()
+    {
+        var d = new FakeDrive();
+        var audio = d.Add(Old, "recorded");
+        d.Add("2026-12-21 0503.txt", "transcript", "text/plain");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        File.Move(Path.Combine(dir, Old), Path.Combine(dir, Titled));
+        File.Move(Path.Combine(dir, "2026-12-21 0503.txt"), Path.Combine(dir, "2026-12-21 0503 - Test.txt"));
+        ChangeOnDrive(d, audio, "2026-12-21 0503 - Other.m4a");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        string[] note = ["2026-12-21 0503 - Other.m4a", "2026-12-21 0503 - Other.txt"];
+        Assert.Equal(note, LocalNames);
+        Assert.Equal(note, d.LiveNames.ToArray());
+        Assert.Equal(0, d.Items.Values.Count(i => i.Trashed));
+        Assert.Equal(2, d.Items.Count);   // the transcript was renamed, not uploaded again
+        Assert.Equal("transcript", File.ReadAllText(Path.Combine(dir, "2026-12-21 0503 - Other.txt")));
+    }
+
+    [Fact] public async Task A_transcript_does_not_take_its_recordings_name_when_another_file_has_it()
+    {
+        var d = new FakeDrive();
+        var audio = d.Add(Old, "recorded");
+        var text = d.Add("2026-12-21 0503.txt", "transcript", "text/plain");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        d.Add("2026-12-21 0503 - Test.txt", "another note's transcript", "text/plain");
+        SetNote(d, d.Items.Keys.Last(), "someone-else");
+        ChangeOnDrive(d, audio, Titled);
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.Equal("2026-12-21 0503.txt", d.Items[text].Meta.Name);
+        Assert.Equal("transcript", File.ReadAllText(Path.Combine(dir, "2026-12-21 0503.txt")));
+        Assert.Equal("another note's transcript", File.ReadAllText(Path.Combine(dir, "2026-12-21 0503 - Test.txt")));
+    }
+
+    [Fact] public async Task A_copy_made_on_Drive_becomes_a_note_of_its_own()
+    {
+        var d = new FakeDrive();
+        d.Add(Old, "recorded");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        var copy = d.Add("Copy of " + Old, "recorded");
+        SetNote(d, copy, d.NoteOf(Old)!);   // Drive's "Make a copy" keeps the properties
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.NotEqual(d.NoteOf(Old), d.NoteOf("Copy of " + Old));
+        Assert.True(File.Exists(Path.Combine(dir, "Copy of " + Old)));
+        Assert.Equal(d.NoteOf(Old), Assert.Single(d.Items.Values.Where(i => i.Meta.Name == Old)).Meta.NoteId);
+    }
+
+    [Fact] public async Task A_held_rename_does_not_move_the_transcript()
+    {
+        var d = new FakeDrive();
+        var audio = d.Add(Old, "recorded");
+        var text = d.Add("2026-12-21 0503.txt", "transcript", "text/plain");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        File.WriteAllText(Path.Combine(dir, Titled), "another recording");   // the Drive name is taken here
+        ChangeOnDrive(d, audio, Titled);
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.Equal("2026-12-21 0503.txt", d.Items[text].Meta.Name);
+        Assert.True(File.Exists(Path.Combine(dir, "2026-12-21 0503.txt")));
+        Assert.Equal("recorded", File.ReadAllText(Path.Combine(dir, Old)));
+    }
 }
 
 public class DriveClientTests
@@ -535,6 +680,33 @@ public class DriveClientTests
             Assert.Equal(new string?[] { origin, origin, null }, origins);
         }
         finally { dir.Delete(true); }
+    }
+
+    [Fact] public async Task The_note_id_is_uploaded_set_and_read()
+    {
+        var bodies = new List<string>();
+        var h = new Handler(req =>
+        {
+            if (req.Method == HttpMethod.Put) return Json("""{"id":"f","name":"note.txt","properties":{"jotterNote":"N-1"}}""");
+            bodies.Add(req.Content!.ReadAsStringAsync().Result);
+            var response = Json("""{"id":"f"}""");
+            response.Headers.Location = new Uri("https://example.invalid/upload");
+            return response;
+        });
+        var dir = Directory.CreateTempSubdirectory("jotter-note-");
+        try
+        {
+            var path = Path.Combine(dir.FullName, "note.txt");
+            File.WriteAllText(path, "text");
+            var client = new DriveClient(_ => Task.FromResult("token"), new HttpClient(h));
+            Assert.Equal("N-1", (await client.CreateAsync("folder", "note.txt", path, "N-1")).NoteId);
+            Assert.Contains("\"properties\":{\"jotterNote\":\"N-1\"}", bodies[0]);
+            await client.SetNoteIdAsync("f", "N-2");
+            Assert.Equal("""{"properties":{"jotterNote":"N-2"}}""", bodies[1]);   // only the id, never the other properties
+        }
+        finally { dir.Delete(true); }
+        var parsed = DriveClient.Parse(System.Text.Json.JsonDocument.Parse("""{"id":"x","name":"a.m4a","properties":{"jotterNote":"bad id!"}}""").RootElement);
+        Assert.Null(parsed.NoteId);   // an id that is not plain is ignored
     }
 
     sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> f) : HttpMessageHandler
@@ -711,10 +883,10 @@ public class DriveImportTests
         public List<string> Created = [];
         public Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default) => Task.FromResult(Remote.ToList());
         public Task DownloadAsync(string fileId, string destPath, CancellationToken ct = default) { File.WriteAllText(destPath, "remote"); return Task.CompletedTask; }
-        public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, CancellationToken ct = default)
+        public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, CancellationToken ct = default)
         {
             Created.Add(name);
-            var f = new DriveFile("id-" + name, name, "audio/mp4", new FileInfo(localPath).Length, "", DateTime.UtcNow, DateTime.UtcNow);
+            var f = new DriveFile("id-" + name, name, "audio/mp4", new FileInfo(localPath).Length, "", DateTime.UtcNow, DateTime.UtcNow) { NoteId = noteId };
             Remote.Add(f);
             return Task.FromResult(f);
         }
@@ -722,6 +894,10 @@ public class DriveImportTests
         public Task<DriveFile> RenameAsync(string fileId, string newName, CancellationToken ct = default) { var i = Remote.FindIndex(r => r.Id == fileId); Remote[i] = Remote[i] with { Name = newName }; return Task.FromResult(Remote[i]); }
         public Task TrashAsync(string fileId, CancellationToken ct = default) { Remote.RemoveAll(r => r.Id == fileId); return Task.CompletedTask; }
         public Task MarkReadAsync(string fileId, CancellationToken ct = default) => Task.CompletedTask;
+        public Task SetNoteIdAsync(string fileId, string noteId, CancellationToken ct = default)
+        {
+            var i = Remote.FindIndex(r => r.Id == fileId); Remote[i] = Remote[i] with { NoteId = noteId }; return Task.CompletedTask;
+        }
     }
 
     [Fact] public async Task Existing_local_recordings_are_imported_once_and_not_duplicated()

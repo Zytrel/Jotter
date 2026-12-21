@@ -30,11 +30,11 @@ private class FakeDrive : RemoteDrive {
 
     override fun list(folderId: String) = items.values.map { it.file }
     override fun download(id: String, sink: OutputStream) { calls += "download $id"; sink.write(items.getValue(id).data.toByteArray()) }
-    override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, content: () -> InputStream): RemoteFile {
+    override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, content: () -> InputStream): RemoteFile {
         calls += "create $name"
         val id = put(name, content().readBytes().decodeToString())
         val item = items.getValue(id)
-        item.file = item.file.copy(audioMark = audio?.mark?.substringBefore(':').orEmpty(), audioOrigin = audio?.origin.orEmpty())
+        item.file = item.file.copy(audioMark = audio?.mark?.substringBefore(':').orEmpty(), audioOrigin = audio?.origin.orEmpty(), noteId = noteId.orEmpty())
         return item.file
     }
     override fun updateContent(id: String, mime: String, audio: AudioProps?, content: () -> InputStream): RemoteFile {
@@ -49,6 +49,10 @@ private class FakeDrive : RemoteDrive {
     }
     override fun trash(id: String) { calls += "trash $id"; items.remove(id); trashed += id }
     override fun markRead(id: String) { calls += "read $id"; items.getValue(id).let { it.file = it.file.copy(read = true, modified = ++clock) } }
+    val noteIdWrites = mutableListOf<String>()
+    override fun setNoteId(id: String, noteId: String) { noteIdWrites += items.getValue(id).file.name; items.getValue(id).let { it.file = it.file.copy(noteId = noteId) } }
+    fun noteOf(name: String) = items.values.single { it.file.name == name }.file.noteId
+    fun names() = items.values.map { it.file.name }.sorted()
 }
 
 private class FakeFolder : LocalFolder {
@@ -520,5 +524,115 @@ class DriveSyncTest {
         assertEquals("remote!!", folder.data["a.txt"])
         assertEquals(listOf("a.txt"), folder.kept)
         assertNull(folder.stat("a.txt.bak"))
+    }
+
+    // Persistent note ids: a recording and its transcript are paired by the id on Drive, not by their names.
+
+    private val titledText = "2026-12-21 0503 - Test.txt"
+    private val oldText = "2026-12-21 0503.txt"
+
+    @Test fun existingFilesGetNoteIdsFromTheirNamesWithoutBeingRenamed() {
+        drive.put(titled, "recorded"); drive.put(titledText, "transcript"); drive.put("2026-12-21 0600.m4a", "other")
+        sync()
+        assertEquals(drive.noteOf(titled), drive.noteOf(titledText))
+        assertTrue(drive.noteOf(titled) != drive.noteOf("2026-12-21 0600.m4a"))
+        assertTrue(drive.items.values.all { NoteIds.valid(it.file.noteId) })
+        assertTrue(drive.calls.none { it.startsWith("rename") })
+        assertEquals(listOf(titled, titledText, "2026-12-21 0600.m4a"), drive.names())
+        assertEquals(drive.noteOf(titled), state.values.single { it.name == titled }.noteId)
+        drive.noteIdWrites.clear(); drive.calls.clear()
+        assertEquals(DriveSyncReport(), sync())
+        assertTrue(drive.noteIdWrites.isEmpty() && drive.calls.isEmpty())   // settled: nothing is written again
+    }
+
+    @Test fun filesSyncedBeforeNoteIdsGetThemWithoutAnyTransfer() {
+        drive.put(titled, "recorded"); drive.put(titledText, "transcript")
+        sync()
+        drive.items.values.forEach { it.file = it.file.copy(noteId = "") }   // as an older version left them
+        drive.calls.clear()
+        assertEquals(DriveSyncReport(), sync())
+        assertTrue(drive.calls.isEmpty())
+        assertTrue(drive.noteOf(titled).isNotEmpty())
+        assertEquals(drive.noteOf(titled), drive.noteOf(titledText))
+    }
+
+    @Test fun aNewNoteIsUploadedWithOneIdForRecordingAndTranscript() {
+        folder.put(titled, "recorded"); folder.put(titledText, "transcript"); folder.put("2026-12-21 0600.m4a", "other")
+        sync()
+        assertTrue(drive.noteOf(titled).isNotEmpty())
+        assertEquals(drive.noteOf(titled), drive.noteOf(titledText))
+        assertTrue(drive.noteOf(titled) != drive.noteOf("2026-12-21 0600.m4a"))
+        assertTrue(drive.noteIdWrites.isEmpty())   // set with the upload, no extra request
+    }
+
+    @Test fun aTranscriptMadeLaterJoinsTheNoteOfItsRecording() {
+        drive.put(old, "recorded")
+        sync()
+        folder.put(oldText, "transcript")
+        sync()
+        assertEquals(drive.noteOf(old), drive.noteOf(oldText))
+    }
+
+    @Test fun aSyncedTranscriptFollowsItsRecordingRenamedOnAnotherDevice() {
+        // Name-based pairing could only move a transcript that was not on Drive yet; the id also finds one that is.
+        val audio = drive.put(old, "recorded"); drive.put(oldText, "transcript")
+        sync()
+        drive.rename(audio, titled)   // e.g. an older app version renamed only the recording
+        val r = sync()
+        assertEquals(setOf(titled, titledText), folder.data.keys)
+        assertEquals(listOf(titled, titledText), drive.names())
+        assertEquals(1, r.paired)
+        assertTrue(r.localChanged)
+        assertEquals("transcript", folder.data[titledText])
+        drive.calls.clear()
+        assertEquals(DriveSyncReport(), sync())
+        assertTrue(drive.calls.isEmpty(), "nothing left to transfer: ${drive.calls}")
+    }
+
+    @Test fun titledHereWhileRetitledElsewhereRecordingAndSyncedTranscriptEndUpUnderOneName() {
+        val audio = drive.put(old, "recorded"); drive.put(oldText, "transcript")
+        sync()
+        folder.rename(old, titled); folder.rename(oldText, titledText)
+        drive.rename(audio, "2026-12-21 0503 - Other.m4a")
+        sync()
+        val note = listOf("2026-12-21 0503 - Other.m4a", "2026-12-21 0503 - Other.txt")
+        assertEquals(note.toSet(), folder.data.keys)
+        assertEquals(note, drive.names())
+        assertTrue(drive.trashed.isEmpty())
+        assertEquals(2, drive.items.size)   // the transcript was renamed, not uploaded again
+        assertEquals("transcript", folder.data["2026-12-21 0503 - Other.txt"])
+    }
+
+    @Test fun aTranscriptDoesNotTakeItsRecordingsNameWhenAnotherFileHasIt() {
+        val audio = drive.put(old, "recorded"); val text = drive.put(oldText, "transcript")
+        sync()
+        val other = drive.put(titledText, "another note's transcript")
+        drive.setNoteId(other, "someone-else")
+        drive.rename(audio, titled)
+        sync()
+        assertEquals(oldText, drive.items.getValue(text).file.name)
+        assertEquals("transcript", folder.data[oldText])
+        assertEquals("another note's transcript", folder.data[titledText])
+    }
+
+    @Test fun aCopyMadeOnDriveBecomesANoteOfItsOwn() {
+        drive.put(old, "recorded")
+        sync()
+        val copy = drive.put("Copy of $old", "recorded")
+        drive.setNoteId(copy, drive.noteOf(old))   // Drive's "Make a copy" keeps the properties
+        sync()
+        assertTrue(drive.noteOf(old) != drive.noteOf("Copy of $old"))
+        assertEquals("recorded", folder.data["Copy of $old"])
+    }
+
+    @Test fun aHeldRenameDoesNotMoveTheTranscript() {
+        val audio = drive.put(old, "recorded"); val text = drive.put(oldText, "transcript")
+        sync()
+        folder.put(titled, "another recording")   // the Drive name is taken here
+        drive.rename(audio, titled)
+        sync()
+        assertEquals(oldText, drive.items.getValue(text).file.name)
+        assertEquals("transcript", folder.data[oldText])
+        assertEquals("recorded", folder.data[old])
     }
 }

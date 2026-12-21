@@ -7,6 +7,9 @@ bzw. "## Version (Datum)") und gleich viele Einträge.
 
 ## Unreleased
 
+- Windows und Android: Jede Notiz hat jetzt eine feste ID auf Google Drive, die Aufnahme und Transkript gemeinsam tragen. Die Geräte ordnen beide über diese ID statt über den Dateinamen zu: Ein Transkript, das schon auf Drive liegt, folgt seiner Aufnahme, wenn ein anderes Gerät sie umbenennt, und eine Notiz, die auf zwei Geräten verschieden betitelt wurde, landet unter einem Namen. Vorhandene Notizen bekommen ihre ID beim ersten Abgleich; keine Datei wird umbenannt.
+- Windows und Android: Eine in Google Drive erstellte Kopie („Kopie erstellen“) wird eine eigene Notiz, statt mit dem Original vermischt zu werden.
+- Windows und Android: Ein Transkript, das hier zusammen mit seiner Aufnahme umbenannt wurde, während ein anderes Gerät die Aufnahme umbenannt hat, wird nicht mehr ein zweites Mal hochgeladen (und das alte in den Drive-Papierkorb verschoben).
 - Windows: Solange das Fenster im Tray versteckt ist und „Stay active“ aus ist, werden neue Aufnahmen (aus dem Ordner oder von Google Drive) trotzdem erkannt: Sie erscheinen in der Liste und der Tray-Punkt leuchtet; nur Transkribieren und Audio-Verarbeitung warten, bis das Fenster geöffnet wird.
 - Windows: Entklicken, Normalisieren und Trimmen laufen jetzt vor der Transkription, sodass das Transkript aus dem fertigen Audio entsteht.
 - Wear OS: Das Menü zeigt, warum Notizen noch warten (Handy nicht erreichbar, Handy bestätigt nicht, Senden fehlgeschlagen), beim Öffnen der App wird sofort gesendet, und das Wischen nach oben folgt dem Finger und blendet das Menü weich ein.

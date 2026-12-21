@@ -100,6 +100,21 @@ class DriveTest {
         }
     }
 
+    @Test fun theNoteIdIsUploadedSetAndRead() {
+        val file = """{"id":"F1","name":"a.m4a","mimeType":"audio/mp4","size":"5","properties":{"jotterNote":"N-1"}}"""
+        MockWebServer().use { s ->
+            s.enqueue(MockResponse().setBody(file)); s.enqueue(MockResponse().setBody("""{"id":"F1"}""")); s.enqueue(MockResponse().setBody("""{"files":[$file,{"id":"F2","name":"b.m4a","properties":{"jotterNote":"bad id!"}}]}"""))
+            val api = DriveApi({ "t" }, s.url("/").toString().trimEnd('/'))
+            assertEquals("N-1", api.create("FOLDER", "a.m4a", "audio/mp4", noteId = "N-1") { "audio".byteInputStream() }.noteId)
+            assertTrue(s.takeRequest().body.readUtf8().contains(""""properties":{"jotterNote":"N-1"}"""))
+            api.setNoteId("F1", "N-2")
+            val patch = s.takeRequest()
+            assertEquals("PATCH", patch.method)
+            assertEquals("""{"properties":{"jotterNote":"N-2"}}""", patch.body.readUtf8())   // only the id, never the other properties
+            assertEquals(listOf("N-1", ""), api.list("FOLD").map { it.noteId })   // an id that is not plain is ignored
+        }
+    }
+
     @Test fun downloadStreamsTheContent() {
         MockWebServer().use { s ->
             s.enqueue(MockResponse().setBody("hello"))
