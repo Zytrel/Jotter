@@ -279,7 +279,10 @@ public class DriveSettings
     /// </summary>
     public bool DropUnreadableToken(ISecretStore? store = null)
     {
-        if (RefreshTokenProtected.Length == 0 || (store ?? SecretStores.Current).Unprotect(RefreshTokenProtected).Length > 0) return false;
+        store ??= SecretStores.Current;
+        // Without a platform store (the Avalonia app so far) nothing can be read: that says nothing about the sign-in, which
+        // stays for the app that wrote it.
+        if (RefreshTokenProtected.Length == 0 || !store.CanRead || store.Unprotect(RefreshTokenProtected).Length > 0) return false;
         Log.Info("The stored Google sign-in cannot be read on this account: dropped");
         MarkExpired();
         return true;

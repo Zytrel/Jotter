@@ -1262,6 +1262,14 @@ public class DriveTokenClientTests
     }
 
     [Fact]
+    public void Without_a_platform_store_the_sign_in_is_left_alone()
+    {
+        var d = Signed("mine.apps.googleusercontent.com");
+        Assert.False(d.DropUnreadableToken(new UnavailableSecretStore()));   // e.g. the Avalonia app on the same settings: it cannot judge
+        Assert.True(d.SignedIn); Assert.False(d.ReauthNeeded);
+    }
+
+    [Fact]
     public void A_readable_token_stays()
     {
         var d = Signed("mine.apps.googleusercontent.com");

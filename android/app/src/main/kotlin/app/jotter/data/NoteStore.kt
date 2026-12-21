@@ -340,10 +340,14 @@ class NoteStore(private val context: Context, treeUri: String) {
             }
 
             // Without a sidecar nothing would be left to fall back on if the write below fails halfway (a Drive download that breaks
-            // off, a full disk): the current content is first copied into the app's own storage, to be put back then.
-            // The write stops here when that copy cannot be made: the file itself was not touched yet.
-            val saved = if (side == null && existing != null && previous == null) keepCopy(existing, name) else null
-            val fallback = previous ?: saved
+            // off, a full disk): the current content is first copied into the app's own storage, to be put back then and kept if
+            // putting it back fails too. The caller's [previous] is a temporary file that is deleted when the edit ends, so it is
+            // copied as well, before the write: after a failed write (often a full disk) making that copy may no longer work.
+            // The write stops here when the copy cannot be made: the file itself was not touched yet.
+            val saved = if (side == null && existing != null) {
+                if (previous != null) keepFile(previous, name) else keepCopy(existing, name)
+            } else null
+            val fallback = saved ?: previous
             var rescue = false   // the private copy is the only good version left: it stays
             try {
                 val target = existing ?: dir.createFile(mime, name) ?: run { side?.delete(); error("Cannot create $name") }
@@ -356,13 +360,12 @@ class NoteStore(private val context: Context, treeUri: String) {
                         write(target, fallback)
                         (resolver.openInputStream(target.uri) ?: error("Cannot read $name")).let { sha256(it) }.contentEquals(sha256(fallback.inputStream()))
                     }.getOrDefault(false)
-                    if (!back && fallback != null) {
-                        // The caller's copy ([previous]) is a temporary file that is deleted when the edit ends: the only good
-                        // version left is moved to the app's own storage, where it stays.
+                    if (!back && saved != null) {
+                        // The private copy is the only good version left: it stays in the app's own storage.
                         rescue = true
-                        val kept = saved ?: runCatching { keepFile(fallback, name) }.getOrNull() ?: fallback
-                        android.util.Log.w("Jotter", "Replacing $name failed and so did putting it back; its previous content is kept at ${kept.path}")
+                        android.util.Log.w("Jotter", "Replacing $name failed and so did putting it back; its previous content is kept at ${saved.path}")
                     }
+                    // With a sidecar the new content is complete next to the file, and the next listing finishes the job.
                     if (back || (existing == null && side == null)) {
                         runCatching { side?.delete() }
                         if (existing == null) runCatching { target.delete() }
@@ -387,7 +390,7 @@ class NoteStore(private val context: Context, treeUri: String) {
             return copy
         } catch (e: Exception) {
             copy.delete()
-            throw e
+            throw IllegalStateException("Cannot keep a copy of $name before replacing it", e)
         }
     }
 
