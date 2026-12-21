@@ -18,11 +18,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -113,7 +113,7 @@ fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
         CategoryRow(Icons.Filled.Cloud, R.string.settings_cloud, R.string.settings_cloud_summary) { onOpen(SettingsPage.Cloud) }
         CategoryRow(Icons.Filled.Build, R.string.settings_advanced, R.string.settings_advanced_summary) { onOpen(SettingsPage.Advanced) }
         CategoryRow(Icons.Filled.Info, R.string.settings_about, R.string.settings_about_summary) { onOpen(SettingsPage.About) }
-        CategoryRow(Icons.Filled.NewReleases, R.string.release_notes, R.string.release_notes_summary) { onOpen(SettingsPage.ReleaseNotes) }
+        CategoryRow(Icons.AutoMirrored.Filled.ListAlt, R.string.release_notes, R.string.release_notes_summary) { onOpen(SettingsPage.ReleaseNotes) }
     }
 }
 

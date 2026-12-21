@@ -188,7 +188,8 @@ class DriveApi(
         // A content replacement can leave old custom properties on Drive. Never show stale edits.
         internal fun audioMark(mark: String?, checksum: String): String {
             if (checksum.length != 64 || mark == null || !mark.substringAfter(':', "").equals(checksum, ignoreCase = true)) return ""
-            return mark.substringBefore(':').takeIf { it == "N" || it == "T" || it == "NT" }.orEmpty()
+            // Letters in a fixed order: N normalized, T trimmed, D de-clicked.
+            return mark.substringBefore(':').takeIf { it.isNotEmpty() && Regex("N?T?D?").matches(it) }.orEmpty()
         }
         const val SCOPE = "https://www.googleapis.com/auth/drive.file"
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()

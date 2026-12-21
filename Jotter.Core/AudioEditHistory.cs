@@ -8,7 +8,12 @@ namespace Jotter.Core;
 /// A gain of one or a lack of silence is not evidence that Jotter edited a file.</summary>
 public sealed class AudioEditHistory(string directory)
 {
-    public sealed record Edit(bool Normalized, bool Trimmed, string? Original, string? OriginalHash);
+    public sealed record Edit(bool Normalized, bool Trimmed, string? Original, string? OriginalHash, bool Declicked = false)
+    {
+        /// <summary>The Drive mark letters in their fixed order: N normalized, T trimmed, D de-clicked.</summary>
+        [System.Text.Json.Serialization.JsonIgnore] public string Flags => (Normalized ? "N" : "") + (Trimmed ? "T" : "") + (Declicked ? "D" : "");
+        [System.Text.Json.Serialization.JsonIgnore] public bool Any => Normalized || Trimmed || Declicked;
+    }
 
     static string Hash(string path)
     {
@@ -25,19 +30,19 @@ public sealed class AudioEditHistory(string directory)
         if (!Loudness.CanNormalize(path) || !Directory.Exists(directory)) return null;
         var digest = Hash(path);
         var edit = Load(Receipt(path, digest));
-        if (edit == null || !edit.Normalized && !edit.Trimmed) return null; // a restored original carries no mark
-        return (edit.Normalized ? "N" : "") + (edit.Trimmed ? "T" : "") + ":" + digest;
+        if (edit == null || !edit.Any) return null; // a restored original carries no mark
+        return edit.Flags + ":" + digest;
     }
 
     public void Import(string path, string? mark)
     {
         if (!Loudness.CanNormalize(path) || mark == null) return;
         var fields = mark.Split(':');
-        if (fields.Length != 2 || fields[0] is not ("N" or "T" or "NT") || Hash(path) != fields[1]) return;
+        if (fields.Length != 2 || !System.Text.RegularExpressions.Regex.IsMatch(fields[0], "^(?=.)N?T?D?$") || Hash(path) != fields[1]) return;
         var receipt = Receipt(path, fields[1]);
         if (File.Exists(receipt)) return; // keep the link to our own original
         Directory.CreateDirectory(directory);
-        var edit = new Edit(fields[0].Contains('N'), fields[0].Contains('T'), null, null);
+        var edit = new Edit(fields[0].Contains('N'), fields[0].Contains('T'), null, null, fields[0].Contains('D'));
         AtomicFile.WriteAllText(receipt, JsonSerializer.Serialize(edit));
     }
 
@@ -66,9 +71,9 @@ public sealed class AudioEditHistory(string directory)
 
     /// <summary>Record the completed encode before publishing it. A later trim or gain change
     /// keeps the first original, never the intermediate version. The temp file has the same extension.</summary>
-    public void Commit(string path, string encoded, bool normalized, bool trimmed, string? backup)
+    public void Commit(string path, string encoded, bool normalized, bool trimmed, string? backup, bool declicked = false)
     {
-        if (!normalized && !trimmed) return;
+        if (!normalized && !trimmed && !declicked) return;
         var previous = Read(path);
         var sourceHash = Hash(path);
         var digest = Hash(encoded);
@@ -77,20 +82,23 @@ public sealed class AudioEditHistory(string directory)
             throw new IOException("The recording changed during processing.");
         var edit = new Edit(normalized || previous?.Normalized == true, trimmed || previous?.Trimmed == true,
             previous == null ? backup : previous.Original,
-            previous == null && backup != null ? sourceHash : previous?.OriginalHash);
+            previous == null && backup != null ? sourceHash : previous?.OriginalHash,
+            declicked || previous?.Declicked == true);
         Directory.CreateDirectory(directory);
         AtomicFile.WriteAllText(Receipt(encoded, digest), JsonSerializer.Serialize(edit));
         File.Move(encoded, path, overwrite: true);
     }
 
-    /// <summary>Record that the recording is normalized although its audio stayed the same: it was already
-    /// at the target loudness, or it counted as normalized before a trim wrote its first receipt.
+    /// <summary>Record an action that left the audio as it was: the recording was already at the target loudness
+    /// or had no thumps, or it counted as normalized before another edit wrote its first receipt.
     /// <paramref name="touch"/> renews the write time, so Drive sync uploads the file with its new mark.</summary>
-    public void MarkNormalized(string path, bool touch = false)
+    public void Mark(string path, bool normalized = false, bool declicked = false, bool touch = false)
     {
+        if (!normalized && !declicked) return;
         var previous = Read(path);
-        if (previous?.Normalized == true) return;
-        var edit = (previous ?? new Edit(false, false, null, null)) with { Normalized = true };
+        var before = previous ?? new Edit(false, false, null, null);
+        var edit = before with { Normalized = before.Normalized || normalized, Declicked = before.Declicked || declicked };
+        if (edit == previous) return;
         if (touch) File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
         Directory.CreateDirectory(directory);
         AtomicFile.WriteAllText(Receipt(path), JsonSerializer.Serialize(edit));

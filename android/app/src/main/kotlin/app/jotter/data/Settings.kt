@@ -88,13 +88,13 @@ enum class MicPreset(val id: String) {
 }
 
 val SAMPLE_RATES = listOf(16_000, 22_050, 32_000, 44_100, 48_000)
-val BIT_RATES = listOf(24_000, 32_000, 48_000, 64_000, 96_000, 128_000, 192_000)
+val BIT_RATES = listOf(24_000, 32_000, 48_000, 64_000, 96_000, 128_000, 160_000, 192_000)
 
 /** Quick picks for the sample rate and the AAC/Opus bitrate of a recording (mono); both can also be set on their own. */
 enum class SoundQuality(val id: String, val sampleRate: Int, val bitRate: Int) {
-    High("high", 48_000, 128_000),
-    Medium("medium", 44_100, 64_000),
-    Low("low", 16_000, 32_000);
+    High("high", 48_000, 160_000),
+    Medium("medium", 44_100, 128_000),
+    Low("low", 32_000, 64_000);
 
     companion object {
         fun fromId(id: String?) = entries.firstOrNull { it.id == id }
@@ -119,7 +119,7 @@ class SettingsStore(context: Context) {
         backupPruneValue = prefs.getInt("backupPruneValue", 90).coerceAtLeast(1),
         backupPruneUnit = prefs.getString("backupPruneUnit", "days")?.takeIf { it in BackupPrune.UNITS } ?: "days",
         micPreset = MicPreset.fromId(prefs.getString("micPreset", null)) ?: legacyPreset(),
-        // "sampleRate" is as old as the app; the bitrate was fixed at 64 kbps before it became a setting.
+        // Stored values stay as they are; without them a recording starts at the Medium level.
         sampleRate = prefs.getInt("sampleRate", SoundQuality.Medium.sampleRate).takeIf { it in SAMPLE_RATES } ?: SoundQuality.Medium.sampleRate,
         bitRate = prefs.getInt("bitRate", SoundQuality.Medium.bitRate).takeIf { it in BIT_RATES } ?: SoundQuality.Medium.bitRate,
         format = prefs.getString("format", "m4a")?.takeIf { it in FORMATS } ?: "m4a",

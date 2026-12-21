@@ -11,7 +11,7 @@ static class PlatformServices
     public static IGpuDetector Gpu { get; } = new WindowsGpuDetector();
     /// <summary>The graphics card runtime for the local models.</summary>
     public static IGpuBackend GpuBackend { get; } = new CudaBackend();
-    public static IAudioTools CreateAudioTools() => new AudioTools();
+    public static IAudioTools CreateAudioTools(bool declick = false) => new AudioTools { Declick = declick };
     public static ITray CreateTray() => new NotifyIconTray();
 
     /// <summary>Registers what Core itself uses. Call once, before anything else.</summary>

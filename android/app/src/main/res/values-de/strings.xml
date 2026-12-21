@@ -66,6 +66,7 @@
     <string name="keep_editing">Weiter bearbeiten</string>
     <string name="audio_normalized">Lautstärke normalisiert</string>
     <string name="audio_trimmed">Gekürzt</string>
+    <string name="audio_declicked">Klicks gefiltert</string>
     <string name="discard_confirm">Diese Aufnahme verwerfen? Sie kann nicht wiederhergestellt werden.</string>
     <string name="mic_denied">Zum Aufnehmen braucht Jotter die Mikrofon-Berechtigung. Erlaube sie in den App-Einstellungen von Android.</string>
     <string name="record_failed">Die Aufnahme ist fehlgeschlagen. Nutzt eine andere App das Mikrofon?</string>
@@ -139,7 +140,9 @@
     <string name="release_notes_unreleased">In Entwicklung</string>
     <string name="release_notes_installed">Installiert</string>
     <string name="release_notes_missing">Die Release Notes sind in diesem Build nicht enthalten.</string>
-    <string name="about_source">Quellcode auf GitHub</string>
+    <string name="about_homepage">Homepage</string>
+    <string name="about_windows">Jotter für Windows</string>
+    <string name="about_windows_hint">Transkribiert am PC, auch ohne Cloud-Dienst, und gleicht sich über Google Drive mit dieser App ab. Download auf der Homepage.</string>
     <string name="about_license">Lizenz</string>
     <string name="about_issues">Problem melden</string>
     <string name="about_credits">Mitwirkende</string>
