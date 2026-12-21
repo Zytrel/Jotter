@@ -132,7 +132,7 @@ public partial class MainWindow : Window
     const double MinListWidth = 260;
 
     /// <summary>The list may take at most about half the window, so the name in the middle of the bar keeps its place.</summary>
-    double MaxListWidth() => ActualWidth <= 0 ? 1000 : Math.Max(MinListWidth, ActualWidth / 2 - 110);   // before the first layout there is no window width yet
+    double MaxListWidth() => ActualWidth <= 0 ? 1000 : Math.Max(MinListWidth, ActualWidth / 2 - 60);   // before the first layout there is no window width yet
 
     void ApplyListWidth(double width)
     {
@@ -523,6 +523,7 @@ public partial class MainWindow : Window
 
     void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        if (ListColumn.ActualWidth > 0 && Math.Abs(settings.ListWidth - ListColumn.ActualWidth) > 1) { settings.ListWidth = Math.Round(ListColumn.ActualWidth); try { settings.Save(); } catch { } }
         if (!SaveTranscript())
         {
             if (!JotterMessage.ConfirmDiscard(this, status))
