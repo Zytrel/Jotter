@@ -62,16 +62,17 @@ class RecorderService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_mic)
+            .setSmallIcon(R.drawable.ic_stat_feather)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.recording_running))
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setOngoing(true)
             .setContentIntent(open)
             .addAction(R.drawable.ic_stop, getString(R.string.stop), stop)
-        // Shows the running recording on the watch face and in the app launcher.
+        // Shows the running recording on the watch face and in the app launcher. The feather, because the system puts its own
+        // microphone next to it.
         OngoingActivity.Builder(this, NOTIFICATION_ID, builder)
-            .setStaticIcon(R.drawable.ic_mic)
+            .setStaticIcon(R.drawable.ic_stat_feather)
             .setTouchIntent(open)
             .setStatus(
                 Status.Builder()
