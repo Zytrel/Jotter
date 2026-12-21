@@ -15,6 +15,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Die Wiedergabetaste einer Notiz ist eine goldene Scheibe wie die Aufnahmetaste.
 - Android: „Aufnahme läuft…“ steht mittig unter der Zeit.
 - Windows und Android: Die Marke „Installiert“ in den Release Notes sitzt jetzt richtig.
+- Android: Die Notizliste zeigt beim Laden „Wird geladen …“ statt fälschlich einen leeren Ordner zu melden.
 
 ## 1.1.3-Alpha1 (2026-12-21)
 

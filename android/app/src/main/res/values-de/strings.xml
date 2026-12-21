@@ -7,6 +7,7 @@
     <string name="no_folder">Wähle den Ordner mit deinen Sprachnotizen. Jotter transkribiert, betitelt und benennt die Aufnahmen darin um, solange die App geöffnet ist.</string>
     <string name="folder_lost">Der Audio-Ordner ist nicht mehr verfügbar. Bitte wähle ihn erneut.</string>
     <string name="choose_folder">Ordner wählen</string>
+    <string name="working">Wird geladen …</string>
     <string name="no_notes">Noch keine Aufnahmen in diesem Ordner.</string>
     <string name="not_processed">Noch nicht verarbeitet</string>
     <string name="key_missing">Noch kein API-Schlüssel für %1$s. Aufnahmen werden verarbeitet, sobald einer hinterlegt ist.</string>

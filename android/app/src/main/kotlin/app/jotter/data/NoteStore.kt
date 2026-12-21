@@ -37,7 +37,7 @@ data class TrashItem(
 }
 
 /** Reads and writes the audio folder through the Storage Access Framework. All calls block: use a background dispatcher. */
-class NoteStore(private val context: Context, treeUri: String) {
+class NoteStore(private val context: Context, val treeUri: String) {
     private val resolver = context.contentResolver
     private val root: DocumentFile? = DocumentFile.fromTreeUri(context, Uri.parse(treeUri))
 

@@ -74,6 +74,12 @@ data class UiState(
     /** Every model the key may use, as the provider listed them; empty until asked or when the list could not be read. */
     val models: List<String> = emptyList(),
     val notes: List<NoteItem> = emptyList(),
+    /** The folder [notes] was read from; differs from the chosen one until that has been read. */
+    val listedFolder: String = "",
+    /** The Drive sync changed the folder and it has not been read again yet. */
+    val listStale: Boolean = false,
+    /** When the folder was last changed (epoch millis); 0 = not since the app started. */
+    val folderSince: Long = 0,
     val selectedKey: String? = null,
     val transcript: String = "",
     val status: Status = Status.Idle,
@@ -88,6 +94,9 @@ data class UiState(
     val audioBusy: Boolean = false,
 ) {
     val selected get() = notes.firstOrNull { it.key == selectedKey }
+
+    /** Whether the chosen folder has been read: only then does an empty [notes] mean that it holds no recordings. */
+    val listed get() = listedFolder == settings.folderUri
 
     /**
      * Whether recordings can be transcribed: the cloud service is switched on and has a key the provider did not reject
@@ -104,6 +113,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Shared with the watch-recording worker: only one of them processes notes at a time (see [WearProcessWorker.processLock]). */
     private val lock = WearProcessWorker.processLock
     private var all: List<Note> = emptyList()
+    /** The folder [all] was read from. */
+    private var allFolder = ""
     private val errors = mutableMapOf<String, String>()
     private var job: Job? = null
     private var rerun = false
@@ -136,7 +147,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // A recording made on the phone was saved: list and process it.
         viewModelScope.launch { Recorder.saved.drop(1).collect { refresh(process = true) } }
         // The Drive sync changed the folder (download, rename, removal): read it again.
-        viewModelScope.launch { drive.localChanges.collect { refresh() } }
+        viewModelScope.launch { drive.localChanges.collect { _state.update { it.copy(listStale = true) }; refresh() } }
         // Back online after a failed Drive run: try again right away, so the cloud icon does not stay red until the next change.
         viewModelScope.launch { online.drop(1).collect { if (it && drive.enabled && drive.state.value.error != null) driveSync() } }
         // Another device changed what it did to the open recording (same audio, new state): show it.
@@ -170,10 +181,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         job = viewModelScope.launch {
             lock.withLock {
                 val s = _state.value.settings
-                if (!s.folderSet) { publish(emptyList()); return@withLock }
+                if (!s.folderSet) { allFolder = s.folderUri; publish(emptyList()); return@withLock }
                 val store = withContext(Dispatchers.IO) { store() }
                 if (store == null) {
-                    _state.update { it.copy(folderLost = true, notes = emptyList()) }
+                    allFolder = ""
+                    _state.update { it.copy(folderLost = true, notes = emptyList(), listedFolder = "") }
                     return@withLock
                 }
                 _state.update { it.copy(folderLost = false) }
@@ -188,7 +200,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     lastPrune = System.currentTimeMillis()
                     withContext(Dispatchers.IO) { runCatching { store.pruneBackups(s.backupPruneValue, s.backupPruneUnit) } }
                 }
-                withContext(Dispatchers.IO) { all = store.list() }
+                readNotes(store)
                 withContext(Dispatchers.IO) { unread.sync(s.folderUri, all.map { it.baseName }) }
                 publish(all)
                 // A recording that something else wrote a moment ago may still be growing: it waits, for the processing and
@@ -247,7 +259,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         _state.update { it.copy(status = Status.Idle) }
         if (changed) {
-            withContext(Dispatchers.IO) { all = store.list() }
+            readNotes(store)
             publish(all)
         }
     }
@@ -260,7 +272,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             runOne(store, pipeline, note, allowDelete = !note.named, renameToTitle = !note.named)
         }
         _state.update { it.copy(status = Status.Idle) }
-        withContext(Dispatchers.IO) { all = store.list() }
+        readNotes(store)
         withContext(Dispatchers.IO) { unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
         publish(all)
     }
@@ -282,6 +294,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) {
             errors[note.baseName] = e.message ?: e.javaClass.simpleName
         }
+    }
+
+    private suspend fun readNotes(store: NoteStore) {
+        all = withContext(Dispatchers.IO) { store.list() }
+        allFolder = store.treeUri
     }
 
     private fun publish(notes: List<Note>) {
@@ -321,7 +338,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 },
             )
         }
-        _state.update { it.copy(notes = items) }
+        // What was read from a folder that is no longer the chosen one is not shown.
+        _state.update {
+            if (allFolder != it.settings.folderUri) it.copy(notes = emptyList(), listedFolder = "")
+            else it.copy(notes = items, listedFolder = allFolder, listStale = false)
+        }
     }
 
     /** Puts a note into the player; with [start] it plays right away and counts as read. */
@@ -429,7 +450,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 player.release()
                 val failure = withContext(Dispatchers.IO) { runCatching { block(store, note, audio, AudioEditor(getApplication(), store)) }.exceptionOrNull() }
                 if (failure != null) _state.update { it.copy(message = text(R.string.error_edit_audio, failure.message)) }
-                withContext(Dispatchers.IO) { all = store.list() }
+                readNotes(store)
                 publish(all)
                 _state.update { it.copy(audioBusy = false) }
                 if (_state.value.selectedKey == key) {
@@ -472,7 +493,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(status = Status.Working(0, 1)) }
                 runOne(store, Pipeline(getApplication(), _state.value.settings, secrets), note, allowDelete = false)
                 _state.update { it.copy(status = Status.Idle) }
-                withContext(Dispatchers.IO) { all = store.list() }
+                readNotes(store)
                 publish(all)
                 _state.value.selectedKey?.let { select(it) }
             }
@@ -492,7 +513,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 (newBase == note.baseName || store.rename(note, newBase)).also { if (it) unread.rename(note.baseName, newBase) }
             }
             if (!ok) _state.update { it.copy(message = text(R.string.error_rename_refused)) }
-            withContext(Dispatchers.IO) { all = store.list() }
+            readNotes(store)
             publish(all)
             if (ok) player.renamed(key, newBase, NoteNaming.titleOf(newBase))
             if (_state.value.selectedKey == key) select(if (ok) newBase else key)
@@ -511,7 +532,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (failure != null) _state.update { it.copy(message = text(R.string.error_delete, failure.message)) }
             if (_state.value.selectedKey == key) select(null)
-            withContext(Dispatchers.IO) { all = store.list(); unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
+            readNotes(store)
+            withContext(Dispatchers.IO) { unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
             publish(all)
             driveSync()
         }
@@ -596,7 +618,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (failure != null) _state.update { it.copy(message = text(error, failure.message)) }
             val items = withContext(Dispatchers.IO) { runCatching { store.listTrash() }.getOrDefault(emptyList()) }
             _state.update { it.copy(trash = items) }
-            withContext(Dispatchers.IO) { all = store.list() }
+            readNotes(store)
             publish(all)
         }
     }
@@ -626,6 +648,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         _state.update { it.copy(settings = next, hasKey = secrets.hasKey(next.provider)) }
+        if (next.folderUri != before.folderUri) _state.update { it.copy(notes = emptyList(), folderSince = System.currentTimeMillis()) }
         if (next.useCloud != before.useCloud || next.provider != before.provider || next.customUrl != before.customUrl) checkCloud(thenProcess = true)
     }
 
