@@ -34,6 +34,8 @@ data class RemoteFile(
     val sha256: String = "",
     /** SHA-256 of the untouched original the edited recording was made from (set by the device that keeps that copy); empty when unknown. */
     val audioOrigin: String = "",
+    /** The note this file belongs to (see [NoteIds]); empty for a file uploaded before note ids existed. */
+    val noteId: String = "",
 ) {
     val isFolder get() = mimeType == DriveApi.FOLDER_MIME
     val isGoogleDoc get() = mimeType.startsWith("application/vnd.google-apps.") && !isFolder
@@ -51,7 +53,8 @@ interface RemoteDrive {
     /** All non-trashed items directly inside the folder. */
     fun list(folderId: String): List<RemoteFile>
     fun download(id: String, sink: OutputStream)
-    fun create(folderId: String, name: String, mime: String, audio: AudioProps? = null, content: () -> InputStream): RemoteFile
+    /** Uploads a new file; [noteId] goes into its [NoteIds.PROPERTY]. */
+    fun create(folderId: String, name: String, mime: String, audio: AudioProps? = null, noteId: String? = null, content: () -> InputStream): RemoteFile
     /** [audio] describes the new content; null leaves the file's properties as they are. */
     fun updateContent(id: String, mime: String, audio: AudioProps? = null, content: () -> InputStream): RemoteFile
     /** Gives the file another name (same id, same content), so devices that know it follow the rename instead of getting a second file. */
@@ -60,6 +63,8 @@ interface RemoteDrive {
     fun trash(id: String)
     /** Marks the file as read (the note was opened on some device). */
     fun markRead(id: String)
+    /** Sets the note id of an existing file (only this property; content, name and the other properties stay). */
+    fun setNoteId(id: String, noteId: String)
 }
 
 /**
@@ -123,11 +128,14 @@ class DriveApi(
     }
 
     /** Uploads a new file into [folderId]. */
-    override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, content: () -> InputStream): RemoteFile {
+    override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, content: () -> InputStream): RemoteFile {
         val meta = buildJsonObject {
             put("name", name)
             put("parents", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(folderId)) })
-            if (audio != null) put("properties", properties(audio, replacing = false))
+            if (audio != null || noteId != null) put("properties", buildJsonObject {
+                if (noteId != null) put(NoteIds.PROPERTY, noteId)
+                if (audio != null) properties(audio, replacing = false).forEach { (k, v) -> put(k, v) }
+            })
         }
         val body = MultipartBody.Builder().setType("multipart/related".toMediaType())
             .addPart(meta.toString().toRequestBody(JSON_MEDIA))
@@ -151,6 +159,11 @@ class DriveApi(
     /** Sets the read mark as a public custom property (appProperties are private to one OAuth client, and the apps use different ones). */
     override fun markRead(id: String) {
         val props = buildJsonObject { put(ReadMarks.KEY, ReadMarks.VALUE) }
+        sendJson(Request.Builder().url("$baseUrl/drive/v3/files/$id?fields=id").patch(buildJsonObject { put("properties", props) }.toString().toRequestBody(JSON_MEDIA)))
+    }
+
+    override fun setNoteId(id: String, noteId: String) {
+        val props = buildJsonObject { put(NoteIds.PROPERTY, noteId) }
         sendJson(Request.Builder().url("$baseUrl/drive/v3/files/$id?fields=id").patch(buildJsonObject { put("properties", props) }.toString().toRequestBody(JSON_MEDIA)))
     }
 
@@ -195,7 +208,8 @@ class DriveApi(
             audioMark = mark,
             sha256 = str("sha256Checksum"),
             // Only with a valid mark: a content replacement can leave old custom properties behind.
-            audioOrigin = origin?.takeIf { mark.isNotEmpty() && DIGEST.matches(it) }?.uppercase().orEmpty())
+            audioOrigin = origin?.takeIf { mark.isNotEmpty() && DIGEST.matches(it) }?.uppercase().orEmpty(),
+            noteId = o["properties"]?.jsonObject?.get(NoteIds.PROPERTY)?.jsonPrimitive?.contentOrNull?.takeIf(NoteIds::valid).orEmpty())
     }
 
     private fun parse(text: String): JsonObject = json.parseToJsonElement(text).jsonObject

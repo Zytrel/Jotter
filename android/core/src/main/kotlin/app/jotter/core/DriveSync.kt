@@ -22,6 +22,8 @@ data class SyncEntry(
     val audioOrigin: String = "",
     /** SHA-256 of the Drive content the two audio fields are about ("" = Drive gave none). */
     val sha256: String = "",
+    /** The note the Drive file belongs to (see [NoteIds]); "" until Drive gave one. */
+    val noteId: String = "",
 ) {
     val remoteUnknown get() = remoteSize < 0
 
@@ -30,7 +32,7 @@ data class SyncEntry(
     fun remoteChanged(r: RemoteFile) =
         if (md5.isNotEmpty() && r.md5.isNotEmpty()) md5 != r.md5 else r.size != remoteSize || r.modified != remoteModified
 
-    fun withRemote(r: RemoteFile) = copy(name = r.name, md5 = r.md5, remoteSize = r.size, remoteModified = r.modified, audioMark = r.audioMark, audioOrigin = r.audioOrigin, sha256 = r.sha256)
+    fun withRemote(r: RemoteFile) = copy(name = r.name, md5 = r.md5, remoteSize = r.size, remoteModified = r.modified, audioMark = r.audioMark, audioOrigin = r.audioOrigin, sha256 = r.sha256, noteId = r.noteId.ifEmpty { noteId })
     fun withLocal(f: LocalFile) = copy(localSize = f.size, localModified = f.modified)
 }
 
@@ -55,9 +57,11 @@ data class DriveSyncReport(
     val downloaded: Int = 0, val uploaded: Int = 0, val renamed: Int = 0, val removedLocally: Int = 0, val trashedOnDrive: Int = 0,
     /** Notes opened on another device lost their dot (the list has to be drawn again). */
     val dotsCleared: Boolean = false,
+    /** Transcripts renamed (here and on Drive) to the name of their recording, found by the note id. */
+    val paired: Int = 0,
 ) {
     /** The audio folder's content changed (the note list has to be read again). */
-    val localChanged get() = downloaded + renamed + removedLocally > 0 || dotsCleared
+    val localChanged get() = downloaded + renamed + removedLocally + paired > 0 || dotsCleared
 }
 
 /**
@@ -75,7 +79,7 @@ class DriveSync(
     private val log: (String) -> Unit = {},
 ) {
     fun run(): DriveSyncReport {
-        var down = 0; var up = 0; var renamed = 0; var removed = 0; var trashed = 0
+        var down = 0; var up = 0; var renamed = 0; var removed = 0; var trashed = 0; var paired = 0
 
         var remoteFiles = remote.list(folderId)
             .filter { !it.isFolder && !it.isGoogleDoc && safeName(it.name) && DriveSyncRules.isSupported(it.name) }
@@ -107,9 +111,12 @@ class DriveSync(
         //    about the content on both sides stays, so a change on either side is still seen below.
         fun keyOf(n: String) = NoteNaming.recordingKey(n.substringBeforeLast('.'))?.let { it + n.substringAfterLast('.', "").lowercase() }
         val listed = local.list().filter { DriveSyncRules.isSupported(it.name) && safeName(it.name) }
-        val known = state.values.map { it.name.lowercase() }.toSet()
+        val known = state.values.map { it.name.lowercase() }.toMutableSet()
         val fresh = listed.filter { it.name.lowercase() !in known }.groupBy { keyOf(it.name) }.filterKeys { it != null }
         val vanished = state.entries.filter { it.key in remoteIds && local.stat(it.value.name) == null }.groupBy { keyOf(it.value.name) }.filterKeys { it != null }
+        // A transcript renamed here along with its recording is one of these renames itself: it is renamed on Drive below (and then
+        // takes the recording's name by the note id), not moved along as a new transcript, which uploaded it again and trashed the old one.
+        for ((key, names) in fresh) if (names.size == 1 && vanished[key]?.size == 1) known += names[0].name.lowercase()
         for ((key, names) in fresh) {
             val old = vanished[key]?.singleOrNull() ?: continue
             val now = names.singleOrNull() ?: continue
@@ -139,6 +146,17 @@ class DriveSync(
             state[id] = e.copy(name = now.name); save()
             log("Drive: renamed ${e.name} to ${now.name}")
         }
+
+        // Note ids: every Drive file gets the id of its note (files from before ids existed are paired by today's names, nothing is
+        // renamed), and a copy becomes a note of its own. From here on, a recording and its transcript are paired by this id.
+        val settled = NoteIds.settle(remoteFiles.map { NoteIds.Item(it.id, it.name, it.created, it.noteId) })
+        for ((fileId, note) in settled) {
+            remote.setNoteId(fileId, note)
+            remoteFiles = remoteFiles.map { if (it.id == fileId) it.copy(noteId = note) else it }
+            log("Drive: ${remoteFiles.first { it.id == fileId }.name} belongs to note $note")
+        }
+        for (r in remoteFiles) state[r.id]?.let { e -> if (r.noteId.isNotEmpty() && e.noteId != r.noteId) state[r.id] = e.copy(noteId = r.noteId) }
+        save()
 
         // 3. Pull: new, renamed and changed files from Drive.
         for (r in remoteFiles) {
@@ -192,6 +210,8 @@ class DriveSync(
             state[r.id] = entry; save()
         }
 
+        paired = pairTranscripts(remoteFiles, held)
+
         // 4. Push: new local files, then local changes.
         val localFiles = local.list().filter { DriveSyncRules.isSupported(it.name) && safeName(it.name) }
         val tracked = state.values.map { it.name.lowercase() }.toSet()
@@ -214,8 +234,9 @@ class DriveSync(
                 val hash = sha.digest().toHexString().uppercase()
                 candidates.firstOrNull { it.sha256.equals(hash, ignoreCase = true) }?.let { AudioProps(it.audioMark + ":" + hash, it.audioOrigin.ifEmpty { null }) }
             }
-            val created = remote.create(folderId, f.name, DriveSyncRules.mimeOf(f.name), property ?: local.audioMark(f.name)) { local.open(f.name) }
-            state[created.id] = SyncEntry(f.name).withRemote(created).withLocal(local.stat(f.name) ?: f); up++
+            val note = noteOf(f.name) ?: NoteIds.new()
+            val created = remote.create(folderId, f.name, DriveSyncRules.mimeOf(f.name), property ?: local.audioMark(f.name), note) { local.open(f.name) }
+            state[created.id] = SyncEntry(f.name, noteId = note).withRemote(created).withLocal(local.stat(f.name) ?: f); up++
             log("Drive: uploaded ${f.name}"); save()
         }
         for ((id, e) in state.toList()) {
@@ -238,7 +259,46 @@ class DriveSync(
             }
         }
         save()
-        return DriveSyncReport(down, up, renamed, removed, trashed)
+        return DriveSyncReport(down, up, renamed, removed, trashed, paired = paired)
+    }
+
+    /** A new local file belongs to the note of the synced file of the same name (its recording or transcript); null for a new note. */
+    private fun noteOf(name: String): String? = state.values
+        .filter { it.noteId.isNotEmpty() && it.name.substringBeforeLast('.').equals(name.substringBeforeLast('.'), ignoreCase = true) }
+        .sortedBy { NoteIds.isTranscript(it.name) }.firstOrNull()?.noteId
+
+    /**
+     * A transcript whose recording (same note id) has another name takes the recording's name, here and on Drive: however the two
+     * came apart (renamed on different devices, one of them offline, a rename only one of them got), the note ends up as one again.
+     * Only for notes that are settled here (both files synced under their Drive names, nothing held) and when the name is free.
+     */
+    private fun pairTranscripts(remoteFiles: List<RemoteFile>, held: Set<String>): Int {
+        var count = 0
+        val names = remoteFiles.associate { it.id to it.name }.toMutableMap()
+        for ((_, group) in remoteFiles.filter { it.noteId.isNotEmpty() }.groupBy { it.noteId }) {
+            val a = group.filter { !NoteIds.isTranscript(it.name) }.singleOrNull() ?: continue
+            val t = group.filter { NoteIds.isTranscript(it.name) }.singleOrNull() ?: continue
+            val target = NoteIds.transcriptName(a.name)
+            if (t.name == target || a.id in held || t.id in held) continue
+            val ea = state[a.id] ?: continue
+            val et = state[t.id] ?: continue
+            val before = local.stat(t.name)
+            if (ea.name != a.name || et.name != t.name || local.stat(a.name) == null || before == null) continue
+            val caseOnly = t.name.equals(target, ignoreCase = true)
+            if (!caseOnly && (local.stat(target) != null || names.values.any { it.equals(target, ignoreCase = true) } || state.values.any { it.name.equals(target, ignoreCase = true) })) {
+                log("Drive: ${t.name} belongs to ${a.name}, but $target is taken; left as it is")
+                continue
+            }
+            remote.rename(t.id, target)   // Drive first: if the local rename fails, the next run renames it like any Drive rename
+            names[t.id] = target
+            val moved = local.rename(t.name, target)
+            if (moved == null) { log("Drive: could not rename ${t.name} to $target here; the next sync tries again"); continue }
+            // The stamp after the rename: a change made here before stays a change (uploaded below), as with a Drive rename.
+            state[t.id] = if (et.localChanged(before)) et.copy(name = target) else et.copy(name = target).withLocal(moved)
+            save(); count++
+            log("Drive: renamed ${t.name} to $target, the name of its recording")
+        }
+        return count
     }
 
     /**

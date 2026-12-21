@@ -7,6 +7,9 @@ or "## Version (date)") and the same number of entries.
 
 ## Unreleased
 
+- Windows and Android: every note now has a fixed ID on Google Drive, shared by the recording and its transcript. Devices pair the two by this ID instead of by the file name, so a transcript that is already on Drive follows its recording when another device renames it, and a note titled differently on two devices ends up under one name. Existing notes get their ID on the first sync; no file is renamed.
+- Windows and Android: a copy made in Google Drive ("Make a copy") becomes a note of its own instead of being mixed up with the original.
+- Windows and Android: a transcript renamed here together with its recording, while another device renamed the recording, is no longer uploaded a second time with the old one moved to the Drive trash.
 - Wear OS: the menu says why notes are still waiting (phone not reachable, phone not confirming, sending failed), opening the app tries to send right away, and swiping up now follows the finger and slides the menu in smoothly.
 - Windows: a Google Drive sign-in that Google no longer accepts is no longer shown as "Signed in": the cloud icon turns red with "Sign-in expired", the stored token is dropped, and a one-time notice asks for a new sign-in.
 

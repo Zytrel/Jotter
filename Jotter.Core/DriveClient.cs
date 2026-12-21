@@ -9,6 +9,8 @@ public record DriveFile(string Id, string Name, string MimeType, long Size, stri
     public string? AudioMark { get; init; }
     /// <summary>SHA-256 of the untouched original the edited file was made from (see <see cref="AudioEditHistory.OriginProperty"/>).</summary>
     public string? AudioOrigin { get; init; }
+    /// <summary>The note this file belongs to (see <see cref="NoteIds"/>); null for a file uploaded before note ids existed.</summary>
+    public string? NoteId { get; init; }
     public const string FolderMime = "application/vnd.google-apps.folder";
     public bool IsFolder => MimeType == FolderMime;
     public bool IsGoogleDoc => MimeType.StartsWith("application/vnd.google-apps.", StringComparison.Ordinal) && !IsFolder;
@@ -34,12 +36,15 @@ public interface IDriveApi
     /// <summary>All non-trashed items directly inside the folder.</summary>
     Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default);
     Task DownloadAsync(string fileId, string destPath, CancellationToken ct = default);
-    Task<DriveFile> CreateAsync(string folderId, string name, string localPath, CancellationToken ct = default);
+    /// <summary>Uploads a new file; <paramref name="noteId"/> goes into its <see cref="NoteIds.Property"/>.</summary>
+    Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, CancellationToken ct = default);
     Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default);
-    /// <summary>Moves the file to the Drive trash (recoverable), never deletes it for good.</summary>
     /// <summary>Gives the file another name (same id, same content), so devices that know it follow the rename instead of getting a second file.</summary>
     Task<DriveFile> RenameAsync(string fileId, string newName, CancellationToken ct = default);
+    /// <summary>Moves the file to the Drive trash (recoverable), never deletes it for good.</summary>
     Task TrashAsync(string fileId, CancellationToken ct = default);
+    /// <summary>Sets the note id of an existing file (only this property; content, name and the other properties stay).</summary>
+    Task SetNoteIdAsync(string fileId, string noteId, CancellationToken ct = default);
     /// <summary>Marks the file as read (the note was opened on some device); see <see cref="ReadMarks"/>.</summary>
     Task MarkReadAsync(string fileId, CancellationToken ct = default);
 }
@@ -99,7 +104,9 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
         AudioMark = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(AudioEditHistory.Property, out var mark)
             && mark.ValueKind == JsonValueKind.String ? mark.GetString() : null,
         AudioOrigin = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(AudioEditHistory.OriginProperty, out var origin)
-            && origin.ValueKind == JsonValueKind.String ? origin.GetString() : null
+            && origin.ValueKind == JsonValueKind.String ? origin.GetString() : null,
+        NoteId = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(NoteIds.Property, out var note)
+            && note.ValueKind == JsonValueKind.String && NoteIds.Valid(note.GetString()) ? note.GetString() : null
     };
 
     public async Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default) => await ListAsync(folderId, null, ct);
@@ -163,15 +170,17 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
         finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
     }
 
-    public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, CancellationToken ct = default)
+    public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, CancellationToken ct = default)
     {
         var metadata = new Dictionary<string, object> { ["name"] = name, ["parents"] = new[] { folderId } };
+        var properties = new Dictionary<string, string>();
+        if (noteId != null) properties[NoteIds.Property] = noteId;
         if (AudioHistory?.ExportMark(localPath) is { } mark)
         {
-            var properties = new Dictionary<string, string> { [AudioEditHistory.Property] = mark.Mark };
+            properties[AudioEditHistory.Property] = mark.Mark;
             if (mark.Origin != null) properties[AudioEditHistory.OriginProperty] = mark.Origin;
-            metadata["properties"] = properties;
         }
+        if (properties.Count > 0) metadata["properties"] = properties;
         return UploadAsync(HttpMethod.Post, $"{baseUrl}/upload/drive/v3/files?uploadType=resumable&fields={Q(Fields)}&supportsAllDrives=true",
             JsonSerializer.Serialize(metadata), localPath, ct);
     }
@@ -217,6 +226,13 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
     {
         using var r = await SendAsync(HttpMethod.Patch, $"{baseUrl}/drive/v3/files/{Q(fileId)}?supportsAllDrives=true&fields=id",
             new StringContent("{\"trashed\":true}", Encoding.UTF8, "application/json"), ct);
+    }
+
+    public async Task SetNoteIdAsync(string fileId, string noteId, CancellationToken ct = default)
+    {
+        var body = JsonSerializer.Serialize(new { properties = new Dictionary<string, string> { [NoteIds.Property] = noteId } });
+        using var r = await SendAsync(HttpMethod.Patch, $"{baseUrl}/drive/v3/files/{Q(fileId)}?supportsAllDrives=true&fields=id",
+            new StringContent(body, Encoding.UTF8, "application/json"), ct);
     }
 
     /// <summary>Sets the read mark as a public custom property (not appProperties: those are private to one OAuth client, and the apps use different ones).</summary>
