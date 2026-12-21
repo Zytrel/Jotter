@@ -54,7 +54,7 @@ interface LocalFolder {
     fun rename(from: String, to: String): LocalFile?
     /** Takes the file away: into "Recently deleted" when that is on, otherwise for good. */
     fun remove(name: String)
-    /** Keeps a copy of a local version that is about to lose against a newer one from Drive. */
+    /** Keeps the local version before a newer one replaces it. Throw on failure so the download stops. */
     fun keepReplaced(name: String)
     /** The Drive properties of a recording this app edited (see [AudioProps]), or null. */
     fun audioMark(name: String): AudioProps? = null
@@ -160,6 +160,8 @@ class DriveSync(
                 val moved = if (local.stat(r.name) == null) local.rename(now.name, r.name) else null
                 if (moved == null) {
                     held += id; heldNames += now.name.lowercase()
+                    // The state still has the old name. The new local title may already have a transcript.
+                    if (!NoteIds.isTranscript(now.name)) heldNames += NoteIds.transcriptName(now.name).lowercase()
                     log("Drive: ${now.name} could not take the Drive name ${r.name}; left as it is until it can")
                     continue
                 }
@@ -174,9 +176,17 @@ class DriveSync(
             log("Drive: renamed ${e.name} to ${now.name}")
         }
 
-        // 3. Pull: new, renamed and changed files from Drive. Renames of files known here go first: a file that moves away frees
-        //    its name for the Drive file that has it now.
-        for (r in remoteFiles.sortedBy { f -> if (state[f.id]?.let { it.name != f.name } == true) 0 else 1 }) {
+        // 3. Pull recordings before transcripts. Within each group, renames go first to free their old names.
+        val recordings = remoteFiles.filterNot { NoteIds.isTranscript(it.name) }.associateBy { it.noteId }
+        val pullOrder = compareBy<RemoteFile> { NoteIds.isTranscript(it.name) }
+            .thenByDescending { f -> state[f.id]?.let { it.name != f.name } == true }
+        for (r in remoteFiles.sortedWith(pullOrder)) {
+            // Downloading the text now would occupy the name followTranscript needs on retry.
+            if (NoteIds.isTranscript(r.name) && recordings[r.noteId]?.id in held) {
+                held += r.id
+                heldNames += r.name.lowercase()
+                continue
+            }
             val e = state[r.id]
             if (e == null) {
                 val own = local.stat(r.name)
@@ -332,25 +342,30 @@ class DriveSync(
     }
 
     /**
-     * Drive allows several files of one name. The oldest keeps the name; another one with the same content is the same file twice and
-     * is left out, as before. One with other content is another note (two devices gave two recordings one name): it gets a free name
-     * on Drive (the next counter of its minute, its recording's name for a transcript), so it comes down here as a note of its own
-     * instead of being hidden behind the first one.
+     * The oldest recording keeps the name. Its transcript gets priority even if another note was transcribed first.
+     * Equal content is only redundant for a standalone file. Two notes can have identical text or audio.
      */
     private fun settleDuplicates(listed: List<RemoteFile>): List<RemoteFile> {
         val taken = (listed.map { it.name } + local.list().map { it.name }).map { it.lowercase() }.toMutableSet()
         val result = mutableListOf<RemoteFile>()
+        val paired = listed.groupingBy { it.noteId }.eachCount().filterValues { it > 1 }.keys
+        val audioByNote = mutableMapOf<String, RemoteFile>()
         for ((key, group) in listed.groupBy { it.name.lowercase() }.entries.sortedBy { NoteIds.isTranscript(it.key) }) {
-            val ordered = group.sortedWith(compareBy<RemoteFile> { it.created }.thenBy { it.id })
+            val text = NoteIds.isTranscript(key)
+            val ordered = group.sortedWith(compareByDescending<RemoteFile> { f ->
+                text && audioByNote[f.noteId]?.let { NoteIds.transcriptName(it.name).equals(key, ignoreCase = true) } == true
+            }.thenBy { it.created }.thenBy { it.id })
             result += ordered[0]
+            if (!text) audioByNote[ordered[0].noteId] = ordered[0]
             for (other in ordered.drop(1)) {
-                if (other.md5.isNotEmpty() && other.md5.equals(ordered[0].md5, ignoreCase = true)) continue
-                val audio = if (NoteIds.isTranscript(other.name) && other.noteId.isNotEmpty())
-                    result.firstOrNull { it.noteId == other.noteId && !NoteIds.isTranscript(it.name) } else null
+                if (other.noteId !in paired && other.md5.isNotEmpty() && other.md5.equals(ordered[0].md5, ignoreCase = true)) continue
+                val audio = audioByNote[other.noteId]
                 val target = audio?.let { NoteIds.transcriptName(it.name) }?.takeIf { it.lowercase() !in taken } ?: NoteIds.freeName(other.name, taken)
                 remote.rename(other.id, target)
                 taken += target.lowercase()
-                result += other.copy(name = target)
+                val renamed = other.copy(name = target)
+                result += renamed
+                if (!text) audioByNote[other.noteId] = renamed
                 log("Drive: another note was also named ${other.name}; it is now $target")
             }
         }

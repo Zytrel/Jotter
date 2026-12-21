@@ -5,6 +5,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -834,6 +835,65 @@ class DriveSyncTest {
         sync()
         assertEquals(setOf(old), folder.data.keys)
         assertTrue(drive.calls.none { it.startsWith("rename") })
+    }
+
+    @Test fun aFailedConflictCopyLeavesTheLocalEditInPlaceUntilRetry() {
+        val id = drive.put("a.txt", "original")
+        sync()
+        folder.put("a.txt", "local edit")
+        drive.clock = 50_000
+        drive.change(id, "remote edit")
+        val full = object : LocalFolder by folder {
+            override fun keepReplaced(name: String) = throw java.io.IOException("no space")
+        }
+        assertFailsWith<java.io.IOException> { DriveSync(drive, full, "F", state, {}).run() }
+        assertEquals("local edit", folder.data["a.txt"])
+        sync()
+        assertEquals(listOf("a.txt"), folder.kept)
+        assertEquals("remote edit", folder.data["a.txt"])
+    }
+
+    @Test fun duplicateNamesKeepEachTranscriptWithItsRecordingRegardlessOfCreationOrderOrContent() {
+        val cases = listOf("audio B" to "second", "audio B" to "first", "audio A" to "second")
+        for ((i, pair) in cases.withIndex()) {
+            val name = "duplicate$i"
+            val a = drive.put("$name.m4a", "audio A", created = 1)
+            val b = drive.put("$name.m4a", pair.first, created = 2)
+            val tb = drive.put("$name.txt", pair.second, created = 3)
+            val ta = drive.put("$name.txt", "first", created = 4)
+            for (id in listOf(a, ta)) drive.setNoteId(id, "A$i")
+            for (id in listOf(b, tb)) drive.setNoteId(id, "B$i")
+            sync()
+            assertEquals("A$i", drive.noteOf("$name.txt"))
+            assertEquals("B$i", drive.noteOf("$name (2).txt"))
+            assertEquals("first", folder.data["$name.txt"])
+            assertEquals(pair.second, folder.data["$name (2).txt"])
+            assertEquals(DriveSyncReport(), sync())
+        }
+    }
+
+    @Test fun competingTranscriptsWaitForARefusedRenameEvenWhenBothDevicesRetitled() {
+        for (retitled in listOf(false, true)) {
+            val d = FakeDrive()
+            val f = FakeFolder()
+            val sync = DriveSync(d, f, "F", linkedMapOf(), {})
+            val audio = d.put(old, "recorded")
+            sync.run()
+            val here = if (retitled) "2026-12-21 0503 - Phone.m4a" else old
+            if (retitled) f.rename(old, here)
+            f.put(NoteIds.transcriptName(here), "phone")
+            d.rename(audio, titled)
+            d.put(titledText, "desktop", modified = 50_000)
+            f.refuseRename = true
+            assertEquals(DriveSyncReport(), sync.run())
+            f.refuseRename = false
+            sync.run()
+            assertEquals(setOf(titled, titledText), f.data.keys)
+            assertEquals("desktop", f.data[titledText])
+            assertEquals(listOf(titledText), f.kept)
+            assertEquals(listOf(titled, titledText), d.names())
+            assertEquals(DriveSyncReport(), sync.run())
+        }
     }
 
     @Test fun aTranscriptMadeForAHeldRecordingWaitsAndThenFollowsIt() {
