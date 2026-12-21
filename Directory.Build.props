@@ -1,0 +1,7 @@
+<Project>
+  <!-- Version of the Windows apps, from version.properties in the repo root (shared with Android and Wear). -->
+  <PropertyGroup>
+    <VersionFile>$(MSBuildThisFileDirectory)version.properties</VersionFile>
+    <Version Condition="Exists('$(VersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(VersionFile)')), 'versionName=([^\r\n]+)').Groups[1].Value.Trim())</Version>
+  </PropertyGroup>
+</Project>

@@ -1,9 +1,9 @@
 <#
 Builds the Windows installer (self-contained win-x64) with Inno Setup, for the Debug or Release configuration.
-Usage (from the repo root):  pwsh installer/build-installer.ps1 [-Configuration Release|Debug] [-Version 1.1.2-Alpha1]
+Usage (from the repo root):  pwsh installer/build-installer.ps1 [-Configuration Release|Debug] [-Version <default: versionName in version.properties>]
 Needs the .NET 10 SDK and Inno Setup 6 (winget install JRSoftware.InnoSetup). Output: installer/Output/Jotter-Setup-v<version>-<Configuration>.exe
 #>
-param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Release', [string]$Version = '1.1.2-Alpha1')
+param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Release', [string]$Version = ((Select-String -Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'version.properties') -Pattern '^versionName=(.+)$').Matches[0].Groups[1].Value.Trim()))
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $root "out-installer-$Configuration"

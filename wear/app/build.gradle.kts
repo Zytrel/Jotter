@@ -1,10 +1,14 @@
 import java.util.Properties
 
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// Version shared with Windows and Wear: version.properties in the repo root.
+val jotterVersion = Properties().apply { file("../../version.properties").inputStream().use { load(it) } }
 
 android {
     namespace = "app.jotter.wear"
@@ -15,8 +19,8 @@ android {
         applicationId = "app.jotter"
         minSdk = 30
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = jotterVersion.getProperty("versionCode").toInt()
+        versionName = jotterVersion.getProperty("versionName")
         resourceConfigurations += listOf("en", "de")
     }
 
