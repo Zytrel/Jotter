@@ -25,7 +25,7 @@ public sealed class AudioEditHistory(string directory)
         if (!Loudness.CanNormalize(path) || !Directory.Exists(directory)) return null;
         var digest = Hash(path);
         var edit = Load(Receipt(path, digest));
-        if (edit == null) return null;
+        if (edit == null || !edit.Normalized && !edit.Trimmed) return null; // a restored original carries no mark
         return (edit.Normalized ? "N" : "") + (edit.Trimmed ? "T" : "") + ":" + digest;
     }
 
@@ -83,18 +83,36 @@ public sealed class AudioEditHistory(string directory)
         File.Move(encoded, path, overwrite: true);
     }
 
-    /// <summary>Replace only the audio. Recheck both files after the user clicked Restore.</summary>
+    /// <summary>Record that the recording is normalized although its audio stayed the same: it was already
+    /// at the target loudness, or it counted as normalized before a trim wrote its first receipt.
+    /// <paramref name="touch"/> renews the write time, so Drive sync uploads the file with its new mark.</summary>
+    public void MarkNormalized(string path, bool touch = false)
+    {
+        var previous = Read(path);
+        if (previous?.Normalized == true) return;
+        var edit = (previous ?? new Edit(false, false, null, null)) with { Normalized = true };
+        if (touch) File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+        Directory.CreateDirectory(directory);
+        AtomicFile.WriteAllText(Receipt(path), JsonSerializer.Serialize(edit));
+    }
+
+    /// <summary>Replace only the audio. Recheck both files after the user clicked Restore. The restored
+    /// file gets a receipt with no edits that keeps the link to its backup: both actions are offered
+    /// again, and the next edit reuses that backup instead of copying the same original once more.</summary>
     public void Restore(string path, Edit expected)
     {
         if (expected.Original == null || Read(path) != expected)
             throw new IOException("The recording or its original is no longer available.");
-        var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp" + Path.GetExtension(path);
         try
         {
             File.Copy(expected.Original, tmp);
             if (Hash(tmp) != expected.OriginalHash || Read(path) != expected)
                 throw new IOException("The recording or its original changed during restore.");
             File.SetLastWriteTimeUtc(tmp, DateTime.UtcNow);
+            Directory.CreateDirectory(directory);
+            AtomicFile.WriteAllText(Receipt(tmp, expected.OriginalHash),
+                JsonSerializer.Serialize(new Edit(false, false, expected.Original, expected.OriginalHash)));
             File.Move(tmp, path, overwrite: true);
         }
         finally { if (File.Exists(tmp)) File.Delete(tmp); }

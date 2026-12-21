@@ -34,8 +34,60 @@ public sealed class AudioEditHistoryTests : IDisposable
         reopened.Restore(renamed, edit);
         Assert.Equal("original", File.ReadAllText(renamed));
         Assert.Equal("original", File.ReadAllText(backup));
-        Assert.Null(reopened.Read(renamed));
+        // Back to the original: no edit recorded, so both actions are offered again, but the backup stays linked.
+        Assert.Equal(new AudioEditHistory.Edit(false, false, backup, edit.OriginalHash), reopened.Read(renamed));
         Assert.Null(reopened.Export(renamed));
+        Assert.Empty(Directory.GetFiles(dir, "*.tmp*"));
+    }
+
+    [Fact]
+    public void An_edit_after_restore_changes_only_its_own_state_and_reuses_the_backup()
+    {
+        var history = new AudioEditHistory(dir);
+        var path = Write("a.wav", "original");
+        var backup = Write("backup.wav", "original");
+        history.Commit(path, Write("b.wav", "normalized"), true, false, backup);
+        history.Commit(path, Write("b.wav", "both"), false, true, null);
+        history.Restore(path, history.Read(path)!);
+
+        history.Commit(path, Write("b.wav", "trimmed"), false, true, null);
+        var edit = history.Read(path)!;
+        Assert.False(edit.Normalized);
+        Assert.True(edit.Trimmed);
+        Assert.Equal(backup, edit.Original);
+        Assert.Equal("T:", history.Export(path)![..2]);
+        Assert.Single(Directory.GetFiles(dir, "backup*"));
+    }
+
+    [Fact]
+    public void Normalizing_a_file_already_at_the_target_only_records_it()
+    {
+        var history = new AudioEditHistory(dir);
+        var path = Write("a.wav", "original");
+        var backup = Write("backup.wav", "original");
+        history.Commit(path, Write("b.wav", "trimmed"), false, true, backup);
+        history.Restore(path, history.Read(path)!);
+        var before = File.GetLastWriteTimeUtc(path);
+        Thread.Sleep(20);
+
+        history.MarkNormalized(path, touch: true);
+        Assert.Equal("original", File.ReadAllText(path));
+        Assert.True(File.GetLastWriteTimeUtc(path) > before);   // Drive sync uploads it with the new mark
+        Assert.Equal(new AudioEditHistory.Edit(true, false, backup, history.Read(path)!.OriginalHash), history.Read(path));
+        Assert.StartsWith("N:", history.Export(path));
+
+        // A trim afterwards keeps "normalized".
+        history.Commit(path, Write("b.wav", "trimmed"), false, true, null);
+        Assert.True(history.Read(path) is { Normalized: true, Trimmed: true });
+    }
+
+    [Fact]
+    public void A_file_without_receipt_can_be_marked_normalized_without_an_original()
+    {
+        var history = new AudioEditHistory(dir);
+        var path = Write("a.wav", "level");
+        history.MarkNormalized(path);
+        Assert.Equal(new AudioEditHistory.Edit(true, false, null, null), history.Read(path));
     }
 
     [Fact]
