@@ -1437,11 +1437,12 @@ public partial class MainWindow : Window
             link.Click += (_, _) => _ = EditAudioAsync(name, normalize ? AudioAction.Normalize : AudioAction.Trim);
             AudioText.Inlines.Add(link);
         }
-        var normalized = audioEdit?.Normalized == true || a.Gain == 1;
+        var normalized = IsNormalized(audioEdit, a);
         ActionText(normalized ? "Normalized" : "NormalizeNow", normalized, true);
         if (audioEdit?.Trimmed == true) ActionText("Trimmed", true, false);
         else if (a.Keep != null) ActionText("TrimNow", false, false);
-        RestoreAudio.Visibility = audioEdit?.Original != null ? Visibility.Visible : Visibility.Collapsed;
+        RestoreAudio.Visibility = audioEdit is { Original: not null } e && (e.Normalized || e.Trimmed)
+            ? Visibility.Visible : Visibility.Collapsed;
         AudioActions.Visibility = Visibility.Visible;
     }
 
@@ -1452,15 +1453,27 @@ public partial class MainWindow : Window
 
     enum AudioAction { Normalize, Trim, Restore }
 
+    /// <summary>Once Jotter keeps a receipt for the file (after an edit or a restore), only the receipt counts:
+    /// a trim changes the loudness the analysis measures, and a restored original must offer both actions.
+    /// Without one, a recording already at the target loudness counts as normalized.</summary>
+    static bool IsNormalized(AudioEditHistory.Edit? edit, AudioTools.Analysis a) =>
+        edit?.Normalized ?? a.Gain == 1;
+
     async Task EditAudioAsync(string name, AudioAction action)
     {
         if (scanning) { SetStatus(Strings.Get("Busy")); return; }
         if (name != Selected || NoteFiles.FindAudio(folder, name) is not { } path) return;
         var edit = audioEdit;
         if (action == AudioAction.Restore && edit?.Original == null) return;
+        var a = analysis;
+        if (action != AudioAction.Restore && (a == null || analyzedNote != name)) return;
+        // Already at the target loudness: nothing to encode, the click only records the state.
+        var markOnly = action == AudioAction.Normalize && a!.Gain == 1;
+        // Each action changes only its own state: a trim keeps "normalized" even when it shifts the loudness.
+        var markNormalized = action == AudioAction.Normalize || action == AudioAction.Trim && IsNormalized(edit, a!);
         var dir = folder;
         var backup = OriginalBackup.FromSettings(true, settings.BackupFolder, dir);
-        if (action != AudioAction.Restore && edit == null && !settings.BackupOriginals &&
+        if (action != AudioAction.Restore && !markOnly && edit == null && !settings.BackupOriginals &&
             JotterMessage.Show(this, Strings.Get("EditBackup", backup?.Folder ?? ""), "Jotter", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
         if (scanning || name != Selected || dir != folder) return;
         scanning = true;
@@ -1475,8 +1488,12 @@ public partial class MainWindow : Window
                 else
                 {
                     if (AudioTools.History.Read(path) != edit) throw new IOException(Strings.Get("AudioChanged"));
-                    var copy = edit == null ? backup?.Backup(path) : null;
-                    new AudioTools().EditInPlace(path, action == AudioAction.Normalize, action == AudioAction.Trim, copy);
+                    if (!markOnly)
+                    {
+                        var copy = edit == null ? backup?.Backup(path) : null;
+                        new AudioTools().EditInPlace(path, action == AudioAction.Normalize, action == AudioAction.Trim, copy);
+                    }
+                    if (markNormalized) AudioTools.History.MarkNormalized(path, touch: markOnly);
                 }
                 return (Analysis: AudioTools.Analyze(path, 400, () => false)!, Edit: ReadAudioEdit(path));
             });
