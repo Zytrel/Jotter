@@ -71,15 +71,53 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid>
-              <Ellipse x:Name="E" Fill="{DynamicResource Gold}"/>
+            <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
+              <Grid.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
+              <!-- Resting hairline ring and the ring that runs outward while playing (Tag="Playing"). -->
+              <Ellipse Stroke="{DynamicResource Gold}" StrokeThickness="1" Opacity="0.35" Margin="-4"/>
+              <Ellipse x:Name="Pulse" Stroke="{DynamicResource Gold}" StrokeThickness="2" Margin="-4" Opacity="0" RenderTransformOrigin="0.5,0.5">
+                <Ellipse.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Ellipse.RenderTransform>
+              </Ellipse>
+              <Ellipse x:Name="E" Fill="{DynamicResource Gold}">
+                <Ellipse.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="2" Direction="270" Opacity="0.45" Color="Black"/></Ellipse.Effect>
+              </Ellipse>
+              <!-- Soft light from above and a darker edge below, so the gold reads as a lit disc in both themes. -->
+              <Ellipse>
+                <Ellipse.Fill>
+                  <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                    <GradientStop Color="#40FFFFFF" Offset="0"/><GradientStop Color="#00FFFFFF" Offset="0.5"/><GradientStop Color="#2E000000" Offset="1"/>
+                  </LinearGradientBrush>
+                </Ellipse.Fill>
+              </Ellipse>
+              <Ellipse StrokeThickness="1.5" Margin="0.75">
+                <Ellipse.Stroke>
+                  <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                    <GradientStop Color="#AAFFF0C8" Offset="0"/><GradientStop Color="#00FFF0C8" Offset="0.5"/><GradientStop Color="#33000000" Offset="1"/>
+                  </LinearGradientBrush>
+                </Ellipse.Stroke>
+              </Ellipse>
               <Ellipse x:Name="Ring" Stroke="{DynamicResource Text}" StrokeThickness="2" Margin="-4" Visibility="Collapsed"/>
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="E" Property="Opacity" Value="0.88"/></Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Root" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="0.92" ScaleY="0.92"/></Setter.Value></Setter>
+              </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+              <Trigger Property="Tag" Value="Playing">
+                <Trigger.EnterActions>
+                  <BeginStoryboard x:Name="PulseStory">
+                    <Storyboard RepeatBehavior="Forever">
+                      <DoubleAnimation Storyboard.TargetName="Pulse" Storyboard.TargetProperty="Opacity" From="0.5" To="0" Duration="0:0:1.8"/>
+                      <DoubleAnimation Storyboard.TargetName="Pulse" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" From="1" To="1.08" Duration="0:0:1.8"/>
+                      <DoubleAnimation Storyboard.TargetName="Pulse" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" From="1" To="1.08" Duration="0:0:1.8"/>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions><StopStoryboard BeginStoryboardName="PulseStory"/></Trigger.ExitActions>
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>

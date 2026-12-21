@@ -292,7 +292,7 @@ class RecordingService : Service() {
         const val ACTION_DISCARD = "app.jotter.record.DISCARD"
         private const val CHANNEL = "recording"
         private const val NOTIFICATION_ID = 1
-        private const val LEVELS = 60
+        private const val LEVELS = 100
         private const val SILENT_TICKS = 100
         private const val LOSS_TOLERANCE_MS = 3_000L
         private const val TAG = "JotterRecorder"
