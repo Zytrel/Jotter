@@ -104,6 +104,17 @@ object NoteNaming {
         return build(whenAt, nextCounter(whenAt, otherNames), title)
     }
 
+    private val minute = Regex("""^(\d{4}-\d{2}-\d{2}) (\d{4})h?(?: \((\d+)\))?(?: .*)?$""")
+
+    /**
+     * What stays the same when a recording gets its title ("2026-12-21 0503" and "2026-12-21 0503 - Title" both give
+     * "2026-12-21 0503 1"): date, time and counter. Null for names that do not start with a recording time.
+     */
+    fun recordingKey(nameWithoutExtension: String): String? {
+        val g = minute.find(nameWithoutExtension)?.groupValues ?: return null
+        return "${g[1]} ${g[2]} ${g[3].ifEmpty { "1" }}"
+    }
+
     /** The title of a named note ("2026-12-03 0505 (2) - Title" gives "Title"); the whole name if it has no date part. */
     fun titleOf(nameWithoutExtension: String): String =
         titlePart.find(nameWithoutExtension)?.groupValues?.get(1) ?: nameWithoutExtension

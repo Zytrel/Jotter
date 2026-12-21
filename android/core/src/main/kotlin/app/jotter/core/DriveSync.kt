@@ -134,6 +134,21 @@ class DriveSync(
 
         // 3. Push: new local files, then local changes.
         val localFiles = local.list().filter { DriveSyncRules.isSupported(it.name) && safeName(it.name) }
+        // A recording that got its title here (the new name has the same date, time and counter) is renamed on Drive instead of being
+        // uploaded as a new file with the old one trashed: another device that still holds the old name follows the rename and does
+        // not upload its copy again as a second note. The content, if it changed as well, is uploaded below.
+        fun keyOf(n: String) = NoteNaming.recordingKey(n.substringBeforeLast('.'))?.let { it + n.substringAfterLast('.', "").lowercase() }
+        val known = state.values.map { it.name.lowercase() }.toSet()
+        val fresh = localFiles.filter { it.name.lowercase() !in known }.groupBy { keyOf(it.name) }.filterKeys { it != null }
+        val vanished = state.entries.filter { it.key in remoteIds && local.stat(it.value.name) == null }.groupBy { keyOf(it.value.name) }.filterKeys { it != null }
+        for ((key, names) in fresh) {
+            val old = vanished[key] ?: continue
+            if (names.size != 1 || old.size != 1) continue
+            val (id, e) = old[0].toPair()
+            val renamedOnDrive = remote.rename(id, names[0].name)
+            state[id] = e.copy(name = names[0].name, md5 = renamedOnDrive.md5, remoteSize = renamedOnDrive.size, remoteModified = renamedOnDrive.modified)   // the local stamp stays: a changed file is uploaded below
+            log("Drive: renamed ${e.name} to ${names[0].name}"); save()
+        }
         val tracked = state.values.map { it.name.lowercase() }.toSet()
         // A local rename is uploaded as a new Drive file. Transfer the old mark
         // only if the removed file and its replacement have identical content.

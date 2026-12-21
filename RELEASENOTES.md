@@ -15,6 +15,8 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 - Windows and Android: "Yesterday" group in the note list, between Today and This week.
 - Windows: a click on the folder symbol or the path in the status line opens the audio folder.
 - Windows and Android: while a De-click, Normalize or Trim you started is running, a wave runs through the waveform.
+- Windows and Android: a recording that gets its title is renamed on Drive instead of being uploaded as a new file; the other device follows the rename and no longer brings the old name back as a second note.
+- Android: De-click, Normalize and Trim of new recordings are off by default (the phone is slow at it); you can still run them by hand from a note or switch them on in the settings.
 - Wear OS: the menu scrolls, also with the crown or bezel.
 - Wear OS: "waiting to send / Send now" moved from Settings to the main menu, swiping right goes back one screen instead of leaving the app, and swiping up on the main screen reliably opens the menu.
 - Android: "Mic preset" setting (Voice notes, Meetings and lectures, Music and raw sound) picks the microphone and its processing.

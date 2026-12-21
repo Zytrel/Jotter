@@ -54,6 +54,8 @@ interface RemoteDrive {
     fun create(folderId: String, name: String, mime: String, audio: AudioProps? = null, content: () -> InputStream): RemoteFile
     /** [audio] describes the new content; null leaves the file's properties as they are. */
     fun updateContent(id: String, mime: String, audio: AudioProps? = null, content: () -> InputStream): RemoteFile
+    /** Gives the file another name (same id, same content), so devices that know it follow the rename instead of getting a second file. */
+    fun rename(id: String, name: String): RemoteFile
     /** Moves the file to the Drive trash (recoverable); a file that is already gone counts as done. */
     fun trash(id: String)
     /** Marks the file as read (the note was opened on some device). */
@@ -151,6 +153,9 @@ class DriveApi(
         val props = buildJsonObject { put(ReadMarks.KEY, ReadMarks.VALUE) }
         sendJson(Request.Builder().url("$baseUrl/drive/v3/files/$id?fields=id").patch(buildJsonObject { put("properties", props) }.toString().toRequestBody(JSON_MEDIA)))
     }
+
+    override fun rename(id: String, name: String): RemoteFile =
+        sendFile(Request.Builder().url("$baseUrl/drive/v3/files/$id?fields=$FILE_FIELDS").patch(buildJsonObject { put("name", name) }.toString().toRequestBody(JSON_MEDIA)))
 
     /** Moves a file to the Drive trash (recoverable for 30 days). A file that is already gone counts as done. */
     override fun trash(id: String) {

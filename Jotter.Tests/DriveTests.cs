@@ -41,9 +41,48 @@ public class DriveSyncTests : IDisposable
         {
             Put(fileId, Items[fileId].Meta.Name, File.ReadAllText(localPath), Items[fileId].Meta.MimeType); return Task.FromResult(Items[fileId].Meta);
         }
+        public List<string> Renames = new();
+        public Task<DriveFile> RenameAsync(string fileId, string newName, CancellationToken ct = default)
+        {
+            Renames.Add(Items[fileId].Meta.Name + " -> " + newName);
+            Items[fileId] = Items[fileId] with { Meta = Items[fileId].Meta with { Name = newName, Modified = Items[fileId].Meta.Modified.AddSeconds(Version++) } };
+            return Task.FromResult(Items[fileId].Meta);
+        }
         public Task TrashAsync(string fileId, CancellationToken ct = default) { Items[fileId] = Items[fileId] with { Trashed = true }; return Task.CompletedTask; }
         public Task MarkReadAsync(string fileId, CancellationToken ct = default) { Items[fileId] = Items[fileId] with { Meta = Items[fileId].Meta with { Read = true, Modified = Items[fileId].Meta.Modified.AddSeconds(Version++) } }; return Task.CompletedTask; }
         public IEnumerable<string> LiveNames => Items.Values.Where(i => !i.Trashed).Select(i => i.Meta.Name).OrderBy(n => n);
+    }
+
+    [Fact] public async Task A_recording_that_got_its_title_is_renamed_on_Drive_not_uploaded_again()
+    {
+        var d = new FakeDrive();
+        var id = d.Add("2026-12-21 0503.m4a", "audio");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+
+        // Titled and normalized here: new name, new content.
+        File.Delete(Path.Combine(dir, "2026-12-21 0503.m4a"));
+        File.WriteAllText(Path.Combine(dir, "2026-12-21 0503 - Test.m4a"), "audio, louder");
+        var r = await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+
+        Assert.Equal(["2026-12-21 0503.m4a -> 2026-12-21 0503 - Test.m4a"], d.Renames);
+        Assert.Equal(0, r.Trashed);
+        Assert.Equal(["2026-12-21 0503 - Test.m4a"], d.LiveNames.ToList());
+        Assert.Equal(id, d.Items.Single(i => !i.Value.Trashed).Key);   // the same Drive file, so other devices follow the rename
+        Assert.Equal("audio, louder", Encoding.UTF8.GetString(d.Items[id].Data));
+        Assert.False((await new DriveSync(d, "folder", dir, stateDir).SyncAsync()).Changed);
+    }
+
+    [Fact] public async Task Two_new_files_of_one_minute_are_never_taken_for_a_rename()
+    {
+        var d = new FakeDrive();
+        d.Add("2026-12-21 0503.m4a", "audio");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        File.Delete(Path.Combine(dir, "2026-12-21 0503.m4a"));
+        File.WriteAllText(Path.Combine(dir, "2026-12-21 0503 - One.m4a"), "one");
+        File.WriteAllText(Path.Combine(dir, "2026-12-21 0503 - Two.m4a"), "two");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.Empty(d.Renames);
+        Assert.Equal(["2026-12-21 0503 - One.m4a", "2026-12-21 0503 - Two.m4a"], d.LiveNames.ToList());
     }
 
     [Fact] public async Task A_new_edit_status_for_the_same_audio_is_taken_over()
@@ -552,6 +591,7 @@ public class DriveImportTests
             return Task.FromResult(f);
         }
         public Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default) => Task.FromResult(Remote.First(r => r.Id == fileId));
+        public Task<DriveFile> RenameAsync(string fileId, string newName, CancellationToken ct = default) { var i = Remote.FindIndex(r => r.Id == fileId); Remote[i] = Remote[i] with { Name = newName }; return Task.FromResult(Remote[i]); }
         public Task TrashAsync(string fileId, CancellationToken ct = default) { Remote.RemoveAll(r => r.Id == fileId); return Task.CompletedTask; }
         public Task MarkReadAsync(string fileId, CancellationToken ct = default) => Task.CompletedTask;
     }

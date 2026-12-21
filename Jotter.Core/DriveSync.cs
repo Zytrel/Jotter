@@ -193,6 +193,26 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         }
 
         // Push, part 1: new local files and local changes.
+        // A recording that got its title here (the new name has the same date, time and counter) is renamed on Drive instead of being
+        // uploaded as a new file with the old one trashed: another device that still holds the old name follows the rename, and
+        // does not upload its copy again as a second note. The content, if it changed as well, is uploaded below.
+        var present = Directory.EnumerateFiles(localDir).Where(p => IsSupported(p) && SafeName(Path.GetFileName(p))).Select(Path.GetFileName).OfType<string>().ToList();
+        var known = state.Files.Values.Select(v => v.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string? KeyOf(string n) => NoteNaming.RecordingKey(Path.GetFileNameWithoutExtension(n)) is { } k ? k + Path.GetExtension(n).ToLowerInvariant() : null;
+        var fresh = present.Where(n => !known.Contains(n)).GroupBy(KeyOf).Where(g => g.Key != null).ToDictionary(g => g.Key!, g => g.ToList());
+        var vanished = state.Files.Where(kv => remoteIds.Contains(kv.Key) && !present.Contains(kv.Value.Name, StringComparer.OrdinalIgnoreCase))
+            .GroupBy(kv => KeyOf(kv.Value.Name)).Where(g => g.Key != null).ToDictionary(g => g.Key!, g => g.ToList());
+        foreach (var (key, names) in fresh)
+        {
+            if (names.Count != 1 || !vanished.TryGetValue(key, out var old) || old.Count != 1) continue;
+            ct.ThrowIfCancellationRequested();
+            var (id, e) = (old[0].Key, old[0].Value);
+            var renamed = await api.RenameAsync(id, names[0], ct);
+            Log.Info($"Drive: renamed {e.Name} to {names[0]}");
+            e.Name = names[0]; e.Remote = renamed.Fingerprint;   // the local stamp stays: a changed file is uploaded below
+            SaveState(state);
+        }
+
         var tracked = state.Files.Values.Select(v => v.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var path in Directory.EnumerateFiles(localDir).Where(p => IsSupported(p) && SafeName(Path.GetFileName(p))).OrderBy(p => p).ToList())
         {

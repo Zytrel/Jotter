@@ -37,6 +37,8 @@ public interface IDriveApi
     Task<DriveFile> CreateAsync(string folderId, string name, string localPath, CancellationToken ct = default);
     Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default);
     /// <summary>Moves the file to the Drive trash (recoverable), never deletes it for good.</summary>
+    /// <summary>Gives the file another name (same id, same content), so devices that know it follow the rename instead of getting a second file.</summary>
+    Task<DriveFile> RenameAsync(string fileId, string newName, CancellationToken ct = default);
     Task TrashAsync(string fileId, CancellationToken ct = default);
     /// <summary>Marks the file as read (the note was opened on some device); see <see cref="ReadMarks"/>.</summary>
     Task MarkReadAsync(string fileId, CancellationToken ct = default);
@@ -202,6 +204,13 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
         var body = await put.Content.ReadAsStringAsync(ct);
         if (!put.IsSuccessStatusCode) throw Error((int)put.StatusCode, body);
         return Parse(JsonDocument.Parse(body).RootElement);
+    }
+
+    public async Task<DriveFile> RenameAsync(string fileId, string newName, CancellationToken ct = default)
+    {
+        using var r = await SendAsync(HttpMethod.Patch, $"{baseUrl}/drive/v3/files/{Q(fileId)}?supportsAllDrives=true&fields={Q(Fields)}",
+            new StringContent(JsonSerializer.Serialize(new { name = newName }), Encoding.UTF8, "application/json"), ct);
+        return Parse(JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct)).RootElement);
     }
 
     public async Task TrashAsync(string fileId, CancellationToken ct = default)

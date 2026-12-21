@@ -15,6 +15,8 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 - Windows und Android: Gruppe „Gestern“ in der Notizliste, zwischen Heute und Diese Woche.
 - Windows: Ein Klick auf das Ordnersymbol oder den Pfad in der Statuszeile öffnet den Audio-Ordner.
 - Windows und Android: Während ein selbst gestartetes Klicks filtern, Normalisieren oder Kürzen läuft, wandert eine Welle durch die Wellenform.
+- Windows und Android: Eine Aufnahme, die ihren Titel bekommt, wird auf Drive umbenannt statt als neue Datei hochgeladen; das andere Gerät folgt der Umbenennung und bringt den alten Namen nicht mehr als zweite Notiz zurück.
+- Android: Klicks filtern, Normalisieren und Kürzen sind für neue Aufnahmen standardmäßig aus (das Handy ist dafür langsam); von Hand in einer Notiz oder in den Einstellungen lassen sie sich weiter nutzen.
 - Wear OS: Das Menü lässt sich scrollen, auch mit Krone oder Lünette.
 - Wear OS: „Warten auf Senden / Jetzt senden“ ist von den Einstellungen ins Hauptmenü gewandert, Wischen nach rechts geht einen Bildschirm zurück, statt die App zu verlassen, und Wischen nach oben öffnet auf dem Hauptbildschirm zuverlässig das Menü.
 - Android: Einstellung „Mikrofon-Preset“ (Sprachnotizen, Meetings und Vorträge, Musik und Rohklang) wählt das Mikrofon und seine Verarbeitung.
