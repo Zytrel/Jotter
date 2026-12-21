@@ -10,9 +10,6 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
-/** Why queued notes are still waiting; shown in the menu so the watch can say what is wrong. */
-enum class SendStatus { IDLE, PHONE_UNREACHABLE, AWAITING_ACK, FAILED }
-
 /** A recorded note that has not been acknowledged by the phone yet. */
 data class PendingNote(val header: NoteHeader, val audio: File, val meta: File, val lastSentAt: Long)
 
@@ -25,12 +22,7 @@ class NoteStore private constructor(context: Context) {
     private val dir = File(context.filesDir, "notes").apply { mkdirs() }
     private val _pending = MutableStateFlow(0)
     val pendingCount: StateFlow<Int> = _pending
-    private val _sendStatus = MutableStateFlow(SendStatus.IDLE)
-    val sendStatus: StateFlow<SendStatus> = _sendStatus
-
-    fun setSendStatus(status: SendStatus) {
-        _sendStatus.value = status
-    }
+    val sendTracker = SendTracker()
 
     init {
         refresh()
@@ -93,6 +85,7 @@ class NoteStore private constructor(context: Context) {
             File(dir, "$id.json").delete()
         }
         refresh()
+        sendTracker.acknowledged(_pending.value)
     }
 
     fun refresh() {

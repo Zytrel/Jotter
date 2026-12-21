@@ -58,7 +58,7 @@ Both apps must use the same **application id** (`app.jotter` on the phone, `app.
 
 ## Watch settings that affect delivery
 
-- **Auto sync to phone** (default on). Off: finished notes stay queued on the watch and are only sent when the user taps "Send now" in the watch settings. The wire protocol does not change.
+- **Auto sync to phone** (default on). Off: finished notes stay queued on the watch and are only sent when the user taps "Send now" in the watch menu. Switching it on sends the queued notes right away. The wire protocol does not change.
 - **Delete after sync** (default on). Off: after the phone's ack the watch removes the note from its queue but keeps the audio file. The ack rules above are unchanged.
 
 ## Open on phone (watch menu)
