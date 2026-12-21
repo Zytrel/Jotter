@@ -1,12 +1,13 @@
-# Jotter for Android (prototype)
+# Jotter for Android (alpha)
 
 Native Kotlin app (Jetpack Compose) in [`android/`](../android). Mobile is cloud-only: recordings are sent to an OpenAI-compatible provider (Groq, OpenAI or a custom endpoint) for transcription and titles. Debug builds only, signed with the shared public debug key in [`signing/`](../signing).
 
 ## What it does
 
-- Two tabs, always dark. **Record**: the name the recording will get, a large record button (with pause, discard and stop) and how much recording time fits on the storage. Recording continues with the screen off; a notification shows it and can stop it. Recordings are AAC `.m4a`, mono, 64 kbit/s.
-- **Listen**: all recordings with title, date, duration and size, search and sorting, and a player bar (play, 5 seconds back and forward, 0.75x to 2x). Tap a recording to play it; the three-dot menu opens the transcript, renames or deletes.
-- You choose an audio folder (Storage Access Framework). While the app is open it transcribes recordings that have no proper name yet, writes `<name>.txt` next to them and renames them to `YYYY-MM-DD HHmmh (n) - Title.m4a` (the counter only appears from the second recording in a minute).
+- Always dark, one list of notes grouped by date (Today, This week, ...) with title, date, duration and size, and search. A gold record button opens the recording screen (pause, discard, save); recording continues with the screen off and a notification shows it and can stop it. Recordings are AAC `.m4a`, mono, 64 kbit/s.
+- The note screen has the transcript and a player with a waveform colored by loudness (play, 5 seconds back and forward, speed); rename, share and delete are in the menu.
+- Optional Google Drive sync, see [android-google-drive.md](android-google-drive.md).
+- You choose an audio folder (Storage Access Framework). While the app is open it transcribes recordings that have no proper name yet, writes `<name>.txt` next to them and renames them to `YYYY-MM-DD HHmm (n) - Title.m4a` (the counter only appears from the second recording in a minute).
 - New, not yet opened notes show a green dot. Open the transcript of a note to edit or re-transcribe it.
 - Recordings without speech are deleted. With **Back up originals** (default on) they are copied to `Backup/` in the audio folder first.
 - API keys are stored encrypted (Android Keystore). The key field stays empty and shows "Saved".

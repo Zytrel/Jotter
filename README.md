@@ -4,31 +4,40 @@
 
 English | [Deutsch](README.de.md)
 
-Windows app (WPF, .NET 10) that tidies your voice notes automatically. Once you have chosen an audio folder, it processes every recording in it that has no proper name yet when the app opens:
+Jotter tidies your voice notes automatically. It is a Windows app (WPF, .NET 10) with a dark "graphite and gold" design, optional Google Drive sync, and an Android and a Wear OS app that record on the go.
+
+The Windows app: Once you have chosen an audio folder, it processes every recording in it that has no proper name yet when the app opens:
 
 1. Transcribes it locally with Whisper (Nvidia GPU via CUDA, otherwise CPU).
 2. Deletes recordings without speech.
 3. Backs up the original recording (settings option, on by default; see below), then normalizes the loudness.
 4. Creates a short title locally with a small local AI model (Qwen2.5 3B via LLamaSharp, no cloud service). If the model is unavailable or switched off in the settings, a rule-based title is used.
 5. Marks words Whisper was unsure about as `("word"?)` in the transcript and the local AI model corrects them, keeping the original: `correctedword ("word"?)`. A correction is discarded if it differs too much from the original.
-6. Renames the file to `YYYY-MM-DD HHmmh (n) - Title.m4a` and writes the transcript to a `.txt` file next to it. The first recording of a minute has no counter; further ones get `(2)`, `(3)`, ...
+6. Renames the file to `YYYY-MM-DD HHmm (n) - Title.m4a` and writes the transcript to a `.txt` file next to it. The first recording of a minute has no counter; further ones get `(2)`, `(3)`, ...
 
 There is no default audio folder, so a fresh install touches nothing: the status line asks you to open the settings (gear icon) and choose your folder, and the folder row shows "Folder: not set". Nothing is scanned, watched, renamed, normalized or deleted until you have chosen one. A folder you chose earlier is kept; if it disappears later, Jotter asks you to pick a new one.
 
 **Backup:** with "Back up original recordings" on (default), each recording is copied unchanged to a `Backup` folder inside the audio folder (or a folder you choose) before its loudness is normalized or it is deleted for having no speech. Whatever Jotter deletes (also with the Delete button, including the transcript) goes to the Recycle Bin. Before the Delete button moves a note there, Jotter asks; tick "Don't ask again" to skip the question (switch it back on in the settings under Recordings). If the copy fails, the recording is left untouched and retried. Files in the backup folder are never processed. This needs about as much extra disk space as the recordings; switch it off in the settings if you do not want it. Optionally, "Delete backups older than N days/weeks/months" removes old backups permanently (off by default; counted from when the copy was made; checked at start and daily; only audio files directly in the backup folder).
 
-The gear button in the header opens the settings: interface language, speech recognition language, audio folder (or a Google Drive folder, see below), theme (dark, light, follow system), what happens when the window is closed and whether Jotter starts in the tray or with Windows (see Tray), and the model/device choice. The three small status lights in the header (GPU, CPU, Cloud) are green while that part is working and show a red x if something failed in the last run.
+The gear button in the header opens the settings (a sheet at the right edge of the window, with pages such as General, Recordings, Online services, Google Drive and Updates): interface language, speech recognition language, audio folder (or a Google Drive folder, see below), theme (dark, light, follow system), what happens when the window is closed and whether Jotter starts in the tray or with Windows (see Tray), and the model/device choice. The three small status lights in the header (GPU, CPU, Cloud) are green while that part is working and show a red x if something failed in the last run.
 
-The UI shows the list of notes, the transcript of the selected note (you can edit it; it is saved when you leave the box), and Play / Re-transcribe / Rename / Delete buttons. Named recordings that have no transcript yet get a transcript, without being renamed. The UI language is English or German (default: English); the speech language can be auto-detected or set.
+The UI shows the list of notes grouped by date (Today, Yesterday, This week, This month, This year, Older; an unread dot marks new notes), and for the selected note its title (click to edit, it renames the files), the transcript (you can edit it; it is saved when you leave the box) and a player with a waveform colored by loudness, a position bar, 5-second back and forward buttons and playback speed. Re-transcribe and Delete are next to the title. Old names that still end the time with `h` are still read, and are converted when a note gets a new title. Named recordings that have no transcript yet get a transcript, without being renamed. The UI language is English or German (default: English); the speech language can be auto-detected or set.
 
 > The app renames and deletes files fully automatically. Try it on a copy of your folder first.
 
-![Jotter main window](docs/screenshot.png)
+![Jotter main window (dark theme)](docs/screenshots/main-dark.png)
+
+*The main window: notes grouped by date on the left; title, transcript and player with waveform on the right. All notes shown are made-up demo data.*
+
+![Settings, General page (dark theme)](docs/screenshots/settings-dark.png)
+
+![Settings, Recordings page (dark theme)](docs/screenshots/settings-recordings-dark.png)
 
 ## Features at a glance
 
 - Daily check for new Jotter versions (alpha or stable channel) with automatic update (on by default, can be switched off in the settings).
-- Fully automatic pipeline: local Whisper transcription, silence removal, loudness normalization, local or cloud title and correction, renaming to `YYYY-MM-DD HHmmh (n) - Title.m4a` (see above).
+- New dark "graphite and gold" design, with notes grouped by date and a player with waveform, 5-second skip and playback speed.
+- Fully automatic pipeline: local Whisper transcription, silence removal, loudness normalization, local or cloud title and correction, renaming to `YYYY-MM-DD HHmm (n) - Title.m4a` (see above).
 - Model manager (download, re-download, delete) and a daily update check for the local models (it asks before downloading anything).
 - Optional cloud backends (OpenAI, Groq, Google Gemini, Deepgram, AssemblyAI, Anthropic, custom OpenAI-compatible), off by default; keys are stored encrypted (DPAPI).
 - Three status lights (GPU, CPU, Cloud) show which part is working and show a red x on failure.
@@ -37,11 +46,12 @@ The UI shows the list of notes, the transcript of the selected note (you can edi
 - Editable transcript, unread indicator (green dot) for new notes, audio position bar, Re-transcribe, Rename and Delete.
 - Search box above the list (Ctrl+F): filters the notes by date, time, title and transcript text; every word must match, case and accents do not matter.
 - Dark, light or system theme; English and German interface.
-- Android prototype and Wear OS recorder in the same repository (see Other platforms).
+- Optional Google Drive sync of your notes, shared with the Android app (see Google Drive).
+- Android app and Wear OS recorder in the same repository (see Other platforms).
 
 ## Other platforms
 
-An Android prototype (cloud-only, debug builds) lives in [`android/`](android), see [docs/android.md](docs/android.md); the Wear OS recorder in [`wear/`](wear) records on the watch and sends the recordings to the phone app ([protocol](docs/wear-protocol.md)). Both are prototypes and are built by GitHub Actions as debug APKs; mobile has no local transcription yet. Platform plan: [docs/cross-platform.md](docs/cross-platform.md).
+The **Android app** in [`android/`](android) (dark UI, one list of notes with a gold record button and a player with waveform, cloud transcription, optional Google Drive sync with the same `Jotter` folder as the Windows app, watch recordings processed in the background) is described in [docs/android.md](docs/android.md) and [docs/android-google-drive.md](docs/android-google-drive.md). The **Wear OS app** in [`wear/`](wear) records on the watch (record button, pause, discard, save; app and tile) and sends the recordings to the phone app ([protocol](docs/wear-protocol.md)). Both are still alpha, are built by GitHub Actions as debug APKs and have no local transcription yet. Platform plan: [docs/cross-platform.md](docs/cross-platform.md).
 
 ## Requirements
 
@@ -145,7 +155,7 @@ One repository, several apps:
 - `Jotter.App`: the Windows app (WPF UI, tray, audio decoding/normalization with NAudio, DPAPI)
 - `Jotter.Avalonia`: minimal cross-platform UI proof (list and transcript, runs on Linux)
 - `Jotter.Tests`: unit tests
-- `android/`: Android prototype (Kotlin, Jetpack Compose, cloud-only)
+- `android/`: Android app (Kotlin, Jetpack Compose, cloud transcription)
 - `wear/`: Wear OS recorder that hands recordings to the Android app
 - `installer/`: Inno Setup script and build script for the Windows installer
 - `signing/`: shared public debug key for the Android and Wear OS debug builds
