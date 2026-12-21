@@ -293,7 +293,7 @@ public partial class SettingsWindow : Window
         page.Check(UpdateBox, Strings.Get("CheckModelUpdates"));
         UpdateBox.IsChecked = Result.CheckModelUpdates;
         var models = new Button { Content = Strings.Get("ModelsButton"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
-        models.Click += (_, _) => new ModelsWindow(modelsDir, modelsInUse) { Owner = this }.ShowDialog();
+        models.Click += (_, _) => new ModelsWindow(modelsDir, modelsInUse).OwnedBy(this).ShowDialog();
         page.Children.Add(models);
         return page;
     }
@@ -378,7 +378,7 @@ public partial class SettingsWindow : Window
 
     void Drive_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new DriveSettingsWindow(Result.Drive, Result.Folder) { Owner = this };
+        var dlg = new DriveSettingsWindow(Result.Drive, Result.Folder).OwnedBy(this);
         if (dlg.ShowDialog() != true) return;
         Result.Drive = dlg.Result;
         UpdateCacheBadge();
