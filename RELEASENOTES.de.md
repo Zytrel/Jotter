@@ -7,6 +7,7 @@ bzw. "## Version (Datum)") und gleich viele Einträge.
 
 ## Unreleased
 
+- Windows und Android: Bevor eine neuere Fassung von Google Drive eine scheinbar unveränderte lokale Datei ersetzt, wird auch ihr Inhalt geprüft. Eine Änderung, die Größe und Zeit gleich ließ, wird so zur Seite gelegt statt verloren zu gehen.
 - Windows und Android: Eine lokale Änderung, während Google Drive eine neuere Fassung derselben Notiz herunterlädt, wird nicht mehr überschrieben; die Notiz wartet auf den nächsten Abgleich. Downloads landen zuerst in einer Zwischendatei, Reste abgebrochener Downloads räumt Windows auf.
 - Windows und Android: Eine Änderung während des Hochladens bleibt vorgemerkt und geht beim nächsten Abgleich hoch.
 - Windows und Android: Beim ersten Abgleich wartet ein Transkript mit seiner Aufnahme, wenn diese zurückgehalten wird.

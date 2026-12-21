@@ -306,6 +306,12 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                     Log.Info($"Drive: {r.Name} changed on both sides; the Drive version is newer and wins");
                     if (!KeptReplaced(path, r, held, heldNames)) continue;
                 }
+                else if (before.HasValue && EditedUnderSameStamp(path, e))
+                {
+                    // Size and time say "unchanged", the content does not (a tool that keeps both): the local version is kept aside.
+                    Log.Info($"Drive: {r.Name} was changed here although its size and time are the same; the local version is kept in {ReplacedFolder}");
+                    if (!KeptReplaced(path, r, held, heldNames)) continue;
+                }
                 if (!await DownloadAsync(r, path, before)) continue;
                 Remember(e, r, path); down++;
             }
@@ -586,6 +592,18 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         if (r.Md5.Length == 0) return true;
         using var stream = File.OpenRead(path);
         return Convert.ToHexString(System.Security.Cryptography.MD5.HashData(stream)).Equals(r.Md5, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Before a local file that looks unchanged is overwritten: does it still hold what was last synced (the MD5 Drive gave then)?
+    /// One read of this one file per download; false when no MD5 was recorded.
+    /// </summary>
+    static bool EditedUnderSameStamp(string path, DriveSyncEntry e)
+    {
+        var md5 = e.Remote.Split('|')[0];
+        if (md5.Length == 0) return false;
+        using var stream = File.OpenRead(path);
+        return !Convert.ToHexString(System.Security.Cryptography.MD5.HashData(stream)).Equals(md5, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>True when the Drive version was modified after the local file.</summary>

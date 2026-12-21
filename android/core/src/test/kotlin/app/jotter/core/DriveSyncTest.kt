@@ -845,6 +845,21 @@ class DriveSyncTest {
         assertTrue(drive.calls.none { it.startsWith("rename") })
     }
 
+    @Test fun aLocalEditThatKeepsSizeAndTimeIsKeptAsideBeforeADownload() {
+        val id = drive.put("a.txt", "10:00")
+        sync()
+        val time = folder.times.getValue("a.txt")
+        folder.put("a.txt", "11:00"); folder.times["a.txt"] = time   // same length and time: looks unchanged
+        drive.change(id, "12:00")
+        sync()
+        assertEquals("12:00", folder.data["a.txt"])
+        assertEquals(listOf("a.txt"), folder.kept)
+        drive.change(id, "13:00")
+        sync()   // an unchanged file is just replaced, no copy
+        assertEquals("13:00", folder.data["a.txt"])
+        assertEquals(listOf("a.txt"), folder.kept)
+    }
+
     @Test fun editsAfterDriveReadsTheUploadAreStillPending() {
         for (tracked in listOf(false, true)) {
             val name = "upload-$tracked.txt"
