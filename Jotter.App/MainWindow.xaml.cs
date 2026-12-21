@@ -301,6 +301,9 @@ public partial class MainWindow : Window
     int hiddenProcessed;   // recordings finished while the window was hidden
     System.Windows.Threading.DispatcherTimer? notifyTimer;
     bool exiting;
+    bool closed;
+    /// <summary>Jotter is ending or its window is gone ("Exit" in the tray, the installer): after a question or a wait, open nothing and start nothing.</summary>
+    bool Ending => closed || exiting;
 
     /// <summary>Stores the Google Drive settings (sign-in token included, DPAPI-encrypted) as soon as the Drive dialog is confirmed.</summary>
     void SaveDriveNow(DriveSettings drive)
@@ -349,11 +352,11 @@ public partial class MainWindow : Window
 
     void OpenSettings(bool openDrive)
     {
-        if (settingsOpen) return;   // one sheet only, however the request arrives (automation, a queued click)
+        if (settingsOpen || Ending) return;   // one sheet only, however the request arrives (automation, a queued click)
         if (!SaveTranscript()) return;
         var folderBefore = folder;
         var driveBefore = settings.Drive.Usable ? settings.Drive.FolderId : "";   // the Drive dialog saves its settings at once, so the old folder has to be noted before
-        var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm), update, channel => CheckUpdatesAsync(manual: true, channel), SaveDriveNow, openDrive) { Owner = this };
+        var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm), update, channel => CheckUpdatesAsync(manual: true, channel), SaveDriveNow, openDrive).OwnedBy(this);
         // The window may delete or replace model files: release the loaded models first (they are loaded again at the next run).
         if (!scanning) DisposeModels();
         // The settings open as a sheet on the right side of this window; the rest is dimmed meanwhile.
@@ -590,7 +593,7 @@ public partial class MainWindow : Window
     bool ConfirmCloseWhileBusy()
     {
         if (settings.CloseWhileBusy is "tray" or "stay") return settings.CloseWhileBusy == "tray";
-        var dlg = new ConfirmWindow("Jotter", Strings.Get("CloseWhileBusy"), Strings.Get("CloseBusyTray"), Strings.Get("CloseBusyStay")) { Owner = this };
+        var dlg = new ConfirmWindow("Jotter", Strings.Get("CloseWhileBusy"), Strings.Get("CloseBusyTray"), Strings.Get("CloseBusyStay")).OwnedBy(this);
         var toTray = dlg.ShowDialog() == true;
         if (dlg.DontAskAgain)
         {
@@ -647,8 +650,15 @@ public partial class MainWindow : Window
             // The stored Google sign-in no longer works (after an update to a new Google client, or it was revoked): ask once for a new one.
             settings.Drive.ReauthNoticed = true;
             try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
-            if (JotterMessage.Show(Strings.Get("DriveReauthNotice"), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes) OpenSettings(true);
+            var signIn = JotterMessage.Show(Strings.Get("DriveReauthNotice"), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes;
+            if (Ending) return;
+            if (signIn)
+            {
+                if (!IsVisible) ShowFromTray();   // started in the tray: the settings are a sheet on the window, so show that first
+                OpenSettings(true);
+            }
         }
+        if (Ending) return;   // closed while one of the notices was open
         // Fresh install = only a hint; folder set but gone = pick a new one right away.
         {
             if (!AudioFolder.IsSet(folder)) { SetStatus(Strings.Get("FolderNotSet")); return; }   // fresh install: no folder yet, nothing is touched until the user picks one in the settings
@@ -674,11 +684,13 @@ public partial class MainWindow : Window
         foreach (var c in candidates)
         {
             var u = await Task.Run(() => ModelUpdates.CheckAsync(c.Name, c.Url, c.Path, CancellationToken.None));
+            if (Ending) return;
             if (u == null) continue;
             var key = Path.GetFileName(c.Path) + "|" + (u.RemoteTag != "" ? u.RemoteTag : u.RemoteBytes.ToString());
             if (settings.IgnoredModelUpdates.Contains(key)) continue;
             Log.Info($"Model update available: {c.Name} ({u.RemoteBytes} bytes)");
             var answer = JotterMessage.Show(this, Strings.Get("ModelUpdateQuestion", c.Name, (u.RemoteBytes / 1_000_000).ToString()), "Jotter", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            if (Ending) return;
             if (answer == MessageBoxResult.No) { settings.IgnoredModelUpdates.Add(key); try { settings.Save(); } catch { } continue; }
             if (answer != MessageBoxResult.Yes) continue;
             if (scanning) return;
@@ -744,7 +756,7 @@ public partial class MainWindow : Window
 
     async Task AnnounceUpdateAsync(UpdateInfo u)
     {
-        if (await MaybeAutoUpdateAsync()) return;
+        if (await MaybeAutoUpdateAsync() || Ending) return;
         if (!settings.UpdatePopup || settings.DismissedUpdate == u.Tag) return;
         if (!IsVisible) { tray?.ShowHint("Jotter", Strings.Get("TrayUpdateHint", u.Version)); return; }   // hidden in the tray: no popup out of nowhere
         await OfferUpdateAsync(u, userAsked: false);
@@ -762,7 +774,7 @@ public partial class MainWindow : Window
     {
         var canInstall = !VersionInfo.IsDebug && UpdateChecker.CanInstall(u);
         var note = VersionInfo.IsDebug ? Strings.Get("UpdateDebugNote") : canInstall ? null : Strings.Get("UpdateNoInstaller");
-        var w = new UpdateWindow(u, canInstall, note) { Owner = IsVisible ? this : null };
+        var w = new UpdateWindow(u, canInstall, note).OwnedBy(IsVisible ? this : null);
         w.ShowDialog();
         if (w.DontShowAgain) { settings.DismissedUpdate = u.Tag; try { settings.Save(); } catch { } }   // no more popup for this version; the hint in the settings and the tray stays
         if (w.Choice == UpdateChoice.OpenPage)
@@ -803,7 +815,7 @@ public partial class MainWindow : Window
         }
     }
 
-    void Window_Closed(object? sender, EventArgs e) { drivePoll?.Stop(); StopWatching(); notifyTimer?.Stop(); StopPlayback(); tray?.Dispose(); DisposeModels(); }
+    void Window_Closed(object? sender, EventArgs e) { closed = true; drivePoll?.Stop(); StopWatching(); notifyTimer?.Stop(); StopPlayback(); tray?.Dispose(); DisposeModels(); }
 
     /// <summary>Processes all recordings that are not named yet (runs when the app opens or the folder changes).</summary>
     bool scanningFlag;
@@ -2040,7 +2052,7 @@ public partial class MainWindow : Window
         if (name == null) return;
         if (settings.ConfirmDelete)
         {
-            var dlg = new ConfirmWindow(Strings.Get("Delete"), Strings.Get("DeleteConfirm", name), Strings.Get("DeleteYes"), Strings.Get("Cancel")) { Owner = this };
+            var dlg = new ConfirmWindow(Strings.Get("Delete"), Strings.Get("DeleteConfirm", name), Strings.Get("DeleteYes"), Strings.Get("Cancel")).OwnedBy(this);
             if (dlg.ShowDialog() != true) return;
             if (dlg.DontAskAgain)   // only a confirmed delete is remembered; "Cancel" never turns deleting into a no-op
             {

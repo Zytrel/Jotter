@@ -50,7 +50,7 @@ public sealed class JotterMessage : Window
     {
         var dlg = new JotterMessage(error + "\n\n" + Strings.Get("DiscardTranscript"), "Jotter",
             MessageBoxButton.OKCancel, MessageBoxResult.Cancel, discard: true)
-            { Owner = owner, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            { WindowStartupLocation = WindowStartupLocation.CenterOwner }.OwnedBy(owner);
         dlg.ShowDialog();
         return dlg.result == MessageBoxResult.Yes;
     }
@@ -60,8 +60,8 @@ public sealed class JotterMessage : Window
     {
         var cancel = buttons switch { MessageBoxButton.OK => MessageBoxResult.OK, MessageBoxButton.YesNo => MessageBoxResult.No, _ => MessageBoxResult.Cancel };
         var dlg = new JotterMessage(message, title, buttons, cancel);
-        if (owner is { IsLoaded: true }) { dlg.Owner = owner; dlg.WindowStartupLocation = WindowStartupLocation.CenterOwner; }
-        else dlg.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        dlg.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        dlg.OwnedBy(owner);
         dlg.ShowDialog();
         return dlg.result;
     }
