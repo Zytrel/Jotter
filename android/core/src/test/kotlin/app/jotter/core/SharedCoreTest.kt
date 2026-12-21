@@ -61,7 +61,7 @@ class SharedCoreTest {
         }
     }
 
-    @TestFactory fun audioRules(): List<DynamicTest> = SharedCases.tests("audio.json", "silenceTrim", "computeGain", "speechGain", "clickFilter", "gainAt") { section, c ->
+    @TestFactory fun audioRules(): List<DynamicTest> = SharedCases.tests("audio.json", "silenceTrim", "computeGain", "speechGain", "clickFilter", "gainAt", "stockPhrase", "hasSound") { section, c ->
         when (section) {
             "silenceTrim" -> {
                 val keep = SilenceTrim.range(signal(c["rms"]))
@@ -101,6 +101,8 @@ class SharedCoreTest {
                 val gains = c.getValue("gains").jsonArray.map { double(it).toFloat() }.toFloatArray()
                 ClickFilter.gainAt(gains, long(c["frame"]), int(c["windowFrames"])).toDouble().let { near(double(expect(c, it)), it, 1e-6, "gain") }
             }
+            "stockPhrase" -> PhantomText.isStockPhrase(str(c["text"])!!).let { assertEquals(bool(expect(c, it)), it) }
+            "hasSound" -> PhantomText.hasSound(signal(c["rms"])).let { assertEquals(bool(expect(c, it)), it) }
             else -> fail("Unknown section $section")
         }
     }

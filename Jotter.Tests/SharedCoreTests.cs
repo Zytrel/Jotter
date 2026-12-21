@@ -116,7 +116,7 @@ public class SharedCoreTests
         }
     }
 
-    public static TheoryData<string, int, string> Audio => Of("audio.json", "silenceTrim", "computeGain", "speechGain", "clickFilter", "gainAt");
+    public static TheoryData<string, int, string> Audio => Of("audio.json", "silenceTrim", "computeGain", "speechGain", "clickFilter", "gainAt", "stockPhrase", "hasSound");
 
     [Theory, MemberData(nameof(Audio))]
     public void Audio_rules(string section, int index, string label)
@@ -175,6 +175,18 @@ public class SharedCoreTests
                 var gains = c["gains"]!.AsArray().Select(g => (float)g!.GetValue<double>()).ToArray();
                 var actual = ClickFilter.GainAt(gains, c["frame"]!.GetValue<long>(), c["windowFrames"]!.GetValue<int>());
                 Near(Expect(c, (double)actual)!.GetValue<double>(), actual, 1e-6, "gain");
+                break;
+            }
+            case "stockPhrase":
+            {
+                var actual = PhantomText.IsStockPhrase(Str(c["text"])!);
+                Assert.Equal(Expect(c, actual)!.GetValue<bool>(), actual);
+                break;
+            }
+            case "hasSound":
+            {
+                var actual = PhantomText.HasSound(Signal(c["rms"]));
+                Assert.Equal(Expect(c, actual)!.GetValue<bool>(), actual);
                 break;
             }
             default: Assert.Fail("Unknown section " + section); break;

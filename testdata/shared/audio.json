@@ -46,5 +46,28 @@
     {"gains": [1, 0, 1], "frame": 17, "windowFrames": 10, "expect": 0.25},
     {"gains": [1, 0, 1], "frame": 29, "windowFrames": 10, "expect": 1},
     {"gains": [0.5], "frame": 3, "windowFrames": 10, "expect": 0.5}
+  ],
+  "stockPhrase": [
+    {"case": "thanks, with punctuation", "text": "Thank you.", "expect": true},
+    {"case": "repeated", "text": "Thank you. Thank you. Thanks for watching!", "expect": true},
+    {"case": "marked as unclear", "text": "(\"Thank\"?) you.", "expect": true},
+    {"case": "German", "text": "Vielen Dank.", "expect": true},
+    {"case": "subtitle credit", "text": "Untertitel der Amara.org-Community", "expect": true},
+    {"case": "subtitle credit with a year", "text": "Untertitel im Auftrag des ZDF, 2017", "expect": true},
+    {"case": "a real note that starts with one", "text": "Danke an Anna schreiben.", "expect": false},
+    {"case": "a stock phrase after a real sentence", "text": "Milch kaufen. Vielen Dank.", "expect": false},
+    {"case": "a short word that is not on the list", "text": "Ja.", "expect": false},
+    {"case": "no text", "text": "", "expect": false}
+  ],
+  "hasSound": [
+    {"case": "noise with a knock at the start", "rms": {"parts": [[0.0006, 5], [0.0055, 25], {"pattern": [[0.0006, 3], [0.0008, 2], [0.0011, 1]], "windows": 335}]}, "expect": false},
+    {"case": "the same, much quieter", "rms": {"parts": [[0.0006, 5], [0.0055, 25], {"pattern": [[0.0006, 3], [0.0008, 2], [0.0011, 1]], "windows": 335}], "scale": 0.08}, "expect": false},
+    {"case": "clicks in the noise", "rms": {"parts": [[0.0006, 350]], "set": [[100, [0.05, 0.04, 0.02, 0.01, 0.005]], [-20, [0.05, 0.04, 0.02, 0.01, 0.005]]]}, "expect": false},
+    {"case": "one short word in the noise", "rms": {"parts": [[0.0006, 150], [0.006, 12], [0.0006, 190]]}, "expect": true},
+    {"case": "one quiet short word in the noise", "rms": {"parts": [[0.0006, 150], [0.0014, 12], [0.0006, 190]]}, "expect": true},
+    {"case": "a short word at the very end", "rms": {"parts": [[0.0006, 340], [0.006, 12]]}, "expect": true},
+    {"case": "speech from start to end", "rms": {"parts": [{"pattern": [[0.03, 7], [0.0005, 3]], "windows": 300}]}, "expect": true},
+    {"case": "too short to tell", "rms": {"parts": [[0.0006, 149]]}, "expect": true},
+    {"case": "digital silence", "rms": {"parts": [[0, 300]]}, "expect": false}
   ]
 }

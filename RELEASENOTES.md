@@ -22,6 +22,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: "Recording…" is centred under the time.
 - Windows and Android: the "Installed" badge in the release notes is aligned.
 - Android: the note list shows “Working …” while loading instead of wrongly reporting an empty folder.
+- Windows and Android: recordings with only background noise are no longer kept as "Thank you".
 
 ## 1.1.3-Alpha1 (2026-12-21)
 

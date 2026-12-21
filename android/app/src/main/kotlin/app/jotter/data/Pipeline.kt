@@ -5,6 +5,7 @@ import app.jotter.core.Annotations
 import app.jotter.core.HeuristicTitle
 import app.jotter.core.NoteNaming
 import app.jotter.core.OpenAiCompatClient
+import app.jotter.core.PhantomText
 
 sealed interface Outcome {
     /** The note now has a title name; [newBase] is its name without extension. */
@@ -24,7 +25,8 @@ class Pipeline(private val context: android.content.Context, private val setting
         if (store.sizeOf(note) > MAX_BYTES) throw IllegalStateException(context.getString(R.string.pipeline_too_large, note.fileName))
         val text = Annotations.strip(client.transcribe(store.readAudio(note), note.fileName, store.mimeOf(note), settings.language))
 
-        if (isNoSpeech(text)) {
+        // A stock phrase the speech model invents for noise is no speech either, if the audio agrees.
+        if (isNoSpeech(text) || (PhantomText.isStockPhrase(text) && !AudioEditor(context, store).hasSound(note))) {
             if (!allowDeleteWithoutSpeech) throw IllegalStateException(context.getString(R.string.pipeline_no_speech, note.fileName))
             if (settings.backupOriginals) store.backup(note)   // throws on failure: the original then stays
             store.delete(note)

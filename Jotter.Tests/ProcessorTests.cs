@@ -207,6 +207,57 @@ public class ProcessorTests : IDisposable
         Assert.EndsWith("2026-12-03 0505 (2) - Hello world today.m4a", r.NewPath);
     }
 
+    /// <summary>Six seconds of faint noise as a WAV, with half a second of louder sound at two seconds when <paramref name="word"/>.</summary>
+    static MemoryStream Noise(bool word)
+    {
+        const int rate = 16000, count = rate * 6;
+        var ms = new MemoryStream();
+        var w = new BinaryWriter(ms);
+        w.Write("RIFF"u8); w.Write(36 + count * 2); w.Write("WAVEfmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1);
+        w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16); w.Write("data"u8); w.Write(count * 2);
+        var random = new Random(1);
+        for (int i = 0; i < count; i++) w.Write((short)((random.NextDouble() - 0.5) * (word && i >= rate * 2 && i < rate * 5 / 2 ? 400 : 40)));
+        ms.Position = 0;
+        return ms;
+    }
+
+    sealed class WavAudio(Func<Stream> wav) : IAudioTools
+    {
+        public Stream DecodeTo16kWav(string path) => wav();
+        public void NormalizeInPlace(string path) { }
+    }
+
+    [Theory]
+    [InlineData("Thank you.", false, true)]
+    [InlineData("Thank you.", true, false)]             // somebody said something: kept
+    [InlineData("Milch kaufen nicht vergessen.", false, false)]   // real words, however quiet the audio: kept
+    public async Task Stock_phrase_for_noise_counts_as_no_speech(string text, bool word, bool deleted)
+    {
+        var p = Make("noise.m4a");
+        var r = await new NoteProcessor(new WavAudio(() => Noise(word)), new FakeTranscriber(text), new HeuristicTitleGenerator()).ProcessAsync(p);
+        Assert.Equal(deleted, r.Deleted);
+        Assert.False(File.Exists(p));
+        Assert.Equal(!deleted, r.NewPath != null && File.Exists(r.NewPath));
+    }
+
+    [Fact] public async Task Stock_phrase_is_kept_when_the_audio_cannot_be_checked()
+    {
+        var calls = 0;
+        var audio = new WavAudio(() => ++calls == 1 ? Noise(false) : throw new IOException("broken"));
+        var r = await new NoteProcessor(audio, new FakeTranscriber("Thank you."), new HeuristicTitleGenerator()).ProcessAsync(Make("noise.m4a"));
+        Assert.False(r.Deleted);
+    }
+
+    [Fact] public async Task Transcribing_noise_again_keeps_the_existing_transcript()
+    {
+        var p = Make("2026-12-03 0505 - Note.m4a");
+        File.WriteAllText(Path.ChangeExtension(p, ".txt"), "old");
+        var proc = new NoteProcessor(new WavAudio(() => Noise(false)), new FakeTranscriber("Thank you."), new HeuristicTitleGenerator());
+        await Assert.ThrowsAsync<NoSpeechException>(() => proc.RetranscribeAsync(p));
+        Assert.True(File.Exists(p));
+        Assert.Equal("old", File.ReadAllText(Path.ChangeExtension(p, ".txt")));
+    }
+
     [Fact] public async Task NoSpeechIsDeleted()
     {
         var audio = new FakeAudio();

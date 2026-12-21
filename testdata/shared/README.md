@@ -1,7 +1,7 @@
 # Shared test cases
 
 The Windows app (Jotter.Core, C#) and the Android app (android/core, Kotlin) implement the same rules twice: note names and
-counters, note ids, the audio rules (silence trim, loudness, click filter) and the Google Drive sync. The files here hold test
+counters, note ids, the audio rules (silence trim, loudness, click filter, noise without speech) and the Google Drive sync. The files here hold test
 cases for those rules as data. Both test suites read them and must give the same answers:
 
 | File | Windows (Jotter.Tests) | Android (android/core tests) |
@@ -49,6 +49,8 @@ Everything is per analysis window, so the cases test the shared rules and not ho
 - `clickFilter`: `windows` are runs of `[rms, mean step, count]` per 5 ms window at `rate`; `expect` is `null` (no thump) or
   the gains as runs of `[gain, count]`, rounded to 6 places.
 - `gainAt`: the gain for one sample frame between window centres.
+- `stockPhrase`: whether `text` is only a phrase that speech models invent for noise.
+- `hasSound`: whether something in `rms` (20 ms windows, as for `silenceTrim`) could be a word.
 
 A signal is `{"parts": [...], "set": [...], "scale": f}`. Each part is either `[level, windows]` or
 `{"pattern": [[level, windows], ...], "windows": n}` (the pattern repeated over n windows). `set` then overwrites single
