@@ -365,6 +365,7 @@ private fun NoteDetail(
             meta.takeIf { it.isNotBlank() },
             if ('N' in audioMark) stringResource(R.string.audio_normalized) else null,
             if ('T' in audioMark) stringResource(R.string.audio_trimmed) else null,
+            if ('D' in audioMark) stringResource(R.string.audio_declicked) else null,
         )
         Text(details.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = muted)
         Text(

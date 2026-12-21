@@ -294,6 +294,7 @@ public partial class MainWindow : Window
         settings.BackupOriginals = r.BackupOriginals; settings.BackupFolder = r.BackupFolder;
         settings.BackupPrune = r.BackupPrune; settings.BackupPruneValue = r.BackupPruneValue; settings.BackupPruneUnit = r.BackupPruneUnit;
         settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
+        settings.DeclickAudio = r.DeclickAudio;
         var channelChanged = settings.UpdatePrereleases != r.UpdatePrereleases;
         settings.CheckForUpdates = r.CheckForUpdates; settings.AutoUpdate = r.AutoUpdate; settings.UpdatePrereleases = r.UpdatePrereleases; settings.UpdatePopup = r.UpdatePopup;
         if (channelChanged) { settings.LastUpdateCheck = DateTime.MinValue; update = null; settings.PendingUpdate = null; }   // another channel: look again
@@ -715,11 +716,53 @@ public partial class MainWindow : Window
             if (value && !scanningFlag) lights.ResetFailures();   // a new run: forget the failures of the last one
             if (value) ReleaseAudioProbes();   // a run renames and rewrites recordings: nothing of ours may hold them open
             var ended = scanningFlag && !value;
+            if (value != scanningFlag) syncOnly = false;   // whoever starts a run says so if it only syncs
             scanningFlag = value;
             if (!value) lights.Activity = null;
             UpdateLights();
             if (ended) Dispatcher.BeginInvoke(() => { if (NotesList.ItemsSource is List<string> shown) StartDurationScan(shown); if (Selected is { } open && Wave.Peaks == null && HasAudio(open)) LoadPeaks(open); });
+            if (ended) WakeWaitingAction();
         }
+    }
+
+    /// <summary>True while the run only syncs with Drive (after every edit, every 2 minutes, at the start and end of a scan).</summary>
+    bool syncOnly
+    {
+        get => syncOnlyFlag;
+        set { syncOnlyFlag = value; if (!value) WakeWaitingAction(); }   // real work starts: a waiting action is refused
+    }
+    bool syncOnlyFlag;
+    TaskCompletionSource? idle;
+    void WakeWaitingAction() { if (idle is { } done) { idle = null; done.TrySetResult(); } }
+    bool actionWaiting;
+
+    /// <summary>
+    /// For an action the user clicked (trim, normalize, restore, re-transcribe). A Drive sync takes a few
+    /// seconds and starts after every edit, so a click in that time used to be dropped with "busy" and
+    /// needed a second one. Now the action waits for the sync and then runs. Real work (transcribing,
+    /// another edit) still refuses it. False when it must not run; a second click while one waits is ignored.
+    /// </summary>
+    async Task<bool> ReadyForActionAsync()
+    {
+        if (actionWaiting) return false;
+        while (scanning)
+        {
+            if (!syncOnly) { SetStatus(Strings.Get("Busy")); return false; }
+            actionWaiting = true;
+            AudioActions.IsEnabled = RetranscribeBtn.IsEnabled = false;   // shows that the click was taken
+            try
+            {
+                idle ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                await idle.Task;
+            }
+            finally
+            {
+                actionWaiting = false;
+                AudioActions.IsEnabled = true;
+                RetranscribeBtn.IsEnabled = Selected != null;
+            }
+        }
+        return !quitting;
     }
 
     async Task ScanAndProcessAsync()
@@ -728,12 +771,13 @@ public partial class MainWindow : Window
         if (autoPaused) { RefreshList(); UpdateHeader(); return; }
         if (modelLoadBlocked) return;   // the model could not be loaded: no new attempt for every folder change, only after Retry or a settings change
         scanning = true;
+        syncOnly = true;   // until ScanCoreAsync finds recordings to process
         runCts = new CancellationTokenSource();
         string? driveWarning = null;
         try
         {
             driveWarning = await SyncDriveAsync();   // new recordings from Drive first
-            try { await ScanCoreAsync(); }
+            try { await ScanCoreAsync(); syncOnly = true; }
             catch (Exception ex)
             {
                 // E.g. the folder vanished during the run: show it like any other failed run instead of crashing or staying on "working".
@@ -811,7 +855,7 @@ public partial class MainWindow : Window
     async Task SyncNowAsync()
     {
         if (!settings.Drive.Usable || scanning) return;
-        scanning = true; runCts = new CancellationTokenSource();
+        scanning = true; syncOnly = true; runCts = new CancellationTokenSource();
         string? warning;
         try { warning = await SyncDriveAsync(); }
         finally { scanning = false; runCts.Dispose(); runCts = null; SetReady(); }
@@ -1037,7 +1081,7 @@ public partial class MainWindow : Window
             var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, w => { CloudFailed(true); Warn(w); }, policy);
             titles = fb; corrector = fb;
         }
-        s.Proc = new NoteProcessor(PlatformServices.CreateAudioTools(), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder))
+        s.Proc = new NoteProcessor(PlatformServices.CreateAudioTools(settings.DeclickAudio), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder))
             { Normalize = settings.NormalizeAudio, Trim = settings.TrimSilence };
         return s;
     }
@@ -1095,6 +1139,7 @@ public partial class MainWindow : Window
         var plan = ScanPlan.Build(files, noSpeech);
         var todo = plan.Todo; var transcribeOnly = plan.TranscribeOnly;
         if (todo.Count == 0) { SetReady(); ProgressStrip.Visibility = Visibility.Collapsed; return; }
+        syncOnly = false;   // real work from here on: a clicked action is refused, not queued
 
         var api = settings.Api;
         var firstStart = (!api.TranscribeEnabled && !File.Exists(Path.Combine(ModelsDir, "ggml-" + WhisperModels.Get(settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel).Type + ".bin")))
@@ -1118,12 +1163,13 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Creates the transcript of the selected note again, with a new title: the recording and its transcript are renamed to match.</summary>
-    void Retranscribe_Click(object sender, RoutedEventArgs e)
+    async void Retranscribe_Click(object sender, RoutedEventArgs e)
     {
-        if (Selected == null) return;
-        if (editedNotes.Contains(Selected) && JotterMessage.Show(this, Strings.Get("EditedRetranscribe"), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (Selected is not { } name) return;
+        if (editedNotes.Contains(name) && JotterMessage.Show(this, Strings.Get("EditedRetranscribe"), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (!await ReadyForActionAsync() || Selected != name) return;
         transcriptDirty = false;   // the user agreed to replace the edits
-        _ = HasAudio(Selected) ? RetranscribeAsync(Selected) : RetitleOrphanAsync(Selected);
+        _ = HasAudio(name) ? RetranscribeAsync(name) : RetitleOrphanAsync(name);
     }
 
     /// <summary>Transcript-only note: new title (and date) from its text, the .txt is renamed.</summary>
@@ -1386,11 +1432,12 @@ public partial class MainWindow : Window
         try { path = AudioPath(name); } catch { return; }
         peaksNote = name;
         var token = probes.Token;
+        var declick = settings.DeclickAudio;   // the offers must match what an edit will do
         peaksTask = Task.Run(() =>
         {
             try
             {
-                var a = AudioTools.Analyze(path, 400, () => token.IsCancellationRequested || peaksNote != name);
+                var a = AudioTools.Analyze(path, 400, () => token.IsCancellationRequested || peaksNote != name, declick, findThumps: true);
                 if (a == null || token.IsCancellationRequested) return;
                 var edit = ReadAudioEdit(path);
                 Dispatcher.BeginInvoke(() =>
@@ -1427,21 +1474,23 @@ public partial class MainWindow : Window
             return;
         }
         AudioText.Inlines.Clear();
-        void ActionText(string key, bool done, bool normalize)
+        void ActionText(string key, bool done, AudioAction action)
         {
             AudioText.Inlines.Add(new System.Windows.Documents.Run("  ·  "));
             var text = new System.Windows.Documents.Run(Strings.Get(key));
             if (done) { AudioText.Inlines.Add(text); return; }
             var link = new System.Windows.Documents.Hyperlink(text) { TextDecorations = null, Cursor = System.Windows.Input.Cursors.Hand };
             link.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Accent");
-            link.Click += (_, _) => _ = EditAudioAsync(name, normalize ? AudioAction.Normalize : AudioAction.Trim);
+            link.Click += (_, _) => _ = EditAudioAsync(name, action);
             AudioText.Inlines.Add(link);
         }
+        if (audioEdit?.Declicked == true) ActionText("Declicked", true, AudioAction.Declick);
+        else if (a.Thumps > 0) ActionText("DeclickNow", false, AudioAction.Declick);
         var normalized = IsNormalized(audioEdit, a);
-        ActionText(normalized ? "Normalized" : "NormalizeNow", normalized, true);
-        if (audioEdit?.Trimmed == true) ActionText("Trimmed", true, false);
-        else if (a.Keep != null) ActionText("TrimNow", false, false);
-        RestoreAudio.Visibility = audioEdit is { Original: not null } e && (e.Normalized || e.Trimmed)
+        ActionText(normalized ? "Normalized" : "NormalizeNow", normalized, AudioAction.Normalize);
+        if (audioEdit?.Trimmed == true) ActionText("Trimmed", true, AudioAction.Trim);
+        else if (a.Keep != null) ActionText("TrimNow", false, AudioAction.Trim);
+        RestoreAudio.Visibility = audioEdit is { Original: not null, Any: true }
             ? Visibility.Visible : Visibility.Collapsed;
         AudioActions.Visibility = Visibility.Visible;
     }
@@ -1451,7 +1500,7 @@ public partial class MainWindow : Window
         if (analyzedNote is { } name) _ = EditAudioAsync(name, AudioAction.Restore);
     }
 
-    enum AudioAction { Normalize, Trim, Restore }
+    enum AudioAction { Declick, Normalize, Trim, Restore }
 
     /// <summary>Once Jotter keeps a receipt for the file (after an edit or a restore), only the receipt counts:
     /// a trim changes the loudness the analysis measures, and a restored original must offer both actions.
@@ -1461,21 +1510,28 @@ public partial class MainWindow : Window
 
     async Task EditAudioAsync(string name, AudioAction action)
     {
-        if (scanning) { SetStatus(Strings.Get("Busy")); return; }
+        if (!await ReadyForActionAsync()) return;
         if (name != Selected || NoteFiles.FindAudio(folder, name) is not { } path) return;
         var edit = audioEdit;
         if (action == AudioAction.Restore && edit?.Original == null) return;
         var a = analysis;
         if (action != AudioAction.Restore && (a == null || analyzedNote != name)) return;
-        // Already at the target loudness: nothing to encode, the click only records the state.
-        var markOnly = action == AudioAction.Normalize && a!.Gain == 1;
+        // After waiting for a sync: only what the line still offers.
+        if (action == AudioAction.Normalize && IsNormalized(edit, a!) ||
+            action == AudioAction.Trim && (edit?.Trimmed == true || a!.Keep == null) ||
+            action == AudioAction.Declick && (edit?.Declicked == true || a!.Thumps == 0)) return;
+        // With the switch on, Normalize and Trim turn the thumps down first; De-click does only that.
+        var declick = action == AudioAction.Declick || action != AudioAction.Restore && settings.DeclickAudio && edit?.Declicked != true;
+        // Already at the target loudness and no thumps to turn down: nothing to encode, the click only records the state.
+        var markOnly = action == AudioAction.Normalize && a!.Gain == 1 && (!declick || a.Thumps == 0);
         // Each action changes only its own state: a trim keeps "normalized" even when it shifts the loudness.
         var markNormalized = action == AudioAction.Normalize || action == AudioAction.Trim && IsNormalized(edit, a!);
         var dir = folder;
+        var declickSetting = settings.DeclickAudio;
         var backup = OriginalBackup.FromSettings(true, settings.BackupFolder, dir);
         if (action != AudioAction.Restore && !markOnly && edit == null && !settings.BackupOriginals &&
             JotterMessage.Show(this, Strings.Get("EditBackup", backup?.Folder ?? ""), "Jotter", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
-        if (scanning || name != Selected || dir != folder) return;
+        if (scanning && !await ReadyForActionAsync() || name != Selected || dir != folder || audioEdit != edit) return;
         scanning = true;
         StopPlayback();
         AudioActions.IsEnabled = false;
@@ -1491,11 +1547,12 @@ public partial class MainWindow : Window
                     if (!markOnly)
                     {
                         var copy = edit == null ? backup?.Backup(path) : null;
-                        new AudioTools().EditInPlace(path, action == AudioAction.Normalize, action == AudioAction.Trim, copy);
+                        new AudioTools { Declick = declick }.EditInPlace(path, action == AudioAction.Normalize, action == AudioAction.Trim, copy);
                     }
-                    if (markNormalized) AudioTools.History.MarkNormalized(path, touch: markOnly);
+                    // Also when the audio stayed the same (nothing to change): the action is done.
+                    AudioTools.History.Mark(path, normalized: markNormalized, declicked: declick, touch: markOnly);
                 }
-                return (Analysis: AudioTools.Analyze(path, 400, () => false)!, Edit: ReadAudioEdit(path));
+                return (Analysis: AudioTools.Analyze(path, 400, () => false, declickSetting, findThumps: true)!, Edit: ReadAudioEdit(path));
             });
             if (dir == folder)
             {
