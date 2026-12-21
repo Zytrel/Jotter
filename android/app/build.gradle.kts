@@ -7,11 +7,15 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// Version shared with Windows and Wear: version.properties in the repo root.
+val jotterVersion = Properties().apply { file("../../version.properties").inputStream().use { load(it) } }
 
 android {
     namespace = "app.jotter"
@@ -21,8 +25,8 @@ android {
         applicationId = "app.jotter"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.1.2-Alpha1"
+        versionCode = jotterVersion.getProperty("versionCode").toInt()
+        versionName = jotterVersion.getProperty("versionName")
     }
 
     // Shared public debug key (see signing/README.md): phone and watch must be signed alike for the Data Layer.
