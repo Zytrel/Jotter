@@ -12,11 +12,12 @@ public static class SilenceTrim
     const int WordSpan = 5;          // a short word on its own ("Yes.") counts as well: within half a second ...
     const int WordWindows = 12;      // ... 240 ms of sound: the press of the record button rings for up to about 0.2 s
     const float LoudFloor = 0.03f;   // quieter than this share of the loud blocks is never speech
+    const int ShortKeepWindows = 50;  // keeping less than a third of a recording takes 1 s of sound in that part
 
     /// <summary>
     /// The part to keep, in seconds, from the loudness (RMS) of consecutive <see cref="Window"/>-long windows; null when there
     /// is nothing worth cutting (less than <paramref name="minRemoved"/> seconds in total), the recording is silent, or the result
-    /// would look wrong (less than a third of the recording would stay).
+    /// would look wrong (less than a third of the recording would stay and there is less than a second of sound in it).
     /// The level of speech is taken from the loud-but-not-loudest windows (80th percentile), not from the single loudest one, so
     /// short clicks and bangs neither raise the bar nor count as speech themselves.
     /// Every level is relative to the recording itself, so the result does not depend on how loud the recording is:
@@ -74,7 +75,9 @@ public static class SilenceTrim
 
         double block = BlockWindows * Window, length = n * Window;
         double start = Math.Max(0, first * block - margin), end = Math.Min(length, (last + 1) * block + margin);
-        if (end - start < length / 3) return null;
+        // Keeping only a small part is right when somebody forgot to stop the recording, and wrong when all that stood out
+        // was a bump: it needs a sentence worth of sound.
+        if (end - start < length / 3 && Sound(first, last + 1) < ShortKeepWindows) return null;
         return start + (length - end) < minRemoved ? null : (start, end);
     }
 }

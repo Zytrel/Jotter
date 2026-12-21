@@ -13,7 +13,10 @@
     {"case": "halting speech in a mostly silent recording", "rms": {"parts": [{"pattern": [[0.03, 40], [0.0005, 260]], "windows": 1500}, [0.0005, 750]]}, "expect": [0, 25.150000000000002]},
     {"case": "keeps a short word before and after a pause", "rms": {"parts": [[0.0005, 100], [0.03, 15], [0.0005, 75], {"pattern": [[0.03, 7], [0.0005, 2]], "windows": 150}, [0.0005, 75], [0.03, 15], [0.0005, 100]]}, "expect": [1.65, 8.95]},
     {"case": "the press of the record button is not a short word", "rms": {"parts": [[0.0005, 100], {"pattern": [[0.03, 7], [0.0005, 2]], "windows": 150}, [0.0005, 100]], "set": [[3, [0.25, 0.2, 0.06, 0.07, 0.045, 0.035, 0.025, 0.015, 0.009]], [-40, [0.25, 0.2, 0.06, 0.07, 0.045, 0.035, 0.025, 0.015, 0.009]]]}, "expect": [1.65, 5.35]},
-    {"case": "leaves a recording alone when almost nothing would stay", "rms": {"parts": [[0.0005, 1000], {"pattern": [[0.03, 7], [0.0005, 2]], "windows": 25}, [0.0005, 1000]]}, "expect": null}
+    {"case": "leaves a recording alone when almost nothing would stay", "rms": {"parts": [[0.0005, 1000], {"pattern": [[0.03, 7], [0.0005, 2]], "windows": 25}, [0.0005, 1000]]}, "expect": null},
+    {"case": "cuts the long silence of a recording that was stopped late", "rms": {"parts": [[0.0005, 60], {"pattern": [[0.03, 7], [0.0005, 2]], "windows": 150}, [0.0005, 600]]}, "expect": [0.85, 4.55]},
+    {"case": "a second of sound in a long silence is enough to cut around it", "rms": {"parts": [[0.0005, 200], [0.03, 55], [0.0005, 200]]}, "expect": [3.65, 5.45]},
+    {"case": "less than a second of sound in a long silence is left alone", "rms": {"parts": [[0.0005, 200], [0.03, 45], [0.0005, 200]]}, "expect": null}
   ],
   "computeGain": [
     {"case": "silence", "sumOfSquares": 0, "peak": 0, "samples": 1000, "expect": 1},

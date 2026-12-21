@@ -14,11 +14,13 @@ object SilenceTrim {
     private const val WORD_SPAN = 5       // a short word on its own ("Yes.") counts as well: within half a second ...
     private const val WORD_WINDOWS = 12   // ... 240 ms of sound: the press of the record button rings for up to about 0.2 s
     private const val LOUD_FLOOR = 0.03f  // quieter than this share of the loud blocks is never speech
+    private const val SHORT_KEEP_WINDOWS = 50 // keeping less than a third of a recording takes 1 s of sound in that part
 
     /**
      * The part to keep, in seconds, from the loudness (RMS) of consecutive [WINDOW]-long windows; null when there is nothing
      * worth cutting (less than [minRemoved] seconds in total), the recording is silent, or the result would look wrong (less
-     * than a third of the recording would stay). The level of speech is taken from the loud-but-not-loudest blocks (80th
+     * than a third would stay, with less than a second of sound in it). The level of speech is taken from the
+     * loud-but-not-loudest blocks (80th
      * percentile), so short clicks and bangs neither raise the bar nor count as speech themselves.
      * Every level is relative to the recording itself, so the result does not depend on how loud the recording is:
      * trimming before or after normalizing keeps the same part. (A fixed floor used to cut quiet endings of quiet recordings.)
@@ -73,7 +75,9 @@ object SilenceTrim {
         val length = n * WINDOW
         val start = max(0.0, first * block - margin)
         val end = min(length, (last + 1) * block + margin)
-        if (end - start < length / 3) return null
+        // Keeping only a small part is right when somebody forgot to stop the recording, and wrong when all that stood out
+        // was a bump: it needs a sentence worth of sound.
+        if (end - start < length / 3 && sound(first, last + 1) < SHORT_KEEP_WINDOWS) return null
         return if (start + (length - end) < minRemoved) null else start to end
     }
 }

@@ -8,6 +8,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ## Unreleased
 
+- Windows und Android: „Stille kürzen“ schneidet auch eine spät gestoppte Aufnahme.
 - Android: Die Wiedergabetaste einer Notiz ist eine goldene Scheibe wie die Aufnahmetaste.
 - Android: „Aufnahme läuft…“ steht mittig unter der Zeit.
 - Windows und Android: Die Marke „Installiert“ in den Release Notes sitzt jetzt richtig.

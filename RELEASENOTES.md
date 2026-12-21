@@ -8,6 +8,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ## Unreleased
 
+- Windows and Android: "Trim silence" also cuts a recording that was stopped late.
 - Android: the note's Play button is a gold disc like the record button.
 - Android: "Recording…" is centred under the time.
 - Windows and Android: the "Installed" badge in the release notes is aligned.
