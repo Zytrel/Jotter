@@ -211,7 +211,7 @@ public partial class MainWindow : Window
     bool LocalOnGpu() => whisperCache is { } w && (w.Loaded ? w.UsingGpu : plannedGpu);
 
     /// <summary>
-    /// Gold and pulsing = this backend is doing work right now, green = ready to be used, outline only = not available with the
+    /// Gold and pulsing = this backend is doing work right now, gray = ready to be used, faint gray = not available with the
     /// current settings (no graphics card, no online service), red x = something failed on it in the last run.
     /// </summary>
     void UpdateLights()
@@ -223,10 +223,9 @@ public partial class MainWindow : Window
         {
             host.Opacity = off ? 0.4 : 1;   // switched off in the settings ("CPU only" / "GPU only")
             if (off) { on = ready = failed = false; }
-            // Idle (ready or not available) = hollow ring; working = filled gold and pulsing. Not available is just fainter.
+            // Idle (ready or not available) = plain gray dot; working = gold and pulsing. Not available is just fainter.
             if (!ready && !off) host.Opacity = 0.55;
             dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, on ? "Gold" : "StatusIdle");
-            dot.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, on ? "Gold" : "StatusRim");
             dot.Visibility = failed ? Visibility.Collapsed : Visibility.Visible;
             x.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
             // The pulse is only (re)started when the state changes: this method runs with every status update.
