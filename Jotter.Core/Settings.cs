@@ -29,8 +29,8 @@ public class Settings
     public bool CheckForUpdates { get; set; } = true;
     /// <summary>Download and install a found update by itself (Release builds only). On by default; can be switched off in the settings.</summary>
     public bool AutoUpdate { get; set; } = true;
-    /// <summary>True: alpha/pre-releases count as updates too; false: stable releases only. On by default while Jotter only has pre-releases.</summary>
-    public bool UpdatePrereleases { get; set; } = true;
+    /// <summary>True: alpha/pre-releases count as updates too; false (default): stable releases only.</summary>
+    public bool UpdatePrereleases { get; set; } = false;
     /// <summary>Show a popup when a new version is found. "Don't show again" in the popup switches this off (the hint in the settings and the tray stays).</summary>
     public bool UpdatePopup { get; set; } = true;
     /// <summary>Version tag the user dismissed with "Don't show again" for that version only.</summary>
@@ -52,8 +52,8 @@ public class Settings
     public bool ConfirmDelete { get; set; } = true;
     /// <summary>Bring new recordings to an even volume (replaces the file; the backup keeps the original). On by default, as before.</summary>
     public bool NormalizeAudio { get; set; } = true;
-    /// <summary>Cut silence at the start and end of new recordings. Off by default.</summary>
-    public bool TrimSilence { get; set; } = false;
+    /// <summary>Cut silence at the start and end of new recordings. On by default.</summary>
+    public bool TrimSilence { get; set; } = true;
     /// <summary>Start hidden in the tray instead of showing the window (every start, not only the Windows autostart). Only applies while the tray is enabled (CloseAction is not "exit").</summary>
     public bool StartInTray { get; set; } = false;
     /// <summary>Copy each recording to the backup folder before Jotter normalizes (replaces) or deletes it. On by default.</summary>
@@ -168,9 +168,9 @@ public class ProviderConfig
 public class ApiSettings
 {
     public bool TranscribeEnabled { get; set; }
-    public string TranscribeProvider { get; set; } = "openai";
+    public string TranscribeProvider { get; set; } = "groq";
     public bool TextEnabled { get; set; }
-    public string TextProvider { get; set; } = "openai";
+    public string TextProvider { get; set; } = "groq";
     public Dictionary<string, ProviderConfig> Providers { get; set; } = new();
 
     /// <summary>For the log: which providers have a stored key (never the key itself).</summary>

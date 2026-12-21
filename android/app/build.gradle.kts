@@ -1,3 +1,11 @@
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -13,7 +21,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0-android-prototype"
+        versionName = "1.1.2-Alpha1"
     }
 
     // Shared public debug key (see signing/README.md): phone and watch must be signed alike for the Data Layer.
@@ -40,6 +48,31 @@ android {
 
     // Whisper/Wear deps may add duplicate license files.
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+}
+
+/** Puts the repository's RELEASENOTES.md and RELEASENOTES.de.md into the app's assets, for the in-app release notes. */
+abstract class CopyReleaseNotes : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val sources: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val dir = output.get().asFile
+        dir.mkdirs()
+        sources.forEach { it.copyTo(dir.resolve(it.name), overwrite = true) }
+    }
+}
+
+val copyReleaseNotes = tasks.register<CopyReleaseNotes>("copyReleaseNotes") {
+    sources.from(rootProject.file("../RELEASENOTES.md"), rootProject.file("../RELEASENOTES.de.md"))
+}
+
+androidComponents {
+    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(copyReleaseNotes, CopyReleaseNotes::output) }
 }
 
 dependencies {

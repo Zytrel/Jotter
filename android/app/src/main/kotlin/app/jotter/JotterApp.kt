@@ -11,7 +11,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.jotter.audio.Recorder
 import app.jotter.data.JotterSettings
+import app.jotter.ui.AboutScreen
 import app.jotter.ui.AdvancedSettings
+import app.jotter.ui.ReleaseNotesScreen
 import app.jotter.ui.CloudSettings
 import app.jotter.ui.FilesSettings
 import app.jotter.ui.SettingsHome
@@ -160,7 +162,8 @@ fun JotterApp(vm: MainViewModel) {
                 vm.select(null)
                 screen = Screen.Main
             }
-            Screen.SettingsPage -> { screen = pageReturn; pageReturn = Screen.Settings }
+            // The release notes open from the About page and lead back to it.
+            Screen.SettingsPage -> if (page == SettingsPage.ReleaseNotes) page = SettingsPage.About else { screen = pageReturn; pageReturn = Screen.Settings }
             Screen.Trash -> screen = trashReturn
             else -> screen = Screen.Main
         }
@@ -255,6 +258,8 @@ fun JotterApp(vm: MainViewModel) {
                     )
                     SettingsPage.Advanced -> AdvancedSettings(state, vm)
                     SettingsPage.Cloud -> CloudSettings(state, vm)
+                    SettingsPage.About -> AboutScreen(onReleaseNotes = { page = SettingsPage.ReleaseNotes })
+                    SettingsPage.ReleaseNotes -> ReleaseNotesScreen()
                 }
                 Screen.Trash -> TrashScreen(state, vm)
             }

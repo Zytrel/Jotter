@@ -22,6 +22,7 @@ import androidx.core.app.ServiceCompat
 import app.jotter.MainActivity
 import app.jotter.R
 import app.jotter.data.JotterSettings
+import app.jotter.data.MicPreset
 import app.jotter.data.SettingsStore
 import app.jotter.data.WearInbox
 import kotlinx.coroutines.Dispatchers
@@ -89,7 +90,7 @@ class RecordingService : Service() {
             }
             next.setAudioChannels(1)
             next.setAudioSamplingRate(if (opus) opusRate(settings.sampleRate) else settings.sampleRate)
-            next.setAudioEncodingBitRate(Recorder.BIT_RATE)
+            next.setAudioEncodingBitRate(settings.bitRate)
             next.setOutputFile(target.absolutePath)
             next.prepare()
             takeAudioFocus()
@@ -121,18 +122,15 @@ class RecordingService : Service() {
     /** Opus in MediaRecorder takes 8, 12, 16, 24 or 48 kHz: the nearest one at or above the chosen rate. */
     private fun opusRate(rate: Int) = listOf(8_000, 12_000, 16_000, 24_000, 48_000).firstOrNull { it >= rate } ?: 48_000
 
-    /**
-     * MediaRecorder has no hook for the noise suppressor or the echo canceller. The platform applies both to the communication
-     * source and noise processing to the voice recognition source, so those are picked when the effects are on.
-     */
-    private fun audioSource(s: JotterSettings) = when {
-        s.echoCancellation -> MediaRecorder.AudioSource.VOICE_COMMUNICATION
-        s.noiseSuppression -> MediaRecorder.AudioSource.VOICE_RECOGNITION
-        s.micSource == "camcorder" -> MediaRecorder.AudioSource.CAMCORDER
-        s.micSource == "voice_recognition" -> MediaRecorder.AudioSource.VOICE_RECOGNITION
-        s.micSource == "unprocessed" -> MediaRecorder.AudioSource.UNPROCESSED
-        else -> MediaRecorder.AudioSource.MIC
+    /** The source behind a [MicPreset]; MediaRecorder applies the platform's processing for that source. */
+    private fun audioSource(s: JotterSettings) = when (s.micPreset) {
+        MicPreset.Voice -> MediaRecorder.AudioSource.VOICE_RECOGNITION
+        MicPreset.Meeting -> MediaRecorder.AudioSource.CAMCORDER
+        MicPreset.Music -> if (unprocessedSupported()) MediaRecorder.AudioSource.UNPROCESSED else MediaRecorder.AudioSource.MIC
     }
+
+    private fun unprocessedSupported() =
+        getSystemService(AudioManager::class.java).getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
 
     private fun takeAudioFocus() {
         if (!settings.pauseOthersRecording) return

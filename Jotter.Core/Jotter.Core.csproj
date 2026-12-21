@@ -4,4 +4,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The repository's release notes, shown in the About page of the apps (see ReleaseNotes.Load). -->
+    <EmbeddedResource Include="..\RELEASENOTES.md" LogicalName="Jotter.RELEASENOTES.md" Link="RELEASENOTES.md" />
+    <EmbeddedResource Include="..\RELEASENOTES.de.md" LogicalName="Jotter.RELEASENOTES.de.md" Link="RELEASENOTES.de.md" WithCulture="false" />
+  </ItemGroup>
 </Project>

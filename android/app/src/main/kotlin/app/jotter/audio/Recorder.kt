@@ -19,8 +19,6 @@ enum class RecordWarning { NoSound, TooShort, Paused }
 
 /** What the UI sees of [RecordingService], and the commands it takes. */
 object Recorder {
-    const val BIT_RATE = 64_000
-
     val state = MutableStateFlow(RecorderState())
 
     /** Counts the saved recordings, so the app can list them. */

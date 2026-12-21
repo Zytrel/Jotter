@@ -12,7 +12,7 @@ data class JotterSettings(
     /** Persisted tree URI of the audio folder (Storage Access Framework); empty = not chosen. */
     val folderUri: String = "",
     /** Send recordings to the provider for transcription and titles; off = the app only records, plays and syncs. */
-    val useCloud: Boolean = true,
+    val useCloud: Boolean = false,
     val provider: ApiProvider = ApiProvider.GROQ,
     val customUrl: String = "",
     val transcribeModel: String = "",
@@ -30,21 +30,21 @@ data class JotterSettings(
     val aiTitles: Boolean = true,
 
     // Tuning
-    /** "mic", "camcorder", "voice_recognition" or "unprocessed". */
-    val micSource: String = "mic",
+    /** What the microphone is set up for: picks the source and with it the device's processing (see [MicPreset]). */
+    val micPreset: MicPreset = MicPreset.Voice,
+    /** Sample rate in Hz, one of [SAMPLE_RATES]. Set by a [SoundQuality] level or on its own. */
+    val sampleRate: Int = SoundQuality.Medium.sampleRate,
+    /** Encoder bitrate in bits per second, one of [BIT_RATES]. Set by a [SoundQuality] level or on its own. */
+    val bitRate: Int = SoundQuality.Medium.bitRate,
     /** "m4a" (AAC) or "ogg" (Opus, Android 10+). */
     val format: String = "m4a",
-    val sampleRate: Int = 44_100,
-    /** The platform has no MediaRecorder hook for the effects: these two pick a microphone source that applies them. */
-    val noiseSuppression: Boolean = false,
-    val echoCancellation: Boolean = false,
 
     // Files
     /** Deleted recordings go to the "Recently deleted" folder first. */
     val trash: Boolean = true,
     val trashDays: Int = 30,
     /** Keep a ".nomedia" file in the audio folder so gallery and music apps skip it. */
-    val hideFromMedia: Boolean = false,
+    val hideFromMedia: Boolean = true,
 
     // Advanced and troubleshooting
     /** Dim the screen while recording or playing. */
@@ -63,11 +63,43 @@ data class JotterSettings(
     val forceFormat: Boolean = false,
 ) {
     val folderSet get() = folderUri.isNotEmpty()
+
+    /** The level whose sample rate and bitrate are set, or null when the two were adjusted by hand ("Custom"). */
+    val quality get() = SoundQuality.entries.firstOrNull { it.sampleRate == sampleRate && it.bitRate == bitRate }
 }
 
-val MIC_SOURCES = listOf("mic", "camcorder", "voice_recognition", "unprocessed")
 val FORMATS = listOf("m4a", "ogg")
+
+/**
+ * What the microphone records for. MediaRecorder cannot attach the audio effects itself, so each preset picks the source whose
+ * processing the platform applies: speech tuning with noise handling, a far-field setup with gain control, or the raw signal.
+ */
+enum class MicPreset(val id: String) {
+    /** Close speech: the voice recognition source (tuned for speech, noise handling on most devices). */
+    Voice("voice"),
+    /** Speakers further away: the camcorder source (far-field microphones and automatic gain on most devices). */
+    Meeting("meeting"),
+    /** Music and ambience: the unprocessed source where the device offers it, otherwise the plain microphone. */
+    Music("music");
+
+    companion object {
+        fun fromId(id: String?) = entries.firstOrNull { it.id == id }
+    }
+}
+
 val SAMPLE_RATES = listOf(16_000, 22_050, 32_000, 44_100, 48_000)
+val BIT_RATES = listOf(24_000, 32_000, 48_000, 64_000, 96_000, 128_000, 192_000)
+
+/** Quick picks for the sample rate and the AAC/Opus bitrate of a recording (mono); both can also be set on their own. */
+enum class SoundQuality(val id: String, val sampleRate: Int, val bitRate: Int) {
+    High("high", 48_000, 128_000),
+    Medium("medium", 44_100, 64_000),
+    Low("low", 16_000, 32_000);
+
+    companion object {
+        fun fromId(id: String?) = entries.firstOrNull { it.id == id }
+    }
+}
 
 /** Plain settings in SharedPreferences. Never holds an API key. */
 class SettingsStore(context: Context) {
@@ -75,7 +107,7 @@ class SettingsStore(context: Context) {
 
     fun load() = JotterSettings(
         folderUri = prefs.getString("folderUri", "") ?: "",
-        useCloud = prefs.getBoolean("useCloud", true),
+        useCloud = prefs.getBoolean("useCloud", false),
         provider = ApiProvider.fromId(prefs.getString("provider", ApiProvider.GROQ.id) ?: ApiProvider.GROQ.id),
         customUrl = prefs.getString("customUrl", "") ?: "",
         transcribeModel = prefs.getString("transcribeModel", "") ?: "",
@@ -86,14 +118,14 @@ class SettingsStore(context: Context) {
         backupPrune = prefs.getBoolean("backupPrune", false),
         backupPruneValue = prefs.getInt("backupPruneValue", 90).coerceAtLeast(1),
         backupPruneUnit = prefs.getString("backupPruneUnit", "days")?.takeIf { it in BackupPrune.UNITS } ?: "days",
-        micSource = prefs.getString("micSource", "mic")?.takeIf { it in MIC_SOURCES } ?: "mic",
+        micPreset = MicPreset.fromId(prefs.getString("micPreset", null)) ?: legacyPreset(),
+        // "sampleRate" is as old as the app; the bitrate was fixed at 64 kbps before it became a setting.
+        sampleRate = prefs.getInt("sampleRate", SoundQuality.Medium.sampleRate).takeIf { it in SAMPLE_RATES } ?: SoundQuality.Medium.sampleRate,
+        bitRate = prefs.getInt("bitRate", SoundQuality.Medium.bitRate).takeIf { it in BIT_RATES } ?: SoundQuality.Medium.bitRate,
         format = prefs.getString("format", "m4a")?.takeIf { it in FORMATS } ?: "m4a",
-        sampleRate = prefs.getInt("sampleRate", 44_100).takeIf { it in SAMPLE_RATES } ?: 44_100,
-        noiseSuppression = prefs.getBoolean("noiseSuppression", false),
-        echoCancellation = prefs.getBoolean("echoCancellation", false),
         trash = prefs.getBoolean("trash", true),
         trashDays = prefs.getInt("trashDays", 30).coerceIn(1, 365),
-        hideFromMedia = prefs.getBoolean("hideFromMedia", false),
+        hideFromMedia = prefs.getBoolean("hideFromMedia", true),
         dimScreen = prefs.getBoolean("dimScreen", false),
         audioLossCheck = prefs.getBoolean("audioLossCheck", true),
         backgroundPlayback = prefs.getBoolean("backgroundPlayback", true),
@@ -103,6 +135,13 @@ class SettingsStore(context: Context) {
         pauseOthersRecording = prefs.getBoolean("pauseOthersRecording", false),
         forceFormat = prefs.getBoolean("forceFormat", false),
     )
+
+    /** Before the presets there were a source list and two effect switches: the nearest preset to what was set. */
+    private fun legacyPreset() = when (prefs.getString("micSource", "mic")) {
+        "unprocessed" -> MicPreset.Music
+        "camcorder" -> MicPreset.Meeting
+        else -> MicPreset.Voice
+    }
 
     fun save(s: JotterSettings) {
         prefs.edit()
@@ -118,11 +157,10 @@ class SettingsStore(context: Context) {
             .putBoolean("backupPrune", s.backupPrune)
             .putInt("backupPruneValue", s.backupPruneValue)
             .putString("backupPruneUnit", s.backupPruneUnit)
-            .putString("micSource", s.micSource)
-            .putString("format", s.format)
+            .putString("micPreset", s.micPreset.id)
             .putInt("sampleRate", s.sampleRate)
-            .putBoolean("noiseSuppression", s.noiseSuppression)
-            .putBoolean("echoCancellation", s.echoCancellation)
+            .putInt("bitRate", s.bitRate)
+            .putString("format", s.format)
             .putBoolean("trash", s.trash)
             .putInt("trashDays", s.trashDays)
             .putBoolean("hideFromMedia", s.hideFromMedia)
