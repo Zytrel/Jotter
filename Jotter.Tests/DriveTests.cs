@@ -35,12 +35,19 @@ public class DriveSyncTests : IDisposable
 
         public Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default) =>
             Task.FromResult(Items.Values.Where(i => !i.Trashed).Select(i => i.Meta).ToList());
-        public Task DownloadAsync(string fileId, string destPath, CancellationToken ct = default) { File.WriteAllBytes(destPath, Items[fileId].Data); return Task.CompletedTask; }
+        public Action? DuringDownload, AfterUpload;
+        public Task DownloadAsync(string fileId, string destPath, CancellationToken ct = default)
+        {
+            DuringDownload?.Invoke();
+            File.WriteAllBytes(destPath, Items[fileId].Data);
+            return Task.CompletedTask;
+        }
         public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, CancellationToken ct = default)
         {
             var id = "id" + next++; Put(id, name, File.ReadAllText(localPath), DriveClient.MimeFor(localPath));
             Items[id] = Items[id] with { Meta = Items[id].Meta with { NoteId = noteId } };
             Mark(id, localPath);
+            AfterUpload?.Invoke();
             return Task.FromResult(Items[id].Meta);
         }
         public List<string> NoteIdWrites = new();
@@ -74,7 +81,10 @@ public class DriveSyncTests : IDisposable
         public Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default)
         {
             if (++updates == FailUpdateAt) throw new IOException("connection lost");
-            Put(fileId, Items[fileId].Meta.Name, File.ReadAllText(localPath), Items[fileId].Meta.MimeType); Mark(fileId, localPath); return Task.FromResult(Items[fileId].Meta);
+            Put(fileId, Items[fileId].Meta.Name, File.ReadAllText(localPath), Items[fileId].Meta.MimeType);
+            Mark(fileId, localPath);
+            AfterUpload?.Invoke();
+            return Task.FromResult(Items[fileId].Meta);
         }
         public List<string> Renames = new();
         public Task<DriveFile> RenameAsync(string fileId, string newName, CancellationToken ct = default)
@@ -179,7 +189,7 @@ public class DriveSyncTests : IDisposable
         Assert.Equal("recorded", File.ReadAllText(Path.Combine(dir, Old)));
         Assert.Equal("another recording", File.ReadAllText(Path.Combine(dir, Other)));
         Assert.Equal("recorded", Encoding.UTF8.GetString(d.Items[id].Data));   // the other recording was not uploaded over it
-        Assert.Equal(1, d.LiveNames.Count());
+        Assert.Single(d.LiveNames);
         Assert.Equal(0, d.Items.Values.Count(i => i.Trashed));
     }
 
@@ -386,6 +396,89 @@ public class DriveSyncTests : IDisposable
         var r = await Sync(d).SyncAsync();
         Assert.Equal(1, r.Downloaded);
         Assert.Equal("new", File.ReadAllText(Path.Combine(dir, "a.txt")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Edits_after_Drive_reads_the_upload_are_still_pending(bool tracked)
+    {
+        var d = new FakeDrive();
+        if (tracked) { d.Add("a.txt", "original", "text/plain"); await Sync(d).SyncAsync(); }
+        var path = Path.Combine(dir, "a.txt");
+        File.WriteAllText(path, "first edit");
+        d.AfterUpload = () => { d.AfterUpload = null; File.WriteAllText(path, "second edit"); };
+        await Sync(d).SyncAsync();
+        await Sync(d).SyncAsync();
+        Assert.Equal("second edit", Encoding.UTF8.GetString(Assert.Single(d.Items).Value.Data));
+        Assert.False((await Sync(d).SyncAsync()).Changed);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_local_edit_during_download_survives_and_is_resolved_on_retry(bool tracked)
+    {
+        var d = new FakeDrive();
+        var id = d.Add("a.txt", "original", "text/plain");
+        if (tracked) await Sync(d).SyncAsync();
+        ChangeOnDrive(d, id, content: "remote", when: DateTime.UtcNow.AddDays(-1));
+        var path = Path.Combine(dir, "a.txt");
+        d.DuringDownload = () => File.WriteAllText(path, "new local edit");
+        await Sync(d).SyncAsync();
+        Assert.Equal("new local edit", File.ReadAllText(path));
+        Assert.Equal("remote", Encoding.UTF8.GetString(d.Items[id].Data));
+        Assert.Single(Directory.GetFiles(dir));
+        d.DuringDownload = null;
+        await Sync(d).SyncAsync();
+        Assert.Equal("new local edit", Encoding.UTF8.GetString(Assert.Single(d.Items).Value.Data));
+        Assert.False((await Sync(d).SyncAsync()).Changed);
+    }
+
+    [Fact] public async Task A_download_left_from_a_crash_is_removed_and_a_recent_one_is_left_alone()
+    {
+        var d = new FakeDrive();
+        var old = Path.Combine(dir, ".0123456789abcdef0123456789abcdef.download");
+        var recent = Path.Combine(dir, ".fedcba9876543210fedcba9876543210.download");
+        File.WriteAllText(old, "half"); File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddHours(-2));
+        File.WriteAllText(recent, "under way");
+        await Sync(d).SyncAsync();
+        Assert.False(File.Exists(old));
+        Assert.True(File.Exists(recent));   // another instance may be downloading it right now
+        Assert.Empty(d.LiveNames);
+    }
+
+    [Fact] public async Task Cancelling_a_download_before_replacement_keeps_the_file_and_cleans_up_the_staged_copy()
+    {
+        var d = new FakeDrive();
+        var id = d.Add("a.txt", "original", "text/plain");
+        await Sync(d).SyncAsync();
+        ChangeOnDrive(d, id, content: "updated");
+        using var cancel = new CancellationTokenSource();
+        d.DuringDownload = cancel.Cancel;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Sync(d).SyncAsync(cancel.Token));
+        Assert.Equal("original", File.ReadAllText(Assert.Single(Directory.GetFiles(dir))));
+        d.DuringDownload = null;
+        Assert.Equal(1, (await Sync(d).SyncAsync()).Downloaded);
+        Assert.Equal("updated", File.ReadAllText(Path.Combine(dir, "a.txt")));
+    }
+
+    [Fact] public async Task An_unlinked_recording_held_for_a_failed_copy_also_holds_its_new_local_transcript()
+    {
+        var d = new FakeDrive();
+        var id = d.Add("a.m4a", "recording");
+        ChangeOnDrive(d, id, when: DateTime.UtcNow.AddDays(1));
+        File.WriteAllText(Path.Combine(dir, "a.m4a"), "local recording");
+        File.WriteAllText(Path.Combine(dir, "a.txt"), "new text");
+        File.WriteAllText(Path.Combine(dir, "b.txt"), "independent");
+        var blocked = Path.Combine(dir, DriveSync.ReplacedFolder);
+        File.WriteAllText(blocked, "blocks the folder");
+        await Sync(d).SyncAsync();
+        Assert.Equal(["a.m4a", "b.txt"], d.LiveNames.ToArray());
+        File.Delete(blocked);
+        await Sync(d).SyncAsync();
+        Assert.Equal(d.NoteOf("a.m4a"), d.NoteOf("a.txt"));
+        Assert.False((await Sync(d).SyncAsync()).Changed);
     }
 
     [Fact] public async Task A_different_local_file_whose_copy_fails_is_neither_replaced_nor_uploaded_twice()
@@ -1308,14 +1401,14 @@ public class DriveImportTests
 
     [Fact] public async Task Existing_local_recordings_are_imported_once_and_not_duplicated()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "jotter-import-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
+        var root = Directory.CreateTempSubdirectory("jotter-import-");
         try
         {
+            var dir = root.CreateSubdirectory("audio").FullName;
+            var st = root.CreateSubdirectory("state").FullName;
             File.WriteAllText(Path.Combine(dir, "2026-12-03 0505 Title.m4a"), "audio");
             File.WriteAllText(Path.Combine(dir, "2026-12-03 0505 Title.txt"), "text");
             var api = new FakeApi();
-            var st = Directory.CreateTempSubdirectory("jotter-state").FullName;
             var first = await new DriveSync(api, "F", dir, st).SyncAsync();
             Assert.Equal(2, first.Uploaded);
             var second = await new DriveSync(api, "F", dir, st).SyncAsync();
@@ -1323,7 +1416,7 @@ public class DriveImportTests
             Assert.Equal(2, api.Created.Count);
             Assert.True(File.Exists(Path.Combine(dir, "2026-12-03 0505 Title.m4a")));
         }
-        finally { Directory.Delete(dir, true); foreach (var x in Directory.GetDirectories(Path.GetTempPath(), "jotter-state*")) try { Directory.Delete(x, true); } catch { } }
+        finally { root.Delete(recursive: true); }
     }
 }
 

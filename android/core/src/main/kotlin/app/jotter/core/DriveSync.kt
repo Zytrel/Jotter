@@ -47,6 +47,8 @@ data class SyncEntry(
 interface LocalFolder {
     fun list(): List<LocalFile>
     fun stat(name: String): LocalFile?
+    /** Bypass cached folder listings when checking a destination just before replacement. */
+    fun freshStat(name: String): LocalFile? = stat(name)
     fun open(name: String): InputStream
     /** Creates or replaces the file; [writer] fills it. An existing file must stay intact when [writer] fails. Returns the new stamp. */
     fun write(name: String, mime: String, writer: (OutputStream) -> Unit): LocalFile
@@ -131,6 +133,25 @@ class DriveSync(
         val held = mutableSetOf<String>()
         val heldNames = mutableSetOf<String>()
 
+        fun download(r: RemoteFile, before: LocalFile?) {
+            val saved = try {
+                local.write(r.name, DriveSyncRules.mimeOf(r.name)) { sink ->
+                    remote.download(r.id, sink)
+                    // The writer can still abort without touching the destination.
+                    if (local.freshStat(r.name) != before) throw DestinationChanged()
+                }
+            } catch (_: DestinationChanged) {
+                held += r.id
+                heldNames += r.name.lowercase()
+                log("Drive: ${r.name} changed locally during download, waiting for the next sync")
+                return
+            }
+            state[r.id] = SyncEntry(r.name).withRemote(r).withLocal(saved)
+            down++
+            save()
+            log("Drive: downloaded ${r.name}")
+        }
+
         // 2. Renames made here. A recording that got its title here (the new name has the same date, time and counter as the old
         //    one, one file on each side) is renamed on Drive instead of being uploaded as a new file with the old one trashed: a
         //    device that still holds the old name follows the rename and does not bring it back as a second note. Done before the
@@ -197,9 +218,9 @@ class DriveSync(
                     continue
                 }
                 when {
-                    own == null -> { download(r); down++ }
+                    own == null -> download(r, null)
                     sameContent(own, r) -> state[r.id] = SyncEntry(r.name).withRemote(r).withLocal(own)   // same file already here: just link it
-                    r.modified > own.modified -> { if (!keptReplaced(r, held, heldNames)) continue; download(r); down++ }
+                    r.modified > own.modified -> if (keptReplaced(r, held, heldNames)) download(r, own)
                     else -> state[r.id] = SyncEntry(r.name).withRemote(r)   // the local file is newer: linked as changed, so it replaces the Drive content below
                 }
                 save(); continue
@@ -223,7 +244,7 @@ class DriveSync(
                     // Gone here under the old name while Drive renamed it: only a removal with no change on Drive since goes to
                     // the Drive trash (step 5). A change made there wins over the removal and is downloaded again.
                     if (!entry.remoteUnknown && entry.remoteChanged(r)) {
-                        if (local.stat(r.name) == null) { download(r); down++ } else { held += r.id; heldNames += r.name.lowercase() }
+                        if (local.stat(r.name) == null) download(r, null) else { held += r.id; heldNames += r.name.lowercase() }
                     }
                     continue
                 }
@@ -244,15 +265,16 @@ class DriveSync(
                     if (r.modified <= file.modified) { log("Drive: ${r.name} changed on both sides; the local version is newer"); state[r.id] = entry; save(); continue }
                     if (!keptReplaced(r, held, heldNames, entry.name)) continue
                 }
-                download(r); down++
+                download(r, file)
                 continue
             } else entry = entry.withRemote(r)   // e.g. only renamed on Drive
             state[r.id] = entry; save()
         }
 
-        // A transcript made here for a recording whose rename is held waits with it: uploaded now, it stayed behind under the old
-        // name as a second text file. Once the recording takes its Drive name, the transcript goes along (followTranscript).
-        for (id in held) state[id]?.let { if (!NoteIds.isTranscript(it.name)) heldNames += NoteIds.transcriptName(it.name).lowercase() }
+        // Hold the local transcript as well, including on the first sync when there is no state entry yet.
+        for (audio in recordings.values) if (audio.id in held) {
+            heldNames += NoteIds.transcriptName(state[audio.id]?.name ?: audio.name).lowercase()
+        }
 
         paired = pairTranscripts(remoteFiles, held)
         originals = fetchOriginals(remoteFiles, held)
@@ -296,7 +318,8 @@ class DriveSync(
                 created = remote.create(folderId, f.name, mime, props, note) { local.open(f.name) }
                 if (origin != null) keep(created, origin)?.let { created = created.copy(originRevision = it) }
             }
-            state[created.id] = SyncEntry(f.name, noteId = note).withRemote(created).withLocal(local.stat(f.name) ?: f); up++
+            // Use the pre-upload stamp so a later edit stays pending.
+            state[created.id] = SyncEntry(f.name, noteId = note).withRemote(created).withLocal(f); up++
             log("Drive: uploaded ${f.name}"); save()
         }
         for ((id, e) in state.toList()) {
@@ -324,7 +347,7 @@ class DriveSync(
             }
             val updated = remote.updateContent(id, mime, props) { local.open(e.name) }
             if (origin != null && kept == null) keep(updated, origin)   // only states were recorded: the audio is the original
-            state[id] = e.copy(uploadingOriginal = "").withRemote(updated).withLocal(local.stat(e.name) ?: f); up++
+            state[id] = e.copy(uploadingOriginal = "").withRemote(updated).withLocal(f); up++
             log("Drive: updated ${e.name}"); save()
         }
 
@@ -491,12 +514,7 @@ class DriveSync(
         return md5.digest().toHexString().equals(r.md5, ignoreCase = true)
     }
 
-    private fun download(r: RemoteFile) {
-        val f = local.write(r.name, DriveSyncRules.mimeOf(r.name)) { remote.download(r.id, it) }
-        state[r.id] = SyncEntry(r.name).withRemote(r).withLocal(f)
-        save()
-        log("Drive: downloaded ${r.name}")
-    }
+    private class DestinationChanged : Exception()
 
     /** A name coming from Drive may contain anything; only plain file names are accepted. */
     private fun safeName(name: String) =

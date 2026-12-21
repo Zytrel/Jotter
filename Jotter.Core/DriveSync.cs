@@ -101,16 +101,22 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     }
 
     static (long, long) Stamp(string path) { var f = new FileInfo(path); return (f.Length, f.LastWriteTimeUtc.Ticks); }
+    static (long, long)? StampIfPresent(string path)
+    {
+        var file = new FileInfo(path);
+        return file.Exists ? (file.Length, file.LastWriteTimeUtc.Ticks) : null;
+    }
     static bool LocalChanged(DriveSyncEntry e, string path) { var (l, t) = Stamp(path); return l != e.LocalLength || t != e.LocalWriteTicks; }
 
-    void Remember(DriveSyncEntry e, DriveFile remote, string path)
+    void Remember(DriveSyncEntry e, DriveFile remote, string path, (long, long)? uploaded = null)
     {
-        audioHistory?.Import(path, remote.AudioMark, remote.AudioOrigin);
+        if (uploaded == null) audioHistory?.Import(path, remote.AudioMark, remote.AudioOrigin);
         e.AudioMark = remote.AudioMark ?? "";
         if (remote.NoteId != null) e.NoteId = remote.NoteId;
         e.UploadingOriginal = "";
         e.Name = remote.Name; e.Remote = remote.Fingerprint;
-        (e.LocalLength, e.LocalWriteTicks) = Stamp(path);
+        // An edit after the upload read the file must still look changed on the next pass.
+        (e.LocalLength, e.LocalWriteTicks) = uploaded ?? Stamp(path);
     }
 
     /// <summary>A name coming from Drive may contain anything; only plain file names are accepted.</summary>
@@ -120,6 +126,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     {
         Directory.CreateDirectory(localDir);
         var state = LoadState();
+        RemoveStaleDownloads();
         int down = 0, up = 0, trashed = 0, skipped = 0, removed = 0, marked = 0, paired = 0, originals = 0;
 
         var listed = (await api.ListAsync(folderId, ct))
@@ -207,6 +214,35 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         var held = new HashSet<string>();
         var heldNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        async Task<bool> DownloadAsync(DriveFile file, string path, (long, long)? before)
+        {
+            // Stage next to the destination. A recording or transcript can be created or edited during the transfer.
+            var tmp = Path.Combine(localDir, $".{Guid.NewGuid():N}.download");
+            try
+            {
+                await api.DownloadAsync(file.Id, tmp, ct);
+                ct.ThrowIfCancellationRequested();
+                if (StampIfPresent(path) != before)
+                {
+                    held.Add(file.Id);
+                    heldNames.Add(file.Name);
+                    Log.Info($"Drive: {file.Name} changed locally during download, waiting for the next sync");
+                    return false;
+                }
+                File.Move(tmp, path, overwrite: before.HasValue);
+                // The processor falls back to Drive's times when the file name carries no recording time.
+                try { File.SetCreationTimeUtc(path, file.Created); File.SetLastWriteTimeUtc(path, file.Modified); }
+                catch (Exception ex) { Log.Info("Setting file times failed: " + ex.Message); }
+                Log.Info("Drive: downloaded " + file.Name);
+                return true;
+            }
+            finally
+            {
+                try { if (File.Exists(tmp)) File.Delete(tmp); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("Removing staged download failed", ex); }
+            }
+        }
+
         // Pull recordings before transcripts. Within each group, renames go first to free their old names.
         var recordings = remote.Where(f => !NoteIds.IsTranscript(f.Name) && f.NoteId != null).ToDictionary(f => f.NoteId!);
         var pullOrder = remote.OrderBy(r => NoteIds.IsTranscript(r.Name))
@@ -262,14 +298,15 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                     }
                     continue;
                 }
-                if (File.Exists(path) && LocalChanged(e, path))
+                var before = StampIfPresent(path);
+                if (before.HasValue && before != (e.LocalLength, e.LocalWriteTicks))
                 {
                     // Changed on both sides: the newer version wins. A local winner stays marked as changed and is uploaded below.
                     if (!RemoteIsNewer(r, path)) { Log.Info($"Drive: {r.Name} changed on both sides; the local version is newer and wins"); continue; }
                     Log.Info($"Drive: {r.Name} changed on both sides; the Drive version is newer and wins");
                     if (!KeptReplaced(path, r, held, heldNames)) continue;
                 }
-                await DownloadAsync(r, path, ct);
+                if (!await DownloadAsync(r, path, before)) continue;
                 Remember(e, r, path); down++;
             }
             else if (File.Exists(path) && state.Files.Values.Any(v => v.Name.Equals(r.Name, StringComparison.OrdinalIgnoreCase)))
@@ -279,14 +316,14 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 Log.Info($"Drive: {r.Name} is the name of another synced file here; left for the next sync");
                 continue;
             }
-            else if (File.Exists(path))
+            else if (StampIfPresent(path) is { } existing)
             {
                 if (SameContent(path, r)) { state.Files[r.Id] = new DriveSyncEntry(); Remember(state.Files[r.Id], r, path); }   // same file already here (e.g. state lost): just link it
                 else if (RemoteIsNewer(r, path))
                 {
                     Log.Info($"Drive: a different local file named {r.Name} exists; the Drive version is newer and wins");
                     if (!KeptReplaced(path, r, held, heldNames)) continue;
-                    await DownloadAsync(r, path, ct);
+                    if (!await DownloadAsync(r, path, existing)) continue;
                     var ne = new DriveSyncEntry(); Remember(ne, r, path); state.Files[r.Id] = ne; down++;
                 }
                 else
@@ -298,16 +335,15 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             }
             else
             {
-                await DownloadAsync(r, path, ct);
+                if (!await DownloadAsync(r, path, null)) continue;
                 var ne = new DriveSyncEntry(); Remember(ne, r, path); state.Files[r.Id] = ne; down++;
             }
             SaveState(state);
         }
 
-        // A transcript made here for a recording whose rename is held waits with it: uploaded now, it stayed behind under the old
-        // name as a second text file. Once the recording takes its Drive name, the transcript goes along (FollowTranscript).
-        foreach (var id in held)
-            if (state.Files.TryGetValue(id, out var he) && !NoteIds.IsTranscript(he.Name)) heldNames.Add(NoteIds.TranscriptName(he.Name));
+        // Hold the local transcript as well, including on the first sync when there is no state entry yet.
+        foreach (var audio in recordings.Values.Where(a => held.Contains(a.Id)))
+            heldNames.Add(NoteIds.TranscriptName(state.Files.GetValueOrDefault(audio.Id)?.Name ?? audio.Name));
 
         paired = await PairTranscriptsAsync(remote, state, held, ct);
         originals = await FetchOriginalsAsync(remote, state, held, ct);
@@ -319,6 +355,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             ct.ThrowIfCancellationRequested();
             var name = Path.GetFileName(path);
             if (tracked.Contains(name) || heldNames.Contains(name)) continue;
+            var uploading = Stamp(path);
             var note = NoteOf(state, name) ?? NoteIds.New();
             var keep = OriginToKeep(path);
             DriveFile created;
@@ -338,7 +375,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 created = await api.CreateAsync(folderId, name, path, note, ct);
                 if (keep != null && await KeepAsync(created, keep.Value.Origin, ct) is { } kept) created = created with { OriginRevision = kept, OriginRevisionFor = keep.Value.Origin };
             }
-            var ne = new DriveSyncEntry(); Remember(ne, created, path); ne.NoteId = created.NoteId ?? note; state.Files[created.Id] = ne; up++;
+            var ne = new DriveSyncEntry(); Remember(ne, created, path, uploading); ne.NoteId = created.NoteId ?? note; state.Files[created.Id] = ne; up++;
             Log.Info("Drive: uploaded " + name);
             SaveState(state);
         }
@@ -347,7 +384,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             ct.ThrowIfCancellationRequested();
             if (held.Contains(id)) continue;
             var path = Path.Combine(localDir, e.Name);
-            if (!File.Exists(path) || !LocalChanged(e, path)) continue;
+            if (StampIfPresent(path) is not { } uploading || uploading == (e.LocalLength, e.LocalWriteTicks)) continue;
             var keep = OriginToKeep(path);
             var current = remote.FirstOrDefault(f => f.Id == id);
             // A kept version only counts for the original it holds: another recording put under this name has another original.
@@ -369,7 +406,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             }
             var updated = await api.UpdateContentAsync(id, path, ct);
             if (keep != null && kept == null) await KeepAsync(updated, keep.Value.Origin, ct);   // only states were recorded: the audio is the original
-            Remember(e, updated, path); up++;
+            Remember(e, updated, path, uploading); up++;
             Log.Info("Drive: updated " + e.Name);
             SaveState(state);
         }
@@ -574,14 +611,30 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         }
     }
 
+    /// <summary>
+    /// Staged downloads (".&lt;id&gt;.download") left behind when the app was closed or crashed in the middle of one. Only old ones go,
+    /// so a download that another running instance has under way is never touched.
+    /// </summary>
+    void RemoveStaleDownloads()
+    {
+        try
+        {
+            foreach (var p in Directory.EnumerateFiles(localDir, ".*.download", SearchOption.TopDirectoryOnly))
+            {
+                try
+                {
+                    if (DateTime.UtcNow - File.GetLastWriteTimeUtc(p) < StaleDownload) continue;
+                    File.Delete(p);
+                    Log.Info("Drive: removed a download left from an earlier run: " + Path.GetFileName(p));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Info("Removing an old staged download failed: " + ex.Message); }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Info("Looking for old staged downloads failed: " + ex.Message); }
+    }
+
+    static readonly TimeSpan StaleDownload = TimeSpan.FromHours(1);
+
     /// <summary>Where local versions that lost against a newer one from Drive are kept (inside the audio folder, ignored by the sync).</summary>
     public const string ReplacedFolder = ".replaced";
-
-    async Task DownloadAsync(DriveFile r, string path, CancellationToken ct)
-    {
-        await api.DownloadAsync(r.Id, path, ct);
-        // Keep Drive's times: the processor falls back to them when the file name carries no recording time.
-        try { File.SetCreationTimeUtc(path, r.Created); File.SetLastWriteTimeUtc(path, r.Modified); } catch (Exception ex) { Log.Info("Setting file times failed: " + ex.Message); }
-        Log.Info("Drive: downloaded " + r.Name);
-    }
 }
