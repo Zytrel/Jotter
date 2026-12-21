@@ -194,8 +194,7 @@
             <Path Stroke="{DynamicResource Muted}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,8,0"
                   Data="M11,6.5 A4.5,4.5 0 1 1 2,6.5 A4.5,4.5 0 1 1 11,6.5 M9.9,9.9 L13,13"/>
             <TextBlock x:Name="SearchHint" Grid.Column="1" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"/>
-            <TextBox x:Name="SearchBox" Grid.Column="1" Style="{StaticResource PageText}" VerticalAlignment="Center" TextChanged="Search_Changed" PreviewKeyDown="Search_KeyDown"
-                     GotKeyboardFocus="SearchBox_FocusChanged" LostKeyboardFocus="SearchBox_FocusChanged"/>
+            <TextBox x:Name="SearchBox" Grid.Column="1" Style="{StaticResource PageText}" VerticalAlignment="Center" TextChanged="Search_Changed" PreviewKeyDown="Search_KeyDown"/>
             <!-- Small x at the right while there is text: clears the search -->
             <Button x:Name="SearchClearBtn" Grid.Column="2" Visibility="Collapsed" Width="20" Height="20" Margin="6,0,-4,0" Padding="0" Cursor="Hand" Click="SearchClear_Click" Focusable="False"
                     AutomationProperties.Name="Clear search" Foreground="{DynamicResource Muted}">

@@ -146,24 +146,15 @@ public partial class MainWindow : Window
     void ListPanel_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         HeaderListColumn.Width = new GridLength(Math.Max(120, ListPanel.ActualWidth - 16));
-        UpdateSearchWidth(animate: false);
+        UpdateSearchWidth();
     }
 
-    /// <summary>
-    /// The search box is as wide as the list; while typing it grows to the right, up to the name in the middle of the bar, and goes
-    /// back when the box is emptied or left.
-    /// </summary>
-    void UpdateSearchWidth(bool animate)
+    /// <summary>The search box is as wide as the list (16 px margin on both sides).</summary>
+    void UpdateSearchWidth()
     {
-        double narrow = Math.Max(120, ListPanel.ActualWidth - 32);
-        double wide = Math.Max(narrow, ActualWidth / 2 - 83);   // ends 20 px before the logo (about 47 px left of the centre)
-        bool grow = SearchBox.IsKeyboardFocusWithin && SearchBox.Text.Length > 0;
-        double target = grow ? wide : narrow;
-        if (!animate || !SystemParameters.ClientAreaAnimation) { SearchBar.BeginAnimation(WidthProperty, null); SearchBar.Width = target; return; }
-        SearchBar.BeginAnimation(WidthProperty, new DoubleAnimation(SearchBar.ActualWidth, target, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } }, HandoffBehavior.SnapshotAndReplace);
+        SearchBar.BeginAnimation(WidthProperty, null);
+        SearchBar.Width = Math.Max(120, ListPanel.ActualWidth - 32);
     }
-
-    void SearchBox_FocusChanged(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => UpdateSearchWidth(animate: true);
 
     void ListSplitter_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
     {
@@ -1350,7 +1341,6 @@ public partial class MainWindow : Window
     {
         SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         SearchClearBtn.Visibility = SearchBox.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        if (IsLoaded) UpdateSearchWidth(animate: true);
         if (IsLoaded) ApplyFilter();
     }
 
