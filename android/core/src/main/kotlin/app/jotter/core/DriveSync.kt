@@ -87,7 +87,7 @@ data class DriveSyncReport(
  * Two-way mirror between the Drive folder and the audio folder, with the same rules as the Windows app: new or changed Drive
  * files are downloaded, Drive renames are applied locally, files that were trashed on Drive are removed locally (when they were
  * not changed here), local new/changed files are uploaded, local removals go to the Drive trash. Nothing is deleted for good on
- * Drive. [state] (Drive id to entry) is changed in place and [save] is called after every file, so an interrupted run resumes.
+ * Drive. [state] (Drive id to entry) is changed in place and [save] checkpoints progress so an interrupted run resumes.
  */
 class DriveSync(
     private val remote: RemoteDrive,
@@ -117,15 +117,29 @@ class DriveSync(
         state[id] = entry; saveSoon()
     }
 
-    fun run(): DriveSyncReport {
-        unsaved = 0
-        try { return sync() } finally { if (unsaved > 0) saveNow() }
+    private var renamedOnDrive = false
+    private fun renameOnDrive(id: String, name: String): RemoteFile {
+        renamedOnDrive = true
+        return remote.rename(id, name)
     }
 
-    private fun sync(): DriveSyncReport {
+    fun run(): DriveSyncReport = runWithListing().first
+
+    /** Reuse the listing for the following read-mark pass if this run left Drive names and membership intact. */
+    fun runWithListing(): Pair<DriveSyncReport, List<RemoteFile>?> {
+        unsaved = 0
+        renamedOnDrive = false
+        val listing = remote.list(folderId)
+        try {
+            val report = sync(listing)
+            return report to listing.takeUnless { renamedOnDrive || report.uploaded + report.trashedOnDrive > 0 }
+        } finally { if (unsaved > 0) saveNow() }
+    }
+
+    private fun sync(listing: List<RemoteFile>): DriveSyncReport {
         var down = 0; var up = 0; var renamed = 0; var removed = 0; var trashed = 0; var paired = 0; var originals = 0
 
-        var driveListing = remote.list(folderId).filter { !it.isFolder && !it.isGoogleDoc && safeName(it.name) && DriveSyncRules.isSupported(it.name) }
+        var driveListing = listing.filter { !it.isFolder && !it.isGoogleDoc && safeName(it.name) && DriveSyncRules.isSupported(it.name) }
 
         // Note ids: every Drive file gets the id of its note (files from before ids existed are paired by today's names, nothing is
         // renamed), and a copy becomes a note of its own. From here on, a recording and its transcript are paired by this id. Done
@@ -137,19 +151,32 @@ class DriveSync(
             log("Drive: ${nameOf[fileId]} belongs to note $note")
         }
         if (settled.isNotEmpty()) driveListing = driveListing.map { f -> settled[f.id]?.let { f.copy(noteId = it) } ?: f }
-        var remoteFiles = settleDuplicates(driveListing)
-        for (r in remoteFiles) state[r.id]?.let { e -> if (r.noteId.isNotEmpty() && e.noteId != r.noteId) state[r.id] = e.copy(noteId = r.noteId) }
-        saveNow()
-        val remoteIds = remoteFiles.map { it.id }.toSet()
+        // Avoid listing the local folder for collision resolution when Drive names are already unique.
+        var remoteNames = driveListing.mapTo(hashSetOf()) { it.name.lowercase() }
+        val remoteFiles = if (remoteNames.size == driveListing.size) driveListing.toMutableList() else {
+            settleDuplicates(driveListing).toMutableList().also { files ->
+                remoteNames = files.mapTo(hashSetOf()) { it.name.lowercase() }
+            }
+        }
+        val remoteIndex = remoteFiles.indices.associateBy { remoteFiles[it].id }
+        var idsChanged = false
+        for (r in remoteFiles) {
+            val e = state[r.id] ?: continue
+            if (r.noteId.isNotEmpty() && e.noteId != r.noteId) {
+                state[r.id] = e.copy(noteId = r.noteId)
+                idsChanged = true
+            }
+        }
+        if (idsChanged) saveSoon()
 
         // 1. Files that are gone from Drive. Unchanged here: remove locally. Changed here (or the Drive listing is empty, which
         //    looks like a read problem more than "everything was deleted"): only drop the link, the file is uploaded again below.
         //    A name that is still on Drive (another file, e.g. uploaded again) is no deletion either: it is weighed in the pull below.
-        val remoteNames = remoteFiles.map { it.name.lowercase() }.toSet()
         for ((id, e) in state.toList()) {
-            if (id in remoteIds) continue
+            if (id in remoteIndex) continue
             val f = local.stat(e.name)
-            if (f != null && remoteFiles.isNotEmpty() && e.name.lowercase() !in remoteNames && !e.localChanged(f)) {
+            if (f != null && remoteFiles.isNotEmpty() && e.name.lowercase() !in remoteNames && !e.localChanged(f) &&
+                (e.md5.isEmpty() || md5Of(f.name).equals(e.md5, ignoreCase = true))) {
                 local.remove(e.name); removed++
                 log("Drive: ${e.name} was removed on Drive; removed here")
             } else log("Drive: ${e.name} is gone from Drive; keeping the local copy")
@@ -162,13 +189,21 @@ class DriveSync(
         val held = mutableSetOf<String>()
         val heldNames = mutableSetOf<String>()
 
-        fun download(r: RemoteFile, before: LocalFile?) {
+        fun download(r: RemoteFile, before: LocalFile?, expectedMd5: String = "") {
             val saved = try {
                 local.write(r.name, DriveSyncRules.mimeOf(r.name)) { sink ->
                     remote.download(r.id, sink)
                     // The writer can still abort without touching the destination.
                     if (local.freshStat(r.name) != before) throw DestinationChanged()
+                    // Hashing and keeping a recording can take time. Recheck the stamp before committing the download.
+                    if (expectedMd5.isNotEmpty()) {
+                        if (!md5Of(r.name).equals(expectedMd5, ignoreCase = true) && !keptReplaced(r, held, heldNames))
+                            throw CopyFailed()
+                        if (local.freshStat(r.name) != before) throw DestinationChanged()
+                    }
                 }
+            } catch (_: CopyFailed) {
+                return   // keptReplaced already held the file for retry
             } catch (_: DestinationChanged) {
                 held += r.id
                 heldNames += r.name.lowercase()
@@ -190,7 +225,7 @@ class DriveSync(
         val listed = local.list().filter { DriveSyncRules.isSupported(it.name) && safeName(it.name) }
         val known = state.values.map { it.name.lowercase() }.toMutableSet()
         val fresh = listed.filter { it.name.lowercase() !in known }.groupBy { keyOf(it.name) }.filterKeys { it != null }
-        val vanished = state.entries.filter { it.key in remoteIds && local.stat(it.value.name) == null }.groupBy { keyOf(it.value.name) }.filterKeys { it != null }
+        val vanished = state.entries.filter { it.key in remoteIndex && local.stat(it.value.name) == null }.groupBy { keyOf(it.value.name) }.filterKeys { it != null }
         // A transcript renamed here along with its recording is one of these renames itself: it is renamed on Drive below (and then
         // takes the recording's name by the note id), not moved along as a new transcript, which uploaded it again and trashed the old one.
         for ((key, names) in fresh) if (names.size == 1 && vanished[key]?.size == 1) known += names[0].name.lowercase()
@@ -198,7 +233,8 @@ class DriveSync(
             val old = vanished[key]?.singleOrNull() ?: continue
             val now = names.singleOrNull() ?: continue
             val (id, e) = old.toPair()
-            val r = remoteFiles.firstOrNull { it.id == id } ?: continue
+            val index = remoteIndex.getValue(id)
+            val r = remoteFiles[index]
             if (r.name != e.name) {
                 // Renamed on Drive as well: the Drive name wins here too, so both devices end up with one note of one name.
                 if (r.name == now.name) {
@@ -220,8 +256,8 @@ class DriveSync(
                 followTranscript(now.name, r.name, known)
                 continue
             }
-            val moved = remote.rename(id, now.name)
-            remoteFiles = remoteFiles.map { if (it.id == id) it.copy(name = moved.name) else it }
+            val moved = renameOnDrive(id, now.name)
+            remoteFiles[index] = r.copy(name = moved.name)
             state[id] = e.copy(name = now.name); saveNow()
             log("Drive: renamed ${e.name} to ${now.name}")
         }
@@ -251,11 +287,11 @@ class DriveSync(
                 }
                 when {
                     own == null -> download(r, null)
-                    sameContent(own, r) -> state[r.id] = SyncEntry(r.name).withRemote(r).withLocal(own)   // same file already here: just link it
+                    sameContent(own, r) -> update(r.id, SyncEntry(r.name).withRemote(r).withLocal(own))
                     r.modified > own.modified -> if (keptReplaced(r, held, heldNames)) download(r, own)
-                    else -> state[r.id] = SyncEntry(r.name).withRemote(r)   // the local file is newer: linked as changed, so it replaces the Drive content below
+                    else -> update(r.id, SyncEntry(r.name).withRemote(r))   // the local file is newer: linked as changed, so it replaces the Drive content below
                 }
-                saveSoon(); continue
+                continue
             }
             if (r.id in held) continue
             var entry = e
@@ -293,16 +329,13 @@ class DriveSync(
             if (entry.remoteUnknown) {
                 entry = entry.withRemote(r)   // first run after the one-way version: assume both sides are the same file
             } else if (entry.remoteChanged(r)) {
-                if (file != null && entry.localChanged(file)) {
+                val sameStamp = file != null && !entry.localChanged(file)
+                if (file != null && !sameStamp) {
                     // Changed on both sides: the newer one wins. A local winner stays marked as changed and is uploaded below.
                     if (r.modified <= file.modified) { log("Drive: ${r.name} changed on both sides; the local version is newer"); update(r.id, entry); continue }
                     if (!keptReplaced(r, held, heldNames, entry.name)) continue
-                } else if (file != null && entry.md5.isNotEmpty() && !md5Of(file.name).equals(entry.md5, ignoreCase = true)) {
-                    // Size and time say "unchanged", the content does not (a tool that keeps both): the local version is kept aside.
-                    log("Drive: ${r.name} was changed here although its size and time are the same; the local version is kept")
-                    if (!keptReplaced(r, held, heldNames, entry.name)) continue
                 }
-                download(r, file)
+                download(r, file, if (sameStamp) entry.md5 else "")
                 continue
             } else entry = entry.withRemote(r)   // e.g. only renamed on Drive
             update(r.id, entry)   // an unchanged file saves nothing
@@ -377,7 +410,7 @@ class DriveSync(
             val mime = DriveSyncRules.mimeOf(e.name)
             val props = local.audioMark(e.name)
             val origin = originToKeep(e.name, props)
-            val current = remoteFiles.firstOrNull { it.id == id }
+            val current = remoteIndex[id]?.let { remoteFiles[it] }
             // A kept version only counts for the original it holds: another recording put under this name has another original.
             var kept = current?.originRevision?.takeIf { it.isNotEmpty() && origin != null && current.originRevisionFor.equals(origin, ignoreCase = true) }
             if (origin != null && kept == null) {
@@ -407,7 +440,6 @@ class DriveSync(
                 log("Drive: moved to the Drive trash: ${e.name}"); saveSoon()
             }
         }
-        saveNow()
         return DriveSyncReport(down, up, renamed, removed, trashed, paired = paired, originals = originals)
     }
 
@@ -445,7 +477,7 @@ class DriveSync(
                 if (other.noteId !in paired && other.md5.isNotEmpty() && other.md5.equals(ordered[0].md5, ignoreCase = true)) continue
                 val audio = audioByNote[other.noteId]
                 val target = audio?.let { NoteIds.transcriptName(it.name) }?.takeIf { it.lowercase() !in taken } ?: NoteIds.freeName(other.name, taken)
-                remote.rename(other.id, target)
+                renameOnDrive(other.id, target)
                 taken += target.lowercase()
                 val renamed = other.copy(name = target)
                 result += renamed
@@ -520,7 +552,7 @@ class DriveSync(
                 log("Drive: ${t.name} belongs to ${a.name}, but $target is taken; left as it is")
                 continue
             }
-            remote.rename(t.id, target)   // Drive first: if the local rename fails, the next run renames it like any Drive rename
+            renameOnDrive(t.id, target)   // Drive first: if the local rename fails, the next run renames it like any Drive rename
             names[t.id] = target
             val moved = local.rename(t.name, target)
             if (moved == null) { log("Drive: could not rename ${t.name} to $target here; the next sync tries again"); continue }
@@ -562,6 +594,7 @@ class DriveSync(
     }
 
     private class DestinationChanged : Exception()
+    private class CopyFailed : Exception()
 
     private companion object {
         /** At the latest after this many steps the state is saved (see [saveSoon]). */

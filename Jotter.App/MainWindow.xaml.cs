@@ -937,7 +937,7 @@ public partial class MainWindow : Window
             var api = new DriveClient(new GoogleAuth(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)) { AudioHistory = AudioTools.History };
             var sync = new DriveSync(api, d.FolderId, folder, audioHistory: AudioTools.History,
                 backup: settings.OriginalsInDrive ? OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, folder) : null);   // without it, originals stay on this PC only
-            var report = await Task.Run(() => sync.SyncAsync(token));
+            var (report, listing) = await Task.Run(() => sync.SyncWithListingAsync(token));
             // Another device recorded a new edit status for the open recording (same audio), or its original arrived: show it.
             if (report.Marked + report.Originals > 0 && analyzedNote is { } marked && marked == Selected && NoteFiles.FindAudio(folder, marked) is { } markedPath)
             {
@@ -950,7 +950,7 @@ public partial class MainWindow : Window
                 UpdateAudioLength(open);
             }
             // Opened-here notes are marked on Drive; notes opened on another device lose their dot here.
-            var readElsewhere = await ReadMarks.SyncAsync(api, d.FolderId, unread.Opened, token);
+            var readElsewhere = await ReadMarks.SyncAsync(api, d.FolderId, unread.Opened, token, listing);
             if (unread.ApplyRead(readElsewhere)) RefreshDots();
             driveError = null;
             RefreshList();

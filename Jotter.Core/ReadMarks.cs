@@ -14,10 +14,10 @@ public static class ReadMarks
     /// Marks the Drive files of every note in <paramref name="openedHere"/> (and the files of notes already read elsewhere that miss the mark),
     /// and returns the names of all notes that are read on Drive. Call after the file sync, so that renamed notes are up there.
     /// </summary>
-    public static async Task<HashSet<string>> SyncAsync(IDriveApi api, string folderId, IReadOnlyCollection<string> openedHere, CancellationToken ct = default)
+    public static async Task<HashSet<string>> SyncAsync(IDriveApi api, string folderId, IReadOnlyCollection<string> openedHere, CancellationToken ct = default, IReadOnlyList<DriveFile>? listing = null)
     {
-        var files = (await api.ListAsync(folderId, ct)).Where(f => !f.IsFolder && !f.IsGoogleDoc && DriveSync.IsSupported(f.Name)).ToList();
-        var groups = files.GroupBy(f => Path.GetFileNameWithoutExtension(f.Name), FileNames.Comparer).ToList();
+        var files = (listing ?? await api.ListAsync(folderId, ct)).Where(f => !f.IsFolder && !f.IsGoogleDoc && DriveSync.IsSupported(f.Name));
+        var groups = files.GroupBy(f => Path.GetFileNameWithoutExtension(f.Name), FileNames.Comparer);
         var opened = new HashSet<string>(openedHere, FileNames.Comparer);
         var read = new HashSet<string>(FileNames.Comparer);
         foreach (var g in groups)

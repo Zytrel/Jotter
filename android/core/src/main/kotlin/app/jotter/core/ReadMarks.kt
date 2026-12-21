@@ -13,8 +13,8 @@ object ReadMarks {
      * Marks the Drive files of every note in [openedHere] (and the files of notes already read elsewhere that miss the mark) and
      * returns the names of all notes that are read on Drive. Call after the file sync, so that renamed notes are up there.
      */
-    fun sync(remote: RemoteDrive, folderId: String, openedHere: Collection<String>): Set<String> {
-        val groups = remote.list(folderId)
+    fun sync(remote: RemoteDrive, folderId: String, openedHere: Collection<String>, listing: List<RemoteFile>? = null): Set<String> {
+        val groups = (listing ?: remote.list(folderId))
             .filter { !it.isFolder && !it.isGoogleDoc && DriveSyncRules.isSupported(it.name) }
             .groupBy { it.name.substringBeforeLast('.').lowercase() }
         val opened = openedHere.map { it.lowercase() }.toSet()
