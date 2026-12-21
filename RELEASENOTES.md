@@ -7,6 +7,8 @@ or "## Version (date)") and the same number of entries.
 
 ## Unreleased
 
+- Windows and Android: if the copy of a local version that loses against a newer one from Google Drive cannot be saved, only that note waits; the rest of the sync goes on, and the next sync tries again.
+- Windows and Android: "Delete backups older than" now also clears old copies of replaced local versions (".replaced" on Windows, "Replaced" on Android) after the same period.
 - Windows and Android: two recordings with the same name on Google Drive each keep their own transcript, whichever was created or transcribed first, also when their text or audio is identical.
 - Windows and Android: when a recording cannot take its new name from Google Drive yet, its transcript waits with it instead of coming down early or staying behind.
 - Windows and Android: if the copy of a local version that loses against a newer one from Google Drive cannot be saved, the local version is not overwritten. On Windows, earlier copies in ".replaced" are no longer overwritten either.

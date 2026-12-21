@@ -581,9 +581,16 @@ public partial class MainWindow : Window
     {
         if (!settings.BackupPrune) return;
         var dir = OriginalBackup.ResolveFolder(settings.BackupFolder, settings.Folder);
-        if (dir == null) return;
         var (audio, value, unit) = (settings.Folder, settings.BackupPruneValue, settings.BackupPruneUnit);
-        try { await Task.Run(() => BackupPruner.Prune(dir, audio, value, unit, DateTime.UtcNow)); }
+        try
+        {
+            await Task.Run(() =>
+            {
+                if (dir != null) BackupPruner.Prune(dir, audio, value, unit, DateTime.UtcNow);
+                // Local versions that lost against a newer one from Google Drive: same period as the backups.
+                if (AudioFolder.IsSet(audio)) BackupPruner.Prune(Path.Combine(audio, DriveSync.ReplacedFolder), audio, value, unit, DateTime.UtcNow, transcriptsToo: true);
+            });
+        }
         catch (Exception ex) { Log.Error("Backup prune failed", ex); }
     }
 

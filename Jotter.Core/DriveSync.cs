@@ -267,7 +267,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                     // Changed on both sides: the newer version wins. A local winner stays marked as changed and is uploaded below.
                     if (!RemoteIsNewer(r, path)) { Log.Info($"Drive: {r.Name} changed on both sides; the local version is newer and wins"); continue; }
                     Log.Info($"Drive: {r.Name} changed on both sides; the Drive version is newer and wins");
-                    KeepReplaced(path);
+                    if (!KeptReplaced(path, r, held, heldNames)) continue;
                 }
                 await DownloadAsync(r, path, ct);
                 Remember(e, r, path); down++;
@@ -285,7 +285,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 else if (RemoteIsNewer(r, path))
                 {
                     Log.Info($"Drive: a different local file named {r.Name} exists; the Drive version is newer and wins");
-                    KeepReplaced(path);
+                    if (!KeptReplaced(path, r, held, heldNames)) continue;
                     await DownloadAsync(r, path, ct);
                     var ne = new DriveSyncEntry(); Remember(ne, r, path); state.Files[r.Id] = ne; down++;
                 }
@@ -554,8 +554,28 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     /// <summary>True when the Drive version was modified after the local file.</summary>
     static bool RemoteIsNewer(DriveFile r, string path) => r.Modified > File.GetLastWriteTimeUtc(path);
 
-    /// <summary>The older local version that loses is kept in ".replaced" (ignored by the sync), never just thrown away.</summary>
-    void KeepReplaced(string path) => new OriginalBackup(Path.Combine(localDir, ".replaced")).Backup(path);
+    /// <summary>
+    /// The older local version that loses is kept in ".replaced" (ignored by the sync), never just thrown away. When that copy cannot
+    /// be made, only this file waits (left as it is here, not uploaded, not overwritten) and the rest of the sync goes on; the next
+    /// sync tries again.
+    /// </summary>
+    bool KeptReplaced(string path, DriveFile r, HashSet<string> held, HashSet<string> heldNames)
+    {
+        try
+        {
+            new OriginalBackup(Path.Combine(localDir, ReplacedFolder)).Backup(path);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            held.Add(r.Id); heldNames.Add(r.Name);
+            Log.Error($"Drive: the local {r.Name} could not be kept before the newer Drive version replaces it; left as it is until the next sync", ex);
+            return false;
+        }
+    }
+
+    /// <summary>Where local versions that lost against a newer one from Drive are kept (inside the audio folder, ignored by the sync).</summary>
+    public const string ReplacedFolder = ".replaced";
 
     async Task DownloadAsync(DriveFile r, string path, CancellationToken ct)
     {

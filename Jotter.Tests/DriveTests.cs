@@ -388,7 +388,24 @@ public class DriveSyncTests : IDisposable
         Assert.Equal("new", File.ReadAllText(Path.Combine(dir, "a.txt")));
     }
 
-    [Fact] public async Task A_failed_conflict_copy_stops_the_download_and_retry_keeps_both_local_versions()
+    [Fact] public async Task A_different_local_file_whose_copy_fails_is_neither_replaced_nor_uploaded_twice()
+    {
+        var d = new FakeDrive();
+        File.WriteAllText(Path.Combine(dir, "a.txt"), "made here");
+        File.SetLastWriteTimeUtc(Path.Combine(dir, "a.txt"), DateTime.UtcNow.AddDays(-1));
+        var id = d.Add("a.txt", "made on the phone", "text/plain");
+        d.Items[id] = d.Items[id] with { Meta = d.Items[id].Meta with { Modified = DateTime.UtcNow } };   // newer on Drive
+        File.WriteAllText(Path.Combine(dir, ".replaced"), "blocks the folder");
+        await Sync(d).SyncAsync();
+        Assert.Equal("made here", File.ReadAllText(Path.Combine(dir, "a.txt")));
+        Assert.Single(d.LiveNames);
+        File.Delete(Path.Combine(dir, ".replaced"));
+        await Sync(d).SyncAsync();
+        Assert.Equal("made on the phone", File.ReadAllText(Path.Combine(dir, "a.txt")));
+        Assert.Equal("made here", File.ReadAllText(Path.Combine(dir, ".replaced", "a.txt")));
+    }
+
+    [Fact] public async Task A_failed_conflict_copy_holds_only_that_file_and_retry_keeps_both_local_versions()
     {
         var d = new FakeDrive();
         var id = d.Add("a.txt", "original", "text/plain");
@@ -398,8 +415,13 @@ public class DriveSyncTests : IDisposable
         File.WriteAllText(path, "local edit");
         ChangeOnDrive(d, id, content: "remote edit", when: DateTime.UtcNow.AddDays(1));
         File.WriteAllText(copies, "blocks the folder");
-        await Assert.ThrowsAnyAsync<IOException>(() => Sync(d).SyncAsync());
+        d.Add("b.txt", "another note", "text/plain");
+        File.WriteAllText(Path.Combine(dir, "c.txt"), "new here");
+        await Sync(d).SyncAsync();   // no exception: only a.txt waits
         Assert.Equal("local edit", File.ReadAllText(path));
+        Assert.Equal("remote edit", Encoding.UTF8.GetString(d.Items[id].Data));   // the older local edit did not go up either
+        Assert.Equal("another note", File.ReadAllText(Path.Combine(dir, "b.txt")));   // the rest of the sync went on
+        Assert.Contains("c.txt", d.LiveNames);
         File.Delete(copies);
         Directory.CreateDirectory(copies);
         File.WriteAllText(Path.Combine(copies, "a.txt"), "earlier edit");

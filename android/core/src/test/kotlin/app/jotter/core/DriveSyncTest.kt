@@ -843,11 +843,16 @@ class DriveSyncTest {
         folder.put("a.txt", "local edit")
         drive.clock = 50_000
         drive.change(id, "remote edit")
+        drive.put("b.txt", "another note")
+        folder.put("c.txt", "new here")
         val full = object : LocalFolder by folder {
             override fun keepReplaced(name: String) = throw java.io.IOException("no space")
         }
-        assertFailsWith<java.io.IOException> { DriveSync(drive, full, "F", state, {}).run() }
+        DriveSync(drive, full, "F", state, {}).run()   // no exception: only a.txt waits
         assertEquals("local edit", folder.data["a.txt"])
+        assertEquals("remote edit", drive.items.getValue(id).data)   // the older local edit did not go up either
+        assertEquals("another note", folder.data["b.txt"])   // the rest of the sync went on
+        assertTrue(drive.items.values.any { it.file.name == "c.txt" })
         sync()
         assertEquals(listOf("a.txt"), folder.kept)
         assertEquals("remote edit", folder.data["a.txt"])

@@ -7,6 +7,8 @@ bzw. "## Version (Datum)") und gleich viele Einträge.
 
 ## Unreleased
 
+- Windows und Android: Lässt sich die Kopie einer lokalen Fassung, die gegen eine neuere auf Google Drive verliert, nicht sichern, wartet nur diese Notiz; der restliche Abgleich läuft weiter, und der nächste Abgleich versucht es erneut.
+- Windows und Android: „Backups löschen, die älter sind als“ räumt nach derselben Frist jetzt auch alte Kopien ersetzter lokaler Fassungen auf („.replaced“ unter Windows, „Replaced“ auf Android).
 - Windows und Android: Zwei gleichnamige Aufnahmen auf Google Drive behalten jeweils ihr eigenes Transkript, egal welche zuerst entstand oder transkribiert wurde, auch bei identischem Text oder Audio.
 - Windows und Android: Kann eine Aufnahme ihren neuen Namen von Google Drive noch nicht übernehmen, wartet ihr Transkript mit ihr, statt zu früh herunterzukommen oder zurückzubleiben.
 - Windows und Android: Lässt sich die Kopie einer lokalen Fassung, die gegen eine neuere auf Google Drive verliert, nicht sichern, wird die lokale Fassung nicht überschrieben. Unter Windows werden ältere Kopien in „.replaced“ auch nicht mehr überschrieben.
