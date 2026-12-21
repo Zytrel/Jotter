@@ -20,6 +20,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ApplyListWidth(settings.ListWidth);
+        SizeChanged += (_, _) => { ListColumn.MaxWidth = MaxListWidth(); if (ListColumn.ActualWidth > MaxListWidth()) ApplyListWidth(MaxListWidth()); };
         NoWhiteFlash.Apply(this);
         Strings.Language = settings.UiLanguage;
         ApplyLanguage();
@@ -125,6 +127,41 @@ public partial class MainWindow : Window
     }
 
     void Pause_Click(object sender, RoutedEventArgs e) => TogglePause();
+
+    // ---- Width of the note list: the divider moves it, the search box above follows it ----
+    const double MinListWidth = 260;
+
+    /// <summary>The list may take at most about half the window, so the name in the middle of the bar keeps its place.</summary>
+    double MaxListWidth() => ActualWidth <= 0 ? 1000 : Math.Max(MinListWidth, ActualWidth / 2 - 60);   // before the first layout there is no window width yet
+
+    void ApplyListWidth(double width)
+    {
+        width = Math.Clamp(width, MinListWidth, MaxListWidth());
+        ListColumn.Width = new GridLength(width);
+        ListColumn.MaxWidth = MaxListWidth();
+        HeaderListColumn.Width = new GridLength(Math.Max(120, width - 16));   // the bar has 16 px padding; the box ends 16 px before the list does
+    }
+
+    /// <summary>While dragging (and when the window is resized) the search box above keeps the width of the list.</summary>
+    void ListPanel_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        HeaderListColumn.Width = new GridLength(Math.Max(120, ListPanel.ActualWidth - 16));
+        UpdateSearchWidth();
+    }
+
+    /// <summary>The search box is as wide as the list (16 px margin on both sides).</summary>
+    void UpdateSearchWidth()
+    {
+        SearchBar.BeginAnimation(WidthProperty, null);
+        SearchBar.Width = Math.Max(120, ListPanel.ActualWidth - 32);
+    }
+
+    void ListSplitter_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        ApplyListWidth(ListColumn.ActualWidth);
+        settings.ListWidth = Math.Round(ListColumn.ActualWidth);
+        try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
+    }
 
     void TogglePause()
     {
@@ -290,7 +327,7 @@ public partial class MainWindow : Window
         var folderChanged = r.Folder != settings.Folder || folder != oldFolder;
         if (folderChanged) recordingCount = null;
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
-        settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction; settings.CloseWhileBusy = r.CloseWhileBusy; settings.ConfirmDelete = r.ConfirmDelete; settings.StartInTray = r.StartInTray;
+        settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction; settings.CloseWhileBusy = r.CloseWhileBusy; settings.ConfirmDelete = r.ConfirmDelete; settings.NormalizeAudio = r.NormalizeAudio; settings.TrimSilence = r.TrimSilence; settings.StartInTray = r.StartInTray;
         settings.BackupOriginals = r.BackupOriginals; settings.BackupFolder = r.BackupFolder;
         settings.BackupPrune = r.BackupPrune; settings.BackupPruneValue = r.BackupPruneValue; settings.BackupPruneUnit = r.BackupPruneUnit;
         settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
@@ -478,6 +515,7 @@ public partial class MainWindow : Window
 
     void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        if (ListColumn.ActualWidth > 0 && Math.Abs(settings.ListWidth - ListColumn.ActualWidth) > 1) { settings.ListWidth = Math.Round(ListColumn.ActualWidth); try { settings.Save(); } catch { } }
         if (!SaveTranscript())
         {
             if (!JotterMessage.ConfirmDiscard(this, status))
@@ -1343,9 +1381,12 @@ public partial class MainWindow : Window
         UpdateListHeader();
     }
 
+    void SearchClear_Click(object sender, RoutedEventArgs e) { SearchBox.Clear(); SearchBox.Focus(); }
+
     void Search_Changed(object sender, TextChangedEventArgs e)
     {
         SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SearchClearBtn.Visibility = SearchBox.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (IsLoaded) ApplyFilter();
     }
 
