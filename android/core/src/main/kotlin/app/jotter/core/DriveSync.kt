@@ -26,6 +26,11 @@ data class SyncEntry(
     val noteId: String = "",
     /** The Drive version with the original that was already fetched (or found here) for this file, so it is fetched only once. */
     val originFetched: String = "",
+    /**
+     * The SHA-256 of the original being put on Drive ahead of the edited recording; set until the edit is up, so an interrupted
+     * upload is resumed (the original on Drive is no newer version that wins over the edit here).
+     */
+    val uploadingOriginal: String = "",
 ) {
     val remoteUnknown get() = remoteSize < 0
 
@@ -93,9 +98,19 @@ class DriveSync(
     fun run(): DriveSyncReport {
         var down = 0; var up = 0; var renamed = 0; var removed = 0; var trashed = 0; var paired = 0; var originals = 0
 
-        var remoteFiles = remote.list(folderId)
-            .filter { !it.isFolder && !it.isGoogleDoc && safeName(it.name) && DriveSyncRules.isSupported(it.name) }
-            .groupBy { it.name.lowercase() }.map { (_, g) -> g.minBy { it.created } }   // Drive allows duplicate names; the oldest wins
+        var driveListing = remote.list(folderId).filter { !it.isFolder && !it.isGoogleDoc && safeName(it.name) && DriveSyncRules.isSupported(it.name) }
+
+        // Note ids: every Drive file gets the id of its note (files from before ids existed are paired by today's names, nothing is
+        // renamed), and a copy becomes a note of its own. From here on, a recording and its transcript are paired by this id. Done
+        // on the whole listing, before files of the same name are sorted out below, so that those are told apart too.
+        for ((fileId, note) in NoteIds.settle(driveListing.map { NoteIds.Item(it.id, it.name, it.created, it.noteId) })) {
+            remote.setNoteId(fileId, note)
+            driveListing = driveListing.map { if (it.id == fileId) it.copy(noteId = note) else it }
+            log("Drive: ${driveListing.first { it.id == fileId }.name} belongs to note $note")
+        }
+        var remoteFiles = settleDuplicates(driveListing)
+        for (r in remoteFiles) state[r.id]?.let { e -> if (r.noteId.isNotEmpty() && e.noteId != r.noteId) state[r.id] = e.copy(noteId = r.noteId) }
+        save()
         val remoteIds = remoteFiles.map { it.id }.toSet()
 
         // 1. Files that are gone from Drive. Unchanged here: remove locally. Changed here (or the Drive listing is empty, which
@@ -159,22 +174,18 @@ class DriveSync(
             log("Drive: renamed ${e.name} to ${now.name}")
         }
 
-        // Note ids: every Drive file gets the id of its note (files from before ids existed are paired by today's names, nothing is
-        // renamed), and a copy becomes a note of its own. From here on, a recording and its transcript are paired by this id.
-        val settled = NoteIds.settle(remoteFiles.map { NoteIds.Item(it.id, it.name, it.created, it.noteId) })
-        for ((fileId, note) in settled) {
-            remote.setNoteId(fileId, note)
-            remoteFiles = remoteFiles.map { if (it.id == fileId) it.copy(noteId = note) else it }
-            log("Drive: ${remoteFiles.first { it.id == fileId }.name} belongs to note $note")
-        }
-        for (r in remoteFiles) state[r.id]?.let { e -> if (r.noteId.isNotEmpty() && e.noteId != r.noteId) state[r.id] = e.copy(noteId = r.noteId) }
-        save()
-
-        // 3. Pull: new, renamed and changed files from Drive.
-        for (r in remoteFiles) {
+        // 3. Pull: new, renamed and changed files from Drive. Renames of files known here go first: a file that moves away frees
+        //    its name for the Drive file that has it now.
+        for (r in remoteFiles.sortedBy { f -> if (state[f.id]?.let { it.name != f.name } == true) 0 else 1 }) {
             val e = state[r.id]
             if (e == null) {
                 val own = local.stat(r.name)
+                if (own != null && state.values.any { it.name.equals(r.name, ignoreCase = true) }) {
+                    // The local file of that name belongs to another Drive file (its rename is held): never pair it with this one.
+                    held += r.id
+                    log("Drive: ${r.name} is the name of another synced file here; left for the next sync")
+                    continue
+                }
                 when {
                     own == null -> { download(r); down++ }
                     sameContent(own, r) -> state[r.id] = SyncEntry(r.name).withRemote(r).withLocal(own)   // same file already here: just link it
@@ -208,6 +219,13 @@ class DriveSync(
                 }
             }
             val file = local.stat(entry.name)
+            if (entry.uploadingOriginal.isNotEmpty() && r.sha256.equals(entry.uploadingOriginal, ignoreCase = true) && entry.remoteChanged(r)) {
+                // The original this device put up ahead of an edit that did not follow (the upload was cut short): no new version
+                // from elsewhere. The edit here is still marked as changed and goes up below.
+                state[r.id] = entry.withRemote(r); save()
+                log("Drive: resuming the upload of the edited ${r.name}")
+                continue
+            }
             if (entry.remoteUnknown) {
                 entry = entry.withRemote(r)   // first run after the one-way version: assume both sides are the same file
             } else if (entry.remoteChanged(r)) {
@@ -221,6 +239,10 @@ class DriveSync(
             } else entry = entry.withRemote(r)   // e.g. only renamed on Drive
             state[r.id] = entry; save()
         }
+
+        // A transcript made here for a recording whose rename is held waits with it: uploaded now, it stayed behind under the old
+        // name as a second text file. Once the recording takes its Drive name, the transcript goes along (followTranscript).
+        for (id in held) state[id]?.let { if (!NoteIds.isTranscript(it.name)) heldNames += NoteIds.transcriptName(it.name).lowercase() }
 
         paired = pairTranscripts(remoteFiles, held)
         originals = fetchOriginals(remoteFiles, held)
@@ -255,7 +277,9 @@ class DriveSync(
             var created: RemoteFile
             if (origin != null && original != null) {
                 // Edited before its first upload: the original goes up first and is kept as a version, then the edit goes on top.
+                // The file is remembered as changed here in between, so a cut-short run resumes with the edit (see uploadingOriginal).
                 created = remote.create(folderId, f.name, mime, null, note) { original() }
+                state[created.id] = SyncEntry(f.name, noteId = note, uploadingOriginal = origin).withRemote(created); save()
                 val kept = keep(created, origin)
                 created = remote.updateContent(created.id, mime, props) { local.open(f.name) }.let { if (kept != null) it.copy(originRevision = kept) else it }
             } else {
@@ -274,17 +298,23 @@ class DriveSync(
             val props = local.audioMark(e.name)
             val origin = originToKeep(e.name, props)
             val current = remoteFiles.firstOrNull { it.id == id }
-            var kept = current?.originRevision?.ifEmpty { null }
+            // A kept version only counts for the original it holds: another recording put under this name has another original.
+            var kept = current?.originRevision?.takeIf { it.isNotEmpty() && origin != null && current.originRevisionFor.equals(origin, ignoreCase = true) }
             if (origin != null && kept == null) {
                 // Before the edit replaces the Drive content: keep the original there as a version. It is either what Drive has
-                // right now, or the copy here, uploaded first.
+                // right now, or the copy here, uploaded first (remembered, so a cut-short run resumes with the edit).
                 val original = local.originalOf(e.name)
                 if (current != null && current.sha256.equals(origin, ignoreCase = true)) kept = keep(current, origin)
-                else if (original != null) kept = keep(remote.updateContent(id, mime, null) { original() }, origin)
+                else if (original != null) {
+                    state[id] = e.copy(uploadingOriginal = origin); save()
+                    val first = remote.updateContent(id, mime, null) { original() }
+                    state[id] = e.copy(uploadingOriginal = origin).withRemote(first); save()
+                    kept = keep(first, origin)
+                }
             }
             val updated = remote.updateContent(id, mime, props) { local.open(e.name) }
             if (origin != null && kept == null) keep(updated, origin)   // only states were recorded: the audio is the original
-            state[id] = e.withRemote(updated).withLocal(local.stat(e.name) ?: f); up++
+            state[id] = e.copy(uploadingOriginal = "").withRemote(updated).withLocal(local.stat(e.name) ?: f); up++
             log("Drive: updated ${e.name}"); save()
         }
 
@@ -301,6 +331,32 @@ class DriveSync(
         return DriveSyncReport(down, up, renamed, removed, trashed, paired = paired, originals = originals)
     }
 
+    /**
+     * Drive allows several files of one name. The oldest keeps the name; another one with the same content is the same file twice and
+     * is left out, as before. One with other content is another note (two devices gave two recordings one name): it gets a free name
+     * on Drive (the next counter of its minute, its recording's name for a transcript), so it comes down here as a note of its own
+     * instead of being hidden behind the first one.
+     */
+    private fun settleDuplicates(listed: List<RemoteFile>): List<RemoteFile> {
+        val taken = (listed.map { it.name } + local.list().map { it.name }).map { it.lowercase() }.toMutableSet()
+        val result = mutableListOf<RemoteFile>()
+        for ((key, group) in listed.groupBy { it.name.lowercase() }.entries.sortedBy { NoteIds.isTranscript(it.key) }) {
+            val ordered = group.sortedWith(compareBy<RemoteFile> { it.created }.thenBy { it.id })
+            result += ordered[0]
+            for (other in ordered.drop(1)) {
+                if (other.md5.isNotEmpty() && other.md5.equals(ordered[0].md5, ignoreCase = true)) continue
+                val audio = if (NoteIds.isTranscript(other.name) && other.noteId.isNotEmpty())
+                    result.firstOrNull { it.noteId == other.noteId && !NoteIds.isTranscript(it.name) } else null
+                val target = audio?.let { NoteIds.transcriptName(it.name) }?.takeIf { it.lowercase() !in taken } ?: NoteIds.freeName(other.name, taken)
+                remote.rename(other.id, target)
+                taken += target.lowercase()
+                result += other.copy(name = target)
+                log("Drive: another note was also named ${other.name}; it is now $target")
+            }
+        }
+        return result
+    }
+
     /** The SHA-256 of the untouched original of an edited recording, when originals are kept here. */
     private fun originToKeep(name: String, props: AudioProps?): String? =
         props?.origin?.takeIf { it.isNotEmpty() && local.keepsOriginals && !NoteIds.isTranscript(name) }
@@ -308,7 +364,7 @@ class DriveSync(
     /** Keeps the Drive version of [file] when it is the original; returns its id, or null. */
     private fun keep(file: RemoteFile, origin: String): String? {
         if (file.headRevision.isEmpty() || !file.sha256.equals(origin, ignoreCase = true)) return null
-        remote.keepOriginal(file.id, file.headRevision)
+        remote.keepOriginal(file.id, file.headRevision, origin)
         log("Drive: kept the original of ${file.name} as a version on Drive")
         return file.headRevision
     }
@@ -324,6 +380,7 @@ class DriveSync(
             val rev = r.originRevision.ifEmpty { null } ?: continue
             val origin = r.audioOrigin.ifEmpty { null } ?: continue
             if (r.audioMark.isEmpty() || r.id in held || NoteIds.isTranscript(r.name)) continue
+            if (r.originRevisionFor.isNotEmpty() && !r.originRevisionFor.equals(origin, ignoreCase = true)) continue   // kept for an earlier original
             val e = state[r.id] ?: continue
             if (e.originFetched == rev || e.name != r.name || local.stat(r.name) == null) continue
             if (!local.hasOriginal(origin)) {

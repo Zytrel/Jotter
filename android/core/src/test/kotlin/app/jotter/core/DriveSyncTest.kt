@@ -34,7 +34,7 @@ private class FakeDrive : RemoteDrive {
     var revs = 0
     val revisions = mutableMapOf<Pair<String, String>, String>()
     val kept = mutableListOf<Pair<String, String>>()
-    override fun keepOriginal(id: String, revision: String) { kept += id to revision; items.getValue(id).let { it.file = it.file.copy(originRevision = revision) } }
+    override fun keepOriginal(id: String, revision: String, originSha256: String) { kept += id to revision; items.getValue(id).let { it.file = it.file.copy(originRevision = revision, originRevisionFor = originSha256) } }
     override fun downloadRevision(id: String, revision: String, sink: OutputStream) { calls += "revision $id $revision"; sink.write(revisions.getValue(id to revision).toByteArray()) }
     fun trashOnDrive(id: String) { items.remove(id); trashed += id }
 
@@ -47,7 +47,11 @@ private class FakeDrive : RemoteDrive {
         item.file = item.file.copy(audioMark = audio?.mark?.substringBefore(':').orEmpty(), audioOrigin = audio?.origin.orEmpty(), noteId = noteId.orEmpty())
         return item.file
     }
+    /** The upload with this number (1 = the first) fails, as when the connection drops. */
+    var failUpdateAt = 0
+    private var updates = 0
     override fun updateContent(id: String, mime: String, audio: AudioProps?, content: () -> InputStream): RemoteFile {
+        if (++updates == failUpdateAt) throw java.io.IOException("connection lost")
         calls += "update $id"
         change(id, content().readBytes().decodeToString())
         if (audio != null) items.getValue(id).let { it.file = it.file.copy(audioMark = audio.mark.substringBefore(':'), audioOrigin = audio.origin.orEmpty()) }
@@ -740,5 +744,110 @@ class DriveSyncTest {
         folder.edit("note.m4a", "normalized and trimmed")
         sync()
         assertEquals(1, drive.kept.size)
+    }
+
+    // Review of 214777b.
+
+    @Test fun anUploadCutShortAfterTheOriginalResumesWithTheEdit() {
+        folder.keeps = true
+        folder.edit("note.m4a", "normalized")
+        drive.failUpdateAt = 1   // the original is up, the edit is not
+        kotlin.test.assertFailsWith<java.io.IOException> { sync() }
+        val item = drive.items.values.single()
+        assertEquals(original, item.data)
+        item.file = item.file.copy(modified = 999_999)   // looks newer than the edit here
+        drive.failUpdateAt = 0
+        sync()
+        assertEquals("normalized", folder.data["note.m4a"])
+        assertEquals("normalized", drive.items.values.single().data)
+        assertTrue(folder.kept.isEmpty())
+        assertEquals(1, drive.kept.size)
+    }
+
+    @Test fun anUpdateThatStopsBetweenOriginalAndEditDoesNotRollTheEditBack() {
+        val id = drive.put("note.m4a", original)
+        sync()
+        folder.edit("note.m4a", "normalized")
+        sync()   // backups off: Drive has the edit, no original kept (as before)
+        folder.keeps = true
+        folder.edit("note.m4a", "normalized and trimmed")
+        drive.failUpdateAt = 3   // upload 1 was the first edit; the original goes up (2), the edit (3) fails
+        kotlin.test.assertFailsWith<java.io.IOException> { sync() }
+        assertEquals(original, drive.items.getValue(id).data)
+        drive.items.getValue(id).let { it.file = it.file.copy(modified = 999_999) }
+        drive.failUpdateAt = 0
+        sync()
+        assertEquals("normalized and trimmed", folder.data["note.m4a"])
+        assertEquals("normalized and trimmed", drive.items.getValue(id).data)
+        assertTrue(folder.kept.isEmpty())
+        assertEquals(original, drive.revisions.getValue(drive.kept.single()))
+        drive.change(id, original)   // restored on another device: a real change now, not the cut-short upload any more
+        sync()
+        assertEquals(original, folder.data["note.m4a"])
+    }
+
+    @Test fun anotherRecordingUnderTheSameNameGetsItsOwnKeptOriginal() {
+        folder.keeps = true
+        val id = drive.put("note.m4a", original)
+        val phone = Phone()
+        sync(); phone.sync()
+        folder.edit("note.m4a", "normalized")
+        sync(); phone.sync()
+        val other = "another recording"
+        folder.originals[sha256Of(other)] = other
+        folder.put("note.m4a", "another, normalized"); folder.marks["note.m4a"] = "N:" + sha256Of("another, normalized").uppercase(); folder.origins["note.m4a"] = sha256Of(other)
+        sync()
+        assertEquals(2, drive.kept.size)
+        assertTrue(drive.items.getValue(id).file.originRevisionFor.equals(sha256Of(other), ignoreCase = true))
+        assertEquals(1, phone.sync().originals)
+        assertEquals(other, phone.folder.originals[sha256Of(other)])
+    }
+
+    @Test fun twoNotesOfOneNameOnDriveBothComeDownUnderTheirOwnNames() {
+        val name = "2026-12-21 0503 - Test"
+        val a1 = drive.put("$name.m4a", "first recording", created = 1); val t1 = drive.put("$name.txt", "first transcript", created = 1)
+        val a2 = drive.put("$name.m4a", "second recording", created = 2); val t2 = drive.put("$name.txt", "second transcript", created = 2)
+        drive.setNoteId(a1, "N1"); drive.setNoteId(t1, "N1"); drive.setNoteId(a2, "N2"); drive.setNoteId(t2, "N2")
+        sync()
+        val all = listOf("$name.m4a", "$name.txt", "2026-12-21 0503 (2) - Test.m4a", "2026-12-21 0503 (2) - Test.txt").sorted()
+        assertEquals(all, folder.data.keys.sorted())
+        assertEquals("second recording", folder.data["2026-12-21 0503 (2) - Test.m4a"])
+        assertEquals("second transcript", folder.data["2026-12-21 0503 (2) - Test.txt"])
+        assertEquals(all, drive.names())
+        drive.calls.clear()
+        assertEquals(DriveSyncReport(), sync())
+    }
+
+    @Test fun aNoteUploadedHereUnderANameAnotherDeviceUsedFirstStaysHere() {
+        folder.put(titled, "recorded here")
+        sync()
+        drive.put(titled, "recorded on the watch", created = 0)   // the older one
+        sync()
+        assertEquals(setOf(titled, "2026-12-21 0503 (2) - Test.m4a"), folder.data.keys)
+        assertEquals("recorded on the watch", folder.data[titled])
+        assertEquals("recorded here", folder.data["2026-12-21 0503 (2) - Test.m4a"])
+        assertTrue(drive.trashed.isEmpty())
+    }
+
+    @Test fun theSameFileTwiceOnDriveIsStillTakenOnce() {
+        drive.put(old, "recorded"); drive.put(old, "recorded")
+        sync()
+        assertEquals(setOf(old), folder.data.keys)
+        assertTrue(drive.calls.none { it.startsWith("rename") })
+    }
+
+    @Test fun aTranscriptMadeForAHeldRecordingWaitsAndThenFollowsIt() {
+        val audio = drive.put(old, "recorded")
+        sync()
+        folder.refuseRename = true
+        folder.put(oldText, "transcript")
+        drive.rename(audio, titled)
+        sync()
+        assertEquals(listOf(titled), drive.names())   // nothing uploaded meanwhile
+        folder.refuseRename = false
+        sync()
+        assertEquals(setOf(titled, titledText), folder.data.keys)
+        assertEquals(listOf(titled, titledText), drive.names())
+        assertEquals("transcript", folder.data[titledText])
     }
 }
