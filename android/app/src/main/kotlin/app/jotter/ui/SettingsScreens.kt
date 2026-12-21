@@ -99,7 +99,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 /** Where the settings screens lead to. */
-enum class SettingsPage { Tuning, Files, Advanced, Cloud, About, Changelog }
+enum class SettingsPage { Tuning, Files, Advanced, Cloud, About, ReleaseNotes }
 
 /** The settings categories. */
 @Composable
@@ -132,7 +132,7 @@ fun SettingsTitle(page: SettingsPage) = stringResource(
         SettingsPage.Advanced -> R.string.settings_advanced
         SettingsPage.Cloud -> R.string.settings_cloud
         SettingsPage.About -> R.string.settings_about
-        SettingsPage.Changelog -> R.string.changelog
+        SettingsPage.ReleaseNotes -> R.string.release_notes
     },
 )
 

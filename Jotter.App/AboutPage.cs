@@ -14,8 +14,8 @@ static class AboutPage
     public const string RepoUrl = "https://github.com/Zytrel/Jotter";
     const string LicenseUrl = "https://www.gnu.org/licenses/gpl-3.0.html";
 
-    /// <summary>Logo, name and version, then links (changelog, source, license, issues) and credits.</summary>
-    public static StackPanel About(Action showChangelog)
+    /// <summary>Logo, name and version, then links (release notes, source, license, issues) and credits.</summary>
+    public static StackPanel About(Action showReleaseNotes)
     {
         var page = new StackPanel();
         var serif = (FontFamily)Application.Current.FindResource("SerifDisplay");
@@ -40,7 +40,7 @@ static class AboutPage
         });
 
         page.Group(Strings.Get("AboutLinks"));
-        page.Row(Strings.Get("Changelog"), Link(Strings.Get("AboutShowChangelog"), showChangelog));
+        page.Row(Strings.Get("ReleaseNotes"), Link(Strings.Get("AboutShowReleaseNotes"), showReleaseNotes));
         page.Row(Strings.Get("AboutSource"), Link("github.com/Zytrel/Jotter", () => Open(RepoUrl)));
         page.Row(Strings.Get("AboutLicense"), Link("GPL-3.0-or-later", () => Open(LicenseUrl)));
         page.Row(Strings.Get("AboutIssues"), Link(Strings.Get("AboutIssuesLink"), () => Open(RepoUrl + "/issues")));
@@ -56,23 +56,23 @@ static class AboutPage
         return page;
     }
 
-    /// <summary>The release notes: the built-in CHANGELOG.md, newest release first; the running version is marked.</summary>
-    public static StackPanel ChangelogPage()
+    /// <summary>The release notes: the built-in RELEASENOTES.md (German: RELEASENOTES.de.md), newest release first; the running version is marked.</summary>
+    public static StackPanel ReleaseNotesPage()
     {
         var page = new StackPanel();
         var serif = (FontFamily)Application.Current.FindResource("SerifDisplay");
-        var releases = Changelog.Load();
-        if (releases.Count == 0) { page.Note(Strings.Get("ChangelogMissing")); return page; }
+        var releases = ReleaseNotes.Load(Strings.Language);
+        if (releases.Count == 0) { page.Note(Strings.Get("ReleaseNotesMissing")); return page; }
         foreach (var release in releases)
         {
             var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, page.Children.Count == 0 ? 6 : 22, 0, 0) };
-            head.Children.Add(new TextBlock { Text = release.IsUnreleased ? Strings.Get("ChangelogUnreleased") : release.Version, FontFamily = serif, FontSize = 21, VerticalAlignment = VerticalAlignment.Center });
+            head.Children.Add(new TextBlock { Text = release.IsUnreleased ? Strings.Get("ReleaseNotesUnreleased") : release.Version, FontFamily = serif, FontSize = 21, VerticalAlignment = VerticalAlignment.Center });
             if (release.Version.Equals(VersionInfo.Current, StringComparison.OrdinalIgnoreCase))
             {
                 head.Children.Add(new Border
                 {
                     Background = SettingsLayout.Res("Gold"), CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 1, 8, 2), Margin = new Thickness(10, 2, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-                    Child = new TextBlock { Text = Strings.Get("ChangelogInstalled"), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = SettingsLayout.Res("OnGold") }
+                    Child = new TextBlock { Text = Strings.Get("ReleaseNotesInstalled"), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = SettingsLayout.Res("OnGold") }
                 });
             }
             page.Children.Add(head);

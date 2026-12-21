@@ -1,6 +1,6 @@
 import org.gradle.api.file.DirectoryProperty
-import org.gradle.api.file.RegularFileProperty
-import org.gradle.api.tasks.InputFile
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -50,11 +50,11 @@ android {
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
 
-/** Puts the repository's CHANGELOG.md into the app's assets, for the in-app changelog. */
-abstract class CopyChangelog : DefaultTask() {
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val source: RegularFileProperty
+/** Puts the repository's RELEASENOTES.md and RELEASENOTES.de.md into the app's assets, for the in-app release notes. */
+abstract class CopyReleaseNotes : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val sources: ConfigurableFileCollection
 
     @get:OutputDirectory
     abstract val output: DirectoryProperty
@@ -63,16 +63,16 @@ abstract class CopyChangelog : DefaultTask() {
     fun copy() {
         val dir = output.get().asFile
         dir.mkdirs()
-        source.get().asFile.copyTo(dir.resolve("CHANGELOG.md"), overwrite = true)
+        sources.forEach { it.copyTo(dir.resolve(it.name), overwrite = true) }
     }
 }
 
-val copyChangelog = tasks.register<CopyChangelog>("copyChangelog") {
-    source.set(rootProject.layout.projectDirectory.file("../CHANGELOG.md"))
+val copyReleaseNotes = tasks.register<CopyReleaseNotes>("copyReleaseNotes") {
+    sources.from(rootProject.file("../RELEASENOTES.md"), rootProject.file("../RELEASENOTES.de.md"))
 }
 
 androidComponents {
-    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(copyChangelog, CopyChangelog::output) }
+    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(copyReleaseNotes, CopyReleaseNotes::output) }
 }
 
 dependencies {

@@ -1,6 +1,8 @@
-# Changelog
+# Release Notes
 
-Notable changes to Jotter for Windows, Android and Wear OS. Newest first.
+Notable changes to Jotter for Windows, Android and Wear OS. Newest first. German: [RELEASENOTES.de.md](RELEASENOTES.de.md).
+
+Both files are built into the apps and shown under About > Release Notes. Keep them in step: same headings ("## Unreleased" or "## Version (date)") and the same number of entries.
 
 ## Unreleased
 

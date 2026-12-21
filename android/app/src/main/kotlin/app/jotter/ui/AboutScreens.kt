@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -47,8 +48,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.jotter.R
-import app.jotter.core.Changelog
-import app.jotter.core.ChangelogRelease
+import app.jotter.core.ReleaseNotes
+import app.jotter.core.ReleaseEntry
 
 const val REPO_URL = "https://github.com/Zytrel/Jotter"
 private const val LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
@@ -62,7 +63,7 @@ fun appVersion(context: Context): String = try {
 
 /** Logo, name and version, then links (what's new, source, license, issues) and credits. */
 @Composable
-fun AboutScreen(onChangelog: () -> Unit) {
+fun AboutScreen(onReleaseNotes: () -> Unit) {
     val context = LocalContext.current
     val uri = LocalUriHandler.current
     val version = remember { appVersion(context) }
@@ -91,7 +92,7 @@ fun AboutScreen(onChangelog: () -> Unit) {
             )
         }
         HorizontalDivider()
-        LinkRow(Icons.Filled.NewReleases, stringResource(R.string.changelog), null, external = false, onClick = onChangelog)
+        LinkRow(Icons.Filled.NewReleases, stringResource(R.string.release_notes), null, external = false, onClick = onReleaseNotes)
         LinkRow(Icons.Filled.Code, stringResource(R.string.about_source), "github.com/Zytrel/Jotter") { uri.openUri(REPO_URL) }
         LinkRow(Icons.Filled.Gavel, stringResource(R.string.about_license), "GPL-3.0-or-later") { uri.openUri(LICENSE_URL) }
         LinkRow(Icons.Filled.BugReport, stringResource(R.string.about_issues), null) { uri.openUri("$REPO_URL/issues") }
@@ -147,21 +148,23 @@ private fun Credit(name: String, what: String) {
     }
 }
 
-/** The release notes: CHANGELOG.md from the app's assets (copied in at build time), one section per release. */
+/** The release notes: RELEASENOTES.md or its German twin from the app's assets (copied in at build time), one section per release. */
 @Composable
-fun ChangelogScreen() {
+fun ReleaseNotesScreen() {
     val context = LocalContext.current
-    val releases = remember {
-        try {
-            Changelog.parse(context.assets.open("CHANGELOG.md").bufferedReader().use { it.readText() })
+    val language = LocalConfiguration.current.locales[0].language
+    val releases = remember(language) {
+        fun read(name: String) = try {
+            ReleaseNotes.parse(context.assets.open(name).bufferedReader().use { it.readText() })
         } catch (_: Exception) {
             emptyList()
         }
+        (if (language == "de") read("RELEASENOTES.de.md") else emptyList()).ifEmpty { read("RELEASENOTES.md") }
     }
     val current = remember { appVersion(context) }
     if (releases.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.changelog_missing), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.release_notes_missing), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         return
     }
@@ -171,13 +174,13 @@ fun ChangelogScreen() {
 }
 
 @Composable
-private fun ReleaseSection(release: ChangelogRelease, installed: Boolean) {
+private fun ReleaseSection(release: ReleaseEntry, installed: Boolean) {
     val colors = MaterialTheme.colorScheme
     val unreleased = release.version.equals("Unreleased", ignoreCase = true)
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (unreleased) stringResource(R.string.changelog_unreleased) else release.version,
+                if (unreleased) stringResource(R.string.release_notes_unreleased) else release.version,
                 fontFamily = SerifDisplay,
                 fontSize = 22.sp,
                 color = colors.onSurface,
@@ -186,7 +189,7 @@ private fun ReleaseSection(release: ChangelogRelease, installed: Boolean) {
                 Spacer(Modifier.width(10.dp))
                 Surface(shape = RoundedCornerShape(50), color = colors.primary) {
                     Text(
-                        stringResource(R.string.changelog_installed),
+                        stringResource(R.string.release_notes_installed),
                         Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.onPrimary,

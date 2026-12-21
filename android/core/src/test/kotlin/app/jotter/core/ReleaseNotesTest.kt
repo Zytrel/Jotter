@@ -6,11 +6,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class ChangelogTest {
+class ReleaseNotesTest {
     @Test
     fun readsReleasesDatesAndEntries() {
         val md = """
-            # Changelog
+            # Release Notes
 
             Intro text.
 
@@ -26,7 +26,7 @@ class ChangelogTest {
 
             ## 0.9 (2026-01-01)
         """.trimIndent()
-        val releases = Changelog.parse(md)
+        val releases = ReleaseNotes.parse(md)
         assertEquals(2, releases.size)
         assertEquals("Unreleased", releases[0].version)
         assertNull(releases[0].date)
@@ -37,10 +37,13 @@ class ChangelogTest {
     }
 
     @Test
-    fun repositoryChangelogParses() {
-        val file = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "CHANGELOG.md") }.firstOrNull { it.isFile } ?: return
-        val releases = Changelog.parse(file.readText())
+    fun repositoryReleaseNotesParses() {
+        val file = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "RELEASENOTES.md") }.firstOrNull { it.isFile } ?: return
+        val releases = ReleaseNotes.parse(file.readText())
         assertTrue(releases.isNotEmpty())
         assertTrue(releases.all { it.items.isNotEmpty() })
+        // The German file has the same releases with the same number of entries.
+        val german = ReleaseNotes.parse(File(file.parentFile, "RELEASENOTES.de.md").readText())
+        assertEquals(releases.map { Triple(it.version, it.date, it.items.size) }, german.map { Triple(it.version, it.date, it.items.size) })
     }
 }

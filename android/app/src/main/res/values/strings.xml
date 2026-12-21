@@ -132,10 +132,10 @@
     <string name="settings_about_summary">Version, release notes, license, credits</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_tagline">Speak a thought. Jotter writes it down and gives it a name.</string>
-    <string name="changelog">Release Notes</string>
-    <string name="changelog_unreleased">In development</string>
-    <string name="changelog_installed">Installed</string>
-    <string name="changelog_missing">The release notes are not part of this build.</string>
+    <string name="release_notes">Release Notes</string>
+    <string name="release_notes_unreleased">In development</string>
+    <string name="release_notes_installed">Installed</string>
+    <string name="release_notes_missing">The release notes are not part of this build.</string>
     <string name="about_source">Source code on GitHub</string>
     <string name="about_license">License</string>
     <string name="about_issues">Report a problem</string>
