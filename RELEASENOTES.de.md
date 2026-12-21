@@ -4,7 +4,7 @@ Wichtige Änderungen an Jotter für Windows, Android und Wear OS. Neueste zuerst
 
 Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Notes. Bitte synchron halten: gleiche Überschriften ("## Unreleased" bzw. "## Version (Datum)") und gleich viele Einträge.
 
-## Unreleased
+## 1.1.3-Alpha1 (2026-12-21)
 
 - Windows: Benennt Google Drive eine Notiz auf den Namen einer anderen Aufnahme auf diesem PC um, wird diese Aufnahme nicht mehr von Drive zurückgehalten, bis eine der beiden von Hand umbenannt wird. Wie auf Android geht sie als eigene Notiz hoch, bekommt den nächsten Zähler („(2)“), und die umbenannte Notiz übernimmt danach ihren neuen Namen.
 - Windows und Android: Das Suchen nach Klopfgeräuschen (Entklicken, unter Windows auch beim Öffnen einer Notiz) ist etwa zehnmal schneller, mit genau demselben Ergebnis. Eine 30-minütige Aufnahme brauchte dafür über eine Sekunde, jetzt etwa ein Zehntel.

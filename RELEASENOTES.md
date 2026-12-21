@@ -4,7 +4,7 @@ Notable changes to Jotter for Windows, Android and Wear OS. Newest first. German
 
 Both files are built into the apps and shown under Settings > Release Notes. Keep them in step: same headings ("## Unreleased" or "## Version (date)") and the same number of entries.
 
-## Unreleased
+## 1.1.3-Alpha1 (2026-12-21)
 
 - Windows: when Google Drive renames a note to the name of another recording on this PC, that recording is no longer held back from Drive until one of them is renamed by hand. As on Android, it goes up as a note of its own, gets the next counter ("(2)") and the renamed note then takes its new name.
 - Windows and Android: finding thumps (De-click, and opening a note on Windows) is about ten times faster; the result is exactly the same. A 30-minute recording took over a second for this, now about a tenth.
