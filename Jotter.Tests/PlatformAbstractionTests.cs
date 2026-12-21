@@ -9,6 +9,42 @@ public class LoudnessTests
     [Fact] public void Empty_is_left_alone() => Assert.Equal(1, Loudness.ComputeGain(0, 0, 0));
     [Fact] public void Quiet_audio_is_raised_to_minus_20_dBFS() => Assert.Equal(10, Loudness.ComputeGain(1000 * 0.01 * 0.01, 0.05f, 1000), 3); // rms 0.01 -> x10 (cap)
     [Fact] public void Peaks_limit_the_gain() => Assert.Equal(0.89 / 0.5, Loudness.ComputeGain(1000 * 0.05 * 0.05, 0.5f, 1000), 3);
+
+    /// <summary>50 windows a second of 100 samples each: silence, speech at the given level, silence.</summary>
+    static (double[] Squares, int[] Samples, float[] Peaks) Measured(int silentWindows, int speechWindows, float level)
+    {
+        int n = silentWindows * 2 + speechWindows;
+        var squares = new double[n]; var samples = new int[n]; var peaks = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            var v = i >= silentWindows && i < silentWindows + speechWindows ? level : 0.0005f;
+            squares[i] = 100.0 * v * v; samples[i] = 100; peaks[i] = v * 1.5f;
+        }
+        return (squares, samples, peaks);
+    }
+
+    [Fact] public void The_loudness_is_that_of_the_spoken_part_so_trimming_before_or_after_gives_the_same_volume()
+    {
+        var (squares, samples, peaks) = Measured(100, 150, 0.02f);   // 2 s silence, 3 s speech, 2 s silence
+        var keep = (Start: 1.65, End: 5.35);
+        var untrimmed = Loudness.SpeechGain(squares, samples, peaks, keep, trimmed: false);
+        // The same recording after the trim: only the windows of the part that was kept, and nothing left to cut.
+        int from = (int)(keep.Start / SilenceTrim.Window), to = (int)Math.Ceiling(keep.End / SilenceTrim.Window);
+        var trimmedFirst = Loudness.SpeechGain(squares[from..to], samples[from..to], peaks[from..to], null, trimmed: false);
+        Assert.Equal(trimmedFirst, untrimmed, 9);
+        Assert.Equal(untrimmed, Loudness.SpeechGain(squares, samples, peaks, keep, trimmed: true), 9);
+        // Measured over everything, the four seconds of silence would have made it louder.
+        Assert.True(untrimmed < Loudness.ComputeGain(squares.Sum(), peaks.Max(), samples.Sum()) - 0.5);
+    }
+
+    [Fact] public void A_bang_in_the_silence_limits_the_gain_only_while_it_stays_in_the_recording()
+    {
+        var (squares, samples, peaks) = Measured(100, 150, 0.02f);
+        peaks[10] = 0.8f;
+        var keep = (Start: 1.65, End: 5.35);
+        Assert.Equal(0.89 / 0.8, Loudness.SpeechGain(squares, samples, peaks, keep, trimmed: false), 3);   // peaks stay below -1 dBFS
+        Assert.True(Loudness.SpeechGain(squares, samples, peaks, keep, trimmed: true) > 3);                // the bang is cut off
+    }
     [Fact] public void Nearly_right_audio_is_not_touched() => Assert.Equal(1, Loudness.ComputeGain(1000 * 0.1 * 0.1, 0.4f, 1000));
     [Theory] [InlineData("a.m4a", true)] [InlineData("a.WAV", true)] [InlineData("a.mp3", false)] [InlineData("a.flac", false)]
     public void Only_m4a_and_wav_are_normalized(string name, bool expected) => Assert.Equal(expected, Loudness.CanNormalize(name));

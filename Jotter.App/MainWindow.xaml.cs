@@ -299,6 +299,14 @@ public partial class MainWindow : Window
 
     void Settings_Click(object sender, RoutedEventArgs e) => OpenSettings(false);
 
+    /// <summary>The folder symbol and the path: opens the audio folder in Explorer; without a folder, the dialog to choose one.</summary>
+    void Folder_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (!AudioFolder.IsSet(folder) || !Directory.Exists(folder)) { _ = PickFolderAsync(); return; }
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true }); }
+        catch (Exception ex) { Log.Error("Opening the audio folder failed", ex); SetStatus(ex.Message); }
+    }
+
     /// <summary>The cloud icon: Settings, straight to the Google Drive dialog.</summary>
     void DriveCloud_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => OpenSettings(true);
 
@@ -331,6 +339,7 @@ public partial class MainWindow : Window
         settings.BackupOriginals = r.BackupOriginals; settings.BackupFolder = r.BackupFolder;
         settings.BackupPrune = r.BackupPrune; settings.BackupPruneValue = r.BackupPruneValue; settings.BackupPruneUnit = r.BackupPruneUnit;
         settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
+        var declickChanged = settings.DeclickAudio != r.DeclickAudio;
         settings.DeclickAudio = r.DeclickAudio;
         var channelChanged = settings.UpdatePrereleases != r.UpdatePrereleases;
         settings.CheckForUpdates = r.CheckForUpdates; settings.AutoUpdate = r.AutoUpdate; settings.UpdatePrereleases = r.UpdatePrereleases; settings.UpdatePopup = r.UpdatePopup;
@@ -345,6 +354,8 @@ public partial class MainWindow : Window
         UpdateWatching();
         UpdateDrivePoll();
         _ = UpdateTickAsync();
+        // The offers of the open recording were measured with the old switch (what Normalize and Trim would do changes with it).
+        if (declickChanged && !folderChanged && !driveChanged && Selected is { } shown) { peaksNote = null; LoadPeaks(shown); }
         if (folderChanged || driveChanged)
         {
             StopPlayback(); SetTranscript(null, "");
@@ -856,6 +867,12 @@ public partial class MainWindow : Window
             var api = new DriveClient(new GoogleAuth(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)) { AudioHistory = AudioTools.History };
             var sync = new DriveSync(api, d.FolderId, folder, audioHistory: AudioTools.History);
             var report = await Task.Run(() => sync.SyncAsync(token));
+            // Another device recorded a new edit status for the open recording (same audio): show it.
+            if (report.Marked > 0 && analyzedNote is { } marked && marked == Selected && NoteFiles.FindAudio(folder, marked) is { } markedPath)
+            {
+                var edit = await Task.Run(() => ReadAudioEdit(markedPath));
+                if (analyzedNote == marked && Selected == marked) { audioEdit = edit; RenderAudioActions(); }
+            }
             if (report.Downloaded > 0 && Selected is { } open && HasAudio(open))
             {
                 Wave.Peaks = null;
@@ -1217,6 +1234,7 @@ public partial class MainWindow : Window
         if (!SaveTranscript()) return;
         scanning = true;
         runCts = new CancellationTokenSource();
+        StatusKey = "Working"; SetStatus("");
         string? renamedTo = null; string error = "";
         try
         {
@@ -1232,6 +1250,7 @@ public partial class MainWindow : Window
         finally
         {
             scanning = false; runCts?.Dispose(); runCts = null;
+            StatusKey = "Ready"; UpdateHeader();
             if (renamedTo != null) { if (editedNotes.Remove(name)) editedNotes.Add(renamedTo); unread.Rename(name, renamedTo); RefreshList(); NotesList.SelectedItem = renamedTo; }
             NotesList_SelectionChanged(null!, null!);
         }
@@ -1369,10 +1388,11 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Applies the search box and the "Unread" filter to the notes that are already known (no new look at the folder).</summary>
-    void ApplyFilter()
+    /// <param name="keepOpen">false when the user switches the filter: it then shows the unread notes only, also when the open note is not one of them.</param>
+    void ApplyFilter(bool keepOpen = true)
     {
         var sel = Selected;
-        var names = Filtered(allNames, keep: sel);
+        var names = Filtered(allNames, keep: keepOpen ? sel : null);
         if (NotesList.ItemsSource is not List<string> current || !current.SequenceEqual(names))
         {
             SetNotes(names);
@@ -1396,7 +1416,9 @@ public partial class MainWindow : Window
         else if (e.Key == System.Windows.Input.Key.Down) { e.Handled = true; NotesList.Focus(); }
     }
 
-    void UnreadFilter_Click(object sender, RoutedEventArgs e) => ApplyFilter();
+    // The open note is always read. It only stays in the filtered list when it was opened from that list (see Filtered),
+    // not when the filter is switched on over it: "Unread 0" used to show the open note all the same.
+    void UnreadFilter_Click(object sender, RoutedEventArgs e) => ApplyFilter(keepOpen: false);
 
     /// <summary>"Unread 3" on the filter, and the "nothing found" text when a search or the filter leaves the list empty.</summary>
     void UpdateListHeader()
@@ -1570,13 +1592,17 @@ public partial class MainWindow : Window
         var dir = folder;
         var declickSetting = settings.DeclickAudio;
         var backup = OriginalBackup.FromSettings(true, settings.BackupFolder, dir);
-        if (action != AudioAction.Restore && !markOnly && edit == null && !settings.BackupOriginals &&
+        // No receipt, or one that only records states: the audio is still as it was recorded and no copy of it is kept.
+        var unsaved = edit == null || edit.Unsaved;
+        if (action != AudioAction.Restore && !markOnly && unsaved && !settings.BackupOriginals &&
             JotterMessage.Show(this, Strings.Get("EditBackup", backup?.Folder ?? ""), "Jotter", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
         if (scanning && !await ReadyForActionAsync() || name != Selected || dir != folder || audioEdit != edit) return;
         scanning = true;
         StopPlayback();
         AudioActions.IsEnabled = false;
         PlayBtn.IsEnabled = false;
+        Wave.Working = true;   // the bars move like a wave until the edit is done
+        StatusKey = "Working"; SetStatus("");   // the status line used to say "idle" during a clicked edit
         try
         {
             var updated = await Task.Run(() =>
@@ -1587,7 +1613,7 @@ public partial class MainWindow : Window
                     if (AudioTools.History.Read(path) != edit) throw new IOException(Strings.Get("AudioChanged"));
                     if (!markOnly)
                     {
-                        var copy = edit == null ? backup?.Backup(path) : null;
+                        var copy = unsaved ? backup?.Backup(path) : null;
                         new AudioTools { Declick = declick }.EditInPlace(path, action == AudioAction.Normalize, action == AudioAction.Trim, copy);
                     }
                     // Also when the audio stayed the same (nothing to change): the action is done.
@@ -1620,6 +1646,8 @@ public partial class MainWindow : Window
             AudioActions.IsEnabled = true;
             PlayBtn.IsEnabled = Selected is { } selected && HasAudio(selected);
             scanning = false;
+            Wave.Working = false;
+            StatusKey = "Ready"; UpdateHeader();   // an error text set in the catch above stays
         }
         if (dir == folder) await SyncNowAsync();
     }

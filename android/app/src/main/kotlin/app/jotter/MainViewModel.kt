@@ -34,7 +34,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -109,7 +111,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val info = AudioInfoCache(app)
     val drive = DriveManager.get(app)
     private var lastPurge = 0L
-    val player = AudioPlayer(app, viewModelScope, takeFocus = { _state.value.settings.pauseOthersPlaying }) { message -> _state.update { it.copy(message = "Cannot play this file: $message") } }
+    val player = AudioPlayer(app, viewModelScope, takeFocus = { _state.value.settings.pauseOthersPlaying }) { message -> _state.update { it.copy(message = text(R.string.error_play, message)) } }
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -132,7 +134,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { drive.localChanges.collect { refresh() } }
         // Back online after a failed Drive run: try again right away, so the cloud icon does not stay red until the next change.
         viewModelScope.launch { online.drop(1).collect { if (it && drive.enabled && drive.state.value.error != null) driveSync() } }
+        // Another device changed what it did to the open recording (same audio, new state): show it.
+        viewModelScope.launch {
+            drive.state.map { it.audio }.distinctUntilChanged().drop(1).collect {
+                val key = _state.value.selectedKey
+                if (key != null && !_state.value.audioBusy) analyzeAudio(key)
+            }
+        }
     }
+
+    private fun text(id: Int, vararg args: Any?): String = getApplication<Application>().getString(id, *args)
 
     private fun reloadSettings() {
         val s = settingsStore.load()
@@ -170,11 +181,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) { all = store.list() }
                 withContext(Dispatchers.IO) { unread.sync(s.folderUri, all.map { it.baseName }) }
                 publish(all)
-                if (process) autoProcess(store)
-                if (process && _state.value.cloudReady) runPipeline(store, all.filter { !it.named || it.transcript == null })
+                // A recording that something else wrote a moment ago may still be growing: it waits, for the processing and
+                // for the cloud alike (a note that got its title first would never be processed, and half a file is no note).
+                val waiting = if (process) stillWritten(all) else emptySet()
+                if (process) autoProcess(store, waiting)
+                if (process && _state.value.cloudReady) runPipeline(store, all.filter { (!it.named || it.transcript == null) && it.baseName !in waiting })
+                if (waiting.isNotEmpty()) processLater()
             }
             driveSync()
             runPendingRefresh()
+        }
+    }
+
+    /** Unnamed recordings that were written within the last moments by something other than this app (see [NoteStore.createAudio]). */
+    private fun stillWritten(notes: List<Note>): Set<String> {
+        val now = System.currentTimeMillis()
+        return notes.filter { !it.named && now - it.modifiedAt in 0..SETTLE_MS && !NoteStore.wroteCompletely(it.fileName) }.mapTo(HashSet()) { it.baseName }
+    }
+
+    private var laterJob: Job? = null
+
+    /** Processes again once the recordings that were still being written have settled. */
+    private fun processLater() {
+        laterJob?.cancel()
+        laterJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(SETTLE_MS + 500)
+            refresh(process = true)
         }
     }
 
@@ -192,19 +224,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * De-click, normalize and trim new recordings (not yet titled) as the Processing settings say, before they are transcribed.
      * Each content is looked at once; a failure leaves the recording as it is.
      */
-    private suspend fun autoProcess(store: NoteStore) {
+    private suspend fun autoProcess(store: NoteStore, waiting: Set<String>) {
         val s = _state.value.settings
         if (!(s.declickAudio || s.normalizeAudio || s.trimSilence)) return
-        // A file that was written a moment ago may still be growing: it is taken on the next refresh.
-        val now = System.currentTimeMillis()
-        val pending = all.filter { !it.named && AudioEditor.editable(it) && now - it.modifiedAt > 3_000 }
+        val pending = all.filter { !it.named && AudioEditor.editable(it) && it.baseName !in waiting }
         if (pending.isEmpty()) return
         val editor = AudioEditor(getApplication(), store)
         var changed = false
         pending.forEachIndexed { i, note ->
             _state.update { it.copy(status = Status.Working(i, pending.size)) }
             withContext(Dispatchers.IO) {
-                runCatching { if (editor.autoProcess(note, s)) changed = true }
+                runCatching { if (editor.autoProcess(note, s, drive.state.value.audio[note.fileName])) changed = true }
                     .onFailure { android.util.Log.w("Jotter", "Processing ${note.fileName} failed: ${it.message}") }
             }
         }
@@ -217,7 +247,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun runPipeline(store: NoteStore, pending: List<Note>) {
         if (pending.isEmpty()) return
-        val pipeline = Pipeline(_state.value.settings, secrets)
+        val pipeline = Pipeline(getApplication(), _state.value.settings, secrets)
         pending.forEachIndexed { i, note ->
             _state.update { it.copy(status = Status.Working(i, pending.size)) }
             runOne(store, pipeline, note, allowDelete = !note.named, renameToTitle = !note.named)
@@ -350,7 +380,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!AudioEditor.editable(note)) { _state.update { it.copy(audio = null) }; return }
         val store = store() ?: return
         val declick = _state.value.settings.declickAudio
-        val mark = drive.state.value.audioMarks[note.fileName].orEmpty()
+        val mark = drive.state.value.audio[note.fileName]
         analysisJob = viewModelScope.launch {
             val job = coroutineContext[Job]
             val audio = withContext(Dispatchers.IO) {
@@ -368,8 +398,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun editAudio(action: AudioAction?, keepOriginal: Boolean = false) = audioJob { store, note, audio, editor ->
         val s = _state.value.settings
-        val mark = drive.state.value.audioMarks[note.fileName].orEmpty()
-        if (action == null) editor.restore(note, audio.digest)
+        val mark = drive.state.value.audio[note.fileName]
+        if (action == null) editor.restore(note, audio.digest, mark)
         else editor.edit(note, action, s.declickAudio, s.backupOriginals || keepOriginal, mark, audio.digest)
     }
 
@@ -391,7 +421,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // The player lets go of the file while it is rewritten; it is loaded again below.
                 player.release()
                 val failure = withContext(Dispatchers.IO) { runCatching { block(store, note, audio, AudioEditor(getApplication(), store)) }.exceptionOrNull() }
-                if (failure != null) _state.update { it.copy(message = "Could not edit the recording: ${failure.message}") }
+                if (failure != null) _state.update { it.copy(message = text(R.string.error_edit_audio, failure.message)) }
                 withContext(Dispatchers.IO) { all = store.list() }
                 publish(all)
                 _state.update { it.copy(audioBusy = false) }
@@ -418,7 +448,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // The saved text is the shown transcript now (the Save button compares against it).
                     _state.update { if (it.selectedKey == key) it.copy(transcript = text) else it }
                     driveSync()
-                }.onFailure { m -> _state.update { it.copy(message = "Could not save the transcript: ${m.message}") } }
+                }.onFailure { m -> _state.update { it.copy(message = text(R.string.error_save_transcript, m.message)) } }
             }
         }
     }
@@ -433,7 +463,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         job = viewModelScope.launch {
             lock.withLock {
                 _state.update { it.copy(status = Status.Working(0, 1)) }
-                runOne(store, Pipeline(_state.value.settings, secrets), note, allowDelete = false)
+                runOne(store, Pipeline(getApplication(), _state.value.settings, secrets), note, allowDelete = false)
                 _state.update { it.copy(status = Status.Idle) }
                 withContext(Dispatchers.IO) { all = store.list() }
                 publish(all)
@@ -454,7 +484,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 newBase = NoteNaming.renamedFor(note.baseName, newTitle, others, store.fallbackTime(note))
                 (newBase == note.baseName || store.rename(note, newBase)).also { if (it) unread.rename(note.baseName, newBase) }
             }
-            if (!ok) _state.update { it.copy(message = "The storage provider refused to rename the file.") }
+            if (!ok) _state.update { it.copy(message = text(R.string.error_rename_refused)) }
             withContext(Dispatchers.IO) { all = store.list() }
             publish(all)
             if (ok) player.renamed(key, newBase, NoteNaming.titleOf(newBase))
@@ -472,7 +502,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val failure = withContext(Dispatchers.IO) {
                 runCatching { if (toTrash) store.moveToTrash(note) else store.delete(note) }.exceptionOrNull()
             }
-            if (failure != null) _state.update { it.copy(message = "Could not delete the recording: ${failure.message}") }
+            if (failure != null) _state.update { it.copy(message = text(R.string.error_delete, failure.message)) }
             if (_state.value.selectedKey == key) select(null)
             withContext(Dispatchers.IO) { all = store.list(); unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
             publish(all)
@@ -548,15 +578,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun restore(item: TrashItem) = trashAction("restore") { it.restore(item) }
-    fun deleteForever(item: TrashItem) = trashAction("delete") { it.deleteForever(item) }
-    fun emptyTrash() = trashAction("empty the folder") { store -> store.listTrash().forEach { store.deleteForever(it) } }
+    fun restore(item: TrashItem) = trashAction(R.string.error_trash_restore) { it.restore(item) }
+    fun deleteForever(item: TrashItem) = trashAction(R.string.error_trash_delete) { it.deleteForever(item) }
+    fun emptyTrash() = trashAction(R.string.error_trash_empty) { store -> store.listTrash().forEach { store.deleteForever(it) } }
 
-    private fun trashAction(what: String, action: (NoteStore) -> Unit) {
+    private fun trashAction(error: Int, action: (NoteStore) -> Unit) {
         val store = store() ?: return
         viewModelScope.launch {
             val failure = withContext(Dispatchers.IO) { runCatching { action(store) }.exceptionOrNull() }
-            if (failure != null) _state.update { it.copy(message = "Could not $what: ${failure.message}") }
+            if (failure != null) _state.update { it.copy(message = text(error, failure.message)) }
             val items = withContext(Dispatchers.IO) { runCatching { store.listTrash() }.getOrDefault(emptyList()) }
             _state.update { it.copy(trash = items) }
             withContext(Dispatchers.IO) { all = store.list() }
@@ -624,6 +654,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val PURGE_EVERY_MS = 60L * 60 * 1000
+        /** How long a recording written by another app is left alone: it may still be growing. */
+        const val SETTLE_MS = 3_000L
     }
 
     override fun onCleared() {

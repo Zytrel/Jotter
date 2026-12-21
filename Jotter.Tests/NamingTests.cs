@@ -117,3 +117,19 @@ public class RenameTitleTests
         Assert.True(NoteNaming.IsAlreadyNamed(name));
     }
 }
+
+public class RecordingKeyTests
+{
+    [Theory]
+    [InlineData("2026-12-21 0503", "2026-12-21 0503 1")]
+    [InlineData("2026-12-21 0503 - Testaufnahme", "2026-12-21 0503 1")]
+    [InlineData("2026-12-21 0503h Titel", "2026-12-21 0503 1")]
+    [InlineData("2026-12-21 0503 (2) - Titel", "2026-12-21 0503 2")]
+    public void The_key_stays_the_same_when_a_title_is_added(string name, string key) => Assert.Equal(key, NoteNaming.RecordingKey(name));
+
+    [Theory]
+    [InlineData("Recording 2026-12-05 15-52")]
+    [InlineData("2026-12-21 05031 Titel")]
+    [InlineData("note")]
+    public void Names_without_a_recording_time_have_no_key(string name) => Assert.Null(NoteNaming.RecordingKey(name));
+}

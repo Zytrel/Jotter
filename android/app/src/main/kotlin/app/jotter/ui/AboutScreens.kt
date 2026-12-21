@@ -50,7 +50,7 @@ import app.jotter.R
 import app.jotter.core.ReleaseNotes
 import app.jotter.core.ReleaseEntry
 
-const val HOMEPAGE_URL = "https://pji-soft.github.io/Jotter"
+const val HOMEPAGE_URL = "https://pji-soft.github.io/jotter.html"
 const val REPO_URL = "https://github.com/Zytrel/Jotter"
 private const val LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
 
@@ -92,7 +92,7 @@ fun AboutScreen() {
             )
         }
         HorizontalDivider()
-        LinkRow(Icons.Filled.Home, stringResource(R.string.about_homepage), "pji-soft.github.io/Jotter") { uri.openUri(HOMEPAGE_URL) }
+        LinkRow(Icons.Filled.Home, stringResource(R.string.about_homepage), "pji-soft.github.io/jotter.html") { uri.openUri(HOMEPAGE_URL) }
         // The desktop app is the other half of Jotter; the homepage has its download.
         LinkRow(Icons.Filled.Computer, stringResource(R.string.about_windows), stringResource(R.string.about_windows_hint)) { uri.openUri(HOMEPAGE_URL) }
         LinkRow(Icons.Filled.Gavel, stringResource(R.string.about_license), "GPL-3.0-or-later") { uri.openUri(LICENSE_URL) }

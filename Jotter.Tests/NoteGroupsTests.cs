@@ -11,7 +11,8 @@ public class NoteGroupsTests
     [Theory]
     [InlineData("2026-12-20", NoteGroup.Today)]
     [InlineData("2026-12-21", NoteGroup.Today)]       // a clock that runs ahead
-    [InlineData("2026-12-19", NoteGroup.ThisWeek)]
+    [InlineData("2026-12-19", NoteGroup.Yesterday)]
+    [InlineData("2026-12-18", NoteGroup.ThisWeek)]
     [InlineData("2026-12-14", NoteGroup.ThisWeek)]
     [InlineData("2026-12-13", NoteGroup.ThisMonth)]
     [InlineData("2026-12-01", NoteGroup.ThisMonth)]
@@ -22,14 +23,16 @@ public class NoteGroupsTests
 
     [Fact] public void The_week_begins_on_the_given_day()
     {
-        // With Sunday as the first day, today opens the week: yesterday already belongs to "this month".
-        Assert.Equal(NoteGroup.ThisMonth, Of("2026-12-19", DayOfWeek.Sunday));
+        // With Sunday as the first day, today opens the week: the day before yesterday already belongs to "this month".
+        Assert.Equal(NoteGroup.ThisMonth, Of("2026-12-18", DayOfWeek.Sunday));
+        Assert.Equal(NoteGroup.Yesterday, Of("2026-12-19", DayOfWeek.Sunday));
     }
 
     [Fact] public void This_week_reaches_back_over_the_turn_of_the_year()
     {
         var friday = new DateTime(2027, 1, 1);
         Assert.Equal(NoteGroup.ThisWeek, NoteGroups.Of(new DateTime(2026, 12, 28), friday, DayOfWeek.Monday));
+        Assert.Equal(NoteGroup.Yesterday, NoteGroups.Of(new DateTime(2026, 12, 31), friday, DayOfWeek.Monday));
         Assert.Equal(NoteGroup.Older, NoteGroups.Of(new DateTime(2026, 12, 27), friday, DayOfWeek.Monday));
     }
 }

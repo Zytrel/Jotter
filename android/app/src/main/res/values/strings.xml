@@ -49,6 +49,7 @@
     <string name="unit_weeks">weeks</string>
     <string name="unit_months">months</string>
     <string name="group_today">Today</string>
+    <string name="group_yesterday">Yesterday</string>
     <string name="group_week">This week</string>
     <string name="group_month">This month</string>
     <string name="group_year">This year</string>
@@ -217,4 +218,20 @@
     <string name="cloud_pending">Waiting for the cloud service</string>
     <string name="cloud_error">Cloud processing failed</string>
     <string name="cache_only">Cache only</string>
+    <string name="opus_not_processed">Opus (.ogg) recordings stay as they are: de-click, normalize and trim only work on AAC (.m4a) recordings.</string>
+    <string name="audio_error_changed">The recording changed. Open it again.</string>
+    <string name="audio_error_no_original">There is no original of this recording on this phone.</string>
+    <string name="audio_error_original_gone">The original “%1$s” is no longer in the Backup folder.</string>
+    <string name="audio_error_original_changed">The original in the Backup folder was changed.</string>
+    <string name="error_play">Cannot play this file: %1$s</string>
+    <string name="error_edit_audio">Could not edit the recording: %1$s</string>
+    <string name="error_save_transcript">Could not save the transcript: %1$s</string>
+    <string name="error_rename_refused">The storage provider refused to rename the file.</string>
+    <string name="error_delete">Could not delete the recording: %1$s</string>
+    <string name="error_trash_restore">Could not restore the recording: %1$s</string>
+    <string name="error_trash_delete">Could not delete the recording for good: %1$s</string>
+    <string name="error_trash_empty">Could not empty the folder: %1$s</string>
+    <string name="pipeline_too_large">%1$s is larger than 25 MB, which providers do not accept.</string>
+    <string name="pipeline_no_speech">No speech found in %1$s.</string>
+    <string name="pipeline_rename_refused">The storage provider refused to rename %1$s.</string>
 </resources>

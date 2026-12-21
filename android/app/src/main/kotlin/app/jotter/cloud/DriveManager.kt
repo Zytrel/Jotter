@@ -13,6 +13,7 @@ import app.jotter.core.DriveSync
 import app.jotter.core.DriveSyncReport
 import app.jotter.core.ReadMarks
 import app.jotter.data.NoteStore
+import app.jotter.data.SyncedAudio
 import app.jotter.data.UnreadTracker
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -39,7 +40,8 @@ data class DriveUiState(
     val error: String? = null,
     /** Google no longer grants access silently: the user has to sign in again (shown as a button, not as an error text). */
     val needsSignIn: Boolean = false,
-    val audioMarks: Map<String, String> = emptyMap(),
+    /** What Drive knows about the audio of the files, by file name: what was done to it (on any device) and its original's digest. */
+    val audio: Map<String, SyncedAudio> = emptyMap(),
 )
 
 /**
@@ -49,8 +51,8 @@ data class DriveUiState(
 class DriveManager private constructor(private val app: Application) {
     private val store = DriveStore(app)
     private val lock = Mutex()
-    private fun audioMarks() = store.entries().values.filter { it.audioMark.isNotEmpty() }.associate { it.name to it.audioMark }
-    private val _state = MutableStateFlow(DriveUiState(store.enabled, store.email, lastSync = store.lastSync, audioMarks = audioMarks()))
+    private fun audio() = store.entries().values.filter { it.audioMark.isNotEmpty() }.associate { it.name to SyncedAudio(it.audioMark, it.audioOrigin, it.sha256) }
+    private val _state = MutableStateFlow(DriveUiState(store.enabled, store.email, lastSync = store.lastSync, audio = audio()))
     val state: StateFlow<DriveUiState> = _state.asStateFlow()
 
     val enabled get() = store.enabled
@@ -109,8 +111,8 @@ class DriveManager private constructor(private val app: Application) {
             try {
                 val report = withContext(Dispatchers.IO) { run(store, toTrash) }
                 this.store.lastSync = System.currentTimeMillis()
-                val marks = withContext(Dispatchers.IO) { audioMarks() }
-                _state.update { it.copy(syncing = false, error = null, needsSignIn = false, lastSync = this.store.lastSync, audioMarks = marks) }
+                val marks = withContext(Dispatchers.IO) { audio() }
+                _state.update { it.copy(syncing = false, error = null, needsSignIn = false, lastSync = this.store.lastSync, audio = marks) }
                 if (report.localChanged) _localChanges.tryEmit(Unit)
                 report
             } catch (e: Exception) { fail(e); null }

@@ -22,24 +22,27 @@ private class FakeDrive : RemoteDrive {
         items[id] = Item(RemoteFile(id, name, "application/octet-stream", data.length.toLong(), md5, created, modified), data)
         return id
     }
-    fun rename(id: String, name: String) { items.getValue(id).let { it.file = it.file.copy(name = name, modified = ++clock) } }
     fun change(id: String, data: String) { items.getValue(id).let { it.data = data; it.file = it.file.copy(size = data.length.toLong(), md5 = data, modified = ++clock) } }
     fun trashOnDrive(id: String) { items.remove(id); trashed += id }
 
     override fun list(folderId: String) = items.values.map { it.file }
     override fun download(id: String, sink: OutputStream) { calls += "download $id"; sink.write(items.getValue(id).data.toByteArray()) }
-    override fun create(folderId: String, name: String, mime: String, audioProperty: String?, content: () -> InputStream): RemoteFile {
+    override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, content: () -> InputStream): RemoteFile {
         calls += "create $name"
         val id = put(name, content().readBytes().decodeToString())
         val item = items.getValue(id)
-        item.file = item.file.copy(audioMark = audioProperty?.substringBefore(':').orEmpty())
+        item.file = item.file.copy(audioMark = audio?.mark?.substringBefore(':').orEmpty(), audioOrigin = audio?.origin.orEmpty())
         return item.file
     }
-    override fun updateContent(id: String, mime: String, audioProperty: String?, content: () -> InputStream): RemoteFile {
+    override fun updateContent(id: String, mime: String, audio: AudioProps?, content: () -> InputStream): RemoteFile {
         calls += "update $id"
         change(id, content().readBytes().decodeToString())
-        if (audioProperty != null) items.getValue(id).let { it.file = it.file.copy(audioMark = audioProperty.substringBefore(':')) }
+        if (audio != null) items.getValue(id).let { it.file = it.file.copy(audioMark = audio.mark.substringBefore(':'), audioOrigin = audio.origin.orEmpty()) }
         return items.getValue(id).file
+    }
+    override fun rename(id: String, name: String): RemoteFile {
+        calls += "rename $id $name"
+        items.getValue(id).let { it.file = it.file.copy(name = name, modified = ++clock); return it.file }
     }
     override fun trash(id: String) { calls += "trash $id"; items.remove(id); trashed += id }
     override fun markRead(id: String) { calls += "read $id"; items.getValue(id).let { it.file = it.file.copy(read = true, modified = ++clock) } }
@@ -72,7 +75,8 @@ private class FakeFolder : LocalFolder {
     override fun remove(name: String) { data.remove(name); times.remove(name); removed += name }
     override fun keepReplaced(name: String) { kept += name }
     val marks = mutableMapOf<String, String>()
-    override fun audioMark(name: String) = marks[name]
+    val origins = mutableMapOf<String, String>()
+    override fun audioMark(name: String) = marks[name]?.let { AudioProps(it, origins[name]) }
 }
 
 class DriveSyncTest {
@@ -96,6 +100,56 @@ class DriveSyncTest {
         drive.change(next.file.id, "original")
         sync()
         assertEquals("", state.values.single().audioMark)
+    }
+
+    @Test fun aRecordingThatGotItsTitleIsRenamedOnDriveNotUploadedAgain() {
+        val id = drive.put("2026-12-21 0503.m4a", "audio")
+        sync()
+        // Titled and normalized here: new name, new content.
+        folder.data.remove("2026-12-21 0503.m4a"); folder.times.remove("2026-12-21 0503.m4a")
+        folder.put("2026-12-21 0503 - Test.m4a", "audio, louder")
+        val report = sync()
+        assertTrue("rename $id 2026-12-21 0503 - Test.m4a" in drive.calls)
+        assertEquals(0, report.trashedOnDrive)
+        assertEquals(listOf("2026-12-21 0503 - Test.m4a"), drive.items.values.map { it.file.name })
+        assertEquals(id, drive.items.keys.single())   // the same Drive file, so other devices follow the rename
+        assertEquals("audio, louder", drive.items.getValue(id).data)
+        drive.calls.clear()
+        assertEquals(0, sync().uploaded)
+    }
+
+    @Test fun twoNewFilesOfOneMinuteAreNeverTakenForARename() {
+        drive.put("2026-12-21 0503.m4a", "audio")
+        sync()
+        folder.data.remove("2026-12-21 0503.m4a"); folder.times.remove("2026-12-21 0503.m4a")
+        folder.put("2026-12-21 0503 - One.m4a", "one")
+        folder.put("2026-12-21 0503 - Two.m4a", "two")
+        sync()
+        assertTrue(drive.calls.none { it.startsWith("rename") })
+        assertEquals(setOf("2026-12-21 0503 - One.m4a", "2026-12-21 0503 - Two.m4a"), drive.items.values.map { it.file.name }.toSet())
+    }
+
+    @Test fun theDigestOfTheOriginalTravelsWithAnEditedRecordingAlsoThroughARename() {
+        val origin = "EF".repeat(32)
+        folder.put("a.m4a", "edited")
+        folder.marks["a.m4a"] = "N:" + "AB".repeat(32)
+        folder.origins["a.m4a"] = origin
+        sync()
+        assertEquals(origin, drive.items.values.single().file.audioOrigin)
+        assertEquals(origin, state.values.single().audioOrigin)
+
+        // Renamed on another device: the new Drive file keeps mark and origin as long as the audio is the same.
+        val other = linkedMapOf<String, SyncEntry>()
+        val phone = FakeFolder()
+        val item = drive.items.values.single()
+        item.file = item.file.copy(sha256 = java.security.MessageDigest.getInstance("SHA-256").digest("edited".toByteArray()).toHexString())
+        DriveSync(drive, phone, "F", other, {}).run()
+        phone.rename("a.m4a", "b.m4a")
+        DriveSync(drive, phone, "F", other, {}).run()
+        val renamed = drive.items.values.single().file
+        assertEquals("b.m4a", renamed.name)
+        assertEquals("N", renamed.audioMark)
+        assertEquals(origin, renamed.audioOrigin)
     }
 
     @Test fun recordingsEditedHereAreUploadedWithTheirMark() {
@@ -142,7 +196,7 @@ class DriveSyncTest {
     @Test fun driveRenameIsAppliedLocallyWithoutRedownload() {
         val id = drive.put("2026-12-20 1000.m4a", "audio")
         sync(); drive.calls.clear()
-        drive.rename(id, "2026-12-20 1000 - Title.m4a")
+        drive.rename(id, "2026-12-20 1000 - Title.m4a"); drive.calls.clear()   // the rename itself happened on Drive
         val r = sync()
         assertEquals(1, r.renamed)
         assertEquals(setOf("2026-12-20 1000 - Title.m4a"), folder.data.keys)

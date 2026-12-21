@@ -32,19 +32,30 @@ data class RemoteFile(
     val read: Boolean = false,
     val audioMark: String = "",
     val sha256: String = "",
+    /** SHA-256 of the untouched original the edited recording was made from (set by the device that keeps that copy); empty when unknown. */
+    val audioOrigin: String = "",
 ) {
     val isFolder get() = mimeType == DriveApi.FOLDER_MIME
     val isGoogleDoc get() = mimeType.startsWith("application/vnd.google-apps.") && !isFolder
 }
+
+/**
+ * The Drive properties of a recording Jotter edited: [mark] says what was done to exactly this audio (see [AudioFlags.mark]),
+ * [origin] is the SHA-256 of the untouched original it was made from (null when unknown). The original itself stays on the
+ * device that made the first edit; with its digest that device finds it again when the recording comes back edited further.
+ */
+data class AudioProps(val mark: String, val origin: String? = null)
 
 /** What the sync needs from Google Drive; a fake in the tests. */
 interface RemoteDrive {
     /** All non-trashed items directly inside the folder. */
     fun list(folderId: String): List<RemoteFile>
     fun download(id: String, sink: OutputStream)
-    fun create(folderId: String, name: String, mime: String, audioProperty: String? = null, content: () -> InputStream): RemoteFile
-    /** [audioProperty] is the edit mark of the new content (see [AudioFlags.mark]); null leaves the file's properties as they are. */
-    fun updateContent(id: String, mime: String, audioProperty: String? = null, content: () -> InputStream): RemoteFile
+    fun create(folderId: String, name: String, mime: String, audio: AudioProps? = null, content: () -> InputStream): RemoteFile
+    /** [audio] describes the new content; null leaves the file's properties as they are. */
+    fun updateContent(id: String, mime: String, audio: AudioProps? = null, content: () -> InputStream): RemoteFile
+    /** Gives the file another name (same id, same content), so devices that know it follow the rename instead of getting a second file. */
+    fun rename(id: String, name: String): RemoteFile
     /** Moves the file to the Drive trash (recoverable); a file that is already gone counts as done. */
     fun trash(id: String)
     /** Marks the file as read (the note was opened on some device). */
@@ -112,11 +123,11 @@ class DriveApi(
     }
 
     /** Uploads a new file into [folderId]. */
-    override fun create(folderId: String, name: String, mime: String, audioProperty: String?, content: () -> InputStream): RemoteFile {
+    override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, content: () -> InputStream): RemoteFile {
         val meta = buildJsonObject {
             put("name", name)
             put("parents", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(folderId)) })
-            if (audioProperty != null) put("properties", buildJsonObject { put("jotterAudio", audioProperty) })
+            if (audio != null) put("properties", properties(audio, replacing = false))
         }
         val body = MultipartBody.Builder().setType("multipart/related".toMediaType())
             .addPart(meta.toString().toRequestBody(JSON_MEDIA))
@@ -126,10 +137,10 @@ class DriveApi(
     }
 
     /** Replaces the content of an uploaded file. */
-    override fun updateContent(id: String, mime: String, audioProperty: String?, content: () -> InputStream): RemoteFile {
-        if (audioProperty == null)
+    override fun updateContent(id: String, mime: String, audio: AudioProps?, content: () -> InputStream): RemoteFile {
+        if (audio == null)
             return sendFile(Request.Builder().url("$baseUrl/upload/drive/v3/files/$id?uploadType=media&fields=$FILE_FIELDS").patch(streaming(mime, content)))
-        val meta = buildJsonObject { put("properties", buildJsonObject { put("jotterAudio", audioProperty) }) }
+        val meta = buildJsonObject { put("properties", properties(audio, replacing = true)) }
         val body = MultipartBody.Builder().setType("multipart/related".toMediaType())
             .addPart(meta.toString().toRequestBody(JSON_MEDIA))
             .addPart(streaming(mime, content))
@@ -142,6 +153,9 @@ class DriveApi(
         val props = buildJsonObject { put(ReadMarks.KEY, ReadMarks.VALUE) }
         sendJson(Request.Builder().url("$baseUrl/drive/v3/files/$id?fields=id").patch(buildJsonObject { put("properties", props) }.toString().toRequestBody(JSON_MEDIA)))
     }
+
+    override fun rename(id: String, name: String): RemoteFile =
+        sendFile(Request.Builder().url("$baseUrl/drive/v3/files/$id?fields=$FILE_FIELDS").patch(buildJsonObject { put("name", name) }.toString().toRequestBody(JSON_MEDIA)))
 
     /** Moves a file to the Drive trash (recoverable for 30 days). A file that is already gone counts as done. */
     override fun trash(id: String) {
@@ -157,6 +171,13 @@ class DriveApi(
         override fun writeTo(sink: BufferedSink) { content().use { sink.writeAll(it.source()) } }
     }
 
+    /** With [replacing], an origin that is not known for the new content is removed (null clears a property); a new file has none. */
+    private fun properties(audio: AudioProps, replacing: Boolean) = buildJsonObject {
+        put("jotterAudio", audio.mark)
+        if (audio.origin != null) put(ORIGIN_PROPERTY, audio.origin)
+        else if (replacing) put(ORIGIN_PROPERTY, kotlinx.serialization.json.JsonNull)
+    }
+
     private fun getJson(url: String): JsonObject = parse(execute(Request.Builder().url(url).get()))
 
     /** Runs the request and returns the "id" of the answer. */
@@ -167,10 +188,14 @@ class DriveApi(
     private fun parseFile(o: JsonObject): RemoteFile {
         fun str(k: String) = o[k]?.jsonPrimitive?.contentOrNull.orEmpty()
         fun time(k: String) = runCatching { Instant.parse(str(k)).toEpochMilli() }.getOrDefault(0L)
+        val mark = audioMark(o["properties"]?.jsonObject?.get("jotterAudio")?.jsonPrimitive?.contentOrNull, str("sha256Checksum"))
+        val origin = o["properties"]?.jsonObject?.get(ORIGIN_PROPERTY)?.jsonPrimitive?.contentOrNull
         return RemoteFile(str("id"), str("name"), str("mimeType"), str("size").toLongOrNull() ?: 0L, str("md5Checksum"), time("createdTime"), time("modifiedTime"),
             read = o["properties"]?.jsonObject?.get(ReadMarks.KEY)?.jsonPrimitive?.contentOrNull == ReadMarks.VALUE,
-            audioMark = audioMark(o["properties"]?.jsonObject?.get("jotterAudio")?.jsonPrimitive?.contentOrNull, str("sha256Checksum")),
-            sha256 = str("sha256Checksum"))
+            audioMark = mark,
+            sha256 = str("sha256Checksum"),
+            // Only with a valid mark: a content replacement can leave old custom properties behind.
+            audioOrigin = origin?.takeIf { mark.isNotEmpty() && DIGEST.matches(it) }?.uppercase().orEmpty())
     }
 
     private fun parse(text: String): JsonObject = json.parseToJsonElement(text).jsonObject
@@ -200,6 +225,8 @@ class DriveApi(
             // Letters in a fixed order: N normalized, T trimmed, D de-clicked.
             return mark.substringBefore(':').takeIf { it.isNotEmpty() && Regex("N?T?D?").matches(it) }.orEmpty()
         }
+        const val ORIGIN_PROPERTY = "jotterOrigin"
+        private val DIGEST = Regex("[0-9A-Fa-f]{64}")
         const val SCOPE = "https://www.googleapis.com/auth/drive.file"
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     }

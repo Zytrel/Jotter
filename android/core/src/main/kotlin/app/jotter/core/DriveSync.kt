@@ -19,6 +19,9 @@ data class SyncEntry(
     val localSize: Long = -1,
     val localModified: Long = -1,
     val audioMark: String = "",
+    val audioOrigin: String = "",
+    /** SHA-256 of the Drive content the two audio fields are about ("" = Drive gave none). */
+    val sha256: String = "",
 ) {
     val remoteUnknown get() = remoteSize < 0
 
@@ -27,7 +30,7 @@ data class SyncEntry(
     fun remoteChanged(r: RemoteFile) =
         if (md5.isNotEmpty() && r.md5.isNotEmpty()) md5 != r.md5 else r.size != remoteSize || r.modified != remoteModified
 
-    fun withRemote(r: RemoteFile) = copy(name = r.name, md5 = r.md5, remoteSize = r.size, remoteModified = r.modified, audioMark = r.audioMark)
+    fun withRemote(r: RemoteFile) = copy(name = r.name, md5 = r.md5, remoteSize = r.size, remoteModified = r.modified, audioMark = r.audioMark, audioOrigin = r.audioOrigin, sha256 = r.sha256)
     fun withLocal(f: LocalFile) = copy(localSize = f.size, localModified = f.modified)
 }
 
@@ -44,8 +47,8 @@ interface LocalFolder {
     fun remove(name: String)
     /** Keeps a copy of a local version that is about to lose against a newer one from Drive. */
     fun keepReplaced(name: String)
-    /** The Drive mark ([AudioFlags.mark]) of a recording this app edited, or null. */
-    fun audioMark(name: String): String? = null
+    /** The Drive properties of a recording this app edited (see [AudioProps]), or null. */
+    fun audioMark(name: String): AudioProps? = null
 }
 
 data class DriveSyncReport(
@@ -131,6 +134,21 @@ class DriveSync(
 
         // 3. Push: new local files, then local changes.
         val localFiles = local.list().filter { DriveSyncRules.isSupported(it.name) && safeName(it.name) }
+        // A recording that got its title here (the new name has the same date, time and counter) is renamed on Drive instead of being
+        // uploaded as a new file with the old one trashed: another device that still holds the old name follows the rename and does
+        // not upload its copy again as a second note. The content, if it changed as well, is uploaded below.
+        fun keyOf(n: String) = NoteNaming.recordingKey(n.substringBeforeLast('.'))?.let { it + n.substringAfterLast('.', "").lowercase() }
+        val known = state.values.map { it.name.lowercase() }.toSet()
+        val fresh = localFiles.filter { it.name.lowercase() !in known }.groupBy { keyOf(it.name) }.filterKeys { it != null }
+        val vanished = state.entries.filter { it.key in remoteIds && local.stat(it.value.name) == null }.groupBy { keyOf(it.value.name) }.filterKeys { it != null }
+        for ((key, names) in fresh) {
+            val old = vanished[key] ?: continue
+            if (names.size != 1 || old.size != 1) continue
+            val (id, e) = old[0].toPair()
+            val renamedOnDrive = remote.rename(id, names[0].name)
+            state[id] = e.copy(name = names[0].name, md5 = renamedOnDrive.md5, remoteSize = renamedOnDrive.size, remoteModified = renamedOnDrive.modified)   // the local stamp stays: a changed file is uploaded below
+            log("Drive: renamed ${e.name} to ${names[0].name}"); save()
+        }
         val tracked = state.values.map { it.name.lowercase() }.toSet()
         // A local rename is uploaded as a new Drive file. Transfer the old mark
         // only if the removed file and its replacement have identical content.
@@ -149,7 +167,7 @@ class DriveSync(
                     }
                 }
                 val hash = sha.digest().toHexString().uppercase()
-                candidates.firstOrNull { it.sha256.equals(hash, ignoreCase = true) }?.let { it.audioMark + ":" + hash }
+                candidates.firstOrNull { it.sha256.equals(hash, ignoreCase = true) }?.let { AudioProps(it.audioMark + ":" + hash, it.audioOrigin.ifEmpty { null }) }
             }
             val created = remote.create(folderId, f.name, DriveSyncRules.mimeOf(f.name), property ?: local.audioMark(f.name)) { local.open(f.name) }
             state[created.id] = SyncEntry(f.name).withRemote(created).withLocal(local.stat(f.name) ?: f); up++

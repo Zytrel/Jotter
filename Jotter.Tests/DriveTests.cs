@@ -41,9 +41,68 @@ public class DriveSyncTests : IDisposable
         {
             Put(fileId, Items[fileId].Meta.Name, File.ReadAllText(localPath), Items[fileId].Meta.MimeType); return Task.FromResult(Items[fileId].Meta);
         }
+        public List<string> Renames = new();
+        public Task<DriveFile> RenameAsync(string fileId, string newName, CancellationToken ct = default)
+        {
+            Renames.Add(Items[fileId].Meta.Name + " -> " + newName);
+            Items[fileId] = Items[fileId] with { Meta = Items[fileId].Meta with { Name = newName, Modified = Items[fileId].Meta.Modified.AddSeconds(Version++) } };
+            return Task.FromResult(Items[fileId].Meta);
+        }
         public Task TrashAsync(string fileId, CancellationToken ct = default) { Items[fileId] = Items[fileId] with { Trashed = true }; return Task.CompletedTask; }
         public Task MarkReadAsync(string fileId, CancellationToken ct = default) { Items[fileId] = Items[fileId] with { Meta = Items[fileId].Meta with { Read = true, Modified = Items[fileId].Meta.Modified.AddSeconds(Version++) } }; return Task.CompletedTask; }
         public IEnumerable<string> LiveNames => Items.Values.Where(i => !i.Trashed).Select(i => i.Meta.Name).OrderBy(n => n);
+    }
+
+    [Fact] public async Task A_recording_that_got_its_title_is_renamed_on_Drive_not_uploaded_again()
+    {
+        var d = new FakeDrive();
+        var id = d.Add("2026-12-21 0503.m4a", "audio");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+
+        // Titled and normalized here: new name, new content.
+        File.Delete(Path.Combine(dir, "2026-12-21 0503.m4a"));
+        File.WriteAllText(Path.Combine(dir, "2026-12-21 0503 - Test.m4a"), "audio, louder");
+        var r = await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+
+        Assert.Equal(["2026-12-21 0503.m4a -> 2026-12-21 0503 - Test.m4a"], d.Renames);
+        Assert.Equal(0, r.Trashed);
+        Assert.Equal(["2026-12-21 0503 - Test.m4a"], d.LiveNames.ToList());
+        Assert.Equal(id, d.Items.Single(i => !i.Value.Trashed).Key);   // the same Drive file, so other devices follow the rename
+        Assert.Equal("audio, louder", Encoding.UTF8.GetString(d.Items[id].Data));
+        Assert.False((await new DriveSync(d, "folder", dir, stateDir).SyncAsync()).Changed);
+    }
+
+    [Fact] public async Task Two_new_files_of_one_minute_are_never_taken_for_a_rename()
+    {
+        var d = new FakeDrive();
+        d.Add("2026-12-21 0503.m4a", "audio");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        File.Delete(Path.Combine(dir, "2026-12-21 0503.m4a"));
+        File.WriteAllText(Path.Combine(dir, "2026-12-21 0503 - One.m4a"), "one");
+        File.WriteAllText(Path.Combine(dir, "2026-12-21 0503 - Two.m4a"), "two");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.Empty(d.Renames);
+        Assert.Equal(["2026-12-21 0503 - One.m4a", "2026-12-21 0503 - Two.m4a"], d.LiveNames.ToList());
+    }
+
+    [Fact] public async Task A_new_edit_status_for_the_same_audio_is_taken_over()
+    {
+        var d = new FakeDrive();
+        var id = d.Add("note.m4a", "audio");
+        var history = new AudioEditHistory(Path.Combine(stateDir, "history"));
+        var path = Path.Combine(dir, "note.m4a");
+        await new DriveSync(d, "folder", dir, stateDir, history).SyncAsync();
+        Assert.Null(history.Read(path));
+
+        // The phone recorded "normalized" for a recording that was already at the target loudness: same content, new property.
+        var item = d.Items[id];
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(item.Data));
+        d.Items[id] = item with { Meta = item.Meta with { AudioMark = "N:" + hash, Modified = item.Meta.Modified.AddSeconds(30) } };
+        var r = await new DriveSync(d, "folder", dir, stateDir, history).SyncAsync();
+        Assert.Equal(1, r.Marked);
+        Assert.Equal(0, r.Downloaded + r.Uploaded);
+        Assert.True(history.Read(path)!.Normalized);
+        Assert.Equal(0, (await new DriveSync(d, "folder", dir, stateDir, history).SyncAsync()).Marked);
     }
 
     [Fact] public async Task Download_imports_the_audio_mark_without_a_restore_path()
@@ -311,7 +370,7 @@ public class DriveSyncTests : IDisposable
 
 public class DriveClientTests
 {
-    [Fact] public async Task Audio_upload_and_restore_only_patch_the_versioned_audio_property()
+    [Fact] public async Task Audio_upload_and_restore_only_patch_the_audio_properties()
     {
         var dir = Directory.CreateTempSubdirectory("jotter-upload-");
         try
@@ -324,13 +383,15 @@ public class DriveClientTests
             history.Commit(path, encoded, true, true, new OriginalBackup(Path.Combine(dir.FullName, "backup")).Backup(path));
             var mark = history.Export(path);
             var properties = new List<string?>();
+            var origins = new List<string?>();
             var h = new Handler(req =>
             {
                 if (req.Method == HttpMethod.Put) return Json("""{"id":"f","name":"note.wav","properties":{"jotterRead":"1"}}""");
                 var json = System.Text.Json.JsonDocument.Parse(req.Content!.ReadAsStream());
-                var prop = Assert.Single(json.RootElement.GetProperty("properties").EnumerateObject());
-                Assert.Equal("jotterAudio", prop.Name);
-                properties.Add(prop.Value.GetString());
+                var sent = json.RootElement.GetProperty("properties");
+                Assert.Equal(new[] { "jotterAudio", "jotterOrigin" }, sent.EnumerateObject().Select(p => p.Name).Order());   // never the read mark
+                properties.Add(sent.GetProperty("jotterAudio").GetString());
+                origins.Add(sent.GetProperty("jotterOrigin").GetString());
                 var response = Json("{}");
                 response.Headers.Location = new Uri("https://example.invalid/upload");
                 return response;
@@ -341,6 +402,9 @@ public class DriveClientTests
             history.Restore(path, history.Read(path)!);
             Assert.True((await client.UpdateContentAsync("f", path)).Read);
             Assert.Equal(new string?[] { mark, mark, null }, properties);
+            // The digest of the original travels along, so the computer that keeps the copy finds it again; a restored original has neither.
+            var origin = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes("original")));
+            Assert.Equal(new string?[] { origin, origin, null }, origins);
         }
         finally { dir.Delete(true); }
     }
@@ -527,6 +591,7 @@ public class DriveImportTests
             return Task.FromResult(f);
         }
         public Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default) => Task.FromResult(Remote.First(r => r.Id == fileId));
+        public Task<DriveFile> RenameAsync(string fileId, string newName, CancellationToken ct = default) { var i = Remote.FindIndex(r => r.Id == fileId); Remote[i] = Remote[i] with { Name = newName }; return Task.FromResult(Remote[i]); }
         public Task TrashAsync(string fileId, CancellationToken ct = default) { Remote.RemoveAll(r => r.Id == fileId); return Task.CompletedTask; }
         public Task MarkReadAsync(string fileId, CancellationToken ct = default) => Task.CompletedTask;
     }

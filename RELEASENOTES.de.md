@@ -6,6 +6,18 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 ## Unreleased
 
+- Windows und Android: „Stille kürzen“ schneidet kein leises letztes Wort mehr ab und auch kein kurzes Wort wie „Ja.“ vor oder nach einer Pause.
+- Windows und Android: Klicks filtern, Normalisieren und Kürzen führen in jeder Reihenfolge und auf jedem Gerät zum gleichen Ergebnis. Die Lautstärke wird am gesprochenen Teil gemessen, und solange das Original im Backup-Ordner liegt, geht jeder Schritt von ihm aus; das Audio wird so nur einmal komprimiert.
+- Windows und Android: Das Original lässt sich auf dem Gerät wiederherstellen, das es aufbewahrt, auch nachdem ein anderes Gerät die Aufnahme bearbeitet oder umbenannt hat.
+- Android: Im Transkript getippter Text bleibt beim Umbenennen der Notiz erhalten. Aufnahmen werden sicher geschrieben, ein unterbrochener Schreibvorgang hinterlässt keine beschädigte Datei mehr. Neue Aufnahmen werden verarbeitet, bevor sie ihren Titel bekommen, und Wiederherstellen wird nur angeboten, solange das Original existiert.
+- Android: Das Öffnen einer Notiz und der Google-Drive-Abgleich sind schneller. Fehlermeldungen sind übersetzt, die Einstellungen sagen, dass Opus-Aufnahmen nicht verarbeitet werden, der Wiederherstellen-Pfeil ist grau, und die Wellenform zuckt bei der Wiedergabe nicht mehr.
+- Windows: „Klicks filtern“ allein wird auf neue Aufnahmen angewendet, ein auf einem anderen Gerät gesetzter Bearbeitungsstatus kommt über Google Drive an, und Aufnahmen mit 16, 22,05 oder 32 kHz lassen sich bearbeiten. Die Statuszeile zeigt bei einer selbst gestarteten Bearbeitung Aktivität, und der Ungelesen-Filter zeigt die geöffnete Notiz nicht mehr.
+- Windows und Android: Gruppe „Gestern“ in der Notizliste, zwischen Heute und Diese Woche.
+- Windows: Ein Klick auf das Ordnersymbol oder den Pfad in der Statuszeile öffnet den Audio-Ordner.
+- Windows und Android: Während ein selbst gestartetes Klicks filtern, Normalisieren oder Kürzen läuft, wandert eine Welle durch die Wellenform.
+- Windows und Android: Eine Aufnahme, die ihren Titel bekommt, wird auf Drive umbenannt statt als neue Datei hochgeladen; das andere Gerät folgt der Umbenennung und bringt den alten Namen nicht mehr als zweite Notiz zurück.
+- Android: Klicks filtern, Normalisieren und Kürzen sind für neue Aufnahmen standardmäßig aus (das Handy ist dafür langsam); von Hand in einer Notiz oder in den Einstellungen lassen sie sich weiter nutzen.
+- Wear OS: Das Menü lässt sich scrollen, auch mit Krone oder Lünette.
 - Wear OS: „Warten auf Senden / Jetzt senden“ ist von den Einstellungen ins Hauptmenü gewandert, Wischen nach rechts geht einen Bildschirm zurück, statt die App zu verlassen, und Wischen nach oben öffnet auf dem Hauptbildschirm zuverlässig das Menü.
 - Android: Einstellung „Mikrofon-Preset“ (Sprachnotizen, Meetings und Vorträge, Musik und Rohklang) wählt das Mikrofon und seine Verarbeitung.
 - Android: Einstellung „Klangqualität“ (Hoch: 48 kHz, 160 kbps; Mittel: 44,1 kHz, 128 kbps; Niedrig: 32 kHz, 64 kbps) legt Abtastrate und Bitrate fest, beide lassen sich auch einzeln einstellen; die Anzeige des freien Speichers richtet sich nach der Bitrate.

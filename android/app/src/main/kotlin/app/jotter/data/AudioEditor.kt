@@ -1,12 +1,14 @@
 package app.jotter.data
 
 import android.content.Context
+import app.jotter.R
 import app.jotter.audio.AudioCodec
 import app.jotter.audio.PcmFile
 import app.jotter.core.AudioAnalysis
 import app.jotter.core.AudioAnalyzer
 import app.jotter.core.AudioEditFilter
 import app.jotter.core.AudioFlags
+import app.jotter.core.AudioProps
 import app.jotter.core.ThumpGains
 import java.io.File
 import java.security.MessageDigest
@@ -18,25 +20,33 @@ enum class AudioAction { Declick, Normalize, Trim }
 /**
  * What Jotter did to one version of a recording (the "receipt" of the Windows app), kept by the SHA-256 of that version, so it
  * survives renames and Drive round trips. [original] is the name of the untouched copy in the Backup folder (null when there is
- * none); [pristine] means the audio is still the recording as it was made (nothing changed yet), so a backup of it is the original.
+ * none on this phone), [originalDigest] the SHA-256 of that original (also known when another device keeps it); [pristine]
+ * means the audio is still the recording as it was made (nothing changed yet), so a backup of it is the original.
  */
 data class AudioEdit(val flags: AudioFlags, val original: String?, val originalDigest: String?, val pristine: Boolean = false)
 
-/** The receipts on this phone. The backup name and the original's digest never leave it; Drive only gets the flags and the digest. */
+/**
+ * What the last Drive sync knows about a file's audio: the [letters] of what was done to it (on any device), the digest of the
+ * untouched [origin]al it was made from, and the [sha256] of the content this is about ("" = unknown, state from an older version).
+ */
+data class SyncedAudio(val letters: String, val origin: String = "", val sha256: String = "")
+
+/** The receipts on this phone. The backup's name never leaves it; Drive gets the flags and the digests. */
 class AudioEdits(context: Context) {
     private val prefs = context.getSharedPreferences("jotter_audio_edits", Context.MODE_PRIVATE)
+    private val measured = context.getSharedPreferences("jotter_audio_analysis", Context.MODE_PRIVATE)
 
-    fun get(digest: String): AudioEdit? = prefs.getString(digest.uppercase(), null)?.let { text ->
-        runCatching {
-            val o = JSONObject(text)
-            AudioEdit(
-                AudioFlags.parse(o.optString("flags")),
-                o.optString("original").takeIf { it.isNotEmpty() },
-                o.optString("originalDigest").takeIf { it.isNotEmpty() },
-                o.optBoolean("pristine"),
-            )
-        }.getOrNull()
-    }
+    private fun parse(text: String): AudioEdit? = runCatching {
+        val o = JSONObject(text)
+        AudioEdit(
+            AudioFlags.parse(o.optString("flags")),
+            o.optString("original").takeIf { it.isNotEmpty() },
+            o.optString("originalDigest").takeIf { it.isNotEmpty() },
+            o.optBoolean("pristine"),
+        )
+    }.getOrNull()
+
+    fun get(digest: String): AudioEdit? = prefs.getString(digest.uppercase(), null)?.let { parse(it) }
 
     fun put(digest: String, edit: AudioEdit) {
         val o = JSONObject().put("flags", edit.flags.letters).put("original", edit.original.orEmpty())
@@ -44,8 +54,14 @@ class AudioEdits(context: Context) {
         prefs.edit().putString(digest.uppercase(), o.toString()).apply()
     }
 
-    /** The Drive mark of a file with this content, or null when Jotter did not edit it. */
-    fun mark(digest: String): String? = get(digest)?.let { AudioFlags.mark(it.flags, digest) }
+    /**
+     * The name of the backup that holds the original with this digest, from any receipt: so the original is found again when
+     * another device edited the recording further (its new version has no receipt here, only the original's digest from Drive).
+     */
+    fun backupOf(originalDigest: String): String? = prefs.all.asSequence()
+        .filter { (key, value) -> !key.startsWith("_") && value is String }
+        .mapNotNull { (_, value) -> parse(value as String) }
+        .firstOrNull { it.original != null && it.originalDigest.equals(originalDigest, ignoreCase = true) }?.original
 
     /** Recordings already looked at by the automatic processing, by name, size and time (saves hashing them on every refresh). */
     fun seen(stamp: String) = prefs.getStringSet(SEEN, emptySet())!!.contains(stamp)
@@ -57,8 +73,31 @@ class AudioEdits(context: Context) {
         prefs.edit().putStringSet(SEEN, set).apply()
     }
 
+    // --- What was measured, so opening a note again does not decode the whole recording again ---
+
+    /** The digest of the file with this [stamp] (name, size, time), if it was read before. */
+    fun digestOf(stamp: String): String? = measured.getString("s|$stamp", null)
+
+    fun analysisOf(digest: String, declick: Boolean): AudioAnalysis? = measured.getString(analysisKey(digest, declick), null)?.let { text ->
+        runCatching {
+            val p = text.split(';')
+            val keep = if (p[2].isEmpty()) null else p[2].toDouble() to p[3].toDouble()
+            AudioAnalysis(p[0].toDouble(), keep, p[4].toInt(), p[1].toDouble())
+        }.getOrNull()
+    }
+
+    fun remember(stamp: String, digest: String, declick: Boolean, a: AudioAnalysis) {
+        if (measured.all.size > 600) measured.edit().clear().apply()
+        val text = listOf(a.gain, a.gainTrimmed, a.keep?.first ?: "", a.keep?.second ?: "", a.thumps).joinToString(";")
+        measured.edit().putString("s|$stamp", digest).putString(analysisKey(digest, declick), text).apply()
+    }
+
+    private fun analysisKey(digest: String, declick: Boolean) = "a$ANALYSIS_VERSION|${digest.uppercase()}|${if (declick) 1 else 0}"
+
     companion object {
         private const val SEEN = "_seen"
+        /** Raised whenever the measuring rules (thumps, loudness, silence) change, so older results are not used any more. */
+        private const val ANALYSIS_VERSION = 2
 
         fun sha256(file: File): String {
             val sha = MessageDigest.getInstance("SHA-256")
@@ -75,13 +114,17 @@ class AudioEdits(context: Context) {
     }
 }
 
-/** The state of a note's audio for the note view: what was done ([edit], null = nothing known) and what each action would do ([analysis]). */
-data class NoteAudio(val digest: String, val analysis: AudioAnalysis, val edit: AudioEdit?) {
+/**
+ * The state of a note's audio for the note view: what was done ([edit], null = nothing known), what each action would do
+ * ([analysis]) and whether the untouched original is in the Backup folder right now ([originalHere]).
+ */
+data class NoteAudio(val digest: String, val analysis: AudioAnalysis, val edit: AudioEdit?, val originalHere: Boolean = false) {
     /** Once a receipt exists only it counts; without one a recording already at the target loudness counts as normalized. */
     val normalized get() = edit?.flags?.normalized ?: (analysis.gain == 1.0)
     val trimmed get() = edit?.flags?.trimmed == true
     val declicked get() = edit?.flags?.declicked == true
-    val canRestore get() = edit?.original != null && edit.flags.any
+    /** Restore is only offered while the original really is there (backups can be pruned or deleted). */
+    val canRestore get() = originalHere && edit?.flags?.any == true
 
     /** Whether the note view offers [action] as a link (not done yet and there is something to do). */
     fun offers(action: AudioAction) = when (action) {
@@ -94,12 +137,17 @@ data class NoteAudio(val digest: String, val analysis: AudioAnalysis, val edit: 
 /**
  * De-click, normalize and trim for recordings in the audio folder, with the rules of the Windows app (Jotter.Core in both apps).
  * Only .m4a recordings are edited (AAC in, AAC out). Every call blocks: use a background dispatcher.
+ *
+ * While the untouched original is in the Backup folder, an edit starts from it and applies everything done so far plus the new
+ * step in one go: the audio is compressed once instead of once per step, and the result is the same in whatever order (and on
+ * whichever device) the steps were asked for.
  */
 class AudioEditor(private val context: Context, private val store: NoteStore) {
     private val edits = AudioEdits(context)
 
     private class Work(val dir: File) : AutoCloseable {
         val source = File(dir, "source.m4a")
+        val original = File(dir, "original.m4a")
         val pcm = File(dir, "audio.pcm")
         val encoded = File(dir, "edited.m4a")
         override fun close() { dir.deleteRecursively() }
@@ -107,25 +155,67 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
 
     private fun work(): Work = Work(File(context.cacheDir, "audio-edit-" + System.nanoTime()).apply { mkdirs() })
 
-    private fun decode(note: Note, w: Work, cancelled: () -> Boolean): Pair<String, PcmFile> {
+    private fun stampOf(note: Note) = "${note.fileName}|${note.audio.length()}|${note.modifiedAt}"
+
+    /** Copies the recording into [w] and returns its digest. */
+    private fun read(note: Note, w: Work): String {
         store.copyOut(note.audio, w.source)
-        val digest = AudioEdits.sha256(w.source)
-        return digest to AudioCodec.decode(w.source, w.pcm, cancelled)
+        return AudioEdits.sha256(w.source)
     }
 
-    /** The receipt, or the flags another device put on Drive ([driveMark], letters only) for this content. */
-    private fun editOf(digest: String, driveMark: String) =
-        edits.get(digest) ?: driveMark.takeIf { it.isNotEmpty() }?.let { AudioEdit(AudioFlags.parse(it), null, null) }
+    /**
+     * What is known about this content: the receipt of this phone together with what Drive says other devices did to the very
+     * same audio. Drive's state only counts for the content it was written for: the file may have changed here since.
+     */
+    private fun editOf(digest: String, drive: SyncedAudio?): AudioEdit? {
+        val own = edits.get(digest)
+        val theirs = drive?.takeIf { if (it.sha256.isEmpty()) own == null else it.sha256.equals(digest, ignoreCase = true) }
+        val other = AudioFlags.parse(theirs?.letters.orEmpty())
+        if (own == null && !other.any) return null
+        val flags = AudioFlags(
+            own?.flags?.normalized == true || other.normalized, own?.flags?.trimmed == true || other.trimmed, own?.flags?.declicked == true || other.declicked,
+        )
+        val origin = own?.originalDigest ?: theirs?.origin?.takeIf { other.any && it.isNotEmpty() }
+        val original = own?.original ?: origin?.let { edits.backupOf(it) }
+        return AudioEdit(flags, original, origin, pristine = own?.pristine == true)
+    }
 
-    /** Measures the note (thumps, gain, part to keep, with the thumps turned down when [declick]); null when cancelled or not editable. */
-    fun analyze(note: Note, declick: Boolean, driveMark: String, cancelled: () -> Boolean): NoteAudio? {
+    /** The untouched original as a private copy in [w]; null when it is not on this phone, or no longer what it was. */
+    private fun originalOf(edit: AudioEdit?, w: Work): File? {
+        val name = edit?.original ?: return null
+        val digest = edit.originalDigest ?: return null
+        val copy = store.findBackup(name) ?: return null
+        store.copyOut(copy, w.original)
+        return w.original.takeIf { AudioEdits.sha256(it).equals(digest, ignoreCase = true) }
+    }
+
+    /**
+     * Measures the note (thumps, gain, part to keep, with the thumps turned down when [declick]); null when cancelled or not
+     * editable. A recording that was measured before is not decoded again.
+     */
+    fun analyze(note: Note, declick: Boolean, drive: SyncedAudio?, cancelled: () -> Boolean): NoteAudio? {
         if (!editable(note)) return null
-        work().use { w ->
-            val (digest, pcm) = decode(note, w, cancelled)
-            val thumps = AudioAnalyzer.findThumps(pcm, cancelled) ?: if (cancelled()) return null else null
-            val analysis = AudioAnalyzer.analyze(pcm, if (declick) thumps else null, cancelled) ?: return null
-            return NoteAudio(digest, analysis.copy(thumps = thumps?.count ?: 0), editOf(digest, driveMark))
+        val stamp = stampOf(note)
+        var digest = edits.digestOf(stamp)
+        var analysis = digest?.let { edits.analysisOf(it, declick) }
+        if (digest == null || analysis == null) {
+            work().use { w ->
+                val read = read(note, w)
+                analysis = edits.analysisOf(read, declick)   // the same audio under a new name
+                if (analysis == null) {
+                    val pcm = AudioCodec.decode(w.source, w.pcm, cancelled)
+                    val thumps = AudioAnalyzer.findThumps(pcm, cancelled)
+                    if (cancelled()) return null
+                    val measured = AudioAnalyzer.analyze(pcm, if (declick) thumps else null, cancelled) ?: return null
+                    analysis = measured.copy(thumps = thumps?.count ?: 0)
+                }
+                edits.remember(stamp, read, declick, analysis!!)
+                digest = read
+            }
         }
+        val edit = editOf(digest!!, drive)
+        val originalHere = edit?.original != null && edit.flags.any && store.findBackup(edit.original) != null
+        return NoteAudio(digest!!, analysis!!, edit, originalHere)
     }
 
     /**
@@ -133,58 +223,80 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
      * first, De-click does only that. [expected] is the content the view showed: a changed file is not edited. The untouched
      * original goes to the Backup folder first (when [backup] and there is none yet), so Restore can bring it back.
      */
-    fun edit(note: Note, action: AudioAction, declickSetting: Boolean, backup: Boolean, driveMark: String, expected: String) {
+    fun edit(note: Note, action: AudioAction, declickSetting: Boolean, backup: Boolean, drive: SyncedAudio?, expected: String) {
         work().use { w ->
-            val (digest, pcm) = decode(note, w) { false }
-            if (digest != expected) error("The recording changed. Open it again.")
-            val edit = editOf(digest, driveMark)
+            val digest = read(note, w)
+            if (digest != expected) error(context.getString(R.string.audio_error_changed))
+            val edit = editOf(digest, drive)
             val flags = edit?.flags ?: AudioFlags()
-            val declick = action == AudioAction.Declick || (declickSetting && !flags.declicked)
-            val found = AudioAnalyzer.findThumps(pcm)
-            val thumps = if (declick) found else null
-            val a = AudioAnalyzer.analyze(pcm, thumps)!!
-            val gain = if (action == AudioAction.Normalize) a.gain else 1.0
-            val keep = if (action == AudioAction.Trim) a.keep else null
+            val steps = AudioFlags(
+                normalized = action == AudioAction.Normalize, trimmed = action == AudioAction.Trim,
+                declicked = action == AudioAction.Declick || (declickSetting && !flags.declicked),
+            )
+            val a = prepare(w, edit, steps)
             // Each action changes only its own state: a trim keeps "normalized" even when it shifts the loudness.
-            val normalized = action == AudioAction.Normalize || flags.normalized || (action == AudioAction.Trim && edit == null && a.gain == 1.0)
-            val next = AudioFlags(normalized, flags.trimmed || keep != null, flags.declicked || declick)
-            commit(note, w, digest, pcm, edit, thumps, gain, keep, next, backup)
+            val normalized = action == AudioAction.Normalize || flags.normalized || (action == AudioAction.Trim && edit == null && a.analysis.gain == 1.0)
+            val next = AudioFlags(normalized, flags.trimmed || a.keep != null, flags.declicked || steps.declicked)
+            commit(note, w, digest, a, edit, next, backup)
         }
     }
 
-    /** Applies the settings to a new recording (once per content); returns true when the file was changed. */
-    fun autoProcess(note: Note, settings: JotterSettings): Boolean {
+    /**
+     * Applies the Processing settings to a new recording (once per content); returns true when the file was changed. What
+     * another device did already (Drive says so) is not done a second time: only the missing steps are added.
+     */
+    fun autoProcess(note: Note, settings: JotterSettings, drive: SyncedAudio?): Boolean {
         if (!editable(note) || !(settings.declickAudio || settings.normalizeAudio || settings.trimSilence)) return false
-        val stamp = "${note.fileName}|${note.audio.length()}|${note.modifiedAt}"
+        val stamp = stampOf(note)
         if (edits.seen(stamp)) return false
         work().use { w ->
-            val (digest, pcm) = decode(note, w) { false }
+            val digest = read(note, w)
+            // A receipt of this phone: handled here before, or restored by the user, who does not want it edited again.
             if (edits.get(digest) != null) { edits.markSeen(stamp); return false }
-            val thumps = if (settings.declickAudio) AudioAnalyzer.findThumps(pcm) else null
-            val a = AudioAnalyzer.analyze(pcm, thumps)!!
-            val gain = if (settings.normalizeAudio) a.gain else 1.0
-            val keep = if (settings.trimSilence) a.keep else null
-            val flags = AudioFlags(settings.normalizeAudio, keep != null, thumps != null)
-            val changed = commit(note, w, digest, pcm, null, thumps, gain, keep, flags, settings.backupOriginals)
+            val edit = editOf(digest, drive)
+            val done = edit?.flags ?: AudioFlags()
+            val steps = AudioFlags(settings.normalizeAudio && !done.normalized, settings.trimSilence && !done.trimmed, settings.declickAudio && !done.declicked)
+            if (!steps.any) { edits.markSeen(stamp); return false }
+            val a = prepare(w, edit, steps)
+            // De-click counts as done once the recording was checked for thumps, also when there were none (as in the Windows
+            // app): otherwise the note shows nothing about it after the processing ran.
+            val flags = AudioFlags(done.normalized || steps.normalized, done.trimmed || a.keep != null, done.declicked || steps.declicked)
+            val changed = commit(note, w, digest, a, edit, flags, settings.backupOriginals)
             edits.markSeen(stamp)
             return changed
         }
     }
 
+    /** The decoded audio an edit starts from and what it does to it. */
+    private class Prepared(val pcm: PcmFile, val analysis: AudioAnalysis, val thumps: ThumpGains?, val gain: Double, val keep: Pair<Double, Double>?)
+
+    /**
+     * Decodes what the edit starts from and measures it: the untouched original when it is here (then everything done so far
+     * is applied again together with the new [steps]), otherwise the recording as it is now (then only the new steps).
+     */
+    private fun prepare(w: Work, edit: AudioEdit?, steps: AudioFlags): Prepared {
+        val done = edit?.flags ?: AudioFlags()
+        val original = if (done.any) originalOf(edit, w) else null
+        val all = if (original == null) steps
+            else AudioFlags(steps.normalized || done.normalized, steps.trimmed || done.trimmed, steps.declicked || done.declicked)
+        val pcm = AudioCodec.decode(original ?: w.source, w.pcm) { false }
+        val thumps = if (all.declicked) AudioAnalyzer.findThumps(pcm) else null
+        val a = AudioAnalyzer.analyze(pcm, thumps)!!
+        val keep = if (all.trimmed) a.keep else null
+        return Prepared(pcm, a, thumps, a.gainFor(all.normalized, keep != null), keep)
+    }
+
     /** Encodes the edit (if there is anything to change) and writes the receipt for the result. Returns whether the audio changed. */
-    private fun commit(
-        note: Note, w: Work, digest: String, pcm: PcmFile, edit: AudioEdit?,
-        thumps: ThumpGains?, gain: Double, keep: Pair<Double, Double>?, flags: AudioFlags, backup: Boolean,
-    ): Boolean {
-        if (thumps == null && gain == 1.0 && keep == null) {
+    private fun commit(note: Note, w: Work, digest: String, a: Prepared, edit: AudioEdit?, flags: AudioFlags, backup: Boolean): Boolean {
+        if (a.thumps == null && a.gain == 1.0 && a.keep == null) {
             // Nothing to encode (already at the target loudness, no thumps): only the state is recorded. The file is written
             // again unchanged, so a Drive sync notices it and uploads it with its new mark.
             val unchanged = edit == null || edit.pristine
             edits.put(digest, AudioEdit(flags, edit?.original, edit?.originalDigest, pristine = unchanged))
-            if (flags != edit?.flags && flags.any) store.replaceAudio(note, w.source)
+            if (flags != edit?.flags && flags.any) store.replaceAudio(note, w.source, previous = w.source)
             return false
         }
-        AudioCodec.encodeM4a(pcm, AudioEditFilter(pcm.channels, pcm.sampleRate, thumps, gain, keep), w.encoded)
+        AudioCodec.encodeM4a(a.pcm, AudioEditFilter(a.pcm.channels, a.pcm.sampleRate, a.thumps, a.gain, a.keep), w.encoded)
         // The first edit keeps the recording as it was made; later edits reuse that copy instead of saving an edited version.
         var original = edit?.original
         var originalDigest = edit?.originalDigest
@@ -193,40 +305,41 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
             originalDigest = digest
         }
         val newDigest = AudioEdits.sha256(w.encoded)
-        // Receipt first: if writing the file fails half way, the original is still in the Backup folder.
+        // Receipt first: if the app dies while the file is written, the interrupted write is finished later (see NoteStore.put)
+        // and the result must be known then.
         edits.put(newDigest, AudioEdit(flags, original, originalDigest))
-        try {
-            store.replaceAudio(note, w.encoded)
-        } catch (e: Exception) {
-            runCatching { store.replaceAudio(note, w.source) }
-            throw e
-        }
+        store.replaceAudio(note, w.encoded, previous = w.source)
         return true
     }
 
     /** Puts the original from the Backup folder back. The restored file offers every action again and keeps the link to its backup. */
-    fun restore(note: Note, expected: String) {
+    fun restore(note: Note, expected: String, drive: SyncedAudio?) {
         work().use { w ->
-            store.copyOut(note.audio, w.source)
-            val digest = AudioEdits.sha256(w.source)
-            if (digest != expected) error("The recording changed. Open it again.")
-            val edit = edits.get(digest)
-            val original = edit?.original ?: error("There is no original of this recording.")
-            val copy = store.findBackup(original) ?: error("The original \"$original\" is no longer in the Backup folder.")
-            store.copyOut(copy, w.encoded)
-            if (!AudioEdits.sha256(w.encoded).equals(edit.originalDigest, ignoreCase = true)) error("The original in the Backup folder was changed.")
-            edits.put(edit.originalDigest!!, AudioEdit(AudioFlags(), original, edit.originalDigest, pristine = true))
-            store.replaceAudio(note, w.encoded)
+            val digest = read(note, w)
+            if (digest != expected) error(context.getString(R.string.audio_error_changed))
+            val edit = editOf(digest, drive)
+            val original = edit?.original ?: error(context.getString(R.string.audio_error_no_original))
+            val origin = edit.originalDigest ?: error(context.getString(R.string.audio_error_no_original))
+            val copy = store.findBackup(original) ?: error(context.getString(R.string.audio_error_original_gone, original))
+            store.copyOut(copy, w.original)
+            if (!AudioEdits.sha256(w.original).equals(origin, ignoreCase = true)) error(context.getString(R.string.audio_error_original_changed))
+            edits.put(origin, AudioEdit(AudioFlags(), original, origin, pristine = true))
+            store.replaceAudio(note, w.original, previous = w.source)
         }
     }
 
-    /** The Drive mark of a file in the audio folder that Jotter edited; reads the file only when there are receipts. */
-    fun markOf(name: String): String? {
+    /**
+     * The Drive properties of a file in the audio folder that Jotter edited: what was done, and the digest of the original
+     * (also when another device keeps that original: it finds it again by this digest).
+     */
+    fun markOf(name: String): AudioProps? {
         if (!name.endsWith(".m4a", ignoreCase = true)) return null
         val file = store.find(name) ?: return null
         work().use { w ->
             store.copyOut(file, w.source)
-            return edits.mark(AudioEdits.sha256(w.source))
+            val digest = AudioEdits.sha256(w.source)
+            val edit = edits.get(digest) ?: return null
+            return AudioFlags.mark(edit.flags, digest)?.let { AudioProps(it, edit.originalDigest) }
         }
     }
 

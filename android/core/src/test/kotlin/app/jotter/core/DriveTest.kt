@@ -70,6 +70,36 @@ class DriveTest {
         }
     }
 
+    @Test fun theDigestOfTheOriginalIsReadOnlyNextToAValidEditMark() {
+        val sha = "ab".repeat(32)
+        val origin = "CD".repeat(32)
+        MockWebServer().use { s ->
+            s.enqueue(MockResponse().setBody("""{"files":[
+                {"id":"1","name":"a.m4a","mimeType":"audio/mp4","size":"3","sha256Checksum":"$sha","properties":{"jotterAudio":"NT:${sha.uppercase()}","jotterOrigin":"${origin.lowercase()}"}},
+                {"id":"2","name":"b.m4a","mimeType":"audio/mp4","size":"3","sha256Checksum":"$sha","properties":{"jotterAudio":"NT:${"00".repeat(32)}","jotterOrigin":"$origin"}},
+                {"id":"3","name":"c.m4a","mimeType":"audio/mp4","size":"3","sha256Checksum":"$sha","properties":{"jotterAudio":"N:${sha.uppercase()}","jotterOrigin":"not a digest"}}
+            ]}"""))
+            val files = DriveApi({ "t" }, s.url("/").toString().trimEnd('/')).list("FOLD")
+            assertEquals(listOf("NT", "", "N"), files.map { it.audioMark })
+            assertEquals(listOf(origin, "", ""), files.map { it.audioOrigin })   // the mark of "b" belongs to other content
+        }
+    }
+
+    @Test fun anEditedRecordingIsUploadedWithItsMarkAndTheDigestOfItsOriginal() {
+        val file = """{"id":"F1","name":"a.m4a","mimeType":"audio/mp4","size":"5"}"""
+        MockWebServer().use { s ->
+            repeat(3) { s.enqueue(MockResponse().setBody(file)) }
+            val api = DriveApi({ "t" }, s.url("/").toString().trimEnd('/'))
+            api.create("FOLDER", "a.m4a", "audio/mp4", AudioProps("N:AA", "BB")) { "audio".byteInputStream() }
+            assertTrue(s.takeRequest().body.readUtf8().contains(""""properties":{"jotterAudio":"N:AA","jotterOrigin":"BB"}"""))
+            api.create("FOLDER", "a.m4a", "audio/mp4", AudioProps("N:AA")) { "audio".byteInputStream() }
+            assertTrue(s.takeRequest().body.readUtf8().contains(""""properties":{"jotterAudio":"N:AA"}"""))
+            // New content whose original is not known: an origin left on the Drive file must not stay.
+            api.updateContent("F1", "audio/mp4", AudioProps("NT:CC")) { "audio".byteInputStream() }
+            assertTrue(s.takeRequest().body.readUtf8().contains(""""properties":{"jotterAudio":"NT:CC","jotterOrigin":null}"""))
+        }
+    }
+
     @Test fun downloadStreamsTheContent() {
         MockWebServer().use { s ->
             s.enqueue(MockResponse().setBody("hello"))

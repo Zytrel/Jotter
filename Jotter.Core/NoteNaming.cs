@@ -96,6 +96,18 @@ public static class NoteNaming
         return Build(when, NextCounter(when, otherNames), title);
     }
 
+    static readonly Regex Minute = new(@"^(\d{4}-\d{2}-\d{2}) (\d{4})h?(?: \((\d+)\))?(?: .*)?$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// What stays the same when a recording gets its title ("2026-12-21 0503" and "2026-12-21 0503 - Title" both give "2026-12-21 0503"):
+    /// date, time and counter. Null for names that do not start with a recording time.
+    /// </summary>
+    public static string? RecordingKey(string nameWithoutExtension)
+    {
+        var m = Minute.Match(nameWithoutExtension);
+        return m.Success ? $"{m.Groups[1].Value} {m.Groups[2].Value} {(m.Groups[3].Success ? m.Groups[3].Value : "1")}" : null;
+    }
+
     static readonly Regex TitlePart = new(@"^\d{4}-\d{2}-\d{2} (?:\d{4}h?|\d{2}-\d{2})(?: \(\d+\))?(?: - | )(.+)$", RegexOptions.Compiled);
 
     /// <summary>The title of a named note ("2026-12-03 0505 (2) - Title" gives "Title"); the whole name if it has no date part.</summary>

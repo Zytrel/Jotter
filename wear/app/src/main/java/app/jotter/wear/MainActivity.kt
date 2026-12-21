@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
@@ -60,7 +61,12 @@ import androidx.wear.compose.material.SwipeToDismissBox
 import androidx.wear.compose.material.ToggleChip
 import androidx.wear.compose.material.ToggleChipDefaults
 import androidx.wear.compose.material.ScalingLazyColumn
+import androidx.wear.compose.material.ScalingLazyListScope
 import androidx.wear.compose.material.rememberScalingLazyListState
+import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
+import androidx.wear.compose.foundation.rememberActiveFocusRequester
+import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
+import androidx.wear.compose.foundation.rotary.rotaryScrollable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import kotlinx.coroutines.delay
@@ -338,32 +344,53 @@ private fun SideButton(icon: Int, description: Int, onClick: () -> Unit) {
     }
 }
 
+/**
+ * A list for the round screen: it scrolls by touch and with the crown or bezel, so nothing is out of reach when the rows do
+ * not fit (larger font, small watch, an extra row).
+ */
+@OptIn(ExperimentalWearFoundationApi::class)
+@Composable
+private fun WatchList(content: ScalingLazyListScope.() -> Unit) {
+    val list = rememberScalingLazyListState()
+    val focus = rememberActiveFocusRequester()
+    ScalingLazyColumn(
+        modifier = Modifier.fillMaxSize().rotaryScrollable(RotaryScrollableDefaults.behavior(list), focus),
+        state = list,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        content = content,
+    )
+}
+
 @Composable
 private fun MenuPage(pending: Int, onOpenOnPhone: () -> Unit, onSendNow: () -> Unit, onSettings: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Chip(
-            onClick = onOpenOnPhone,
-            label = { Text(stringResource(R.string.open_on_phone)) },
-            icon = { Icon(painterResource(R.drawable.ic_phone), null, tint = GoldText) },
-            colors = ChipDefaults.secondaryChipColors(),
-        )
-        if (pending > 0) {
+    WatchList {
+        item {
+            Chip(
+                onClick = onOpenOnPhone,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.open_on_phone)) },
+                icon = { Icon(painterResource(R.drawable.ic_phone), null, tint = GoldText) },
+                colors = ChipDefaults.secondaryChipColors(),
+            )
+        }
+        if (pending > 0) item {
             Chip(
                 onClick = onSendNow,
+                modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.waiting_to_send, pending)) },
                 secondaryLabel = { Text(stringResource(R.string.send_now)) },
                 colors = ChipDefaults.secondaryChipColors(),
             )
         }
-        Chip(
-            onClick = onSettings,
-            label = { Text(stringResource(R.string.settings)) },
-            icon = { Icon(painterResource(R.drawable.ic_settings), null, tint = GoldText) },
-            colors = ChipDefaults.secondaryChipColors(),
-        )
+        item {
+            Chip(
+                onClick = onSettings,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.settings)) },
+                icon = { Icon(painterResource(R.drawable.ic_settings), null, tint = GoldText) },
+                colors = ChipDefaults.secondaryChipColors(),
+            )
+        }
     }
 }
 
@@ -373,11 +400,7 @@ private fun SettingsPage() {
     val settings = remember { WatchSettings.get(context) }
     val autoSync by settings.autoSync.collectAsStateWithLifecycle()
     val deleteAfterSync by settings.deleteAfterSync.collectAsStateWithLifecycle()
-    ScalingLazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        state = rememberScalingLazyListState(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    WatchList {
         item { Text(stringResource(R.string.settings), style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center) }
         item {
             ToggleChip(

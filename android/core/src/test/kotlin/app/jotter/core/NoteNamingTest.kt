@@ -94,3 +94,18 @@ class NoteNamingTest {
         assertEquals("2026-12-03 0505 (2)", NoteNaming.placeholderName(t, listOf("2026-12-03 0505h")))
     }
 }
+
+class RecordingKeyTest {
+    @Test fun theKeyStaysTheSameWhenATitleIsAdded() {
+        assertEquals("2026-12-21 0503 1", NoteNaming.recordingKey("2026-12-21 0503"))
+        assertEquals("2026-12-21 0503 1", NoteNaming.recordingKey("2026-12-21 0503 - Testaufnahme"))
+        assertEquals("2026-12-21 0503 1", NoteNaming.recordingKey("2026-12-21 0503h Titel"))
+        assertEquals("2026-12-21 0503 2", NoteNaming.recordingKey("2026-12-21 0503 (2) - Titel"))
+    }
+
+    @Test fun namesWithoutARecordingTimeHaveNoKey() {
+        assertNull(NoteNaming.recordingKey("Recording 2026-12-05 15-52"))
+        assertNull(NoteNaming.recordingKey("2026-12-21 05031 Titel"))
+        assertNull(NoteNaming.recordingKey("note"))
+    }
+}

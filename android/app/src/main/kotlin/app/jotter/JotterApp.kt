@@ -151,9 +151,11 @@ fun JotterApp(vm: MainViewModel) {
         else if (screen == Screen.Record) screen = Screen.Main
     }
 
-    // Both the toolbar and system Back leave the same editor. Keep its draft across settings visits.
-    var draft by rememberSaveable(state.selectedKey) { mutableStateOf<String?>(null) }
-    var confirmDiscard by remember(state.selectedKey) { mutableStateOf(false) }
+    // Both the toolbar and system Back leave the same editor. Keep its draft across settings visits. The draft belongs to the
+    // note that is open, not to its name: a rename (by hand, or to the title found for it) must not throw the typed text away.
+    var draft by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmDiscard by remember { mutableStateOf(false) }
+    LaunchedEffect(state.selectedKey) { if (state.selectedKey == null) { draft = null; confirmDiscard = false } }
     LaunchedEffect(state.transcript) { if (draft == state.transcript) draft = null }
     fun back() {
         when (screen) {
@@ -229,14 +231,14 @@ fun JotterApp(vm: MainViewModel) {
                 if (screen == Screen.Main || screen == Screen.Detail) ProcessingBar(state.status)
             }
         },
-        bottomBar = { if (screen == Screen.Detail) PlayerBar(vm.player) },
+        bottomBar = { if (screen == Screen.Detail) PlayerBar(vm.player, working = state.audioBusy) },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (screen) {
                 Screen.Main -> Box(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize()) {
                         FolderHints(state, onSettings = { page = SettingsPage.Files; screen = Screen.SettingsPage })
-                        NotesList(state, vm, query.orEmpty(), sort, listState, onOpen = { vm.select(it); screen = Screen.Detail })
+                        NotesList(state, vm, query.orEmpty(), sort, listState, onOpen = { draft = null; vm.select(it); screen = Screen.Detail })
                     }
                     Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -250,7 +252,7 @@ fun JotterApp(vm: MainViewModel) {
                 Screen.Detail -> NoteDetail(
                     state, vm, draft ?: state.transcript,
                     onEdit = { text -> draft = text.takeUnless { it == state.transcript } },
-                    audioMark = drive.audioMarks[state.selected?.fileName].orEmpty(),
+                    audioMark = drive.audio[state.selected?.fileName]?.letters.orEmpty(),
                     onCloudSettings = { page = SettingsPage.Cloud; pageReturn = Screen.Detail; screen = Screen.SettingsPage },
                 )
                 Screen.Settings -> SettingsHome(onOpen = { page = it; screen = Screen.SettingsPage })
@@ -394,7 +396,7 @@ private fun AudioLine(state: UiState, vm: MainViewModel, audioMark: String) {
             CircularProgressIndicator(Modifier.size(14.dp).align(Alignment.CenterVertically), strokeWidth = 2.dp, color = Gold)
         } else if (audio?.canRestore == true) {
             IconButton(onClick = { vm.editAudio(null) }, modifier = Modifier.size(28.dp).align(Alignment.CenterVertically)) {
-                Icon(Icons.Filled.Replay, stringResource(R.string.audio_restore), Modifier.size(18.dp), tint = Gold)
+                Icon(Icons.Filled.Replay, stringResource(R.string.audio_restore), Modifier.size(18.dp), tint = muted)
             }
         }
     }

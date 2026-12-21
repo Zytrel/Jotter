@@ -6,6 +6,18 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 ## Unreleased
 
+- Windows and Android: "Trim silence" no longer cuts off a quiet last word, or a short word such as "Yes." before or after a pause.
+- Windows and Android: de-click, normalize and trim give the same result in any order and on either device. The volume is measured on the spoken part, and while the original is in the Backup folder every step starts from it, so the audio is compressed only once.
+- Windows and Android: the original can be restored on the device that keeps it, also after another device edited or renamed the recording.
+- Android: text typed into a transcript survives renaming the note. Recordings are written safely, so an interrupted write no longer leaves a damaged file. New recordings are processed before they get their title, and Restore is only offered while the original exists.
+- Android: opening a note and the Google Drive sync are faster. Error messages are translated, the settings say that Opus recordings are not processed, the restore arrow is grey, and the waveform no longer twitches during playback.
+- Windows: "De-click" alone is applied to new recordings, an edit status set on another device arrives through Google Drive, and recordings with 16, 22.05 or 32 kHz can be edited. The status line shows activity during an edit you started, and the Unread filter no longer shows the open note.
+- Windows and Android: "Yesterday" group in the note list, between Today and This week.
+- Windows: a click on the folder symbol or the path in the status line opens the audio folder.
+- Windows and Android: while a De-click, Normalize or Trim you started is running, a wave runs through the waveform.
+- Windows and Android: a recording that gets its title is renamed on Drive instead of being uploaded as a new file; the other device follows the rename and no longer brings the old name back as a second note.
+- Android: De-click, Normalize and Trim of new recordings are off by default (the phone is slow at it); you can still run them by hand from a note or switch them on in the settings.
+- Wear OS: the menu scrolls, also with the crown or bezel.
 - Wear OS: "waiting to send / Send now" moved from Settings to the main menu, swiping right goes back one screen instead of leaving the app, and swiping up on the main screen reliably opens the menu.
 - Android: "Mic preset" setting (Voice notes, Meetings and lectures, Music and raw sound) picks the microphone and its processing.
 - Android: "Sound quality" setting (High: 48 kHz, 160 kbps; Medium: 44.1 kHz, 128 kbps; Low: 32 kHz, 64 kbps) sets sample rate and bitrate, and both can also be adjusted on their own; the free-space estimate follows the bitrate.

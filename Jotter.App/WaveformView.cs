@@ -1,4 +1,5 @@
 using System.Windows;
+using Jotter.Core;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 
@@ -21,6 +22,24 @@ public sealed class WaveformView : FrameworkElement
         if (Peaks is { Length: > 0 })
             BeginAnimation(GrowProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(600)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
     }
+    public static readonly DependencyProperty WorkingProperty = DependencyProperty.Register(nameof(Working), typeof(bool), typeof(WaveformView), new FrameworkPropertyMetadata(false, (d, e) => ((WaveformView)d).Ripple((bool)e.NewValue)));
+    static readonly DependencyProperty RippleProperty = DependencyProperty.Register("Ripple", typeof(double), typeof(WaveformView), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
+    static readonly DependencyProperty PhaseProperty = DependencyProperty.Register("Phase", typeof(double), typeof(WaveformView), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>While the recording is being edited, a wave runs through the bars; it fades in and out instead of jumping.</summary>
+    void Ripple(bool on)
+    {
+        if (on)
+        {
+            BeginAnimation(PhaseProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(WaveMotion.PeriodMs)) { RepeatBehavior = RepeatBehavior.Forever });
+            BeginAnimation(RippleProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(WaveMotion.FadeMs)));
+            return;
+        }
+        var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(WaveMotion.FadeMs));
+        fade.Completed += (_, _) => { if (!Working) BeginAnimation(PhaseProperty, null); };
+        BeginAnimation(RippleProperty, fade);
+    }
+
     public static readonly DependencyProperty ProgressProperty = DependencyProperty.Register(nameof(Progress), typeof(double), typeof(WaveformView), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty BarBrushProperty = DependencyProperty.Register(nameof(BarBrush), typeof(Brush), typeof(WaveformView), new FrameworkPropertyMetadata(Brushes.Gray, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty PlayedBrushProperty = DependencyProperty.Register(nameof(PlayedBrush), typeof(Brush), typeof(WaveformView), new FrameworkPropertyMetadata(Brushes.Goldenrod, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -30,6 +49,8 @@ public sealed class WaveformView : FrameworkElement
 
     /// <summary>Loudness per slice of the recording, 0 … 1; null while it is not known (flat bars).</summary>
     public float[]? Peaks { get => (float[]?)GetValue(PeaksProperty); set => SetValue(PeaksProperty, value); }
+    /// <summary>The recording is being edited: the bars move like a wave until this is switched off.</summary>
+    public bool Working { get => (bool)GetValue(WorkingProperty); set => SetValue(WorkingProperty, value); }
     /// <summary>Played part, 0 … 1.</summary>
     public double Progress { get => (double)GetValue(ProgressProperty); set => SetValue(ProgressProperty, value); }
     public Brush BarBrush { get => (Brush)GetValue(BarBrushProperty); set => SetValue(BarBrushProperty, value); }
@@ -85,6 +106,7 @@ public sealed class WaveformView : FrameworkElement
         double barWidth = w / bars - Gap;
         EnsureShades();
         double grow = (double)GetValue(GrowProperty);
+        double ripple = (double)GetValue(RippleProperty), phase = (double)GetValue(PhaseProperty);
         for (int i = 0; i < bars; i++)
         {
             double level = 0.12, loudness = 0;
@@ -97,6 +119,7 @@ public sealed class WaveformView : FrameworkElement
                 level = 0.12 + (Math.Max(0.06, max) - 0.12) * grow;
                 loudness = Math.Clamp(max, 0, 1) * grow;
             }
+            if (ripple > 0) level = WaveMotion.Level(level, i, phase, ripple);
             double barHeight = Math.Max(3, level * h);
             double x = i * (barWidth + Gap);
             int shade = (int)Math.Round(loudness * (Shades - 1));

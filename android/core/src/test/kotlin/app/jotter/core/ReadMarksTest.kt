@@ -16,8 +16,9 @@ private class MarkDrive : RemoteDrive {
     }
     override fun list(folderId: String) = files.values.toList()
     override fun download(id: String, sink: OutputStream) = error("not used")
-    override fun create(folderId: String, name: String, mime: String, audioProperty: String?, content: () -> InputStream): RemoteFile = error("not used")
-    override fun updateContent(id: String, mime: String, audioProperty: String?, content: () -> InputStream): RemoteFile = error("not used")
+    override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, content: () -> InputStream): RemoteFile = error("not used")
+    override fun updateContent(id: String, mime: String, audio: AudioProps?, content: () -> InputStream): RemoteFile = error("not used")
+    override fun rename(id: String, name: String): RemoteFile = error("not used")
     override fun trash(id: String) = error("not used")
     override fun markRead(id: String) { files[id] = files.getValue(id).copy(read = true) }
 }

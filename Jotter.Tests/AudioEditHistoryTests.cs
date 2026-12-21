@@ -111,12 +111,83 @@ public sealed class AudioEditHistoryTests : IDisposable
     }
 
     [Fact]
+    public void A_recording_that_was_only_marked_still_gets_its_original_kept_by_the_first_real_edit()
+    {
+        // "Normalize" on a recording already at the target loudness only records the state. The trim after it used to count
+        // as a second edit: no copy of the original was kept and Restore was never offered.
+        var history = new AudioEditHistory(dir);
+        var path = Write("a.wav", "original");
+        history.Mark(path, normalized: true);
+        Assert.True(history.Read(path)!.Unsaved);
+        var backup = Write("backup.wav", "original");
+        history.Commit(path, Write("b.wav", "trimmed"), false, true, backup);
+        var edit = history.Read(path)!;
+        Assert.True(edit is { Normalized: true, Trimmed: true, Pristine: false });
+        Assert.Equal(backup, edit.Original);
+        history.Restore(path, edit);
+        Assert.Equal("original", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void The_original_is_found_again_when_another_device_edited_or_renamed_the_recording()
+    {
+        var history = new AudioEditHistory(Path.Combine(dir, "local"));
+        var phone = new AudioEditHistory(Path.Combine(dir, "phone"));
+        var path = Write("a.wav", "original");
+        var backup = Write("backup.wav", "original");
+        history.Commit(path, Write("b.wav", "normalized"), true, false, backup);
+        var (mark, origin) = history.ExportMark(path)!.Value;
+        Assert.Matches("^[A-F0-9]{64}$", origin);
+
+        // The phone gets the recording with both Drive properties, trims it and sends it back with the same origin.
+        phone.Import(path, mark, origin);
+        Assert.Null(phone.Read(path)!.Original);   // the copy itself stays on the computer that made it
+        phone.Commit(path, Write("b.wav", "normalized and trimmed"), false, true, null);
+        var (mark2, origin2) = phone.ExportMark(path)!.Value;
+        Assert.StartsWith("NT:", mark2);
+        Assert.Equal(origin, origin2);
+
+        // Back here the audio is new (and so is its write time, as after a download): the first original is still the one to restore.
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(5));
+        var reopened = new AudioEditHistory(Path.Combine(dir, "local"));
+        Assert.True(reopened.Import(path, mark2, origin2));
+        var edit = reopened.Read(path)!;
+        Assert.True(edit is { Normalized: true, Trimmed: true });
+        Assert.Equal(backup, edit.Original);
+        reopened.Restore(path, edit);
+        Assert.Equal("original", File.ReadAllText(path));
+
+        // Without the copy there is nothing to restore, and a made-up origin finds nothing.
+        File.Delete(backup);
+        Assert.Null(reopened.Read(path)!.Original);
+        var other = Write("c.wav", "something else");
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(other)));
+        reopened.Import(other, "N:" + hash, new string('A', 64));
+        Assert.Null(reopened.Read(other)!.Original);
+    }
+
+    [Fact]
+    public void A_status_recorded_elsewhere_for_the_same_audio_is_added_and_the_own_original_stays()
+    {
+        var history = new AudioEditHistory(dir);
+        var path = Write("a.wav", "original");
+        var backup = Write("backup.wav", "original");
+        history.Commit(path, Write("b.wav", "trimmed"), false, true, backup);
+        var digest = history.Export(path)!.Split(':')[1];
+        Assert.True(history.Import(path, "NT:" + digest));    // the phone recorded "normalized" for the same audio
+        Assert.False(history.Import(path, "NT:" + digest));   // nothing new the second time
+        var edit = history.Read(path)!;
+        Assert.True(edit is { Normalized: true, Trimmed: true });
+        Assert.Equal(backup, edit.Original);
+    }
+
+    [Fact]
     public void A_file_without_receipt_can_be_marked_normalized_without_an_original()
     {
         var history = new AudioEditHistory(dir);
         var path = Write("a.wav", "level");
         history.Mark(path, normalized: true);
-        Assert.Equal(new AudioEditHistory.Edit(true, false, null, null), history.Read(path));
+        Assert.Equal(new AudioEditHistory.Edit(true, false, null, null, Pristine: true), history.Read(path));
     }
 
     [Fact]
