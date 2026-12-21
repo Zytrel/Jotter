@@ -1,0 +1,97 @@
+{
+  "about": "File names of notes (NoteNaming.cs / NoteNaming.kt). Times are local wall-clock times, yyyy-MM-ddTHH:mm. See README.md.",
+  "isAlreadyNamed": [
+    { "name": "2026-12-03 0505 - Kratzen", "expect": true },
+    { "name": "2026-12-03 0505 (2) - Title", "expect": true },
+    { "name": "2026-12-03 0505 (1) - Kratzen verstärkt Juckreiz", "expect": true },
+    { "name": "2026-12-03 0505h - Kratzen", "expect": true, "why": "names from before December 2026 carry an h" },
+    { "name": "2026-12-03 0505h (2) - Kratzen", "expect": true },
+    { "name": "2026-12-03 0902h GMX Backup", "expect": true },
+    { "name": "2026-12-03 0902 GMX Backup", "expect": true, "why": "older names without the dash" },
+    { "name": "2026-12-03 05-05 Kratzen verstärkt Juckreiz", "expect": true },
+    { "name": "2026-12-11 1930", "expect": false, "why": "untitled recording from the phone" },
+    { "name": "2026-12-11 1930 (2)", "expect": false },
+    { "name": "2026-12-11 1930h", "expect": false },
+    { "name": "2026-12-11 1930h (2)", "expect": false },
+    { "name": "2026-12-07 06-15 - Recording", "expect": false, "why": "recorder placeholder" },
+    { "name": "2026-12-07 06-15 - Recording 2", "expect": false },
+    { "name": "2026-12-07 06-15 - Aufnahme", "expect": false },
+    { "name": "2026-12-07 06-15 Recording", "expect": false },
+    { "name": "Recording 2026-12-05 15-52", "expect": false },
+    { "name": "Recording 2026-12-05 05-58 (1)", "expect": false },
+    { "name": "Neue Aufnahme 12", "expect": false }
+  ],
+  "timeFromFileName": [
+    { "name": "Recording 2026-12-05 15-52", "expect": "2026-12-05T15:52" },
+    { "name": "Recording 2026-12-03 05-05", "expect": "2026-12-03T05:05" },
+    { "name": "2026-12-05_15.52 memo", "expect": "2026-12-05T15:52" },
+    { "name": "2026-12-07 0615 (2) - Small change", "expect": "2026-12-07T06:15", "why": "the current format carries the time as well" },
+    { "name": "2026-12-07 0615h (2) - Small change", "expect": "2026-12-07T06:15" },
+    { "name": "2026-12-07 0615 (2)", "expect": "2026-12-07T06:15", "why": "an untitled recording from the phone keeps its minute when it gets a title" },
+    { "name": "2026-12-11 1930", "expect": "2026-12-11T19:30" },
+    { "name": "2026-12-03 0505", "expect": "2026-12-03T05:05" },
+    { "name": "Recording 2026-13-05 15-52", "expect": null, "why": "no such month" },
+    { "name": "Neue Aufnahme 12", "expect": null },
+    { "name": "Interview", "expect": null }
+  ],
+  "build": [
+    { "time": "2026-12-03T05:05", "counter": 1, "title": "Kratzen", "expect": "2026-12-03 0505 - Kratzen" },
+    { "time": "2026-12-03T05:05", "counter": 2, "title": "Kratzen", "expect": "2026-12-03 0505 (2) - Kratzen" },
+    { "time": "2026-12-03T05:05", "counter": 0, "title": "Kratzen", "expect": "2026-12-03 0505 - Kratzen" },
+    { "time": "2026-12-03T05:05", "counter": 3, "title": " a:b/c. ", "expect": "2026-12-03 0505 (3) - a b c" }
+  ],
+  "nextCounter": [
+    { "time": "2026-12-03T05:05", "existing": [], "expect": 1 },
+    { "time": "2026-12-03T05:05", "existing": ["2026-12-03 0505 - First"], "expect": 2 },
+    { "time": "2026-12-03T05:05", "existing": ["2026-12-03 0505 - A", "2026-12-03 0505 (2) - B", "2026-12-03 0506 - C"], "expect": 3 },
+    { "time": "2026-12-04T01:01", "existing": ["2026-12-03 0505 - A", "2026-12-03 0505 (2) - B", "2026-12-03 0506 - C"], "expect": 1 },
+    { "time": "2026-12-03T05:05", "existing": ["2026-12-03 0505h - A", "2026-12-03 0505 (2) - B"], "expect": 3, "why": "counters of both formats are taken together" },
+    { "time": "2026-12-03T05:05", "existing": ["2026-12-03 0505 (2) - B"], "expect": 1, "why": "a free first place is taken first" },
+    { "time": "2026-12-03T05:05", "existing": ["2026-12-03 0505 Old title"], "expect": 2 },
+    { "time": "2026-12-03T05:05", "existing": ["2026-12-03 0505"], "expect": 2, "why": "an untitled recording of that minute takes its place" },
+    { "time": "2026-12-03T05:05", "existing": ["2026-12-03 0505h", "2026-12-03 0505 (2)"], "expect": 3 },
+    { "time": "2026-12-03T05:05", "existing": ["2026-12-03 0505", "2026-12-03 0505 (2)"], "expect": 3 },
+    { "time": "2026-12-03T05:05", "existing": ["2026-12-03 0505", "2026-12-03 0505h (2) Alter Titel"], "expect": 3 },
+    { "time": "2026-12-03T05:05", "existing": ["2026-12-03 0505h - A", "2026-12-03 0505h (2) GMX Backup"], "expect": 3, "why": "an older name with a counter and without the dash" },
+    { "time": "2026-12-03T05:05", "existing": ["2026-12-03 05051 - Other"], "expect": 1, "why": "not the same minute" }
+  ],
+  "renamedFor": [
+    { "old": "2026-12-03 0505 (2) - Old", "title": "New", "others": [], "fallback": "2026-12-20T10:00", "expect": "2026-12-03 0505 (2) - New" },
+    { "old": "2026-12-03 0505 (2) - Alt", "title": "Einkaufsliste", "others": ["2026-12-03 0505 - Andere"], "fallback": "2026-12-20T10:00", "expect": "2026-12-03 0505 (2) - Einkaufsliste" },
+    { "old": "2026-12-03 0505h (2) - Alt", "title": "Neu", "others": ["2026-12-03 0505h - Erste"], "fallback": "2026-12-20T10:00", "expect": "2026-12-03 0505 (2) - Neu" },
+    { "old": "2026-12-03 0505 - Alt", "title": "Neu", "others": ["2026-12-03 0505 - Andere"], "fallback": "2026-12-20T10:00", "expect": "2026-12-03 0505 (2) - Neu", "why": "the counter is taken: the next free one" },
+    { "old": "Recording 2026-12-03 05-05", "title": "New", "others": ["2026-12-03 0505 - Taken"], "fallback": "2026-12-20T10:00", "expect": "2026-12-03 0505 (2) - New" },
+    { "old": "2026-12-07 0615 (2)", "title": "New", "others": [], "fallback": "2026-12-20T10:00", "expect": "2026-12-07 0615 (2) - New", "why": "an untitled recording keeps time and counter" },
+    { "old": "2026-12-07 0615h", "title": "New", "others": [], "fallback": "2026-12-20T10:00", "expect": "2026-12-07 0615 - New" },
+    { "old": "2026-12-03 0505 (2)", "title": "Neu", "others": ["2026-12-03 0505"], "fallback": "2026-12-20T10:00", "expect": "2026-12-03 0505 (2) - Neu" },
+    { "old": "2026-12-03 0505", "title": "Neu", "others": ["2026-12-03 0505 - Andere"], "fallback": "2026-12-20T10:00", "expect": "2026-12-03 0505 (2) - Neu", "why": "the first place is taken: the next free counter" },
+    { "old": "Interview", "title": "Gespräch", "others": [], "fallback": "2026-12-20T10:00", "expect": "2026-12-20 1000 - Gespräch", "why": "no time in the name: the file time" }
+  ],
+  "recordingKey": [
+    { "name": "2026-12-21 0503", "expect": "2026-12-21 0503 1" },
+    { "name": "2026-12-21 0503 - Testaufnahme", "expect": "2026-12-21 0503 1" },
+    { "name": "2026-12-21 0503h Titel", "expect": "2026-12-21 0503 1" },
+    { "name": "2026-12-21 0503 (2) - Titel", "expect": "2026-12-21 0503 2" },
+    { "name": "Recording 2026-12-05 15-52", "expect": null },
+    { "name": "2026-12-21 05031 Titel", "expect": null },
+    { "name": "note", "expect": null }
+  ],
+  "titleOf": [
+    { "name": "2026-12-03 0505 - Kratzen verstärkt Juckreiz", "expect": "Kratzen verstärkt Juckreiz" },
+    { "name": "2026-12-03 0505 (2) - Titel - mit Strich", "expect": "Titel - mit Strich" },
+    { "name": "2026-12-03 0505h (2) - Kratzen", "expect": "Kratzen" },
+    { "name": "2026-12-03 0505 Alter Titel", "expect": "Alter Titel" },
+    { "name": "2026-12-03 05-05 Juckreiz Kniekehlen", "expect": "Juckreiz Kniekehlen" },
+    { "name": "2026-12-11 1930", "expect": "2026-12-11 1930" },
+    { "name": "Einkaufsliste", "expect": "Einkaufsliste" }
+  ],
+  "sanitizeTitle": [
+    { "title": "A/B:", "expect": "A B" },
+    { "title": "a:b/c.", "expect": "a b c" },
+    { "title": "  .", "expect": "Note" },
+    { "title": "", "expect": "Note" },
+    { "title": "  Zwei   Leerzeichen\tund Tab  ", "expect": "Zwei Leerzeichen und Tab" },
+    { "title": "Frage?*<>|\"\\", "expect": "Frage" },
+    { "title": "Ein sehr langer Titel, der weit über siebzig Zeichen hinausgeht und deshalb gekürzt wird", "expect": "Ein sehr langer Titel, der weit über siebzig Zeichen hinausgeht und de" }
+  ]
+}

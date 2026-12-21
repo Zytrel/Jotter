@@ -1,0 +1,183 @@
+using System.Text.Json.Nodes;
+using Jotter.Core;
+using static SharedCases;
+
+/// <summary>Names, note ids and the audio rules, from testdata/shared (the Android tests run the same cases).</summary>
+public class SharedCoreTests
+{
+    public static TheoryData<string, int, string> Naming => Of("note-naming.json",
+        "isAlreadyNamed", "timeFromFileName", "build", "nextCounter", "renamedFor", "recordingKey", "titleOf", "sanitizeTitle");
+
+    [Theory, MemberData(nameof(Naming))]
+    public void Note_naming(string section, int index, string label)
+    {
+        _ = label;
+        var c = Case("note-naming.json", section, index);
+        switch (section)
+        {
+            case "isAlreadyNamed":
+            {
+                var actual = NoteNaming.IsAlreadyNamed(Str(c["name"])!);
+                Assert.Equal(Expect(c, actual)!.GetValue<bool>(), actual);
+                break;
+            }
+            case "timeFromFileName":
+            {
+                var actual = NoteNaming.TimeFromFileName(Str(c["name"])!)?.ToString("yyyy-MM-dd'T'HH:mm");
+                Assert.Equal(Str(Expect(c, actual)), actual);
+                break;
+            }
+            case "build":
+            {
+                var actual = NoteNaming.Build(Time(c["time"]), c["counter"]!.GetValue<int>(), Str(c["title"])!);
+                Assert.Equal(Str(Expect(c, actual)), actual);
+                break;
+            }
+            case "nextCounter":
+            {
+                var actual = NoteNaming.NextCounter(Time(c["time"]), Strings(c["existing"]));
+                Assert.Equal(Expect(c, actual)!.GetValue<int>(), actual);
+                break;
+            }
+            case "renamedFor":
+            {
+                var fallback = Time(c["fallback"]);
+                var actual = NoteNaming.RenamedFor(Str(c["old"])!, Str(c["title"])!, Strings(c["others"]), fallback, fallback);
+                Assert.Equal(Str(Expect(c, actual)), actual);
+                break;
+            }
+            case "recordingKey":
+            {
+                var actual = NoteNaming.RecordingKey(Str(c["name"])!);
+                Assert.Equal(Str(Expect(c, actual)), actual);
+                break;
+            }
+            case "titleOf":
+            {
+                var actual = NoteNaming.TitleOf(Str(c["name"])!);
+                Assert.Equal(Str(Expect(c, actual)), actual);
+                break;
+            }
+            case "sanitizeTitle":
+            {
+                var actual = NoteNaming.SanitizeTitle(Str(c["title"])!);
+                Assert.Equal(Str(Expect(c, actual)), actual);
+                break;
+            }
+            default: Assert.Fail("Unknown section " + section); break;
+        }
+    }
+
+    public static TheoryData<string, int, string> Ids => Of("note-ids.json", "settle", "valid", "freeName", "transcriptName", "isTranscript");
+
+    static readonly DateTime T0 = new(2026, 12, 21, 5, 3, 0, DateTimeKind.Utc);
+
+    [Theory, MemberData(nameof(Ids))]
+    public void Note_ids(string section, int index, string label)
+    {
+        _ = label;
+        var c = Case("note-ids.json", section, index);
+        switch (section)
+        {
+            case "settle":
+            {
+                var files = c["files"]!.AsArray().Select(f => new NoteIds.Item(Str(f![0])!, Str(f[1])!, T0.AddMinutes(f[2]!.GetValue<int>()), Str(f[3]))).ToList();
+                var n = 0;
+                var actual = NoteIds.Settle(files, () => "new" + ++n);
+                var expected = Expect(c, actual)!.AsObject().ToDictionary(p => p.Key, p => Str(p.Value)!);
+                Assert.Equal(expected.OrderBy(p => p.Key), actual.OrderBy(p => p.Key));
+                break;
+            }
+            case "valid":
+            {
+                var actual = NoteIds.Valid(Str(c["id"]));
+                Assert.Equal(Expect(c, actual)!.GetValue<bool>(), actual);
+                break;
+            }
+            case "freeName":
+            {
+                var actual = NoteIds.FreeName(Str(c["name"])!, new HashSet<string>(Strings(c["taken"]), StringComparer.OrdinalIgnoreCase));
+                Assert.Equal(Str(Expect(c, actual)), actual);
+                break;
+            }
+            case "transcriptName":
+            {
+                var actual = NoteIds.TranscriptName(Str(c["audio"])!);
+                Assert.Equal(Str(Expect(c, actual)), actual);
+                break;
+            }
+            case "isTranscript":
+            {
+                var actual = NoteIds.IsTranscript(Str(c["name"])!);
+                Assert.Equal(Expect(c, actual)!.GetValue<bool>(), actual);
+                break;
+            }
+            default: Assert.Fail("Unknown section " + section); break;
+        }
+    }
+
+    public static TheoryData<string, int, string> Audio => Of("audio.json", "silenceTrim", "computeGain", "speechGain", "clickFilter", "gainAt");
+
+    [Theory, MemberData(nameof(Audio))]
+    public void Audio_rules(string section, int index, string label)
+    {
+        _ = label;
+        var c = Case("audio.json", section, index);
+        switch (section)
+        {
+            case "silenceTrim":
+            {
+                var keep = SilenceTrim.Range(Signal(c["rms"]));
+                var expected = Expect(c, keep is { } k ? new[] { k.Start, k.End } : null);
+                if (expected == null) { Assert.Null(keep); break; }
+                Assert.NotNull(keep);
+                Near(expected[0]!.GetValue<double>(), keep!.Value.Start, 1e-9, "start");
+                Near(expected[1]!.GetValue<double>(), keep.Value.End, 1e-9, "end");
+                break;
+            }
+            case "computeGain":
+            {
+                var actual = Loudness.ComputeGain(c["sumOfSquares"]!.GetValue<double>(), (float)c["peak"]!.GetValue<double>(), c["samples"]!.GetValue<long>());
+                Near(Expect(c, actual)!.GetValue<double>(), actual, 1e-9, "gain");
+                break;
+            }
+            case "speechGain":
+            {
+                List<double> squares = []; List<int> samples = []; List<float> peaks = [];
+                foreach (var w in c["windows"]!.AsArray())
+                    for (var i = 0; i < w![3]!.GetValue<int>(); i++)
+                    {
+                        squares.Add(w[0]!.GetValue<double>()); samples.Add(w[1]!.GetValue<int>()); peaks.Add((float)w[2]!.GetValue<double>());
+                    }
+                (double, double)? keep = c["keep"] is JsonArray k ? (k[0]!.GetValue<double>(), k[1]!.GetValue<double>()) : null;
+                var actual = Loudness.SpeechGain(squares, samples, peaks, keep, c["trimmed"]!.GetValue<bool>());
+                Near(Expect(c, actual)!.GetValue<double>(), actual, 1e-9, "gain");
+                break;
+            }
+            case "clickFilter":
+            {
+                List<float> rms = [], steps = [];
+                foreach (var w in c["windows"]!.AsArray())
+                    for (var i = 0; i < w![2]!.GetValue<int>(); i++) { rms.Add((float)w[0]!.GetValue<double>()); steps.Add((float)w[1]!.GetValue<double>()); }
+                var gains = ClickFilter.Gains(rms, steps, c["rate"]!.GetValue<int>());
+                var expected = Expect(c, gains == null ? null : Runs(gains));
+                if (expected == null) { Assert.Null(gains); break; }
+                Assert.NotNull(gains);
+                var runs = expected.AsArray();
+                var at = 0;
+                foreach (var r in runs)
+                    for (var i = 0; i < r![1]!.GetValue<int>(); i++, at++) Near(r[0]!.GetValue<double>(), gains![at], 1e-6, "gain of window " + at);
+                Assert.Equal(at, gains!.Length);
+                break;
+            }
+            case "gainAt":
+            {
+                var gains = c["gains"]!.AsArray().Select(g => (float)g!.GetValue<double>()).ToArray();
+                var actual = ClickFilter.GainAt(gains, c["frame"]!.GetValue<long>(), c["windowFrames"]!.GetValue<int>());
+                Near(Expect(c, (double)actual)!.GetValue<double>(), actual, 1e-6, "gain");
+                break;
+            }
+            default: Assert.Fail("Unknown section " + section); break;
+        }
+    }
+}

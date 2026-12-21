@@ -1,0 +1,107 @@
+package app.jotter.core
+
+import app.jotter.core.SharedCases.bool
+import app.jotter.core.SharedCases.double
+import app.jotter.core.SharedCases.expect
+import app.jotter.core.SharedCases.format
+import app.jotter.core.SharedCases.int
+import app.jotter.core.SharedCases.isNull
+import app.jotter.core.SharedCases.long
+import app.jotter.core.SharedCases.near
+import app.jotter.core.SharedCases.runs
+import app.jotter.core.SharedCases.signal
+import app.jotter.core.SharedCases.str
+import app.jotter.core.SharedCases.strings
+import app.jotter.core.SharedCases.time
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.TestFactory
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.fail
+
+/** Names, note ids and the audio rules, from testdata/shared (the Windows tests run the same cases). */
+class SharedCoreTest {
+    @TestFactory fun noteNaming(): List<DynamicTest> = SharedCases.tests(
+        "note-naming.json", "isAlreadyNamed", "timeFromFileName", "build", "nextCounter", "renamedFor", "recordingKey", "titleOf", "sanitizeTitle",
+    ) { section, c ->
+        when (section) {
+            "isAlreadyNamed" -> NoteNaming.isAlreadyNamed(str(c["name"])!!).let { assertEquals(bool(expect(c, it)), it) }
+            "timeFromFileName" -> format(NoteNaming.timeFromFileName(str(c["name"])!!)).let { assertEquals(str(expect(c, it)), it) }
+            "build" -> NoteNaming.build(time(c["time"]), int(c["counter"]), str(c["title"])!!).let { assertEquals(str(expect(c, it)), it) }
+            "nextCounter" -> NoteNaming.nextCounter(time(c["time"]), strings(c["existing"])).let { assertEquals(int(expect(c, it)), it) }
+            "renamedFor" -> NoteNaming.renamedFor(str(c["old"])!!, str(c["title"])!!, strings(c["others"]), time(c["fallback"]))
+                .let { assertEquals(str(expect(c, it)), it) }
+            "recordingKey" -> NoteNaming.recordingKey(str(c["name"])!!).let { assertEquals(str(expect(c, it)), it) }
+            "titleOf" -> NoteNaming.titleOf(str(c["name"])!!).let { assertEquals(str(expect(c, it)), it) }
+            "sanitizeTitle" -> NoteNaming.sanitizeTitle(str(c["title"])!!).let { assertEquals(str(expect(c, it)), it) }
+            else -> fail("Unknown section $section")
+        }
+    }
+
+    @TestFactory fun noteIds(): List<DynamicTest> = SharedCases.tests("note-ids.json", "settle", "valid", "freeName", "transcriptName", "isTranscript") { section, c ->
+        when (section) {
+            "settle" -> {
+                val files = c.getValue("files").jsonArray.map { f ->
+                    val a = f.jsonArray
+                    NoteIds.Item(str(a[0])!!, str(a[1])!!, 1_000_000 + long(a[2]) * 60_000, str(a[3])!!)
+                }
+                var n = 0
+                val actual = NoteIds.settle(files) { "new" + ++n }
+                val expected = expect(c, actual).jsonObject.mapValues { str(it.value)!! }
+                assertEquals(expected.toSortedMap(), actual.toSortedMap())
+            }
+            "valid" -> NoteIds.valid(str(c["id"])).let { assertEquals(bool(expect(c, it)), it) }
+            "freeName" -> NoteIds.freeName(str(c["name"])!!, strings(c["taken"]).map { it.lowercase() }.toSet()).let { assertEquals(str(expect(c, it)), it) }
+            "transcriptName" -> NoteIds.transcriptName(str(c["audio"])!!).let { assertEquals(str(expect(c, it)), it) }
+            "isTranscript" -> NoteIds.isTranscript(str(c["name"])!!).let { assertEquals(bool(expect(c, it)), it) }
+            else -> fail("Unknown section $section")
+        }
+    }
+
+    @TestFactory fun audioRules(): List<DynamicTest> = SharedCases.tests("audio.json", "silenceTrim", "computeGain", "speechGain", "clickFilter", "gainAt") { section, c ->
+        when (section) {
+            "silenceTrim" -> {
+                val keep = SilenceTrim.range(signal(c["rms"]))
+                val expected = expect(c, keep)
+                if (isNull(expected)) { assertNull(keep); return@tests }
+                assertNotNull(keep)
+                near(double(expected.jsonArray[0]), keep.first, 1e-9, "start")
+                near(double(expected.jsonArray[1]), keep.second, 1e-9, "end")
+            }
+            "computeGain" -> Loudness.computeGain(double(c["sumOfSquares"]), double(c["peak"]).toFloat(), long(c["samples"]))
+                .let { near(double(expect(c, it)), it, 1e-9, "gain") }
+            "speechGain" -> {
+                val squares = mutableListOf<Double>(); val samples = mutableListOf<Int>(); val peaks = mutableListOf<Float>()
+                for (w in c.getValue("windows").jsonArray) {
+                    val a = w.jsonArray
+                    repeat(int(a[3])) { squares += double(a[0]); samples += int(a[1]); peaks += double(a[2]).toFloat() }
+                }
+                val keep = c["keep"]?.takeUnless(::isNull)?.jsonArray?.let { double(it[0]) to double(it[1]) }
+                Loudness.speechGain(squares.toDoubleArray(), samples.toIntArray(), peaks.toFloatArray(), keep, bool(c["trimmed"]))
+                    .let { near(double(expect(c, it)), it, 1e-9, "gain") }
+            }
+            "clickFilter" -> {
+                val rms = mutableListOf<Float>(); val steps = mutableListOf<Float>()
+                for (w in c.getValue("windows").jsonArray) {
+                    val a = w.jsonArray
+                    repeat(int(a[2])) { rms += double(a[0]).toFloat(); steps += double(a[1]).toFloat() }
+                }
+                val gains = ClickFilter.gains(rms.toFloatArray(), steps.toFloatArray(), int(c["rate"]))
+                val expected = expect(c, gains?.let(::runs))
+                if (isNull(expected)) { assertNull(gains); return@tests }
+                assertNotNull(gains)
+                var at = 0
+                for (r in expected.jsonArray) repeat(int(r.jsonArray[1])) { near(double(r.jsonArray[0]), gains[at].toDouble(), 1e-6, "gain of window $at"); at++ }
+                assertEquals(at, gains.size)
+            }
+            "gainAt" -> {
+                val gains = c.getValue("gains").jsonArray.map { double(it).toFloat() }.toFloatArray()
+                ClickFilter.gainAt(gains, long(c["frame"]), int(c["windowFrames"])).toDouble().let { near(double(expect(c, it)), it, 1e-6, "gain") }
+            }
+            else -> fail("Unknown section $section")
+        }
+    }
+}

@@ -127,56 +127,10 @@ class DriveSyncTest {
 
     private fun sync() = DriveSync(drive, folder, "F", state, {}).run()
 
-    // Combined cases from the review of 1.1.2-Alpha1: a rename on one side together with a change on the other.
+    // The sync rules both apps share (renames together with changes, conflicts, duplicates, interrupted transfers) are played as
+    // scenarios from testdata/shared/drive-sync.json (SharedDriveSyncTest). Here: what only the Android sync does or reports.
     private val old = "2026-12-21 0503.m4a"
     private val titled = "2026-12-21 0503 - Test.m4a"
-
-    @Test fun phoneEditsOfflineDesktopRetitlesAndEditsAndThePhoneIsNewer() {
-        val id = drive.put(old, "recorded")
-        sync()
-        folder.put(old, "edited on the phone")   // later than anything on Drive (the folder clock runs ahead)
-        drive.rename(id, titled); drive.change(id, "edited on the desktop")
-        sync()
-        assertEquals("edited on the phone", folder.data[titled])
-        assertEquals("edited on the phone", drive.items.getValue(id).data)   // the newer version reached Drive
-        assertEquals(listOf(titled), drive.items.values.map { it.file.name })
-    }
-
-    @Test fun phoneEditsOfflineDesktopRetitlesAndEditsLaterAndThePhoneVersionIsKept() {
-        val id = drive.put(old, "recorded")
-        sync()
-        folder.put(old, "edited on the phone")
-        drive.clock = 50_000   // the desktop edit is the newer one
-        drive.rename(id, titled); drive.change(id, "edited on the desktop")
-        sync()
-        assertEquals("edited on the desktop", folder.data[titled])
-        assertEquals(listOf(titled), folder.kept)   // the phone version was saved before it was replaced
-    }
-
-    @Test fun phoneEditsOfflineDesktopOnlyRetitlesAndThePhoneEditIsStillUploaded() {
-        val id = drive.put(old, "recorded")
-        sync()
-        folder.put(old, "edited on the phone")
-        drive.rename(id, titled)
-        sync()
-        assertEquals(setOf(titled), folder.data.keys)
-        assertEquals("edited on the phone", drive.items.getValue(id).data)
-        drive.calls.clear()
-        sync()
-        assertTrue(drive.calls.isEmpty(), "nothing left to transfer: ${drive.calls}")
-    }
-
-    @Test fun phoneRetitlesWhileTheDesktopEditsAndOneNoteRemains() {
-        val id = drive.put(old, "recorded")
-        sync()
-        folder.rename(old, titled)
-        drive.change(id, "edited on the desktop")
-        sync()
-        assertEquals(listOf(titled), drive.items.values.map { it.file.name })
-        assertEquals(setOf(titled), folder.data.keys)
-        assertEquals("edited on the desktop", folder.data[titled])
-        assertEquals("edited on the desktop", drive.items.getValue(id).data)
-    }
 
     @Test fun bothDevicesRetitleAndOneNoteRemainsUnderTheDriveName() {
         val id = drive.put(old, "recorded")
@@ -192,18 +146,6 @@ class DriveSyncTest {
     private fun assertDriveKept(id: String, content: String) {
         assertFalse(id in drive.trashed, "the Drive file was trashed")
         assertEquals(content, drive.items.getValue(id).data)
-    }
-
-    @Test fun bothDevicesGiveTheSameTitleAndTheDesktopEditIsKept() {
-        val id = drive.put(old, "recorded")
-        sync()
-        folder.rename(old, titled)
-        drive.clock = 50_000
-        drive.rename(id, titled); drive.change(id, "edited on the desktop")
-        sync()
-        assertDriveKept(id, "edited on the desktop")
-        assertEquals(mapOf(titled to "edited on the desktop"), folder.data.toMap())
-        assertEquals(listOf(titled), drive.items.values.map { it.file.name })
     }
 
     @Test fun aDownloadThatFailsAfterFollowingADriveRenameDoesNotTrashTheDriveVersion() {
@@ -246,17 +188,6 @@ class DriveSyncTest {
         assertEquals("edited on the desktop", folder.data[old])
     }
 
-    @Test fun theTranscriptFollowsWhenBothDevicesTitleANewRecordingDifferently() {
-        val id = drive.put(old, "recorded")
-        sync()
-        folder.rename(old, "2026-12-21 0503 - Phone.m4a"); folder.put("2026-12-21 0503 - Phone.txt", "phone transcript")
-        drive.rename(id, "2026-12-21 0503 - Desktop.m4a"); drive.put("2026-12-21 0503 - Desktop.txt", "desktop transcript")
-        sync()
-        val note = setOf("2026-12-21 0503 - Desktop.m4a", "2026-12-21 0503 - Desktop.txt")
-        assertEquals(note, folder.data.keys)
-        assertEquals(note, drive.items.values.map { it.file.name }.toSet())
-    }
-
     @Test fun aHeldDriveRenameNeverLetsTheOlderLocalVersionOverwriteTheNewerDriveFile() {
         val id = drive.put(old, "recorded")
         sync()
@@ -272,36 +203,6 @@ class DriveSyncTest {
         folder.refuseRename = false
         sync()
         assertEquals(mapOf(titled to "edited on the desktop"), folder.data.toMap())
-    }
-
-    @Test fun aTranscriptMadeHereFollowsARecordingRenamedOnDrive() {
-        val id = drive.put(old, "recorded")
-        sync()
-        folder.put("2026-12-21 0503.txt", "phone transcript")   // created here while the desktop gave the recording a title
-        drive.rename(id, "2026-12-21 0503 - Desktop.m4a")
-        sync()
-        val note = setOf("2026-12-21 0503 - Desktop.m4a", "2026-12-21 0503 - Desktop.txt")
-        assertEquals(note, folder.data.keys)
-        assertEquals(note, drive.items.values.map { it.file.name }.toSet())
-        assertEquals("phone transcript", folder.data["2026-12-21 0503 - Desktop.txt"])
-    }
-
-    @Test fun aFileOfTheSameSizeButOtherContentIsNotTakenForTheSame() {
-        drive.clock = 50_000
-        folder.put("n.txt", "11:00")
-        val id = drive.put("n.txt", "10:00")   // newer on Drive
-        sync()
-        assertEquals("10:00", folder.data["n.txt"])
-        assertEquals(listOf("n.txt"), folder.kept)
-        assertEquals("10:00", drive.items.getValue(id).data)
-    }
-
-    @Test fun aNewerLocalFileOfTheSameSizeReplacesTheDriveContent() {
-        val id = drive.put("n.txt", "10:00")
-        folder.put("n.txt", "11:00")   // newer here
-        sync()
-        assertEquals("11:00", drive.items.getValue(id).data)
-        assertEquals("11:00", folder.data["n.txt"])
     }
 
     @Test fun theSameFileOnBothSidesIsOnlyLinked() {
@@ -341,17 +242,6 @@ class DriveSyncTest {
         assertEquals("audio, louder", drive.items.getValue(id).data)
         drive.calls.clear()
         assertEquals(0, sync().uploaded)
-    }
-
-    @Test fun twoNewFilesOfOneMinuteAreNeverTakenForARename() {
-        drive.put("2026-12-21 0503.m4a", "audio")
-        sync()
-        folder.data.remove("2026-12-21 0503.m4a"); folder.times.remove("2026-12-21 0503.m4a")
-        folder.put("2026-12-21 0503 - One.m4a", "one")
-        folder.put("2026-12-21 0503 - Two.m4a", "two")
-        sync()
-        assertTrue(drive.calls.none { it.startsWith("rename") })
-        assertEquals(setOf("2026-12-21 0503 - One.m4a", "2026-12-21 0503 - Two.m4a"), drive.items.values.map { it.file.name }.toSet())
     }
 
     @Test fun theDigestOfTheOriginalTravelsWithAnEditedRecordingAlsoThroughARename() {
@@ -516,24 +406,6 @@ class DriveSyncTest {
         folder.put("a.txt", "v2 local")
         assertEquals(1, sync().uploaded)
         assertEquals("v2 local", drive.items.values.single().data)
-    }
-
-    @Test fun bothChangedNewerDriveWinsAndKeepsTheLocalVersion() {
-        val id = drive.put("a.txt", "v1"); sync()
-        folder.put("a.txt", "local edit")
-        drive.change(id, "drive edit"); drive.items.getValue(id).let { it.file = it.file.copy(modified = folder.times.getValue("a.txt") + 1) }
-        sync()
-        assertEquals("drive edit", folder.data["a.txt"])
-        assertEquals(listOf("a.txt"), folder.kept)
-    }
-
-    @Test fun bothChangedNewerLocalWins() {
-        val id = drive.put("a.txt", "v1"); sync()
-        drive.change(id, "drive edit"); drive.items.getValue(id).let { it.file = it.file.copy(modified = 5) }
-        folder.put("a.txt", "local edit")
-        sync()
-        assertEquals("local edit", drive.items.getValue(id).data)
-        assertEquals("local edit", folder.data["a.txt"])
     }
 
     @Test fun lostStateLinksIdenticalFilesInsteadOfDuplicating() {
@@ -824,54 +696,6 @@ class DriveSyncTest {
         assertEquals(other, phone.folder.originals[sha256Of(other)])
     }
 
-    @Test fun twoNotesOfOneNameOnDriveBothComeDownUnderTheirOwnNames() {
-        val name = "2026-12-21 0503 - Test"
-        val a1 = drive.put("$name.m4a", "first recording", created = 1); val t1 = drive.put("$name.txt", "first transcript", created = 1)
-        val a2 = drive.put("$name.m4a", "second recording", created = 2); val t2 = drive.put("$name.txt", "second transcript", created = 2)
-        drive.setNoteId(a1, "N1"); drive.setNoteId(t1, "N1"); drive.setNoteId(a2, "N2"); drive.setNoteId(t2, "N2")
-        sync()
-        val all = listOf("$name.m4a", "$name.txt", "2026-12-21 0503 (2) - Test.m4a", "2026-12-21 0503 (2) - Test.txt").sorted()
-        assertEquals(all, folder.data.keys.sorted())
-        assertEquals("second recording", folder.data["2026-12-21 0503 (2) - Test.m4a"])
-        assertEquals("second transcript", folder.data["2026-12-21 0503 (2) - Test.txt"])
-        assertEquals(all, drive.names())
-        drive.calls.clear()
-        assertEquals(DriveSyncReport(), sync())
-    }
-
-    @Test fun aNoteUploadedHereUnderANameAnotherDeviceUsedFirstStaysHere() {
-        folder.put(titled, "recorded here")
-        sync()
-        drive.put(titled, "recorded on the watch", created = 0)   // the older one
-        sync()
-        assertEquals(setOf(titled, "2026-12-21 0503 (2) - Test.m4a"), folder.data.keys)
-        assertEquals("recorded on the watch", folder.data[titled])
-        assertEquals("recorded here", folder.data["2026-12-21 0503 (2) - Test.m4a"])
-        assertTrue(drive.trashed.isEmpty())
-    }
-
-    @Test fun theSameFileTwiceOnDriveIsStillTakenOnce() {
-        drive.put(old, "recorded"); drive.put(old, "recorded")
-        sync()
-        assertEquals(setOf(old), folder.data.keys)
-        assertTrue(drive.calls.none { it.startsWith("rename") })
-    }
-
-    @Test fun aLocalEditThatKeepsSizeAndTimeIsKeptAsideBeforeADownload() {
-        val id = drive.put("a.txt", "10:00")
-        sync()
-        val time = folder.times.getValue("a.txt")
-        folder.put("a.txt", "11:00"); folder.times["a.txt"] = time   // same length and time: looks unchanged
-        drive.change(id, "12:00")
-        sync()
-        assertEquals("12:00", folder.data["a.txt"])
-        assertEquals(listOf("a.txt"), folder.kept)
-        drive.change(id, "13:00")
-        sync()   // an unchanged file is just replaced, no copy
-        assertEquals("13:00", folder.data["a.txt"])
-        assertEquals(listOf("a.txt"), folder.kept)
-    }
-
     @Test fun anUnchangedSyncSavesTheStateNoMoreThanTwice() {
         for (i in 0 until 50) { drive.put("n$i.m4a", "audio $i"); drive.put("n$i.txt", "text $i") }
         var saves = 0
@@ -892,36 +716,6 @@ class DriveSyncTest {
         drive.duringDownload = null
         state.clear(); state.putAll(saved)
         assertEquals(3, sync().downloaded)   // only the three that were not down yet
-    }
-
-    @Test fun editsAfterDriveReadsTheUploadAreStillPending() {
-        for (tracked in listOf(false, true)) {
-            val name = "upload-$tracked.txt"
-            if (tracked) { drive.put(name, "original"); sync() }
-            folder.put(name, "first edit")
-            drive.afterUpload = { drive.afterUpload = null; folder.put(name, "second edit") }
-            sync()
-            sync()
-            assertEquals("second edit", drive.items.values.single { it.file.name == name }.data)
-            assertEquals(DriveSyncReport(), sync())
-        }
-    }
-
-    @Test fun aLocalEditDuringDownloadSurvivesAndIsResolvedOnRetry() {
-        for (tracked in listOf(false, true)) {
-            val name = "download-$tracked.txt"
-            val id = drive.put(name, "original")
-            if (tracked) sync()
-            drive.change(id, "remote")
-            drive.duringDownload = { folder.put(name, "new local edit") }
-            sync()
-            assertEquals("new local edit", folder.data[name])
-            assertEquals("remote", drive.items.getValue(id).data)
-            drive.duringDownload = null
-            sync()
-            assertEquals("new local edit", drive.items.values.single { it.file.name == name }.data)
-            assertEquals(DriveSyncReport(), sync())
-        }
     }
 
     @Test fun anUnlinkedRecordingHeldForAFailedCopyAlsoHoldsItsNewLocalTranscript() {
@@ -958,25 +752,6 @@ class DriveSyncTest {
         sync()
         assertEquals(listOf("a.txt"), folder.kept)
         assertEquals("remote edit", folder.data["a.txt"])
-    }
-
-    @Test fun duplicateNamesKeepEachTranscriptWithItsRecordingRegardlessOfCreationOrderOrContent() {
-        val cases = listOf("audio B" to "second", "audio B" to "first", "audio A" to "second")
-        for ((i, pair) in cases.withIndex()) {
-            val name = "duplicate$i"
-            val a = drive.put("$name.m4a", "audio A", created = 1)
-            val b = drive.put("$name.m4a", pair.first, created = 2)
-            val tb = drive.put("$name.txt", pair.second, created = 3)
-            val ta = drive.put("$name.txt", "first", created = 4)
-            for (id in listOf(a, ta)) drive.setNoteId(id, "A$i")
-            for (id in listOf(b, tb)) drive.setNoteId(id, "B$i")
-            sync()
-            assertEquals("A$i", drive.noteOf("$name.txt"))
-            assertEquals("B$i", drive.noteOf("$name (2).txt"))
-            assertEquals("first", folder.data["$name.txt"])
-            assertEquals(pair.second, folder.data["$name (2).txt"])
-            assertEquals(DriveSyncReport(), sync())
-        }
     }
 
     @Test fun competingTranscriptsWaitForARefusedRenameEvenWhenBothDevicesRetitled() {
