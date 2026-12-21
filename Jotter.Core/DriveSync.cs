@@ -169,6 +169,12 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             SaveState(state);
         }
 
+        // Drive files whose rename could not be applied here (the new name is taken by another local file), and that name: neither is
+        // uploaded, changed or trashed until it can be settled. Taking the new name over anyway paired the Drive file with the
+        // wrong local recording.
+        var held = new HashSet<string>();
+        var heldNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         // Pull: new or changed files from Drive.
         foreach (var r in remote)
         {
@@ -179,7 +185,18 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 if (!e.Name.Equals(r.Name, StringComparison.Ordinal))
                 {
                     var old = Path.Combine(localDir, e.Name);
-                    if (File.Exists(old) && !File.Exists(path)) { File.Move(old, path); Log.Info($"Drive: renamed {e.Name} to {r.Name}"); }
+                    if (File.Exists(old))
+                    {
+                        if (File.Exists(path) && !e.Name.Equals(r.Name, StringComparison.OrdinalIgnoreCase))
+                        {
+                            held.Add(r.Id); heldNames.Add(r.Name);
+                            Log.Info($"Drive: {e.Name} could not take the Drive name {r.Name}, another file has it; left as it is until it can");
+                            continue;
+                        }
+                        File.Move(old, path);
+                        Log.Info($"Drive: renamed {e.Name} to {r.Name}");
+                        FollowTranscript(e.Name, r.Name, known);
+                    }
                     e.Name = r.Name;
                 }
                 if (r.SameAs(e.Remote))
@@ -235,7 +252,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         {
             ct.ThrowIfCancellationRequested();
             var name = Path.GetFileName(path);
-            if (tracked.Contains(name)) continue;
+            if (tracked.Contains(name) || heldNames.Contains(name)) continue;
             var created = await api.CreateAsync(folderId, name, path, ct);
             var ne = new DriveSyncEntry(); Remember(ne, created, path); state.Files[created.Id] = ne; up++;
             Log.Info("Drive: uploaded " + name);
@@ -244,6 +261,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         foreach (var (id, e) in state.Files.ToList())
         {
             ct.ThrowIfCancellationRequested();
+            if (held.Contains(id)) continue;
             var path = Path.Combine(localDir, e.Name);
             if (!File.Exists(path) || !LocalChanged(e, path)) continue;
             var updated = await api.UpdateContentAsync(id, path, ct);
@@ -256,7 +274,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         foreach (var (id, e) in state.Files.ToList())
         {
             ct.ThrowIfCancellationRequested();
-            if (File.Exists(Path.Combine(localDir, e.Name))) continue;
+            if (held.Contains(id) || File.Exists(Path.Combine(localDir, e.Name))) continue;
             await api.TrashAsync(id, ct);
             state.Files.Remove(id); trashed++;
             Log.Info("Drive: moved to the Drive trash: " + e.Name);

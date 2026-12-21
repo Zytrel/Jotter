@@ -131,6 +131,36 @@ public class DriveSyncTests : IDisposable
         Assert.Equal(note, d.LiveNames.ToArray());
     }
 
+    [Fact] public async Task A_Drive_rename_onto_a_name_that_another_local_recording_has_is_held_not_taken_over()
+    {
+        var d = new FakeDrive();
+        var id = d.Add(Old, "recorded");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        const string Other = "2026-12-21 0504 - Other.m4a";
+        File.WriteAllText(Path.Combine(dir, Other), "another recording");
+        ChangeOnDrive(d, id, Other);
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        Assert.Equal("recorded", File.ReadAllText(Path.Combine(dir, Old)));
+        Assert.Equal("another recording", File.ReadAllText(Path.Combine(dir, Other)));
+        Assert.Equal("recorded", Encoding.UTF8.GetString(d.Items[id].Data));   // the other recording was not uploaded over it
+        Assert.Equal(1, d.LiveNames.Count());
+        Assert.Equal(0, d.Items.Values.Count(i => i.Trashed));
+    }
+
+    [Fact] public async Task A_transcript_made_here_follows_a_recording_renamed_on_Drive()
+    {
+        var d = new FakeDrive();
+        var id = d.Add(Old, "recorded");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        File.WriteAllText(Path.Combine(dir, "2026-12-21 0503.txt"), "windows transcript");
+        ChangeOnDrive(d, id, "2026-12-21 0503 - Desktop.m4a");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        string[] note = ["2026-12-21 0503 - Desktop.m4a", "2026-12-21 0503 - Desktop.txt"];
+        Assert.Equal(note, Directory.GetFiles(dir).Select(Path.GetFileName).Order().ToArray());
+        Assert.Equal(note, d.LiveNames.ToArray());
+    }
+
     [Fact] public async Task A_file_of_the_same_size_but_other_content_is_not_taken_for_the_same()
     {
         var d = new FakeDrive();
@@ -743,6 +773,30 @@ public class DriveTokenClientTests
         var d = Signed("mine.apps.googleusercontent.com");
         Assert.False(d.ReconcileClient());
         Assert.True(d.SignedIn); Assert.False(d.ReauthNeeded); Assert.Equal("f", d.FolderId);
+    }
+
+    sealed class Readable(bool ok) : ISecretStore
+    {
+        public string Protect(string plain) => plain;
+        public string Unprotect(string protectedValue) => ok ? protectedValue : "";
+    }
+
+    [Fact]
+    public void A_stored_token_that_cannot_be_decrypted_is_shown_as_expired()
+    {
+        var d = Signed("mine.apps.googleusercontent.com");
+        Assert.True(d.DropUnreadableToken(new Readable(false)));
+        Assert.False(d.SignedIn); Assert.True(d.ReauthNeeded); Assert.False(d.ReauthNoticed);
+        Assert.Equal("f", d.FolderId);   // the folder stays: the same one is used after signing in again
+        Assert.False(d.DropUnreadableToken(new Readable(false)));   // nothing left to drop
+    }
+
+    [Fact]
+    public void A_readable_token_stays()
+    {
+        var d = Signed("mine.apps.googleusercontent.com");
+        Assert.False(d.DropUnreadableToken(new Readable(true)));
+        Assert.True(d.SignedIn); Assert.False(d.ReauthNeeded);
     }
 
     [Fact]

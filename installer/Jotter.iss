@@ -45,10 +45,6 @@ german.JotterStillRunning=Jotter konnte nicht beendet werden. Beende es (Rechtsk
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
-[InstallDelete]
-; Older versions shipped google-client.json next to the exe; the client is now compiled in, and a stale file would shadow it.
-Type: files; Name: "{app}\google-client.json"
-
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -127,6 +123,20 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   if CloseJotter() then Result := '' else Result := CustomMessage('JotterStillRunning');
+end;
+
+// Older versions shipped google-client.json next to the exe; the client is now compiled in, and that stale file would shadow it.
+// Only the file Jotter itself shipped (it holds the old built-in client id) goes: one the user put there is kept.
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ClientFile: String;
+  Text: AnsiString;
+begin
+  if CurStep <> ssInstall then exit;
+  ClientFile := ExpandConstant('{app}\google-client.json');
+  if FileExists(ClientFile) and LoadStringFromFile(ClientFile, Text) and
+     (Pos('256996675323-dgnuc8rjcrrjalhtkap3gdi2qtpu4mqo', String(Text)) > 0) then
+    DeleteFile(ClientFile);
 end;
 
 function InitializeUninstall(): Boolean;

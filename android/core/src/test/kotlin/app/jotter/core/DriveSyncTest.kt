@@ -219,6 +219,35 @@ class DriveSyncTest {
         assertEquals(note, drive.items.values.map { it.file.name }.toSet())
     }
 
+    @Test fun aHeldDriveRenameNeverLetsTheOlderLocalVersionOverwriteTheNewerDriveFile() {
+        val id = drive.put(old, "recorded")
+        sync()
+        folder.put(old, "edited on the phone")
+        drive.clock = 50_000   // the desktop edit is the newer one
+        drive.rename(id, titled); drive.change(id, "edited on the desktop")
+        folder.refuseRename = true   // the phone cannot take the new name
+        sync(); sync()
+        assertEquals("edited on the desktop", drive.items.getValue(id).data)
+        assertEquals(listOf(titled), drive.items.values.map { it.file.name })   // the desktop title is not rolled back
+        assertTrue(drive.calls.none { it.startsWith("update") }, "no upload: ${drive.calls}")
+        assertEquals("edited on the phone", folder.data[old])
+        folder.refuseRename = false
+        sync()
+        assertEquals(mapOf(titled to "edited on the desktop"), folder.data.toMap())
+    }
+
+    @Test fun aTranscriptMadeHereFollowsARecordingRenamedOnDrive() {
+        val id = drive.put(old, "recorded")
+        sync()
+        folder.put("2026-12-21 0503.txt", "phone transcript")   // created here while the desktop gave the recording a title
+        drive.rename(id, "2026-12-21 0503 - Desktop.m4a")
+        sync()
+        val note = setOf("2026-12-21 0503 - Desktop.m4a", "2026-12-21 0503 - Desktop.txt")
+        assertEquals(note, folder.data.keys)
+        assertEquals(note, drive.items.values.map { it.file.name }.toSet())
+        assertEquals("phone transcript", folder.data["2026-12-21 0503 - Desktop.txt"])
+    }
+
     @Test fun aFileOfTheSameSizeButOtherContentIsNotTakenForTheSame() {
         drive.clock = 50_000
         folder.put("n.txt", "11:00")
