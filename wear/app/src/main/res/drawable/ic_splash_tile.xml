@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Splash "icon" for a start from the tile: nothing but the background fade. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="240dp" android:height="240dp" android:viewportWidth="240" android:viewportHeight="240">
+    <path android:pathData="M0,0h240v240h-240z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="120" android:centerY="120" android:gradientRadius="80">
+                <item android:offset="0" android:color="#FF1B1D20" />
+                <item android:offset="0.55" android:color="#FF1B1D20" />
+                <item android:offset="1" android:color="#FF000000" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

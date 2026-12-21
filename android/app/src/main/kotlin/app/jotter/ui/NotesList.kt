@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -101,7 +102,8 @@ enum class SortOrder(val label: Int, val comparator: Comparator<NoteItem>) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotesTopBar(
-    count: Int,
+    /** Null while the folder is still being read. */
+    count: Int?,
     query: String?,
     onQuery: (String?) -> Unit,
     sort: SortOrder,
@@ -127,11 +129,13 @@ fun NotesTopBar(
                     Spacer(Modifier.size(10.dp))
                     Column {
                         Text(stringResource(R.string.app_name))
-                        Text(
-                            pluralStringResource(R.plurals.recordings, count, count),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        if (count != null) {
+                            Text(
+                                pluralStringResource(R.plurals.recordings, count, count),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             } else {
@@ -281,7 +285,7 @@ private fun dayGroup(day: LocalDate, today: LocalDate, firstDayOfWeek: DayOfWeek
 /** The recordings under Today / Yesterday / This week / This month / This year / Older (no headings when not sorted by time). A tap opens a note. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NotesList(state: UiState, vm: MainViewModel, query: String, sort: SortOrder, listState: LazyListState, onOpen: (String) -> Unit) {
+fun NotesList(state: UiState, vm: MainViewModel, loading: Boolean, query: String, sort: SortOrder, listState: LazyListState, onOpen: (String) -> Unit) {
     if (!state.settings.folderSet || state.folderLost) return
     val notes = remember(state.notes, query, sort) {
         // Every word must be in the name (which holds the title); case and accents do not matter, as in the Windows app.
@@ -292,9 +296,19 @@ fun NotesList(state: UiState, vm: MainViewModel, query: String, sort: SortOrder,
     val today = remember(state.notes) { LocalDate.now() }
     val firstDayOfWeek = WeekFields.of(LocalConfiguration.current.locales[0]).firstDayOfWeek
 
-    if (notes.isEmpty()) {
+    // Only after a moment, so that a quick read does not flash "Working".
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(loading) {
+        slow = false
+        if (loading) {
+            delay(WORKING_AFTER_MS)
+            slow = true
+        }
+    }
+
+    if (notes.isEmpty() && (!loading || slow)) {
         Text(
-            stringResource(if (state.notes.isEmpty()) R.string.no_notes else R.string.no_matches),
+            stringResource(if (loading) R.string.working else if (state.notes.isEmpty()) R.string.no_notes else R.string.no_matches),
             Modifier.padding(20.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -322,6 +336,8 @@ fun NotesList(state: UiState, vm: MainViewModel, query: String, sort: SortOrder,
         }
     }
 }
+
+private const val WORKING_AFTER_MS = 300L
 
 @Composable
 private fun GroupHeading(text: String) {

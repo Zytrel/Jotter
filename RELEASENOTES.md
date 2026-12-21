@@ -9,6 +9,8 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 ## Unreleased
 
 - Windows: switches slide softly instead of jumping.
+- Watch: the tile looks like the app: same background, button and lettering.
+- Watch: starting from the tile shows no splash icon and fades in softly.
 - Watch: the menu is centred and appears complete at once.
 - Watch: switching on auto sync sends waiting recordings right away.
 - Watch: no more false "Same app version?" warning while sending.
@@ -16,6 +18,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: the note's Play button is a gold disc like the record button.
 - Android: "Recording…" is centred under the time.
 - Windows and Android: the "Installed" badge in the release notes is aligned.
+- Android: the note list shows “Working …” while loading instead of wrongly reporting an empty folder.
 
 ## 1.1.3-Alpha1 (2026-12-21)
 
