@@ -6,6 +6,7 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 ## Unreleased
 
+- Windows und Android: „Stille kürzen“ schneidet jetzt auch eine Aufnahme, die erst spät gestoppt wurde und in der das Gesprochene weniger als ein Drittel ausmacht.
 - Android: Die Wiedergabetaste einer Notiz ist jetzt dieselbe goldene Scheibe wie die Aufnahmetaste, mit einem Ring, der bei Wiedergabe pulsiert, und hat etwas mehr Platz um sich.
 - Android: Im Aufnahmebildschirm stehen der Punkt und „Aufnahme läuft…“ gemeinsam mittig unter der Zeit.
 - Windows und Android: In den Release Notes steht die Marke „Installiert“ mittig neben der Versionsnummer.

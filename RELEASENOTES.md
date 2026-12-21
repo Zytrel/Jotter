@@ -6,6 +6,7 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 ## Unreleased
 
+- Windows and Android: "Trim silence" now also cuts a recording that was stopped late, where the speech is less than a third of the whole.
 - Android: the Play button of a note is now the same gold disc as the record button, with a ring that pulses during playback, and has a little more room around it.
 - Android: on the recording screen, the dot and "Recording…" are centred together under the time.
 - Windows and Android: in the release notes, the "Installed" badge is centred on the version number.
