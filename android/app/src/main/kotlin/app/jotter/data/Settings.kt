@@ -32,8 +32,10 @@ data class JotterSettings(
     // Tuning
     /** What the microphone is set up for: picks the source and with it the device's processing (see [MicPreset]). */
     val micPreset: MicPreset = MicPreset.Voice,
-    /** Sample rate and bitrate (see [SoundQuality]). */
-    val quality: SoundQuality = SoundQuality.Medium,
+    /** Sample rate in Hz, one of [SAMPLE_RATES]. Set by a [SoundQuality] level or on its own. */
+    val sampleRate: Int = SoundQuality.Medium.sampleRate,
+    /** Encoder bitrate in bits per second, one of [BIT_RATES]. Set by a [SoundQuality] level or on its own. */
+    val bitRate: Int = SoundQuality.Medium.bitRate,
     /** "m4a" (AAC) or "ogg" (Opus, Android 10+). */
     val format: String = "m4a",
 
@@ -61,6 +63,9 @@ data class JotterSettings(
     val forceFormat: Boolean = false,
 ) {
     val folderSet get() = folderUri.isNotEmpty()
+
+    /** The level whose sample rate and bitrate are set, or null when the two were adjusted by hand ("Custom"). */
+    val quality get() = SoundQuality.entries.firstOrNull { it.sampleRate == sampleRate && it.bitRate == bitRate }
 }
 
 val FORMATS = listOf("m4a", "ogg")
@@ -82,7 +87,10 @@ enum class MicPreset(val id: String) {
     }
 }
 
-/** Sample rate and AAC/Opus bitrate of a recording (mono). */
+val SAMPLE_RATES = listOf(16_000, 22_050, 32_000, 44_100, 48_000)
+val BIT_RATES = listOf(24_000, 32_000, 48_000, 64_000, 96_000, 128_000, 192_000)
+
+/** Quick picks for the sample rate and the AAC/Opus bitrate of a recording (mono); both can also be set on their own. */
 enum class SoundQuality(val id: String, val sampleRate: Int, val bitRate: Int) {
     High("high", 48_000, 128_000),
     Medium("medium", 44_100, 64_000),
@@ -111,7 +119,9 @@ class SettingsStore(context: Context) {
         backupPruneValue = prefs.getInt("backupPruneValue", 90).coerceAtLeast(1),
         backupPruneUnit = prefs.getString("backupPruneUnit", "days")?.takeIf { it in BackupPrune.UNITS } ?: "days",
         micPreset = MicPreset.fromId(prefs.getString("micPreset", null)) ?: legacyPreset(),
-        quality = SoundQuality.fromId(prefs.getString("quality", null)) ?: legacyQuality(),
+        // "sampleRate" is as old as the app; the bitrate was fixed at 64 kbps before it became a setting.
+        sampleRate = prefs.getInt("sampleRate", SoundQuality.Medium.sampleRate).takeIf { it in SAMPLE_RATES } ?: SoundQuality.Medium.sampleRate,
+        bitRate = prefs.getInt("bitRate", SoundQuality.Medium.bitRate).takeIf { it in BIT_RATES } ?: SoundQuality.Medium.bitRate,
         format = prefs.getString("format", "m4a")?.takeIf { it in FORMATS } ?: "m4a",
         trash = prefs.getBoolean("trash", true),
         trashDays = prefs.getInt("trashDays", 30).coerceIn(1, 365),
@@ -133,15 +143,6 @@ class SettingsStore(context: Context) {
         else -> MicPreset.Voice
     }
 
-    /** Before the quality levels the sample rate was chosen on its own (bitrate fixed at 64 kbps). */
-    private fun legacyQuality() = prefs.getInt("sampleRate", 44_100).let {
-        when {
-            it >= 48_000 -> SoundQuality.High
-            it <= 22_050 -> SoundQuality.Low
-            else -> SoundQuality.Medium
-        }
-    }
-
     fun save(s: JotterSettings) {
         prefs.edit()
             .putString("folderUri", s.folderUri)
@@ -157,7 +158,8 @@ class SettingsStore(context: Context) {
             .putInt("backupPruneValue", s.backupPruneValue)
             .putString("backupPruneUnit", s.backupPruneUnit)
             .putString("micPreset", s.micPreset.id)
-            .putString("quality", s.quality.id)
+            .putInt("sampleRate", s.sampleRate)
+            .putInt("bitRate", s.bitRate)
             .putString("format", s.format)
             .putBoolean("trash", s.trash)
             .putInt("trashDays", s.trashDays)

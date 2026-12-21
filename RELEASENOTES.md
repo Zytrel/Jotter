@@ -7,7 +7,7 @@ Both files are built into the apps and shown under About > Release Notes. Keep t
 ## Unreleased
 
 - Android: "Mic preset" setting (Voice notes, Meetings and lectures, Music and raw sound) picks the microphone and its processing.
-- Android: "Sound quality" setting (High, Medium, Low) sets sample rate and bitrate; the free-space estimate follows it.
+- Android: "Sound quality" setting (High, Medium, Low) sets sample rate and bitrate, and both can also be adjusted on their own; the free-space estimate follows the bitrate.
 - Windows and Android: About page with version, license, links and credits, and these release notes below it.
 
 ## 1.1.2-Alpha1 (2026-12-21)

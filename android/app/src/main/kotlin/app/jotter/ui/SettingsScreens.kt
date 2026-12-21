@@ -91,6 +91,8 @@ import app.jotter.core.BackupPrune
 import app.jotter.core.NoteNaming
 import app.jotter.data.FORMATS
 import app.jotter.data.MicPreset
+import app.jotter.data.SAMPLE_RATES
+import app.jotter.data.BIT_RATES
 import app.jotter.data.SoundQuality
 import java.time.Instant
 import java.time.LocalDateTime
@@ -146,12 +148,22 @@ fun TuningSettings(state: UiState, vm: MainViewModel) {
         ) { v -> vm.updateSettings { it.copy(micPreset = MicPreset.fromId(v) ?: MicPreset.Voice) } }
         Note(presetHint(s.micPreset))
         HorizontalDivider()
+        // The level is a quick pick for the two values below it; changing one of them by hand shows "Custom".
+        val quality = s.quality
         Choice(
-            stringResource(R.string.sound_quality), s.quality.id,
-            SoundQuality.entries.map { it.id to qualityName(it) },
-        ) { v -> vm.updateSettings { it.copy(quality = SoundQuality.fromId(v) ?: SoundQuality.Medium) } }
+            stringResource(R.string.sound_quality), quality?.id ?: CUSTOM,
+            SoundQuality.entries.map { it.id to qualityName(it) } + if (quality == null) listOf(CUSTOM to stringResource(R.string.quality_custom)) else emptyList(),
+        ) { v -> SoundQuality.fromId(v)?.let { q -> vm.updateSettings { it.copy(sampleRate = q.sampleRate, bitRate = q.bitRate) } } }
+        Choice(
+            stringResource(R.string.sample_rate), s.sampleRate.toString(),
+            SAMPLE_RATES.map { it.toString() to "${(it / 1000.0).toString().removeSuffix(".0")} kHz" },
+        ) { v -> vm.updateSettings { it.copy(sampleRate = v.toInt()) } }
+        Choice(
+            stringResource(R.string.bit_rate), s.bitRate.toString(),
+            BIT_RATES.map { it.toString() to "${it / 1000} kbps" },
+        ) { v -> vm.updateSettings { it.copy(bitRate = v.toInt()) } }
         Text(
-            stringResource(R.string.quality_detail, (s.quality.sampleRate / 1000.0).toString().removeSuffix(".0"), s.quality.bitRate / 1000, mbPerHour(s.quality)),
+            stringResource(R.string.quality_detail, s.bitRate / 8 * 3600 / 1_000_000),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.primary,
         )
@@ -167,8 +179,8 @@ fun TuningSettings(state: UiState, vm: MainViewModel) {
     }
 }
 
-/** Megabytes per hour of recording at the quality's bitrate. */
-private fun mbPerHour(q: SoundQuality) = q.bitRate / 8 * 3600 / 1_000_000
+/** Shown as the sound quality when sample rate and bitrate match no level. */
+private const val CUSTOM = "custom"
 
 @Composable
 private fun presetName(p: MicPreset) = stringResource(

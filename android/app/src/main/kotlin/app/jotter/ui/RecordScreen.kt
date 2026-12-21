@@ -156,8 +156,8 @@ fun RecordScreen() {
     var confirmDiscard by remember { mutableStateOf(false) }
     var storageMinutes by remember { mutableLongStateOf(-1) }
 
-    // Keeps the remaining time current, at the bitrate of the chosen sound quality.
-    val bitRate = remember { SettingsStore(context).load().quality.bitRate }
+    // Keeps the remaining time current, at the chosen bitrate.
+    val bitRate = remember { SettingsStore(context).load().bitRate }
     LaunchedEffect(Unit) {
         while (true) {
             val free = StatFs(Environment.getDataDirectory().path).availableBytes

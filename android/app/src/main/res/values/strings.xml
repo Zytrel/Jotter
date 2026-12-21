@@ -120,8 +120,11 @@
     <string name="quality_high">High</string>
     <string name="quality_medium">Medium</string>
     <string name="quality_low">Low</string>
-    <string name="quality_detail">%1$s kHz, %2$d kbps, about %3$d MB per hour</string>
-    <string name="quality_hint">Medium is plenty for speech. High suits music, Low saves space and uploads faster.</string>
+    <string name="quality_custom">Custom</string>
+    <string name="sample_rate">Sample rate</string>
+    <string name="bit_rate">Bitrate</string>
+    <string name="quality_detail">About %1$d MB per hour</string>
+    <string name="quality_hint">The level sets both values below; adjust either one and it shows Custom. Medium is plenty for speech, High suits music, Low saves space and uploads faster.</string>
     <string name="settings_files">Files</string>
     <string name="settings_files_summary">Folder, file names, recently deleted, backups</string>
     <string name="settings_cloud">Transcription Cloud Service</string>

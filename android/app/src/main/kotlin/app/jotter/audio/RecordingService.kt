@@ -89,8 +89,8 @@ class RecordingService : Service() {
                 next.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             }
             next.setAudioChannels(1)
-            next.setAudioSamplingRate(if (opus) opusRate(settings.quality.sampleRate) else settings.quality.sampleRate)
-            next.setAudioEncodingBitRate(settings.quality.bitRate)
+            next.setAudioSamplingRate(if (opus) opusRate(settings.sampleRate) else settings.sampleRate)
+            next.setAudioEncodingBitRate(settings.bitRate)
             next.setOutputFile(target.absolutePath)
             next.prepare()
             takeAudioFocus()

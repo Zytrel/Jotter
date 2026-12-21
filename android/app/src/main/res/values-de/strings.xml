@@ -119,8 +119,11 @@
     <string name="quality_high">Hoch</string>
     <string name="quality_medium">Mittel</string>
     <string name="quality_low">Niedrig</string>
-    <string name="quality_detail">%1$s kHz, %2$d kbps, etwa %3$d MB pro Stunde</string>
-    <string name="quality_hint">Mittel reicht für Sprache völlig. Hoch passt für Musik, Niedrig spart Platz und lädt schneller hoch.</string>
+    <string name="quality_custom">Eigene</string>
+    <string name="sample_rate">Abtastrate</string>
+    <string name="bit_rate">Bitrate</string>
+    <string name="quality_detail">Etwa %1$d MB pro Stunde</string>
+    <string name="quality_hint">Die Stufe setzt beide Werte darunter; änderst du einen, steht hier „Eigene“. Mittel reicht für Sprache völlig, Hoch passt für Musik, Niedrig spart Platz und lädt schneller hoch.</string>
     <string name="settings_files">Dateien</string>
     <string name="settings_files_summary">Ordner, Dateinamen, Zuletzt gelöscht, Backups</string>
     <string name="settings_cloud">Transkriptions-Clouddienst</string>
