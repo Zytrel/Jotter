@@ -1424,9 +1424,10 @@ public partial class MainWindow : Window
         return names.Where(n => (!unreadOnly || unread.IsUnread(n) || n == keep) && NoteSearch.Matches(n, () => TranscriptOf(n), terms)).ToList();
     }
 
-    /// <summary>The transcript of a note for the search; read again only when its file changed.</summary>
+    /// <summary>The transcript of a note for the search: the text box for the shown note (it may hold unsaved edits), otherwise the .txt, read again only when it changed.</summary>
     string TranscriptOf(string name)
     {
+        if (name == shownNote) return TranscriptBox.Text;
         try
         {
             var txt = new FileInfo(Path.Combine(folder, name + ".txt"));
@@ -1455,17 +1456,40 @@ public partial class MainWindow : Window
 
     void SearchClear_Click(object sender, RoutedEventArgs e) { SearchBox.Clear(); SearchBox.Focus(); }
 
+    System.Windows.Threading.DispatcherTimer? searchTimer;
+
     void Search_Changed(object sender, TextChangedEventArgs e)
     {
-        SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        SearchClearBtn.Visibility = SearchBox.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        if (IsLoaded) ApplyFilter();
+        var empty = SearchBox.Text.Length == 0;
+        SearchHint.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        SearchClearBtn.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        if (!IsLoaded) return;
+        // A short pause while typing, so a long list is not filtered (and its transcripts read) after every key.
+        searchTimer ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(150), System.Windows.Threading.DispatcherPriority.Input,
+            (_, _) => { searchTimer!.Stop(); ApplyFilter(); }, Dispatcher) { IsEnabled = false };
+        searchTimer.Stop();
+        if (empty) ApplyFilter(); else searchTimer.Start();
     }
 
     void Search_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key == System.Windows.Input.Key.Escape && SearchBox.Text.Length > 0) { e.Handled = true; SearchBox.Clear(); }
-        else if (e.Key == System.Windows.Input.Key.Down) { e.Handled = true; NotesList.Focus(); }
+        else if (e.Key is System.Windows.Input.Key.Down or System.Windows.Input.Key.Enter)
+        {
+            // On to the results: the selected note, or the first one.
+            e.Handled = true;
+            searchTimer?.Stop(); ApplyFilter();
+            if (NotesList.Items.Count > 0 && NotesList.SelectedIndex < 0) NotesList.SelectedIndex = 0;
+            NotesList.Focus();
+        }
+    }
+
+    /// <summary>Ctrl+F: to the search box (lost in the redesign).</summary>
+    void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != System.Windows.Input.Key.F || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
+        e.Handled = true;
+        SearchBox.Focus(); SearchBox.SelectAll();
     }
 
     // The open note is always read. It only stays in the filtered list when it was opened from that list (see Filtered),
