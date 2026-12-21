@@ -42,40 +42,82 @@ public class UpdateTests
         Rel("v2.0.0", false, Asset("Jotter-Setup-v2.0.0-Release.exe"), draft: true),
         Rel("v1.0.0-Alpha2", true, Asset("Jotter-Setup-v1.0.0-Alpha2-Release.exe"))) + "]";
 
-    [Fact] public void Stable_channel_ignores_prereleases_and_drafts()
+    [Fact] public void Release_channel_ignores_prereleases_and_drafts()
     {
-        var u = UpdateChecker.Pick(Json, "1.0.0-Alpha3", includePrereleases: false);
+        var u = UpdateChecker.Pick(Json, "1.0.0-Alpha3", ReleaseChannels.Release);
         Assert.Equal("v1.0.0", u!.Tag);
         Assert.Equal("Jotter-Setup-v1.0.0-Release.exe", u.AssetName);
     }
 
-    [Fact] public void Prerelease_channel_takes_the_newest()
-        => Assert.Equal("v1.1.0-Alpha1", UpdateChecker.Pick(Json, "1.0.0-Alpha3", true)!.Tag);
+    [Fact] public void Alpha_channel_takes_the_newest()
+        => Assert.Equal("v1.1.0-Alpha1", UpdateChecker.Pick(Json, "1.0.0-Alpha3", ReleaseChannels.Alpha)!.Tag);
+
+    [Theory]
+    [InlineData("1.2.0-Alpha2", "1.2.0-Alpha10")] [InlineData("1.2.0-Alpha10", "1.2.0-Beta1")] [InlineData("1.2.0-Beta1", "1.2.0")]
+    public void Versions_are_ordered_across_channels(string older, string newer)
+        => Assert.True(AppVersion.TryParse(older)!.CompareTo(AppVersion.TryParse(newer)) < 0);
+
+    [Theory]
+    [InlineData("v1.2.0", false, ReleaseChannel.Release)]
+    [InlineData("v1.2.0-Beta1", true, ReleaseChannel.Beta)]
+    [InlineData("v1.2.0-beta.2", false, ReleaseChannel.Beta)]
+    [InlineData("v1.2.0-Alpha1", true, ReleaseChannel.Alpha)]
+    [InlineData("v1.2.0-Alpha1", false, ReleaseChannel.Alpha)]
+    [InlineData("v1.2.0-rc1", false, ReleaseChannel.Alpha)]
+    [InlineData("v1.2.0", true, ReleaseChannel.Alpha)]
+    public void Channel_comes_from_the_name_and_unclear_stays_out_of_release(string tag, bool flagged, ReleaseChannel expected)
+    {
+        Assert.Equal(expected, ReleaseChannels.Of(AppVersion.TryParse(tag)!, flagged));
+        var info = new UpdateInfo { Tag = tag, Prerelease = flagged || tag.Contains('-') };
+        Assert.Equal(expected == ReleaseChannel.Release, ReleaseChannels.Offers(ReleaseChannels.Release, info));
+        Assert.True(ReleaseChannels.Offers(ReleaseChannels.Alpha, info));
+    }
+
+    [Theory]
+    [InlineData(ReleaseChannels.Release, "v1.1.0")] [InlineData(ReleaseChannels.Beta, "v1.2.0-Beta1")] [InlineData(ReleaseChannels.Alpha, "v1.3.0-Alpha1")]
+    public void Each_channel_takes_its_newest_version(string channel, string expected)
+    {
+        var json = "[" + string.Join(",", Rel("v1.1.0", false, ""), Rel("v1.3.0-Alpha1", true, ""), Rel("v1.2.0-Beta1", true, "")) + "]";
+        Assert.Equal(expected, UpdateChecker.Pick(json, "1.0.0", channel)!.Tag);
+    }
+
+    [Fact] public void Switching_to_release_never_offers_an_older_version()
+        => Assert.Null(UpdateChecker.Pick(Json, "1.1.0-Alpha1", ReleaseChannels.Release));
+
+    [Theory] [InlineData(true, ReleaseChannels.Alpha)] [InlineData(false, ReleaseChannels.Release)]
+    public void Old_prerelease_switch_becomes_a_channel(bool on, string expected)
+    {
+        var s = new Settings { Version = 6, UpdatePrereleases = on };
+        Assert.True(s.Migrate());
+        Assert.Equal(expected, s.UpdateChannel);
+    }
+
+    [Fact] public void New_installs_start_on_release() => Assert.Equal(ReleaseChannels.Release, new Settings().UpdateChannel);
 
     [Fact] public void Nothing_when_up_to_date()
     {
-        Assert.Null(UpdateChecker.Pick(Json, "1.1.0-Alpha1", true));
-        Assert.Null(UpdateChecker.Pick(Json, "1.0.0", false));
-        Assert.Null(UpdateChecker.Pick(Json, "not a version", true));
+        Assert.Null(UpdateChecker.Pick(Json, "1.1.0-Alpha1", ReleaseChannels.Alpha));
+        Assert.Null(UpdateChecker.Pick(Json, "1.0.0", ReleaseChannels.Release));
+        Assert.Null(UpdateChecker.Pick(Json, "not a version", ReleaseChannels.Alpha));
     }
 
     [Fact] public void Foreign_page_link_is_replaced()
     {
         var j = "[" + Rel("v3.0.0", false, "").Replace("https://github.com/Zytrel/Jotter/", "https://evil.example/") + "]";
-        Assert.StartsWith("https://github.com/Zytrel/Jotter/releases/tag/", UpdateChecker.Pick(j, "1.0.0", false)!.PageUrl);
+        Assert.StartsWith("https://github.com/Zytrel/Jotter/releases/tag/", UpdateChecker.Pick(j, "1.0.0", ReleaseChannels.Release)!.PageUrl);
     }
 
     [Fact] public async Task Check_does_one_get_and_reports_errors()
     {
         var h = new Fake(_ => (HttpStatusCode.OK, Encoding.UTF8.GetBytes(Json)));
-        var r = await UpdateChecker.CheckAsync("1.0.0-Alpha3", true, default, h);
+        var r = await UpdateChecker.CheckAsync("1.0.0-Alpha3", ReleaseChannels.Alpha, default, h);
         Assert.Equal("v1.1.0-Alpha1", r.Update!.Tag);
         var call = Assert.Single(h.Calls);
         Assert.Equal(HttpMethod.Get, call.Method);
         Assert.StartsWith("https://api.github.com/repos/Zytrel/Jotter/releases", call.RequestUri!.ToString());
         Assert.Null(call.Content);
 
-        var bad = await UpdateChecker.CheckAsync("1.0.0", true, default, new Fake(_ => (HttpStatusCode.Forbidden, [])));
+        var bad = await UpdateChecker.CheckAsync("1.0.0", ReleaseChannels.Alpha, default, new Fake(_ => (HttpStatusCode.Forbidden, [])));
         Assert.Null(bad.Update); Assert.Contains("403", bad.Error);
     }
 
@@ -88,7 +130,7 @@ public class UpdateTests
     /// <summary>Regression: the HttpClient timeout escaped as TaskCanceledException and ended the app from the timer tick or "Check now".</summary>
     [Fact] public async Task Timeout_is_reported_as_an_error_not_thrown()
     {
-        var r = await UpdateChecker.CheckAsync("1.0.0", true, default, new Hangs(), timeout: TimeSpan.FromMilliseconds(50));
+        var r = await UpdateChecker.CheckAsync("1.0.0", ReleaseChannels.Alpha, default, new Hangs(), timeout: TimeSpan.FromMilliseconds(50));
         Assert.Null(r.Update);
         Assert.NotNull(r.Error);
     }
@@ -166,7 +208,7 @@ public class UpdateInstallerRuleTests
             var json = "[{\"tag_name\":\"v2.0.0\",\"html_url\":\"https://github.com/Zytrel/Jotter/releases/tag/v2.0.0\",\"assets\":["
                 + "{\"name\":\"Jotter-Setup-v2.0.0-Release.exe\",\"browser_download_url\":\"https://github.com/x\",\"size\":1},"
                 + "{\"name\":\"Jotter-v2.0.0-x86_64.AppImage\",\"browser_download_url\":\"https://github.com/Zytrel/Jotter/releases/download/v2.0.0/a\",\"size\":5}]}]";
-            Assert.Equal("Jotter-v2.0.0-x86_64.AppImage", UpdateChecker.Pick(json, "1.0.0", false, new LinuxRule())!.AssetName);
+            Assert.Equal("Jotter-v2.0.0-x86_64.AppImage", UpdateChecker.Pick(json, "1.0.0", ReleaseChannels.Release, new LinuxRule())!.AssetName);
         }
     }
 }

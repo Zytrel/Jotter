@@ -29,14 +29,15 @@ public partial class SettingsWindow : Window
     readonly ApiPage api;
     int accessPageIndex;
 
-    readonly Func<bool, Task<UpdateResult>>? checkNow;
+    readonly Func<string, Task<UpdateResult>>? checkNow;
     readonly UpdateInfo? available;
-    readonly CheckBox UpdateCheckBox = new(), PreBox = new(), AutoUpdateBox = new(), PopupBox = new();
+    readonly CheckBox UpdateCheckBox = new(), AutoUpdateBox = new(), PopupBox = new();
+    readonly ComboBox ChannelBox = new() { MinWidth = 120 };
     TextBlock updateStatus = null!;
     Button updatePageBtn = null!;
     string? updatePageUrl;
 
-    public SettingsWindow(Settings current, string modelsDir = "", Func<ISet<string>>? modelsInUse = null, UpdateInfo? available = null, Func<bool, Task<UpdateResult>>? checkNow = null, Action<DriveSettings>? driveSaved = null, bool openDrive = false)
+    public SettingsWindow(Settings current, string modelsDir = "", Func<ISet<string>>? modelsInUse = null, UpdateInfo? available = null, Func<string, Task<UpdateResult>>? checkNow = null, Action<DriveSettings>? driveSaved = null, bool openDrive = false)
     {
         this.driveSaved = driveSaved;
         this.available = available; this.checkNow = checkNow;
@@ -49,7 +50,7 @@ public partial class SettingsWindow : Window
         {
             Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
             Api = current.Api.Clone(), Drive = current.Drive.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction, CloseWhileBusy = current.CloseWhileBusy, ConfirmDelete = current.ConfirmDelete, NormalizeAudio = current.NormalizeAudio, TrimSilence = current.TrimSilence, DeclickAudio = current.DeclickAudio,StartInTray = current.StartInTray, BackupOriginals = current.BackupOriginals, OriginalsInDrive = current.OriginalsInDrive, BackupFolder = current.BackupFolder, BackupPrune = current.BackupPrune, BackupPruneValue = current.BackupPruneValue, BackupPruneUnit = current.BackupPruneUnit,
-            CheckForUpdates = current.CheckForUpdates, AutoUpdate = current.AutoUpdate, UpdatePrereleases = current.UpdatePrereleases, UpdatePopup = current.UpdatePopup
+            CheckForUpdates = current.CheckForUpdates, AutoUpdate = current.AutoUpdate, UpdateChannel = current.UpdateChannel, UpdatePopup = current.UpdatePopup
         };
         Title = Strings.Get("Settings");
         HeadText.Text = Title;
@@ -172,11 +173,12 @@ public partial class SettingsWindow : Window
         var page = new StackPanel();
         page.Group(Strings.Get("PageUpdates"));
         page.Check(UpdateCheckBox, Strings.Get("CheckForUpdates"));
-        page.Check(PreBox, Strings.Get("UpdatePrereleases"), indent: SettingsLayout.Indent);
+        Fill(ChannelBox, [(ReleaseChannels.Release, "Release"), (ReleaseChannels.Beta, "Beta"), (ReleaseChannels.Alpha, "Alpha")], Result.UpdateChannel);
+        var channelHelp = UiHelp.Icon([("Release", Strings.Get("ChannelReleaseTip")), ("Beta", Strings.Get("ChannelBetaTip")), ("Alpha", Strings.Get("ChannelAlphaTip"))]);
+        page.Choice(ChannelBox, Strings.Get("UpdateChannel"), channelHelp, SettingsLayout.Indent);
         page.Check(AutoUpdateBox, Strings.Get("AutoUpdate"), indent: SettingsLayout.Indent);
         page.Check(PopupBox, Strings.Get("UpdatePopup"), indent: SettingsLayout.Indent);
         UpdateCheckBox.IsChecked = Result.CheckForUpdates;
-        PreBox.IsChecked = Result.UpdatePrereleases;
         AutoUpdateBox.IsChecked = Result.AutoUpdate && !VersionInfo.IsDebug;
         PopupBox.IsChecked = Result.UpdatePopup;
         UpdateCheckBox.Click += (_, _) => UpdateEnabled();
@@ -213,7 +215,7 @@ public partial class SettingsWindow : Window
         updateStatus.Text = Strings.Get("UpdateChecking");
         try
         {
-            var r = await checkNow!(PreBox.IsChecked == true);
+            var r = await checkNow!(Pick(ChannelBox));
             if (r.Error != null) { ShowUpdate(null); updateStatus.Foreground = SettingsLayout.Res("Danger"); updateStatus.Text = Strings.Get("UpdateCheckFailed", r.Error); }   // errors in red
             else if (r.Update == null) { ShowUpdate(null); updateStatus.Text = Strings.Get("UpdateUpToDate"); }
             else ShowUpdate(r.Update);
@@ -293,7 +295,7 @@ public partial class SettingsWindow : Window
         page.Check(UpdateBox, Strings.Get("CheckModelUpdates"));
         UpdateBox.IsChecked = Result.CheckModelUpdates;
         var models = new Button { Content = Strings.Get("ModelsButton"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
-        models.Click += (_, _) => new ModelsWindow(modelsDir, modelsInUse) { Owner = this }.ShowDialog();
+        models.Click += (_, _) => new ModelsWindow(modelsDir, modelsInUse).OwnedBy(this).ShowDialog();
         page.Children.Add(models);
         return page;
     }
@@ -322,7 +324,7 @@ public partial class SettingsWindow : Window
             closeBusyRow.IsEnabled = CloseBox.IsChecked == true && ActiveBox.IsChecked != true;   // only asked when the tray is inactive
             closeBusyLabel!.Opacity = closeBusyRow.IsEnabled ? 1 : 0.4;   // greyed like the check boxes (their theme style dims to 0.4)
         }
-        PreBox.IsEnabled = PopupBox.IsEnabled = UpdateCheckBox.IsChecked == true;
+        ChannelBox.IsEnabled = PopupBox.IsEnabled = UpdateCheckBox.IsChecked == true;
         AutoUpdateBox.IsEnabled = UpdateCheckBox.IsChecked == true && !VersionInfo.IsDebug;
         if (backupFolderRow == null) return;
         backupFolderRow.IsEnabled = OriginalsInDriveBox.IsEnabled = BackupBox.IsChecked == true;
@@ -378,7 +380,7 @@ public partial class SettingsWindow : Window
 
     void Drive_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new DriveSettingsWindow(Result.Drive, Result.Folder) { Owner = this };
+        var dlg = new DriveSettingsWindow(Result.Drive, Result.Folder).OwnedBy(this);
         if (dlg.ShowDialog() != true) return;
         Result.Drive = dlg.Result;
         UpdateCacheBadge();
@@ -413,7 +415,7 @@ public partial class SettingsWindow : Window
         Result.DeclickAudio = DeclickBox.IsChecked == true;
         Result.CheckModelUpdates = UpdateBox.IsChecked == true;
         Result.CheckForUpdates = UpdateCheckBox.IsChecked == true;
-        Result.UpdatePrereleases = PreBox.IsChecked == true;
+        Result.UpdateChannel = Pick(ChannelBox);
         Result.AutoUpdate = AutoUpdateBox.IsChecked == true && !VersionInfo.IsDebug;
         Result.UpdatePopup = PopupBox.IsChecked == true;
         try { PlatformServices.Autostart.Set(AutoBox.IsChecked == true); }

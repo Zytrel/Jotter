@@ -29,7 +29,9 @@ public class Settings
     public bool CheckForUpdates { get; set; } = true;
     /// <summary>Download and install a found update by itself (Release builds only). On by default; can be switched off in the settings.</summary>
     public bool AutoUpdate { get; set; } = true;
-    /// <summary>True: alpha/pre-releases count as updates too; false (default): stable releases only.</summary>
+    /// <summary>Which versions count as updates: "release" (default), "beta" (betas and releases) or "alpha" (every version). See ReleaseChannels.</summary>
+    public string UpdateChannel { get; set; } = ReleaseChannels.Release;
+    /// <summary>The former switch for pre-releases, only read once by the v7 migration.</summary>
     public bool UpdatePrereleases { get; set; } = false;
     /// <summary>Show a popup when a new version is found. "Don't show again" in the popup switches this off (the hint in the settings and the tray stays).</summary>
     public bool UpdatePopup { get; set; } = true;
@@ -79,7 +81,7 @@ public class Settings
     public bool AlphaNoticeShown { get; set; }
     /// <summary>Settings file generation; used to apply changed defaults once to existing files.</summary>
     public int Version { get; set; } = CurrentVersion;
-    public const int CurrentVersion = 6;
+    public const int CurrentVersion = 7;
     /// <summary>Process new recordings automatically. Off on a fresh install (the user switches it on); existing settings files keep the old behaviour (on) through the v5 migration.</summary>
     public bool AutoTranscribe { get; set; } = false;
 
@@ -153,6 +155,7 @@ public class Settings
         if (Version < 4) { StartInTray = autostartEnabled?.Invoke() ?? false; Version = 4; }   // v4: separate option; keeps the old behaviour (hidden start) for people who had autostart on
         if (Version < 5) { AutoTranscribe = true; Version = 5; }   // v5: auto-transcribe became a saved switch (off on a fresh install); people who already used Jotter had it always on
         if (Version < 6) { Api.ForgetRetiredOpenAiModels(); Version = 6; }   // v6: OpenAI retires gpt-4o-mini, gpt-4.1-mini (2027-01-14) and whisper-1, gpt-4o(-mini)-transcribe (2027-02-26)
+        if (Version < 7) { if (UpdatePrereleases) UpdateChannel = ReleaseChannels.Alpha; Version = 7; }   // v7: the pre-release switch became the release channel
         return Version != old;
     }
 
