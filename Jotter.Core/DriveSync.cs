@@ -207,11 +207,20 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         var held = new HashSet<string>();
         var heldNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        // Pull: new or changed files from Drive.
-        // Renames of files known here go first: a file that moves away frees its name for the Drive file that has it now.
-        foreach (var r in remote.OrderBy(r => state.Files.TryGetValue(r.Id, out var known) && !known.Name.Equals(r.Name, StringComparison.Ordinal) ? 0 : 1).ToList())
+        // Pull recordings before transcripts. Within each group, renames go first to free their old names.
+        var recordings = remote.Where(f => !NoteIds.IsTranscript(f.Name) && f.NoteId != null).ToDictionary(f => f.NoteId!);
+        var pullOrder = remote.OrderBy(r => NoteIds.IsTranscript(r.Name))
+            .ThenByDescending(r => state.Files.TryGetValue(r.Id, out var known) && known.Name != r.Name);
+        foreach (var r in pullOrder)
         {
             ct.ThrowIfCancellationRequested();
+            // Downloading the text now would occupy the name FollowTranscript needs on retry.
+            if (NoteIds.IsTranscript(r.Name) && r.NoteId != null && recordings.TryGetValue(r.NoteId, out var audio) && held.Contains(audio.Id))
+            {
+                held.Add(r.Id);
+                heldNames.Add(r.Name);
+                continue;
+            }
             var path = Path.Combine(localDir, r.Name);
             if (state.Files.TryGetValue(r.Id, out var e))
             {
@@ -382,30 +391,35 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     }
 
     /// <summary>
-    /// Drive allows several files of one name. The oldest keeps the name; another one with the same content is the same file twice and
-    /// is left out, as before. One with other content is another note (two devices gave two recordings one name): it gets a free
-    /// name on Drive (the next counter of its minute, its recording's name for a transcript), so it comes down here as a note of its
-    /// own instead of being hidden behind the first one.
+    /// The oldest recording keeps the name. Its transcript gets priority even if another note was transcribed first.
+    /// Equal content is only redundant for a standalone file. Two notes can have identical text or audio.
     /// </summary>
     async Task<List<DriveFile>> SettleDuplicatesAsync(List<DriveFile> listed, CancellationToken ct)
     {
         var taken = new HashSet<string>(listed.Select(f => f.Name), StringComparer.OrdinalIgnoreCase);
         foreach (var p in Directory.EnumerateFiles(localDir)) taken.Add(Path.GetFileName(p));
         var result = new List<DriveFile>();
+        var paired = listed.GroupBy(f => f.NoteId).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
+        var audioByNote = new Dictionary<string, DriveFile>();
         foreach (var g in listed.GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase).OrderBy(g => NoteIds.IsTranscript(g.Key)).ToList())
         {
-            var ordered = g.OrderBy(f => f.Created).ThenBy(f => f.Id, StringComparer.Ordinal).ToList();
+            var text = NoteIds.IsTranscript(g.Key);
+            var ordered = g.OrderByDescending(f => text && f.NoteId != null && audioByNote.TryGetValue(f.NoteId, out var recording)
+                    && NoteIds.TranscriptName(recording.Name).Equals(g.Key, StringComparison.OrdinalIgnoreCase))
+                .ThenBy(f => f.Created).ThenBy(f => f.Id, StringComparer.Ordinal).ToList();
             result.Add(ordered[0]);
+            if (!text && ordered[0].NoteId is { } firstId) audioByNote[firstId] = ordered[0];
             foreach (var other in ordered.Skip(1))
             {
-                if (other.Md5.Length > 0 && other.Md5.Equals(ordered[0].Md5, StringComparison.OrdinalIgnoreCase)) continue;
-                var audio = NoteIds.IsTranscript(other.Name) && other.NoteId != null
-                    ? result.FirstOrDefault(f => f.NoteId == other.NoteId && !NoteIds.IsTranscript(f.Name)) : null;
+                if (!paired.Contains(other.NoteId) && other.Md5.Length > 0 && other.Md5.Equals(ordered[0].Md5, StringComparison.OrdinalIgnoreCase)) continue;
+                var audio = other.NoteId == null ? null : audioByNote.GetValueOrDefault(other.NoteId);
                 var target = audio != null && !taken.Contains(NoteIds.TranscriptName(audio.Name)) ? NoteIds.TranscriptName(audio.Name) : NoteIds.FreeName(other.Name, taken);
                 ct.ThrowIfCancellationRequested();
                 await api.RenameAsync(other.Id, target, ct);
                 taken.Add(target);
-                result.Add(other with { Name = target });
+                var renamed = other with { Name = target };
+                result.Add(renamed);
+                if (!text && other.NoteId != null) audioByNote[other.NoteId] = renamed;
                 Log.Info($"Drive: another note was also named {other.Name}; it is now {target}");
             }
         }
@@ -541,16 +555,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     static bool RemoteIsNewer(DriveFile r, string path) => r.Modified > File.GetLastWriteTimeUtc(path);
 
     /// <summary>The older local version that loses is kept in ".replaced" (ignored by the sync), never just thrown away.</summary>
-    void KeepReplaced(string path)
-    {
-        try
-        {
-            var dir = Path.Combine(localDir, ".replaced");
-            Directory.CreateDirectory(dir);
-            File.Copy(path, Path.Combine(dir, Path.GetFileName(path)), overwrite: true);
-        }
-        catch (Exception ex) { Log.Info("Keeping the replaced local file failed: " + ex.Message); }
-    }
+    void KeepReplaced(string path) => new OriginalBackup(Path.Combine(localDir, ".replaced")).Backup(path);
 
     async Task DownloadAsync(DriveFile r, string path, CancellationToken ct)
     {

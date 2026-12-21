@@ -65,7 +65,7 @@ class SafLocalFolder(private val context: Context, private val store: NoteStore,
     }
 
     override fun keepReplaced(name: String) {
-        store.find(name)?.let { runCatching { store.keepReplaced(it) } }
+        store.keepReplaced(store.find(name) ?: error("$name is gone"))
     }
 
     /** What Jotter did to a recording here (and its original's digest), so the other devices show the same state; unknown or unreadable: none. */
