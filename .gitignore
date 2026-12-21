@@ -8,3 +8,7 @@ installer/Output/
 
 # Google Desktop client (contains the client secret); copied next to the app by the build
 google-client.json
+
+# Release signing secrets (keystore itself lives outside the repo)
+keystore.properties
+*.jks
