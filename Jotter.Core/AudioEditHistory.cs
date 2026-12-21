@@ -48,7 +48,10 @@ public sealed class AudioEditHistory(string directory)
         var digest = Hash(path);
         var edit = Load(Receipt(path, digest));
         if (edit == null || !edit.Any) return null; // a restored original carries no mark
-        return (edit.Flags + ":" + digest, IsDigest(edit.OriginalHash) ? edit.OriginalHash : null);
+        // Audio that only got a state (nothing was encoded) is still its own original: its own digest as the origin tells the
+        // other devices so, and their first real edit then keeps a copy of it.
+        var origin = IsDigest(edit.OriginalHash) ? edit.OriginalHash : edit.Pristine ? digest : null;
+        return (edit.Flags + ":" + digest, origin);
     }
 
     /// <summary>
@@ -65,7 +68,8 @@ public sealed class AudioEditHistory(string directory)
         var receipt = Receipt(path, fields[1]);
         var existing = Load(receipt);
         var edit = existing == null
-            ? new Edit(fields[0].Contains('N'), fields[0].Contains('T'), null, origin, fields[0].Contains('D'))
+            // An origin equal to the audio itself: the other device only recorded states, the audio is still as it was made.
+            ? new Edit(fields[0].Contains('N'), fields[0].Contains('T'), null, origin, fields[0].Contains('D'), Pristine: origin == fields[1])
             : existing with
             {
                 Normalized = existing.Normalized || fields[0].Contains('N'), Trimmed = existing.Trimmed || fields[0].Contains('T'),

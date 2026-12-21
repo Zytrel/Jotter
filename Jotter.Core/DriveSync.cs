@@ -132,6 +132,42 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             SaveState(state);
         }
 
+        // Renames made here. A recording that got its title here (the new name has the same date, time and counter as the old one,
+        // one file on each side) is renamed on Drive instead of being uploaded as a new file with the old one trashed: a device that
+        // still holds the old name follows the rename and does not bring it back as a second note. Done before the pull, so a change
+        // made on Drive meanwhile lands in the renamed file. Only the name is taken over: what the sync knew about the content on
+        // both sides stays, so a change on either side is still seen below.
+        var present = Directory.EnumerateFiles(localDir).Where(p => IsSupported(p) && SafeName(Path.GetFileName(p))).Select(Path.GetFileName).OfType<string>().ToList();
+        var known = state.Files.Values.Select(v => v.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string? KeyOf(string n) => NoteNaming.RecordingKey(Path.GetFileNameWithoutExtension(n)) is { } k ? k + Path.GetExtension(n).ToLowerInvariant() : null;
+        var fresh = present.Where(n => !known.Contains(n)).GroupBy(KeyOf).Where(g => g.Key != null).ToDictionary(g => g.Key!, g => g.ToList());
+        var vanished = state.Files.Where(kv => remoteIds.Contains(kv.Key) && !present.Contains(kv.Value.Name, StringComparer.OrdinalIgnoreCase))
+            .GroupBy(kv => KeyOf(kv.Value.Name)).Where(g => g.Key != null).ToDictionary(g => g.Key!, g => g.ToList());
+        foreach (var (key, names) in fresh)
+        {
+            if (names.Count != 1 || !vanished.TryGetValue(key, out var old) || old.Count != 1) continue;
+            ct.ThrowIfCancellationRequested();
+            var (id, e) = (old[0].Key, old[0].Value);
+            var index = remote.FindIndex(f => f.Id == id);
+            if (index < 0) continue;
+            if (!remote[index].Name.Equals(e.Name, StringComparison.Ordinal))
+            {
+                // Renamed on Drive as well: the Drive name wins here too, so both devices end up with one note of one name.
+                var drivePath = Path.Combine(localDir, remote[index].Name);
+                if (File.Exists(drivePath)) continue;
+                File.Move(Path.Combine(localDir, names[0]), drivePath);
+                Log.Info($"Drive: {names[0]} was renamed on Drive as well; it keeps the Drive name {remote[index].Name}");
+                e.Name = remote[index].Name;
+                SaveState(state);
+                continue;
+            }
+            var renamed = await api.RenameAsync(id, names[0], ct);
+            Log.Info($"Drive: renamed {e.Name} to {names[0]}");
+            remote[index] = remote[index] with { Name = renamed.Name };
+            e.Name = names[0];   // the stamps stay: a change on either side is still seen
+            SaveState(state);
+        }
+
         // Pull: new or changed files from Drive.
         foreach (var r in remote)
         {
@@ -169,7 +205,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             }
             else if (File.Exists(path))
             {
-                if (new FileInfo(path).Length == r.Size) { state.Files[r.Id] = new DriveSyncEntry(); Remember(state.Files[r.Id], r, path); }   // same file already here (e.g. state lost): just link it
+                if (SameContent(path, r)) { state.Files[r.Id] = new DriveSyncEntry(); Remember(state.Files[r.Id], r, path); }   // same file already here (e.g. state lost): just link it
                 else if (RemoteIsNewer(r, path))
                 {
                     Log.Info($"Drive: a different local file named {r.Name} exists; the Drive version is newer and wins");
@@ -193,26 +229,6 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         }
 
         // Push, part 1: new local files and local changes.
-        // A recording that got its title here (the new name has the same date, time and counter) is renamed on Drive instead of being
-        // uploaded as a new file with the old one trashed: another device that still holds the old name follows the rename, and
-        // does not upload its copy again as a second note. The content, if it changed as well, is uploaded below.
-        var present = Directory.EnumerateFiles(localDir).Where(p => IsSupported(p) && SafeName(Path.GetFileName(p))).Select(Path.GetFileName).OfType<string>().ToList();
-        var known = state.Files.Values.Select(v => v.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        string? KeyOf(string n) => NoteNaming.RecordingKey(Path.GetFileNameWithoutExtension(n)) is { } k ? k + Path.GetExtension(n).ToLowerInvariant() : null;
-        var fresh = present.Where(n => !known.Contains(n)).GroupBy(KeyOf).Where(g => g.Key != null).ToDictionary(g => g.Key!, g => g.ToList());
-        var vanished = state.Files.Where(kv => remoteIds.Contains(kv.Key) && !present.Contains(kv.Value.Name, StringComparer.OrdinalIgnoreCase))
-            .GroupBy(kv => KeyOf(kv.Value.Name)).Where(g => g.Key != null).ToDictionary(g => g.Key!, g => g.ToList());
-        foreach (var (key, names) in fresh)
-        {
-            if (names.Count != 1 || !vanished.TryGetValue(key, out var old) || old.Count != 1) continue;
-            ct.ThrowIfCancellationRequested();
-            var (id, e) = (old[0].Key, old[0].Value);
-            var renamed = await api.RenameAsync(id, names[0], ct);
-            Log.Info($"Drive: renamed {e.Name} to {names[0]}");
-            e.Name = names[0]; e.Remote = renamed.Fingerprint;   // the local stamp stays: a changed file is uploaded below
-            SaveState(state);
-        }
-
         var tracked = state.Files.Values.Select(v => v.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var path in Directory.EnumerateFiles(localDir).Where(p => IsSupported(p) && SafeName(Path.GetFileName(p))).OrderBy(p => p).ToList())
         {
@@ -249,6 +265,15 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         SaveState(state);
         Log.Info($"Drive sync: {down} downloaded, {up} uploaded, {trashed} moved to trash, {removed} removed here, {skipped} skipped");
         return new DriveSyncReport(down, up, trashed, skipped, removed, marked);
+    }
+
+    /// <summary>Same size is not enough: two transcripts that differ only in a digit have it too. Drive's MD5 decides when it has one.</summary>
+    static bool SameContent(string path, DriveFile r)
+    {
+        if (new FileInfo(path).Length != r.Size) return false;
+        if (r.Md5.Length == 0) return true;
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(System.Security.Cryptography.MD5.HashData(stream)).Equals(r.Md5, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>True when the Drive version was modified after the local file.</summary>

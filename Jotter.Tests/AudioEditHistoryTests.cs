@@ -129,6 +129,41 @@ public sealed class AudioEditHistoryTests : IDisposable
     }
 
     [Fact]
+    public void A_recording_only_marked_on_one_device_is_still_backed_up_before_the_first_real_edit_on_another()
+    {
+        var history = new AudioEditHistory(Path.Combine(dir, "local"));
+        var phone = new AudioEditHistory(Path.Combine(dir, "phone"));
+        var path = Write("a.wav", "original");
+
+        // Already at the target loudness: Normalize only records the state, the audio stays as it was made.
+        history.Mark(path, normalized: true);
+        var (mark, origin) = history.ExportMark(path)!.Value;
+        Assert.Equal(mark.Split(':')[1], origin);   // its own digest: it is still the original
+
+        phone.Import(path, mark, origin);
+        var edit = phone.Read(path)!;
+        Assert.True(edit is { Normalized: true, Original: null, Unsaved: true });   // so the first real edit keeps a copy
+        var backup = Write("backup.wav", "original");
+        phone.Commit(path, Write("b.wav", "trimmed"), true, true, backup);
+        Assert.Equal(backup, phone.Read(path)!.Original);
+        phone.Restore(path, phone.Read(path)!);
+        Assert.Equal("original", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void A_mark_of_an_edited_recording_without_a_copy_is_not_taken_for_an_untouched_one()
+    {
+        var history = new AudioEditHistory(Path.Combine(dir, "local"));
+        var phone = new AudioEditHistory(Path.Combine(dir, "phone"));
+        var path = Write("a.wav", "original");
+        history.Commit(path, Write("b.wav", "normalized"), true, false, null);   // edited without keeping the original
+        var (mark, origin) = history.ExportMark(path)!.Value;
+        Assert.Null(origin);
+        phone.Import(path, mark, origin);
+        Assert.False(phone.Read(path)!.Unsaved);   // an edited recording is never kept as "the original"
+    }
+
+    [Fact]
     public void The_original_is_found_again_when_another_device_edited_or_renamed_the_recording()
     {
         var history = new AudioEditHistory(Path.Combine(dir, "local"));

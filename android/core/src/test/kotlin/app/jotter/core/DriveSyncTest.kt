@@ -9,6 +9,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/** Drive's checksum of a file, as the real API gives it (lower-case hex). */
+private fun md5Of(data: String) = java.security.MessageDigest.getInstance("MD5").digest(data.toByteArray()).toHexString()
+
 private class FakeDrive : RemoteDrive {
     class Item(var file: RemoteFile, var data: String)
     val items = linkedMapOf<String, Item>()
@@ -17,12 +20,12 @@ private class FakeDrive : RemoteDrive {
     var nextId = 1
     var calls = mutableListOf<String>()
 
-    fun put(name: String, data: String, md5: String = data, modified: Long = ++clock, created: Long = modified): String {
+    fun put(name: String, data: String, md5: String = md5Of(data), modified: Long = ++clock, created: Long = modified): String {
         val id = "D${nextId++}"
         items[id] = Item(RemoteFile(id, name, "application/octet-stream", data.length.toLong(), md5, created, modified), data)
         return id
     }
-    fun change(id: String, data: String) { items.getValue(id).let { it.data = data; it.file = it.file.copy(size = data.length.toLong(), md5 = data, modified = ++clock) } }
+    fun change(id: String, data: String) { items.getValue(id).let { it.data = data; it.file = it.file.copy(size = data.length.toLong(), md5 = md5Of(data), modified = ++clock) } }
     fun trashOnDrive(id: String) { items.remove(id); trashed += id }
 
     override fun list(folderId: String) = items.values.map { it.file }
@@ -85,6 +88,92 @@ class DriveSyncTest {
     private val state = linkedMapOf<String, SyncEntry>()
 
     private fun sync() = DriveSync(drive, folder, "F", state, {}).run()
+
+    // Combined cases from the review of 1.1.2-Alpha1: a rename on one side together with a change on the other.
+    private val old = "2026-12-21 0503.m4a"
+    private val titled = "2026-12-21 0503 - Test.m4a"
+
+    @Test fun phoneEditsOfflineDesktopRetitlesAndEditsAndThePhoneIsNewer() {
+        val id = drive.put(old, "recorded")
+        sync()
+        folder.put(old, "edited on the phone")   // later than anything on Drive (the folder clock runs ahead)
+        drive.rename(id, titled); drive.change(id, "edited on the desktop")
+        sync()
+        assertEquals("edited on the phone", folder.data[titled])
+        assertEquals("edited on the phone", drive.items.getValue(id).data)   // the newer version reached Drive
+        assertEquals(listOf(titled), drive.items.values.map { it.file.name })
+    }
+
+    @Test fun phoneEditsOfflineDesktopRetitlesAndEditsLaterAndThePhoneVersionIsKept() {
+        val id = drive.put(old, "recorded")
+        sync()
+        folder.put(old, "edited on the phone")
+        drive.clock = 50_000   // the desktop edit is the newer one
+        drive.rename(id, titled); drive.change(id, "edited on the desktop")
+        sync()
+        assertEquals("edited on the desktop", folder.data[titled])
+        assertEquals(listOf(titled), folder.kept)   // the phone version was saved before it was replaced
+    }
+
+    @Test fun phoneEditsOfflineDesktopOnlyRetitlesAndThePhoneEditIsStillUploaded() {
+        val id = drive.put(old, "recorded")
+        sync()
+        folder.put(old, "edited on the phone")
+        drive.rename(id, titled)
+        sync()
+        assertEquals(setOf(titled), folder.data.keys)
+        assertEquals("edited on the phone", drive.items.getValue(id).data)
+        drive.calls.clear()
+        sync()
+        assertTrue(drive.calls.isEmpty(), "nothing left to transfer: ${drive.calls}")
+    }
+
+    @Test fun phoneRetitlesWhileTheDesktopEditsAndOneNoteRemains() {
+        val id = drive.put(old, "recorded")
+        sync()
+        folder.rename(old, titled)
+        drive.change(id, "edited on the desktop")
+        sync()
+        assertEquals(listOf(titled), drive.items.values.map { it.file.name })
+        assertEquals(setOf(titled), folder.data.keys)
+        assertEquals("edited on the desktop", folder.data[titled])
+        assertEquals("edited on the desktop", drive.items.getValue(id).data)
+    }
+
+    @Test fun bothDevicesRetitleAndOneNoteRemainsUnderTheDriveName() {
+        val id = drive.put(old, "recorded")
+        sync()
+        folder.rename(old, titled)
+        drive.rename(id, "2026-12-21 0503 - Other.m4a")
+        sync()
+        assertEquals(listOf("2026-12-21 0503 - Other.m4a"), drive.items.values.map { it.file.name })
+        assertEquals(setOf("2026-12-21 0503 - Other.m4a"), folder.data.keys)
+    }
+
+    @Test fun aFileOfTheSameSizeButOtherContentIsNotTakenForTheSame() {
+        drive.clock = 50_000
+        folder.put("n.txt", "11:00")
+        val id = drive.put("n.txt", "10:00")   // newer on Drive
+        sync()
+        assertEquals("10:00", folder.data["n.txt"])
+        assertEquals(listOf("n.txt"), folder.kept)
+        assertEquals("10:00", drive.items.getValue(id).data)
+    }
+
+    @Test fun aNewerLocalFileOfTheSameSizeReplacesTheDriveContent() {
+        val id = drive.put("n.txt", "10:00")
+        folder.put("n.txt", "11:00")   // newer here
+        sync()
+        assertEquals("11:00", drive.items.getValue(id).data)
+        assertEquals("11:00", folder.data["n.txt"])
+    }
+
+    @Test fun theSameFileOnBothSidesIsOnlyLinked() {
+        drive.put("n.txt", "10:00")
+        folder.put("n.txt", "10:00")
+        sync()
+        assertTrue(drive.calls.isEmpty(), "nothing transferred: ${drive.calls}")
+    }
 
     @Test fun audioMarkFollowsRenameButNotARestoredRecording() {
         val id = drive.put("a.wav", "audio")

@@ -292,7 +292,8 @@ class NoteStore(private val context: Context, treeUri: String) {
      *     fails (full disk, provider error), nothing else was touched.
      *  2. Then the file itself is written and read back; after that the sidecar is removed.
      * If the app dies in step 2, the next listing ([rootEntries]) finds the sidecar, sees by its name that it is complete, and
-     * finishes the job. A failed write in step 2 puts [previous] back when there is one, otherwise the sidecar stays for the
+     * finishes the job. A failed write in step 2 puts [previous] back when there is one (without a sidecar, a private copy of the
+     * current content made before the write), otherwise the sidecar stays for the
      * next listing. The file keeps its place in the folder (same document, same name) throughout, so nothing that looks at the
      * folder meanwhile (the Drive sync) takes the recording for deleted.
      */
@@ -319,21 +320,42 @@ class NoteStore(private val context: Context, treeUri: String) {
                 }
             }
 
-            val target = existing ?: dir.createFile(mime, name) ?: run { side?.delete(); error("Cannot create $name") }
+            // Without a sidecar nothing would be left to fall back on if the write below fails halfway (a Drive download that breaks
+            // off, a full disk): the current content is first copied into the app's own storage, to be put back then.
+            // The write stops here when that copy cannot be made: the file itself was not touched yet.
+            val saved = if (side == null && existing != null && previous == null) keepCopy(existing, name) else null
+            val fallback = previous ?: saved
             try {
-                write(target, source)
-                if (!complete(target)) error("Writing $name did not complete.")
-            } catch (e: Exception) {
-                val back = previous != null && runCatching { write(target, previous); true }.getOrDefault(false)
-                if (back || (existing == null && side == null)) {
-                    runCatching { side?.delete() }
-                    if (existing == null) runCatching { target.delete() }
+                val target = existing ?: dir.createFile(mime, name) ?: run { side?.delete(); error("Cannot create $name") }
+                try {
+                    write(target, source)
+                    if (!complete(target)) error("Writing $name did not complete.")
+                } catch (e: Exception) {
+                    val back = fallback != null && runCatching { write(target, fallback); true }.getOrDefault(false)
+                    if (back || (existing == null && side == null)) {
+                        runCatching { side?.delete() }
+                        if (existing == null) runCatching { target.delete() }
+                    }
+                    throw e
                 }
-                throw e
+                runCatching { side?.delete() }
+                target
+            } finally {
+                saved?.delete()
             }
-            runCatching { side?.delete() }
-            target
         }
+
+    /** A private copy of [file] in the app's cache, to put back when replacing it fails halfway. */
+    private fun keepCopy(file: DocumentFile, name: String): java.io.File {
+        val copy = java.io.File.createTempFile("jotter-put", ".keep", context.cacheDir)
+        try {
+            (resolver.openInputStream(file.uri) ?: error("Cannot read $name")).use { input -> copy.outputStream().use { input.copyTo(it) } }
+            return copy
+        } catch (e: Exception) {
+            copy.delete()
+            throw IllegalStateException("Cannot keep a copy of $name before replacing it", e)
+        }
+    }
 
     /** The folder's entries, after a write that was interrupted has been finished (see [put]). */
     private fun rootEntries(): List<Entry> {
