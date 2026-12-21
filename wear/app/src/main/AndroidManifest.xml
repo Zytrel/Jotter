@@ -31,6 +31,13 @@
             </intent-filter>
         </activity>
 
+        <!-- The same screen for a start from the tile, with its own splash theme. -->
+        <activity
+            android:name=".TileStartActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Jotter.Tile" />
+
         <service
             android:name=".RecorderService"
             android:exported="false"
