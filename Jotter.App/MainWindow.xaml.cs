@@ -211,7 +211,7 @@ public partial class MainWindow : Window
     bool LocalOnGpu() => whisperCache is { } w && (w.Loaded ? w.UsingGpu : plannedGpu);
 
     /// <summary>
-    /// Gold and pulsing = this backend is doing work right now, green = ready to be used, outline only = not available with the
+    /// Gold and pulsing = this backend is doing work right now, gray = ready to be used, faint gray = not available with the
     /// current settings (no graphics card, no online service), red x = something failed on it in the last run.
     /// </summary>
     void UpdateLights()
@@ -219,30 +219,47 @@ public partial class MainWindow : Window
         var state = LightState();
         var current = scanning ? lights.Current(state) : null;
         bool gpu = current == Backend.Gpu, cpu = current == Backend.Cpu, cloud = current == Backend.Cloud;
-        void Set(System.Windows.Shapes.Ellipse dot, FrameworkElement x, FrameworkElement host, bool on, bool ready, bool failed, string name, string key, bool off = false)
+        void Set(System.Windows.Shapes.Ellipse dot, System.Windows.Shapes.Ellipse glow, FrameworkElement x, FrameworkElement host, bool on, bool ready, bool failed, string name, string key, bool off = false)
         {
             host.Opacity = off ? 0.4 : 1;   // switched off in the settings ("CPU only" / "GPU only")
             if (off) { on = ready = failed = false; }
-            // Idle (ready or not available) = hollow ring; working = filled gold and pulsing. Not available is just fainter.
+            // Idle (ready or not available) = plain gray dot; working = gold and pulsing. Not available is just fainter.
             if (!ready && !off) host.Opacity = 0.55;
-            dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, on ? "Gold" : "StatusIdle");
-            dot.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, on ? "Gold" : "StatusRim");
-            dot.Visibility = failed ? Visibility.Collapsed : Visibility.Visible;
+            dot.Visibility = glow.Visibility = failed ? Visibility.Collapsed : Visibility.Visible;
             x.Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
-            // The pulse is only (re)started when the state changes: this method runs with every status update.
-            var pulsing = on && !failed;
-            if ((dot.Tag as bool? ?? false) != pulsing)
-            {
-                dot.Tag = pulsing;
-                dot.BeginAnimation(OpacityProperty, pulsing && SystemParameters.ClientAreaAnimation
-                    ? new DoubleAnimation(1, 0.35, TimeSpan.FromMilliseconds(550)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever }
-                    : null);
-            }
+            FadeLight(dot, glow, on && !failed);
             host.ToolTip = Strings.Get("LightTip", name, Strings.Get(failed ? "LightFailed" : on ? "LightOn" : ready ? "LightReady" : "LightOff"), Strings.Get(key));
         }
-        Set(CpuDot, CpuX, CpuLight, cpu, true, lights.CpuFailed, "CPU", "LightCpuInfo", off: string.Equals(settings.WhisperDevice, "gpu", StringComparison.OrdinalIgnoreCase));
-        Set(GpuDot, GpuX, GpuLight, gpu, Gpu != null, lights.GpuFailed, "GPU", "LightGpuInfo", off: string.Equals(settings.WhisperDevice, "cpu", StringComparison.OrdinalIgnoreCase));
-        Set(CloudDot, CloudX, CloudLight, cloud, settings.Api.TranscribeEnabled || settings.Api.TextEnabled, lights.CloudFailed, Strings.Get("LightCloudName"), "LightCloudInfo");
+        Set(CpuDot, CpuGlow, CpuX, CpuLight, cpu, true, lights.CpuFailed, "CPU", "LightCpuInfo", off: string.Equals(settings.WhisperDevice, "gpu", StringComparison.OrdinalIgnoreCase));
+        Set(GpuDot, GpuGlow, GpuX, GpuLight, gpu, Gpu != null, lights.GpuFailed, "GPU", "LightGpuInfo", off: string.Equals(settings.WhisperDevice, "cpu", StringComparison.OrdinalIgnoreCase));
+        Set(CloudDot, CloudGlow, CloudX, CloudLight, cloud, settings.Api.TranscribeEnabled || settings.Api.TextEnabled, lights.CloudFailed, Strings.Get("LightCloudName"), "LightCloudInfo");
+    }
+
+    /// <summary>
+    /// Fades a light between gray (idle) and gold (working, then pulsing). Every fade starts at the opacity shown at that moment, so
+    /// the light does not jump when the work ends in the middle of a pulse. Does nothing while the state stays the same.
+    /// </summary>
+    static void FadeLight(UIElement idle, FrameworkElement glow, bool working)
+    {
+        if ((glow.Tag != null) == working) return;   // the tag holds the fade that made the light gold; null = idle
+        double gold = working ? 1 : 0;
+        var time = TimeSpan.FromMilliseconds(400);
+        var fade = new DoubleAnimation(gold, time);
+        glow.Tag = working ? fade : null;
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            idle.BeginAnimation(OpacityProperty, null); idle.Opacity = 1 - gold;
+            glow.BeginAnimation(OpacityProperty, null); glow.Opacity = gold;
+            return;
+        }
+        // Only the latest fade may start the pulse: the work can end (and start again) while it runs.
+        if (working) fade.Completed += (_, _) =>
+        {
+            if (ReferenceEquals(glow.Tag, fade))
+                glow.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.35, TimeSpan.FromMilliseconds(550)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
+        };
+        idle.BeginAnimation(OpacityProperty, new DoubleAnimation(1 - gold, time));
+        glow.BeginAnimation(OpacityProperty, fade);
     }
 
     void FolderHost_SizeChanged(object sender, SizeChangedEventArgs e) => FitFolder();

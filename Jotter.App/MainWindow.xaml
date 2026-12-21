@@ -471,21 +471,24 @@
           <ToggleButton x:Name="AutoSwitch" Style="{StaticResource SwitchToggle}" Margin="18,0,0,0" FontSize="12" Click="Pause_Click"/>
           <StackPanel x:Name="CpuLight" Orientation="Horizontal" Background="Transparent" Margin="18,0,0,0">
             <Grid Width="8" Height="8" VerticalAlignment="Center" Margin="0,1,0,0">
-              <Ellipse x:Name="CpuDot" Width="8" Height="8" Fill="{DynamicResource StatusIdle}" Stroke="{DynamicResource Muted}" StrokeThickness="1.5"/>
+              <Ellipse x:Name="CpuDot" Width="8" Height="8" Fill="{DynamicResource StatusIdle}"/>
+              <Ellipse x:Name="CpuGlow" Width="8" Height="8" Fill="{DynamicResource Gold}" Opacity="0"/>
               <TextBlock x:Name="CpuX" Text="✕" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Danger}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
             </Grid>
             <TextBlock Text="CPU" Margin="5,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
           </StackPanel>
           <StackPanel x:Name="GpuLight" Orientation="Horizontal" Background="Transparent" Margin="12,0,0,0">
             <Grid Width="8" Height="8" VerticalAlignment="Center" Margin="0,1,0,0">
-              <Ellipse x:Name="GpuDot" Width="8" Height="8" Fill="{DynamicResource StatusIdle}" Stroke="{DynamicResource Muted}" StrokeThickness="1.5"/>
+              <Ellipse x:Name="GpuDot" Width="8" Height="8" Fill="{DynamicResource StatusIdle}"/>
+              <Ellipse x:Name="GpuGlow" Width="8" Height="8" Fill="{DynamicResource Gold}" Opacity="0"/>
               <TextBlock x:Name="GpuX" Text="✕" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Danger}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
             </Grid>
             <TextBlock Text="GPU" Margin="5,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
           </StackPanel>
           <StackPanel x:Name="CloudLight" Orientation="Horizontal" Background="Transparent" Margin="12,0,0,0">
             <Grid Width="8" Height="8" VerticalAlignment="Center" Margin="0,1,0,0">
-              <Ellipse x:Name="CloudDot" Width="8" Height="8" Fill="{DynamicResource StatusIdle}" Stroke="{DynamicResource Muted}" StrokeThickness="1.5"/>
+              <Ellipse x:Name="CloudDot" Width="8" Height="8" Fill="{DynamicResource StatusIdle}"/>
+              <Ellipse x:Name="CloudGlow" Width="8" Height="8" Fill="{DynamicResource Gold}" Opacity="0"/>
               <TextBlock x:Name="CloudX" Text="✕" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Danger}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
             </Grid>
             <TextBlock Text="Cloud" Margin="5,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
