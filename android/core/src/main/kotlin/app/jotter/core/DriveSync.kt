@@ -94,6 +94,12 @@ class DriveSync(
             state.remove(id); save()
         }
 
+        // Drive files whose rename could not be settled in this run, and the local files that belong to them: neither is uploaded
+        // nor trashed until a later run settles it. Without this, a missing old name looked like a deletion here, and the newer
+        // version on Drive went to the trash.
+        val held = mutableSetOf<String>()
+        val heldNames = mutableSetOf<String>()
+
         // 2. Renames made here. A recording that got its title here (the new name has the same date, time and counter as the old
         //    one, one file on each side) is renamed on Drive instead of being uploaded as a new file with the old one trashed: a
         //    device that still holds the old name follows the rename and does not bring it back as a second note. Done before the
@@ -111,9 +117,21 @@ class DriveSync(
             val r = remoteFiles.firstOrNull { it.id == id } ?: continue
             if (r.name != e.name) {
                 // Renamed on Drive as well: the Drive name wins here too, so both devices end up with one note of one name.
-                if (local.stat(r.name) != null || local.rename(now.name, r.name) == null) continue
-                state[id] = e.copy(name = r.name); save()
+                if (r.name == now.name) {
+                    // Both gave it the same title: only the link moves; a change on either side is weighed below.
+                    state[id] = e.copy(name = r.name); save()
+                    log("Drive: ${r.name} got the same title on Drive")
+                    continue
+                }
+                val moved = if (local.stat(r.name) == null) local.rename(now.name, r.name) else null
+                if (moved == null) {
+                    held += id; heldNames += now.name.lowercase()
+                    log("Drive: ${now.name} could not take the Drive name ${r.name}; left as it is until it can")
+                    continue
+                }
+                state[id] = e.copy(name = r.name); renamed++; save()
                 log("Drive: ${now.name} was renamed on Drive as well; it keeps the Drive name ${r.name}")
+                followTranscript(now.name, r.name, known)
                 continue
             }
             val moved = remote.rename(id, now.name)
@@ -135,18 +153,28 @@ class DriveSync(
                 }
                 save(); continue
             }
+            if (r.id in held) continue
             var entry = e
             if (entry.name != r.name) {
                 val old = local.stat(entry.name)
                 if (old != null) {
                     val moved = if (local.stat(r.name) == null) local.rename(entry.name, r.name) else null
-                    if (moved == null) { log("Drive: could not rename ${entry.name} to ${r.name}"); continue }
+                    if (moved == null) { held += r.id; log("Drive: could not rename ${entry.name} to ${r.name}"); continue }
                     // A change made here before the rename stays a change: the old stamp is kept, so it is uploaded or weighed
                     // against a change on Drive below instead of being taken for synced.
                     entry = if (entry.localChanged(old)) entry.copy(name = r.name) else entry.copy(name = r.name).withLocal(moved)
                     renamed++
+                    state[r.id] = entry; save()   // remembered before the content is touched: a failed download must not make the
+                                                   // renamed file look new here and the Drive file look deleted
                     log("Drive: renamed ${e.name} to ${r.name}")
-                } else continue   // removed here and not yet trashed on Drive: handled in step 5
+                } else {
+                    // Gone here under the old name while Drive renamed it: only a removal with no change on Drive since goes to
+                    // the Drive trash (step 5). A change made there wins over the removal and is downloaded again.
+                    if (!entry.remoteUnknown && entry.remoteChanged(r)) {
+                        if (local.stat(r.name) == null) { download(r); down++ } else { held += r.id; heldNames += r.name.lowercase() }
+                    }
+                    continue
+                }
             }
             val file = local.stat(entry.name)
             if (entry.remoteUnknown) {
@@ -171,7 +199,7 @@ class DriveSync(
         val localNames = localFiles.map { it.name.lowercase() }.toSet()
         val removedEdits = remoteFiles.filter { it.audioMark.isNotEmpty() && it.name.lowercase() !in localNames }.groupBy { it.size }
         for (f in localFiles.sortedBy { it.name }) {
-            if (f.name.lowercase() in tracked) continue
+            if (f.name.lowercase() in tracked || f.name.lowercase() in heldNames) continue
             val property = removedEdits[f.size]?.let { candidates ->
                 val sha = MessageDigest.getInstance("SHA-256")
                 local.open(f.name).use { input ->
@@ -201,13 +229,25 @@ class DriveSync(
         //    before its replacement is up. An empty local listing is far more likely a read problem than "deleted everything".
         if (localFiles.isNotEmpty()) {
             for ((id, e) in state.toList()) {
-                if (local.stat(e.name) != null) continue
+                if (id in held || local.stat(e.name) != null) continue
                 remote.trash(id); state.remove(id); trashed++
                 log("Drive: moved to the Drive trash: ${e.name}"); save()
             }
         }
         save()
         return DriveSyncReport(down, up, renamed, removed, trashed)
+    }
+
+    /**
+     * When a recording took the name Drive gave it, its transcript (still under the name given here, and not yet on Drive) goes
+     * along, so the note stays one note. If Drive has a transcript of that name too, the newer of the two wins as usual.
+     */
+    private fun followTranscript(from: String, to: String, known: Set<String>) {
+        if (from.endsWith(".txt", ignoreCase = true)) return
+        val transcript = from.substringBeforeLast('.') + ".txt"
+        val target = to.substringBeforeLast('.') + ".txt"
+        if (transcript.lowercase() in known || local.stat(transcript) == null || local.stat(target) != null) return
+        if (local.rename(transcript, target) != null) log("Drive: renamed ${transcript} to ${target} along with its recording")
     }
 
     /** Same size is not enough: two transcripts that differ only in a digit have it too. Drive's MD5 decides when it has one. */

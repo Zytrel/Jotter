@@ -156,6 +156,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 var drivePath = Path.Combine(localDir, remote[index].Name);
                 if (File.Exists(drivePath)) continue;
                 File.Move(Path.Combine(localDir, names[0]), drivePath);
+                FollowTranscript(names[0], remote[index].Name, known);
                 Log.Info($"Drive: {names[0]} was renamed on Drive as well; it keeps the Drive name {remote[index].Name}");
                 e.Name = remote[index].Name;
                 SaveState(state);
@@ -265,6 +266,22 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         SaveState(state);
         Log.Info($"Drive sync: {down} downloaded, {up} uploaded, {trashed} moved to trash, {removed} removed here, {skipped} skipped");
         return new DriveSyncReport(down, up, trashed, skipped, removed, marked);
+    }
+
+    /// <summary>
+    /// When a recording took the name Drive gave it, its transcript (still under the name given here, and not yet on Drive) goes
+    /// along, so the note stays one note. If Drive has a transcript of that name too, the newer of the two wins as usual.
+    /// </summary>
+    void FollowTranscript(string from, string to, HashSet<string> known)
+    {
+        if (Path.GetExtension(from).Equals(".txt", StringComparison.OrdinalIgnoreCase)) return;
+        var transcript = Path.ChangeExtension(from, ".txt");
+        var target = Path.ChangeExtension(to, ".txt");
+        var source = Path.Combine(localDir, transcript);
+        var destination = Path.Combine(localDir, target);
+        if (known.Contains(transcript) || !File.Exists(source) || File.Exists(destination)) return;
+        File.Move(source, destination);
+        Log.Info($"Drive: renamed {transcript} to {target} along with its recording");
     }
 
     /// <summary>Same size is not enough: two transcripts that differ only in a digit have it too. Drive's MD5 decides when it has one.</summary>

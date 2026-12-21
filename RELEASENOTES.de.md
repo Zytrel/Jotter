@@ -7,6 +7,10 @@ bzw. "## Version (Datum)") und gleich viele Einträge.
 
 ## Unreleased
 
+- Android: Eine neuere Fassung auf Drive landet nicht mehr im Drive-Papierkorb, wenn sich eine Umbenennung nicht klären ließ (beide Geräte vergaben denselben Titel, ein Download scheiterte nach einer Umbenennung, oder die Datei ließ sich hier nicht umbenennen). Eine solche Notiz bleibt unangetastet, bis die Umbenennung klappt.
+- Windows und Android: Geben beide Geräte einer neuen Aufnahme verschiedene Titel, folgt das Transkript der Aufnahme zum Drive-Titel, statt als zweites Transkript liegen zu bleiben.
+- Android: Die Notizliste zeigt den neuen Titel, wenn eine Aufnahme den Titel eines anderen Geräts übernimmt.
+- Android: Scheitert das Ersetzen einer Datei und auch das Zurückschreiben des alten Inhalts, bleibt dessen private Kopie erhalten, statt gelöscht zu werden.
 - Windows und Android: Eine Notiz, die auf einem Gerät bearbeitet wurde, während ein anderes ihr einen Titel gab (oder sie ebenfalls bearbeitete), geht nicht mehr verloren: Die neuere Fassung gewinnt, die ältere bleibt erhalten, und eine Änderung vor dem Umbenennen wird weiterhin hochgeladen.
 - Windows und Android: Eine Notiz, die auf einem Gerät umbenannt wird, während das andere sie bearbeitet, bleibt eine Notiz.
 - Windows und Android: Eine Datei, die auf beiden Seiten mit gleicher Größe, aber anderem Inhalt liegt (etwa ein Transkript mit einer anderen Uhrzeit), gilt nicht mehr als dieselbe Datei.

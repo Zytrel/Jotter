@@ -116,6 +116,21 @@ public class DriveSyncTests : IDisposable
         Assert.Equal(["2026-12-21 0503 - Other.m4a"], Directory.GetFiles(dir).Select(Path.GetFileName).ToList());
     }
 
+    [Fact] public async Task The_transcript_follows_when_both_devices_title_a_new_recording_differently()
+    {
+        var d = new FakeDrive();
+        var id = d.Add(Old, "recorded");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        File.Move(Path.Combine(dir, Old), Path.Combine(dir, "2026-12-21 0503 - Desktop.m4a"));
+        File.WriteAllText(Path.Combine(dir, "2026-12-21 0503 - Desktop.txt"), "desktop transcript");
+        ChangeOnDrive(d, id, "2026-12-21 0503 - Phone.m4a");
+        d.Add("2026-12-21 0503 - Phone.txt", "phone transcript", "text/plain");
+        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
+        string[] note = ["2026-12-21 0503 - Phone.m4a", "2026-12-21 0503 - Phone.txt"];
+        Assert.Equal(note, Directory.GetFiles(dir).Select(Path.GetFileName).Order().ToArray());
+        Assert.Equal(note, d.LiveNames.ToArray());
+    }
+
     [Fact] public async Task A_file_of_the_same_size_but_other_content_is_not_taken_for_the_same()
     {
         var d = new FakeDrive();
