@@ -8,6 +8,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ## Unreleased
 
+- Windows: no more crash after answering the Google Drive sign-in notice.
 - Watch: the tile looks like the app: same background, button and lettering.
 - Watch: starting from the tile shows no splash icon and fades in softly.
 - Watch: the menu is centred and appears complete at once.
