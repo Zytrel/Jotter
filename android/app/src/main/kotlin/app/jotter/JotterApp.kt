@@ -162,8 +162,7 @@ fun JotterApp(vm: MainViewModel) {
                 vm.select(null)
                 screen = Screen.Main
             }
-            // The release notes open from the About page and lead back to it.
-            Screen.SettingsPage -> if (page == SettingsPage.ReleaseNotes) page = SettingsPage.About else { screen = pageReturn; pageReturn = Screen.Settings }
+            Screen.SettingsPage -> { screen = pageReturn; pageReturn = Screen.Settings }
             Screen.Trash -> screen = trashReturn
             else -> screen = Screen.Main
         }
@@ -258,7 +257,7 @@ fun JotterApp(vm: MainViewModel) {
                     )
                     SettingsPage.Advanced -> AdvancedSettings(state, vm)
                     SettingsPage.Cloud -> CloudSettings(state, vm)
-                    SettingsPage.About -> AboutScreen(onReleaseNotes = { page = SettingsPage.ReleaseNotes })
+                    SettingsPage.About -> AboutScreen()
                     SettingsPage.ReleaseNotes -> ReleaseNotesScreen()
                 }
                 Screen.Trash -> TrashScreen(state, vm)

@@ -22,12 +22,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,9 +59,9 @@ fun appVersion(context: Context): String = try {
     ""
 }
 
-/** Logo, name and version, then links (what's new, source, license, issues) and credits. */
+/** Logo, name and version, then links (source, license, issues) and credits. */
 @Composable
-fun AboutScreen(onReleaseNotes: () -> Unit) {
+fun AboutScreen() {
     val context = LocalContext.current
     val uri = LocalUriHandler.current
     val version = remember { appVersion(context) }
@@ -92,7 +90,6 @@ fun AboutScreen(onReleaseNotes: () -> Unit) {
             )
         }
         HorizontalDivider()
-        LinkRow(Icons.Filled.NewReleases, stringResource(R.string.release_notes), null, external = false, onClick = onReleaseNotes)
         LinkRow(Icons.Filled.Code, stringResource(R.string.about_source), "github.com/Zytrel/Jotter") { uri.openUri(REPO_URL) }
         LinkRow(Icons.Filled.Gavel, stringResource(R.string.about_license), "GPL-3.0-or-later") { uri.openUri(LICENSE_URL) }
         LinkRow(Icons.Filled.BugReport, stringResource(R.string.about_issues), null) { uri.openUri("$REPO_URL/issues") }
@@ -119,7 +116,7 @@ fun AboutScreen(onReleaseNotes: () -> Unit) {
 }
 
 @Composable
-private fun LinkRow(icon: ImageVector, title: String, detail: String?, external: Boolean = true, onClick: () -> Unit) {
+private fun LinkRow(icon: ImageVector, title: String, detail: String?, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
@@ -132,9 +129,9 @@ private fun LinkRow(icon: ImageVector, title: String, detail: String?, external:
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         Icon(
-            if (external) Icons.AutoMirrored.Filled.OpenInNew else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            Icons.AutoMirrored.Filled.OpenInNew,
             null,
-            Modifier.size(if (external) 18.dp else 24.dp),
+            Modifier.size(18.dp),
             tint = colors.onSurfaceVariant,
         )
     }

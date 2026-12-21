@@ -8,14 +8,14 @@ using Jotter.Core;
 
 namespace Jotter.App;
 
-/// <summary>The About page of the settings sheet and the Release Notes page below it.</summary>
+/// <summary>The About page and the Release Notes page of the settings sheet.</summary>
 static class AboutPage
 {
     public const string RepoUrl = "https://github.com/Zytrel/Jotter";
     const string LicenseUrl = "https://www.gnu.org/licenses/gpl-3.0.html";
 
-    /// <summary>Logo, name and version, then links (release notes, source, license, issues) and credits.</summary>
-    public static StackPanel About(Action showReleaseNotes)
+    /// <summary>Logo, name and version, then links (source, license, issues) and credits.</summary>
+    public static StackPanel About()
     {
         var page = new StackPanel();
         var serif = (FontFamily)Application.Current.FindResource("SerifDisplay");
@@ -40,7 +40,6 @@ static class AboutPage
         });
 
         page.Group(Strings.Get("AboutLinks"));
-        page.Row(Strings.Get("ReleaseNotes"), Link(Strings.Get("AboutShowReleaseNotes"), showReleaseNotes));
         page.Row(Strings.Get("AboutSource"), Link("github.com/Zytrel/Jotter", () => Open(RepoUrl)));
         page.Row(Strings.Get("AboutLicense"), Link("GPL-3.0-or-later", () => Open(LicenseUrl)));
         page.Row(Strings.Get("AboutIssues"), Link(Strings.Get("AboutIssuesLink"), () => Open(RepoUrl + "/issues")));

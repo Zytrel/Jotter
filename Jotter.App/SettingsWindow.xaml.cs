@@ -71,9 +71,9 @@ public partial class SettingsWindow : Window
         AddPage("PageAccess", api.Access, sub: true);
         accessPageIndex = Nav.Items.Count - 1;
         AddPage("PageUpdates", UpdatesPage());
-        AddPage("PageAbout", AboutPage.About(() => ShowPage(Nav.Items.Count - 1)));
+        AddPage("PageAbout", AboutPage.About());
         var aboutPageIndex = Nav.Items.Count - 1;
-        AddPage("ReleaseNotes", AboutPage.ReleaseNotesPage(), sub: true);
+        AddPage("ReleaseNotes", AboutPage.ReleaseNotesPage());
         // The version in the corner leads to the About page.
         VersionText.Cursor = System.Windows.Input.Cursors.Hand;
         VersionText.MouseLeftButtonUp += (_, _) => ShowPage(aboutPageIndex);
