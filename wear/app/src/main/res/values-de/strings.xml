@@ -1,18 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Jotter</string>
-    <string name="tap_to_record">Zum Aufnehmen tippen</string>
-    <string name="recording">Aufnahme %1$s</string>
     <string name="record">Aufnehmen</string>
     <string name="stop">Stopp</string>
     <string name="waiting_to_send">%1$d warten auf Versand</string>
-    <string name="all_sent">Alle Notizen gesendet</string>
     <string name="send_now">Jetzt senden</string>
     <string name="mic_permission_needed">Mikrofonzugriff erforderlich</string>
     <string name="grant_permission">Erlauben</string>
     <string name="recording_failed">Aufnahme fehlgeschlagen</string>
     <string name="recording_running">Aufnahme läuft</string>
-    <string name="since">Seit %1$s</string>
     <string name="tile_label">Schnellnotiz</string>
     <string name="tile_description">Sprachnotiz mit einem Tipp aufnehmen</string>
     <string name="channel_recording">Laufende Aufnahme</string>
@@ -28,7 +24,6 @@
     <string name="phone_not_found">Handy-App nicht gefunden</string>
     <string name="auto_sync">Automatisch zum Handy senden</string>
     <string name="delete_after_sync">Nach Sync löschen</string>
-    <string name="paused">Pausiert</string>
     <string name="status_phone_unreachable">Handy nicht erreichbar. Tippen zum Wiederholen</string>
     <string name="status_no_confirmation">Handy-App bestätigt nicht. Gleiche App-Version?</string>
     <string name="status_send_failed">Senden fehlgeschlagen. Tippen zum Wiederholen</string>

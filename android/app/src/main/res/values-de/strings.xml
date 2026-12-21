@@ -19,9 +19,7 @@
     <string name="save">Speichern</string>
     <string name="ok">OK</string>
     <string name="cancel">Abbrechen</string>
-    <string name="folder">Audio-Ordner</string>
     <string name="folder_not_set">Nicht gesetzt</string>
-    <string name="cloud">Cloud-Dienst</string>
     <string name="use_cloud">Clouddienst verwenden</string>
     <string name="key_rejected">%1$s hat diesen Schlüssel abgelehnt.</string>
     <string name="cloud_note">Aufnahmen werden zur Transkription und für Titel an diesen Anbieter gesendet. Die Handy-App führt selbst keine Modelle aus.</string>
@@ -106,7 +104,6 @@
     <string name="sort_duration">Längste zuerst</string>
     <string name="sort_size">Größte zuerst</string>
     <string name="more">Weitere Optionen</string>
-    <string name="open_transcript">Transkript</string>
     <string name="back_5">5 Sekunden zurück</string>
     <string name="forward_5">5 Sekunden vor</string>
     <string name="speed">Wiedergabetempo</string>
