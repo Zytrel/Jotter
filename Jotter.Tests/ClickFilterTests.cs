@@ -82,4 +82,68 @@ public class ClickFilterTests
         Assert.InRange(ClickFilter.GainAt(gains, 9, 10), 0.4f, 0.6f);
         Assert.Equal(1f, ClickFilter.GainAt(gains, 29, 10));
     }
+
+    /// <summary>The filter as it was before the sliding median: the surroundings sorted again for every window.</summary>
+    static float[]? Reference(IReadOnlyList<float> rms, IReadOnlyList<float> meanStep, int sampleRate)
+    {
+        int n = rms.Count;
+        if (n == 0 || meanStep.Count != n) return null;
+        int context = (int)Math.Round(ClickFilter.Context / ClickFilter.Window), maxWindows = (int)Math.Round(ClickFilter.MaxLength / ClickFilter.Window);
+        var median = new float[n];
+        float Median(int i)
+        {
+            if (median[i] > 0) return median[i];
+            var scratch = new List<float>();
+            for (int j = Math.Max(0, i - context); j <= Math.Min(n - 1, i + context); j++) scratch.Add(rms[j]);
+            scratch.Sort();
+            return median[i] = Math.Max(1e-5f, scratch[scratch.Count / 2]);
+        }
+        bool Loud(int i) => rms[i] > ClickFilter.MinLevel && rms[i] > ClickFilter.EventRatio * Median(i);
+        float[]? gains = null;
+        for (int i = 0; i < n; i++)
+        {
+            if (!Loud(i)) continue;
+            int end = i;
+            for (int j = i + 1; j < n && j <= end + 3; j++) if (Loud(j)) end = j;
+            if (end - i + 1 <= maxWindows)
+            {
+                double sumRms = 0, sumStep = 0; float max = 0;
+                for (int j = i; j <= end; j++) { sumRms += rms[j]; sumStep += meanStep[j]; max = Math.Max(max, rms[j]); }
+                var frequency = sumRms > 0 ? sumStep / sumRms * sampleRate / 5.66 : 0;
+                var background = Median(i);
+                if (max >= ClickFilter.MinRatio * background && frequency < ClickFilter.MaxFrequency)
+                {
+                    int last = end;
+                    while (last + 1 < n && last + 1 - i < maxWindows && rms[last + 1] > 2 * background) last++;
+                    gains ??= Enumerable.Repeat(1f, n).ToArray();
+                    for (int j = i; j <= last; j++) gains[j] = Math.Min(gains[j], Math.Min(1f, background / Math.Max(rms[j], 1e-9f)));
+                }
+            }
+            i = end;
+        }
+        return gains;
+    }
+
+    [Theory]
+    [InlineData(1, 5)]       // shorter than the surroundings
+    [InlineData(2, 60)]
+    [InlineData(3, 2000)]
+    [InlineData(4, 20000)]
+    public void The_sliding_median_gives_exactly_the_former_result(int seed, int windows)
+    {
+        var random = new Random(seed);
+        var rms = new float[windows]; var steps = new float[windows];
+        for (int i = 0; i < windows; i++)
+        {
+            // Quiet stretches, speech, repeated values and loud low thumps, so that every branch is taken.
+            var r = random.NextDouble();
+            rms[i] = r < 0.3 ? 0.001f : r < 0.4 ? 0.05f : r < 0.97 ? (float)(0.01 + random.NextDouble() * 0.1) : (float)(0.5 + random.NextDouble() * 0.4);
+            steps[i] = rms[i] * (float)(random.NextDouble() < 0.5 ? 0.02 : 0.5);
+        }
+        var expected = Reference(rms, steps, Rate);
+        var actual = ClickFilter.Gains(rms, steps, Rate);
+        Assert.Equal(expected, actual);
+        if (windows >= 2000) Assert.NotNull(actual);   // the thumps were found, so the comparison covers the gains too
+    }
 }
+

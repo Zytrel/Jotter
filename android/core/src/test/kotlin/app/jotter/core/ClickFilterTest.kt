@@ -75,4 +75,66 @@ class ClickFilterTest {
         assertTrue(ClickFilter.gainAt(g, 9, 10) in 0.4f..0.6f)
         assertEquals(1f, ClickFilter.gainAt(g, 29, 10))
     }
+
+    /** The filter as it was before the sliding median: the surroundings copied and sorted again for every window. */
+    private fun reference(rms: FloatArray, meanStep: FloatArray, sampleRate: Int): FloatArray? {
+        val n = rms.size
+        val context = Math.round(ClickFilter.CONTEXT / ClickFilter.WINDOW).toInt()
+        val maxWindows = Math.round(ClickFilter.MAX_LENGTH / ClickFilter.WINDOW).toInt()
+        val median = FloatArray(n)
+        fun median(i: Int): Float {
+            if (median[i] > 0) return median[i]
+            val scratch = rms.copyOfRange(maxOf(0, i - context), minOf(n - 1, i + context) + 1)
+            scratch.sort()
+            median[i] = maxOf(1e-5f, scratch[scratch.size / 2])
+            return median[i]
+        }
+        fun loud(i: Int) = rms[i] > ClickFilter.MIN_LEVEL && rms[i] > ClickFilter.EVENT_RATIO * median(i)
+        var gains: FloatArray? = null
+        var i = 0
+        while (i < n) {
+            if (!loud(i)) { i++; continue }
+            var end = i
+            var j = i + 1
+            while (j < n && j <= end + 3) { if (loud(j)) end = j; j++ }
+            if (end - i + 1 <= maxWindows) {
+                var sumRms = 0.0; var sumStep = 0.0; var peak = 0f
+                for (k in i..end) { sumRms += rms[k]; sumStep += meanStep[k]; peak = maxOf(peak, rms[k]) }
+                val frequency = if (sumRms > 0) sumStep / sumRms * sampleRate / 5.66 else 0.0
+                val background = median(i)
+                if (peak >= ClickFilter.MIN_RATIO * background && frequency < ClickFilter.MAX_FREQUENCY) {
+                    var last = end
+                    while (last + 1 < n && last + 1 - i < maxWindows && rms[last + 1] > 2 * background) last++
+                    val g = gains ?: FloatArray(n) { 1f }.also { gains = it }
+                    for (k in i..last) g[k] = minOf(g[k], minOf(1f, background / maxOf(rms[k], 1e-9f)))
+                }
+            }
+            i = end + 1
+        }
+        return gains
+    }
+
+    @Test fun theSlidingMedianGivesExactlyTheFormerResult() {
+        for ((seed, windows) in listOf(1 to 5, 2 to 60, 3 to 2000, 4 to 20000)) {
+            val random = Random(seed)
+            val rms = FloatArray(windows)
+            val steps = FloatArray(windows)
+            for (i in 0 until windows) {
+                // Quiet stretches, speech, repeated values and loud low thumps, so that every branch is taken.
+                val r = random.nextDouble()
+                rms[i] = when {
+                    r < 0.3 -> 0.001f
+                    r < 0.4 -> 0.05f
+                    r < 0.97 -> (0.01 + random.nextDouble() * 0.1).toFloat()
+                    else -> (0.5 + random.nextDouble() * 0.4).toFloat()
+                }
+                steps[i] = rms[i] * (if (random.nextDouble() < 0.5) 0.02f else 0.5f)
+            }
+            val expected = reference(rms, steps, rate)
+            val actual = ClickFilter.gains(rms, steps, rate)
+            assertTrue(expected.contentEquals(actual), "seed $seed, $windows windows")
+            if (windows >= 2000) assertNotNull(actual)
+        }
+    }
 }
+

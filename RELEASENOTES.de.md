@@ -6,6 +6,7 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 ## Unreleased
 
+- Windows und Android: Das Suchen nach Klopfgeräuschen (Entklicken, unter Windows auch beim Öffnen einer Notiz) ist etwa zehnmal schneller, mit genau demselben Ergebnis. Eine 30-minütige Aufnahme brauchte dafür über eine Sekunde, jetzt etwa ein Zehntel.
 - Windows: Eine noch unbetitelte Aufnahme vom Handy oder von der Uhr („2026-12-11 1930 (2)“) behält beim Betiteln hier ihre Aufnahmezeit und ihren Zähler. Bisher bekam sie die Zeit des Uploads zu Google Drive, oft eine spätere Minute, und kam dann auf den anderen Geräten als zweite Notiz an.
 - Windows: Auch bei ausgeschalteter „Auto-Transkription“ gleicht Google Drive ab (beim Start, alle zwei Minuten und mit dem Abgleich-Knopf), neue Aufnahmen vom Handy erscheinen also. Bisher wurde Drive dann nur nach einer Änderung hier abgeglichen.
 - Windows: Die Suche findet wieder jedes Wort in beliebiger Reihenfolge, ignoriert Akzente („munze“ findet „Münze“), durchsucht auch ungespeicherte Änderungen am offenen Transkript, und Strg+F springt hinein; Enter geht weiter zu den Treffern.

@@ -34,16 +34,11 @@ public static class ClickFilter
         int n = rms.Count;
         if (n == 0 || meanStep.Count != n) return null;
         int context = (int)Math.Round(Context / Window), maxWindows = (int)Math.Round(MaxLength / Window);
-        var median = new float[n];
-        var scratch = new List<float>(2 * context + 1);
-        float Median(int i)
-        {
-            if (median[i] > 0) return median[i];
-            scratch.Clear();
-            for (int j = Math.Max(0, i - context); j <= Math.Min(n - 1, i + context); j++) scratch.Add(rms[j]);
-            scratch.Sort();
-            return median[i] = Math.Max(1e-5f, scratch[scratch.Count / 2]);
-        }
+        bool any = false;
+        for (int i = 0; i < n && !any; i++) any = rms[i] > MinLevel;
+        if (!any) return null;   // nothing loud enough to be a thump
+        var median = Medians(rms, context);
+        float Median(int i) => median[i];
         bool Loud(int i) => rms[i] > MinLevel && rms[i] > EventRatio * Median(i);
 
         float[]? gains = null;
@@ -73,6 +68,43 @@ public static class ClickFilter
             i = end;
         }
         return gains;
+    }
+
+    /// <summary>
+    /// The median of the windows around each window (<paramref name="context"/> each way, fewer at the edges), at least 1e-5.
+    /// The surroundings are kept sorted while they slide along: each step takes one value out and puts one in, instead of
+    /// sorting all of them again for every window (that took over a second for a 30-minute recording, and longer on a phone).
+    /// </summary>
+    static float[] Medians(IReadOnlyList<float> rms, int context)
+    {
+        int n = rms.Count;
+        var result = new float[n];
+        var sorted = new float[Math.Min(n, 2 * context + 1)];
+        int count = 0;
+        void Insert(float v)
+        {
+            int at = Array.BinarySearch(sorted, 0, count, v);
+            if (at < 0) at = ~at;
+            Array.Copy(sorted, at, sorted, at + 1, count - at);
+            sorted[at] = v; count++;
+        }
+        void Remove(float v)
+        {
+            int at = Array.BinarySearch(sorted, 0, count, v);   // equal values are the same value: any of them will do
+            Array.Copy(sorted, at + 1, sorted, at, count - at - 1);
+            count--;
+        }
+        for (int j = 0; j <= Math.Min(n - 1, context); j++) Insert(rms[j]);
+        for (int i = 0; i < n; i++)
+        {
+            if (i > 0)
+            {
+                if (i - context - 1 >= 0) Remove(rms[i - context - 1]);   // out first: the buffer holds one full window
+                if (i + context <= n - 1) Insert(rms[i + context]);
+            }
+            result[i] = Math.Max(1e-5f, sorted[count / 2]);
+        }
+        return result;
     }
 
     /// <summary>
