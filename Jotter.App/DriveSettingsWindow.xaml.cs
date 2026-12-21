@@ -184,6 +184,7 @@ public partial class DriveSettingsWindow : Window
             try { await ResolveFolderAsync(new DriveClient(MakeAuth()), CancellationToken.None); }
             catch (Exception ex) { Log.Error("Choosing the Drive folder failed", ex); ShowError(ex.Message); return; }
         }
+        if (!IsVisible) return;   // cancelled while the folder was looked up: a closed dialog takes no result
         DialogResult = true;
     }
 }
