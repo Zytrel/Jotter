@@ -1,0 +1,91 @@
+# Shared test cases
+
+The Windows app (Jotter.Core, C#) and the Android app (android/core, Kotlin) implement the same rules twice: note names and
+counters, note ids, the audio rules (silence trim, loudness, click filter) and the Google Drive sync. The files here hold test
+cases for those rules as data. Both test suites read them and must give the same answers:
+
+| File | Windows (Jotter.Tests) | Android (android/core tests) |
+| --- | --- | --- |
+| `note-naming.json` | `SharedCoreTests.Note_naming` | `SharedCoreTest.noteNaming` |
+| `note-ids.json` | `SharedCoreTests.Note_ids` | `SharedCoreTest.noteIds` |
+| `audio.json` | `SharedCoreTests.Audio_rules` | `SharedCoreTest.audioRules` |
+| `drive-sync.json` | `SharedDriveSyncTests.Drive_sync` | `SharedDriveSyncTest.driveSync` |
+
+The readers are `Jotter.Tests/SharedCases.cs` and `android/core/src/test/kotlin/app/jotter/core/SharedCases.kt`. Both find this
+folder by walking up from where the tests run. The desktop CI runs on every change; the Android workflow also runs when
+anything under `testdata/` changes.
+
+A rule that both apps share gets its cases here, not in one app's tests. Tests in only one app are for what only that app has
+(its file system, its reports, the calls it makes to Drive).
+
+## Adding a case
+
+Add an entry to the right section. Every case has `expect`; `case` (or the input itself) names it in the test list, `why` is a
+note for readers. A case without `expect` fails and prints what that implementation gives, which helps to fill it in, but check
+the value before you keep it: it is the rule, not a snapshot. When the two apps disagree, decide which one is right, fix the
+other one, and keep the case.
+
+## note-naming.json
+
+One section per function: `isAlreadyNamed`, `timeFromFileName`, `build`, `nextCounter`, `renamedFor`, `recordingKey`,
+`titleOf`, `sanitizeTitle`. Names are without extension. Times are wall-clock times as `yyyy-MM-ddTHH:mm`; `null` means "no
+time". In `renamedFor`, `fallback` is the file time used when the name has none (Windows passes it as both file times).
+
+## note-ids.json
+
+`settle`: `files` are `[file id, name, created (minutes), note id or ""]`; new ids are handed out as `new1`, `new2`, ... in the
+order the rule asks for them; `expect` is the map of changes (file id to note id). Also `valid`, `freeName` (`taken` is compared
+without case), `transcriptName` and `isTranscript`.
+
+## audio.json
+
+Everything is per analysis window, so the cases test the shared rules and not how each platform decodes audio.
+
+- `silenceTrim`: `rms` is a signal of 20 ms windows (below); `expect` is `[start, end]` in seconds, or `null` to leave the
+  recording alone.
+- `computeGain`: sum of squares, peak and sample count; `expect` is the gain.
+- `speechGain`: `windows` are runs of `[sum of squares, samples, peak, count]` per 20 ms window, `keep` is `[start, end]` or
+  `null`, `trimmed` says whether the silence is cut off in the same edit.
+- `clickFilter`: `windows` are runs of `[rms, mean step, count]` per 5 ms window at `rate`; `expect` is `null` (no thump) or
+  the gains as runs of `[gain, count]`, rounded to 6 places.
+- `gainAt`: the gain for one sample frame between window centres.
+
+A signal is `{"parts": [...], "set": [...], "scale": f}`. Each part is either `[level, windows]` or
+`{"pattern": [[level, windows], ...], "windows": n}` (the pattern repeated over n windows). `set` then overwrites single
+windows: `[index, [values...]]`, a negative index counts from the end. `scale` multiplies every window last. Values are 32-bit
+floats, as the apps measure them. Expected values compare to 1e-9 (gains of the click filter to 1e-6).
+
+## drive-sync.json
+
+Each scenario starts from an empty Drive folder and empty devices (`devices`, default `["A"]`) and plays its `steps` in order.
+One clock runs through the scenario: every step, and every change a sync makes on Drive or in a folder, is one tick later.
+So a later step is always the newer change, which decides conflicts.
+
+Steps:
+
+- `{"drive": "put", "name": n, "content": c, "as": alias, "noteId": id, "created": t}`: a file another device put on Drive.
+  `as` names it for later steps, `noteId` sets its note id, `created` (a clock value, 1 is older than everything) its creation time.
+- `{"drive": "change", "file": alias, "name": n, "content": c}`: another device renamed and/or changed it.
+- `{"drive": "trash", "file": alias}`: moved to the Drive trash elsewhere.
+- `{"local": "put", "name": n, "content": c, "device": d, "keepTime": true}`: a file written on a device (new or changed).
+  `keepTime` keeps the file's time, as a tool does that keeps size and time.
+- `{"local": "rename", "from": a, "to": b}`, `{"local": "delete", "name": n}`, `{"local": "loseState"}` (the sync state of
+  the device is lost).
+- `{"sync": d}`: one sync run on that device. Optional: `duringDownload` / `afterUpload` (steps played once, while the next
+  file comes down / right after the next upload), `failUpdateAt` (the n-th content update of this run fails, as when the
+  connection drops) with `"fails": true` (the run is expected to stop with an error).
+
+`expect`:
+
+- `drive`: the files on Drive, name to content (a list of contents for several files of one name). Exactly these.
+- `local`: per device, its files, name to content. Exactly these.
+- `keptAside`: per device, the local versions kept before a newer one replaced them (Windows: the `.replaced` folder). None
+  when left out.
+- `notes`: groups of Drive names; each group shares one note id, and each group is a note of its own.
+- `noteOf`: Drive name to its note id.
+- `files`: alias to name: that Drive file is still there under this name (renamed, not uploaded again).
+- `trashed`: aliases that went to the Drive trash.
+- `idle`: one more sync on every device changes nothing anywhere. Checked unless `"idle": false`.
+
+`differences` lists scenarios where the two apps behave differently on purpose or until it is decided, with what each does.
+They are not run. Once decided, the scenario moves to `scenarios` with the expected outcome.

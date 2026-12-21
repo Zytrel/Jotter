@@ -154,6 +154,7 @@ Ein Repository, mehrere Apps:
 - `Jotter.Tests`: Unit-Tests
 - `android/`: Android-App (Kotlin, Jetpack Compose, Cloud-Transkription)
 - `wear/`: Wear-OS-Rekorder, der Aufnahmen an die Android-App übergibt
+- `testdata/shared/`: Testfälle, die beide Apps ausführen (Namen, Notiz-IDs, Audio-Regeln, Drive-Abgleich), siehe dortiges [README](testdata/shared/README.md) (englisch)
 - `installer/`: Inno-Setup-Skript und Build-Skript für den Windows-Installer
 - `signing/`: gemeinsamer öffentlicher Debug-Schlüssel für die Debug-Builds von Android und Wear OS
 - `docs/`: Screenshots und Entwurfsnotizen

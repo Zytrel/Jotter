@@ -1,0 +1,236 @@
+package app.jotter.core
+
+import app.jotter.core.SharedCases.str
+import app.jotter.core.SharedCases.strings
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.TestFactory
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.security.MessageDigest
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * The Drive sync scenarios of testdata/shared/drive-sync.json, played against [DriveSync] with a Drive and a folder in memory (the
+ * Windows tests play the same scenarios against Jotter.Core). See testdata/shared/README.md.
+ */
+class SharedDriveSyncTest {
+    /** The scenario clock: every step, and every change the sync makes on Drive or in a folder, is one tick later. */
+    private class Clock { var now = 100L; fun tick() = ++now }
+
+    private fun hex(algorithm: String, data: String) = MessageDigest.getInstance(algorithm).digest(data.toByteArray()).toHexString()
+
+    /** The Drive folder, the same fake as SharedDrive in SharedDriveSyncTests.cs. */
+    private inner class SharedDrive(val clock: Clock) : RemoteDrive {
+        inner class Item(var file: RemoteFile, var data: String, var trashed: Boolean = false)
+        val items = mutableListOf<Item>()
+        val revisions = mutableMapOf<Pair<String, String>, String>()
+        private var next = 0
+        private var revs = 0
+        /** Steps played once, at the next download or after the next upload (another device acting meanwhile). */
+        var duringDownload: JsonArray? = null
+        var afterUpload: JsonArray? = null
+        lateinit var play: (JsonArray) -> Unit
+        var failUpdateAt = 0
+        var updates = 0
+
+        fun get(id: String) = items.single { it.file.id == id && !it.trashed }
+
+        private fun content(f: RemoteFile, data: String): RemoteFile {
+            val rev = "r${++revs}"
+            revisions[f.id to rev] = data
+            return f.copy(size = data.toByteArray().size.toLong(), md5 = hex("MD5", data), sha256 = hex("SHA-256", data).uppercase(), headRevision = rev)
+        }
+
+        fun put(name: String, data: String, noteId: String?, created: Long? = null): Item {
+            val t = clock.tick()
+            val item = Item(content(RemoteFile("f${++next}", name, DriveSyncRules.mimeOf(name), 0, "", created ?: t, t, noteId = noteId.orEmpty()), data), data)
+            items += item
+            return item
+        }
+
+        fun change(item: Item, name: String?, data: String?) {
+            var f = item.file.copy(name = name ?: item.file.name, modified = clock.tick())
+            if (data != null) { f = content(f, data); item.data = data }
+            item.file = f
+        }
+
+        private fun once(which: () -> JsonArray?, clear: () -> Unit) { val s = which() ?: return; clear(); play(s) }
+
+        override fun list(folderId: String) = items.filter { !it.trashed }.map { it.file }
+        override fun download(id: String, sink: OutputStream) {
+            val data = get(id).data
+            once({ duringDownload }) { duringDownload = null }
+            sink.write(data.toByteArray())
+        }
+        override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, content: () -> InputStream): RemoteFile {
+            val item = put(name, content().readBytes().decodeToString(), noteId)
+            once({ afterUpload }) { afterUpload = null }
+            return item.file
+        }
+        override fun updateContent(id: String, mime: String, audio: AudioProps?, content: () -> InputStream): RemoteFile {
+            if (++updates == failUpdateAt) throw java.io.IOException("connection lost")
+            val item = get(id)
+            change(item, null, content().readBytes().decodeToString())
+            once({ afterUpload }) { afterUpload = null }
+            return item.file
+        }
+        override fun rename(id: String, name: String): RemoteFile { val item = get(id); change(item, name, null); return item.file }
+        override fun trash(id: String) { items.filter { it.file.id == id }.forEach { it.trashed = true } }
+        override fun markRead(id: String) { get(id).let { it.file = it.file.copy(read = true, modified = clock.tick()) } }
+        override fun setNoteId(id: String, noteId: String) { get(id).let { it.file = it.file.copy(noteId = noteId) } }
+        override fun keepOriginal(id: String, revision: String, originSha256: String) {
+            get(id).let { it.file = it.file.copy(originRevision = revision, originRevisionFor = originSha256) }
+        }
+        override fun downloadRevision(id: String, revision: String, sink: OutputStream) { sink.write(revisions.getValue(id to revision).toByteArray()) }
+    }
+
+    /** One device's audio folder: a file written or replaced here gets the next tick as its time, a rename keeps it. */
+    private class SharedFolder(val clock: Clock) : LocalFolder {
+        val data = linkedMapOf<String, String>()
+        val times = mutableMapOf<String, Long>()
+        /** What the sync kept aside before replacing it (on Windows: the ".replaced" folder). */
+        val kept = linkedMapOf<String, String>()
+
+        private fun stamp(n: String) = LocalFile(n, data.getValue(n).toByteArray().size.toLong(), times.getValue(n))
+        override fun list() = data.keys.map { stamp(it) }
+        override fun stat(name: String) = if (name in data) stamp(name) else null
+        override fun open(name: String): InputStream = ByteArrayInputStream(data.getValue(name).toByteArray())
+        override fun write(name: String, mime: String, writer: (OutputStream) -> Unit): LocalFile {
+            val out = ByteArrayOutputStream()
+            writer(out)
+            data[name] = out.toString(); times[name] = clock.tick()
+            return stamp(name)
+        }
+        override fun rename(from: String, to: String): LocalFile? {
+            if (to in data) return null
+            data[to] = data.remove(from)!!; times[to] = times.remove(from)!!
+            return stamp(to)
+        }
+        override fun remove(name: String) { data.remove(name); times.remove(name) }
+        override fun keepReplaced(name: String) { kept[name] = data.getValue(name) }
+    }
+
+    private inner class Device(clock: Clock) {
+        val folder = SharedFolder(clock)
+        val state = linkedMapOf<String, SyncEntry>()
+    }
+
+    @TestFactory fun driveSync(): List<DynamicTest> = SharedCases.tests("drive-sync.json", "scenarios") { _, scenario -> play(scenario) }
+
+    private fun play(scenario: JsonObject) {
+        val clock = Clock()
+        val drive = SharedDrive(clock)
+        val aliases = mutableMapOf<String, SharedDrive.Item>()
+        val devices = (scenario["devices"]?.let(::strings) ?: listOf("A")).associateWith { Device(clock) }
+        fun deviceOf(step: JsonObject) = devices.getValue(str(step["device"]) ?: devices.keys.first())
+
+        fun apply(step: JsonObject) {
+            str(step["drive"])?.let { op ->
+                when (op) {
+                    "put" -> {
+                        val item = drive.put(str(step["name"])!!, str(step["content"])!!, str(step["noteId"]), step["created"]?.jsonPrimitive?.long)
+                        str(step["as"])?.let { aliases[it] = item }
+                    }
+                    "change" -> drive.change(aliases.getValue(str(step["file"])!!), str(step["name"]), str(step["content"]))
+                    "trash" -> aliases.getValue(str(step["file"])!!).trashed = true
+                    else -> error("Unknown drive step $op")
+                }
+                return
+            }
+            str(step["local"])?.let { op ->
+                val folder = deviceOf(step).folder
+                val t = clock.tick()
+                when (op) {
+                    "put" -> {
+                        val name = str(step["name"])!!
+                        val keepTime = step["keepTime"]?.jsonPrimitive?.boolean == true
+                        val before = folder.times[name] ?: t
+                        folder.data[name] = str(step["content"])!!
+                        folder.times[name] = if (keepTime) before else t
+                    }
+                    "rename" -> assertTrue(folder.rename(str(step["from"])!!, str(step["to"])!!) != null, "rename ${step["from"]}")
+                    "delete" -> folder.remove(str(step["name"])!!)
+                    "loseState" -> deviceOf(step).state.clear()
+                    else -> error("Unknown local step $op")
+                }
+                return
+            }
+            error("Unknown step $step")
+        }
+        drive.play = { steps -> steps.forEach { apply(it.jsonObject) } }
+
+        fun sync(d: Device) = DriveSync(drive, d.folder, "F", d.state, {}).run()
+
+        for (node in scenario.getValue("steps").jsonArray) {
+            val step = node.jsonObject
+            val which = str(step["sync"])
+            if (which == null) { apply(step); continue }
+            val device = devices.getValue(which)
+            drive.duringDownload = step["duringDownload"]?.jsonArray
+            drive.afterUpload = step["afterUpload"]?.jsonArray
+            drive.failUpdateAt = step["failUpdateAt"]?.jsonPrimitive?.int?.let { drive.updates + it } ?: 0
+            val fails = step["fails"]?.jsonPrimitive?.boolean == true
+            val error = runCatching { sync(device) }.exceptionOrNull()
+            drive.duringDownload = null; drive.afterUpload = null; drive.failUpdateAt = 0
+            if (fails) assertTrue(error != null, "the sync was expected to fail")
+            else if (error != null) throw AssertionError("sync on $which failed", error)
+        }
+
+        val expect = scenario.getValue("expect").jsonObject
+        check(expect, drive, devices, aliases)
+        if (expect["idle"]?.jsonPrimitive?.boolean != false) {
+            // One more sync on every device changes nothing anywhere.
+            val before = snapshot(drive, devices)
+            devices.values.forEach { sync(it) }
+            assertEquals(before, snapshot(drive, devices))
+        }
+    }
+
+    private fun snapshot(drive: SharedDrive, devices: Map<String, Device>) = buildString {
+        for (i in drive.items.filter { !it.trashed }.sortedBy { it.file.id }) appendLine("drive ${i.file.id} ${i.file.name} ${i.data} ${i.file.modified} ${i.file.noteId}")
+        for ((name, d) in devices) for (n in d.folder.data.keys.sorted()) appendLine("$name $n ${d.folder.data[n]} ${d.folder.times[n]}")
+    }
+
+    /** Name to content; a list of contents stands for several files of that name (only Drive can hold those). */
+    private fun map(e: kotlinx.serialization.json.JsonElement?) = e?.jsonObject?.flatMap { (name, v) ->
+        if (v is JsonArray) v.map { "$name = ${str(it)}" } else listOf("$name = ${str(v)}")
+    }?.sorted().orEmpty()
+
+    private fun sorted(files: Map<String, String>) = files.map { "${it.key} = ${it.value}" }.sorted()
+
+    private fun check(expect: JsonObject, drive: SharedDrive, devices: Map<String, Device>, aliases: Map<String, SharedDrive.Item>) {
+        // The Drive file put up under this alias is still there (not trashed and uploaded again) and has this name now.
+        expect["files"]?.jsonObject?.forEach { (alias, name) ->
+            val item = aliases.getValue(alias)
+            assertTrue(!item.trashed, "$alias went to the Drive trash")
+            assertEquals(str(name), item.file.name, alias)
+        }
+        expect["trashed"]?.let(::strings)?.forEach { assertTrue(aliases.getValue(it).trashed, "$it is not in the Drive trash") }
+        expect["noteOf"]?.jsonObject?.forEach { (name, id) -> assertEquals(str(id), drive.items.single { !it.trashed && it.file.name == name }.file.noteId, name) }
+        val live = drive.items.filter { !it.trashed }
+        assertEquals(map(expect["drive"]), live.map { "${it.file.name} = ${it.data}" }.sorted(), "Drive")
+        val local = expect.getValue("local").jsonObject
+        val kept = expect["keptAside"]?.jsonObject
+        for ((name, d) in devices) {
+            assertEquals(map(local[name]), sorted(d.folder.data), "files on $name")
+            assertEquals(map(kept?.get(name)), sorted(d.folder.kept), "kept aside on $name")
+        }
+        val seen = mutableSetOf<String>()
+        expect["notes"]?.jsonArray?.forEach { group ->
+            val ids = strings(group).map { n -> live.single { it.file.name == n }.file.noteId }.distinct()
+            assertTrue(ids.size == 1 && ids[0].isNotEmpty(), "one note id for $group, got $ids")
+            assertTrue(seen.add(ids[0]), "the note of $group is not a note of its own")
+        }
+    }
+}

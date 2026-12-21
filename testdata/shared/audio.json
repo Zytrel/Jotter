@@ -1,0 +1,47 @@
+{
+  "about": "Audio rules measured per window (SilenceTrim, Loudness, ClickFilter in .cs and .kt). Signals are run-length lists, see README.md. A case without expect fails and prints what it got.",
+  "silenceTrim": [
+    {"case": "cuts silence at both ends and keeps a margin", "rms": {"parts": [[0.0005, 100], {"pattern": [[0.03, 7], [0.0005, 2]], "windows": 150}, [0.0005, 50]]}, "expect": [1.65, 5.35]},
+    {"case": "leaves short pauses alone", "rms": {"parts": [[0.0005, 10], {"pattern": [[0.03, 7], [0.0005, 2]], "windows": 150}, [0.0005, 10]]}, "expect": null},
+    {"case": "leaves silent recordings alone", "rms": {"parts": [[0.0005, 250]]}, "expect": null},
+    {"case": "a bang in the silence does not count as speech", "rms": {"parts": [[0.0005, 100], {"pattern": [[0.03, 7], [0.0005, 2]], "windows": 150}, [0.0005, 100]], "set": [[20, [0.8, 0.8]], [-30, [0.8, 0.8]]]}, "expect": [1.65, 5.35]},
+    {"case": "the part to keep does not depend on the volume", "rms": {"parts": [[0.0005, 100], {"pattern": [[0.03, 7], [0.0005, 2]], "windows": 150}, [0.0005, 100]], "set": [[20, [0.8, 0.8]]], "scale": 0.02}, "expect": [1.65, 5.35]},
+    {"case": "keeps a quiet last word", "rms": {"parts": [[0.0005, 100], {"pattern": [[0.03, 7], [0.0005, 2]], "windows": 150}, {"pattern": [[0.0105, 7], [0.0005, 2]], "windows": 30}, [0.0005, 150]]}, "expect": [1.65, 5.95]},
+    {"case": "keeps a quiet last word in a quieter recording", "rms": {"parts": [[0.0005, 100], {"pattern": [[0.03, 7], [0.0005, 2]], "windows": 150}, {"pattern": [[0.0105, 7], [0.0005, 2]], "windows": 30}, [0.0005, 150]], "scale": 0.3}, "expect": [1.65, 5.95]},
+    {"case": "keeps a quiet last word in a whispered recording", "rms": {"parts": [[0.0005, 100], {"pattern": [[0.03, 7], [0.0005, 2]], "windows": 150}, {"pattern": [[0.0105, 7], [0.0005, 2]], "windows": 30}, [0.0005, 150]], "scale": 0.05}, "expect": [1.65, 5.95]},
+    {"case": "keeps a quiet last word in a loud recording", "rms": {"parts": [[0.0005, 100], {"pattern": [[0.03, 7], [0.0005, 2]], "windows": 150}, {"pattern": [[0.0105, 7], [0.0005, 2]], "windows": 30}, [0.0005, 150]], "scale": 10}, "expect": [1.65, 5.95]},
+    {"case": "halting speech in a mostly silent recording", "rms": {"parts": [{"pattern": [[0.03, 40], [0.0005, 260]], "windows": 1500}, [0.0005, 750]]}, "expect": [0, 25.150000000000002]},
+    {"case": "keeps a short word before and after a pause", "rms": {"parts": [[0.0005, 100], [0.03, 15], [0.0005, 75], {"pattern": [[0.03, 7], [0.0005, 2]], "windows": 150}, [0.0005, 75], [0.03, 15], [0.0005, 100]]}, "expect": [1.65, 8.95]},
+    {"case": "the press of the record button is not a short word", "rms": {"parts": [[0.0005, 100], {"pattern": [[0.03, 7], [0.0005, 2]], "windows": 150}, [0.0005, 100]], "set": [[3, [0.25, 0.2, 0.06, 0.07, 0.045, 0.035, 0.025, 0.015, 0.009]], [-40, [0.25, 0.2, 0.06, 0.07, 0.045, 0.035, 0.025, 0.015, 0.009]]]}, "expect": [1.65, 5.35]},
+    {"case": "leaves a recording alone when almost nothing would stay", "rms": {"parts": [[0.0005, 1000], {"pattern": [[0.03, 7], [0.0005, 2]], "windows": 25}, [0.0005, 1000]]}, "expect": null}
+  ],
+  "computeGain": [
+    {"case": "silence", "sumOfSquares": 0, "peak": 0, "samples": 1000, "expect": 1},
+    {"case": "no samples", "sumOfSquares": 0, "peak": 0, "samples": 0, "expect": 1},
+    {"case": "quiet speech is raised to -20 dBFS", "sumOfSquares": 4, "peak": 0.1, "samples": 10000, "expect": 5},
+    {"case": "a high peak limits the gain", "sumOfSquares": 0.25, "peak": 0.5, "samples": 10000, "expect": 1.78},
+    {"case": "at most ten times", "sumOfSquares": 0.0001, "peak": 0.01, "samples": 10000, "expect": 10},
+    {"case": "a change below 5 % is left out", "sumOfSquares": 97, "peak": 0.3, "samples": 10000, "expect": 1}
+  ],
+  "speechGain": [
+    {"case": "only the spoken part counts", "windows": [[1e-06, 960, 0.001, 50], [2.4, 960, 0.4, 100], [1e-06, 960, 0.001, 50]], "keep": [1.0, 3.0], "trimmed": false, "expect": 1.9999999999999987},
+    {"case": "the whole recording when nothing is kept apart", "windows": [[1e-06, 960, 0.001, 50], [2.4, 960, 0.4, 100], [1e-06, 960, 0.001, 50]], "keep": null, "trimmed": false, "expect": 2.224999966844917},
+    {"case": "a bang in the silence limits the gain unless it is cut off", "windows": [[1e-06, 960, 0.95, 1], [1e-06, 960, 0.001, 49], [0.4, 960, 0.1, 100], [1e-06, 960, 0.001, 50]], "keep": [0.9, 3.1], "trimmed": false, "expect": 0.9368421170189772},
+    {"case": "a bang that is cut off does not limit the gain", "windows": [[1e-06, 960, 0.95, 1], [1e-06, 960, 0.001, 49], [0.4, 960, 0.1, 100], [1e-06, 960, 0.001, 50]], "keep": [0.9, 3.1], "trimmed": true, "expect": 5.138092389204549}
+  ],
+  "clickFilter": [
+    {"case": "a loud low thump in quiet surroundings is turned down", "rate": 48000, "windows": [[0.00115, 0.00133, 12], [0.424, 0.006, 8], [0.00115, 0.00133, 280], [0.035, 0.00743, 160], [0.00115, 0.00133, 140]], "expect": [[1, 12], [0.002712, 8], [1, 580]]},
+    {"case": "consonants, syllables and soft low sounds are left alone", "rate": 48000, "windows": [[0.00115, 0.00133, 100], [0.212, 0.1, 3], [0.00115, 0.00133, 97], [0.212, 0.0045, 50], [0.00115, 0.00133, 150], [0.0212, 0.0005, 6], [0.00115, 0.00133, 194]], "expect": null},
+    {"case": "a soft knock during speech is measured against the speech", "rate": 48000, "windows": [[0.00115, 0.00133, 100], [0.0212, 0.00375, 200], [0.143, 0.0025, 6], [0.0212, 0.00375, 194], [0.00115, 0.00133, 100]], "expect": null},
+    {"case": "a hard knock during speech is turned down", "rate": 48000, "windows": [[0.00115, 0.00133, 100], [0.0212, 0.00375, 200], [0.636, 0.0075, 6], [0.0212, 0.00375, 194], [0.00115, 0.00133, 100]], "expect": [[1, 300], [0.033333, 6], [1, 294]]},
+    {"case": "no windows", "rate": 48000, "windows": [], "expect": null}
+  ],
+  "gainAt": [
+    {"gains": [1, 0, 1], "frame": 0, "windowFrames": 10, "expect": 1},
+    {"gains": [1, 0, 1], "frame": 9, "windowFrames": 10, "expect": 0.550000011920929},
+    {"gains": [1, 0, 1], "frame": 14, "windowFrames": 10, "expect": 0.050000011920928955},
+    {"gains": [1, 0, 1], "frame": 17, "windowFrames": 10, "expect": 0.25},
+    {"gains": [1, 0, 1], "frame": 29, "windowFrames": 10, "expect": 1},
+    {"gains": [0.5], "frame": 3, "windowFrames": 10, "expect": 0.5}
+  ]
+}

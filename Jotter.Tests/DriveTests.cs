@@ -98,7 +98,8 @@ public class DriveSyncTests : IDisposable
         public IEnumerable<string> LiveNames => Items.Values.Where(i => !i.Trashed).Select(i => i.Meta.Name).OrderBy(n => n);
     }
 
-    // Combined cases from the review of 1.1.2-Alpha1: a rename on one side together with a change on the other.
+    // The sync rules both apps share (renames together with changes, conflicts, duplicates, interrupted transfers) are played as
+    // scenarios from testdata/shared/drive-sync.json (SharedDriveSyncTests). Here: what only the Windows sync does or reports.
     const string Old = "2026-12-21 0503.m4a", Titled = "2026-12-21 0503 - Test.m4a";
 
     /// <summary>What another device does on Drive: new name and/or new content, at <paramref name="when"/>.</summary>
@@ -108,72 +109,6 @@ public class DriveSyncTests : IDisposable
         var data = content == null ? item.Data : Encoding.UTF8.GetBytes(content);
         var md5 = Convert.ToHexString(System.Security.Cryptography.MD5.HashData(data)).ToLowerInvariant();
         d.Items[id] = (item.Meta with { Name = name ?? item.Meta.Name, Size = data.Length, Md5 = md5, Modified = when ?? item.Meta.Modified.AddSeconds(1) }, data, false);
-    }
-
-    [Fact] public async Task Edited_here_offline_while_retitled_and_edited_elsewhere_the_newer_version_wins_and_the_other_is_kept()
-    {
-        var d = new FakeDrive();
-        var id = d.Add(Old, "recorded");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        File.WriteAllText(Path.Combine(dir, Old), "edited here");
-        ChangeOnDrive(d, id, Titled, "edited on the phone", DateTime.UtcNow.AddHours(1));
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        Assert.Equal("edited on the phone", File.ReadAllText(Path.Combine(dir, Titled)));
-        Assert.Equal("edited here", File.ReadAllText(Path.Combine(dir, ".replaced", Titled)));
-        Assert.False(File.Exists(Path.Combine(dir, Old)));
-    }
-
-    [Fact] public async Task Edited_here_offline_while_only_retitled_elsewhere_the_edit_is_still_uploaded()
-    {
-        var d = new FakeDrive();
-        var id = d.Add(Old, "recorded");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        File.WriteAllText(Path.Combine(dir, Old), "edited here");
-        ChangeOnDrive(d, id, Titled);
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        Assert.Equal("edited here", Encoding.UTF8.GetString(d.Items[id].Data));
-        Assert.Equal([Titled], d.LiveNames.ToList());
-        Assert.False((await new DriveSync(d, "folder", dir, stateDir).SyncAsync()).Changed);
-    }
-
-    [Fact] public async Task Retitled_here_while_edited_elsewhere_one_note_remains_with_the_new_content()
-    {
-        var d = new FakeDrive();
-        var id = d.Add(Old, "recorded");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        File.Move(Path.Combine(dir, Old), Path.Combine(dir, Titled));
-        ChangeOnDrive(d, id, content: "edited on the phone");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        Assert.Equal([Titled], d.LiveNames.ToList());
-        Assert.Equal([Titled], Directory.GetFiles(dir).Select(Path.GetFileName).ToList());
-        Assert.Equal("edited on the phone", File.ReadAllText(Path.Combine(dir, Titled)));
-    }
-
-    [Fact] public async Task Retitled_on_both_devices_one_note_remains_under_the_Drive_name()
-    {
-        var d = new FakeDrive();
-        var id = d.Add(Old, "recorded");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        File.Move(Path.Combine(dir, Old), Path.Combine(dir, Titled));
-        ChangeOnDrive(d, id, "2026-12-21 0503 - Other.m4a");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        Assert.Equal(["2026-12-21 0503 - Other.m4a"], d.LiveNames.ToList());
-        Assert.Equal(["2026-12-21 0503 - Other.m4a"], Directory.GetFiles(dir).Select(Path.GetFileName).ToList());
-    }
-
-    [Fact] public async Task The_transcript_follows_when_both_devices_title_a_new_recording_differently()
-    {
-        var d = new FakeDrive();
-        var id = d.Add(Old, "recorded");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        File.Move(Path.Combine(dir, Old), Path.Combine(dir, "2026-12-21 0503 - Desktop.m4a"));
-        File.WriteAllText(Path.Combine(dir, "2026-12-21 0503 - Desktop.txt"), "desktop transcript");
-        ChangeOnDrive(d, id, "2026-12-21 0503 - Phone.m4a");
-        d.Add("2026-12-21 0503 - Phone.txt", "phone transcript", "text/plain");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        string[] note = ["2026-12-21 0503 - Phone.m4a", "2026-12-21 0503 - Phone.txt"];
-        Assert.Equal(note, Directory.GetFiles(dir).Select(Path.GetFileName).Order().ToArray());
-        Assert.Equal(note, d.LiveNames.ToArray());
     }
 
     [Fact] public async Task A_Drive_rename_onto_a_name_that_another_local_recording_has_is_held_not_taken_over()
@@ -193,39 +128,6 @@ public class DriveSyncTests : IDisposable
         Assert.Equal(0, d.Items.Values.Count(i => i.Trashed));
     }
 
-    [Fact] public async Task A_transcript_made_here_follows_a_recording_renamed_on_Drive()
-    {
-        var d = new FakeDrive();
-        var id = d.Add(Old, "recorded");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        File.WriteAllText(Path.Combine(dir, "2026-12-21 0503.txt"), "windows transcript");
-        ChangeOnDrive(d, id, "2026-12-21 0503 - Desktop.m4a");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        string[] note = ["2026-12-21 0503 - Desktop.m4a", "2026-12-21 0503 - Desktop.txt"];
-        Assert.Equal(note, Directory.GetFiles(dir).Select(Path.GetFileName).Order().ToArray());
-        Assert.Equal(note, d.LiveNames.ToArray());
-    }
-
-    [Fact] public async Task A_file_of_the_same_size_but_other_content_is_not_taken_for_the_same()
-    {
-        var d = new FakeDrive();
-        File.WriteAllText(Path.Combine(dir, "n.txt"), "11:00");
-        var id = d.Add("n.txt", "10:00", "text/plain");
-        ChangeOnDrive(d, id, when: DateTime.UtcNow.AddHours(1));   // newer on Drive
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        Assert.Equal("10:00", File.ReadAllText(Path.Combine(dir, "n.txt")));
-        Assert.Equal("11:00", File.ReadAllText(Path.Combine(dir, ".replaced", "n.txt")));
-    }
-
-    [Fact] public async Task A_newer_local_file_of_the_same_size_replaces_the_Drive_content()
-    {
-        var d = new FakeDrive();
-        var id = d.Add("n.txt", "10:00", "text/plain");   // older than the local file
-        File.WriteAllText(Path.Combine(dir, "n.txt"), "11:00");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        Assert.Equal("11:00", Encoding.UTF8.GetString(d.Items[id].Data));
-    }
-
     [Fact] public async Task A_recording_that_got_its_title_is_renamed_on_Drive_not_uploaded_again()
     {
         var d = new FakeDrive();
@@ -243,19 +145,6 @@ public class DriveSyncTests : IDisposable
         Assert.Equal(id, d.Items.Single(i => !i.Value.Trashed).Key);   // the same Drive file, so other devices follow the rename
         Assert.Equal("audio, louder", Encoding.UTF8.GetString(d.Items[id].Data));
         Assert.False((await new DriveSync(d, "folder", dir, stateDir).SyncAsync()).Changed);
-    }
-
-    [Fact] public async Task Two_new_files_of_one_minute_are_never_taken_for_a_rename()
-    {
-        var d = new FakeDrive();
-        d.Add("2026-12-21 0503.m4a", "audio");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        File.Delete(Path.Combine(dir, "2026-12-21 0503.m4a"));
-        File.WriteAllText(Path.Combine(dir, "2026-12-21 0503 - One.m4a"), "one");
-        File.WriteAllText(Path.Combine(dir, "2026-12-21 0503 - Two.m4a"), "two");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        Assert.Empty(d.Renames);
-        Assert.Equal(["2026-12-21 0503 - One.m4a", "2026-12-21 0503 - Two.m4a"], d.LiveNames.ToList());
     }
 
     [Fact] public async Task A_new_edit_status_for_the_same_audio_is_taken_over()
@@ -334,14 +223,6 @@ public class DriveSyncTests : IDisposable
         Assert.Equal(new DateTime(2026, 12, 3, 5, 5, 1, DateTimeKind.Utc), File.GetLastWriteTimeUtc(p));
     }
 
-    [Fact] public async Task Second_sync_without_changes_does_nothing()
-    {
-        var d = new FakeDrive(); d.Add("a.m4a", "x");
-        await Sync(d).SyncAsync();
-        var r = await Sync(d).SyncAsync();
-        Assert.False(r.Changed);
-    }
-
     [Fact] public async Task Ignores_folders_google_docs_unsupported_and_unsafe_names()
     {
         var d = new FakeDrive();
@@ -367,17 +248,6 @@ public class DriveSyncTests : IDisposable
         Assert.False((await Sync(d).SyncAsync()).Changed);
     }
 
-    [Fact] public async Task Content_changed_locally_is_updated_on_drive()
-    {
-        var d = new FakeDrive(); var id = d.Add("a.m4a", "raw");
-        await Sync(d).SyncAsync();
-        File.WriteAllText(Path.Combine(dir, "a.m4a"), "louder");
-        var r = await Sync(d).SyncAsync();
-        Assert.Equal(1, r.Uploaded);
-        Assert.Equal("louder", Encoding.UTF8.GetString(d.Items[id].Data));
-        Assert.Single(d.Items);   // updated in place, no duplicate
-    }
-
     [Fact] public async Task Local_delete_trashes_the_drive_file()
     {
         var d = new FakeDrive(); d.Add("a.m4a", "x"); d.Add("a.txt", "t", "text/plain");
@@ -386,72 +256,6 @@ public class DriveSyncTests : IDisposable
         var r = await Sync(d).SyncAsync();
         Assert.Equal(2, r.Trashed);
         Assert.Empty(d.LiveNames);
-    }
-
-    [Fact] public async Task Changed_on_drive_is_downloaded_again()
-    {
-        var d = new FakeDrive(); var id = d.Add("a.txt", "old", "text/plain");
-        await Sync(d).SyncAsync();
-        d.Items[id] = (d.Items[id].Meta with { Md5 = "md5-new", Modified = d.Items[id].Meta.Modified.AddMinutes(1) }, Encoding.UTF8.GetBytes("new"), false);
-        var r = await Sync(d).SyncAsync();
-        Assert.Equal(1, r.Downloaded);
-        Assert.Equal("new", File.ReadAllText(Path.Combine(dir, "a.txt")));
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Edits_after_Drive_reads_the_upload_are_still_pending(bool tracked)
-    {
-        var d = new FakeDrive();
-        if (tracked) { d.Add("a.txt", "original", "text/plain"); await Sync(d).SyncAsync(); }
-        var path = Path.Combine(dir, "a.txt");
-        File.WriteAllText(path, "first edit");
-        d.AfterUpload = () => { d.AfterUpload = null; File.WriteAllText(path, "second edit"); };
-        await Sync(d).SyncAsync();
-        await Sync(d).SyncAsync();
-        Assert.Equal("second edit", Encoding.UTF8.GetString(Assert.Single(d.Items).Value.Data));
-        Assert.False((await Sync(d).SyncAsync()).Changed);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task A_local_edit_during_download_survives_and_is_resolved_on_retry(bool tracked)
-    {
-        var d = new FakeDrive();
-        var id = d.Add("a.txt", "original", "text/plain");
-        if (tracked) await Sync(d).SyncAsync();
-        ChangeOnDrive(d, id, content: "remote", when: DateTime.UtcNow.AddDays(-1));
-        var path = Path.Combine(dir, "a.txt");
-        d.DuringDownload = () => File.WriteAllText(path, "new local edit");
-        await Sync(d).SyncAsync();
-        Assert.Equal("new local edit", File.ReadAllText(path));
-        Assert.Equal("remote", Encoding.UTF8.GetString(d.Items[id].Data));
-        Assert.Single(Directory.GetFiles(dir));
-        d.DuringDownload = null;
-        await Sync(d).SyncAsync();
-        Assert.Equal("new local edit", Encoding.UTF8.GetString(Assert.Single(d.Items).Value.Data));
-        Assert.False((await Sync(d).SyncAsync()).Changed);
-    }
-
-    [Fact] public async Task A_local_edit_that_keeps_size_and_time_is_kept_aside_before_a_download()
-    {
-        var d = new FakeDrive();
-        var id = d.Add("a.txt", "10:00", "text/plain");
-        await Sync(d).SyncAsync();
-        var path = Path.Combine(dir, "a.txt");
-        var time = File.GetLastWriteTimeUtc(path);
-        File.WriteAllText(path, "11:00");   // same length
-        File.SetLastWriteTimeUtc(path, time);   // and the same time: looks unchanged
-        ChangeOnDrive(d, id, content: "12:00", when: DateTime.UtcNow.AddHours(1));
-        await Sync(d).SyncAsync();
-        Assert.Equal("12:00", File.ReadAllText(path));
-        Assert.Equal("11:00", File.ReadAllText(Path.Combine(dir, DriveSync.ReplacedFolder, "a.txt")));
-        ChangeOnDrive(d, id, content: "13:00", when: DateTime.UtcNow.AddHours(2));
-        await Sync(d).SyncAsync();   // an unchanged file is just replaced, no copy
-        Assert.Equal("13:00", File.ReadAllText(path));
-        Assert.Single(Directory.GetFiles(Path.Combine(dir, DriveSync.ReplacedFolder)));
     }
 
     [Fact] public async Task A_sync_that_fails_halfway_still_remembers_the_files_it_brought_down()
@@ -554,30 +358,6 @@ public class DriveSyncTests : IDisposable
         Assert.Equal("local edit", File.ReadAllText(Path.Combine(copies, "a (2).txt")));
     }
 
-    [Fact] public async Task Changed_on_both_sides_newer_local_version_wins_and_is_uploaded()
-    {
-        var d = new FakeDrive(); var id = d.Add("a.txt", "old", "text/plain");
-        await Sync(d).SyncAsync();
-        File.WriteAllText(Path.Combine(dir, "a.txt"), "mine");   // modified now: newer than the Drive version
-        d.Items[id] = (d.Items[id].Meta with { Md5 = "md5-theirs", Modified = DateTime.UtcNow.AddDays(-1) }, Encoding.UTF8.GetBytes("theirs"), false);
-        await Sync(d).SyncAsync();
-        Assert.Equal("mine", File.ReadAllText(Path.Combine(dir, "a.txt")));
-        Assert.Equal("mine", Encoding.UTF8.GetString(d.Items[id].Data));
-    }
-
-    [Fact] public async Task Changed_on_both_sides_newer_drive_version_wins_and_old_local_is_kept_aside()
-    {
-        var d = new FakeDrive(); var id = d.Add("a.txt", "old", "text/plain");
-        await Sync(d).SyncAsync();
-        var p = Path.Combine(dir, "a.txt");
-        File.WriteAllText(p, "mine"); File.SetLastWriteTimeUtc(p, DateTime.UtcNow.AddDays(-1));
-        d.Items[id] = (d.Items[id].Meta with { Md5 = "md5-theirs", Modified = DateTime.UtcNow }, Encoding.UTF8.GetBytes("theirs"), false);
-        await Sync(d).SyncAsync();
-        Assert.Equal("theirs", File.ReadAllText(p));
-        Assert.Equal("mine", File.ReadAllText(Path.Combine(dir, ".replaced", "a.txt")));
-        Assert.False((await Sync(d).SyncAsync()).Changed);
-    }
-
     [Fact] public async Task File_deleted_on_drive_is_removed_here_when_unchanged()
     {
         var d = new FakeDrive(); var id = d.Add("a.m4a", "x");
@@ -589,69 +369,6 @@ public class DriveSyncTests : IDisposable
         Assert.Equal(1, r.RemovedLocally);
         Assert.Equal(["keep.m4a"], d.LiveNames);
         Assert.False((await Sync(d).SyncAsync()).Changed);   // no ping-pong
-    }
-
-    [Fact] public async Task File_deleted_on_drive_but_changed_here_stays_and_is_uploaded_again()
-    {
-        var d = new FakeDrive(); var id = d.Add("a.m4a", "x");
-        await Sync(d).SyncAsync();
-        File.WriteAllText(Path.Combine(dir, "a.m4a"), "edited here, longer");
-        d.Items.Remove(id);
-        await Sync(d).SyncAsync();
-        Assert.Equal("edited here, longer", File.ReadAllText(Path.Combine(dir, "a.m4a")));
-        Assert.Equal(["a.m4a"], d.LiveNames);
-    }
-
-    [Fact] public async Task Empty_drive_listing_does_not_remove_local_files()
-    {
-        var d = new FakeDrive(); var id = d.Add("a.m4a", "x");
-        await Sync(d).SyncAsync();
-        d.Items.Remove(id);
-        await Sync(d).SyncAsync();
-        Assert.True(File.Exists(Path.Combine(dir, "a.m4a")));
-        Assert.Equal(["a.m4a"], d.LiveNames);
-    }
-
-    [Fact] public async Task Drive_rename_moves_the_local_file_and_does_not_delete_it()
-    {
-        var d = new FakeDrive(); var id = d.Add("a.m4a", "x");
-        await Sync(d).SyncAsync();
-        d.Items[id] = d.Items[id] with { Meta = d.Items[id].Meta with { Name = "b.m4a", Modified = DateTime.UtcNow } };
-        await Sync(d).SyncAsync();
-        Assert.True(File.Exists(Path.Combine(dir, "b.m4a")));
-        Assert.False(File.Exists(Path.Combine(dir, "a.m4a")));
-        Assert.Equal(["b.m4a"], d.LiveNames);
-    }
-
-    [Fact] public async Task Local_rename_is_uploaded_and_old_one_trashed_not_removed_back()
-    {
-        var d = new FakeDrive(); d.Add("a.m4a", "x");
-        await Sync(d).SyncAsync();
-        File.Move(Path.Combine(dir, "a.m4a"), Path.Combine(dir, "b.m4a"));
-        await Sync(d).SyncAsync();
-        Assert.Equal(["b.m4a"], d.LiveNames);
-        Assert.True(File.Exists(Path.Combine(dir, "b.m4a")));
-    }
-
-    [Fact] public async Task Different_untracked_local_file_newer_than_drive_replaces_the_drive_content_without_duplicate()
-    {
-        File.WriteAllText(Path.Combine(dir, "a.m4a"), "local-only content");
-        var d = new FakeDrive(); var id = d.Add("a.m4a", "x");
-        await Sync(d).SyncAsync();
-        Assert.Equal("local-only content", File.ReadAllText(Path.Combine(dir, "a.m4a")));
-        Assert.Equal("local-only content", Encoding.UTF8.GetString(d.Items[id].Data));
-        Assert.Single(d.Items);
-    }
-
-    [Fact] public async Task Different_untracked_local_file_older_than_drive_is_replaced_but_kept_aside()
-    {
-        var p = Path.Combine(dir, "a.m4a");
-        File.WriteAllText(p, "old local"); File.SetLastWriteTimeUtc(p, DateTime.UtcNow.AddDays(-5));
-        var d = new FakeDrive(); var id = d.Add("a.m4a", "x");
-        d.Items[id] = (d.Items[id].Meta with { Modified = DateTime.UtcNow }, d.Items[id].Data, false);
-        await Sync(d).SyncAsync();
-        Assert.Equal("x", File.ReadAllText(p));
-        Assert.Equal("old local", File.ReadAllText(Path.Combine(dir, ".replaced", "a.m4a")));
     }
 
     [Fact] public async Task Lost_state_links_identical_files_instead_of_duplicating()
@@ -829,32 +546,6 @@ public class DriveSyncTests : IDisposable
         Assert.Equal("2026-12-21 0503.txt", d.Items[text].Meta.Name);
         Assert.True(File.Exists(Path.Combine(dir, "2026-12-21 0503.txt")));
         Assert.Equal("recorded", File.ReadAllText(Path.Combine(dir, Old)));
-    }
-
-    [Theory]
-    [InlineData("audio B", "second")]
-    [InlineData("audio B", "first")]
-    [InlineData("audio A", "second")]
-    public async Task Duplicate_names_keep_each_transcript_with_its_recording_whatever_the_order_or_content(string audioB, string textB)
-    {
-        var d = new FakeDrive();
-        var dir = Path.Combine(stateDir, "dup"); Directory.CreateDirectory(dir);
-        void Put(string name, string content, string mime, int created, string note)
-        {
-            var id = d.Add(name, content, mime);
-            d.Items[id] = d.Items[id] with { Meta = d.Items[id].Meta with { Created = new DateTime(2026, 12, 1, 0, 0, created, DateTimeKind.Utc), NoteId = note } };
-        }
-        const string A = "11111111-1111-1111-1111-111111111111", B = "22222222-2222-2222-2222-222222222222";
-        Put("dup.m4a", "audio A", "audio/mp4", 1, A);
-        Put("dup.m4a", audioB, "audio/mp4", 2, B);
-        Put("dup.txt", textB, "text/plain", 3, B);   // B's transcript is older than A's
-        Put("dup.txt", "first", "text/plain", 4, A);
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        Assert.Equal(A, d.NoteOf("dup.txt"));
-        Assert.Equal(B, d.NoteOf("dup (2).txt"));
-        Assert.Equal("first", File.ReadAllText(Path.Combine(dir, "dup.txt")));
-        Assert.Equal(textB, File.ReadAllText(Path.Combine(dir, "dup (2).txt")));
-        Assert.Equal(new DriveSyncReport(0, 0, 0, 0, 0, 0, 0, 0), await new DriveSync(d, "folder", dir, stateDir).SyncAsync());
     }
 
     // The untouched original of an edited recording is kept on Drive as a version of its file, so every device can restore it.
@@ -1039,67 +730,6 @@ public class DriveSyncTests : IDisposable
         Assert.Equal(Sha("another recording"), d.Items[id].Meta.OriginRevisionFor);
         Assert.Equal(1, (await b.SyncAsync(d)).Originals);
         Assert.Equal("another recording", File.ReadAllText(b.History.Read(b.PathOf("note.m4a"))!.Original!));
-    }
-
-    [Fact] public async Task Two_notes_of_one_name_on_Drive_both_come_down_under_their_own_names()
-    {
-        var d = new FakeDrive();
-        const string Name = "2026-12-21 0503 - Test";
-        var a1 = d.Add(Name + ".m4a", "first recording"); var t1 = d.Add(Name + ".txt", "first transcript", "text/plain");
-        var a2 = d.Add(Name + ".m4a", "second recording"); var t2 = d.Add(Name + ".txt", "second transcript", "text/plain");
-        foreach (var (i, m) in new[] { (a2, 1), (t2, 1) }) d.Items[i] = d.Items[i] with { Meta = d.Items[i].Meta with { Created = d.Items[i].Meta.Created.AddMinutes(m) } };
-        SetNote(d, a1, "N1"); SetNote(d, t1, "N1"); SetNote(d, a2, "N2"); SetNote(d, t2, "N2");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        string[] all = [Name + ".m4a", Name + ".txt", "2026-12-21 0503 (2) - Test.m4a", "2026-12-21 0503 (2) - Test.txt"];
-        Assert.Equal(all.Order().ToArray(), LocalNames);
-        Assert.Equal("second recording", File.ReadAllText(Path.Combine(dir, "2026-12-21 0503 (2) - Test.m4a")));
-        Assert.Equal("second transcript", File.ReadAllText(Path.Combine(dir, "2026-12-21 0503 (2) - Test.txt")));
-        Assert.Equal(all.Order().ToArray(), d.LiveNames.ToArray());
-        Assert.False((await new DriveSync(d, "folder", dir, stateDir).SyncAsync()).Changed);
-    }
-
-    [Fact] public async Task A_note_uploaded_here_under_a_name_another_device_used_first_stays_here()
-    {
-        var d = new FakeDrive();
-        File.WriteAllText(Path.Combine(dir, Titled), "recorded here");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        var other = d.Add(Titled, "recorded on the phone");
-        d.Items[other] = d.Items[other] with { Meta = d.Items[other].Meta with { Created = d.Items[other].Meta.Created.AddDays(-1) } };   // the older one
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        Assert.Equal([Titled, "2026-12-21 0503 (2) - Test.m4a"], LocalNames);
-        Assert.Equal("recorded on the phone", File.ReadAllText(Path.Combine(dir, Titled)));
-        Assert.Equal("recorded here", File.ReadAllText(Path.Combine(dir, "2026-12-21 0503 (2) - Test.m4a")));
-        Assert.Equal(0, d.Items.Values.Count(i => i.Trashed));
-    }
-
-    [Fact] public async Task The_same_file_twice_on_Drive_is_still_taken_once()
-    {
-        var d = new FakeDrive();
-        d.Add(Old, "recorded"); d.Add(Old, "recorded");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        Assert.Equal([Old], LocalNames);
-        Assert.Empty(d.Renames);
-    }
-
-    [Theory]
-    [InlineData("audio B", "second")]
-    [InlineData("audio B", "first")]
-    [InlineData("audio A", "second")]
-    public async Task Duplicate_names_keep_the_right_pair_when_the_second_transcript_arrived_first(string audio, string text)
-    {
-        var d = new FakeDrive();
-        var a = d.Add("note.m4a", "audio A");
-        var b = d.Add("note.m4a", audio);
-        var tb = d.Add("note.txt", text, "text/plain");
-        var ta = d.Add("note.txt", "first", "text/plain");
-        SetNote(d, a, "A"); SetNote(d, ta, "A");
-        SetNote(d, b, "B"); SetNote(d, tb, "B");
-        await new DriveSync(d, "folder", dir, stateDir).SyncAsync();
-        Assert.Equal("A", d.NoteOf("note.txt"));
-        Assert.Equal("B", d.NoteOf("note (2).txt"));
-        Assert.Equal("first", File.ReadAllText(Path.Combine(dir, "note.txt")));
-        Assert.Equal(text, File.ReadAllText(Path.Combine(dir, "note (2).txt")));
-        Assert.False((await new DriveSync(d, "folder", dir, stateDir).SyncAsync()).Changed);
     }
 
     [Fact] public async Task A_new_Drive_transcript_waits_for_a_blocked_recording_before_resolving_a_local_text_conflict()

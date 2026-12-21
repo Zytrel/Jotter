@@ -1,0 +1,86 @@
+{
+  "about": "Persistent note ids (NoteIds.cs / NoteIds.kt). In settle, files are [id, name, created minute, note id or \"\"]; new ids are handed out as new1, new2, ... See README.md.",
+  "settle": [
+    {
+      "case": "files without an id are paired by today's names",
+      "files": [["a", "2026-12-21 0503 - A.m4a", 0, ""], ["b", "2026-12-21 0503 - A.txt", 0, ""], ["c", "2026-12-21 0504.m4a", 0, ""]],
+      "expect": { "a": "new1", "b": "new1", "c": "new2" }
+    },
+    {
+      "case": "a file without an id joins the note of the same name",
+      "files": [["a", "x.m4a", 0, "N1"], ["b", "X.txt", 0, ""]],
+      "expect": { "b": "N1" }
+    },
+    {
+      "case": "the recording's id wins over the transcript's for a file of that name",
+      "files": [["a", "x.txt", 0, "T1"], ["b", "x.m4a", 1, "A1"], ["c", "x.mp3", 2, ""]],
+      "expect": { "c": "new1", "a": "A1" }
+    },
+    {
+      "case": "settled files give no changes",
+      "files": [["a", "x.m4a", 0, "N1"], ["b", "y.txt", 0, "N1"], ["c", "z.txt", 0, "N2"]],
+      "expect": {}
+    },
+    {
+      "case": "a copy becomes a note of its own and takes its transcript along",
+      "files": [["a", "x.m4a", 0, "N1"], ["b", "x.txt", 0, "N1"], ["c", "Copy of x.m4a", 5, "N1"], ["d", "Copy of x.txt", 5, "N1"]],
+      "expect": { "c": "new1", "d": "new1" }
+    },
+    {
+      "case": "the oldest recording keeps the id, whatever the order of the listing",
+      "files": [["c", "Copy of x.m4a", 5, "N1"], ["a", "x.m4a", 0, "N1"]],
+      "expect": { "c": "new1" }
+    },
+    {
+      "case": "a second transcript of a note becomes its own note",
+      "files": [["a", "x.m4a", 0, "N1"], ["b", "x.txt", 1, "N1"], ["c", "old.txt", 0, "N1"]],
+      "expect": { "c": "new1" }
+    },
+    {
+      "case": "a lone transcript named like a lone recording takes its id",
+      "files": [["a", "x.m4a", 0, "N1"], ["b", "x.txt", 0, "N2"]],
+      "expect": { "b": "N1" }
+    },
+    {
+      "case": "a transcript-only note keeps its id",
+      "files": [["a", "x.m4a", 0, "N1"], ["b", "x.txt", 0, "N1"], ["c", "lonely.txt", 0, "N2"]],
+      "expect": {}
+    },
+    {
+      "case": "two recordings of one name with one id: the newer one becomes a note of its own, the transcript stays with the older one",
+      "files": [["a", "2026-12-21 0503 - A.m4a", 0, "N1"], ["b", "2026-12-21 0503 - A.m4a", 3, "N1"], ["t", "2026-12-21 0503 - A.txt", 3, "N1"]],
+      "expect": { "b": "new1" }
+    },
+    { "case": "an empty id from Drive is replaced", "files": [["a", "x.m4a", 0, ""]], "expect": { "a": "new1" } },
+    { "case": "an id with a space is replaced", "files": [["a", "x.m4a", 0, "a b"]], "expect": { "a": "new1" } },
+    { "case": "an id with markup is replaced", "files": [["a", "x.m4a", 0, "<script>"]], "expect": { "a": "new1" } },
+    { "case": "an id longer than 64 characters is replaced", "files": [["a", "x.m4a", 0, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]], "expect": { "a": "new1" } }
+  ],
+  "valid": [
+    { "id": "4f1c2a8e-0d3b-4e57-9a61-2b7c9d0e5f12", "expect": true },
+    { "id": "N1", "expect": true },
+    { "id": "", "expect": false },
+    { "id": "a b", "expect": false },
+    { "id": "ü", "expect": false },
+    { "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "expect": true },
+    { "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "expect": false }
+  ],
+  "freeName": [
+    { "name": "2026-12-21 0503 - Title.m4a", "taken": ["2026-12-21 0503 - Title.m4a"], "expect": "2026-12-21 0503 (2) - Title.m4a" },
+    { "name": "2026-12-21 0503 - Title.m4a", "taken": ["2026-12-21 0503 - Title.m4a", "2026-12-21 0503 (2) - title.m4a"], "expect": "2026-12-21 0503 (3) - Title.m4a", "why": "names are compared without case" },
+    { "name": "2026-12-21 0503 (2) - Title.m4a", "taken": ["2026-12-21 0503 (2) - Title.m4a"], "expect": "2026-12-21 0503 (3) - Title.m4a" },
+    { "name": "2026-12-21 0503.m4a", "taken": ["2026-12-21 0503.m4a"], "expect": "2026-12-21 0503 (2).m4a" },
+    { "name": "2026-12-21 0503h Title.txt", "taken": [], "expect": "2026-12-21 0503h (2) Title.txt" },
+    { "name": "Interview.mp3", "taken": ["Interview.mp3"], "expect": "Interview (2).mp3" }
+  ],
+  "transcriptName": [
+    { "audio": "2026-12-21 0503 - Title.m4a", "expect": "2026-12-21 0503 - Title.txt" },
+    { "audio": "a.b.m4a", "expect": "a.b.txt" }
+  ],
+  "isTranscript": [
+    { "name": "x.txt", "expect": true },
+    { "name": "x.TXT", "expect": true },
+    { "name": "x.m4a", "expect": false },
+    { "name": "txt", "expect": false }
+  ]
+}

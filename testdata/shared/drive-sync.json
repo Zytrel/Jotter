@@ -1,0 +1,729 @@
+{
+  "about": "Drive sync scenarios (DriveSync.cs / DriveSync.kt), each played from an empty Drive folder and empty devices. Steps, expectations and the clock are described in README.md.",
+  "scenarios": [
+    {
+      "case": "new Drive files are downloaded",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded"},
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.txt", "content": "transcript"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "recorded", "2026-12-21 0503 - Idee.txt": "transcript"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "recorded", "2026-12-21 0503 - Idee.txt": "transcript"}},
+        "notes": [["2026-12-21 0503 - Idee.m4a", "2026-12-21 0503 - Idee.txt"]]
+      }
+    },
+    {
+      "case": "new local files are uploaded as one note",
+      "steps": [
+        {"local": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded"},
+        {"local": "put", "name": "2026-12-21 0503 - Idee.txt", "content": "transcript"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "recorded", "2026-12-21 0503 - Idee.txt": "transcript"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "recorded", "2026-12-21 0503 - Idee.txt": "transcript"}},
+        "notes": [["2026-12-21 0503 - Idee.m4a", "2026-12-21 0503 - Idee.txt"]]
+      }
+    },
+    {
+      "case": "a local edit is uploaded",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"local": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "normalized"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "normalized"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "normalized"}},
+        "files": {"a": "2026-12-21 0503 - Idee.m4a"}
+      }
+    },
+    {
+      "case": "a change on Drive is downloaded",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"drive": "change", "file": "a", "content": "edited elsewhere"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "edited elsewhere"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "edited elsewhere"}}
+      }
+    },
+    {
+      "case": "a Drive rename is applied here",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"drive": "change", "file": "a", "name": "2026-12-21 0503 - Test.m4a"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Test.m4a": "recorded"},
+        "local": {"A": {"2026-12-21 0503 - Test.m4a": "recorded"}},
+        "files": {"a": "2026-12-21 0503 - Test.m4a"}
+      }
+    },
+    {
+      "case": "a recording that got its title here is renamed on Drive, not uploaded again",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"local": "rename", "from": "2026-12-21 0503.m4a", "to": "2026-12-21 0503 - Test.m4a"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Test.m4a": "recorded"},
+        "local": {"A": {"2026-12-21 0503 - Test.m4a": "recorded"}},
+        "files": {"a": "2026-12-21 0503 - Test.m4a"}
+      }
+    },
+    {
+      "case": "a recording titled and normalized here keeps its Drive file",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"local": "delete", "name": "2026-12-21 0503.m4a"},
+        {"local": "put", "name": "2026-12-21 0503 - Test.m4a", "content": "recorded, louder"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Test.m4a": "recorded, louder"},
+        "local": {"A": {"2026-12-21 0503 - Test.m4a": "recorded, louder"}},
+        "files": {"a": "2026-12-21 0503 - Test.m4a"}
+      }
+    },
+    {
+      "case": "a local rename to another name goes up as a new file, the old one goes to the Drive trash",
+      "steps": [
+        {"drive": "put", "name": "Interview.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"local": "rename", "from": "Interview.m4a", "to": "Gespräch.m4a"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"Gespräch.m4a": "recorded"},
+        "local": {"A": {"Gespräch.m4a": "recorded"}},
+        "trashed": ["a"]
+      }
+    },
+    {
+      "case": "a local delete goes to the Drive trash",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded"},
+        {"drive": "put", "name": "other.txt", "content": "another note"},
+        {"sync": "A"},
+        {"local": "delete", "name": "2026-12-21 0503 - Idee.m4a"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"other.txt": "another note"},
+        "local": {"A": {"other.txt": "another note"}}
+      }
+    },
+    {
+      "case": "a file trashed on Drive is removed here when unchanged",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded", "as": "a"},
+        {"drive": "put", "name": "other.txt", "content": "another note"},
+        {"sync": "A"},
+        {"drive": "trash", "file": "a"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"other.txt": "another note"},
+        "local": {"A": {"other.txt": "another note"}}
+      }
+    },
+    {
+      "case": "a file replaced on Drive by another one of the same name is not removed here",
+      "why": "uploaded again elsewhere: the same content is only linked",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded", "as": "a"},
+        {"drive": "put", "name": "other.txt", "content": "another note"},
+        {"sync": "A"},
+        {"drive": "trash", "file": "a"},
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded", "as": "again"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "recorded", "other.txt": "another note"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "recorded", "other.txt": "another note"}},
+        "files": {"again": "2026-12-21 0503 - Idee.m4a"}
+      }
+    },
+    {
+      "case": "a file trashed on Drive but changed here stays and is uploaded again",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded", "as": "a"},
+        {"drive": "put", "name": "other.txt", "content": "another note"},
+        {"sync": "A"},
+        {"local": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "edited here"},
+        {"drive": "trash", "file": "a"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "edited here", "other.txt": "another note"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "edited here", "other.txt": "another note"}}
+      }
+    },
+    {
+      "case": "an empty Drive listing never removes local files",
+      "why": "it looks like a read problem more than everything deleted: the file goes up again",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"drive": "trash", "file": "a"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "recorded"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "recorded"}}
+      }
+    },
+    {
+      "case": "a note removed here but edited on Drive comes back",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},
+        {"local": "put", "name": "other.txt", "content": "another note"},
+        {"sync": "A"},
+        {"local": "delete", "name": "2026-12-21 0503.m4a"},
+        {"drive": "change", "file": "a", "content": "edited elsewhere"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503.m4a": "edited elsewhere", "other.txt": "another note"},
+        "local": {"A": {"2026-12-21 0503.m4a": "edited elsewhere", "other.txt": "another note"}}
+      }
+    },
+    {
+      "case": "changed on both sides: the newer local version wins",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"drive": "change", "file": "a", "content": "edited elsewhere"},
+        {"local": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "edited here"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "edited here"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "edited here"}}
+      }
+    },
+    {
+      "case": "changed on both sides: the newer Drive version wins and the local one is kept aside",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"local": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "edited here"},
+        {"drive": "change", "file": "a", "content": "edited elsewhere"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "edited elsewhere"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "edited elsewhere"}},
+        "keptAside": {"A": {"2026-12-21 0503 - Idee.m4a": "edited here"}}
+      }
+    },
+    {
+      "case": "a lost sync state links identical files instead of duplicating them",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "same", "as": "a"},
+        {"sync": "A"},
+        {"local": "loseState"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "same"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "same"}},
+        "files": {"a": "2026-12-21 0503 - Idee.m4a"}
+      }
+    },
+    {
+      "case": "the same file on both sides is only linked",
+      "steps": [
+        {"local": "put", "name": "n.txt", "content": "10:00"},
+        {"drive": "put", "name": "n.txt", "content": "10:00"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"n.txt": "10:00"},
+        "local": {"A": {"n.txt": "10:00"}}
+      }
+    },
+    {
+      "case": "a newer local file of the same name and size replaces the Drive content",
+      "steps": [
+        {"drive": "put", "name": "n.txt", "content": "10:00"},
+        {"local": "put", "name": "n.txt", "content": "11:00"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"n.txt": "11:00"},
+        "local": {"A": {"n.txt": "11:00"}}
+      }
+    },
+    {
+      "case": "an older local file of the same name and size is replaced and kept aside",
+      "steps": [
+        {"local": "put", "name": "n.txt", "content": "11:00"},
+        {"drive": "put", "name": "n.txt", "content": "10:00"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"n.txt": "10:00"},
+        "local": {"A": {"n.txt": "10:00"}},
+        "keptAside": {"A": {"n.txt": "11:00"}}
+      }
+    },
+    {
+      "case": "a local edit that keeps size and time is kept aside before a download",
+      "why": "an unchanged file is then just replaced, with no second copy",
+      "steps": [
+        {"drive": "put", "name": "a.txt", "content": "10:00", "as": "a"},
+        {"sync": "A"},
+        {"local": "put", "name": "a.txt", "content": "11:00", "keepTime": true},
+        {"drive": "change", "file": "a", "content": "12:00"},
+        {"sync": "A"},
+        {"drive": "change", "file": "a", "content": "13:00"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"a.txt": "13:00"},
+        "local": {"A": {"a.txt": "13:00"}},
+        "keptAside": {"A": {"a.txt": "11:00"}}
+      }
+    },
+    {
+      "case": "edited here offline while retitled and edited elsewhere later: the Drive version wins, the local one is kept",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"local": "put", "name": "2026-12-21 0503.m4a", "content": "edited here"},
+        {"drive": "change", "file": "a", "name": "2026-12-21 0503 - Test.m4a", "content": "edited elsewhere"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Test.m4a": "edited elsewhere"},
+        "local": {"A": {"2026-12-21 0503 - Test.m4a": "edited elsewhere"}},
+        "keptAside": {"A": {"2026-12-21 0503 - Test.m4a": "edited here"}},
+        "files": {"a": "2026-12-21 0503 - Test.m4a"}
+      }
+    },
+    {
+      "case": "edited here offline later than retitled and edited elsewhere: the local edit wins under the new title",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"drive": "change", "file": "a", "name": "2026-12-21 0503 - Test.m4a", "content": "edited elsewhere"},
+        {"local": "put", "name": "2026-12-21 0503.m4a", "content": "edited here"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Test.m4a": "edited here"},
+        "local": {"A": {"2026-12-21 0503 - Test.m4a": "edited here"}},
+        "files": {"a": "2026-12-21 0503 - Test.m4a"}
+      }
+    },
+    {
+      "case": "edited here offline while only retitled elsewhere: the edit is still uploaded",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"local": "put", "name": "2026-12-21 0503.m4a", "content": "edited here"},
+        {"drive": "change", "file": "a", "name": "2026-12-21 0503 - Test.m4a"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Test.m4a": "edited here"},
+        "local": {"A": {"2026-12-21 0503 - Test.m4a": "edited here"}},
+        "files": {"a": "2026-12-21 0503 - Test.m4a"}
+      }
+    },
+    {
+      "case": "retitled here while edited elsewhere: one note remains with the new content",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"local": "rename", "from": "2026-12-21 0503.m4a", "to": "2026-12-21 0503 - Test.m4a"},
+        {"drive": "change", "file": "a", "content": "edited elsewhere"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Test.m4a": "edited elsewhere"},
+        "local": {"A": {"2026-12-21 0503 - Test.m4a": "edited elsewhere"}},
+        "files": {"a": "2026-12-21 0503 - Test.m4a"}
+      }
+    },
+    {
+      "case": "retitled on both devices: one note remains under the Drive name",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"local": "rename", "from": "2026-12-21 0503.m4a", "to": "2026-12-21 0503 - Test.m4a"},
+        {"drive": "change", "file": "a", "name": "2026-12-21 0503 - Other.m4a"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Other.m4a": "recorded"},
+        "local": {"A": {"2026-12-21 0503 - Other.m4a": "recorded"}},
+        "files": {"a": "2026-12-21 0503 - Other.m4a"}
+      }
+    },
+    {
+      "case": "both devices give the same title and the edit elsewhere is kept",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"local": "rename", "from": "2026-12-21 0503.m4a", "to": "2026-12-21 0503 - Test.m4a"},
+        {"drive": "change", "file": "a", "name": "2026-12-21 0503 - Test.m4a", "content": "edited elsewhere"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Test.m4a": "edited elsewhere"},
+        "local": {"A": {"2026-12-21 0503 - Test.m4a": "edited elsewhere"}},
+        "files": {"a": "2026-12-21 0503 - Test.m4a"}
+      }
+    },
+    {
+      "case": "the transcript follows when both devices title a new recording differently",
+      "why": "the Drive title wins; the transcript made here is kept aside",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"local": "rename", "from": "2026-12-21 0503.m4a", "to": "2026-12-21 0503 - Here.m4a"},
+        {"local": "put", "name": "2026-12-21 0503 - Here.txt", "content": "transcript here"},
+        {"drive": "change", "file": "a", "name": "2026-12-21 0503 - Elsewhere.m4a"},
+        {"drive": "put", "name": "2026-12-21 0503 - Elsewhere.txt", "content": "transcript elsewhere"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Elsewhere.m4a": "recorded", "2026-12-21 0503 - Elsewhere.txt": "transcript elsewhere"},
+        "local": {"A": {"2026-12-21 0503 - Elsewhere.m4a": "recorded", "2026-12-21 0503 - Elsewhere.txt": "transcript elsewhere"}},
+        "keptAside": {"A": {"2026-12-21 0503 - Elsewhere.txt": "transcript here"}}
+      }
+    },
+    {
+      "case": "a transcript made here follows a recording renamed on Drive",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"local": "put", "name": "2026-12-21 0503.txt", "content": "transcript"},
+        {"drive": "change", "file": "a", "name": "2026-12-21 0503 - Test.m4a"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Test.m4a": "recorded", "2026-12-21 0503 - Test.txt": "transcript"},
+        "local": {"A": {"2026-12-21 0503 - Test.m4a": "recorded", "2026-12-21 0503 - Test.txt": "transcript"}},
+        "notes": [["2026-12-21 0503 - Test.m4a", "2026-12-21 0503 - Test.txt"]],
+        "files": {"a": "2026-12-21 0503 - Test.m4a"}
+      }
+    },
+    {
+      "case": "a recording titled on one device keeps its Drive file and reaches the other device under the new title",
+      "devices": ["A", "B"],
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"sync": "B"},
+        {"local": "rename", "from": "2026-12-21 0503.m4a", "to": "2026-12-21 0503 - Test.m4a", "device": "A"},
+        {"local": "put", "name": "2026-12-21 0503 - Test.txt", "content": "transcript", "device": "A"},
+        {"sync": "A"},
+        {"sync": "B"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Test.m4a": "recorded", "2026-12-21 0503 - Test.txt": "transcript"},
+        "local": {"A": {"2026-12-21 0503 - Test.m4a": "recorded", "2026-12-21 0503 - Test.txt": "transcript"}, "B": {"2026-12-21 0503 - Test.m4a": "recorded", "2026-12-21 0503 - Test.txt": "transcript"}},
+        "notes": [["2026-12-21 0503 - Test.m4a", "2026-12-21 0503 - Test.txt"]],
+        "files": {"a": "2026-12-21 0503 - Test.m4a"}
+      }
+    },
+    {
+      "case": "a synced transcript follows its recording renamed on another device",
+      "devices": ["A", "B"],
+      "steps": [
+        {"local": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "device": "A"},
+        {"local": "put", "name": "2026-12-21 0503.txt", "content": "transcript", "device": "A"},
+        {"sync": "A"},
+        {"sync": "B"},
+        {"local": "rename", "from": "2026-12-21 0503.m4a", "to": "2026-12-21 0503 - Test.m4a", "device": "B"},
+        {"sync": "B"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Test.m4a": "recorded", "2026-12-21 0503 - Test.txt": "transcript"},
+        "local": {"A": {"2026-12-21 0503 - Test.m4a": "recorded", "2026-12-21 0503 - Test.txt": "transcript"}, "B": {"2026-12-21 0503 - Test.m4a": "recorded", "2026-12-21 0503 - Test.txt": "transcript"}},
+        "notes": [["2026-12-21 0503 - Test.m4a", "2026-12-21 0503 - Test.txt"]]
+      }
+    },
+    {
+      "case": "an edit on one device reaches the other",
+      "devices": ["A", "B"],
+      "steps": [
+        {"local": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded", "device": "A"},
+        {"sync": "A"},
+        {"sync": "B"},
+        {"local": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "normalized", "device": "B"},
+        {"sync": "B"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "normalized"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "normalized"}, "B": {"2026-12-21 0503 - Idee.m4a": "normalized"}}
+      }
+    },
+    {
+      "case": "a delete on one device reaches the other",
+      "devices": ["A", "B"],
+      "steps": [
+        {"local": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded", "device": "A"},
+        {"local": "put", "name": "other.txt", "content": "another note", "device": "A"},
+        {"sync": "A"},
+        {"sync": "B"},
+        {"local": "delete", "name": "2026-12-21 0503 - Idee.m4a", "device": "B"},
+        {"sync": "B"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"other.txt": "another note"},
+        "local": {"A": {"other.txt": "another note"}, "B": {"other.txt": "another note"}}
+      }
+    },
+    {
+      "case": "two new files of one minute are never taken for a rename",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"local": "delete", "name": "2026-12-21 0503.m4a"},
+        {"local": "put", "name": "2026-12-21 0503 - One.m4a", "content": "one"},
+        {"local": "put", "name": "2026-12-21 0503 - Two.m4a", "content": "two"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - One.m4a": "one", "2026-12-21 0503 - Two.m4a": "two"},
+        "local": {"A": {"2026-12-21 0503 - One.m4a": "one", "2026-12-21 0503 - Two.m4a": "two"}},
+        "trashed": ["a"]
+      }
+    },
+    {
+      "case": "existing files get note ids from their names without being renamed",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded"},
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.txt", "content": "transcript"},
+        {"drive": "put", "name": "2026-12-21 0504.m4a", "content": "other"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "recorded", "2026-12-21 0503 - Idee.txt": "transcript", "2026-12-21 0504.m4a": "other"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "recorded", "2026-12-21 0503 - Idee.txt": "transcript", "2026-12-21 0504.m4a": "other"}},
+        "notes": [["2026-12-21 0503 - Idee.m4a", "2026-12-21 0503 - Idee.txt"], ["2026-12-21 0504.m4a"]]
+      }
+    },
+    {
+      "case": "a copy made on Drive becomes a note of its own",
+      "steps": [
+        {"drive": "put", "name": "x.m4a", "content": "recorded", "noteId": "N1"},
+        {"drive": "put", "name": "x.txt", "content": "transcript", "noteId": "N1"},
+        {"drive": "put", "name": "Copy of x.m4a", "content": "recorded", "noteId": "N1"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"x.m4a": "recorded", "x.txt": "transcript", "Copy of x.m4a": "recorded"},
+        "local": {"A": {"x.m4a": "recorded", "x.txt": "transcript", "Copy of x.m4a": "recorded"}},
+        "notes": [["x.m4a", "x.txt"], ["Copy of x.m4a"]]
+      }
+    },
+    {
+      "case": "two notes of one name on Drive both come down under their own names",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Test.m4a", "content": "first recording", "noteId": "N1"},
+        {"drive": "put", "name": "2026-12-21 0503 - Test.txt", "content": "first transcript", "noteId": "N1"},
+        {"drive": "put", "name": "2026-12-21 0503 - Test.m4a", "content": "second recording", "as": "b", "noteId": "N2"},
+        {"drive": "put", "name": "2026-12-21 0503 - Test.txt", "content": "second transcript", "noteId": "N2"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Test.m4a": "first recording", "2026-12-21 0503 - Test.txt": "first transcript", "2026-12-21 0503 (2) - Test.m4a": "second recording", "2026-12-21 0503 (2) - Test.txt": "second transcript"},
+        "local": {"A": {"2026-12-21 0503 - Test.m4a": "first recording", "2026-12-21 0503 - Test.txt": "first transcript", "2026-12-21 0503 (2) - Test.m4a": "second recording", "2026-12-21 0503 (2) - Test.txt": "second transcript"}},
+        "notes": [["2026-12-21 0503 - Test.m4a", "2026-12-21 0503 - Test.txt"], ["2026-12-21 0503 (2) - Test.m4a", "2026-12-21 0503 (2) - Test.txt"]],
+        "files": {"b": "2026-12-21 0503 (2) - Test.m4a"}
+      }
+    },
+    {
+      "case": "duplicate names keep each transcript with its recording, whatever the order or content (audio B, second)",
+      "why": "the second transcript reached Drive before the first one",
+      "steps": [
+        {"drive": "put", "name": "dup.m4a", "content": "audio A", "noteId": "A1"},
+        {"drive": "put", "name": "dup.m4a", "content": "audio B", "noteId": "B1"},
+        {"drive": "put", "name": "dup.txt", "content": "second", "noteId": "B1"},
+        {"drive": "put", "name": "dup.txt", "content": "first", "noteId": "A1"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"dup.m4a": "audio A", "dup.txt": "first", "dup (2).m4a": "audio B", "dup (2).txt": "second"},
+        "local": {"A": {"dup.m4a": "audio A", "dup.txt": "first", "dup (2).m4a": "audio B", "dup (2).txt": "second"}},
+        "noteOf": {"dup.m4a": "A1", "dup.txt": "A1", "dup (2).m4a": "B1", "dup (2).txt": "B1"}
+      }
+    },
+    {
+      "case": "duplicate names keep each transcript with its recording, whatever the order or content (audio B, first)",
+      "why": "the second transcript reached Drive before the first one",
+      "steps": [
+        {"drive": "put", "name": "dup.m4a", "content": "audio A", "noteId": "A1"},
+        {"drive": "put", "name": "dup.m4a", "content": "audio B", "noteId": "B1"},
+        {"drive": "put", "name": "dup.txt", "content": "first", "noteId": "B1"},
+        {"drive": "put", "name": "dup.txt", "content": "first", "noteId": "A1"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"dup.m4a": "audio A", "dup.txt": "first", "dup (2).m4a": "audio B", "dup (2).txt": "first"},
+        "local": {"A": {"dup.m4a": "audio A", "dup.txt": "first", "dup (2).m4a": "audio B", "dup (2).txt": "first"}},
+        "noteOf": {"dup.m4a": "A1", "dup.txt": "A1", "dup (2).m4a": "B1", "dup (2).txt": "B1"}
+      }
+    },
+    {
+      "case": "duplicate names keep each transcript with its recording, whatever the order or content (audio A, second)",
+      "why": "the second transcript reached Drive before the first one",
+      "steps": [
+        {"drive": "put", "name": "dup.m4a", "content": "audio A", "noteId": "A1"},
+        {"drive": "put", "name": "dup.m4a", "content": "audio A", "noteId": "B1"},
+        {"drive": "put", "name": "dup.txt", "content": "second", "noteId": "B1"},
+        {"drive": "put", "name": "dup.txt", "content": "first", "noteId": "A1"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"dup.m4a": "audio A", "dup.txt": "first", "dup (2).m4a": "audio A", "dup (2).txt": "second"},
+        "local": {"A": {"dup.m4a": "audio A", "dup.txt": "first", "dup (2).m4a": "audio A", "dup (2).txt": "second"}},
+        "noteOf": {"dup.m4a": "A1", "dup.txt": "A1", "dup (2).m4a": "B1", "dup (2).txt": "B1"}
+      }
+    },
+    {
+      "case": "a note uploaded here under a name another device used first stays here under the next counter",
+      "steps": [
+        {"local": "put", "name": "2026-12-21 0503 - Test.m4a", "content": "recorded here"},
+        {"sync": "A"},
+        {"drive": "put", "name": "2026-12-21 0503 - Test.m4a", "content": "recorded on the watch", "created": 1},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Test.m4a": "recorded on the watch", "2026-12-21 0503 (2) - Test.m4a": "recorded here"},
+        "local": {"A": {"2026-12-21 0503 - Test.m4a": "recorded on the watch", "2026-12-21 0503 (2) - Test.m4a": "recorded here"}}
+      }
+    },
+    {
+      "case": "the same file twice on Drive is still taken once",
+      "why": "an identical copy on Drive is left alone, nothing comes down twice",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded"},
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503.m4a": ["recorded", "recorded"]},
+        "local": {"A": {"2026-12-21 0503.m4a": "recorded"}}
+      }
+    },
+    {
+      "case": "a local edit during a download survives and is resolved on the next sync",
+      "steps": [
+        {"drive": "put", "name": "a.txt", "content": "original", "as": "a"},
+        {"sync": "A"},
+        {"drive": "change", "file": "a", "content": "edited elsewhere"},
+        {"sync": "A", "duringDownload": [{"local": "put", "name": "a.txt", "content": "edited here"}]},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"a.txt": "edited here"},
+        "local": {"A": {"a.txt": "edited here"}}
+      }
+    },
+    {
+      "case": "a local edit during the first download of a file survives",
+      "steps": [
+        {"drive": "put", "name": "a.txt", "content": "original"},
+        {"sync": "A", "duringDownload": [{"local": "put", "name": "a.txt", "content": "edited here"}]},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"a.txt": "edited here"},
+        "local": {"A": {"a.txt": "edited here"}}
+      }
+    },
+    {
+      "case": "an edit made while Drive reads the upload is still pending",
+      "steps": [
+        {"drive": "put", "name": "a.txt", "content": "original"},
+        {"sync": "A"},
+        {"local": "put", "name": "a.txt", "content": "first edit"},
+        {"sync": "A", "afterUpload": [{"local": "put", "name": "a.txt", "content": "second edit"}]},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"a.txt": "second edit"},
+        "local": {"A": {"a.txt": "second edit"}}
+      }
+    },
+    {
+      "case": "an edit made while a new file goes up is still pending",
+      "steps": [
+        {"local": "put", "name": "a.txt", "content": "first edit"},
+        {"sync": "A", "afterUpload": [{"local": "put", "name": "a.txt", "content": "second edit"}]},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"a.txt": "second edit"},
+        "local": {"A": {"a.txt": "second edit"}}
+      }
+    },
+    {
+      "case": "an upload cut short is done on the next sync",
+      "steps": [
+        {"drive": "put", "name": "a.txt", "content": "original"},
+        {"sync": "A"},
+        {"local": "put", "name": "a.txt", "content": "edited here"},
+        {"sync": "A", "failUpdateAt": 1, "fails": true},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"a.txt": "edited here"},
+        "local": {"A": {"a.txt": "edited here"}}
+      }
+    },
+    {
+      "case": "a change on Drive during an upload cut short is not lost",
+      "steps": [
+        {"drive": "put", "name": "a.txt", "content": "original", "as": "a"},
+        {"drive": "put", "name": "b.txt", "content": "original b"},
+        {"sync": "A"},
+        {"local": "put", "name": "b.txt", "content": "edited b"},
+        {"drive": "change", "file": "a", "content": "edited elsewhere"},
+        {"sync": "A", "failUpdateAt": 1, "fails": true},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"a.txt": "edited elsewhere", "b.txt": "edited b"},
+        "local": {"A": {"a.txt": "edited elsewhere", "b.txt": "edited b"}}
+      }
+    }
+  ],
+  "differences": [
+    {
+      "case": "a Drive rename onto the name of another local recording",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"local": "put", "name": "2026-12-21 0504 - Other.m4a", "content": "another recording"},
+        {"drive": "change", "file": "a", "name": "2026-12-21 0504 - Other.m4a"},
+        {"sync": "A"},
+        {"sync": "A"},
+        {"sync": "A"}
+      ],
+      "windows": "The recording waits under its old name and the other local recording is held as well: it does not go up until one of them is renamed or moved away by hand.",
+      "android": "The recording waits; the other local recording goes up as a new note, the two notes of one name are told apart on Drive (the newer becomes 2026-12-21 0504 (2) - Other.m4a), then the recording takes the Drive name."
+    }
+  ]
+}
