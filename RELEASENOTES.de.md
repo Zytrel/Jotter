@@ -7,6 +7,7 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 ## Unreleased
 
 - Android: Die Wiedergabetaste einer Notiz ist jetzt dieselbe goldene Scheibe wie die Aufnahmetaste, mit einem Ring, der bei Wiedergabe pulsiert, und hat etwas mehr Platz um sich.
+- Android: Im Aufnahmebildschirm stehen der Punkt und „Aufnahme läuft…“ gemeinsam mittig unter der Zeit.
 
 ## 1.1.3-Alpha1 (2026-12-21)
 
