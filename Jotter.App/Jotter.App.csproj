@@ -14,10 +14,6 @@
     <!-- Shown in the settings window; the SDK appends the git commit hash to the informational version. -->
     <Version>1.1.2-Alpha1</Version>
   </PropertyGroup>
-  <!-- The Google client secret is not in the repository: google-client.json in the repo root (git-ignored) is copied next to the exe, build and publish alike. -->
-  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\google-client.json')">
-    <Content Include="..\google-client.json" Link="google-client.json" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
@@ -45,4 +41,8 @@
           Link="llama-cpu\%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
+  <!-- Builds before this one copied google-client.json next to the exe; a stale copy (old client) must not shadow the compiled-in one. -->
+  <Target Name="RemoveStaleGoogleClientJson" AfterTargets="Build">
+    <Delete Files="$(OutDir)google-client.json" />
+  </Target>
 </Project>
