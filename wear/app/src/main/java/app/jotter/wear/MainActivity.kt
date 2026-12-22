@@ -850,7 +850,6 @@ private fun NotePage(note: WatchNote, player: NotePlayer) {
         Canvas(Modifier.fillMaxSize().padding(4.dp)) {
             val stroke = Stroke(4.dp.toPx(), cap = StrokeCap.Round)
             val part = (ring.floatValue / note.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
-            drawCircle(Raised, size.minDimension / 2, style = stroke)
             if (part > 0f) drawArc(Gold, -90f, 360f * part, useCenter = false, style = stroke)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
