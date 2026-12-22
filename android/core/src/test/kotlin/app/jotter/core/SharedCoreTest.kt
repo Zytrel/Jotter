@@ -67,6 +67,12 @@ class SharedCoreTest {
         assertEquals(null, CloudFailure.waitMinutes(CloudFailure.MAX_ATTEMPTS))
         // With a network that does not reach the service, tries cost no quota and never stop, but they get rarer.
         assertEquals(listOf(10L, 20L, 40L, 60L, 60L, 60L), listOf(1, 2, 3, 4, 5, 100).map { CloudFailure.offlineWaitMinutes(it) })
+        // A run ends at the second try in a row that did not get through; anything the service answered starts the count again.
+        fun endsAt(vararg tries: CloudFailure?) = OutageWatch().let { watch -> tries.indexOfFirst { watch.endsRun(it) } }
+        assertEquals(1, endsAt(CloudFailure.Offline, CloudFailure.Offline, CloudFailure.Offline))
+        assertEquals(-1, endsAt(CloudFailure.Offline, null, CloudFailure.Offline, CloudFailure.Rejected, CloudFailure.Offline))
+        assertEquals(-1, endsAt(CloudFailure.Busy, CloudFailure.Busy, CloudFailure.Account, CloudFailure.Account))
+        assertEquals(3, endsAt(null, CloudFailure.Offline, CloudFailure.Busy, CloudFailure.Offline, CloudFailure.Offline))
     }
 
     @org.junit.jupiter.api.Test fun noteInfo() {

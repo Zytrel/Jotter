@@ -21,6 +21,7 @@ import app.jotter.R
 import app.jotter.cloud.Connectivity
 import app.jotter.core.ApiProvider
 import app.jotter.core.CloudFailure
+import app.jotter.core.OutageWatch
 import app.jotter.cloud.DriveManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -87,23 +88,28 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             val secrets = SecretStore(app)
             val askable = if (settings.provider == ApiProvider.CUSTOM) settings.customUrl.isNotBlank() else secrets.hasKey(settings.provider)
             if (settings.useCloud && askable) {
-                val pending = notes.filter { (!it.named || it.transcript == null) && it.baseName !in waiting }
+                val silent = SilentNotes(app).apply { keepOnly(notes) }
+                val pending = notes.filter { (!it.named || it.transcript == null) && it.baseName !in waiting && it !in silent }
                 if (pending.isNotEmpty() && !Connectivity.isOnline(app)) {
                     enqueue(app, needsNetwork = true)   // try again as soon as there is a connection
                 } else if (pending.isNotEmpty()) {
                     val pipeline = Pipeline(app, settings, secrets)
                     var failure: CloudFailure? = null
-                    pending.forEach { note ->
-                        try {
+                    val outage = OutageWatch()
+                    for (note in pending) {
+                        val why = try {
                             val outcome = pipeline.process(store, note, allowDeleteWithoutSpeech = !note.named, renameToTitle = !note.named)
                             if (outcome is Outcome.Renamed && outcome.newBase != outcome.oldBase) unread.rename(outcome.oldBase, outcome.newBase)
                             cloudWorks(app)
+                            null
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
                             android.util.Log.w(TAG, "Transcribing ${note.fileName} failed: ${e.message}")   // the note shows as not processed
-                            CloudFailure.of(e).let { if (it.passes) failure = it }
+                            CloudFailure.of(e)
                         }
+                        if (why?.passes == true) failure = why
+                        if (outage.endsRun(why)) break   // the service cannot be reached: the rest waits for the retry
                     }
                     failure?.let { retryLater(app, it, fromRetry = isRetry) }
                     unread.sync(settings.folderUri, store.list().map { it.baseName })

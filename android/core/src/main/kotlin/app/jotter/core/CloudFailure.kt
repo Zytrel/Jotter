@@ -56,3 +56,18 @@ enum class CloudFailure(val passes: Boolean) {
         fun offlineWaitMinutes(failures: Int): Long = OFFLINE_WAIT_MINUTES[(failures - 1).coerceIn(OFFLINE_WAIT_MINUTES.indices)]
     }
 }
+
+/**
+ * Watches a run over several recordings for an outage. Two tries in a row that did not get through mean that the service cannot
+ * be reached: the rest of the run would fail the same way, and every try keeps the radio on until it gives up. One alone does
+ * not end the run, because a single recording that cannot be read looks the same and must not hold up the others.
+ */
+class OutageWatch {
+    private var inARow = 0
+
+    /** Takes the result of a try ([failure] is null when it worked); true when the run should end here. */
+    fun endsRun(failure: CloudFailure?): Boolean {
+        inARow = if (failure == CloudFailure.Offline) inARow + 1 else 0
+        return inARow >= 2
+    }
+}

@@ -150,6 +150,20 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         return LoadState().Files.Values.Any(e => FileNames.Same(e.Name, name) && File.Exists(path) && !LocalChanged(e, path));
     }
 
+    /// <summary>
+    /// Did another device change, rename or remove this file on Drive since the last sync here? Asked right before Jotter replaces
+    /// a transcript by itself (transcribing again after an outage): of two changed sides the newer one wins, so an edit that
+    /// another device made a moment earlier would lose against the new transcript. One request; false for a file the sync does not know.
+    /// </summary>
+    public async Task<bool> ChangedOnDriveAsync(string path, CancellationToken ct = default)
+    {
+        var name = Path.GetFileName(path);
+        var known = LoadState().Files.FirstOrDefault(e => FileNames.Same(e.Value.Name, name));
+        if (known.Key == null) return false;
+        var remote = (await api.ListAsync(folderId, ct)).FirstOrDefault(f => f.Id == known.Key);
+        return remote == null || !remote.Name.Equals(known.Value.Name, StringComparison.Ordinal) || !remote.SameAs(known.Value.Remote);
+    }
+
     /// <summary>A file of the note is open in another program, or cannot be read, renamed or removed.</summary>
     public const string FileProblem = "file";
     /// <summary>The note was renamed on Drive to a name another file has here.</summary>

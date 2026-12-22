@@ -87,4 +87,35 @@ public class NoteRunnerTests : IDisposable
         Assert.Equal(0, r.Errors); Assert.True(noSpeech.Contains(p));
         Assert.Empty(ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech).Todo);
     }
+
+    [Fact] public async Task A_starred_recording_without_speech_is_not_transcribed_again_at_every_start()
+    {
+        var state = Directory.CreateTempSubdirectory("jotter").FullName;
+        try
+        {
+            var p = Make("Neue Aufnahme.m4a", 5);
+            var stars = new Stars(Path.Combine(state, "stars.json"));
+            stars.Set("Neue Aufnahme", true);
+            var memory = Path.Combine(state, "no-speech.json");
+            var t = new FakeTranscriber(_ => "");
+            var proc = new NoteProcessor(new FakeAudio(), t, new HeuristicTitleGenerator()) { Stars = stars };
+
+            // Every start of the app begins with an empty memory in RAM; only the file carries over.
+            for (var start = 0; start < 3; start++)
+            {
+                var noSpeech = new NoSpeechMemory(memory);
+                var plan = ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech);
+                await NoteRunner.RunAsync(plan, proc, noSpeech, new NoSpeechMemory(), () => false, default);
+                Assert.False(NoteProcessor.HasPending(dir, noSpeech, new NoSpeechMemory()));
+            }
+            Assert.True(File.Exists(p));     // the star kept it
+            Assert.Equal(1, t.Calls);
+
+            File.WriteAllText(p, "recorded again");   // other content: one more look
+            var changed = new NoSpeechMemory(memory);
+            await NoteRunner.RunAsync(ScanPlan.Build(NoteProcessor.ListFiles(dir), changed), proc, changed, new NoSpeechMemory(), () => false, default);
+            Assert.Equal(2, t.Calls);
+        }
+        finally { Directory.Delete(state, true); }
+    }
 }
