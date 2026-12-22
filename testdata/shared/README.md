@@ -11,6 +11,7 @@ cases for those rules as data. Both test suites read them and must give the same
 | `note-info.json` | `SharedCoreTests.Note_info` | `SharedCoreTest.noteInfo` |
 | `transcript-source.json` | `SharedCoreTests.Transcript_source` | `SharedCoreTest.transcriptSource` |
 | `stars.json` | `SharedCoreTests.Stars_rules` | `SharedCoreTest.starRules` |
+| `cloud-failure.json` | `SharedCoreTests.Cloud_failure` | `SharedCoreTest.cloudFailure` |
 | `audio.json` | `SharedCoreTests.Audio_rules` | `SharedCoreTest.audioRules` |
 | `drive-sync.json` | `SharedDriveSyncTests.Drive_sync` | `SharedDriveSyncTest.driveSync` |
 
@@ -39,6 +40,11 @@ time". In `renamedFor`, `fallback` is the file time used when the name has none 
 `settle`: `files` are `[file id, name, created (minutes), note id or ""]`; new ids are handed out as `new1`, `new2`, ... in the
 order the rule asks for them; `expect` is the map of changes (file id to note id). Also `valid`, `freeName` (`taken` is compared
 without case), `transcriptName` and `isTranscript`.
+
+## cloud-failure.json
+
+`status`: the HTTP status and body of a failed request to an online service. `Offline` and `Busy` pass by themselves and are tried
+again later, `Account` (key, credit) and `Rejected` (this request) are not.
 
 ## audio.json
 

@@ -16,9 +16,11 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import app.jotter.R
 import app.jotter.cloud.Connectivity
 import app.jotter.core.ApiProvider
+import app.jotter.core.CloudFailure
 import app.jotter.cloud.DriveManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -45,11 +47,17 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
     }
 
     override suspend fun doWork(): Result {
-        if (appOpen > 0) return Result.success()   // the open app's view model picks the recording up (see [received])
+        if (appOpen > 0) {   // the open app's view model picks the recording up (see [received])
+            if (isRetry) _received.tryEmit(Unit)
+            return Result.success()
+        }
         // The view model also lives while the app is minimized and reacts to [received] too: the lock keeps the two from
         // processing (and paying for) the same recording at once, and what is listed below is what the other one left.
         return processLock.withLock { process() }
     }
+
+    /** Started by [retryLater]: recordings wait because the cloud service was away. */
+    private val isRetry get() = inputData.getBoolean(RETRY, false)
 
     private suspend fun process(): Result {
         val app = applicationContext as Application
@@ -84,16 +92,20 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                     enqueue(app, needsNetwork = true)   // try again as soon as there is a connection
                 } else if (pending.isNotEmpty()) {
                     val pipeline = Pipeline(app, settings, secrets)
+                    var failure: CloudFailure? = null
                     pending.forEach { note ->
                         try {
                             val outcome = pipeline.process(store, note, allowDeleteWithoutSpeech = !note.named, renameToTitle = !note.named)
                             if (outcome is Outcome.Renamed && outcome.newBase != outcome.oldBase) unread.rename(outcome.oldBase, outcome.newBase)
+                            cloudWorks(app)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
                             android.util.Log.w(TAG, "Transcribing ${note.fileName} failed: ${e.message}")   // the note shows as not processed
+                            CloudFailure.of(e).let { if (it.passes) failure = it }
                         }
                     }
+                    failure?.let { retryLater(app, it, fromRetry = isRetry) }
                     unread.sync(settings.folderUri, store.list().map { it.baseName })
                 }
             }
@@ -114,6 +126,41 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
         private const val CHANNEL = "processing"
         private const val NOTIFICATION_ID = 7202
         private const val UNIQUE = "wear-process"
+        private const val UNIQUE_RETRY = "cloud-retry"
+        private const val RETRY = "retry"
+        private const val FAILURES = "failures"
+        private const val OFFLINE_WAIT_MINUTES = 10L
+
+        private fun retryPrefs(context: Context) = context.getSharedPreferences("cloud_retry", Context.MODE_PRIVATE)
+
+        /** The cloud service transcribed something: the waits start short again. */
+        fun cloudWorks(context: Context) {
+            val prefs = retryPrefs(context)
+            if (prefs.getInt(FAILURES, 0) != 0) prefs.edit().putInt(FAILURES, 0).apply()
+        }
+
+        /**
+         * Recordings could not be transcribed because the cloud service is away for the moment ([why] passes): tries them again when
+         * there is a connection, with growing waits while the service itself is in trouble, whether or not the app is open then.
+         */
+        fun retryLater(context: Context, why: CloudFailure, fromRetry: Boolean = false) {
+            val minutes = if (why == CloudFailure.Offline) {
+                if (Connectivity.isOnline(context)) OFFLINE_WAIT_MINUTES else 0L   // without a network the constraint below waits
+            } else {
+                val prefs = retryPrefs(context)
+                val failures = prefs.getInt(FAILURES, 0) + 1
+                prefs.edit().putInt(FAILURES, failures).apply()
+                CloudFailure.waitMinutes(failures) ?: return
+            }
+            val request = OneTimeWorkRequestBuilder<WearProcessWorker>()
+                .setInputData(workDataOf(RETRY to true))
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setInitialDelay(minutes, java.util.concurrent.TimeUnit.MINUTES)
+                .build()
+            // Replacing would cancel the retry that is running right now, so that one is followed instead.
+            val policy = if (fromRetry) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE
+            WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_RETRY, policy, request)
+        }
 
         /** Number of visible activities: while the app is on screen its view model does the processing itself. */
         @Volatile var appOpen = 0

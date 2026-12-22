@@ -11,6 +11,7 @@ import app.jotter.audio.Recorder
 import app.jotter.cloud.Connectivity
 import app.jotter.cloud.DriveManager
 import app.jotter.core.ApiProvider
+import app.jotter.core.CloudFailure
 import app.jotter.core.NoteNaming
 import app.jotter.data.TranscriptSources
 import app.jotter.data.WearProcessWorker
@@ -286,20 +287,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun runPipeline(store: NoteStore, pending: List<Note>) {
         if (pending.isEmpty()) return
         val pipeline = Pipeline(getApplication(), _state.value.settings, secrets)
+        var failure: CloudFailure? = null
         pending.forEachIndexed { i, note ->
             _state.update { it.copy(status = Status.Working(i, pending.size)) }
-            runOne(store, pipeline, note, allowDelete = !note.named, renameToTitle = !note.named)
+            runOne(store, pipeline, note, allowDelete = !note.named, renameToTitle = !note.named)?.let { if (it.passes) failure = it }
         }
+        failure?.let { WearProcessWorker.retryLater(getApplication(), it) }   // the service is only away for the moment
         _state.update { it.copy(status = Status.Idle) }
         readNotes(store)
         withContext(Dispatchers.IO) { unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
         publish(all)
     }
 
-    private suspend fun runOne(store: NoteStore, pipeline: Pipeline, note: Note, allowDelete: Boolean, renameToTitle: Boolean = true) {
+    /** Returns why the cloud service could not be used, or null. */
+    private suspend fun runOne(store: NoteStore, pipeline: Pipeline, note: Note, allowDelete: Boolean, renameToTitle: Boolean = true): CloudFailure? {
         try {
             val outcome = withContext(Dispatchers.IO) { pipeline.process(store, note, allowDelete, renameToTitle) }
             errors.remove(note.baseName)
+            WearProcessWorker.cloudWorks(getApplication())
             if (outcome is Outcome.Renamed && outcome.newBase != outcome.oldBase) {
                 unread.rename(outcome.oldBase, outcome.newBase)
                 player.renamed(outcome.oldBase, outcome.newBase, NoteNaming.titleOf(outcome.newBase))
@@ -312,7 +317,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             errors.remove(note.baseName)
         } catch (e: Exception) {
             errors[note.baseName] = e.message ?: e.javaClass.simpleName
+            return CloudFailure.of(e)
         }
+        return null
     }
 
     private suspend fun readNotes(store: NoteStore) {

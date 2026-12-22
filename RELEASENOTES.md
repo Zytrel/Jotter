@@ -12,6 +12,8 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 - Windows and Android: star a recording to protect it from deleting, by hand or by clean-up; stars sync through Google Drive.
 - Windows and Android: an info button shows file name, format, bitrate and more about a recording, including how it was transcribed and whether it is synced.
+- Windows: notes transcribed locally because the online service was briefly away are transcribed again online by themselves. Edited notes stay as they are.
+- Android: recordings left over while the cloud service was away are transcribed later by themselves.
 
 ## 1.1.3-Alpha3 (2026-12-22)
 

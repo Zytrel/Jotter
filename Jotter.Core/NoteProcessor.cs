@@ -19,6 +19,9 @@ public record ProcessResult(string OriginalPath, string? NewPath, string Transcr
 
 public sealed class NoSpeechException(string message) : InvalidOperationException(message);
 
+/// <summary>The caller did not allow the note to be replaced now; nothing was changed.</summary>
+public sealed class NoteInUseException() : InvalidOperationException("The note is in use.");
+
 /// <summary>Fully automatic processing of new recordings: transcribe, delete if no speech, normalize, title, rename, write .txt.</summary>
 public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGenerator titles, ITranscriptCorrector? corrector = null, Action<ProgressInfo>? report = null, OriginalBackup? backup = null)
 {
@@ -28,8 +31,8 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     public bool Trim { get; init; }
     /// <summary>Starred recordings are never deleted, and a star goes along when a note is renamed.</summary>
     public Stars? Stars { get; init; }
-    /// <summary>Called with the path of every transcript written from a recording.</summary>
-    public Action<string>? TranscriptWritten { get; init; }
+    /// <summary>Called with the path of every transcript written from a recording, and whether the note got its title from it (false: the name was kept).</summary>
+    public Action<string, bool>? TranscriptWritten { get; init; }
 
     public static readonly string[] Extensions = [".m4a", ".mp3", ".wav", ".aac", ".ogg", ".flac"];
 
@@ -208,7 +211,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         }
         Log.Info($"Renamed to {newPath}");
         Stars?.Move(oldName, name);
-        TranscriptWritten?.Invoke(Path.Combine(folder, name + ".txt"));
+        TranscriptWritten?.Invoke(Path.Combine(folder, name + ".txt"), true);
         return new(path, newPath, text, false);
     }
 
@@ -258,7 +261,8 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     /// Transcribes an already processed note again (audio is not changed) and overwrites its .txt. Never deletes or renames anything.
     /// Throws if no speech is found, so a good transcript is not replaced by an empty one.
     /// </summary>
-    public async Task<string> RetranscribeAsync(string audioPath, CancellationToken ct = default)
+    /// <param name="mayReplace">Asked right before anything is written; false leaves the note as it is (<see cref="NoteInUseException"/>).</param>
+    public async Task<string> RetranscribeAsync(string audioPath, CancellationToken ct = default, Func<bool>? mayReplace = null)
     {
         Log.Info($"Re-transcribing {audioPath}");
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
@@ -272,8 +276,9 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         if (corrector != null) { report?.Invoke(new ProgressInfo(ProgressKind.Correcting)); text = await corrector.CorrectAsync(text, ct); }
         ct.ThrowIfCancellationRequested();   // the old transcript stays untouched when cancelled
         EnsureUnchanged(audioPath, before);   // never keep a transcript of a recording that is still being synced
+        if (mayReplace?.Invoke() == false) throw new NoteInUseException();
         AtomicFile.WriteAllText(Path.ChangeExtension(audioPath, ".txt"), text);
-        TranscriptWritten?.Invoke(Path.ChangeExtension(audioPath, ".txt"));
+        TranscriptWritten?.Invoke(Path.ChangeExtension(audioPath, ".txt"), false);
         return text;
     }
 
@@ -285,7 +290,8 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     /// "yyyy-MM-dd HHmm (n) - Title". The time (and counter, if the name already has one in this format) is kept; names in
     /// older formats ("2026-12-06 11-35 - Recording") get the current format. Nothing changes on disk when cancelled or on failure.
     /// </summary>
-    public async Task<RetranscribeResult> RetranscribeAndRenameAsync(string audioPath, CancellationToken ct = default)
+    /// <param name="mayReplace">As for <see cref="RetranscribeAsync"/>.</param>
+    public async Task<RetranscribeResult> RetranscribeAndRenameAsync(string audioPath, CancellationToken ct = default, Func<bool>? mayReplace = null)
     {
         Log.Info($"Re-transcribing and renaming {audioPath}");
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
@@ -299,6 +305,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         var title = await TitleAsync(text, ct);
         ct.ThrowIfCancellationRequested();   // nothing has changed on disk yet
         EnsureUnchanged(audioPath, before);   // a recording that grew meanwhile would get a transcript of only its first part
+        if (mayReplace?.Invoke() == false) throw new NoteInUseException();
 
         var folder = Path.GetDirectoryName(audioPath)!;
         var oldName = Path.GetFileNameWithoutExtension(audioPath);
@@ -306,11 +313,11 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
             .Where(n => !FileNames.Same(n, oldName));
         var name = NoteNaming.RenamedFor(oldName, title, others, File.GetCreationTime(audioPath), File.GetLastWriteTime(audioPath));
         var oldTxt = Path.ChangeExtension(audioPath, ".txt");
-        if (name == oldName) { AtomicFile.WriteAllText(oldTxt, text); TranscriptWritten?.Invoke(oldTxt); Log.Info("Transcript replaced, the name stays " + oldName); return new(text, audioPath); }
+        if (name == oldName) { AtomicFile.WriteAllText(oldTxt, text); TranscriptWritten?.Invoke(oldTxt, true); Log.Info("Transcript replaced, the name stays " + oldName); return new(text, audioPath); }
 
         var newPath = Path.Combine(folder, name + Path.GetExtension(audioPath));
         var newTxt = Path.Combine(folder, name + ".txt");
-        if (File.Exists(newPath) || File.Exists(newTxt)) { AtomicFile.WriteAllText(oldTxt, text); TranscriptWritten?.Invoke(oldTxt); return new(text, audioPath); }   // never overwrite another note
+        if (File.Exists(newPath) || File.Exists(newTxt)) { AtomicFile.WriteAllText(oldTxt, text); TranscriptWritten?.Invoke(oldTxt, true); return new(text, audioPath); }   // never overwrite another note
         File.Move(audioPath, newPath);
         try { AtomicFile.WriteAllText(newTxt, text); }
         catch
@@ -321,7 +328,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         try { if (File.Exists(oldTxt)) File.Delete(oldTxt); } catch (Exception ex) { Log.Error("Could not delete the old transcript " + oldTxt, ex); }
         Log.Info($"Renamed to {newPath}");
         Stars?.Move(oldName, name);
-        TranscriptWritten?.Invoke(newTxt);
+        TranscriptWritten?.Invoke(newTxt, true);
         return new(text, newPath);
     }
 

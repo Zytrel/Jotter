@@ -83,6 +83,24 @@
       }
     },
     {
+      "case": "a note transcribed again here keeps its Drive files and note id",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Local title.m4a", "content": "recorded", "as": "a", "noteId": "6f9619ff-8b86-4d01-b42d-00cf4fc964ff"},
+        {"drive": "put", "name": "2026-12-21 0503 - Local title.txt", "content": "local text", "as": "t", "noteId": "6f9619ff-8b86-4d01-b42d-00cf4fc964ff"},
+        {"sync": "A"},
+        {"local": "rename", "from": "2026-12-21 0503 - Local title.m4a", "to": "2026-12-21 0503 - Better title.m4a"},
+        {"local": "put", "name": "2026-12-21 0503 - Better title.txt", "content": "better text"},
+        {"local": "delete", "name": "2026-12-21 0503 - Local title.txt"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Better title.m4a": "recorded", "2026-12-21 0503 - Better title.txt": "better text"},
+        "local": {"A": {"2026-12-21 0503 - Better title.m4a": "recorded", "2026-12-21 0503 - Better title.txt": "better text"}},
+        "files": {"a": "2026-12-21 0503 - Better title.m4a"},
+        "noteOf": {"2026-12-21 0503 - Better title.m4a": "6f9619ff-8b86-4d01-b42d-00cf4fc964ff", "2026-12-21 0503 - Better title.txt": "6f9619ff-8b86-4d01-b42d-00cf4fc964ff"}
+      }
+    },
+    {
       "case": "a recording titled and normalized here keeps its Drive file",
       "steps": [
         {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},

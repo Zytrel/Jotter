@@ -1,0 +1,16 @@
+{
+  "status": [
+    { "status": 401, "body": "{\"error\":{\"code\":\"invalid_api_key\"}}", "expect": "Account" },
+    { "status": 402, "body": "Payment required", "expect": "Account" },
+    { "status": 403, "body": "Forbidden", "expect": "Account" },
+    { "case": "VPN exit refused by Groq", "status": 403, "body": "Access denied. Please check your network settings.", "expect": "Offline" },
+    { "case": "OpenAI without credit", "status": 429, "body": "{\"error\":{\"code\":\"insufficient_quota\"}}", "expect": "Account" },
+    { "status": 429, "body": "Rate limit reached", "expect": "Busy" },
+    { "status": 408, "body": "", "expect": "Busy" },
+    { "status": 500, "body": "", "expect": "Busy" },
+    { "status": 503, "body": "", "expect": "Busy" },
+    { "status": 400, "body": "Invalid file format", "expect": "Rejected" },
+    { "status": 404, "body": "model_not_found", "expect": "Rejected" },
+    { "case": "recording too large", "status": 413, "body": "", "expect": "Rejected" }
+  ]
+}
