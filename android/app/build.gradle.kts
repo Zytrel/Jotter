@@ -16,6 +16,7 @@ plugins {
 
 // Version shared with Windows and Wear: version.properties in the repo root.
 val jotterVersion = Properties().apply { file("../../version.properties").inputStream().use { load(it) } }
+apply(from = "../../version-code.gradle.kts")
 
 android {
     namespace = "app.jotter"
@@ -25,7 +26,8 @@ android {
         applicationId = "app.jotter"
         minSdk = 26
         targetSdk = 35
-        versionCode = jotterVersion.getProperty("versionCode").toInt()
+        // TT PPP RR VV, see version-code.gradle.kts.
+        versionCode = targetSdk!! * 10_000_000 + (extra["jotterVersionCodeBase"] as Int) + 1
         versionName = jotterVersion.getProperty("versionName")
     }
 
