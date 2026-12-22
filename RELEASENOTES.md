@@ -4,9 +4,11 @@ Notable changes to Jotter for Windows, Android and Wear OS. Newest first. German
 
 Both files are built into the apps and shown under Settings > Release Notes. Keep them in step: same headings ("## Unreleased" or "## Version (date)") and the same number of entries.
 
-Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals.
+Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. From 1.1.3-Alpha3 on, sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones).
 
 ## 1.1.3-Alpha3 (2026-12-22)
+
+### Fixed
 
 - Windows and Android: a file that is in use no longer stops Google Drive sync; it follows on the next sync.
 
