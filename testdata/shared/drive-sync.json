@@ -988,6 +988,21 @@
         "local": {"A": {"2026-12-21 0503 - Idee.m4a": "recorded", "2026-12-21 0503 - Kopie.m4a": "recorded"}}
       }
     }
+,
+    {
+      "case": "an upload whose answer was lost is not sent again after another device titled and edited the file",
+      "steps": [
+        {"local": "put", "name": "2026-12-21 0503.m4a", "content": "recorded"},
+        {"sync": "A", "loseAnswer": "a", "fails": true},
+        {"drive": "change", "file": "a", "name": "2026-12-21 0503 - Idee.m4a", "content": "normalized", "origin": "recorded"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "normalized"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "normalized"}},
+        "files": {"a": "2026-12-21 0503 - Idee.m4a"}
+      }
+    }
   ],
   "differences": []
 }

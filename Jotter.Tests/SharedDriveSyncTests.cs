@@ -28,6 +28,8 @@ public class SharedDriveSyncTests
         public JsonArray? DuringDownload, AfterUpload;
         public Action<JsonArray>? Run;
         public int FailUpdateAt, Updates;
+        /// <summary>The next new file arrives, but its answer is lost: it is passed here and the upload fails.</summary>
+        public Action<Item>? LoseAnswer;
 
         public Item Get(string id) => Items.Single(i => i.Meta.Id == id && !i.Trashed);
 
@@ -73,6 +75,7 @@ public class SharedDriveSyncTests
         public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, CancellationToken ct = default)
         {
             var item = Put(name, File.ReadAllText(localPath), noteId);
+            if (LoseAnswer is { } lost) { LoseAnswer = null; lost(item); throw new IOException("answer lost"); }
             Once(ref AfterUpload);
             return Task.FromResult(item.Meta);
         }
@@ -219,6 +222,7 @@ public class SharedDriveSyncTests
             drive.DuringDownload = step["duringDownload"]?.AsArray();
             drive.AfterUpload = step["afterUpload"]?.AsArray();
             drive.FailUpdateAt = step["failUpdateAt"]?.GetValue<int>() is int n ? drive.Updates + n : 0;
+            if (Str(step["loseAnswer"]) is { } lostAs) drive.LoseAnswer = item => aliases[lostAs] = item;
             var fails = step["fails"]?.GetValue<bool>() == true;
             Exception? error = null;
             var locks = (step["locked"] is JsonArray l ? Strings(l) : []).Select(n => File.Open(dev.PathOf(n), FileMode.Open, FileAccess.ReadWrite, FileShare.None)).ToList();
@@ -226,6 +230,7 @@ public class SharedDriveSyncTests
             locks.ForEach(f => f.Dispose());
             drive.DuringDownload = drive.AfterUpload = null;
             drive.FailUpdateAt = 0;
+            drive.LoseAnswer = null;
             if (fails) Assert.True(error != null, "the sync was expected to fail");
             else if (error != null) throw new Exception("sync on " + which + " failed", error);
         }
