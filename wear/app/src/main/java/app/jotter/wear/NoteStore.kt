@@ -1,32 +1,60 @@
 package app.jotter.wear
 
 import android.content.Context
+import android.media.MediaMetadataRetriever
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
 import java.io.File
+import java.time.Instant
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 /** A recorded note that has not been acknowledged by the phone yet. */
 data class PendingNote(val header: NoteHeader, val audio: File, val meta: File, val lastSentAt: Long)
 
+/** A recording that is on the watch. [sent] means the phone confirmed it, so the watch only holds a copy. */
+data class WatchNote(val id: String, val startedAt: OffsetDateTime, val durationMs: Long, val sent: Boolean, val audio: File)
+
 /**
- * Notes live in the app's private storage: `<id>.m4a` plus `<id>.json` (header fields and the time of the last
- * send attempt). A note is deleted only when the phone acknowledged it.
+ * Notes live in the app's private storage: `<id>.m4a` plus a sidecar. `<id>.json` (header fields and the time of the last send
+ * attempt) means queued; `<id>.sent` (the same and the time of the confirmation) means the phone has it and the watch keeps a
+ * copy because "Delete after sync" is off. If both exist, the note counts as queued. A queued note is deleted only when the
+ * phone acknowledged it or the user deletes it.
  */
-class NoteStore private constructor(context: Context) {
-    private val appContext = context.applicationContext
-    private val dir = File(context.filesDir, "notes").apply { mkdirs() }
+class NoteStore internal constructor(
+    private val dir: File,
+    private val deleteAfterSync: () -> Boolean,
+    private val keepDays: () -> Int,
+    private val lengthOf: (File) -> Long,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
     private val _pending = MutableStateFlow(0)
+    private val _notes = MutableStateFlow(emptyList<WatchNote>())
+    private val _sending = MutableStateFlow<String?>(null)
     val pendingCount: StateFlow<Int> = _pending
+
+    /** Everything on the watch: the queued notes, then the sent ones, each newest first. */
+    val notes: StateFlow<List<WatchNote>> = _notes
+
+    /** The id of the note that is going out right now. */
+    val sending: StateFlow<String?> = _sending
     val sendTracker = SendTracker()
 
+    /** The note that is open in the player; it is not cleared away under the user. */
+    private var held: String? = null
+
     init {
-        refresh()
+        dir.mkdirs()
     }
+
+    private fun audio(id: String) = File(dir, "$id.m4a")
+    private fun queued(id: String) = File(dir, "$id.json")
+    private fun kept(id: String) = File(dir, "$id.sent")
 
     /** A new, empty file to record into. */
     fun newRecordingFile(id: String): File = File(dir, "$id.m4a.part")
@@ -40,9 +68,14 @@ class NoteStore private constructor(context: Context) {
             startedAt = OffsetDateTime.now().minus(durationMs, ChronoUnit.MILLIS).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
             durationMs = durationMs,
         )
-        val audio = File(dir, "$id.m4a")
-        if (!recording.renameTo(audio)) return
-        File(dir, "$id.json").writeText(metaJson(header, 0L))
+        synchronized(QUEUE) {
+            // The sidecar first: audio without one would be taken for a note that was sent long ago.
+            queued(id).writeText(metaJson(header, 0L).toString())
+            if (!recording.renameTo(audio(id))) {
+                queued(id).delete()
+                return
+            }
+        }
         refresh()
     }
 
@@ -51,57 +84,158 @@ class NoteStore private constructor(context: Context) {
         recording.delete()
     }
 
-    fun pending(): List<PendingNote> =
-        (dir.listFiles { f -> f.name.endsWith(".json") } ?: emptyArray())
-            .mapNotNull { meta ->
-                runCatching {
-                    val json = JSONObject(meta.readText())
-                    val id = json.getString("id")
-                    val audio = File(dir, "$id.m4a")
-                    if (!audio.exists()) return@runCatching null
-                    PendingNote(
-                        NoteHeader(id, json.getString("startedAt"), json.getLong("durationMs")),
-                        audio,
-                        meta,
-                        json.optLong("lastSentAt", 0L),
-                    )
-                }.getOrNull()
-            }
-            .sortedBy { it.header.startedAt }
+    fun pending(): List<PendingNote> = files(".json")
+        .mapNotNull { meta ->
+            runCatching {
+                val json = JSONObject(meta.readText())
+                val id = json.getString("id")
+                if (!audio(id).exists()) return@runCatching null
+                PendingNote(header(json), audio(id), meta, json.optLong("lastSentAt", 0L))
+            }.getOrNull()
+        }
+        .sortedBy { it.header.startedAt }
+
+    /**
+     * Marks the note as going out, so that it cannot be deleted meanwhile. False when it is no longer queued: the user deleted
+     * it or the phone confirmed it since the pass began.
+     */
+    fun beginSend(note: PendingNote): Boolean = synchronized(QUEUE) {
+        if (!note.meta.exists() || !note.audio.exists()) return false
+        _sending.value = note.header.id
+        true
+    }
+
+    fun endSend() {
+        _sending.value = null
+    }
 
     /**
      * Notes the time of a send. The phone may have confirmed the note while it was being sent: then the note has already left
      * the queue, and writing the time would put it back (sent again, or counted as waiting for good).
      */
     fun markSent(note: PendingNote) {
-        stampSent(note.meta, metaJson(note.header, System.currentTimeMillis()))
+        stampSent(note.meta, metaJson(note.header, clock()).toString())
     }
 
     /** Called when the phone confirmed the note. */
     fun acknowledge(id: String) {
         synchronized(QUEUE) {
-            // The sidecar leaves the queue either way; the audio stays only when "Delete after sync" is off.
-            if (WatchSettings.get(appContext).deleteAfterSync.value) File(dir, "$id.m4a").delete()
-            File(dir, "$id.json").delete()
+            val meta = queued(id)
+            // A second confirmation, or one for a note the user has deleted, changes nothing.
+            if (meta.exists()) {
+                val delete = deleteAfterSync()
+                if (delete && held != id) audio(id).delete()
+                // An open note stays until the player is closed, then it goes ("drop").
+                if (audio(id).exists()) {
+                    runCatching { keep(JSONObject(meta.readText()).put("sentAt", clock()).put("drop", delete)) }
+                }
+                meta.delete()
+            }
         }
         refresh()
         sendTracker.acknowledged(_pending.value)
     }
 
-    fun refresh() {
-        _pending.value = dir.listFiles { f -> f.name.endsWith(".json") }?.size ?: 0
+    /** Deletes a recording from the watch for good. False when it is just being sent. */
+    fun delete(id: String): Boolean {
+        synchronized(QUEUE) {
+            if (_sending.value == id) return false
+            // The audio first: should this be cut short, a sidecar alone is harmless.
+            remove(id)
+        }
+        refresh()
+        if (_pending.value == 0) sendTracker.idle()
+        return true
     }
+
+    /** Protects [id] from being cleared away while it is open. */
+    fun hold(id: String) = synchronized(QUEUE) { held = id }
+
+    fun release(id: String) {
+        synchronized(QUEUE) { if (held == id) held = null }
+        clearSent()
+    }
+
+    /** Housekeeping, off the main thread: takes in copies kept by earlier versions and clears sent notes that are due. */
+    fun tidy() {
+        adopt()
+        clearSent()
+    }
+
+    /** Earlier versions kept the audio of a sent note without its sidecar. Its time limit starts now. */
+    private fun adopt() {
+        fun orphans() = files(".m4a").filter { id(it).let { id -> !queued(id).exists() && !kept(id).exists() } }
+        for (file in synchronized(QUEUE) { orphans() }) {
+            val length = lengthOf(file)   // reads the file, so not under the lock
+            synchronized(QUEUE) {
+                if (file in orphans()) {
+                    val started = Instant.ofEpochMilli(file.lastModified() - length).atZone(ZoneId.systemDefault()).toOffsetDateTime()
+                    val header = NoteHeader(id(file), started.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME), length)
+                    runCatching { keep(metaJson(header, 0L).put("sentAt", clock())) }
+                }
+            }
+        }
+    }
+
+    /** Removes sent notes whose time is up. Queued notes are never touched: they exist nowhere else. */
+    private fun clearSent() {
+        synchronized(QUEUE) {
+            // With "Delete after sync" on, the time limit is not shown and does not apply.
+            val days = if (deleteAfterSync()) 0 else keepDays()
+            for (meta in files(".sent")) {
+                val id = id(meta)
+                if (id == held || queued(id).exists()) continue
+                val json = runCatching { JSONObject(meta.readText()) }.getOrNull() ?: continue
+                if (!audio(id).exists() || json.optBoolean("drop") || isDue(json.optLong("sentAt"), days, clock())) remove(id)
+            }
+        }
+        refresh()
+    }
+
+    fun refresh() = synchronized(QUEUE) {
+        val waiting = pending().map { watchNote(it.header, sent = false) }
+        val sent = files(".sent").filter { !queued(id(it)).exists() && audio(id(it)).exists() }
+            .mapNotNull { meta -> runCatching { watchNote(header(JSONObject(meta.readText())), sent = true) }.getOrNull() }
+        _pending.value = waiting.size
+        _notes.value = (waiting + sent).sortedWith(compareBy<WatchNote> { it.sent }.thenByDescending { it.startedAt.toInstant() })
+    }
+
+    private fun files(ending: String): List<File> = dir.listFiles { f -> f.name.endsWith(ending) }?.toList() ?: emptyList()
+
+    private fun id(file: File) = file.name.substringBeforeLast('.')
+
+    private fun remove(id: String) {
+        audio(id).delete()
+        queued(id).delete()
+        kept(id).delete()
+    }
+
+    private fun keep(json: JSONObject) {
+        val target = kept(json.getString("id"))
+        val next = File(dir, target.name + ".tmp")
+        next.writeText(json.toString())
+        if (!next.renameTo(target)) next.delete()
+    }
+
+    private fun watchNote(header: NoteHeader, sent: Boolean) =
+        WatchNote(header.id, OffsetDateTime.parse(header.startedAt), header.durationMs, sent, audio(header.id))
+
+    private fun header(json: JSONObject) =
+        NoteHeader(json.getString("id"), json.getString("startedAt"), json.getLong("durationMs"))
 
     private fun metaJson(header: NoteHeader, lastSentAt: Long) = JSONObject()
         .put("id", header.id)
         .put("startedAt", header.startedAt)
         .put("durationMs", header.durationMs)
         .put("lastSentAt", lastSentAt)
-        .toString()
 
     companion object {
-        /** Guards a note's sidecar between the send loop and the phone's confirmation. */
+        /** Guards a note's files between the send loop, the phone's confirmation and the user. */
         private val QUEUE = Any()
+
+        /** Whether a note confirmed at [sentAt] has been kept for [days] days; 0 days means "never". */
+        internal fun isDue(sentAt: Long, days: Int, now: Long): Boolean =
+            days > 0 && sentAt > 0L && now - sentAt >= TimeUnit.DAYS.toMillis(days.toLong())
 
         /**
          * Replaces the sidecar [meta] with [json] only while it is still there (still queued). Written next to it and renamed
@@ -115,12 +249,30 @@ class NoteStore private constructor(context: Context) {
             true
         }
 
+        private fun audioLength(file: File): Long = runCatching {
+            val reader = MediaMetadataRetriever()
+            try {
+                reader.setDataSource(file.absolutePath)
+                reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong()
+            } finally {
+                reader.release()
+            }
+        }.getOrNull() ?: 0L
+
         @Volatile
         private var instance: NoteStore? = null
 
+        /** The list starts empty; [refresh] or [tidy] fills it. */
         fun get(context: Context): NoteStore =
             instance ?: synchronized(this) {
-                instance ?: NoteStore(context.applicationContext).also { instance = it }
+                instance ?: WatchSettings.get(context).let { settings ->
+                    NoteStore(
+                        dir = File(context.applicationContext.filesDir, "notes"),
+                        deleteAfterSync = { settings.deleteAfterSync.value },
+                        keepDays = { settings.keepDays.value },
+                        lengthOf = ::audioLength,
+                    ).also { instance = it }
+                }
             }
     }
 }
