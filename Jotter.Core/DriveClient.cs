@@ -81,7 +81,24 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
 {
     public AudioEditHistory? AudioHistory { get; init; }
     const string Fields = "id,name,mimeType,size,md5Checksum,sha256Checksum,headRevisionId,createdTime,modifiedTime,properties";
-    readonly HttpClient http = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+    /// <summary>One set of connections for all Drive requests of the app: a client of its own per sync opened new ones every two minutes.</summary>
+    static readonly HttpClient Shared = new() { Timeout = TimeSpan.FromMinutes(10) };
+    /// <summary>For sending a file's content: how long that may take depends on its size (<see cref="UploadLimit"/>), not on one fixed time.</summary>
+    static readonly HttpClient SharedTransfers = new() { Timeout = Timeout.InfiniteTimeSpan };
+    readonly HttpClient http = http ?? Shared;
+    readonly HttpClient transfers = http ?? SharedTransfers;
+
+    /// <summary>A download ends when no data came for this long (see <see cref="CopyAsync"/>).</summary>
+    public TimeSpan StallLimit { get; init; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// How long the upload of a file of this size may take: ten minutes, and a minute more for every 2 MB (about 270 kbit/s still
+    /// gets through). One fixed time cut a long recording off on a slow line, and every sync after it started over from the beginning.
+    /// </summary>
+    public static TimeSpan UploadLimit(long bytes) => TimeSpan.FromMinutes(10 + Math.Ceiling(Math.Max(0, bytes) / (2.0 * 1024 * 1024)));
+
+    /// <summary>The same kind of failure as a request that ran into the client's time limit, so everything that handles that one handles this too.</summary>
+    static TaskCanceledException TimedOut(string message) => new(message, new TimeoutException(message));
 
     public DriveClient(GoogleAuth auth) : this(auth.GetAccessTokenAsync) { }
 
@@ -219,10 +236,30 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
             using (var r = await SendAsync(HttpMethod.Get, url, null, ct, HttpCompletionOption.ResponseHeadersRead))
             await using (var src = await r.Content.ReadAsStreamAsync(ct))
             await using (var dst = File.Create(tmp))
-                await src.CopyToAsync(dst, ct);
+                await CopyAsync(src, dst, ct);
             File.Move(tmp, destPath, overwrite: true);   // never a half-downloaded file under the real name
         }
         finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
+    }
+
+    /// <summary>
+    /// Copies a download. The time limit of a request only covers the wait for the start of the answer, so a line that went quiet
+    /// in the middle (Wi-Fi gone, VPN stuck) held the sync, and every run after it, until the app was closed: now it ends after
+    /// <see cref="StallLimit"/> without data, and the next sync tries again.
+    /// </summary>
+    async Task CopyAsync(Stream src, Stream dst, CancellationToken ct)
+    {
+        using var stall = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var buffer = new byte[81920];
+        while (true)
+        {
+            stall.CancelAfter(StallLimit);
+            int n;
+            try { n = await src.ReadAsync(buffer, stall.Token); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw TimedOut("Google Drive stopped sending data."); }
+            if (n == 0) return;
+            await dst.WriteAsync(buffer.AsMemory(0, n), ct);
+        }
     }
 
     public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, CancellationToken ct = default)
@@ -264,7 +301,12 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
         var content = new StreamContent(file);
         content.Headers.ContentType = new MediaTypeHeaderValue(mime);
         // The session URL carries its own authorization; a plain PUT, no retry of the stream.
-        using var put = await http.PutAsync(session, content, ct);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(UploadLimit(file.Length));
+        HttpResponseMessage sent;
+        try { sent = await transfers.PutAsync(session, content, limit.Token); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw TimedOut("The upload to Google Drive took too long."); }
+        using var put = sent;
         var body = await put.Content.ReadAsStringAsync(ct);
         if (!put.IsSuccessStatusCode) throw Error((int)put.StatusCode, body);
         return Parse(JsonDocument.Parse(body).RootElement);

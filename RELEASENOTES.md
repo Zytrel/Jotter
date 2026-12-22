@@ -6,6 +6,18 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
+## Unreleased
+
+### Changed
+
+- Android: deleting, backups and replaced copies are faster in large folders.
+
+### Fixed
+
+- Windows and Android: a long recording on a slow connection now reaches Google Drive instead of being cut off after ten minutes and starting over at every sync.
+- Windows: a download from Google Drive that stalls no longer holds up the sync.
+- Android: the hourly background sync waits while a recording is being transcribed or edited.
+
 ## 1.1.4-Alpha1 (2026-12-22)
 
 ### New

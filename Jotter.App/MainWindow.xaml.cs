@@ -981,7 +981,7 @@ public partial class MainWindow : Window
                 RepeatBehavior = RepeatBehavior.Forever
             });
             StatusKey = "SyncingDrive"; SetStatus("");
-            var api = new DriveClient(new GoogleAuth(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)) { AudioHistory = AudioTools.History };
+            var api = new DriveClient(GoogleAuth.For(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)) { AudioHistory = AudioTools.History };
             var sync = new DriveSync(api, d.FolderId, folder, audioHistory: AudioTools.History, stars: stars,
                 backup: settings.OriginalsInDrive ? OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, folder) : null);   // without it, originals stay on this PC only
             var (report, listing) = await Task.Run(() => sync.SyncWithListingAsync(token));
@@ -1409,7 +1409,7 @@ public partial class MainWindow : Window
         // An edit another device made since the sync at the start of this run would lose against the new transcript ("the newer
         // one wins"), so Drive is asked once more right before a note is replaced. Runs on the worker thread.
         var d = settings.Drive; var token = runCts!.Token;
-        var drive = d.Usable ? new DriveSync(new DriveClient(new GoogleAuth(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)), d.FolderId, dir) : null;
+        var drive = d.Usable ? new DriveSync(new DriveClient(GoogleAuth.For(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)), d.FolderId, dir) : null;
         bool ChangedElsewhere(CloudRedoQueue.Work w)
         {
             if (drive == null) return false;

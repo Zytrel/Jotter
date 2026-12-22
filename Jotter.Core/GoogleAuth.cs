@@ -28,9 +28,31 @@ public class GoogleAuth(string clientId, string clientSecret, string refreshToke
     const string TokenUrl = "https://oauth2.googleapis.com/token";
     const string RevokeUrl = "https://oauth2.googleapis.com/revoke";
 
-    readonly HttpClient http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+    static readonly HttpClient SharedHttp = new() { Timeout = TimeSpan.FromSeconds(60) };
+    readonly HttpClient http = http ?? SharedHttp;
+    readonly SemaphoreSlim refreshing = new(1, 1);
     string? access;
     DateTime accessExpires = DateTime.MinValue;
+
+    static readonly object sharedGate = new();
+    static (string Key, GoogleAuth Auth)? shared;
+
+    /// <summary>
+    /// The sign-in for these credentials, the same object for as long as they stay the same: its access token lasts about an hour,
+    /// so a sync every two minutes does not ask Google for a new one each time. Other credentials (signed in again, another
+    /// account) get a new one, and the old token is forgotten.
+    /// </summary>
+    public static GoogleAuth For(string clientId, string clientSecret, string refreshToken)
+    {
+        var key = clientId + "\n" + clientSecret + "\n" + refreshToken;
+        lock (sharedGate)
+        {
+            if (shared is { } s && s.Key == key) return s.Auth;
+            var auth = new GoogleAuth(clientId, clientSecret, refreshToken);
+            shared = (key, auth);
+            return auth;
+        }
+    }
 
     public string RefreshToken { get; private set; } = refreshToken;
     public bool SignedIn => RefreshToken.Length > 0;
@@ -98,14 +120,20 @@ public class GoogleAuth(string clientId, string clientSecret, string refreshToke
     /// <summary>A valid access token; refreshed shortly before it expires.</summary>
     public async Task<string> GetAccessTokenAsync(CancellationToken ct = default)
     {
-        if (access != null && DateTime.UtcNow < accessExpires) return access;
-        if (!SignedIn) throw new DriveAuthException("Not signed in to Google Drive.");
-        var json = await PostFormAsync(TokenUrl, new()
+        // One at a time: the object is shared (see For), and two callers that find the token expired must not both fetch one.
+        await refreshing.WaitAsync(ct);
+        try
         {
-            ["client_id"] = clientId, ["client_secret"] = clientSecret, ["refresh_token"] = RefreshToken, ["grant_type"] = "refresh_token"
-        }, ct);
-        Remember(json);
-        return access!;
+            if (access != null && DateTime.UtcNow < accessExpires) return access;
+            if (!SignedIn) throw new DriveAuthException("Not signed in to Google Drive.");
+            var json = await PostFormAsync(TokenUrl, new()
+            {
+                ["client_id"] = clientId, ["client_secret"] = clientSecret, ["refresh_token"] = RefreshToken, ["grant_type"] = "refresh_token"
+            }, ct);
+            Remember(json);
+            return access!;
+        }
+        finally { refreshing.Release(); }
     }
 
     /// <summary>Tells Google to forget the refresh token (best effort), and forgets it here.</summary>

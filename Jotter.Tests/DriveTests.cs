@@ -1104,10 +1104,93 @@ public class DriveClientTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    /// <summary>A line that went quiet in the middle of a download: reads never come back.</summary>
+    sealed class SilentStream : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) { await Task.Delay(Timeout.Infinite, ct); return 0; }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [Fact] public async Task A_download_that_goes_quiet_ends_instead_of_holding_the_sync_for_good()
+    {
+        var dir = Directory.CreateTempSubdirectory("jotter-dl").FullName;
+        try
+        {
+            var h = new Handler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new SilentStream()) });
+            var c = new DriveClient(_ => Task.FromResult("tok"), new HttpClient(h)) { StallLimit = TimeSpan.FromMilliseconds(200) };
+            var download = c.DownloadAsync("1", Path.Combine(dir, "a.m4a"));
+            Assert.Same(download, await Task.WhenAny(download, Task.Delay(TimeSpan.FromSeconds(30))));
+            // The same kind of failure as a request that ran out of time: no "Stop" by the user, and nothing is left behind.
+            var ex = await Assert.ThrowsAsync<TaskCanceledException>(() => download);
+            Assert.IsType<TimeoutException>(ex.InnerException);
+            Assert.Empty(Directory.EnumerateFiles(dir));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact] public async Task Stop_ends_a_quiet_download_as_a_stop()
+    {
+        var dir = Directory.CreateTempSubdirectory("jotter-dl").FullName;
+        try
+        {
+            var h = new Handler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new SilentStream()) });
+            var c = new DriveClient(_ => Task.FromResult("tok"), new HttpClient(h));
+            using var stop = new CancellationTokenSource(200);
+            var ex = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => c.DownloadAsync("1", Path.Combine(dir, "a.m4a"), stop.Token));
+            Assert.IsNotType<TimeoutException>(ex.InnerException);
+            Assert.Empty(Directory.EnumerateFiles(dir));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact] public void A_larger_upload_gets_more_time()
+    {
+        Assert.Equal(TimeSpan.FromMinutes(10), DriveClient.UploadLimit(0));
+        Assert.Equal(TimeSpan.FromMinutes(11), DriveClient.UploadLimit(1));
+        Assert.Equal(TimeSpan.FromMinutes(40), DriveClient.UploadLimit(60L * 1024 * 1024));   // an hour of speech: no longer cut off after ten minutes
+    }
 }
 
 public class GoogleAuthTests
 {
+    [Fact] public void The_sign_in_is_kept_between_syncs_until_the_credentials_change()
+    {
+        var first = GoogleAuth.For("c", "s", "refresh-1");
+        Assert.Same(first, GoogleAuth.For("c", "s", "refresh-1"));   // so its access token is asked for once an hour, not at every sync
+        var again = GoogleAuth.For("c", "s", "refresh-2");            // signed in again: nothing of the old sign-in is used
+        Assert.NotSame(first, again);
+        Assert.Equal("refresh-2", again.RefreshToken);
+        Assert.NotSame(first, GoogleAuth.For("c", "s", "refresh-1"));
+    }
+
+    [Fact] public async Task Two_callers_at_once_fetch_one_access_token()
+    {
+        var gate = new TaskCompletionSource();
+        var calls = 0;
+        var h = new SlowTokenHandler(async () => { Interlocked.Increment(ref calls); await gate.Task; return new(HttpStatusCode.OK) { Content = new StringContent("""{"access_token":"A","expires_in":3600}""") }; });
+        var a = new GoogleAuth("c", "s", "refresh", new HttpClient(h));
+        var one = a.GetAccessTokenAsync();
+        var two = a.GetAccessTokenAsync();
+        gate.SetResult();
+        Assert.Equal(("A", "A"), (await one, await two));
+        Assert.Equal(1, calls);
+    }
+
+    sealed class SlowTokenHandler(Func<Task<HttpResponseMessage>> f) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct) => f();
+    }
+
     [Fact] public void Pkce_challenge_is_the_sha256_of_the_verifier()
     {
         var (v, c) = GoogleAuth.NewPkce();
