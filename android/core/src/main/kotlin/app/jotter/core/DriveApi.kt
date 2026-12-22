@@ -99,6 +99,13 @@ class DriveApi(
 ) : RemoteDrive {
     private val json = Json { ignoreUnknownKeys = true }
 
+    /**
+     * For uploads and downloads: no limit for the whole call, because a long recording on a slow line takes longer than any
+     * fixed time (it was cut off after ten minutes, and every later sync started it over from the beginning). A line that
+     * stops moving still ends the transfer: the limits for a single read and write stay as they are.
+     */
+    private val transfers: OkHttpClient = http.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS).build()
+
     /** The signed-in account's e-mail address. */
     fun accountEmail(): String =
         getJson("$baseUrl/drive/v3/about?fields=user(emailAddress)")["user"]?.jsonObject?.get("emailAddress")?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -141,7 +148,7 @@ class DriveApi(
     /** Streams the content of a file into [sink]. */
     override fun download(id: String, sink: OutputStream) {
         val req = Request.Builder().url("$baseUrl/drive/v3/files/$id?alt=media").header("Authorization", "Bearer " + token()).get().build()
-        http.newCall(req).execute().use { r ->
+        transfers.newCall(req).execute().use { r ->
             if (!r.isSuccessful) throw DriveException(errorText(r.code, r.body?.string().orEmpty()), r.code)
             val body = r.body ?: throw DriveException("Drive sent no content")
             body.byteStream().copyTo(sink)
@@ -162,19 +169,19 @@ class DriveApi(
             .addPart(meta.toString().toRequestBody(JSON_MEDIA))
             .addPart(streaming(mime, content))
             .build()
-        return sendFile(Request.Builder().url("$baseUrl/upload/drive/v3/files?uploadType=multipart&fields=$FILE_FIELDS").post(body))
+        return upload(Request.Builder().url("$baseUrl/upload/drive/v3/files?uploadType=multipart&fields=$FILE_FIELDS").post(body))
     }
 
     /** Replaces the content of an uploaded file. */
     override fun updateContent(id: String, mime: String, audio: AudioProps?, content: () -> InputStream): RemoteFile {
         if (audio == null)
-            return sendFile(Request.Builder().url("$baseUrl/upload/drive/v3/files/$id?uploadType=media&fields=$FILE_FIELDS").patch(streaming(mime, content)))
+            return upload(Request.Builder().url("$baseUrl/upload/drive/v3/files/$id?uploadType=media&fields=$FILE_FIELDS").patch(streaming(mime, content)))
         val meta = buildJsonObject { put("properties", properties(audio, replacing = true)) }
         val body = MultipartBody.Builder().setType("multipart/related".toMediaType())
             .addPart(meta.toString().toRequestBody(JSON_MEDIA))
             .addPart(streaming(mime, content))
             .build()
-        return sendFile(Request.Builder().url("$baseUrl/upload/drive/v3/files/$id?uploadType=multipart&fields=$FILE_FIELDS").patch(body))
+        return upload(Request.Builder().url("$baseUrl/upload/drive/v3/files/$id?uploadType=multipart&fields=$FILE_FIELDS").patch(body))
     }
 
     /** Sets the read mark as a public custom property (appProperties are private to one OAuth client, and the apps use different ones). */
@@ -212,7 +219,7 @@ class DriveApi(
 
     override fun downloadRevision(id: String, revision: String, sink: OutputStream) {
         val req = Request.Builder().url("$baseUrl/drive/v3/files/$id/revisions/$revision?alt=media").header("Authorization", "Bearer " + token()).get().build()
-        http.newCall(req).execute().use { r ->
+        transfers.newCall(req).execute().use { r ->
             if (!r.isSuccessful) throw DriveException(errorText(r.code, r.body?.string().orEmpty()), r.code)
             val body = r.body ?: throw DriveException("Drive sent no content")
             body.byteStream().copyTo(sink)
@@ -250,6 +257,9 @@ class DriveApi(
 
     private fun sendFile(b: Request.Builder): RemoteFile = parseFile(parse(execute(b)))
 
+    /** Like [sendFile] for a request that carries a file's content (see [transfers]). */
+    private fun upload(b: Request.Builder): RemoteFile = parseFile(parse(execute(b, transfers)))
+
     private fun parseFile(o: JsonObject): RemoteFile {
         fun str(k: String) = o[k]?.jsonPrimitive?.contentOrNull.orEmpty()
         fun time(k: String) = runCatching { Instant.parse(str(k)).toEpochMilli() }.getOrDefault(0L)
@@ -271,9 +281,9 @@ class DriveApi(
 
     private fun parse(text: String): JsonObject = json.parseToJsonElement(text).jsonObject
 
-    private fun execute(b: Request.Builder): String {
+    private fun execute(b: Request.Builder, client: OkHttpClient = http): String {
         val req = b.header("Authorization", "Bearer " + token()).build()
-        http.newCall(req).execute().use { r ->
+        client.newCall(req).execute().use { r ->
             val text = r.body?.string().orEmpty()
             if (!r.isSuccessful) throw DriveException(errorText(r.code, text), r.code)
             return text

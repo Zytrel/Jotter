@@ -92,6 +92,20 @@ class NoteStore(private val context: Context, val treeUri: String) {
         return dir.listFiles().mapNotNull { f -> f.name?.let { Entry(it, f.isFile, f.length(), f.lastModified()) { f } } }
     }
 
+    /**
+     * The child of [dir] with exactly this name, from one query. (DocumentFile.findFile asks the provider for the name of every
+     * child, one call each: with a few hundred recordings every delete, backup and replaced copy took seconds.)
+     */
+    private fun child(dir: DocumentFile, name: String, folder: Boolean = false): DocumentFile? =
+        entries(dir).firstOrNull { it.name == name && it.isFile != folder }?.file
+
+    /** The subfolder [name] of [dir]; created when [create] and missing (null when it cannot be created). */
+    private fun subfolder(dir: DocumentFile, name: String, create: Boolean): DocumentFile? =
+        child(dir, name, folder = true) ?: if (create) dir.createDirectory(name) else null
+
+    /** The names in [dir] (files and folders), in one query: for picking a free name. */
+    private fun namesIn(dir: DocumentFile): Set<String> = entries(dir).mapTo(HashSet()) { it.name }
+
     fun list(): List<Note> {
         val entries = rootEntries()
         val transcripts = entries.filter { it.isFile && it.name.endsWith(".txt", true) }
@@ -153,8 +167,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     private fun trashDir(create: Boolean): DocumentFile? {
         val dir = root ?: return null
-        val existing = dir.findFile(TRASH_FOLDER)?.takeIf { it.isDirectory }
-        return existing ?: if (create) dir.createDirectory(TRASH_FOLDER) ?: error("Cannot create the Recently deleted folder") else null
+        return subfolder(dir, TRASH_FOLDER, create) ?: if (create) error("Cannot create the Recently deleted folder") else null
     }
 
     /** Copies [file] into [target] under a free name. Throws (leaving nothing behind) if the copy fails. */
@@ -164,7 +177,8 @@ class NoteStore(private val context: Context, val treeUri: String) {
         val base = if (ext.isEmpty()) fileName else fileName.dropLast(ext.length + 1)
         var name = fileName
         var i = 2
-        while (target.findFile(name) != null) name = (if (ext.isEmpty()) "$base ($i)" else "$base ($i).$ext").also { i++ }
+        val taken = namesIn(target)
+        while (name in taken) name = (if (ext.isEmpty()) "$base ($i)" else "$base ($i).$ext").also { i++ }
         val copy = target.createFile(mime, name) ?: error("Cannot create $name")
         try {
             resolver.openInputStream(file.uri)?.use { input ->
@@ -209,7 +223,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
     /** Keeps a copy of a file in the "Replaced" folder (a version that lost against a newer one from Drive). */
     fun keepReplaced(file: DocumentFile) {
         val dir = root ?: error("No audio folder")
-        val target = dir.findFile(REPLACED_FOLDER)?.takeIf { it.isDirectory } ?: dir.createDirectory(REPLACED_FOLDER) ?: error("Cannot create the Replaced folder")
+        val target = subfolder(dir, REPLACED_FOLDER, create = true) ?: error("Cannot create the Replaced folder")
         copyInto(file, target, mimeOfName(file.name.orEmpty()))
     }
 
@@ -260,20 +274,21 @@ class NoteStore(private val context: Context, val treeUri: String) {
     /** Creates or removes ".nomedia", which makes gallery and music apps skip the folder. */
     fun setHiddenFromMedia(hidden: Boolean) {
         val dir = root ?: return
-        val marker = dir.findFile(NOMEDIA)
+        val marker = entries(dir).firstOrNull { it.name == NOMEDIA }?.file
         if (hidden && marker == null) dir.createFile("application/octet-stream", NOMEDIA)
         else if (!hidden && marker != null) marker.delete()
     }
 
-    fun isHiddenFromMedia(): Boolean = root?.findFile(NOMEDIA) != null
+    fun isHiddenFromMedia(): Boolean = entries().any { it.name == NOMEDIA }
 
     /** Copies the recording unchanged into the "Backup" subfolder and returns the copy's name. Throws if the copy fails, so the caller keeps the original. */
     fun backup(note: Note): String {
         val dir = root ?: error("No audio folder")
-        val backupDir = dir.findFile(BACKUP_FOLDER)?.takeIf { it.isDirectory } ?: dir.createDirectory(BACKUP_FOLDER) ?: error("Cannot create backup folder")
+        val backupDir = subfolder(dir, BACKUP_FOLDER, create = true) ?: error("Cannot create backup folder")
         var name = note.fileName
         var i = 2
-        while (backupDir.findFile(name) != null) name = "${note.baseName} ($i).${note.extension}".also { i++ }
+        val taken = namesIn(backupDir)
+        while (name in taken) name = "${note.baseName} ($i).${note.extension}".also { i++ }
         val target = backupDir.createFile(mimeOf(note), name) ?: error("Cannot create backup file")
         try {
             resolver.openInputStream(note.audio.uri)?.use { input ->
@@ -289,12 +304,13 @@ class NoteStore(private val context: Context, val treeUri: String) {
     /** Puts [source] into the "Backup" subfolder as [fileName] (or "name (2).ext" and so on when taken) and returns the copy's name. */
     fun backupFrom(source: java.io.File, fileName: String): String {
         val dir = root ?: error("No audio folder")
-        val backupDir = dir.findFile(BACKUP_FOLDER)?.takeIf { it.isDirectory } ?: dir.createDirectory(BACKUP_FOLDER) ?: error("Cannot create backup folder")
+        val backupDir = subfolder(dir, BACKUP_FOLDER, create = true) ?: error("Cannot create backup folder")
         val base = fileName.substringBeforeLast('.')
         val extension = fileName.substringAfterLast('.', "")
         var name = fileName
         var i = 2
-        while (backupDir.findFile(name) != null) name = "$base ($i).$extension".also { i++ }
+        val taken = namesIn(backupDir)
+        while (name in taken) name = "$base ($i).$extension".also { i++ }
         val target = backupDir.createFile(mimeOfName(fileName), name) ?: error("Cannot create backup file")
         try {
             resolver.openOutputStream(target.uri)?.use { out -> source.inputStream().use { it.copyTo(out) } } ?: error("Cannot write backup")

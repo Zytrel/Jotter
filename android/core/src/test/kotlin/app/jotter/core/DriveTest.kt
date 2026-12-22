@@ -145,4 +145,18 @@ class DriveTest {
             assertTrue(s.takeRequest().path!!.contains("alt=media"))
         }
     }
+
+    @Test fun aSlowTransferIsNotCutOffButAnOrdinaryRequestKeepsItsLimit() {
+        MockWebServer().use { s ->
+            val http = okhttp3.OkHttpClient.Builder().callTimeout(300, java.util.concurrent.TimeUnit.MILLISECONDS).build()
+            val api = DriveApi({ "t" }, s.url("/").toString().trimEnd('/'), http)
+            // 8 bytes every 200 ms: about a second in all, far past the limit of an ordinary request.
+            s.enqueue(MockResponse().setBody("x".repeat(40)).throttleBody(8, 200, java.util.concurrent.TimeUnit.MILLISECONDS))
+            val out = java.io.ByteArrayOutputStream()
+            api.download("X", out)
+            assertEquals(40, out.size())
+            s.enqueue(MockResponse().setBody("""{"files":[]}""").setHeadersDelay(2, java.util.concurrent.TimeUnit.SECONDS))
+            assertFailsWith<java.io.IOException> { api.list("F") }
+        }
+    }
 }

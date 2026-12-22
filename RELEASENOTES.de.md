@@ -6,6 +6,18 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
+## Unreleased
+
+### Geändert
+
+- Android: Löschen, Sicherungen und ersetzte Kopien gehen in großen Ordnern schneller.
+
+### Behoben
+
+- Windows und Android: Eine lange Aufnahme kommt auch über eine langsame Verbindung in Google Drive an, statt nach zehn Minuten abzubrechen und bei jedem Abgleich neu zu beginnen.
+- Windows: Ein Download aus Google Drive, der hängen bleibt, hält den Abgleich nicht mehr auf.
+- Android: Der stündliche Abgleich im Hintergrund wartet, solange eine Aufnahme transkribiert oder bearbeitet wird.
+
 ## 1.1.4-Alpha1 (2026-12-22)
 
 ### Neu
