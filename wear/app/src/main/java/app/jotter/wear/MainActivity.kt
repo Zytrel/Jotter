@@ -99,7 +99,6 @@ import androidx.wear.compose.foundation.rotary.rotaryScrollable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import kotlinx.coroutines.delay
-import android.media.AudioManager
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -123,6 +122,16 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.lifecycleScope
 import androidx.wear.compose.material.scrollAway
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
 import java.lang.ref.WeakReference
 
 open class MainActivity : ComponentActivity() {
@@ -361,7 +370,7 @@ private fun Screen(
                 onDelete = { selected = it; go(Page.Delete) },
             )
             Page.Note -> if (shownNote != null && player != null) {
-                NotePage(shownNote, player, canDelete = sending != shownNote.id, onDelete = { go(Page.Delete) })
+                NotePage(shownNote, player)
             } else Unit
             Page.Delete -> if (shownNote != null) {
                 DeletePage(
@@ -553,12 +562,10 @@ private fun SideButton(
     description: Int,
     background: Color = Raised,
     tint: Color = Ink,
-    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Button(
         onClick = onClick,
-        enabled = enabled,
         modifier = Modifier.requiredSize(36.dp),
         colors = ButtonDefaults.buttonColors(backgroundColor = background),
     ) {
@@ -566,7 +573,7 @@ private fun SideButton(
             painter = painterResource(icon),
             contentDescription = stringResource(description),
             modifier = Modifier.size(22.dp),
-            tint = if (enabled) tint else tint.copy(alpha = 0.38f),
+            tint = tint,
         )
     }
 }
@@ -805,12 +812,12 @@ private fun NoteRow(note: WatchNote, canDelete: Boolean, onOpen: () -> Unit, onD
     }
 }
 
-/** The player: play/pause, a ring at the rim for the position, and delete. The crown changes the volume. */
+/** The player: quieter, play/pause, louder, the volume below, and a ring at the rim for the position. The crown changes the volume too. */
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
-private fun NotePage(note: WatchNote, player: NotePlayer, canDelete: Boolean, onDelete: () -> Unit) {
+private fun NotePage(note: WatchNote, player: NotePlayer) {
     val context = LocalContext.current
-    val audio = remember { context.getSystemService(AudioManager::class.java) }
+    val volume = remember { WatchVolume(context) }
     val focus = rememberActiveFocusRequester()
     val turned = remember { floatArrayOf(0f) }
     LaunchedEffect(player.playing) {
@@ -819,15 +826,20 @@ private fun NotePage(note: WatchNote, player: NotePlayer, canDelete: Boolean, on
             delay(200)
         }
     }
+    LaunchedEffect(volume) {
+        while (true) {
+            volume.refresh()
+            delay(500)
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
             .onRotaryScrollEvent { event ->
                 turned[0] += event.verticalScrollPixels
                 if (abs(turned[0]) >= VOLUME_STEP_PX) {
-                    val direction = if (turned[0] > 0f) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+                    volume.step(louder = turned[0] > 0f)
                     turned[0] = 0f
-                    audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
                 }
                 true
             }
@@ -848,14 +860,24 @@ private fun NotePage(note: WatchNote, player: NotePlayer, canDelete: Boolean, on
                 style = MaterialTheme.typography.caption2,
                 color = if (note.sent) MaterialTheme.colors.onSurfaceVariant else GoldText,
             )
-            Spacer(Modifier.height(4.dp))
-            RoundButton(
-                if (player.playing) R.drawable.ic_pause else R.drawable.ic_play,
-                if (player.playing) R.string.pause else R.string.play,
-                68,
-                34,
-                onClick = player::toggle,
-            )
+            Spacer(Modifier.height(5.dp))
+            // Everything a little smaller on watches smaller than the Pixel Watch, so that the buttons stay clear of the ring.
+            val small = LocalConfiguration.current.screenWidthDp < 210
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (small) 2.dp else 6.dp),
+            ) {
+                VolumeButton(R.drawable.ic_volume_down, R.string.quieter, small, volume.state.canLower) { volume.step(louder = false) }
+                RoundButton(
+                    if (player.playing) R.drawable.ic_pause else R.drawable.ic_play,
+                    if (player.playing) R.string.pause else R.string.play,
+                    if (small) 58 else 68,
+                    if (small) 30 else 34,
+                    onClick = player::toggle,
+                )
+                VolumeButton(R.drawable.ic_volume_up, R.string.louder, small, volume.state.canRaise) { volume.step(louder = true) }
+            }
+            Spacer(Modifier.height(2.dp))
             val length = formatLength(note.durationMs)
             Text(
                 when {
@@ -866,8 +888,96 @@ private fun NotePage(note: WatchNote, player: NotePlayer, canDelete: Boolean, on
                 style = MaterialTheme.typography.body2,
                 color = if (player.failed) MaterialTheme.colors.error else Ink,
             )
-            Spacer(Modifier.height(4.dp))
-            SideButton(R.drawable.ic_delete, R.string.delete, enabled = canDelete, onClick = onDelete)
+            Spacer(Modifier.height(6.dp))
+            VolumeBar(volume.state)
+        }
+    }
+}
+
+/**
+ * A round button beside the play button, with the same hairline gold ring. A tap is one step, holding goes on. The step comes
+ * on release, because a swipe back may begin on the button. The touch area is larger than the disc.
+ */
+@Composable
+private fun VolumeButton(icon: Int, description: Int, small: Boolean, enabled: Boolean, onStep: () -> Unit) {
+    val step by rememberUpdatedState(onStep)
+    var touched by remember { mutableStateOf(false) }
+    val pressed = touched && enabled
+    val press by animateFloatAsState(if (pressed) 0.92f else 1f, tween(90), label = "press")
+    val label = stringResource(description)
+    val disc = if (small) 34 else 40
+    Box(
+        modifier = Modifier
+            .size(width = (disc + 12).dp, height = 64.dp)
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    touched = true
+                    try {
+                        coroutineScope {
+                            var held = false
+                            val repeat = launch {
+                                delay(450)
+                                held = true
+                                while (true) {
+                                    step()
+                                    delay(120)
+                                }
+                            }
+                            val released = tryAwaitRelease()
+                            repeat.cancel()
+                            if (released && !held) step()
+                        }
+                    } finally {
+                        touched = false
+                    }
+                })
+            }
+            .semantics {
+                role = Role.Button
+                contentDescription = label
+                if (!enabled) disabled()
+                onClick { step(); true }
+            }
+            .graphicsLayer { alpha = if (enabled) 1f else 0.38f },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size((disc + 6).dp)) {
+            val r = disc.dp.toPx() / 2 * press
+            drawCircle(Color(0x4D000000), r + 1.5.dp.toPx(), center + Offset(0f, 2.dp.toPx()))
+            val fill = if (pressed) listOf(Color(0xFF4A4538), Color(0xFF363226)) else listOf(Color(0xFF3A3D43), Color(0xFF24272B))
+            drawCircle(Brush.verticalGradient(fill, center.y - r, center.y + r), r)
+            drawCircle(Gold.copy(alpha = if (pressed) 0.9f else 0.4f), r - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
+        }
+        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp), tint = GoldText)
+    }
+}
+
+/** The current volume, always visible. Its icon tells where the sound goes: speaker, Bluetooth, or nowhere (muted). */
+@Composable
+private fun VolumeBar(volume: VolumeLevel) {
+    val fraction by animateFloatAsState(volume.fraction, tween(120), label = "volume")
+    val icon = when {
+        volume.muted -> R.drawable.ic_volume_off
+        volume.bluetooth -> R.drawable.ic_headphones
+        else -> R.drawable.ic_volume_up
+    }
+    val label = stringResource(R.string.volume)
+    Row(
+        modifier = Modifier.clearAndSetSemantics {
+            contentDescription = label
+            progressBarRangeInfo = ProgressBarRangeInfo(volume.fraction, 0f..1f)
+        },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            painterResource(icon),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = if (volume.muted) MaterialTheme.colors.onSurfaceVariant else GoldText,
+        )
+        Box(Modifier.size(width = 72.dp, height = 5.dp).clip(CircleShape).background(Color(0xFF3A3D42))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Brush.horizontalGradient(listOf(GoldLow, GoldHigh)), CircleShape))
         }
     }
 }

@@ -50,4 +50,7 @@
         <item quantity="one">After %1$d day</item>
         <item quantity="other">After %1$d days</item>
     </plurals>
+    <string name="quieter">Quieter</string>
+    <string name="louder">Louder</string>
+    <string name="volume">Volume</string>
 </resources>

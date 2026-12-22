@@ -15,6 +15,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: Notizen, die nur wegen eines kurzen Ausfalls des Online-Dienstes lokal transkribiert wurden, werden von selbst online neu transkribiert. Bearbeitete Notizen bleiben, wie sie sind.
 - Android: Aufnahmen, die bei einem Ausfall des Cloud-Dienstes liegen geblieben sind, werden später von selbst transkribiert.
 - Uhr: „Aufnahmen“ im Menü zeigt, was noch auf der Uhr liegt, zum Abspielen und Löschen.
+- Uhr: Der Player hat Knöpfe für leiser und lauter und zeigt die Lautstärke.
 - Uhr: Ist „Nach Sync löschen“ aus, lassen sich gesendete Aufnahmen nach 1, 7 oder 30 Tagen von der Uhr löschen.
 
 ## 1.1.3-Alpha3 (2026-12-22)

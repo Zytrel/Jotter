@@ -15,6 +15,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: notes transcribed locally because the online service was briefly away are transcribed again online by themselves. Edited notes stay as they are.
 - Android: recordings left over while the cloud service was away are transcribed later by themselves.
 - Watch: "Recordings" in the menu lists what is still on the watch, to play or delete it.
+- Watch: the player has buttons for quieter and louder and shows the volume.
 - Watch: with "Delete after sync" off, sent recordings can be deleted from the watch after 1, 7 or 30 days.
 
 ## 1.1.3-Alpha3 (2026-12-22)
