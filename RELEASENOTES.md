@@ -10,6 +10,8 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Changed
 
+- Windows: on a GeForce GTX 970 or 980 "Automatic" now transcribes on the graphics card with Large v3 Turbo, and falls back to Small on the CPU.
+- Windows: local models are unloaded after 5 minutes without work, and at once in the tray without background processing.
 - Android: deleting, backups and replaced copies are faster in large folders.
 - Windows and Android: the waveform of a recording is remembered, so opening it again is faster.
 - Watch: the screen stays on only during a recording, no longer the whole time Jotter is open.

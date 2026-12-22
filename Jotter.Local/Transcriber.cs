@@ -12,13 +12,16 @@ public enum WhisperDevice { Auto, Gpu, Cpu }
 /// <summary>Local Whisper; uses the graphics card through an <see cref="IGpuBackend"/> and falls back to the CPU automatically. The model is downloaded on first use.</summary>
 public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
 {
-    readonly string modelPath;
-    readonly GgmlType type;
+    readonly string modelDir;
+    readonly GgmlType preferred;
+    readonly GgmlType? cpuModel;   // smaller model for CPU runs; null: the same model everywhere
+    GgmlType type;                 // the model in use
+    string modelPath = "";
     readonly string language;
     readonly Action<ProgressInfo>? report;
     readonly ModelRepairPrompt? askRepair;
     readonly WhisperDevice device;
-    readonly Action<string>? onGpuFailed;
+    readonly Action<string, bool>? onGpuFailed;
     readonly IGpuBackend gpuBackend;
     readonly List<WhisperFactory> abandoned = [];   // contexts of timed-out runs stay alive: disposing them while native code still runs could crash
     WhisperFactory? factory;
@@ -26,27 +29,34 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     /// <summary>True once the model is loaded and runs on the GPU (the CUDA runtime was really loaded).</summary>
     public bool UsingGpu => usingGpu;
     public bool Loaded => factory != null;
+    /// <summary>The model that is loaded (or will be tried first): the CPU one after a fallback.</summary>
+    public GgmlType ActiveModel => type;
 
     // Same files as Whisper.net's own downloader, but with progress reporting.
     public const string ModelUrlBase = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/";
 
     /// <param name="language">Whisper language code such as "de" or "en", or "auto" for detection.</param>
     /// <param name="device">Auto: GPU if possible, CPU if the GPU fails or hangs. Gpu: GPU only. Cpu: CPU only.</param>
-    /// <param name="onGpuFailed">Called (with a message) when the GPU run timed out and Jotter switched to the CPU.</param>
+    /// <param name="onGpuFailed">Called in "Auto" when Jotter uses the CPU instead, with a message; true if the graphics card hung.</param>
+    /// <param name="cpuModel">Model for CPU runs when <paramref name="type"/> is too big for the CPU.</param>
     public WhisperTranscriber(string modelDir, string language = "auto", GgmlType type = GgmlType.LargeV3Turbo, Action<ProgressInfo>? report = null,
-        ModelRepairPrompt? askRepair = null, WhisperDevice device = WhisperDevice.Auto, Action<string>? onGpuFailed = null,
-        IGpuBackend? gpuBackend = null)
+        ModelRepairPrompt? askRepair = null, WhisperDevice device = WhisperDevice.Auto, Action<string, bool>? onGpuFailed = null,
+        IGpuBackend? gpuBackend = null, GgmlType? cpuModel = null)
     {
         this.report = report;
         this.askRepair = askRepair;
         this.language = language;
-        this.type = type;
+        preferred = type;
+        this.cpuModel = cpuModel;
+        this.modelDir = modelDir;
         this.device = device;
         this.onGpuFailed = onGpuFailed;
         this.gpuBackend = gpuBackend ?? new CudaBackend();
         Directory.CreateDirectory(modelDir);
-        modelPath = Path.Combine(modelDir, $"ggml-{type}.bin");
+        Use(type);
     }
+
+    void Use(GgmlType t) { type = t; modelPath = Path.Combine(modelDir, FileName(t)); }
 
     /// <summary>Smaller than this (about 95% of the real size) means the file is incomplete, e.g. an interrupted download.</summary>
     public static long MinBytes(GgmlType t) => t switch
@@ -87,7 +97,8 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         }
     }
 
-    async Task EnsureCoreAsync(CancellationToken ct)
+    /// <summary>Makes sure the file of the model in use is there and complete, downloading it if needed.</summary>
+    async Task FetchAsync(CancellationToken ct)
     {
         var min = MinBytes(type);
         if (File.Exists(modelPath) && new FileInfo(modelPath).Length < min)
@@ -98,9 +109,25 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
                 throw new InvalidOperationException($"The Whisper model file is incomplete ({SizeOf(modelPath)}). Delete {modelPath} and start again to download it.");
         }
         await DownloadAsync(ct);
+    }
 
-        // Per round: try the preferred device(s). If all fail, ask the user whether the file should be deleted and downloaded
-        // again (one retry); nothing is deleted without a yes.
+    bool HasComplete(GgmlType t)
+    {
+        var file = new FileInfo(Path.Combine(modelDir, FileName(t)));
+        return file.Exists && file.Length >= MinBytes(t);
+    }
+
+    /// <summary>Switches to the model for that device and fetches it if it is not the one already fetched.</summary>
+    async Task SelectAsync(bool useGpu, CancellationToken ct)
+    {
+        var wanted = useGpu || cpuModel == null ? preferred : cpuModel.Value;
+        if (wanted == type) return;
+        Use(wanted);
+        await FetchAsync(ct);
+    }
+
+    async Task EnsureCoreAsync(CancellationToken ct)
+    {
         // The GPU build of Whisper needs a runtime on this PC that is not shipped. Check first, so the user gets the
         // real reason instead of a silent CPU run or a misleading "model damaged" question.
         var tryGpu = device != WhisperDevice.Cpu;
@@ -111,10 +138,23 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
                 Log.Info($"{gpuBackend.Name} check: {msg}");
                 if (device == WhisperDevice.Gpu) throw new InvalidOperationException("\"Graphics card only\" is selected, but " + msg);
                 tryGpu = false;
-                onGpuFailed?.Invoke(msg + " Jotter uses the CPU instead.");
+                onGpuFailed?.Invoke(msg + " Jotter uses the CPU instead.", false);
             }
             else Log.Info($"{gpuBackend.Name} check passed");
         }
+
+        Use(tryGpu || cpuModel == null ? preferred : cpuModel.Value);
+        try { await FetchAsync(ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException && cpuModel is { } small && type != small && HasComplete(small))
+        {
+            // E.g. offline, which is when the local model stands in for the online service: use what is already there.
+            Log.Error($"Whisper model {type} is not available, using {small}", ex);
+            Use(small);
+        }
+
+        // Per round: try the preferred device(s). If all fail, ask the user whether the file should be deleted and downloaded
+        // again (one retry); nothing is deleted without a yes.
+        var fetched = type;
         Exception? first = null;
         for (var round = 0; round < 2; round++)
         {
@@ -123,9 +163,15 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
             {
                 try
                 {
+                    if (useGpu) Use(fetched); else await SelectAsync(false, ct);
                     Load(useGpu);
-                    if (useGpu && !usingGpu && device == WhisperDevice.Auto) onGpuFailed?.Invoke($"The {gpuBackend.Name} runtime is not usable on this PC (loaded: {RuntimeOptions.LoadedLibrary}). Jotter uses the CPU instead. Model: {type}.");
-                    else if (!useGpu && device == WhisperDevice.Auto) onGpuFailed?.Invoke($"The model could not be loaded on the graphics card (see log). Jotter uses the CPU instead. Model: {type}.");
+                    if (useGpu && !usingGpu && device == WhisperDevice.Auto)
+                    {
+                        var wasType = type;
+                        onGpuFailed?.Invoke($"The {gpuBackend.Name} runtime is not usable on this PC (loaded: {RuntimeOptions.LoadedLibrary}). Jotter uses the CPU instead. Model: {cpuModel ?? type}.", false);
+                        if (cpuModel is { } small && small != wasType) { factory!.Dispose(); factory = null; await SelectAsync(false, ct); Load(false); }
+                    }
+                    else if (!useGpu && tryGpu && device == WhisperDevice.Auto) onGpuFailed?.Invoke($"The model could not be loaded on the graphics card (see log). Jotter uses the CPU instead. Model: {type}.", false);
                     return;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -138,6 +184,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
             if (round == 1 || (first != null && ModelErrors.IsNativeLibraryFailure(first))
                 || !await DeleteIfUserAgreesAsync($"{first?.Message} ({SizeOf(modelPath)})")) break;
             await DownloadAsync(ct);
+            fetched = type;
         }
         throw new InvalidOperationException(
             $"The Whisper model could not be loaded ({SizeOf(modelPath)} at {modelPath}). Cause: {first?.Message}. " +
@@ -195,16 +242,21 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         var seconds = Seconds(bytes.Length);
 
         try { return await RunAsync(bytes, seconds, ct); }
-        catch (TimeoutException ex) when (usingGpu && device == WhisperDevice.Auto)
+        catch (Exception ex) when (ex is not OperationCanceledException && usingGpu && device == WhisperDevice.Auto)
         {
-            // The GPU did not answer in time: keep that context alive (it is stuck), load the model on the CPU and run again.
-            Log.Error($"GPU transcription timed out after {Limit(true, seconds).TotalSeconds:0} s, switching to the CPU", ex);
-            abandoned.Add(factory!); factory = null;
+            var hung = ex is TimeoutException;
+            Log.Error(hung ? $"GPU transcription timed out after {Limit(true, seconds).TotalSeconds:0} s, switching to the CPU" : "GPU transcription failed, switching to the CPU", ex);
+            // A hung context stays alive (native code still runs in it); a failed one has returned, so its memory is freed.
+            if (hung) abandoned.Add(factory!); else factory!.Dispose();
+            factory = null;
+            usingGpu = false;
+            await SelectAsync(false, ct);
             Load(false);
-            onGpuFailed?.Invoke($"GPU transcription did not finish in time (graphics driver or GPU problem). Jotter switched to the CPU, which is slower. Model: {type}.");
+            onGpuFailed?.Invoke($"GPU transcription {(hung ? "did not finish in time" : "failed")} (graphics driver or GPU problem). Jotter switched to the CPU, which is slower. Model: {type}.", hung);
             return await RunAsync(bytes, seconds, ct);
         }
     }
+
 
     async Task<string> RunAsync(byte[] wavBytes, double seconds, CancellationToken ct)
     {

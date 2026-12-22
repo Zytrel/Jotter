@@ -30,10 +30,15 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
     readonly ModelRepairPrompt? askRepair;
     readonly IGpuBackend gpuBackend;
 
-    public LocalLlm(string modelDir, Action<ProgressInfo>? report = null, ModelRepairPrompt? askRepair = null, IGpuBackend? gpuBackend = null)
+    readonly int gpuLayers;
+    /// <summary>False: the model was asked to stay on the CPU, because the card is needed for the speech model.</summary>
+    public bool UsesGpu => gpuLayers > 0;
+
+    public LocalLlm(string modelDir, Action<ProgressInfo>? report = null, ModelRepairPrompt? askRepair = null, IGpuBackend? gpuBackend = null, bool useGpu = true)
     {
         this.report = report;
         this.askRepair = askRepair;
+        gpuLayers = useGpu ? 99 : 0;
         this.gpuBackend = gpuBackend ?? new CudaBackend();
         Directory.CreateDirectory(modelDir);
         modelPath = Path.Combine(modelDir, ModelFile);
@@ -64,8 +69,8 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
                 try
                 {
                     gpuBackend.PrepareTextModel();   // must run before anything touches LLama.Native (ModelParams does)
-                    weights = LLamaWeights.LoadFromFile(new ModelParams(modelPath) { ContextSize = 2048, GpuLayerCount = 99 });
-                    Log.Info("AI model loaded (GPU layers requested: 99; the GPU build uses the graphics card when it can)");
+                    weights = LLamaWeights.LoadFromFile(new ModelParams(modelPath) { ContextSize = 2048, GpuLayerCount = gpuLayers });
+                    Log.Info($"AI model loaded (GPU layers requested: {gpuLayers}; the GPU build uses the graphics card when it can)");
                     return true;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException && round == 0)
@@ -93,7 +98,7 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
         {
             if (!await EnsureAsync(ct)) return null;
             var prompt = $"<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n{user}<|im_end|>\n<|im_start|>assistant\n";
-            var ex = new StatelessExecutor(weights!, new ModelParams(modelPath) { ContextSize = 2048, GpuLayerCount = 99 });
+            var ex = new StatelessExecutor(weights!, new ModelParams(modelPath) { ContextSize = 2048, GpuLayerCount = gpuLayers });
             var inf = new InferenceParams
             {
                 MaxTokens = maxTokens,
