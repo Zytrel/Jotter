@@ -45,6 +45,13 @@ class ReleaseNotesTest {
     }
 
     @Test
+    fun sortsGroupedEntriesByPlatformWithAndroidFirst() {
+        val items = listOf("Watch: w", "Windows: x", "Windows und Android: both", "All: the same", "Android: a")
+        assertEquals(listOf("All: the same", "Windows und Android: both", "Android: a", "Windows: x", "Watch: w"), ReleaseNotes.forAndroid(ReleaseGroup("Fixed", items)))
+        assertEquals(items, ReleaseNotes.forAndroid(ReleaseGroup(null, items)))
+    }
+
+    @Test
     fun repositoryReleaseNotesParses() {
         val file = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "RELEASENOTES.md") }.firstOrNull { it.isFile } ?: return
         val releases = ReleaseNotes.parse(file.readText())
@@ -53,6 +60,9 @@ class ReleaseNotesTest {
         // The German file has the same releases with the same number of entries.
         val german = ReleaseNotes.parse(File(file.parentFile, "RELEASENOTES.de.md").readText())
         assertEquals(releases.map { Triple(it.version, it.date, it.items.size) }, german.map { Triple(it.version, it.date, it.items.size) })
+        // Both languages must mark each grouped entry with the same platforms, or the apps would sort them differently.
+        fun marks(list: List<ReleaseEntry>) = list.flatMap { it.groups }.filter { it.title != null }.flatMap { it.items }.map { ReleaseNotes.platforms(it) }
+        assertEquals(marks(releases), marks(german))
         // Same groups too, under the German headings.
         val headings = mapOf("New" to "Neu", "Changed" to "Geändert", "Fixed" to "Behoben")
         assertEquals(

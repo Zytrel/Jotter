@@ -87,7 +87,7 @@ static class AboutPage
                     {
                         Text = group.Title.ToUpper(), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = SettingsLayout.Res("Accent"), Margin = new Thickness(0, 12, 0, 1)
                     });
-                foreach (var item in group.Items)
+                foreach (var item in ReleaseNotes.ForWindows(group))
                 {
                     var row = new DockPanel { Margin = new Thickness(0, 5, 0, 0) };
                     var dot = new System.Windows.Shapes.Ellipse { Width = 5, Height = 5, Fill = SettingsLayout.Res("Gold"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(2, 7, 11, 0) };

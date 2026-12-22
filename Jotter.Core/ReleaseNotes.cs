@@ -38,6 +38,31 @@ public static partial class ReleaseNotes
         return Parse(reader.ReadToEnd());
     }
 
+    /// <summary>
+    /// The platforms an entry starts with, as "Windows and Android: …" or "Uhr: …": 0 Windows, 1 Android, 2 watch.
+    /// Empty when it starts with none, which means it is about all of them.
+    /// </summary>
+    public static IReadOnlyList<int> Platforms(string item)
+    {
+        var colon = item.IndexOf(':');
+        if (colon < 0) return [];
+        var found = new List<int>();
+        foreach (var name in item[..colon].Split([",", " and ", " und "], StringSplitOptions.TrimEntries))
+        {
+            var platform = name switch { "Windows" => 0, "Android" => 1, "Watch" or "Uhr" or "Wear OS" => 2, _ => -1 };
+            if (platform < 0) return [];
+            found.Add(platform);
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// The entries of a group as the Windows app lists them: those for all platforms, then Windows, Android, watch. An entry for
+    /// several platforms stands with the first of them in this order. Groups without a heading keep the order of the file.
+    /// </summary>
+    public static IReadOnlyList<string> ForWindows(ReleaseGroup group) =>
+        group.Title == null ? group.Items : [.. group.Items.OrderBy(i => Platforms(i).DefaultIfEmpty(-1).Min())];
+
     public static IReadOnlyList<ReleaseEntry> Parse(string markdown)
     {
         var releases = new List<ReleaseEntry>();

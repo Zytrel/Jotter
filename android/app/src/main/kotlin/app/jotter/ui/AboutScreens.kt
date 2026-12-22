@@ -211,7 +211,7 @@ private fun ReleaseSection(release: ReleaseEntry, installed: Boolean) {
             group.title?.let {
                 Text(it.uppercase(), Modifier.padding(top = 10.dp, bottom = 2.dp), style = MaterialTheme.typography.labelMedium, color = colors.primary)
             }
-            group.items.forEach { item ->
+            ReleaseNotes.forAndroid(group).forEach { item ->
                 Row(Modifier.padding(vertical = 3.dp)) {
                     Box(Modifier.padding(top = 8.dp, end = 12.dp).size(5.dp).clip(CircleShape).background(colors.primary))
                     Text(item, style = MaterialTheme.typography.bodyMedium)

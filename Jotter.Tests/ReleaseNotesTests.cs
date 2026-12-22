@@ -26,6 +26,14 @@ public class ReleaseNotesTests
     }
 
     [Fact]
+    public void Sorts_grouped_entries_by_platform_with_Windows_first()
+    {
+        string[] items = ["Watch: w", "Android: a", "Windows und Android: both", "All: the same", "Windows: x"];
+        Assert.Equal(["All: the same", "Windows und Android: both", "Windows: x", "Android: a", "Watch: w"], ReleaseNotes.ForWindows(new("Fixed", items)));
+        Assert.Equal(items, ReleaseNotes.ForWindows(new(null, items)));
+    }
+
+    [Fact]
     public void Built_in_notes_have_releases_with_entries()
     {
         var releases = ReleaseNotes.Load();
@@ -41,6 +49,10 @@ public class ReleaseNotesTests
         var de = ReleaseNotes.Load("de");
         Assert.Equal(en.Select(r => (r.Version, r.Date, r.Items.Count)), de.Select(r => (r.Version, r.Date, r.Items.Count)));
         Assert.Equal(en.SelectMany(r => r.Groups).Select(g => (German(g.Title), g.Items.Count)), de.SelectMany(r => r.Groups).Select(g => (g.Title, g.Items.Count)));
+        // Both languages must mark each grouped entry with the same platforms, or the apps would sort them differently.
+        static IEnumerable<string> Marks(IEnumerable<ReleaseEntry> releases) =>
+            releases.SelectMany(r => r.Groups).Where(g => g.Title != null).SelectMany(g => g.Items).Select(i => string.Join(",", ReleaseNotes.Platforms(i)));
+        Assert.Equal(Marks(en), Marks(de));
         Assert.NotEqual(en[0].Items[0], de[0].Items[0]);
     }
 
