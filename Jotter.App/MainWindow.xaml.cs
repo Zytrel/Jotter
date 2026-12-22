@@ -963,6 +963,7 @@ public partial class MainWindow : Window
                 Wave.Peaks = null;
                 UpdateAudioLength(open);
             }
+            listing ??= await api.ListAsync(d.FolderId, token);   // the sync changed files on Drive: ask once for both steps below
             // Opened-here notes are marked on Drive; notes opened on another device lose their dot here.
             var readElsewhere = await ReadMarks.SyncAsync(api, d.FolderId, unread.Opened, token, listing);
             if (unread.ApplyRead(readElsewhere)) RefreshDots();

@@ -97,6 +97,7 @@ public class DriveSyncTests : IDisposable
         }
         public Task TrashAsync(string fileId, CancellationToken ct = default) { Items[fileId] = Items[fileId] with { Trashed = true }; return Task.CompletedTask; }
         public Task MarkReadAsync(string fileId, CancellationToken ct = default) { Items[fileId] = Items[fileId] with { Meta = Items[fileId].Meta with { Read = true, Modified = Items[fileId].Meta.Modified.AddSeconds(Version++) } }; return Task.CompletedTask; }
+        public Task SetSourceAsync(string fileId, string value, CancellationToken ct = default) { Items[fileId] = Items[fileId] with { Meta = Items[fileId].Meta with { Source = value, Modified = Items[fileId].Meta.Modified.AddSeconds(Version++) } }; return Task.CompletedTask; }
         public IEnumerable<string> LiveNames => Items.Values.Where(i => !i.Trashed).Select(i => i.Meta.Name).OrderBy(n => n);
     }
 
@@ -164,6 +165,28 @@ public class DriveSyncTests : IDisposable
         var edit = history.Read(Path.Combine(dir, "note.m4a"))!;
         Assert.True(edit.Normalized && edit.Trimmed);
         Assert.Null(edit.Original);
+    }
+
+    [Fact] public async Task What_made_a_transcript_reaches_the_other_device_and_a_new_one_replaces_it()
+    {
+        var d = new FakeDrive(); var id = d.Add("2026-12-03 0505 - Itch.txt", "text", "text/plain");
+        async Task<List<DriveFile>> List() => await d.ListAsync("folder");
+        var key = TranscriptSource.Key("2026-12-03 0505 - Itch", (await List())[0].Md5);
+        var here = new TranscriptSources(Path.Combine(stateDir, "here.json")); var there = new TranscriptSources(Path.Combine(stateDir, "there.json"));
+        var local = new TranscriptSource(false, "", "large-v3-turbo", Fallback: true); var cloud = new TranscriptSource(true, "Groq", "whisper-large-v3");
+
+        here.Set(key, local, dirty: true);
+        await here.SyncAsync(d, await List());
+        await there.SyncAsync(d, await List());
+        Assert.Equal((local, false), there.Get(key));
+
+        there.Set(key, cloud, dirty: true);   // transcribed again there, with the same words
+        await there.SyncAsync(d, await List());
+        await here.SyncAsync(d, await List());
+        Assert.Equal((cloud, false), new TranscriptSources(Path.Combine(stateDir, "here.json")).Get(key));
+
+        // Other text under the same property (written by an app that does not know it): nothing is claimed about it.
+        Assert.Null(TranscriptSource.FromProperty(d.Items[id].Meta.Source, new string('0', 32)));
     }
 
     [Fact] public async Task Read_marks_go_to_all_files_of_the_opened_note_and_come_back()

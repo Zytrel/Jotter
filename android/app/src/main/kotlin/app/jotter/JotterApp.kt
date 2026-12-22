@@ -217,7 +217,7 @@ fun JotterApp(vm: MainViewModel) {
                         onTrash = { trashReturn = Screen.Main; screen = Screen.Trash },
                         onSettings = { screen = Screen.Settings },
                     )
-                    Screen.Detail -> NoteTopBar(state, vm, onBack = { back() })
+                    Screen.Detail -> NoteTopBar(state, vm, audioMark = drive.audio[state.selected?.fileName]?.letters.orEmpty(), onBack = { back() })
                     else -> TopAppBar(
                         title = {
                             Text(
@@ -321,7 +321,7 @@ private fun FolderHints(state: UiState, onSettings: () -> Unit) {
 /** Back, and what can be done with the open note: transcribe again, info, share, delete. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NoteTopBar(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
+private fun NoteTopBar(state: UiState, vm: MainViewModel, audioMark: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val note = state.selected
     var deleteOpen by remember { mutableStateOf(false) }
@@ -352,11 +352,10 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
     if (infoOpen && note != null) {
         val file = vm.note(note.key)
         // As the note's status line says it: measured, or else what Drive knows.
-        val mark = drive.audio[note.fileName]?.letters.orEmpty()
         val done = listOfNotNull(
-            R.string.audio_declicked.takeIf { state.audio?.declicked ?: ('D' in mark) },
-            R.string.audio_normalized.takeIf { state.audio?.normalized ?: ('N' in mark) },
-            R.string.audio_trimmed.takeIf { state.audio?.trimmed ?: ('T' in mark) },
+            R.string.audio_declicked.takeIf { state.audio?.declicked ?: ('D' in audioMark) },
+            R.string.audio_normalized.takeIf { state.audio?.normalized ?: ('N' in audioMark) },
+            R.string.audio_trimmed.takeIf { state.audio?.trimmed ?: ('T' in audioMark) },
         )
         if (file != null) NoteInfoDialog(file, note.recordedAt, state.settings.folderUri, done) { infoOpen = false }
     }

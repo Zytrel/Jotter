@@ -145,7 +145,8 @@ class DriveManager private constructor(private val app: Application) {
             entries.clear()
             store.saveEntries(entries)
         }
-        val (report, listing) = DriveSync(api, SafLocalFolder(app, noteStore, toTrash, keepOriginals), folder, entries, { store.saveEntries(entries) }).runWithListing()
+        val (report, listed) = DriveSync(api, SafLocalFolder(app, noteStore, toTrash, keepOriginals), folder, entries, { store.saveEntries(entries) }).runWithListing()
+        val listing = listed ?: api.list(folder)   // the sync changed files on Drive: ask once for both steps below
         // Notes opened here are marked on Drive; notes opened on another device lose their dot here.
         val unread = UnreadTracker(app)
         val dotsCleared = unread.applyRead(ReadMarks.sync(api, folder, unread.opened(), listing))
