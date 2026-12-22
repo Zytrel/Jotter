@@ -13,7 +13,7 @@ public sealed class ScanPlan
     public static ScanPlan Build(IReadOnlyCollection<string> files, NoSpeechMemory noSpeech)
     {
         var plan = new ScanPlan();
-        plan.Todo.AddRange(NoteProcessor.FindNew(files));
+        plan.Todo.AddRange(NoteProcessor.FindNew(files).Where(f => !noSpeech.Contains(f)));
         foreach (var f in NoteProcessor.FindUntranscribed(files).Where(f => !noSpeech.Contains(f))) { plan.TranscribeOnly.Add(f); plan.Todo.Add(f); }
         foreach (var f in NoteProcessor.FindUnnamedOrphanTranscripts(files).Where(f => !noSpeech.Contains(f))) { plan.Retitle.Add(f); plan.Todo.Add(f); }
         return plan;
@@ -54,7 +54,8 @@ public static class NoteRunner
             catch (NoSpeechException)
             {
                 Log.Info("No speech in " + path + ": no transcript written");
-                if (plan.TranscribeOnly.Contains(path) || plan.Retitle.Contains(path)) noSpeech.Add(path);
+                if (plan.TranscribeOnly.Contains(path) || plan.Retitle.Contains(path) ||
+                    processor.Stars?.IsStarred(Path.GetFileNameWithoutExtension(path)) == true) noSpeech.Add(path);
             }
             catch (OperationCanceledException) when (shouldStop()) { Log.Info("Stopped during " + path); break; }
             catch (Exception ex)

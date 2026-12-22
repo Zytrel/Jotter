@@ -13,6 +13,8 @@ public record DriveFile(string Id, string Name, string MimeType, long Size, stri
     public string? NoteId { get; init; }
     /// <summary>What made this transcript (see <see cref="TranscriptSource.Property"/>).</summary>
     public string? Source { get; init; }
+    /// <summary>The star of the note (see <see cref="Jotter.Core.Star.Property"/>).</summary>
+    public string? Star { get; init; }
     /// <summary>SHA-256 of the content as Drive computed it (upper-case hex); "" when Drive gave none.</summary>
     public string Sha256 { get; init; } = "";
     /// <summary>Drive's id of the current content version; needed to keep it as the original before an edit replaces it.</summary>
@@ -68,6 +70,10 @@ public interface IDriveApi
     Task MarkReadAsync(string fileId, CancellationToken ct = default);
     /// <summary>Sets what made a transcript (only this property).</summary>
     Task SetSourceAsync(string fileId, string value, CancellationToken ct = default) => Task.CompletedTask;
+    /// <summary>Sets the star of a note (only this property).</summary>
+    Task SetStarAsync(string fileId, string value, CancellationToken ct = default) => Task.CompletedTask;
+    /// <summary>The star a file has, also one in the Drive trash (which no listing shows); null when it has none or is gone.</summary>
+    Task<string?> GetStarAsync(string fileId, CancellationToken ct = default) => Task.FromResult<string?>(null);
 }
 
 /// <summary>Google Drive REST API v3 over plain HttpClient (no extra packages).</summary>
@@ -130,6 +136,8 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
             && note.ValueKind == JsonValueKind.String && NoteIds.Valid(note.GetString()) ? note.GetString() : null,
         Source = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(TranscriptSource.Property, out var source)
             && source.ValueKind == JsonValueKind.String ? source.GetString() : null,
+        Star = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(Jotter.Core.Star.Property, out var star)
+            && star.ValueKind == JsonValueKind.String ? star.GetString() : null,
         Sha256 = f.TryGetProperty("sha256Checksum", out var sha) ? (sha.GetString() ?? "").ToUpperInvariant() : "",
         HeadRevision = f.TryGetProperty("headRevisionId", out var head) ? head.GetString() ?? "" : "",
         OriginRevision = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(DriveFile.OriginRevisionProperty, out var rev)
@@ -288,6 +296,15 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
         using var r = await SendAsync(HttpMethod.Patch, $"{baseUrl}/drive/v3/files/{Q(fileId)}?supportsAllDrives=true&fields=id",
             new StringContent(body, Encoding.UTF8, "application/json"), ct);
     }
+
+    public async Task SetStarAsync(string fileId, string value, CancellationToken ct = default)
+    {
+        var body = JsonSerializer.Serialize(new { properties = new Dictionary<string, string> { [Star.Property] = value } });
+        using var r = await SendAsync(HttpMethod.Patch, $"{baseUrl}/drive/v3/files/{Q(fileId)}?supportsAllDrives=true&fields=id",
+            new StringContent(body, Encoding.UTF8, "application/json"), ct);
+    }
+
+    public async Task<string?> GetStarAsync(string fileId, CancellationToken ct = default) => (await GetAsync(fileId, ct)).Star;
 
     /// <summary>Sets the read mark as a public custom property (not appProperties: those are private to one OAuth client, and the apps use different ones).</summary>
     public async Task MarkReadAsync(string fileId, CancellationToken ct = default)

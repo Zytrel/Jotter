@@ -26,6 +26,8 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     public bool Normalize { get; init; } = true;
     /// <summary>Cut silence at the start and end of new recordings (setting "Trim silence").</summary>
     public bool Trim { get; init; }
+    /// <summary>Starred recordings are never deleted, and a star goes along when a note is renamed.</summary>
+    public Stars? Stars { get; init; }
     /// <summary>Called with the path of every transcript written from a recording.</summary>
     public Action<string>? TranscriptWritten { get; init; }
 
@@ -71,7 +73,8 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     {
         var files = ListFiles(folder);
         return FindNew(files)
-            .Concat(FindUntranscribed(files).Concat(FindUnnamedOrphanTranscripts(files)).Where(f => !noSpeech.Contains(f)))
+            .Concat(FindUntranscribed(files)).Concat(FindUnnamedOrphanTranscripts(files))
+            .Where(f => !noSpeech.Contains(f))   // new recordings are only in there when they are starred: silent, but kept
             .Any(f => !failed.Contains(f));
     }
 
@@ -120,6 +123,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         var newPath = Path.Combine(folder, name + ".txt");
         if (name == oldName || File.Exists(newPath)) return txtPath;   // never overwrite another note
         File.Move(txtPath, newPath);
+        Stars?.Move(oldName, name);
         Log.Info($"Renamed to {newPath}");
         return newPath;
     }
@@ -157,6 +161,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         if (IsNoSpeech(path, text))
         {
             EnsureUnchanged(path, before);   // a file that is still being written may only look silent so far
+            if (Stars?.IsStarred(Path.GetFileNameWithoutExtension(path)) == true) throw new NoSpeechException("No speech found; the recording is starred and was kept.");
             if (backupPath == null) backup?.Backup(path);
             Log.Info("No speech, moving to the recycle bin: " + path);
             Trash.Remove(path);
@@ -202,6 +207,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
             catch (Exception ex) { Log.Error("Could not delete the old transcript " + staleTxt, ex); }
         }
         Log.Info($"Renamed to {newPath}");
+        Stars?.Move(oldName, name);
         TranscriptWritten?.Invoke(Path.Combine(folder, name + ".txt"));
         return new(path, newPath, text, false);
     }
@@ -314,6 +320,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         }
         try { if (File.Exists(oldTxt)) File.Delete(oldTxt); } catch (Exception ex) { Log.Error("Could not delete the old transcript " + oldTxt, ex); }
         Log.Info($"Renamed to {newPath}");
+        Stars?.Move(oldName, name);
         TranscriptWritten?.Invoke(newTxt);
         return new(text, newPath);
     }

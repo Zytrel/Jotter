@@ -90,6 +90,8 @@ class SharedDriveSyncTest {
         }
         override fun rename(id: String, name: String): RemoteFile { val item = get(id); change(item, name, null); return item.file }
         override fun trash(id: String) { items.filter { it.file.id == id }.forEach { it.trashed = true } }
+        override fun setStar(id: String, value: String) { get(id).let { it.file = it.file.copy(star = value) } }
+        override fun star(id: String) = items.single { it.file.id == id }.file.star
         override fun markRead(id: String) { get(id).let { it.file = it.file.copy(read = true, modified = clock.tick()) } }
         override fun setNoteId(id: String, noteId: String) { get(id).let { it.file = it.file.copy(noteId = noteId) } }
         override fun keepOriginal(id: String, revision: String, originSha256: String) {
@@ -126,7 +128,15 @@ class SharedDriveSyncTest {
         override fun keepReplaced(name: String) { kept[name] = data.getValue(name) }
     }
 
+    private class SharedStars : StarStore {
+        private val data = mutableMapOf<String, Star>()
+        override fun get(name: String) = data[name.lowercase()]
+        override fun put(name: String, star: Star) { data[name.lowercase()] = star }
+        override fun move(oldName: String, newName: String) { data.remove(oldName.lowercase())?.let { data[newName.lowercase()] = it } }
+    }
+
     private inner class Device(clock: Clock) {
+        val stars = SharedStars()
         val folder = SharedFolder(clock)
         val state = linkedMapOf<String, SyncEntry>()
         val problems = mutableMapOf<String, String>()
@@ -156,6 +166,7 @@ class SharedDriveSyncTest {
                         val item = drive.put(str(step["name"])!!, str(step["content"])!!, str(step["noteId"]), step["created"]?.jsonPrimitive?.long)
                         str(step["as"])?.let { aliases[it] = item }
                         edited(item, step)
+                        str(step["star"])?.let { item.file = item.file.copy(star = it) }
                     }
                     "change" -> aliases.getValue(str(step["file"])!!).let { drive.change(it, str(step["name"]), str(step["content"])); edited(it, step) }
                     "trash" -> aliases.getValue(str(step["file"])!!).trashed = true
@@ -176,6 +187,7 @@ class SharedDriveSyncTest {
                     }
                     "rename" -> assertTrue(folder.rename(str(step["from"])!!, str(step["to"])!!) != null, "rename ${step["from"]}")
                     "delete" -> folder.remove(str(step["name"])!!)
+                    "star" -> deviceOf(step).stars.set(str(step["name"])!!, step["on"]!!.jsonPrimitive.boolean)
                     "loseState" -> deviceOf(step).state.clear()
                     else -> error("Unknown local step $op")
                 }
@@ -185,7 +197,10 @@ class SharedDriveSyncTest {
         }
         drive.play = { steps -> steps.forEach { apply(it.jsonObject) } }
 
-        fun sync(d: Device) = DriveSync(drive, d.folder, "F", d.state, {}, problems = d.problems).run()
+        fun sync(d: Device) {
+            DriveSync(drive, d.folder, "F", d.state, {}, problems = d.problems, stars = d.stars).run()
+            d.stars.sync(drive, drive.list("F"))
+        }
 
         for (node in scenario.getValue("steps").jsonArray) {
             val step = node.jsonObject
@@ -245,6 +260,12 @@ class SharedDriveSyncTest {
             assertEquals(map(kept?.get(name)), sorted(d.folder.kept), "kept aside on $name")
             val problems = d.folder.data.keys.mapNotNull { f -> DriveSync.problemOf(d.problems, f)?.let { f to it } }.toMap()
             assertEquals(map(expect["problems"]?.jsonObject?.get(name)), sorted(problems), "problems on $name")
+        }
+        expect["starred"]?.jsonObject?.let { starred ->
+            for ((name, d) in devices) {
+                val names = (drive.items.map { it.file.name } + d.folder.data.keys).map { it.substringBeforeLast('.') }.distinct().filter { d.stars.isStarred(it) }
+                assertEquals(strings(starred.getValue(name)), names.sorted(), "starred on $name")
+            }
         }
         val seen = mutableSetOf<String>()
         expect["notes"]?.jsonArray?.forEach { group ->

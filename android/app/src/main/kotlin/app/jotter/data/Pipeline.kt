@@ -28,7 +28,7 @@ class Pipeline(private val context: android.content.Context, private val setting
 
         // A stock phrase the speech model invents for noise is no speech either, if the audio agrees.
         if (isNoSpeech(text) || (PhantomText.isStockPhrase(text) && !AudioEditor(context, store).hasSound(note))) {
-            if (!allowDeleteWithoutSpeech) throw IllegalStateException(context.getString(R.string.pipeline_no_speech, note.fileName))
+            if (!allowDeleteWithoutSpeech || Stars(context).isStarred(note.baseName)) throw IllegalStateException(context.getString(R.string.pipeline_no_speech, note.fileName))
             if (settings.backupOriginals) store.backup(note)   // throws on failure: the original then stays
             store.delete(note)
             return Outcome.DeletedNoSpeech
@@ -54,6 +54,7 @@ class Pipeline(private val context: android.content.Context, private val setting
         if (newBase == note.baseName) return Outcome.Renamed(note.baseName, newBase)
         val renamed = store.rename(note.copy(transcript = transcriptFile), newBase)
         if (!renamed) throw IllegalStateException(context.getString(R.string.pipeline_rename_refused, note.fileName))
+        Stars(context).move(note.baseName, newBase)
         return Outcome.Renamed(note.baseName, newBase)
     }
 

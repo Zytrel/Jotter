@@ -115,6 +115,13 @@ public class SharedDriveSyncTests
             File.WriteAllText(destPath, Revisions[(fileId, revisionId)]);
             return Task.CompletedTask;
         }
+        public Task SetStarAsync(string fileId, string value, CancellationToken ct = default)
+        {
+            var item = Get(fileId);
+            item.Meta = item.Meta with { Star = value };
+            return Task.CompletedTask;
+        }
+        public Task<string?> GetStarAsync(string fileId, CancellationToken ct = default) => Task.FromResult(Items.Single(i => i.Meta.Id == fileId).Meta.Star);
         public Task MarkReadAsync(string fileId, CancellationToken ct = default)
         {
             var item = Get(fileId);
@@ -126,6 +133,7 @@ public class SharedDriveSyncTests
     sealed record Device(string Dir, string State)
     {
         public string PathOf(string name) => Path.Combine(Dir, name);
+        public Stars Stars() => new(State + "-stars.json");
         public Dictionary<string, string> Files() => Directory.GetFiles(Dir).ToDictionary(p => Path.GetFileName(p), File.ReadAllText);
         public Dictionary<string, string> Kept()
         {
@@ -176,6 +184,7 @@ public class SharedDriveSyncTests
                         var item = drive.Put(Str(step["name"])!, Str(step["content"])!, Str(step["noteId"]), step["created"]?.GetValue<long>());
                         if (Str(step["as"]) is { } alias) aliases[alias] = item;
                         Edited(item, step);
+                        if (Str(step["star"]) is { } star) item.Meta = item.Meta with { Star = star };
                         break;
                     case "change":
                         drive.Change(aliases[Str(step["file"])!], Str(step["name"]), Str(step["content"]));
@@ -203,6 +212,7 @@ public class SharedDriveSyncTests
                     }
                     case "rename": File.Move(dev.PathOf(Str(step["from"])!), dev.PathOf(Str(step["to"])!)); break;
                     case "delete": File.Delete(dev.PathOf(Str(step["name"])!)); break;
+                    case "star": dev.Stars().Set(Str(step["name"])!, step["on"]!.GetValue<bool>()); break;
                     case "loseState": Directory.Delete(dev.State, true); break;
                     default: throw new InvalidDataException("Unknown local step " + lop);
                 }
@@ -212,7 +222,12 @@ public class SharedDriveSyncTests
         }
         drive.Run = steps => { foreach (var s in steps) Apply(s!.AsObject()); };
 
-        async Task Sync(Device dev) => await new DriveSync(drive, "folder", dev.Dir, dev.State).SyncAsync();
+        async Task Sync(Device dev)
+        {
+            var stars = dev.Stars();
+            await new DriveSync(drive, "folder", dev.Dir, dev.State, stars: stars).SyncAsync();
+            await stars.SyncAsync(drive, await drive.ListAsync("folder"));
+        }
 
         foreach (var node in scenario["steps"]!.AsArray())
         {
@@ -284,6 +299,15 @@ public class SharedDriveSyncTests
             var sync = new DriveSync(drive, "folder", dev.Dir, dev.State);
             Assert.Equal(Map(expect["problems"]?[name]), Sorted(dev.Files().Keys.Where(f => sync.ProblemOf(dev.PathOf(f)) != null).ToDictionary(f => f, f => sync.ProblemOf(dev.PathOf(f))!)));
         }
+
+        if (expect["starred"] is JsonObject starred)
+            foreach (var (name, dev) in devices)
+            {
+                var stars = dev.Stars();
+                var names = drive.Items.Select(i => Path.GetFileNameWithoutExtension(i.Meta.Name)).Concat(dev.Files().Keys.Select(f => Path.GetFileNameWithoutExtension(f)))
+                    .Distinct().Where(stars.IsStarred).Order(StringComparer.Ordinal);
+                Assert.Equal(Strings(starred[name]!.AsArray()), names);
+            }
 
         if (expect["notes"] is JsonArray notes)
         {

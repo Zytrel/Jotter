@@ -76,8 +76,9 @@ public static class NoteFiles
     }
 
     /// <summary>Moves the recording and the transcript to the trash.</summary>
-    public static void Delete(string folder, string name)
+    public static void Delete(string folder, string name, Stars? stars = null)
     {
+        if (stars?.IsStarred(name) == true) throw new InvalidOperationException("Starred notes cannot be deleted.");
         if (FindAudio(folder, name) is { } audio) Trash.Remove(audio);
         var txt = TranscriptPath(folder, name);
         if (File.Exists(txt)) Trash.Remove(txt);

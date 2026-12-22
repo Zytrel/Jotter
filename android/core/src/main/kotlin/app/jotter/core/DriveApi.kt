@@ -44,6 +44,8 @@ data class RemoteFile(
     val originRevisionFor: String = "",
     /** What made this transcript (property [TranscriptSource.PROPERTY]). */
     val source: String = "",
+    /** The star of the note (property [Star.PROPERTY]). */
+    val star: String = "",
 ) {
     val isFolder get() = mimeType == DriveApi.FOLDER_MIME
     val isGoogleDoc get() = mimeType.startsWith("application/vnd.google-apps.") && !isFolder
@@ -74,6 +76,10 @@ interface RemoteDrive {
 
     /** Sets what made a transcript (only this property). */
     fun setSource(id: String, value: String) {}
+    /** Sets the star of a note (only this property). */
+    fun setStar(id: String, value: String) {}
+    /** The star a file has, also one in the Drive trash (which no listing shows); null when it has none or is gone. */
+    fun star(id: String): String? = null
     /** Sets the note id of an existing file (only this property; content, name and the other properties stay). */
     fun setNoteId(id: String, noteId: String)
     /** Keeps the version [revision] forever (Drive would drop older versions after 30 days) and names it in [DriveApi.ORIGIN_REVISION_PROPERTY]. */
@@ -182,6 +188,17 @@ class DriveApi(
         sendJson(Request.Builder().url("$baseUrl/drive/v3/files/$id?fields=id").patch(buildJsonObject { put("properties", props) }.toString().toRequestBody(JSON_MEDIA)))
     }
 
+    override fun setStar(id: String, value: String) {
+        val props = buildJsonObject { put(Star.PROPERTY, value) }
+        sendJson(Request.Builder().url("$baseUrl/drive/v3/files/$id?fields=id").patch(buildJsonObject { put("properties", props) }.toString().toRequestBody(JSON_MEDIA)))
+    }
+
+    override fun star(id: String): String? = try {
+        getJson("$baseUrl/drive/v3/files/$id?fields=properties")["properties"]?.jsonObject?.get(Star.PROPERTY)?.jsonPrimitive?.contentOrNull
+    } catch (e: DriveException) {
+        if (e.code == 404) null else throw e
+    }
+
     override fun setNoteId(id: String, noteId: String) {
         val props = buildJsonObject { put(NoteIds.PROPERTY, noteId) }
         sendJson(Request.Builder().url("$baseUrl/drive/v3/files/$id?fields=id").patch(buildJsonObject { put("properties", props) }.toString().toRequestBody(JSON_MEDIA)))
@@ -248,6 +265,7 @@ class DriveApi(
             headRevision = str("headRevisionId"),
             source = o["properties"]?.jsonObject?.get(TranscriptSource.PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
             originRevision = o["properties"]?.jsonObject?.get(ORIGIN_REVISION_PROPERTY)?.jsonPrimitive?.contentOrNull?.takeIf { REVISION.matches(it) }.orEmpty(),
+            star = o["properties"]?.jsonObject?.get(Star.PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
             originRevisionFor = o["properties"]?.jsonObject?.get(ORIGIN_SHA_PROPERTY)?.jsonPrimitive?.contentOrNull?.takeIf { DIGEST.matches(it) }?.uppercase().orEmpty())
     }
 

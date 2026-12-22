@@ -36,6 +36,36 @@
       </Style.Triggers>
     </Style>
 
+    <!-- The star of a list entry. Hidden keeps its room, so the title does not move when it shows up. -->
+    <Style x:Key="StarButton" TargetType="Button">
+      <Setter Property="Width" Value="28"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="Margin" Value="8,0,-4,0"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Visibility" Value="Hidden"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border Background="Transparent">
+              <Path x:Name="Star" Width="17" Height="16" Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" StrokeLineJoin="Round"
+                    Data="M12,2 L15.09,8.63 L22,9.24 L16.54,13.97 L18.18,21 L12,17.27 L5.82,21 L7.46,13.97 L2,9.24 L9.19,8.63 Z"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <DataTrigger Binding="{Binding Converter={x:Static local:NoteRow.Starred}}" Value="True">
+                <Setter TargetName="Star" Property="Fill" Value="{DynamicResource Gold}"/>
+                <Setter TargetName="Star" Property="Stroke" Value="{DynamicResource Gold}"/>
+              </DataTrigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Converter={x:Static local:NoteRow.Starred}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+      </Style.Triggers>
+    </Style>
+
     <!-- Quiet text button in a pill (re-transcribe, back/forward 5 s, retry). -->
     <Style x:Key="GhostButton" TargetType="Button">
       <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
@@ -309,7 +339,7 @@
             <ListBox.ItemTemplate>
               <DataTemplate>
                 <Grid>
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <!-- Gold dot: new note that was not opened yet. -->
                   <Ellipse Width="7" Height="7" Margin="0,0,10,0" VerticalAlignment="Center" Fill="{DynamicResource Gold}"
                            Visibility="{Binding Converter={x:Static local:NoteRow.Dot}}"
@@ -321,6 +351,10 @@
                     <TextBlock Text="{Binding Converter={x:Static local:NoteRow.Sub}}" Margin="0,3,0,0" FontSize="12" Foreground="{DynamicResource Muted}"
                                Visibility="{Binding Converter={x:Static local:NoteRow.SubVisibility}}"/>
                   </StackPanel>
+                  <!-- Star: protects the note from deleting. Set: always there; not set: an outline while the mouse is over the entry. -->
+                  <Button Grid.Column="2" Style="{StaticResource StarButton}" Click="Star_Click"
+                          ToolTip="{Binding Converter={x:Static local:NoteRow.StarTip}}"
+                          AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.StarTip}}"/>
                 </Grid>
               </DataTemplate>
             </ListBox.ItemTemplate>
