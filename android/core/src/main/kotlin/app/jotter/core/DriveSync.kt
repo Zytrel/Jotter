@@ -3,6 +3,7 @@ package app.jotter.core
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
+import java.util.concurrent.CancellationException
 
 /** A file in the local audio folder: size and modified time are how local changes are noticed. */
 data class LocalFile(val name: String, val size: Long, val modified: Long)
@@ -54,7 +55,7 @@ interface LocalFolder {
     fun write(name: String, mime: String, writer: (OutputStream) -> Unit): LocalFile
     /** Returns the renamed file, or null when the provider refused or the target name is taken. */
     fun rename(from: String, to: String): LocalFile?
-    /** Takes the file away: into "Recently deleted" when that is on, otherwise for good. */
+    /** Takes the file away: into "Recently deleted" when that is on, otherwise for good. Throw on failure so sync can retry. */
     fun remove(name: String)
     /** Keeps the local version before a newer one replaces it. Throw on failure so the download stops. */
     fun keepReplaced(name: String)
@@ -180,21 +181,22 @@ class DriveSync(
         //    A name that is still on Drive (another file, e.g. uploaded again) is no deletion either: it is weighed in the pull below.
         for ((id, e) in state.toList()) {
             if (id in remoteIndex) continue
-            val f = local.stat(e.name)
-            var unchanged = f != null && remoteFiles.isNotEmpty() && e.name.lowercase() !in remoteNames && !e.localChanged(f)
-            if (unchanged) {
+            try {
+                val f = local.stat(e.name)
                 // Reading a recording can take time, so the stamp is checked again afterwards.
-                try { unchanged = !editedUnderSameStamp(e) && local.freshStat(e.name) == f }
-                catch (ex: Exception) {
-                    held += id
-                    log("Drive: ${e.name} was removed on Drive, but cannot be read here; left for the next sync (${ex.message})")
-                    continue
-                }
+                if (f != null && remoteFiles.isNotEmpty() && e.name.lowercase() !in remoteNames &&
+                    !e.localChanged(f) && !editedUnderSameStamp(e) && local.freshStat(e.name) == f) {
+                    local.remove(e.name)
+                    removed++
+                    log("Drive: ${e.name} was removed on Drive; removed here")
+                } else log("Drive: ${e.name} is gone from Drive; keeping the local copy")
+            } catch (ex: Exception) {
+                if (ex is CancellationException) throw ex
+                // Dropping the link here would upload the file again as a new recording below.
+                held += id
+                log("Drive: could not check or remove ${e.name} here, waiting for the next sync (${ex.message})")
+                continue
             }
-            if (unchanged) {
-                local.remove(e.name); removed++
-                log("Drive: ${e.name} was removed on Drive; removed here")
-            } else log("Drive: ${e.name} is gone from Drive; keeping the local copy")
             state.remove(id); saveSoon()
         }
 
@@ -288,15 +290,23 @@ class DriveSync(
             val e = state[r.id]
             if (e == null) {
                 val own = local.stat(r.name)
-                if (own != null && r.name.lowercase() in syncedNames) {
+                if (own == null) { download(r, null); continue }
+                if (r.name.lowercase() in syncedNames) {
                     // The local file of that name belongs to another Drive file (its rename is held): never pair it with this one.
                     held += r.id
                     log("Drive: ${r.name} is the name of another synced file here; left for the next sync")
                     continue
                 }
+                val same = try { sameContent(own, r) } catch (ex: Exception) {
+                    if (ex is CancellationException) throw ex
+                    // No link yet. Also hold the local name so the push cannot create a duplicate.
+                    held += r.id
+                    heldNames += r.name.lowercase()
+                    log("Drive: cannot compare ${r.name} here, waiting for the next sync (${ex.message})")
+                    continue
+                }
                 when {
-                    own == null -> download(r, null)
-                    sameContent(own, r) -> update(r.id, SyncEntry(r.name).withRemote(r).withLocal(own))
+                    same -> update(r.id, SyncEntry(r.name).withRemote(r).withLocal(own))
                     r.modified > own.modified -> download(r, own)
                     else -> update(r.id, SyncEntry(r.name).withRemote(r))   // the local file is newer: linked as changed, so it replaces the Drive content below
                 }
@@ -461,6 +471,7 @@ class DriveSync(
             if (synced == null || editedUnderSameStamp(synced)) local.keepReplaced(r.name)
             true
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             held += r.id; heldNames += r.name.lowercase()
             log("Drive: the local ${r.name} could not be kept before the newer Drive version replaces it; left as it is until the next sync (${e.message})")
             false

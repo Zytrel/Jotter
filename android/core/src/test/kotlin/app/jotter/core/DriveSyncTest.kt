@@ -711,6 +711,34 @@ class DriveSyncTest {
         assertDriveKept(id, "remote")
     }
 
+    @Test fun aFailedLocalRemovalDoesNotReuploadTheDeletedFile() {
+        val id = drive.put("a.m4a", "audio")
+        sync()
+        drive.trashOnDrive(id)
+        drive.put("b.m4a", "other")
+        val refusing = object : LocalFolder by folder {
+            override fun remove(name: String) = throw java.io.IOException("Trash unavailable")
+        }
+        assertEquals(DriveSyncReport(downloaded = 1), DriveSync(drive, refusing, "F", state, {}).run())
+        assertEquals(listOf("b.m4a"), drive.names())
+        assertEquals("audio", folder.data["a.m4a"])
+        assertEquals(1, sync().removedLocally)
+        assertFalse("a.m4a" in folder.data)
+    }
+
+    @Test fun aLockedFileOnFirstComparisonDoesNotBlockOtherDownloadsOrCreateADuplicate() {
+        drive.put("a.m4a", "audio")
+        drive.put("b.m4a", "other")
+        folder.put("a.m4a", "audio")
+        val locked = object : LocalFolder by folder {
+            override fun open(name: String): InputStream = if (name == "a.m4a") throw java.io.IOException("busy") else folder.open(name)
+        }
+        assertEquals(DriveSyncReport(downloaded = 1), DriveSync(drive, locked, "F", state, {}).run())
+        assertEquals("other", folder.data["b.m4a"])
+        assertEquals(DriveSyncReport(), sync())
+        assertEquals(listOf("a.m4a", "b.m4a"), drive.names())
+    }
+
     @Test fun anEditWhileADriveDeletionIsCheckedKeepsTheFile() {
         val id = drive.put("a.txt", "before")
         drive.put("b.txt", "other")

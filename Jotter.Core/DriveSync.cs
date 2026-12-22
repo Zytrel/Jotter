@@ -41,7 +41,7 @@ public class DriveSyncState
 /// With <paramref name="backup"/> (backups of originals on), the untouched original of an edited recording is kept on Drive as a version of
 /// its file, and an original kept there by another device is fetched into the backup folder, so Restore works on every device.
 /// </summary>
-public class DriveSync(IDriveApi api, string folderId, string localDir, string? stateDir = null, AudioEditHistory? audioHistory = null, OriginalBackup? backup = null)
+public class DriveSync(IDriveApi api, string folderId, string localDir, string? stateDir = null, AudioEditHistory? audioHistory = null, OriginalBackup? backup = null, ITrash? trash = null)
 {
     /// <summary>Where the sync state lives: outside the audio folder, one file per local folder and Drive folder.</summary>
     public static string DefaultStateDir { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "drive-state");
@@ -216,22 +216,32 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             ct.ThrowIfCancellationRequested();
             var e = state.Files[id];
             var path = Path.Combine(localDir, e.Name);
-            var unchanged = remote.Count > 0 && !remoteNames.Contains(e.Name) && File.Exists(path) && !LocalChanged(e, path);
-            if (unchanged)
+            bool unchanged;
+            try
             {
                 // Reading a recording can take time, so the stamp is checked again afterwards.
-                try { unchanged = !EditedUnderSameStamp(path, e) && !LocalChanged(e, path); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    held.Add(id);
-                    Log.Info($"Drive: {e.Name} was deleted on Drive, but cannot be read here; left for the next sync: {ex.Message}");
-                    continue;
-                }
+                unchanged = remote.Count > 0 && !remoteNames.Contains(e.Name) && File.Exists(path) &&
+                    !LocalChanged(e, path) && !EditedUnderSameStamp(path, e) && !LocalChanged(e, path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                held.Add(id);
+                Log.Info($"Drive: {e.Name} was deleted on Drive, but cannot be read here; left for the next sync: {ex.Message}");
+                continue;
             }
             if (unchanged)
             {
-                try { Trash.Remove(path); removed++; Log.Info($"Drive: {e.Name} was deleted on Drive; moved to the Recycle Bin here"); }
-                catch (Exception ex) { Log.Info($"Drive: {e.Name} was deleted on Drive, but removing it here failed: {ex.Message}"); }
+                ct.ThrowIfCancellationRequested();
+                try { (trash ?? Trash.Current).Remove(path); }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // Dropping the link here would upload the file again as a new recording below.
+                    held.Add(id);
+                    Log.Info($"Drive: could not remove {e.Name} here, waiting for the next sync: {ex.Message}");
+                    continue;
+                }
+                removed++;
+                Log.Info($"Drive: {e.Name} was deleted on Drive; moved to the Recycle Bin here");
             }
             else Log.Info($"Drive: {e.Name} is gone from Drive; keeping the local copy");
             state.Files.Remove(id);
@@ -399,7 +409,17 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             }
             else if (StampIfPresent(path) is { } existing)
             {
-                if (SameContent(path, r)) { state.Files[r.Id] = new DriveSyncEntry(); Remember(state.Files[r.Id], r, path); }   // same file already here (e.g. state lost): just link it
+                bool same;
+                try { same = SameContent(path, r); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // No link yet. Also hold the local name so the push cannot create a duplicate.
+                    held.Add(r.Id);
+                    heldNames.Add(r.Name);
+                    Log.Info($"Drive: cannot compare {r.Name} here, waiting for the next sync: {ex.Message}");
+                    continue;
+                }
+                if (same) { state.Files[r.Id] = new DriveSyncEntry(); Remember(state.Files[r.Id], r, path); }   // same file already here (e.g. state lost): just link it
                 else if (RemoteIsNewer(r, path))
                 {
                     Log.Info($"Drive: a different local file named {r.Name} exists; the Drive version is newer and wins");
