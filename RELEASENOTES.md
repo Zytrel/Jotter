@@ -8,6 +8,10 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ## 1.1.3-Alpha3 (2026-12-22)
 
+### Changed
+
+- Windows: dropdown lists unfold and fold back softly.
+
 ### Fixed
 
 - Windows and Android: a file that is in use no longer stops Google Drive sync; it follows on the next sync.
