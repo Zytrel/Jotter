@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 
 namespace Jotter.App;
 
@@ -12,7 +11,6 @@ namespace Jotter.App;
 public sealed class SwitchTrack : FrameworkElement
 {
     const double KnobSize = 14;
-    static readonly Duration Time = TimeSpan.FromMilliseconds(180);
 
     public static readonly DependencyProperty IsOnProperty = DependencyProperty.Register(
         nameof(IsOn), typeof(bool?), typeof(SwitchTrack), new PropertyMetadata(false, (d, _) => ((SwitchTrack)d).Move()));
@@ -42,19 +40,7 @@ public sealed class SwitchTrack : FrameworkElement
     public Brush? Outline { get => (Brush?)GetValue(OutlineProperty); set => SetValue(OutlineProperty, value); }
     public double Edge { get => (double)GetValue(EdgeProperty); set => SetValue(EdgeProperty, value); }
 
-    void Move()
-    {
-        var from = (double)GetValue(PositionProperty);   // where the knob is now, also in the middle of a move
-        var to = IsOn == true ? 1.0 : 0.0;
-        BeginAnimation(PositionProperty, null);
-        SetValue(PositionProperty, to);
-        if (from == to || !IsLoaded || !IsVisible || !SystemParameters.ClientAreaAnimation) return;
-        BeginAnimation(PositionProperty, new DoubleAnimation(from, to, Time)
-        {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-            FillBehavior = FillBehavior.Stop,
-        });
-    }
+    void Move() => SoftMove.To(this, PositionProperty, IsOn == true ? 1 : 0, SoftMove.Time, animate: IsLoaded && IsVisible);
 
     protected override void OnRender(DrawingContext dc)
     {
