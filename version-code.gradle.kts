@@ -7,7 +7,7 @@ import java.util.Properties
 //   RR  versionRelease from version.properties
 //   VV  app variant: 01 phone, 51 watch
 // This script provides the PPP RR part; each app adds its own targetSdk and variant.
-val version = Properties().apply { file("version.properties").inputStream().use { load(it) } }
+val version = Properties().apply { buildscript.sourceFile!!.resolveSibling("version.properties").inputStream().use { load(it) } }
 val versionName: String = version.getProperty("versionName")
 
 // Each part is a single digit, otherwise two versions could end up with the same code.
