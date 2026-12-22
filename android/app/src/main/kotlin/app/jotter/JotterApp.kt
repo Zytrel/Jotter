@@ -351,7 +351,14 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
     )
     if (infoOpen && note != null) {
         val file = vm.note(note.key)
-        if (file != null) NoteInfoDialog(file, note.recordedAt, state.settings.folderUri) { infoOpen = false }
+        // As the note's status line says it: measured, or else what Drive knows.
+        val mark = drive.audio[note.fileName]?.letters.orEmpty()
+        val done = listOfNotNull(
+            R.string.audio_declicked.takeIf { state.audio?.declicked ?: ('D' in mark) },
+            R.string.audio_normalized.takeIf { state.audio?.normalized ?: ('N' in mark) },
+            R.string.audio_trimmed.takeIf { state.audio?.trimmed ?: ('T' in mark) },
+        )
+        if (file != null) NoteInfoDialog(file, note.recordedAt, state.settings.folderUri, done) { infoOpen = false }
     }
     if (deleteOpen && note != null) {
         DeleteDialog(note.title, toTrash = state.settings.trash, onDismiss = { deleteOpen = false }) { vm.player.pause(); vm.delete(note.key) }

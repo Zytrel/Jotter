@@ -247,4 +247,12 @@
     <string name="info_size">Größe</string>
     <string name="info_recorded">Aufgenommen</string>
     <string name="info_folder">Ordner</string>
+    <string name="info_transcription">Transkription</string>
+    <string name="info_local">Lokal</string>
+    <string name="info_cloud">Cloud</string>
+    <string name="info_processing">Bearbeitung</string>
+    <string name="info_sync">Google Drive</string>
+    <string name="info_synced">Synchronisiert</string>
+    <string name="info_not_synced">Noch nicht synchronisiert</string>
+    <string name="info_fallback">Lokal (Cloud nicht erreichbar)</string>
 </resources>

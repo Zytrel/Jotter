@@ -1,5 +1,7 @@
 package app.jotter.ui
 
+import android.app.Application
+import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,9 +21,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.jotter.R
+import app.jotter.cloud.DriveManager
+import app.jotter.core.LocalFile
 import app.jotter.core.NoteInfo
+import app.jotter.core.TranscriptSource
 import app.jotter.data.AudioProperties
 import app.jotter.data.Note
+import app.jotter.data.NoteStore
+import app.jotter.data.TranscriptSources
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -34,13 +41,19 @@ import java.time.format.FormatStyle
  * not tell is left out. The dialog appears once the file is read; the values can be selected and copied.
  */
 @Composable
-fun NoteInfoDialog(note: Note, recordedAt: Long, folderUri: String, onDismiss: () -> Unit) {
+fun NoteInfoDialog(note: Note, recordedAt: Long, folderUri: String, processing: List<Int>, onDismiss: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val locale = LocalConfiguration.current.locales[0]
-    val properties by produceState<AudioProperties?>(null, note) {
-        value = withContext(Dispatchers.IO) { AudioProperties.read(context, note) }
+    val loaded by produceState<Details?>(null, note) {
+        value = withContext(Dispatchers.IO) { Details.read(context, note, folderUri) }
     }
-    val audio = properties ?: return
+    val details = loaded ?: return
+    val audio = details.audio
+    val transcription = details.source?.let {
+        "${stringResource(if (it.cloud) R.string.info_cloud else if (it.fallback) R.string.info_fallback else R.string.info_local)} · " + listOf(it.provider, it.model).filter(String::isNotEmpty).joinToString(" · ")
+    }
+    val done = processing.map { stringResource(it) }.joinToString("  ·  ")
+    val synced = details.synced?.let { stringResource(if (it) R.string.info_synced else R.string.info_not_synced) }
     val bitrate = audio.bitsPerSecond ?: NoteInfo.averageBitrate(audio.size, audio.durationMs ?: 0)
     val recorded = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale)
         .format(Instant.ofEpochMilli(recordedAt).atZone(ZoneId.systemDefault()))
@@ -54,6 +67,9 @@ fun NoteInfoDialog(note: Note, recordedAt: Long, folderUri: String, onDismiss: (
         R.string.info_size to NoteInfo.size(audio.size, locale),
         R.string.info_recorded to recorded,
         R.string.info_folder to Uri.decode(folderUri).substringAfterLast(':'),
+        R.string.info_transcription to transcription,
+        R.string.info_processing to done,
+        R.string.info_sync to synced,
     )
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -74,4 +90,18 @@ fun NoteInfoDialog(note: Note, recordedAt: Long, folderUri: String, onDismiss: (
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
     )
+}
+
+/** What is read from the files before the dialog shows. */
+private data class Details(val audio: AudioProperties, val source: TranscriptSource?, val synced: Boolean?) {
+    companion object {
+        fun read(context: Context, note: Note, folderUri: String): Details {
+            val store = NoteStore(context, folderUri)
+            val source = note.transcript?.let { file ->
+                runCatching { store.transcriptBytes(file) }.getOrNull()?.let { TranscriptSources(context).get(TranscriptSources.key(note.baseName, it)).first }
+            }
+            val files = listOfNotNull(note.audio, note.transcript).map { LocalFile(it.name.orEmpty(), it.length(), it.lastModified()) }
+            return Details(AudioProperties.read(context, note), source, DriveManager.get(context as Application).isSynced(files))
+        }
+    }
 }

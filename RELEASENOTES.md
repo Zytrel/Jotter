@@ -10,7 +10,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### New
 
-- Windows and Android: an info button shows file name, format, bitrate and more about a recording.
+- Windows and Android: an info button shows file name, format, bitrate and more about a recording, including how it was transcribed and whether it is synced.
 
 ## 1.1.3-Alpha3 (2026-12-22)
 

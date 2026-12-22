@@ -9,6 +9,7 @@ cases for those rules as data. Both test suites read them and must give the same
 | `note-naming.json` | `SharedCoreTests.Note_naming` | `SharedCoreTest.noteNaming` |
 | `note-ids.json` | `SharedCoreTests.Note_ids` | `SharedCoreTest.noteIds` |
 | `note-info.json` | `SharedCoreTests.Note_info` | `SharedCoreTest.noteInfo` |
+| `transcript-source.json` | `SharedCoreTests.Transcript_source` | `SharedCoreTest.transcriptSource` |
 | `audio.json` | `SharedCoreTests.Audio_rules` | `SharedCoreTest.audioRules` |
 | `drive-sync.json` | `SharedDriveSyncTests.Drive_sync` | `SharedDriveSyncTest.driveSync` |
 

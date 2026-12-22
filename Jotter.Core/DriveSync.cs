@@ -124,6 +124,13 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     }
     static bool LocalChanged(DriveSyncEntry e, string path) { var (l, t) = Stamp(path); return l != e.LocalLength || t != e.LocalWriteTicks; }
 
+    /// <summary>Is this local file on Drive as it is now, as far as the last sync knows?</summary>
+    public bool IsSynced(string path)
+    {
+        var name = Path.GetFileName(path);
+        return LoadState().Files.Values.Any(e => FileNames.Same(e.Name, name) && File.Exists(path) && !LocalChanged(e, path));
+    }
+
     void Remember(DriveSyncEntry e, DriveFile remote, string path, (long, long)? uploaded = null)
     {
         if (uploaded == null) audioHistory?.Import(path, remote.AudioMark, remote.AudioOrigin);

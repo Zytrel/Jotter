@@ -42,6 +42,8 @@ data class RemoteFile(
     val originRevision: String = "",
     /** The SHA-256 of the original that [originRevision] holds (property jotterOriginSha); empty when not recorded (older version). */
     val originRevisionFor: String = "",
+    /** What made this transcript (property [TranscriptSource.PROPERTY]). */
+    val source: String = "",
 ) {
     val isFolder get() = mimeType == DriveApi.FOLDER_MIME
     val isGoogleDoc get() = mimeType.startsWith("application/vnd.google-apps.") && !isFolder
@@ -69,6 +71,9 @@ interface RemoteDrive {
     fun trash(id: String)
     /** Marks the file as read (the note was opened on some device). */
     fun markRead(id: String)
+
+    /** Sets what made a transcript (only this property). */
+    fun setSource(id: String, value: String) {}
     /** Sets the note id of an existing file (only this property; content, name and the other properties stay). */
     fun setNoteId(id: String, noteId: String)
     /** Keeps the version [revision] forever (Drive would drop older versions after 30 days) and names it in [DriveApi.ORIGIN_REVISION_PROPERTY]. */
@@ -172,6 +177,11 @@ class DriveApi(
         sendJson(Request.Builder().url("$baseUrl/drive/v3/files/$id?fields=id").patch(buildJsonObject { put("properties", props) }.toString().toRequestBody(JSON_MEDIA)))
     }
 
+    override fun setSource(id: String, value: String) {
+        val props = buildJsonObject { put(TranscriptSource.PROPERTY, value) }
+        sendJson(Request.Builder().url("$baseUrl/drive/v3/files/$id?fields=id").patch(buildJsonObject { put("properties", props) }.toString().toRequestBody(JSON_MEDIA)))
+    }
+
     override fun setNoteId(id: String, noteId: String) {
         val props = buildJsonObject { put(NoteIds.PROPERTY, noteId) }
         sendJson(Request.Builder().url("$baseUrl/drive/v3/files/$id?fields=id").patch(buildJsonObject { put("properties", props) }.toString().toRequestBody(JSON_MEDIA)))
@@ -236,6 +246,7 @@ class DriveApi(
             audioOrigin = origin?.takeIf { mark.isNotEmpty() && DIGEST.matches(it) }?.uppercase().orEmpty(),
             noteId = o["properties"]?.jsonObject?.get(NoteIds.PROPERTY)?.jsonPrimitive?.contentOrNull?.takeIf(NoteIds::valid).orEmpty(),
             headRevision = str("headRevisionId"),
+            source = o["properties"]?.jsonObject?.get(TranscriptSource.PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
             originRevision = o["properties"]?.jsonObject?.get(ORIGIN_REVISION_PROPERTY)?.jsonPrimitive?.contentOrNull?.takeIf { REVISION.matches(it) }.orEmpty(),
             originRevisionFor = o["properties"]?.jsonObject?.get(ORIGIN_SHA_PROPERTY)?.jsonPrimitive?.contentOrNull?.takeIf { DIGEST.matches(it) }?.uppercase().orEmpty())
     }

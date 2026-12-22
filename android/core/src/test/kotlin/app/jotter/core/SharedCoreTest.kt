@@ -41,6 +41,15 @@ class SharedCoreTest {
         }
     }
 
+    @org.junit.jupiter.api.Test fun transcriptSource() {
+        val all = SharedCases.file("transcript-source.json")
+        fun cases(section: String) = all.getValue(section).jsonArray.map { it.jsonObject }
+        for (c in cases("property")) assertEquals(str(c["expected"]), TranscriptSource.fromProperty(str(c["value"]), str(c["md5"])!!)?.encode())
+        for (c in cases("stamp")) assertEquals(str(c["expected"]), TranscriptSource.noteStamp(str(c["name"])!!))
+        for (c in cases("decide")) assertEquals(str(c["expected"]),
+            TranscriptSource.decide(TranscriptSource.decode(str(c["local"])), bool(c["dirty"]), TranscriptSource.decode(str(c["remote"]))).name)
+    }
+
     @org.junit.jupiter.api.Test fun noteInfo() {
         val all = SharedCases.file("note-info.json")
         fun cases(section: String) = all.getValue(section).jsonArray.map { it.jsonObject }

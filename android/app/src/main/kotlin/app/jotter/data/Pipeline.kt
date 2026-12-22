@@ -1,6 +1,7 @@
 package app.jotter.data
 
 import app.jotter.R
+import app.jotter.core.TranscriptSource
 import app.jotter.core.Annotations
 import app.jotter.core.HeuristicTitle
 import app.jotter.core.NoteNaming
@@ -33,8 +34,13 @@ class Pipeline(private val context: android.content.Context, private val setting
             return Outcome.DeletedNoSpeech
         }
 
+        // What made the transcript, noted under the name the note ends up with.
+        fun remember(name: String) = TranscriptSources(context).set(TranscriptSources.key(name, text.toByteArray(Charsets.UTF_8)),
+            TranscriptSource(true, settings.provider.displayName, endpoint.model), dirty = true)
+
         if (!renameToTitle) {
             store.writeTranscript(note.baseName, note.transcript, text)
+            remember(note.baseName)
             return Outcome.Renamed(note.baseName, note.baseName)
         }
 
@@ -44,6 +50,7 @@ class Pipeline(private val context: android.content.Context, private val setting
 
         // Transcript first: if the rename fails, the note keeps its old name but has a transcript.
         val transcriptFile = store.writeTranscript(note.baseName, note.transcript, text)
+        remember(newBase)
         if (newBase == note.baseName) return Outcome.Renamed(note.baseName, newBase)
         val renamed = store.rename(note.copy(transcript = transcriptFile), newBase)
         if (!renamed) throw IllegalStateException(context.getString(R.string.pipeline_rename_refused, note.fileName))

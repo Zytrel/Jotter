@@ -74,6 +74,19 @@ public class SharedCoreTests
     static readonly DateTime T0 = new(2026, 12, 21, 5, 3, 0, DateTimeKind.Utc);
 
     [Fact]
+    public void Transcript_source()
+    {
+        var all = SharedCases.Load("transcript-source.json");
+        foreach (var c in all["property"]!.AsArray())
+            Assert.Equal((string?)c!["expected"], TranscriptSource.FromProperty((string?)c["value"], (string)c["md5"]!)?.Encode());
+        foreach (var c in all["stamp"]!.AsArray())
+            Assert.Equal((string?)c!["expected"], TranscriptSource.NoteStamp((string)c["name"]!));
+        foreach (var c in all["decide"]!.AsArray())
+            Assert.Equal((string?)c!["expected"], TranscriptSource.Decide(TranscriptSource.Decode((string?)c["local"]),
+                c["dirty"]!.GetValue<bool>(), TranscriptSource.Decode((string?)c["remote"])).ToString());
+    }
+
+    [Fact]
     public void Note_info()
     {
         var all = SharedCases.Load("note-info.json");

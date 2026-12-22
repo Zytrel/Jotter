@@ -1,0 +1,25 @@
+{
+  "property": [
+    { "value": "0a1b2c3d|cloud|Groq|whisper-large-v3", "md5": "0A1B2C3D4E5F60718293A4B5C6D7E8F9", "expected": "cloud|Groq|whisper-large-v3" },
+    { "value": "0a1b2c3d|local||large-v3-turbo", "md5": "0a1b2c3d4e5f60718293a4b5c6d7e8f9", "expected": "local||large-v3-turbo" },
+    { "value": "0a1b2c3d|fallback||large-v3-turbo", "md5": "0a1b2c3d4e5f60718293a4b5c6d7e8f9", "expected": "fallback||large-v3-turbo" },
+    { "value": "ffffffff|cloud|Groq|whisper-large-v3", "md5": "0a1b2c3d4e5f60718293a4b5c6d7e8f9", "expected": null },
+    { "value": "0a1b2c3d|other|x|y", "md5": "0a1b2c3d4e5f60718293a4b5c6d7e8f9", "expected": null },
+    { "value": null, "md5": "0a1b2c3d4e5f60718293a4b5c6d7e8f9", "expected": null }
+  ],
+  "stamp": [
+    { "name": "2026-12-09 0300 - Balcony flowers", "expected": "2026-12-09 0300" },
+    { "name": "2026-12-09 0300 (2) - Balcony flowers", "expected": "2026-12-09 0300 (2)" },
+    { "name": "2026-12-09 0300h - Old name", "expected": "2026-12-09 0300" },
+    { "name": "Recording 7", "expected": "recording 7" }
+  ],
+  "decide": [
+    { "local": null, "dirty": false, "remote": null, "expected": "None" },
+    { "local": "cloud|Groq|a", "dirty": true, "remote": null, "expected": "Push" },
+    { "local": "cloud|Groq|a", "dirty": false, "remote": null, "expected": "Push" },
+    { "local": "cloud|Groq|a", "dirty": true, "remote": "local||b", "expected": "Push" },
+    { "local": "cloud|Groq|a", "dirty": false, "remote": "local||b", "expected": "Adopt" },
+    { "local": "cloud|Groq|a", "dirty": false, "remote": "cloud|Groq|a", "expected": "None" },
+    { "local": null, "dirty": false, "remote": "local||b", "expected": "Adopt" }
+  ]
+}

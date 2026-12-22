@@ -12,6 +12,7 @@ import app.jotter.cloud.Connectivity
 import app.jotter.cloud.DriveManager
 import app.jotter.core.ApiProvider
 import app.jotter.core.NoteNaming
+import app.jotter.data.TranscriptSources
 import app.jotter.data.WearProcessWorker
 import app.jotter.data.AudioAction
 import app.jotter.data.AudioEditor
@@ -472,7 +473,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // Looked up inside the lock: a second save must see the transcript file the first one created, otherwise the
                 // storage provider creates "<name> (1).txt" next to it.
                 val note = all.firstOrNull { it.baseName == key } ?: return@withLock
-                val result = withContext(Dispatchers.IO) { runCatching { store()?.writeTranscript(note.baseName, note.transcript, text) } }
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val files = store() ?: return@runCatching null
+                        val before = runCatching { files.transcriptBytes(note.transcript) }.getOrNull()
+                        files.writeTranscript(note.baseName, note.transcript, text).also {
+                            if (before != null) TranscriptSources(getApplication()).move(
+                                TranscriptSources.key(note.baseName, before), TranscriptSources.key(note.baseName, text.toByteArray(Charsets.UTF_8)))
+                        }
+                    }
+                }
                 result.onSuccess { file ->
                     if (file == null) return@onSuccess
                     all = all.map { if (it.baseName == key) it.copy(transcript = file) else it }

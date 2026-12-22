@@ -108,6 +108,10 @@ class NoteStore(private val context: Context, val treeUri: String) {
     fun readTranscript(note: Note): String =
         note.transcript?.let { f -> resolver.openInputStream(f.uri)?.use { String(it.readBytes(), Charsets.UTF_8) } }.orEmpty()
 
+    /** The transcript file as it is stored; null when there is none. */
+    fun transcriptBytes(file: DocumentFile?): ByteArray? =
+        file?.let { f -> resolver.openInputStream(f.uri)?.use { it.readBytes() } }
+
     /** Creates or overwrites "<baseName>.txt" next to the recording. */
     fun writeTranscript(baseName: String, existing: DocumentFile?, text: String): DocumentFile {
         val dir = root ?: error("No audio folder")
