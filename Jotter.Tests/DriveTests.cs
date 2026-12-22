@@ -394,25 +394,22 @@ public class DriveSyncTests : IDisposable
     }
 
     // Windows refuses to move an open file (a note being played, for example); other systems do not.
-    [Fact] public async Task An_open_file_that_was_renamed_on_Drive_waits_with_its_transcript_and_the_rest_is_synced()
+    [Theory, InlineData(Old), InlineData("2026-12-21 0503.txt")]
+    public async Task An_open_file_that_was_renamed_on_Drive_waits_with_its_transcript_and_the_rest_is_synced(string open)
     {
         if (!OperatingSystem.IsWindows()) return;
-        foreach (var open in new[] { Old, "2026-12-21 0503.txt" })
-        {
-            foreach (var f in Directory.GetFiles(dir)) File.Delete(f);
-            var d = new FakeDrive();
-            var id = d.Add(Old, "audio");
-            await Sync(d).SyncAsync();
-            File.WriteAllText(Path.Combine(dir, "2026-12-21 0503.txt"), "new transcript");
-            ChangeOnDrive(d, id, Titled);
-            d.Add("b.m4a", "other");
-            using (File.Open(Path.Combine(dir, open), FileMode.Open, FileAccess.Read, FileShare.Read))
-                Assert.Equal((1, 0, 0), await Counts(d));
-            Assert.Equal([Old, "2026-12-21 0503.txt", "b.m4a"], LocalNames);
-            await Sync(d).SyncAsync();
-            Assert.Equal([Titled, "2026-12-21 0503 - Test.txt", "b.m4a"], LocalNames);
-            Assert.Equal(d.NoteOf(Titled), d.NoteOf("2026-12-21 0503 - Test.txt"));
-        }
+        var d = new FakeDrive();
+        var id = d.Add(Old, "audio");
+        await Sync(d).SyncAsync();
+        File.WriteAllText(Path.Combine(dir, "2026-12-21 0503.txt"), "new transcript");
+        ChangeOnDrive(d, id, Titled);
+        d.Add("b.m4a", "other");
+        using (File.Open(Path.Combine(dir, open), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.Equal((1, 0, 0), await Counts(d));
+        Assert.Equal(new[] { Old, "2026-12-21 0503.txt", "b.m4a" }.Order(), LocalNames);
+        await Sync(d).SyncAsync();
+        Assert.Equal(new[] { Titled, "2026-12-21 0503 - Test.txt", "b.m4a" }.Order(), LocalNames);
+        Assert.Equal(d.NoteOf(Titled), d.NoteOf("2026-12-21 0503 - Test.txt"));
     }
 
     [Fact] public async Task An_open_file_that_was_changed_on_Drive_waits_without_piling_up_copies()
