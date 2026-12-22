@@ -80,14 +80,22 @@ static class AboutPage
             }
             page.Children.Add(head);
             if (release.Date != null) page.Children.Add(new TextBlock { Text = release.Date, FontSize = 12, Foreground = SettingsLayout.Res("Muted"), Margin = new Thickness(0, 0, 0, 2) });
-            foreach (var item in release.Items)
+            foreach (var group in release.Groups)
             {
-                var row = new DockPanel { Margin = new Thickness(0, 5, 0, 0) };
-                var dot = new System.Windows.Shapes.Ellipse { Width = 5, Height = 5, Fill = SettingsLayout.Res("Gold"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(2, 7, 11, 0) };
-                DockPanel.SetDock(dot, Dock.Left);
-                row.Children.Add(dot);
-                row.Children.Add(new TextBlock { Text = item, TextWrapping = TextWrapping.Wrap });
-                page.Children.Add(row);
+                if (group.Title != null)
+                    page.Children.Add(new TextBlock
+                    {
+                        Text = group.Title.ToUpper(), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = SettingsLayout.Res("Accent"), Margin = new Thickness(0, 12, 0, 1)
+                    });
+                foreach (var item in group.Items)
+                {
+                    var row = new DockPanel { Margin = new Thickness(0, 5, 0, 0) };
+                    var dot = new System.Windows.Shapes.Ellipse { Width = 5, Height = 5, Fill = SettingsLayout.Res("Gold"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(2, 7, 11, 0) };
+                    DockPanel.SetDock(dot, Dock.Left);
+                    row.Children.Add(dot);
+                    row.Children.Add(new TextBlock { Text = item, TextWrapping = TextWrapping.Wrap });
+                    page.Children.Add(row);
+                }
             }
             page.Children.Add(new Border { BorderBrush = SettingsLayout.Res("Line"), BorderThickness = new Thickness(0, 0, 0, 1), Margin = new Thickness(0, 16, 0, 0) });
         }

@@ -37,6 +37,14 @@ class ReleaseNotesTest {
     }
 
     @Test
+    fun readsGroupsAndKeepsEntriesWithoutAHeading() {
+        val releases = ReleaseNotes.parse("## 2.0\n### New\n- A\n  wraps\n### Empty\n### Fixed\n- B\n## 1.0\n- C\n")
+        assertEquals(listOf("New", "Fixed"), releases[0].groups.map { it.title })
+        assertEquals(listOf("A wraps", "B"), releases[0].items)
+        assertNull(releases[1].groups.single().title)
+    }
+
+    @Test
     fun repositoryReleaseNotesParses() {
         val file = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "RELEASENOTES.md") }.firstOrNull { it.isFile } ?: return
         val releases = ReleaseNotes.parse(file.readText())
@@ -45,5 +53,11 @@ class ReleaseNotesTest {
         // The German file has the same releases with the same number of entries.
         val german = ReleaseNotes.parse(File(file.parentFile, "RELEASENOTES.de.md").readText())
         assertEquals(releases.map { Triple(it.version, it.date, it.items.size) }, german.map { Triple(it.version, it.date, it.items.size) })
+        // Same groups too, under the German headings.
+        val headings = mapOf("New" to "Neu", "Changed" to "Geändert", "Fixed" to "Behoben")
+        assertEquals(
+            releases.flatMap { it.groups }.map { g -> g.title?.let { headings[it] ?: "?$it" } to g.items.size },
+            german.flatMap { it.groups }.map { it.title to it.items.size },
+        )
     }
 }
