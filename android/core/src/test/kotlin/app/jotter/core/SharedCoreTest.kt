@@ -65,6 +65,8 @@ class SharedCoreTest {
         assertEquals(CloudFailure.Rejected, CloudFailure.of(ApiException("Transcription API returned no text.")))
         assertEquals(listOf(2L, 5L, 15L, 30L, 60L, 60L), (1..6).map { CloudFailure.waitMinutes(it) })
         assertEquals(null, CloudFailure.waitMinutes(CloudFailure.MAX_ATTEMPTS))
+        // With a network that does not reach the service, tries cost no quota and never stop, but they get rarer.
+        assertEquals(listOf(10L, 20L, 40L, 60L, 60L, 60L), listOf(1, 2, 3, 4, 5, 100).map { CloudFailure.offlineWaitMinutes(it) })
     }
 
     @org.junit.jupiter.api.Test fun noteInfo() {
