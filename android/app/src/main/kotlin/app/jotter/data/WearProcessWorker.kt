@@ -129,14 +129,16 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
         private const val UNIQUE_RETRY = "cloud-retry"
         private const val RETRY = "retry"
         private const val FAILURES = "failures"
-        private const val OFFLINE_WAIT_MINUTES = 10L
+        private const val OFFLINE_FAILURES = "offline_failures"
 
         private fun retryPrefs(context: Context) = context.getSharedPreferences("cloud_retry", Context.MODE_PRIVATE)
 
         /** The cloud service transcribed something: the waits start short again. */
         fun cloudWorks(context: Context) {
             val prefs = retryPrefs(context)
-            if (prefs.getInt(FAILURES, 0) != 0) prefs.edit().putInt(FAILURES, 0).apply()
+            if (prefs.getInt(FAILURES, 0) != 0 || prefs.getInt(OFFLINE_FAILURES, 0) != 0) {
+                prefs.edit().putInt(FAILURES, 0).putInt(OFFLINE_FAILURES, 0).apply()
+            }
         }
 
         /**
@@ -144,10 +146,20 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
          * there is a connection, with growing waits while the service itself is in trouble, whether or not the app is open then.
          */
         fun retryLater(context: Context, why: CloudFailure, fromRetry: Boolean = false) {
+            val prefs = retryPrefs(context)
             val minutes = if (why == CloudFailure.Offline) {
-                if (Connectivity.isOnline(context)) OFFLINE_WAIT_MINUTES else 0L   // without a network the constraint below waits
+                if (!Connectivity.isOnline(context)) {
+                    // Without a network the constraint below waits, and the next network starts with short waits again.
+                    if (prefs.getInt(OFFLINE_FAILURES, 0) != 0) prefs.edit().putInt(OFFLINE_FAILURES, 0).apply()
+                    0L
+                } else {
+                    // A network that does not reach the service (no internet behind the Wi-Fi, a VPN the service refuses) can
+                    // stay for hours: a try every ten minutes all night would cost battery for nothing.
+                    val failures = prefs.getInt(OFFLINE_FAILURES, 0) + 1
+                    prefs.edit().putInt(OFFLINE_FAILURES, failures).apply()
+                    CloudFailure.offlineWaitMinutes(failures)
+                }
             } else {
-                val prefs = retryPrefs(context)
                 val failures = prefs.getInt(FAILURES, 0) + 1
                 prefs.edit().putInt(FAILURES, failures).apply()
                 CloudFailure.waitMinutes(failures) ?: return

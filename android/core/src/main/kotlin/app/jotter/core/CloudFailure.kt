@@ -45,5 +45,14 @@ enum class CloudFailure(val passes: Boolean) {
         /** How long to wait after [failures] failed tries in a row (1 = the first), or null to stop. */
         fun waitMinutes(failures: Int): Long? =
             if (failures >= MAX_ATTEMPTS) null else WAIT_MINUTES[(failures - 1).coerceIn(WAIT_MINUTES.indices)]
+
+        private val OFFLINE_WAIT_MINUTES = longArrayOf(10, 20, 40, 60)
+
+        /**
+         * How long to wait after [failures] tries in a row (1 = the first) that did not get through although the phone has a
+         * network (a Wi-Fi without internet, a VPN the service refuses). They cost no quota, so they never stop; but each one
+         * wakes the phone, so they get rarer.
+         */
+        fun offlineWaitMinutes(failures: Int): Long = OFFLINE_WAIT_MINUTES[(failures - 1).coerceIn(OFFLINE_WAIT_MINUTES.indices)]
     }
 }

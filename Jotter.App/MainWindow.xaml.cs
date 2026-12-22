@@ -995,8 +995,9 @@ public partial class MainWindow : Window
             // Opened-here notes are marked on Drive; notes opened on another device lose their dot here.
             var readElsewhere = await ReadMarks.SyncAsync(api, d.FolderId, unread.Opened, token, listing);
             if (unread.ApplyRead(readElsewhere)) RefreshDots();
-            await sources.SyncAsync(api, listing, token);
-            if (await stars.SyncAsync(api, listing, token)) RefreshRows();
+            // Off the UI thread: both write their file here for every note they take over (many on the first sync of a full folder).
+            await Task.Run(() => sources.SyncAsync(api, listing, token));
+            if (await Task.Run(() => stars.SyncAsync(api, listing, token))) RefreshRows();
             driveError = null;
             RefreshList();
             return null;
