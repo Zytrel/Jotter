@@ -22,12 +22,12 @@ val jotterPhoneCode = extra["jotterPhoneCode"] as Int
 
 android {
     namespace = "app.jotter"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.jotter"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         // TT PPP RR VV, see version-code.gradle.kts.
         versionCode = targetSdk!! * 10_000_000 + jotterPhoneCode
         versionName = jotterVersion.getProperty("versionName")
