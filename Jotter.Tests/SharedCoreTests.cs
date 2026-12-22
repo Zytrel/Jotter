@@ -74,6 +74,13 @@ public class SharedCoreTests
     static readonly DateTime T0 = new(2026, 12, 21, 5, 3, 0, DateTimeKind.Utc);
 
     [Fact]
+    public void Cloud_failure()
+    {
+        foreach (var c in SharedCases.Load("cloud-failure.json")["status"]!.AsArray())
+            Assert.Equal((string?)c!["expect"], CloudFailures.OfStatus((int)c["status"]!, (string)c["body"]!).ToString());
+    }
+
+    [Fact]
     public void Transcript_source()
     {
         var all = SharedCases.Load("transcript-source.json");
