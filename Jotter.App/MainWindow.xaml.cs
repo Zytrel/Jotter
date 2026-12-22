@@ -1851,7 +1851,6 @@ public partial class MainWindow : Window
         }
         Add("InfoSize", file.Exists ? NoteInfo.Size(file.Length, culture) : null);
         Add("InfoRecorded", NoteNaming.Parts(name) is { } p ? $"{p.Date} {p.Time[..2]}:{p.Time[2..]}" : null);
-        Add("InfoFolder", dir);
         var txt = Path.Combine(dir, name + ".txt");
         if (SourceKey(txt) is { } key && sources.Get(key).Source is { } by)
             Add("InfoTranscription", by.Cloud ? $"{Strings.Get("InfoCloud")} · {by.Provider} · {by.Model}" : $"{Strings.Get(by.Fallback ? "InfoFallback" : "InfoLocal")} · {by.Model}");

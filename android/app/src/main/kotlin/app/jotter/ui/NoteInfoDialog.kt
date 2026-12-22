@@ -2,7 +2,6 @@ package app.jotter.ui
 
 import android.app.Application
 import android.content.Context
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
@@ -66,7 +65,6 @@ fun NoteInfoDialog(note: Note, recordedAt: Long, folderUri: String, processing: 
         R.string.info_duration to audio.durationMs?.let { formatDuration(it) },
         R.string.info_size to NoteInfo.size(audio.size, locale),
         R.string.info_recorded to recorded,
-        R.string.info_folder to Uri.decode(folderUri).substringAfterLast(':'),
         R.string.info_transcription to transcription,
         R.string.info_processing to done,
         R.string.info_sync to synced,

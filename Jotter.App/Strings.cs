@@ -57,7 +57,6 @@ public static class Strings
         ["InfoDuration"] = ("Duration", "Dauer"),
         ["InfoSize"] = ("Size", "Größe"),
         ["InfoRecorded"] = ("Recorded", "Aufgenommen"),
-        ["InfoFolder"] = ("Folder", "Ordner"),
         ["InfoTranscription"] = ("Transcription", "Transkription"),
         ["InfoLocal"] = ("Local", "Lokal"),
         ["InfoCloud"] = ("Cloud", "Cloud"),

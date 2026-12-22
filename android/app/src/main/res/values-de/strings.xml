@@ -246,7 +246,6 @@
     <string name="info_duration">Dauer</string>
     <string name="info_size">Größe</string>
     <string name="info_recorded">Aufgenommen</string>
-    <string name="info_folder">Ordner</string>
     <string name="info_transcription">Transkription</string>
     <string name="info_local">Lokal</string>
     <string name="info_cloud">Cloud</string>
