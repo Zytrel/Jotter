@@ -21,7 +21,7 @@ android {
         // Must match the phone app: the Wearable Data Layer only connects apps with the same application ID.
         applicationId = "app.jotter"
         minSdk = 30
-        targetSdk = 34
+        targetSdk = 35
         // TT PPP RR VV, see version-code.gradle.kts.
         versionCode = targetSdk!! * 10_000_000 + jotterWatchCode
         versionName = jotterVersion.getProperty("versionName")
@@ -83,8 +83,8 @@ dependencies {
     implementation("com.google.android.gms:play-services-wearable:18.2.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
 
-    implementation("androidx.wear.tiles:tiles:1.4.1")
-    implementation("androidx.wear.protolayout:protolayout:1.2.1")
+    implementation("androidx.wear.tiles:tiles:1.5.0")
+    implementation("androidx.wear.protolayout:protolayout:1.3.0")
     implementation("androidx.wear:wear-ongoing:1.0.0")
     implementation("androidx.wear:wear-remote-interactions:1.1.0")
     implementation("com.google.guava:guava:33.3.1-android")
