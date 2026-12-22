@@ -208,7 +208,9 @@ public class SharedDriveSyncTests
             drive.FailUpdateAt = step["failUpdateAt"]?.GetValue<int>() is int n ? drive.Updates + n : 0;
             var fails = step["fails"]?.GetValue<bool>() == true;
             Exception? error = null;
+            var locks = (step["locked"] is JsonArray l ? Strings(l) : []).Select(n => File.Open(dev.PathOf(n), FileMode.Open, FileAccess.ReadWrite, FileShare.None)).ToList();
             try { await Sync(dev); } catch (Exception ex) { error = ex; }
+            locks.ForEach(f => f.Dispose());
             drive.DuringDownload = drive.AfterUpload = null;
             drive.FailUpdateAt = 0;
             if (fails) Assert.True(error != null, "the sync was expected to fail");

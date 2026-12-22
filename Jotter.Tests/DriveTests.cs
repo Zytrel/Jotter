@@ -393,6 +393,104 @@ public class DriveSyncTests : IDisposable
         Assert.Contains(Path.GetFileNameWithoutExtension(Titled), await Run(1));
     }
 
+    // Windows refuses to move an open file (a note being played, for example); other systems do not.
+    [Theory, InlineData(Old), InlineData("2026-12-21 0503.txt")]
+    public async Task An_open_file_that_was_renamed_on_Drive_waits_with_its_transcript_and_the_rest_is_synced(string open)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var d = new FakeDrive();
+        var id = d.Add(Old, "audio");
+        await Sync(d).SyncAsync();
+        File.WriteAllText(Path.Combine(dir, "2026-12-21 0503.txt"), "new transcript");
+        ChangeOnDrive(d, id, Titled);
+        d.Add("b.m4a", "other");
+        using (File.Open(Path.Combine(dir, open), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.Equal((1, 0, 0), await Counts(d));
+        Assert.Equal(new[] { Old, "2026-12-21 0503.txt", "b.m4a" }.Order(), LocalNames);
+        await Sync(d).SyncAsync();
+        Assert.Equal(new[] { Titled, "2026-12-21 0503 - Test.txt", "b.m4a" }.Order(), LocalNames);
+        Assert.Equal(d.NoteOf(Titled), d.NoteOf("2026-12-21 0503 - Test.txt"));
+    }
+
+    [Fact] public async Task An_open_file_that_was_changed_on_Drive_waits_without_piling_up_copies()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var d = new FakeDrive();
+        var id = d.Add("a.m4a", "audio");
+        await Sync(d).SyncAsync();
+        var path = Path.Combine(dir, "a.m4a");
+        File.WriteAllText(path, "edited here");
+        ChangeOnDrive(d, id, content: "edited elsewhere", when: DateTime.UtcNow.AddDays(1));
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.Equal((0, 0, 0), await Counts(d));
+            Assert.Equal((0, 0, 0), await Counts(d));
+        }
+        var copies = Path.Combine(dir, DriveSync.ReplacedFolder);
+        Assert.Empty(Directory.GetFiles(copies));
+        Assert.Equal((1, 0, 0), await Counts(d));
+        Assert.Equal("edited elsewhere", File.ReadAllText(path));
+        Assert.Equal("edited here", File.ReadAllText(Assert.Single(Directory.GetFiles(copies))));
+    }
+
+    async Task<(int, int, int)> Counts(FakeDrive d) { var r = await Sync(d).SyncAsync(); return (r.Downloaded, r.Uploaded, r.Trashed); }
+
+    sealed class DecliningTrash : ITrash
+    {
+        public void Remove(string path) => throw new RemovalDeclinedException("The user keeps the file");
+    }
+
+    [Fact] public async Task A_file_the_user_wants_to_keep_is_uploaded_again_and_not_asked_about_twice()
+    {
+        var d = new FakeDrive();
+        var id = d.Add("a.m4a", "audio");
+        d.Add("b.m4a", "other");
+        await Sync(d).SyncAsync();
+        await d.TrashAsync(id);
+        var report = await new DriveSync(d, "folder", dir, stateDir, trash: new DecliningTrash()).SyncAsync();
+        Assert.Equal((1, 0), (report.Uploaded, report.RemovedLocally));
+        Assert.Equal(["a.m4a", "b.m4a"], d.LiveNames.Order());
+        Assert.False((await new DriveSync(d, "folder", dir, stateDir, trash: new DecliningTrash()).SyncAsync()).Changed);
+    }
+
+    sealed class RefusingTrash : ITrash
+    {
+        public void Remove(string path) => throw new IOException("Recycle Bin unavailable");
+    }
+
+    [Fact] public async Task A_failed_local_removal_does_not_reupload_the_deleted_file()
+    {
+        var d = new FakeDrive();
+        var id = d.Add("a.m4a", "audio");
+        await Sync(d).SyncAsync();
+        await d.TrashAsync(id);
+        d.Add("b.m4a", "other");
+
+        var report = await new DriveSync(d, "folder", dir, stateDir, trash: new RefusingTrash()).SyncAsync();
+        Assert.Equal((1, 0, 0), (report.Downloaded, report.Uploaded, report.RemovedLocally));
+        Assert.Equal(["b.m4a"], d.LiveNames);
+        Assert.True(File.Exists(Path.Combine(dir, "a.m4a")));
+        Assert.Equal(1, (await Sync(d).SyncAsync()).RemovedLocally);
+        Assert.False(File.Exists(Path.Combine(dir, "a.m4a")));
+    }
+
+    [Fact] public async Task A_locked_file_on_first_comparison_does_not_block_other_downloads_or_create_a_duplicate()
+    {
+        var d = new FakeDrive();
+        d.Add("a.m4a", "audio");
+        d.Add("b.m4a", "other");
+        var path = Path.Combine(dir, "a.m4a");
+        File.WriteAllText(path, "audio");
+        using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var report = await Sync(d).SyncAsync();
+            Assert.Equal((1, 0), (report.Downloaded, report.Uploaded));
+        }
+        Assert.Equal("other", File.ReadAllText(Path.Combine(dir, "b.m4a")));
+        Assert.False((await Sync(d).SyncAsync()).Changed);
+        Assert.Equal(["a.m4a", "b.m4a"], d.LiveNames);
+    }
+
     [Fact] public async Task A_file_in_use_while_deleted_on_Drive_waits_and_the_rest_is_synced()
     {
         var d = new FakeDrive();

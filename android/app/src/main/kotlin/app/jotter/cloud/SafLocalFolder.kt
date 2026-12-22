@@ -65,8 +65,9 @@ class SafLocalFolder(private val context: Context, private val store: NoteStore,
     }
 
     override fun remove(name: String) {
-        store.find(name)?.let { store.removeFile(it, toTrash) }
-        changed()
+        try {
+            store.removeFile(store.find(name) ?: error("Cannot locate $name"), toTrash)
+        } finally { changed() }
     }
 
     override fun keepReplaced(name: String) {

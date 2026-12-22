@@ -105,7 +105,9 @@ class SharedDriveSyncTest {
         private fun stamp(n: String) = LocalFile(n, data.getValue(n).toByteArray().size.toLong(), times.getValue(n))
         override fun list() = data.keys.map { stamp(it) }
         override fun stat(name: String) = if (name in data) stamp(name) else null
-        override fun open(name: String): InputStream = ByteArrayInputStream(data.getValue(name).toByteArray())
+        /** Files that cannot be read now, as when another app has them open. */
+        var locked = emptySet<String>()
+        override fun open(name: String): InputStream = if (name in locked) throw java.io.IOException("$name is in use") else ByteArrayInputStream(data.getValue(name).toByteArray())
         override fun write(name: String, mime: String, writer: (OutputStream) -> Unit): LocalFile {
             val out = ByteArrayOutputStream()
             writer(out)
@@ -181,7 +183,9 @@ class SharedDriveSyncTest {
             drive.afterUpload = step["afterUpload"]?.jsonArray
             drive.failUpdateAt = step["failUpdateAt"]?.jsonPrimitive?.int?.let { drive.updates + it } ?: 0
             val fails = step["fails"]?.jsonPrimitive?.boolean == true
+            device.folder.locked = step["locked"]?.let(::strings).orEmpty().toSet()
             val error = runCatching { sync(device) }.exceptionOrNull()
+            device.folder.locked = emptySet()
             drive.duringDownload = null; drive.afterUpload = null; drive.failUpdateAt = 0
             if (fails) assertTrue(error != null, "the sync was expected to fail")
             else if (error != null) throw AssertionError("sync on $which failed", error)

@@ -41,7 +41,7 @@ public class DriveSyncState
 /// With <paramref name="backup"/> (backups of originals on), the untouched original of an edited recording is kept on Drive as a version of
 /// its file, and an original kept there by another device is fetched into the backup folder, so Restore works on every device.
 /// </summary>
-public class DriveSync(IDriveApi api, string folderId, string localDir, string? stateDir = null, AudioEditHistory? audioHistory = null, OriginalBackup? backup = null)
+public class DriveSync(IDriveApi api, string folderId, string localDir, string? stateDir = null, AudioEditHistory? audioHistory = null, OriginalBackup? backup = null, ITrash? trash = null)
 {
     /// <summary>Where the sync state lives: outside the audio folder, one file per local folder and Drive folder.</summary>
     public static string DefaultStateDir { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "drive-state");
@@ -211,27 +211,52 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         // Files that vanished from Drive (deleted there, same rule as the Android app): unchanged here since the last sync, they go
         // to the Recycle Bin here as well. Changed here, the local copy stays and is uploaded again below. An empty Drive listing looks
         // more like a read problem than "everything was deleted", and a name that still exists on Drive (another id) is no deletion.
-        foreach (var id in state.Files.Keys.Where(id => !remoteIndex.ContainsKey(id)).ToList())
+        // A recording that has to wait keeps its transcript, so the note stays whole until both can go (recordings come first).
+        void HoldRemoval(string id, string name)
+        {
+            held.Add(id);
+            if (!NoteIds.IsTranscript(name)) heldNames.Add(NoteIds.TranscriptName(name));
+        }
+        foreach (var id in state.Files.Keys.Where(id => !remoteIndex.ContainsKey(id)).OrderBy(id => NoteIds.IsTranscript(state.Files[id].Name)).ToList())
         {
             ct.ThrowIfCancellationRequested();
             var e = state.Files[id];
+            if (heldNames.Contains(e.Name)) { held.Add(id); continue; }
             var path = Path.Combine(localDir, e.Name);
-            var unchanged = remote.Count > 0 && !remoteNames.Contains(e.Name) && File.Exists(path) && !LocalChanged(e, path);
-            if (unchanged)
+            bool unchanged;
+            try
             {
                 // Reading a recording can take time, so the stamp is checked again afterwards.
-                try { unchanged = !EditedUnderSameStamp(path, e) && !LocalChanged(e, path); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    held.Add(id);
-                    Log.Info($"Drive: {e.Name} was deleted on Drive, but cannot be read here; left for the next sync: {ex.Message}");
-                    continue;
-                }
+                unchanged = remote.Count > 0 && !remoteNames.Contains(e.Name) && File.Exists(path) &&
+                    !LocalChanged(e, path) && !EditedUnderSameStamp(path, e) && !LocalChanged(e, path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                HoldRemoval(id, e.Name);
+                Log.Info($"Drive: {e.Name} was deleted on Drive, but cannot be read here; left for the next sync: {ex.Message}");
+                continue;
             }
             if (unchanged)
             {
-                try { Trash.Remove(path); removed++; Log.Info($"Drive: {e.Name} was deleted on Drive; moved to the Recycle Bin here"); }
-                catch (Exception ex) { Log.Info($"Drive: {e.Name} was deleted on Drive, but removing it here failed: {ex.Message}"); }
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    (trash ?? Trash.Current).Remove(path);
+                    removed++;
+                    Log.Info($"Drive: {e.Name} was deleted on Drive; moved to the Recycle Bin here");
+                }
+                catch (RemovalDeclinedException)
+                {
+                    // Not asked again on every sync: the file stays and goes up again below, like one changed here.
+                    Log.Info($"Drive: {e.Name} was deleted on Drive, but the user keeps it here");
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // Dropping the link here would upload the file again as a new recording below.
+                    HoldRemoval(id, e.Name);
+                    Log.Info($"Drive: could not remove {e.Name} here, waiting for the next sync: {ex.Message}");
+                    continue;
+                }
             }
             else Log.Info($"Drive: {e.Name} is gone from Drive; keeping the local copy");
             state.Files.Remove(id);
@@ -265,8 +290,13 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 // Renamed on Drive as well: the Drive name wins here too, so both devices end up with one note of one name.
                 var drivePath = Path.Combine(localDir, remote[index].Name);
                 if (File.Exists(drivePath)) continue;
-                File.Move(Path.Combine(localDir, names[0]), drivePath);
-                FollowTranscript(names[0], remote[index].Name, known);
+                if (!MoveHere(names[0], remote[index].Name, known))
+                {
+                    held.Add(id);
+                    heldNames.Add(names[0]);
+                    if (!NoteIds.IsTranscript(names[0])) heldNames.Add(NoteIds.TranscriptName(names[0]));
+                    continue;
+                }
                 Log.Info($"Drive: {names[0]} was renamed on Drive as well; it keeps the Drive name {remote[index].Name}");
                 e.Name = remote[index].Name;
                 SaveState(state);
@@ -283,6 +313,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         {
             // Stage next to the destination. A recording or transcript can be created or edited during the transfer.
             var tmp = Path.Combine(localDir, $".{Guid.NewGuid():N}.download");
+            string? copy = null;
             try
             {
                 await api.DownloadAsync(file.Id, tmp, ct);
@@ -292,7 +323,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 var current = StampIfPresent(path);
                 if (current == before && before.HasValue)
                 {
-                    if (!KeptReplaced(path, file, held, heldNames, synced)) return false;
+                    if (!KeptReplaced(path, file, held, heldNames, synced, out copy)) return false;
                     ct.ThrowIfCancellationRequested();
                     current = StampIfPresent(path);
                 }
@@ -303,7 +334,17 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                     Log.Info($"Drive: {file.Name} changed locally during download, waiting for the next sync");
                     return false;
                 }
-                File.Move(tmp, path, overwrite: before.HasValue);
+                try { File.Move(tmp, path, overwrite: before.HasValue); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Open in another program (or here, while it is played): nothing was replaced, so the copy is not needed either.
+                    held.Add(file.Id);
+                    heldNames.Add(file.Name);
+                    Log.Info($"Drive: {file.Name} cannot be replaced here, waiting for the next sync: {ex.Message}");
+                    try { if (copy != null) File.Delete(copy); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("Removing the unused copy failed", e); }
+                    return false;
+                }
                 // The processor falls back to Drive's times when the file name carries no recording time.
                 try { File.SetCreationTimeUtc(path, file.Created); File.SetLastWriteTimeUtc(path, file.Modified); }
                 catch (Exception ex) { Log.Info("Setting file times failed: " + ex.Message); }
@@ -335,6 +376,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 continue;
             }
             var path = Path.Combine(localDir, r.Name);
+            if (held.Contains(r.Id)) continue;
             if (state.Files.TryGetValue(r.Id, out var e))
             {
                 if (!e.Name.Equals(r.Name, StringComparison.Ordinal))
@@ -350,9 +392,8 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                             Log.Info($"Drive: {e.Name} could not take the Drive name {r.Name}, another file has it; left as it is until it can");
                             continue;
                         }
-                        File.Move(old, path);
+                        if (!MoveHere(e.Name, r.Name, known)) { held.Add(r.Id); continue; }
                         Log.Info($"Drive: renamed {e.Name} to {r.Name}");
-                        FollowTranscript(e.Name, r.Name, known);
                     }
                     e.Name = r.Name;
                     SaveState(state);   // remember the rename even when the following download fails
@@ -373,7 +414,12 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                     // was, such as normalizing a recording that is already at the target loudness): take the status over.
                     if ((r.AudioMark ?? "") != e.AudioMark && File.Exists(path) && !LocalChanged(e, path))
                     {
-                        if (audioHistory?.Import(path, r.AudioMark, r.AudioOrigin) == true) { marked++; Log.Info($"Drive: new edit status for {r.Name}"); }
+                        try { if (audioHistory?.Import(path, r.AudioMark, r.AudioOrigin) == true) { marked++; Log.Info($"Drive: new edit status for {r.Name}"); } }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        {
+                            Log.Info($"Drive: cannot read {r.Name} for its new edit status, waiting for the next sync: {ex.Message}");
+                            continue;
+                        }
                         e.AudioMark = r.AudioMark ?? "";
                         SaveSoon(state);
                     }
@@ -399,7 +445,17 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             }
             else if (StampIfPresent(path) is { } existing)
             {
-                if (SameContent(path, r)) { state.Files[r.Id] = new DriveSyncEntry(); Remember(state.Files[r.Id], r, path); }   // same file already here (e.g. state lost): just link it
+                bool same;
+                try { same = SameContent(path, r); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // No link yet. Also hold the local name so the push cannot create a duplicate.
+                    held.Add(r.Id);
+                    heldNames.Add(r.Name);
+                    Log.Info($"Drive: cannot compare {r.Name} here, waiting for the next sync: {ex.Message}");
+                    continue;
+                }
+                if (same) { state.Files[r.Id] = new DriveSyncEntry(); Remember(state.Files[r.Id], r, path); }   // same file already here (e.g. state lost): just link it
                 else if (RemoteIsNewer(r, path))
                 {
                     Log.Info($"Drive: a different local file named {r.Name} exists; the Drive version is newer and wins");
@@ -441,11 +497,13 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             else noteOfName.TryAdd(key, noteId);
         }
         foreach (var v in state.Files.Values) Known(v.Name, v.NoteId);
+        var waiting = false;   // a new local file could not go up yet
         foreach (var path in Directory.EnumerateFiles(localDir).Where(p => IsSupported(p) && SafeName(Path.GetFileName(p))).OrderBy(p => p).ToList())
         {
             ct.ThrowIfCancellationRequested();
             var name = Path.GetFileName(path);
             if (tracked.Contains(name) || heldNames.Contains(name)) continue;
+            if (!Readable(path)) { waiting = true; continue; }
             var uploading = Stamp(path);
             var note = noteOfName.GetValueOrDefault(Path.GetFileNameWithoutExtension(name)) ?? NoteIds.New();
             var keep = OriginToKeep(path);
@@ -476,7 +534,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             ct.ThrowIfCancellationRequested();
             if (held.Contains(id)) continue;
             var path = Path.Combine(localDir, e.Name);
-            if (StampIfPresent(path) is not { } uploading || uploading == (e.LocalLength, e.LocalWriteTicks)) continue;
+            if (StampIfPresent(path) is not { } uploading || uploading == (e.LocalLength, e.LocalWriteTicks) || !Readable(path)) continue;
             var keep = OriginToKeep(path);
             var current = remoteIndex.TryGetValue(id, out var position) ? remote[position] : null;
             // A kept version only counts for the original it holds: another recording put under this name has another original.
@@ -504,7 +562,8 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         }
 
         // Push, part 2: files removed (or renamed) locally go to the Drive trash. Done last so that nothing is trashed before its replacement is uploaded.
-        foreach (var (id, e) in state.Files.ToList())
+        // A new file that still waits may be such a replacement, so the removals wait with it.
+        foreach (var (id, e) in waiting ? [] : state.Files.ToList())
         {
             ct.ThrowIfCancellationRequested();
             if (held.Contains(id) || File.Exists(Path.Combine(localDir, e.Name))) continue;
@@ -640,13 +699,57 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             await RenameOnDriveAsync(t.Id, target, ct);   // Drive first: if the local move fails, the next run moves it like any Drive rename
             var i = remote.FindIndex(f => f.Id == t.Id);
             remote[i] = remote[i] with { Name = target };
-            File.Move(from, to);
+            try { File.Move(from, to); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Info($"Drive: could not rename {t.Name} to {target} here, waiting for the next sync: {ex.Message}");
+                continue;
+            }
             et.Name = target;   // the stamps stay: a rename changes neither size nor time
             SaveState(state);
             count++;
             Log.Info($"Drive: renamed {t.Name} to {target}, the name of its recording");
         }
         return count;
+    }
+
+    /// <summary>
+    /// Gives a local file the name Drive has, its transcript along with it (see <see cref="FollowTranscript"/>). False when one of them
+    /// is open somewhere: then both keep the old name, so the note stays together, and the next sync tries again.
+    /// </summary>
+    bool MoveHere(string from, string to, HashSet<string> known)
+    {
+        var (source, destination) = (Path.Combine(localDir, from), Path.Combine(localDir, to));
+        var moved = false;
+        try
+        {
+            File.Move(source, destination);
+            moved = true;
+            FollowTranscript(from, to, known);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Info($"Drive: could not rename {from} to {to} here, waiting for the next sync: {ex.Message}");
+            if (!moved) return false;
+            try { File.Move(destination, source); return false; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Log.Error($"Drive: {to} keeps its new name, its transcript the old one", e);
+                return true;
+            }
+        }
+    }
+
+    /// <summary>False when another program has the file open for itself: then only this file waits, instead of its upload stopping the whole run.</summary>
+    static bool Readable(string path)
+    {
+        try { using var stream = File.OpenRead(path); return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Info($"Drive: cannot read {Path.GetFileName(path)} here, waiting for the next sync: {ex.Message}");
+            return false;
+        }
     }
 
     /// <summary>
@@ -692,10 +795,11 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     /// The older local version that loses is kept in ".replaced" (ignored by the sync), never just thrown away. When that copy cannot
     /// be made, only this file waits (left as it is here, not uploaded, not overwritten) and the rest of the sync goes on; the next
     /// sync tries again. With <paramref name="synced"/> (size and time are those of the last sync) a copy is only made when the content
-    /// differs from what was synced then.
+    /// differs from what was synced then. <paramref name="copy"/> is where it went, null when none was needed.
     /// </summary>
-    bool KeptReplaced(string path, DriveFile r, HashSet<string> held, HashSet<string> heldNames, DriveSyncEntry? synced)
+    bool KeptReplaced(string path, DriveFile r, HashSet<string> held, HashSet<string> heldNames, DriveSyncEntry? synced, out string? copy)
     {
+        copy = null;
         try
         {
             if (synced != null)
@@ -703,7 +807,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 if (!EditedUnderSameStamp(path, synced)) return true;
                 Log.Info($"Drive: {r.Name} was changed here although its size and time are the same; the local version is kept in {ReplacedFolder}");
             }
-            new OriginalBackup(Path.Combine(localDir, ReplacedFolder)).Backup(path);
+            copy = new OriginalBackup(Path.Combine(localDir, ReplacedFolder)).Backup(path);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

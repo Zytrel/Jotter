@@ -339,6 +339,86 @@
       }
     },
     {
+      "case": "a new local file that cannot be read waits, the rest is uploaded",
+      "steps": [
+        {"local": "put", "name": "a.m4a", "content": "busy"},
+        {"local": "put", "name": "b.m4a", "content": "free"},
+        {"sync": "A", "locked": ["a.m4a"]}
+      ],
+      "expect": {
+        "drive": {"b.m4a": "free"},
+        "local": {"A": {"a.m4a": "busy", "b.m4a": "free"}},
+        "idle": false
+      }
+    },
+    {
+      "case": "a changed local file that cannot be read waits, the rest is uploaded",
+      "steps": [
+        {"drive": "put", "name": "a.txt", "content": "before", "as": "a"},
+        {"drive": "put", "name": "b.txt", "content": "before"},
+        {"sync": "A"},
+        {"local": "put", "name": "a.txt", "content": "edited a"},
+        {"local": "put", "name": "b.txt", "content": "edited b"},
+        {"sync": "A", "locked": ["a.txt"]}
+      ],
+      "expect": {
+        "drive": {"a.txt": "before", "b.txt": "edited b"},
+        "local": {"A": {"a.txt": "edited a", "b.txt": "edited b"}},
+        "files": {"a": "a.txt"},
+        "idle": false
+      }
+    },
+    {
+      "case": "nothing goes to the Drive trash while a new local file cannot be uploaded yet",
+      "why": "the new file may be the removed one under another name",
+      "steps": [
+        {"drive": "put", "name": "a.m4a", "content": "recorded", "as": "a"},
+        {"drive": "put", "name": "b.m4a", "content": "other"},
+        {"sync": "A"},
+        {"local": "rename", "from": "a.m4a", "to": "c.m4a"},
+        {"sync": "A", "locked": ["c.m4a"]}
+      ],
+      "expect": {
+        "drive": {"a.m4a": "recorded", "b.m4a": "other"},
+        "local": {"A": {"b.m4a": "other", "c.m4a": "recorded"}},
+        "files": {"a": "a.m4a"},
+        "idle": false
+      }
+    },
+    {
+      "case": "a recording deleted on Drive that cannot be removed yet keeps its transcript",
+      "steps": [
+        {"drive": "put", "name": "a.m4a", "content": "recorded", "as": "a"},
+        {"drive": "put", "name": "a.txt", "content": "text", "as": "t"},
+        {"drive": "put", "name": "b.m4a", "content": "other"},
+        {"sync": "A"},
+        {"drive": "trash", "file": "a"},
+        {"drive": "trash", "file": "t"},
+        {"sync": "A", "locked": ["a.m4a"]}
+      ],
+      "expect": {
+        "drive": {"b.m4a": "other"},
+        "local": {"A": {"a.m4a": "recorded", "a.txt": "text", "b.m4a": "other"}},
+        "idle": false
+      }
+    },
+    {
+      "case": "a new transcript of a recording that is deleted on Drive but not removable yet is not uploaded",
+      "steps": [
+        {"drive": "put", "name": "a.m4a", "content": "recorded", "as": "a"},
+        {"drive": "put", "name": "b.m4a", "content": "other"},
+        {"sync": "A"},
+        {"drive": "trash", "file": "a"},
+        {"local": "put", "name": "a.txt", "content": "text"},
+        {"sync": "A", "locked": ["a.m4a"]}
+      ],
+      "expect": {
+        "drive": {"b.m4a": "other"},
+        "local": {"A": {"a.m4a": "recorded", "a.txt": "text", "b.m4a": "other"}},
+        "idle": false
+      }
+    },
+    {
       "case": "a local edit that keeps size and time is kept aside before a download",
       "why": "an unchanged file is then just replaced, with no second copy",
       "steps": [
