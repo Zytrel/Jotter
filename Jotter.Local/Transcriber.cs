@@ -263,7 +263,14 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
             onGpuFailed?.Invoke("Jotter uses the CPU: the graphics card does not have enough free memory.", false);
         }
 
-        try { return await RunAsync(bytes, seconds, ct); }
+        try
+        {
+            var onCard = usingGpu;
+            var text = await RunAsync(bytes, seconds, ct);
+            // A card that ran out of memory can return nothing at all, without any error: the recording would count as silent.
+            if (text.Length > 0 || !onCard || device != WhisperDevice.Auto || !heardNothing) return text;
+            return await CheckOnCpuAsync(bytes, seconds, ct);
+        }
         catch (Exception ex) when (ex is not OperationCanceledException && usingGpu && device == WhisperDevice.Auto)
         {
             var hung = ex is TimeoutException;
@@ -279,6 +286,31 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         }
     }
 
+
+    bool heardNothing;   // the last run produced no text at all, not even a sound annotation
+
+    /// <summary>The card heard nothing: the CPU listens again. If it hears something, the card is not to be trusted any more.</summary>
+    async Task<string> CheckOnCpuAsync(byte[] bytes, double seconds, CancellationToken ct)
+    {
+        Log.Info("The graphics card returned no text, checking on the CPU");
+        var (card, cardModel) = (factory!, type);
+        factory = null; usingGpu = false;
+        var keep = false;
+        try
+        {
+            await SelectAsync(false, ct);
+            Load(false);
+            var text = await RunAsync(bytes, seconds, ct);
+            keep = text.Length > 0;
+            if (keep) onGpuFailed?.Invoke("The graphics card returned nothing for a recording with speech. Jotter switched to the CPU.", false);
+            return text;
+        }
+        finally
+        {
+            if (keep) card.Dispose();
+            else { factory?.Dispose(); factory = card; usingGpu = true; Use(cardModel); }
+        }
+    }
 
     async Task<string> RunAsync(byte[] wavBytes, double seconds, CancellationToken ct)
     {
@@ -299,6 +331,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
             return string.Join(' ', parts);
         }, limit, ct);
         Log.Info($"Transcription finished in {sw.Elapsed.TotalSeconds:0.0} s ({text.Length} characters)");
+        heardNothing = text.Trim().Length == 0;
         var kept = Annotations.Strip(text);   // [BLANK_AUDIO], [Musik], (Lachen) ...
         if (kept.Length < text.Trim().Length) Log.Info($"Removed sound annotations; heard: {Shorten(text.Trim())}; kept: {Shorten(kept)}");
         return kept;
