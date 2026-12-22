@@ -8,6 +8,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ## 1.1.3-Alpha3 (2026-12-22)
 
+- Windows: Dropdown-Listen klappen weich auf und zu.
 - Windows und Android: Eine gerade benutzte Datei stoppt den Google-Drive-Abgleich nicht mehr; sie folgt beim nächsten Mal.
 
 ## 1.1.3-Alpha2 (2026-12-21)
