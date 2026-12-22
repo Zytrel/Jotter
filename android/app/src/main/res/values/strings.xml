@@ -254,5 +254,8 @@
     <string name="info_sync">Google Drive</string>
     <string name="info_synced">Synced</string>
     <string name="info_not_synced">Not synced yet</string>
+    <string name="info_sync_failed">Sync failed</string>
+    <string name="info_sync_file">file locked or not accessible</string>
+    <string name="info_sync_name">name already taken</string>
     <string name="info_fallback">Local (cloud unavailable)</string>
 </resources>

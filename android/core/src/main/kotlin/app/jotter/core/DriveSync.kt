@@ -89,6 +89,8 @@ data class DriveSyncReport(
  * files are downloaded, Drive renames are applied locally, files that were trashed on Drive are removed locally (when they were
  * not changed here), local new/changed files are uploaded, local removals go to the Drive trash. Nothing is deleted for good on
  * Drive. [state] (Drive id to entry) is changed in place and [save] checkpoints progress so an interrupted run resumes.
+ * [problems] holds the notes the last run had to leave as they are, each with the reason (see [problemOf]). It starts empty once a
+ * run has the Drive listing, so a problem lasts until a sync gets the note through; without a connection nothing changes.
  */
 class DriveSync(
     private val remote: RemoteDrive,
@@ -97,7 +99,10 @@ class DriveSync(
     private val state: MutableMap<String, SyncEntry>,
     private val save: () -> Unit,
     private val log: (String) -> Unit = {},
+    private val problems: MutableMap<String, String> = mutableMapOf(),
 ) {
+    private fun problem(localName: String, reason: String) { problems[noteOf(localName)] = reason }
+
     /** Steps since the state was last saved (see [saveSoon]). */
     private var unsaved = 0
 
@@ -131,6 +136,7 @@ class DriveSync(
         unsaved = 0
         renamedOnDrive = false
         val listing = remote.list(folderId)
+        problems.clear()
         try {
             val report = sync(listing)
             return report to listing.takeUnless { renamedOnDrive || report.uploaded + report.trashedOnDrive > 0 }
@@ -196,6 +202,7 @@ class DriveSync(
                 if (ex is CancellationException) throw ex
                 // Dropping the link here would upload the file again as a new recording below.
                 held += id
+                problem(e.name, FILE_PROBLEM)
                 if (!NoteIds.isTranscript(e.name)) heldNames += NoteIds.transcriptName(e.name).lowercase()
                 log("Drive: could not check or remove ${e.name} here, waiting for the next sync (${ex.message})")
                 continue
@@ -260,6 +267,7 @@ class DriveSync(
                 val moved = if (local.stat(r.name) == null) moveHere(now.name, r.name, known) else null
                 if (moved == null) {
                     held += id; heldNames += now.name.lowercase()
+                    problem(now.name, if (local.stat(r.name) == null) FILE_PROBLEM else NAME_PROBLEM)
                     // The state still has the old name. The new local title may already have a transcript.
                     if (!NoteIds.isTranscript(now.name)) heldNames += NoteIds.transcriptName(now.name).lowercase()
                     log("Drive: ${now.name} could not take the Drive name ${r.name}; left as it is until it can")
@@ -312,6 +320,7 @@ class DriveSync(
                     // No link yet. Also hold the local name so the push cannot create a duplicate.
                     held += r.id
                     heldNames += r.name.lowercase()
+                    problem(r.name, FILE_PROBLEM)
                     log("Drive: cannot compare ${r.name} here, waiting for the next sync (${ex.message})")
                     continue
                 }
@@ -328,7 +337,12 @@ class DriveSync(
                 val old = local.stat(entry.name)
                 if (old != null) {
                     val moved = if (local.stat(r.name) == null) moveHere(entry.name, r.name, known) else null
-                    if (moved == null) { held += r.id; log("Drive: could not rename ${entry.name} to ${r.name}"); continue }
+                    if (moved == null) {
+                        held += r.id
+                        problem(entry.name, if (local.stat(r.name) == null) FILE_PROBLEM else NAME_PROBLEM)
+                        log("Drive: could not rename ${entry.name} to ${r.name}")
+                        continue
+                    }
                     // A change made here before the rename stays a change: the old stamp is kept, so it is uploaded or weighed
                     // against a change on Drive below instead of being taken for synced.
                     entry = if (entry.localChanged(old)) entry.copy(name = r.name) else entry.copy(name = r.name).withLocal(moved)
@@ -406,6 +420,7 @@ class DriveSync(
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e
                         waiting = true
+                        problem(f.name, FILE_PROBLEM)
                         log("Drive: could not remove ${f.name} here, waiting for the next sync (${e.message})")
                     }
                     continue
@@ -500,6 +515,7 @@ class DriveSync(
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             held += r.id; heldNames += r.name.lowercase()
+            problem(r.name, FILE_PROBLEM)
             log("Drive: the local ${r.name} could not be kept before the newer Drive version replaces it; left as it is until the next sync (${e.message})")
             false
         }
@@ -619,7 +635,11 @@ class DriveSync(
             renameOnDrive(t.id, target)   // Drive first: if the local rename fails, the next run renames it like any Drive rename
             names[t.id] = target
             val moved = local.rename(t.name, target)
-            if (moved == null) { log("Drive: could not rename ${t.name} to $target here; the next sync tries again"); continue }
+            if (moved == null) {
+                problem(t.name, FILE_PROBLEM)
+                log("Drive: could not rename ${t.name} to $target here; the next sync tries again")
+                continue
+            }
             // The stamp after the rename: a change made here before stays a change (uploaded below), as with a Drive rename.
             state[t.id] = if (et.localChanged(before)) et.copy(name = target) else et.copy(name = target).withLocal(moved)
             saveNow(); count++
@@ -644,6 +664,7 @@ class DriveSync(
     private fun readable(name: String): Boolean =
         try { local.open(name).close(); true } catch (e: Exception) {
             if (e is CancellationException) throw e
+            problem(name, FILE_PROBLEM)
             log("Drive: cannot read $name here, waiting for the next sync (${e.message})")
             false
         }
@@ -688,9 +709,19 @@ class DriveSync(
     private class DestinationChanged : Exception()
     private class CopyFailed : Exception()
 
-    private companion object {
+    companion object {
         /** At the latest after this many steps the state is saved (see [saveSoon]). */
-        const val SAVE_EVERY = 50
+        private const val SAVE_EVERY = 50
+
+        /** A file of the note is open in another app, or cannot be read, renamed or removed. */
+        const val FILE_PROBLEM = "file"
+        /** The note was renamed on Drive to a name another file has here. */
+        const val NAME_PROBLEM = "name"
+
+        private fun noteOf(file: String) = file.substringBeforeLast('.').lowercase()
+
+        /** Why the last sync could not settle the note of this [file], or null. */
+        fun problemOf(problems: Map<String, String>, file: String): String? = problems[noteOf(file)]
     }
 
     /** A name coming from Drive may contain anything; only plain file names are accepted. */

@@ -253,5 +253,8 @@
     <string name="info_sync">Google Drive</string>
     <string name="info_synced">Synchronisiert</string>
     <string name="info_not_synced">Noch nicht synchronisiert</string>
+    <string name="info_sync_failed">Synchronisierung fehlgeschlagen</string>
+    <string name="info_sync_file">Datei gesperrt oder nicht zugänglich</string>
+    <string name="info_sync_name">Name schon vergeben</string>
     <string name="info_fallback">Lokal (Cloud nicht erreichbar)</string>
 </resources>

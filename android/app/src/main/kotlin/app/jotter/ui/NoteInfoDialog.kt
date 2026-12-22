@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.jotter.R
 import app.jotter.cloud.DriveManager
+import app.jotter.core.DriveSync
 import app.jotter.core.LocalFile
 import app.jotter.core.NoteInfo
 import app.jotter.core.TranscriptSource
@@ -52,7 +53,11 @@ fun NoteInfoDialog(note: Note, recordedAt: Long, folderUri: String, processing: 
         "${stringResource(if (it.cloud) R.string.info_cloud else if (it.fallback) R.string.info_fallback else R.string.info_local)} · " + listOf(it.provider, it.model).filter(String::isNotEmpty).joinToString(" · ")
     }
     val done = processing.map { stringResource(it) }.joinToString("  ·  ")
-    val synced = details.synced?.let { stringResource(if (it) R.string.info_synced else R.string.info_not_synced) }
+    val synced = when (details.problem) {
+        null -> details.synced?.let { stringResource(if (it) R.string.info_synced else R.string.info_not_synced) }
+        else -> stringResource(R.string.info_sync_failed) + " · " +
+            stringResource(if (details.problem == DriveSync.NAME_PROBLEM) R.string.info_sync_name else R.string.info_sync_file)
+    }
     val bitrate = audio.bitsPerSecond ?: NoteInfo.averageBitrate(audio.size, audio.durationMs ?: 0)
     val recorded = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale)
         .format(Instant.ofEpochMilli(recordedAt).atZone(ZoneId.systemDefault()))
@@ -91,7 +96,7 @@ fun NoteInfoDialog(note: Note, recordedAt: Long, folderUri: String, processing: 
 }
 
 /** What is read from the files before the dialog shows. */
-private data class Details(val audio: AudioProperties, val source: TranscriptSource?, val synced: Boolean?) {
+private data class Details(val audio: AudioProperties, val source: TranscriptSource?, val synced: Boolean?, val problem: String?) {
     companion object {
         fun read(context: Context, note: Note, folderUri: String): Details {
             val store = NoteStore(context, folderUri)
@@ -99,7 +104,8 @@ private data class Details(val audio: AudioProperties, val source: TranscriptSou
                 runCatching { store.transcriptBytes(file) }.getOrNull()?.let { TranscriptSources(context).get(TranscriptSources.key(note.baseName, it)).first }
             }
             val files = listOfNotNull(note.audio, note.transcript).map { LocalFile(it.name.orEmpty(), it.length(), it.lastModified()) }
-            return Details(AudioProperties.read(context, note), source, DriveManager.get(context as Application).isSynced(files))
+            val drive = DriveManager.get(context as Application)
+            return Details(AudioProperties.read(context, note), source, drive.isSynced(files), files.firstNotNullOfOrNull { drive.problemOf(it.name) })
         }
     }
 }

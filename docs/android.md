@@ -20,7 +20,7 @@ Not yet: loudness normalization, other providers than OpenAI-compatible ones, ba
 
 ## Build and install
 
-There are no ready-made APKs in this repository; build the app from source. You need JDK 17 and the Android SDK (platform 35), for example from Android Studio.
+There are no ready-made APKs in this repository; build the app from source. You need JDK 17 and the Android SDK (platform 36), for example from Android Studio.
 
 1. In the folder `android`, run `./gradlew :app:assembleDebug` (on Windows `.\gradlew.bat :app:assembleDebug`). The watch app is built the same way in the folder `wear`.
 2. The APK is then in `app/build/outputs/apk/debug/app-debug.apk`. Install it with `adb` as shown below, or copy it to the phone.

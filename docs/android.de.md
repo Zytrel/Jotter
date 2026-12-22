@@ -20,7 +20,7 @@ Noch nicht: Lautstärke-Normalisierung, andere Anbieter als OpenAI-kompatible, V
 
 ## Bauen und installieren
 
-Fertige APKs gibt es in diesem Repository nicht; bauen Sie die App aus dem Quellcode. Sie brauchen JDK 17 und das Android SDK (Plattform 35), zum Beispiel über Android Studio.
+Fertige APKs gibt es in diesem Repository nicht; bauen Sie die App aus dem Quellcode. Sie brauchen JDK 17 und das Android SDK (Plattform 36), zum Beispiel über Android Studio.
 
 1. Führen Sie im Ordner `android` den Befehl `./gradlew :app:assembleDebug` aus (unter Windows `.\gradlew.bat :app:assembleDebug`). Die Uhr-App wird im Ordner `wear` genauso gebaut.
 2. Die APK liegt danach unter `app/build/outputs/apk/debug/app-debug.apk`. Installieren Sie sie wie unten gezeigt mit `adb`, oder kopieren Sie sie aufs Handy.
