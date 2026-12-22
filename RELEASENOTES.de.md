@@ -6,7 +6,7 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna.
 
-## Unreleased
+## 1.1.3-Alpha3 (2026-12-22)
 
 - Windows und Android: Eine gerade benutzte Datei stoppt den Google-Drive-Abgleich nicht mehr; sie folgt beim nächsten Mal.
 
