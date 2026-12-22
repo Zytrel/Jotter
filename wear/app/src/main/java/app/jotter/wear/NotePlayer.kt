@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
-import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -126,13 +125,5 @@ class NotePlayer(context: Context, private val file: File) {
 
     private fun canBeHeard(): Boolean =
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_AUDIO_OUTPUT) ||
-            audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in BLUETOOTH }
-
-    private companion object {
-        val BLUETOOTH = setOf(
-            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-            AudioDeviceInfo.TYPE_BLE_HEADSET,
-            AudioDeviceInfo.TYPE_BLE_SPEAKER,
-        )
-    }
+            audio.hasBluetoothOutput()
 }
