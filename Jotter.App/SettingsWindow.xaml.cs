@@ -277,7 +277,7 @@ public partial class SettingsWindow : Window
         var page = new StackPanel();
         var de = Strings.Language == "de";
         var gpu = PlatformServices.Gpu.Detect();
-        var rec = WhisperModels.Recommend(gpu?.VramMb);
+        var rec = WhisperModels.Recommend(gpu?.Name, gpu?.VramMb);
 
         page.Group(Strings.Get("GroupSpeech"));
         Fill(SpeechBox, Settings.SpeechLanguages.Select(l => (l.Code, de ? l.De : l.En)).ToArray(), Result.SpeechLanguage);

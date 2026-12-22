@@ -9,12 +9,22 @@ namespace Jotter.Tests;
 public class WhisperSupportTests
 {
     [Theory]
-    [InlineData(null, "small")]
-    [InlineData(2048L, "base")]
-    [InlineData(4096L, "small")]
-    [InlineData(6144L, "medium")]
-    [InlineData(12288L, "large-v3-turbo")]
-    public void Recommends_model_by_vram(long? mb, string expected) => Assert.Equal(expected, WhisperModels.Recommend(mb));
+    [InlineData(null, null, "small")]
+    [InlineData("NVIDIA GeForce GTX 1050", 2048L, "base")]
+    [InlineData("NVIDIA GeForce GTX 1650", 4096L, "small")]
+    [InlineData("NVIDIA GeForce GTX 960", 4096L, "small")]
+    [InlineData("NVIDIA GeForce GTX 970", 4096L, "large-v3-turbo")]
+    [InlineData("NVIDIA GeForce RTX 2060", 6144L, "medium")]
+    [InlineData("NVIDIA GeForce RTX 3060", 12288L, "large-v3-turbo")]
+    [InlineData("AMD Radeon RX 7800 XT", 16384L, "small")]
+    public void Recommends_model_by_card(string? name, long? mb, string expected) => Assert.Equal(expected, WhisperModels.Recommend(name, mb));
+
+    [Theory]
+    [InlineData("large-v3-turbo", "small")]
+    [InlineData("medium", "small")]
+    [InlineData("small", "small")]
+    [InlineData("base", "base")]
+    public void Cpu_never_gets_more_than_small(string model, string expected) => Assert.Equal(expected, WhisperModels.ForCpu(model));
 
     [Fact]
     public async Task Watchdog_returns_result()
@@ -68,8 +78,10 @@ public class WhisperSupportTests
         => Assert.Equal((w, l), ModelUpdates.Wanted(check, apiT, apiX, llm));
 
     [Theory]
-    [InlineData("NVIDIA GeForce GTX 970", 4096L, true)]
-    [InlineData("NVIDIA GeForce GTX 980 Ti", 6144L, true)]
+    [InlineData("NVIDIA GeForce GTX 970", 4096L, false)]
+    [InlineData("NVIDIA GeForce GTX 980", 4096L, false)]
+    [InlineData("NVIDIA GeForce GTX 960", 4096L, true)]
+    [InlineData("NVIDIA GeForce GTX 980 Ti", 6144L, false)]
     [InlineData("NVIDIA GeForce GTX 1060", 3072L, true)]
     [InlineData("NVIDIA GeForce GTX 1080", 8192L, false)]
     [InlineData("NVIDIA GeForce RTX 3060", 12288L, false)]

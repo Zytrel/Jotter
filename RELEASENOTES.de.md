@@ -10,6 +10,8 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Geändert
 
+- Windows: Auf einer GeForce GTX 970 oder 980 transkribiert „Automatisch“ jetzt mit Large v3 Turbo auf der Grafikkarte, notfalls mit Small auf der CPU.
+- Windows: Lokale Modelle werden nach 5 Minuten ohne Arbeit entladen, im Tray ohne Hintergrundverarbeitung sofort.
 - Android: Löschen, Sicherungen und ersetzte Kopien gehen in großen Ordnern schneller.
 - Windows und Android: Die Wellenform einer Aufnahme wird gemerkt, erneutes Öffnen geht dadurch schneller.
 - Uhr: Der Bildschirm bleibt nur während einer Aufnahme an, nicht mehr die ganze Zeit, in der Jotter offen ist.

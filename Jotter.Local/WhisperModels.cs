@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Whisper.net.Ggml;
 
 using Jotter.Core;
@@ -20,25 +21,42 @@ public static class WhisperModels
     public static WhisperModelInfo Get(string id) => All.FirstOrDefault(m => m.Id == id) ?? All.First(m => m.Id == "small");
 
     /// <summary>
-    /// Model that fits the video memory of the graphics card with room to spare (older cards, e.g. 4 GB, hang or crash with
-    /// the big models). Unknown video memory (no card, or not detectable) gets "small", which also runs well on a CPU.
+    /// Maxwell cards with at least 4 GB from the GTX 970 up (GTX 970, 980, 980 Ti, Titan X). Measured on a GTX 970 4 GB:
+    /// large-v3-turbo runs stably on it, about 40 times faster than "small" on a 4-core CPU. Mobile and smaller chips are not included.
     /// </summary>
-    public static string Recommend(long? vramMb) => vramMb switch
+    static bool RunsTurbo(string? gpuName, long? vramMb) =>
+        vramMb >= 4000 && gpuName != null && Regex.IsMatch(gpuName, @"\bGTX\s*(970|980(\s*Ti)?|TITAN\s*X)\b", RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// The model "Automatic" uses on the graphics card: one that fits its video memory with room to spare. No card, an unknown one
+    /// or one of another maker (CUDA needs NVIDIA) gets "small", which also runs well on a CPU.
+    /// </summary>
+    public static string Recommend(string? gpuName, long? vramMb)
     {
-        null => "small",
-        < 3000 => "base",
-        < 5000 => "small",
-        < 8000 => "medium",
-        _ => "large-v3-turbo"
-    };
+        if (gpuName != null && !gpuName.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase)) return "small";
+        if (RunsTurbo(gpuName, vramMb)) return "large-v3-turbo";
+        return vramMb switch
+        {
+            null => "small",
+            < 3000 => "base",
+            < 5000 => "small",
+            < 8000 => "medium",
+            _ => "large-v3-turbo"
+        };
+    }
+
+    /// <summary>What "Automatic" uses when it has to run on the CPU: nothing bigger than "small" (turbo takes 5 to 8 minutes per minute there).</summary>
+    public static string ForCpu(string modelId) => modelId is "medium" or "large-v3-turbo" ? "small" : modelId;
 
     /// <summary>
     /// True for cards where the GPU path is not worth it: less than 6 GB video memory or an old architecture
-    /// (Maxwell and older, e.g. GTX 9xx/7xx/6xx; recent CUDA builds are slow or unstable there). Unknown card: false (try it, with the watchdog).
+    /// (Maxwell and older, e.g. GTX 9xx/7xx/6xx; recent CUDA builds are slow or unstable there), except the measured
+    /// <see cref="RunsTurbo"/> cards. Unknown card: false (try it, with the watchdog).
     /// </summary>
     public static bool PreferCpu(string? gpuName, long? vramMb)
     {
+        if (RunsTurbo(gpuName, vramMb)) return false;
         if (vramMb is < 6000) return true;
-        return gpuName != null && System.Text.RegularExpressions.Regex.IsMatch(gpuName, @"\b(GTX\s*)?(9[0-9]{2}|7[0-9]{2}|6[0-9]{2})(\s*Ti)?\b|GTX\s*TITAN\s*X\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return gpuName != null && Regex.IsMatch(gpuName, @"\b(GTX\s*)?(9[0-9]{2}|7[0-9]{2}|6[0-9]{2})(\s*Ti)?\b|GTX\s*TITAN\s*X\b", RegexOptions.IgnoreCase);
     }
 }

@@ -396,7 +396,7 @@ public partial class MainWindow : Window
         if (!SaveTranscript()) return;
         var folderBefore = folder;
         var driveBefore = settings.Drive.Usable ? settings.Drive.FolderId : "";   // the Drive dialog saves its settings at once, so the old folder has to be noted before
-        var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel, settings.UseLlm), update, channel => CheckUpdatesAsync(manual: true, channel), SaveDriveNow, openDrive).OwnedBy(this);
+        var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, PlannedWhisper().Model, settings.UseLlm), update, channel => CheckUpdatesAsync(manual: true, channel), SaveDriveNow, openDrive).OwnedBy(this);
         // The window may delete or replace model files: release the loaded models first (they are loaded again at the next run).
         if (!scanning) DisposeModels();
         // The settings open as a sheet on the right side of this window; the rest is dimmed meanwhile.
@@ -515,6 +515,7 @@ public partial class MainWindow : Window
         Hide();
         StartNotifyCheck();
         UpdateWatching();
+        ScheduleModelRelease();
         if (settings.CloseAction == "background") _ = ScanAndProcessAsync();   // files that arrived before hiding
         if (!trayTipShown)
         {
@@ -721,7 +722,7 @@ public partial class MainWindow : Window
         if ((!want.Whisper && !want.Llm) || scanning || DateTime.Now - settings.LastModelCheck < TimeSpan.FromHours(24)) return;
         settings.LastModelCheck = DateTime.Now;
         try { settings.Save(); } catch { }
-        var modelId = settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel;
+        var modelId = PlannedWhisper().Model;
         var type = WhisperModels.Get(modelId).Type;
         var candidates = new List<(string Name, string Url, string Path, ProgressKind Kind)>();
         if (want.Whisper) candidates.Add(($"Whisper {modelId}", WhisperTranscriber.ModelUrlBase + $"ggml-{WhisperTranscriber.Slug(type)}.bin", Path.Combine(ModelsDir, $"ggml-{type}.bin"), ProgressKind.DownloadingWhisper));
@@ -879,6 +880,7 @@ public partial class MainWindow : Window
             UpdateLights();
             if (ended) Dispatcher.BeginInvoke(() => { if (NotesList.ItemsSource is List<string> shown) StartDurationScan(shown); if (Selected is { } open && Wave.Peaks == null && HasAudio(open)) LoadPeaks(open); });
             if (ended) WakeWaitingAction();
+            if (ended) ScheduleModelRelease();
         }
     }
 
@@ -1176,6 +1178,45 @@ public partial class MainWindow : Window
         try { l?.Dispose(); } catch (Exception ex) { Log.Error("Releasing the AI model failed", ex); }
     }
 
+    // Loaded models hold gigabytes of (video) memory that games and other programs need, so they are released when idle.
+    static readonly TimeSpan ModelIdleTime = TimeSpan.FromMinutes(5);
+    System.Windows.Threading.DispatcherTimer? releaseTimer;
+
+    /// <summary>Hidden in the tray with nothing to do in the background: no new work is expected, so nothing has to stay loaded.</summary>
+    bool ReleaseAtOnce => !IsVisible && settings.CloseAction != "background";
+
+    /// <summary>
+    /// Called when a run ends and when the window is hidden. A running countdown is left alone: the Drive syncs every two
+    /// minutes are runs too and must not keep the models loaded forever.
+    /// </summary>
+    void ScheduleModelRelease()
+    {
+        if (whisperCache == null && llmCache == null) return;
+        if (ReleaseAtOnce && !scanning) { ReleaseIdleModels(); return; }
+        if (releaseTimer == null)
+        {
+            releaseTimer = new System.Windows.Threading.DispatcherTimer { Interval = ModelIdleTime };
+            releaseTimer.Tick += (_, _) => ReleaseIdleModels();
+        }
+        if (!releaseTimer.IsEnabled) releaseTimer.Start();
+    }
+
+    /// <summary>Frees the models on a worker thread. Never during real work: the timer then fires again later.</summary>
+    void ReleaseIdleModels()
+    {
+        if (scanning && !syncOnly) return;
+        releaseTimer?.Stop();
+        var w = whisperCache; var l = llmCache;
+        if (w == null && l == null) return;
+        whisperCache = null; whisperKey = null; llmCache = null;
+        Log.Info("Releasing the local models (idle)");
+        _ = Task.Run(async () =>
+        {
+            try { if (w != null) await w.DisposeAsync(); } catch (Exception ex) { Log.Error("Releasing the speech model failed", ex); }
+            try { l?.Dispose(); } catch (Exception ex) { Log.Error("Releasing the AI model failed", ex); }
+        });
+    }
+
     /// <summary>Asks before the local model replaces a failed online backend. Runs on the UI thread.</summary>
     Task<bool> AskFallback(string task, string error)
     {
@@ -1213,28 +1254,40 @@ public partial class MainWindow : Window
 
     static readonly GpuInfo? Gpu = PlatformServices.Gpu.Detect();
 
-    bool cpuNoticeShown;
+    /// <summary>
+    /// The model and device the settings lead to on this PC. <c>CpuModel</c> is the smaller model to fall back to when
+    /// "Automatic" has to use the CPU; null when there is no such fallback (a model or device chosen by the user).
+    /// </summary>
+    (string Model, WhisperDevice Device, string? CpuModel) PlannedWhisper()
+    {
+        var device = settings.WhisperDevice switch { "gpu" => WhisperDevice.Gpu, "cpu" => WhisperDevice.Cpu, _ => WhisperDevice.Auto };
+        if (device == WhisperDevice.Auto && PlatformServices.GpuBackend.PreferCpu(Gpu))
+            device = WhisperDevice.Cpu;   // old or small cards: CPU is the reliable default (the user can still force the GPU in the settings)
+        if (settings.WhisperModel != "auto") return (settings.WhisperModel, device, null);
+        var model = WhisperModels.Recommend(Gpu?.Name, Gpu?.VramMb);
+        if (device == WhisperDevice.Cpu) return (WhisperModels.ForCpu(model), device, null);
+        var small = WhisperModels.ForCpu(model);
+        return (model, device, device == WhisperDevice.Auto && small != model ? small : null);
+    }
 
     void CloudFailed(bool text) => Dispatcher.InvokeAsync(() => { lights.MarkCloudFailed(text); UpdateLights(); });
 
     /// <param name="onlineOnly">No local speech model in place of the online service, and no questions (<see cref="RedoOnlineAsync"/>).</param>
     Services CreateServices(bool onlineOnly = false)
     {
+        releaseTimer?.Stop();   // the models are about to be used: the idle time starts again after this run
         var s = new Services();
         void Warn(string w) { lock (s.Warnings) s.Warnings.Add(w); }
         currentWarn = Warn;
-        var modelId = settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel;
+        var (modelId, device, cpuModel) = PlannedWhisper();
         var autoDevice = settings.WhisperDevice == "auto";
-        var device = settings.WhisperDevice switch { "gpu" => WhisperDevice.Gpu, "cpu" => WhisperDevice.Cpu, _ => WhisperDevice.Auto };
-        if (device == WhisperDevice.Auto && PlatformServices.GpuBackend.PreferCpu(Gpu))
+        if (autoDevice && device == WhisperDevice.Cpu)
         {
-            device = WhisperDevice.Cpu;   // old or small cards: CPU is the reliable default (the user can still force the GPU in the settings)
             Log.Info("Graphics card is old or has less than 6 GB: using the CPU for transcription (setting 'Graphics card only' overrides this)");
-            if (!cpuNoticeShown) { cpuNoticeShown = true; if (settings.WhisperDevice != "auto") Warn(Strings.Get("GpuNotUsable")); }   // in "Auto" a CPU fallback is expected: no warning
         }
         Log.Info($"Whisper model: {modelId} (setting '{settings.WhisperModel}'), device setting: {device}, GPU: {(Gpu == null ? "unknown" : Gpu.Name + ", " + Gpu.VramMb + " MB")}");
         plannedGpu = device != WhisperDevice.Cpu;
-        var key = $"{modelId}|{device}|{settings.SpeechLanguage}";
+        var key = $"{modelId}|{device}|{settings.SpeechLanguage}|{cpuModel}";
         if (whisperCache != null && (whisperKey != key || whisperCache.Failed))
         {
             Log.Info(whisperKey != key ? "Speech model settings changed: loading the model again" : "The last attempt to load the speech model failed: trying again");
@@ -1245,11 +1298,16 @@ public partial class MainWindow : Window
         {
             whisperKey = key;
             whisperCache = new WhisperTranscriber(ModelsDir, settings.SpeechLanguage, WhisperModels.Get(modelId).Type, Report, AskRepair, device,
-                onGpuFailed: _ =>
+                cpuModel: cpuModel == null ? null : WhisperModels.Get(cpuModel).Type,
+                onGpuFailed: (_, hung) =>
                 {
                     Dispatcher.InvokeAsync(() => { lights.MarkGpuFailed(); UpdateLights(); });
+                    // Only a hang is remembered across starts. A load error or full video memory (e.g. a game is running) is often
+                    // temporary: the loaded CPU model stays for this session, and the next start tries the card again.
+                    if (!hung) return;
                     if (!autoDevice) currentWarn?.Invoke(Strings.Get("GpuFellBack"));   // in "Auto" the fallback is expected
-                    whisperKey = $"{modelId}|{WhisperDevice.Cpu}|{settings.SpeechLanguage}";   // it runs on the CPU now: no reload because of the changed setting
+                    var next = settings.WhisperModel == "auto" ? WhisperModels.ForCpu(modelId) : modelId;
+                    whisperKey = $"{next}|{WhisperDevice.Cpu}|{settings.SpeechLanguage}|";   // it runs on the CPU now: no reload because of the changed setting
                     // Called on the transcription thread: the settings are changed and saved on the UI thread, which saves them too
                     // (two writers of the same file would collide).
                     Dispatcher.InvokeAsync(() => { settings.WhisperDevice = "cpu"; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } });
@@ -1257,8 +1315,11 @@ public partial class MainWindow : Window
                 gpuBackend: PlatformServices.GpuBackend);
         }
         s.Whisper = whisperCache;
-        if (llmCache != null && (!settings.UseLlm || llmCache.Failed)) { llmCache.Dispose(); llmCache = null; }
-        if (settings.UseLlm) llmCache ??= new LocalLlm(ModelsDir, Report, AskRepair, PlatformServices.GpuBackend);
+        // Speech and title model do not fit into a small card together (turbo plus title model ran several times slower on 4 GB):
+        // there the title model runs on the CPU whenever the speech model uses the card.
+        var llmOnGpu = device == WhisperDevice.Cpu || !(Gpu?.VramMb < 6000);
+        if (llmCache != null && (!settings.UseLlm || llmCache.Failed || llmCache.UsesGpu != llmOnGpu)) { llmCache.Dispose(); llmCache = null; }
+        if (settings.UseLlm) llmCache ??= new LocalLlm(ModelsDir, Report, AskRepair, PlatformServices.GpuBackend, llmOnGpu);
         s.Llm = llmCache;
         var api = settings.Api;
         Log.Info(api.TranscribeEnabled ? $"Transcription backend: online ({api.TranscribeProvider}); local {modelId} on {device} is used only as fallback (mode {settings.FallbackMode})" : $"Transcription backend: local {modelId} on {device}");
@@ -1273,10 +1334,10 @@ public partial class MainWindow : Window
         // The transcriber that really ran (the cloud or the local fallback) is noted for the transcript it made.
         TranscriptSource? used = null;
         Exception? serviceError = null;   // why the local model stood in
-        ITranscriber local = new TrackedTranscriber(s.Whisper, new(false, "", modelId), x => used = x);
+        ITranscriber local = new TrackedTranscriber(s.Whisper, new(false, "", modelId), x => used = x with { Model = WhisperTranscriber.Slug(s.Whisper.ActiveModel) });
         ITranscriber transcriber = local;
         // Used in place of the cloud service: noted as such, so that it can be told from a local transcript by choice.
-        var fallback = new TrackedTranscriber(s.Whisper, new(false, "", modelId, Fallback: true), x => used = x);
+        var fallback = new TrackedTranscriber(s.Whisper, new(false, "", modelId, Fallback: true), x => used = x with { Model = WhisperTranscriber.Slug(s.Whisper.ActiveModel) });
         if (api.TranscribeEnabled)
         {
             try
@@ -1367,7 +1428,7 @@ public partial class MainWindow : Window
         syncOnly = false;   // real work from here on: a clicked action is refused, not queued
 
         var api = settings.Api;
-        var firstStart = (!api.TranscribeEnabled && !File.Exists(Path.Combine(ModelsDir, "ggml-" + WhisperModels.Get(settings.WhisperModel == "auto" ? WhisperModels.Recommend(Gpu?.VramMb) : settings.WhisperModel).Type + ".bin")))
+        var firstStart = (!api.TranscribeEnabled && !File.Exists(Path.Combine(ModelsDir, "ggml-" + WhisperModels.Get(PlannedWhisper().Model).Type + ".bin")))
                          || (settings.UseLlm && !api.TextEnabled && !File.Exists(Path.Combine(ModelsDir, LocalLlm.ModelFile)));
         ShowStrip(firstStart);
         StatusKey = "Working"; SetStatus("");
