@@ -14,6 +14,7 @@ import app.jotter.core.DriveSyncReport
 import app.jotter.core.LocalFile
 import app.jotter.core.ReadMarks
 import app.jotter.core.sync
+import app.jotter.data.Stars
 import app.jotter.data.TranscriptSources
 import app.jotter.data.NoteStore
 import app.jotter.data.SyncedAudio
@@ -150,14 +151,15 @@ class DriveManager private constructor(private val app: Application) {
         }
         val problems = store.problems.toMutableMap()
         val (report, listed) = try {
-            DriveSync(api, SafLocalFolder(app, noteStore, toTrash, keepOriginals), folder, entries, { store.saveEntries(entries) }, problems = problems).runWithListing()
+            DriveSync(api, SafLocalFolder(app, noteStore, toTrash, keepOriginals), folder, entries, { store.saveEntries(entries) }, problems = problems, stars = Stars(app)).runWithListing()
         } finally { if (problems != store.problems) store.problems = problems }
         val listing = listed ?: api.list(folder)   // the sync changed files on Drive: ask once for both steps below
         // Notes opened here are marked on Drive; notes opened on another device lose their dot here.
         val unread = UnreadTracker(app)
         val dotsCleared = unread.applyRead(ReadMarks.sync(api, folder, unread.opened(), listing))
         TranscriptSources(app).sync(api, listing)
-        return if (dotsCleared) report.copy(dotsCleared = true) else report
+        val starsChanged = Stars(app).sync(api, listing)
+        return if (dotsCleared || starsChanged) report.copy(dotsCleared = true) else report
     }
 
     /** Background run about once an hour, only with a network connection. */

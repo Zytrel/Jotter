@@ -258,4 +258,8 @@
     <string name="info_sync_file">file locked or not accessible</string>
     <string name="info_sync_name">name already taken</string>
     <string name="info_fallback">Local (cloud unavailable)</string>
+    <string name="starred">Starred</string>
+    <string name="star_add">Star (protects from deleting)</string>
+    <string name="star_remove">Remove star</string>
+    <string name="starred_delete">Remove the star to delete this note.</string>
 </resources>

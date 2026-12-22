@@ -1,0 +1,70 @@
+{
+ "about": "The star of a note (Stars.cs / Stars.kt).",
+ "decode": [
+  {
+   "value": "1|1798000000000",
+   "expected": "1|1798000000000"
+  },
+  {
+   "value": "0|5",
+   "expected": "0|5"
+  },
+  {
+   "value": "2|5",
+   "expected": null
+  },
+  {
+   "value": "1|x",
+   "expected": null
+  },
+  {
+   "value": "1|-5",
+   "expected": null
+  },
+  {
+   "value": "",
+   "expected": null
+  },
+  {
+   "value": null,
+   "expected": null
+  }
+ ],
+ "decide": [
+  {
+   "local": null,
+   "remote": null,
+   "expected": "None"
+  },
+  {
+   "local": null,
+   "remote": "0|5",
+   "expected": "Adopt"
+  },
+  {
+   "local": "1|5",
+   "remote": null,
+   "expected": "Push"
+  },
+  {
+   "local": "0|5",
+   "remote": null,
+   "expected": "None"
+  },
+  {
+   "local": "0|9",
+   "remote": "1|5",
+   "expected": "Push"
+  },
+  {
+   "local": "1|5",
+   "remote": "0|9",
+   "expected": "Adopt"
+  },
+  {
+   "local": "1|5",
+   "remote": "1|5",
+   "expected": "None"
+  }
+ ]
+}

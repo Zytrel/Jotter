@@ -42,6 +42,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarOutline
 import app.jotter.ui.NoteInfoDialog
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
@@ -338,6 +340,10 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, audioMark: String, onB
                     Icon(Icons.Filled.Autorenew, stringResource(R.string.retranscribe))
                 }
             }
+            IconButton(onClick = { note?.let { vm.toggleStar(it.key) } }, enabled = note != null) {
+                if (note?.starred == true) Icon(Icons.Filled.Star, stringResource(R.string.star_remove), tint = Gold)
+                else Icon(Icons.Outlined.StarOutline, stringResource(R.string.star_add))
+            }
             IconButton(onClick = { infoOpen = true }, enabled = note != null) { Icon(Icons.Outlined.Info, stringResource(R.string.info)) }
             IconButton(
                 onClick = {
@@ -346,7 +352,7 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, audioMark: String, onB
                 },
                 enabled = note != null,
             ) { Icon(Icons.Filled.Share, stringResource(R.string.share)) }
-            IconButton(onClick = { deleteOpen = true }, enabled = note != null) { Icon(Icons.Filled.Delete, stringResource(R.string.delete)) }
+            IconButton(onClick = { if (note?.starred == true) vm.showStarredHint() else deleteOpen = true }, enabled = note != null) { Icon(Icons.Filled.Delete, stringResource(R.string.delete)) }
         },
     )
     if (infoOpen && note != null) {

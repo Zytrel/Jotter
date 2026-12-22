@@ -94,6 +94,16 @@ public class SharedCoreTests
     }
 
     [Fact]
+    public void Stars_rules()
+    {
+        var all = SharedCases.Load("stars.json");
+        foreach (var c in all["decode"]!.AsArray())
+            Assert.Equal((string?)c!["expected"], Star.Decode((string?)c["value"])?.Encode());
+        foreach (var c in all["decide"]!.AsArray())
+            Assert.Equal((string?)c!["expected"], Star.Decide(Star.Decode((string?)c["local"]), Star.Decode((string?)c["remote"])).ToString());
+    }
+
+    [Fact]
     public void Note_info()
     {
         var all = SharedCases.Load("note-info.json");

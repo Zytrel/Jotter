@@ -43,8 +43,25 @@ public class DriveSyncState
 /// With <paramref name="backup"/> (backups of originals on), the untouched original of an edited recording is kept on Drive as a version of
 /// its file, and an original kept there by another device is fetched into the backup folder, so Restore works on every device.
 /// </summary>
-public class DriveSync(IDriveApi api, string folderId, string localDir, string? stateDir = null, AudioEditHistory? audioHistory = null, OriginalBackup? backup = null, ITrash? trash = null)
+public class DriveSync(IDriveApi api, string folderId, string localDir, string? stateDir = null, AudioEditHistory? audioHistory = null, OriginalBackup? backup = null, ITrash? trash = null, Stars? stars = null)
 {
+    bool Starred(string file) => stars?.IsStarred(Path.GetFileNameWithoutExtension(file)) == true;
+
+    /// <summary>
+    /// A starred note whose Drive file is gone stays here (and goes up again) unless the star was removed on the device that
+    /// deleted it: that one sets the property before it moves the file to the Drive trash.
+    /// </summary>
+    async Task<bool> StarProtectsAsync(string id, string file, CancellationToken ct)
+    {
+        if (!Starred(file)) return false;
+        var name = Path.GetFileNameWithoutExtension(file);
+        Star? remote = null;
+        try { remote = Star.Decode(await api.GetStarAsync(id, ct)); }
+        catch (Exception ex) when (ex is IOException or HttpRequestException) { Log.Info($"Drive: cannot ask for the star of {file}: {ex.Message}"); }
+        if (remote == null || Star.Decide(stars!.Get(name), remote) != Star.Step.Adopt) return true;
+        stars.Put(name, remote);
+        return remote.On;
+    }
     /// <summary>Where the sync state lives: outside the audio folder, one file per local folder and Drive folder.</summary>
     public static string DefaultStateDir { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "drive-state");
 
@@ -268,6 +285,11 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 Log.Info($"Drive: {e.Name} was deleted on Drive, but cannot be read here; left for the next sync: {ex.Message}");
                 continue;
             }
+            if (unchanged && await StarProtectsAsync(id, e.Name, ct))
+            {
+                Log.Info($"Drive: {e.Name} was deleted on Drive, but it is starred; keeping it");
+                unchanged = false;
+            }
             if (unchanged)
             {
                 ct.ThrowIfCancellationRequested();
@@ -473,7 +495,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             }
             else if (!File.Exists(path) && Redelivery(r.Name, r.Sha256, remote) is { } first && first.Created <= r.Created &&
                 state.Files.TryGetValue(first.Id, out var kept) && File.Exists(Path.Combine(localDir, kept.Name)) &&
-                !remote.Any(t => NoteIds.IsTranscript(t.Name) && t.NoteId == r.NoteId))
+                !remote.Any(t => NoteIds.IsTranscript(t.Name) && t.NoteId == r.NoteId) && !Starred(r.Name) && Star.Decode(r.Star)?.On != true)
             {
                 // Another device put it up again. It is already here under its title, so the second copy does not become a note.
                 await api.TrashAsync(r.Id, ct);
@@ -549,7 +571,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             var name = Path.GetFileName(path);
             if (tracked.Contains(name) || heldNames.Contains(name)) continue;
             if (!Readable(path)) { waiting = true; continue; }
-            if (!File.Exists(Path.Combine(localDir, Path.ChangeExtension(name, ".txt"))) && !NoteNaming.IsAlreadyNamed(Path.GetFileNameWithoutExtension(name)) &&
+            if (!Starred(name) && !File.Exists(Path.Combine(localDir, Path.ChangeExtension(name, ".txt"))) && !NoteNaming.IsAlreadyNamed(Path.GetFileNameWithoutExtension(name)) &&
                 Redelivery(name, Sha256Of(path), remote.Where(r => !held.Contains(r.Id) && File.Exists(Path.Combine(localDir, r.Name)))) is { } same)
             {
                 // Handed over again by a watch or phone after it got its title: what is here already holds it.
@@ -632,6 +654,10 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         {
             ct.ThrowIfCancellationRequested();
             if (held.Contains(id) || File.Exists(Path.Combine(localDir, e.Name))) continue;
+            // Whether the note was starred when it was deleted here: other devices ask the trashed file (see StarProtectsAsync).
+            if (stars?.Get(Path.GetFileNameWithoutExtension(e.Name)) is { } star && remoteIndex.TryGetValue(id, out var at) &&
+                Star.Decide(star, Star.Decode(remote[at].Star)) == Star.Step.Push)
+                await api.SetStarAsync(id, star.Encode(), ct);
             await api.TrashAsync(id, ct);
             state.Files.Remove(id); trashed++;
             Log.Info("Drive: moved to the Drive trash: " + e.Name);
@@ -792,6 +818,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 Log.Info($"Drive: could not rename {t.Name} to {target} here, waiting for the next sync: {ex.Message}");
                 continue;
             }
+            stars?.Move(Path.GetFileNameWithoutExtension(t.Name), Path.GetFileNameWithoutExtension(target));
             et.Name = target;   // the stamps stay: a rename changes neither size nor time
             SaveState(state);
             count++;
@@ -813,6 +840,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             File.Move(source, destination);
             moved = true;
             FollowTranscript(from, to, known);
+            stars?.Move(Path.GetFileNameWithoutExtension(from), Path.GetFileNameWithoutExtension(to));
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

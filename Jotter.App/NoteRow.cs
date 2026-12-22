@@ -15,6 +15,9 @@ public sealed class NoteRow : IValueConverter
     /// <summary>Set by the main window: is this note still unread?</summary>
     public static Func<string, bool> IsUnread { get; set; } = _ => false;
 
+    /// <summary>Set by the main window: is this note starred?</summary>
+    public static Func<string, bool> IsStarred { get; set; } = _ => false;
+
     /// <summary>Lengths of the recordings, filled in the background by the main window (name without extension).</summary>
     public static ConcurrentDictionary<string, TimeSpan> Durations { get; } = new();
 
@@ -25,8 +28,10 @@ public sealed class NoteRow : IValueConverter
     public static readonly NoteRow Dot = new(Mode.Dot);
     public static readonly NoteRow Tip = new(Mode.Tip);
     public static readonly NoteRow Group = new(Mode.Group);
+    public static readonly NoteRow Starred = new(Mode.Starred);
+    public static readonly NoteRow StarTip = new(Mode.StarTip);
 
-    enum Mode { Title, Sub, SubVisibility, Weight, Dot, Tip, Group }
+    enum Mode { Title, Sub, SubVisibility, Weight, Dot, Tip, Group, Starred, StarTip }
     readonly Mode mode;
     NoteRow(Mode mode) => this.mode = mode;
 
@@ -41,6 +46,8 @@ public sealed class NoteRow : IValueConverter
             case Mode.SubVisibility: return SubLine(name).Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             case Mode.Weight: return unread ? FontWeights.SemiBold : FontWeights.Normal;
             case Mode.Dot: return unread ? Visibility.Visible : Visibility.Hidden;
+            case Mode.Starred: return IsStarred(name);
+            case Mode.StarTip: return Strings.Get(IsStarred(name) ? "StarRemove" : "StarAdd");
             case Mode.Tip: return unread ? Strings.Get("NewNote") : null;
             default: return Strings.Get(DayKey(name, DateTime.Today));
         }

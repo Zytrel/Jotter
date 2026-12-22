@@ -73,7 +73,7 @@ interface LocalFolder {
 
 data class DriveSyncReport(
     val downloaded: Int = 0, val uploaded: Int = 0, val renamed: Int = 0, val removedLocally: Int = 0, val trashedOnDrive: Int = 0,
-    /** Notes opened on another device lost their dot (the list has to be drawn again). */
+    /** Notes opened on another device lost their dot, or a star changed there (the list has to be drawn again). */
     val dotsCleared: Boolean = false,
     /** Transcripts renamed (here and on Drive) to the name of their recording, found by the note id. */
     val paired: Int = 0,
@@ -100,7 +100,26 @@ class DriveSync(
     private val save: () -> Unit,
     private val log: (String) -> Unit = {},
     private val problems: MutableMap<String, String> = mutableMapOf(),
+    private val stars: StarStore? = null,
 ) {
+    private fun starred(file: String) = stars?.isStarred(file.substringBeforeLast('.')) == true
+
+    /**
+     * A starred note whose Drive file is gone stays here (and goes up again) unless the star was removed on the device that
+     * deleted it: that one sets the property before it moves the file to the Drive trash.
+     */
+    private fun starProtects(id: String, file: String): Boolean {
+        if (!starred(file)) return false
+        val store = stars!!
+        val name = file.substringBeforeLast('.')
+        val there = try { Star.decode(remote.star(id)) } catch (e: java.io.IOException) {
+            log("Drive: cannot ask for the star of $file (${e.message})"); null
+        }
+        if (there == null || Star.decide(store.get(name), there) != Star.Step.Adopt) return true
+        store.put(name, there)
+        return there.on
+    }
+
     private fun problem(localName: String, reason: String) { problems[noteOf(localName)] = reason }
 
     /** Steps since the state was last saved (see [saveSoon]). */
@@ -193,7 +212,7 @@ class DriveSync(
                 val f = local.stat(e.name)
                 // Reading a recording can take time, so the stamp is checked again afterwards.
                 if (f != null && remoteFiles.isNotEmpty() && e.name.lowercase() !in remoteNames &&
-                    !e.localChanged(f) && !editedUnderSameStamp(e) && local.freshStat(e.name) == f) {
+                    !e.localChanged(f) && !editedUnderSameStamp(e) && local.freshStat(e.name) == f && !starProtects(id, e.name)) {
                     local.remove(e.name)
                     removed++
                     log("Drive: ${e.name} was removed on Drive; removed here")
@@ -302,7 +321,8 @@ class DriveSync(
                 val own = local.stat(r.name)
                 if (own == null) {
                     val first = redelivery(r.name, r.sha256, remoteFiles)?.takeIf { it.created <= r.created }
-                    if (first != null && state[first.id]?.let { local.stat(it.name) } != null && remoteFiles.none { NoteIds.isTranscript(it.name) && it.noteId == r.noteId }) {
+                    if (first != null && state[first.id]?.let { local.stat(it.name) } != null && remoteFiles.none { NoteIds.isTranscript(it.name) && it.noteId == r.noteId } &&
+                        !starred(r.name) && Star.decode(r.star)?.on != true) {
                         // Another device put it up again. It is already here under its title, so the second copy does not become a note.
                         remote.trash(r.id); trashed++
                         log("Drive: ${r.name} is ${first.name} a second time; moved to the Drive trash")
@@ -410,7 +430,7 @@ class DriveSync(
         for (f in localFiles.sortedBy { it.name }) {
             if (f.name.lowercase() in tracked || f.name.lowercase() in heldNames) continue
             if (!readable(f.name)) { waiting = true; continue }
-            if (local.stat(f.name.substringBeforeLast('.') + ".txt") == null && !NoteNaming.isAlreadyNamed(f.name.substringBeforeLast('.'))) {
+            if (!starred(f.name) && local.stat(f.name.substringBeforeLast('.') + ".txt") == null && !NoteNaming.isAlreadyNamed(f.name.substringBeforeLast('.'))) {
                 val same = redelivery(f.name, hashOf(f.name, "SHA-256"), remoteFiles.filter { it.id !in held && local.stat(it.name) != null })
                 if (same != null) {
                     // Handed over again by a watch or phone after it got its title: what is here already holds it.
@@ -496,6 +516,9 @@ class DriveSync(
         if (localFiles.isNotEmpty() && !waiting) {
             for ((id, e) in state.toList()) {
                 if (id in held || local.stat(e.name) != null) continue
+                // Whether the note was starred when it was deleted here: other devices ask the trashed file (see starProtects).
+                val star = stars?.get(e.name.substringBeforeLast('.'))
+                if (star != null) remoteIndex[id]?.let { if (Star.decide(star, Star.decode(remoteFiles[it].star)) == Star.Step.Push) remote.setStar(id, star.encode()) }
                 remote.trash(id); state.remove(id); trashed++
                 log("Drive: moved to the Drive trash: ${e.name}"); saveSoon()
             }
@@ -633,6 +656,7 @@ class DriveSync(
                 continue
             }
             renameOnDrive(t.id, target)   // Drive first: if the local rename fails, the next run renames it like any Drive rename
+            stars?.move(t.name.substringBeforeLast('.'), target.substringBeforeLast('.'))
             names[t.id] = target
             val moved = local.rename(t.name, target)
             if (moved == null) {
@@ -654,9 +678,11 @@ class DriveSync(
      */
     private fun moveHere(from: String, to: String, known: Set<String>): LocalFile? {
         val moved = local.rename(from, to) ?: return null
-        if (followTranscript(from, to, known)) return moved
-        if (local.rename(to, from) != null) return null
-        log("Drive: $to keeps its new name, its transcript the old one")
+        if (!followTranscript(from, to, known)) {
+            if (local.rename(to, from) != null) return null
+            log("Drive: $to keeps its new name, its transcript the old one")
+        }
+        stars?.move(from.substringBeforeLast('.'), to.substringBeforeLast('.'))
         return moved
     }
 

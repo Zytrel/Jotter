@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.MoreVert
 import app.jotter.CloudState
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -392,6 +393,11 @@ private fun NoteRow(note: NoteItem, timeOnly: Boolean, cloud: Boolean, onOpen: (
             note.error?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis) }
         }
         Spacer(Modifier.size(8.dp))
+        // Only set stars show here; setting and removing happens on the note's screen.
+        if (note.starred) {
+            Icon(Icons.Filled.Star, stringResource(R.string.starred), Modifier.size(18.dp), tint = Gold)
+            Spacer(Modifier.size(12.dp))
+        }
         when (note.cloud) {
             CloudState.Done -> Icon(Icons.Filled.CloudDone, stringResource(R.string.cloud_done), Modifier.size(18.dp), tint = muted)
             CloudState.Pending -> if (cloud) Icon(Icons.Filled.CloudQueue, stringResource(R.string.cloud_pending), Modifier.size(18.dp), tint = Wave)

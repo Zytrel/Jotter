@@ -30,7 +30,7 @@ public static class BackupPruner
     /// The folder is refused when it is, or contains, the audio folder (that would delete the recordings themselves), or when it is a link.
     /// With <paramref name="transcriptsToo"/>, transcripts (.txt) go as well (the ".replaced" folder of the sync keeps both).
     /// </summary>
-    public static List<string> Prune(string backupFolder, string audioFolder, int value, string unit, DateTime nowUtc, Func<string, DateTime>? ageOf = null, bool transcriptsToo = false)
+    public static List<string> Prune(string backupFolder, string audioFolder, int value, string unit, DateTime nowUtc, Func<string, DateTime>? ageOf = null, bool transcriptsToo = false, Func<string, bool>? keep = null)
     {
         var removed = new List<string>();
         if (Cutoff(value, unit, nowUtc) is not { } cutoff || string.IsNullOrWhiteSpace(backupFolder) || !Directory.Exists(backupFolder)) return removed;
@@ -54,7 +54,7 @@ public static class BackupPruner
                     var ext = Path.GetExtension(file).ToLowerInvariant();
                     if (!NoteProcessor.Extensions.Contains(ext) && !(transcriptsToo && ext == ".txt")) continue;
                     if (new FileInfo(file).Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;   // never follow links out of the folder
-                    if (ageOf(file) >= cutoff) continue;
+                    if (ageOf(file) >= cutoff || keep?.Invoke(file) == true) continue;
                     File.Delete(file);
                     removed.Add(file);
                     Log.Info($"Backup pruned (older than {value} {unit}): {file}");

@@ -38,11 +38,35 @@ public partial class MainWindow : Window
     void RefreshDots()
     {
         NoteRow.IsUnread = unread.IsUnread;
+        NoteRow.IsStarred = IsStarred;
         refreshingDots = true;
         try { NotesList.Items.Refresh(); } finally { refreshingDots = false; }
         UpdateListHeader();
     }
     bool refreshingDots;
+
+    /// <summary>Starred notes: protected from deleting; shared through Drive.</summary>
+    readonly Stars stars = new();
+
+    bool IsStarred(string name)
+    {
+        try { return stars.IsStarred(name); }
+        catch (Exception ex) { Log.Error("Reading the stars failed", ex); return false; }   // deleting reads them again and fails there
+    }
+
+    void Star_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: string name }) return;
+        try { stars.Set(name, !stars.IsStarred(name)); }
+        catch (Exception ex)
+        {
+            Log.Error("Saving the star failed for " + name, ex);
+            JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        RefreshRows();
+        _ = SyncNowAsync();
+    }
     // Transcript editing: the text box is editable; changes are written to the .txt when focus leaves, when another note is chosen, on rename and on exit.
     string? shownNote;        // note whose transcript is in the box
     bool transcriptDirty, settingTranscript;
@@ -640,9 +664,10 @@ public partial class MainWindow : Window
         {
             await Task.Run(() =>
             {
-                if (dir != null) BackupPruner.Prune(dir, audio, value, unit, DateTime.UtcNow);
+                var keep = stars.CopiesToKeep(audio, AudioTools.History);   // copies of starred notes stay
+                if (dir != null) BackupPruner.Prune(dir, audio, value, unit, DateTime.UtcNow, keep: keep);
                 // Local versions that lost against a newer one from Google Drive: same period as the backups.
-                if (AudioFolder.IsSet(audio)) BackupPruner.Prune(Path.Combine(audio, DriveSync.ReplacedFolder), audio, value, unit, DateTime.UtcNow, transcriptsToo: true);
+                if (AudioFolder.IsSet(audio)) BackupPruner.Prune(Path.Combine(audio, DriveSync.ReplacedFolder), audio, value, unit, DateTime.UtcNow, transcriptsToo: true, keep: keep);
             });
         }
         catch (Exception ex) { Log.Error("Backup prune failed", ex); }
@@ -952,7 +977,7 @@ public partial class MainWindow : Window
             });
             StatusKey = "SyncingDrive"; SetStatus("");
             var api = new DriveClient(new GoogleAuth(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)) { AudioHistory = AudioTools.History };
-            var sync = new DriveSync(api, d.FolderId, folder, audioHistory: AudioTools.History,
+            var sync = new DriveSync(api, d.FolderId, folder, audioHistory: AudioTools.History, stars: stars,
                 backup: settings.OriginalsInDrive ? OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, folder) : null);   // without it, originals stay on this PC only
             var (report, listing) = await Task.Run(() => sync.SyncWithListingAsync(token));
             // Another device recorded a new edit status for the open recording (same audio), or its original arrived: show it.
@@ -971,6 +996,7 @@ public partial class MainWindow : Window
             var readElsewhere = await ReadMarks.SyncAsync(api, d.FolderId, unread.Opened, token, listing);
             if (unread.ApplyRead(readElsewhere)) RefreshDots();
             await sources.SyncAsync(api, listing, token);
+            if (await stars.SyncAsync(api, listing, token)) RefreshRows();
             driveError = null;
             RefreshList();
             return null;
@@ -1264,7 +1290,7 @@ public partial class MainWindow : Window
         }
         s.Proc = new NoteProcessor(PlatformServices.CreateAudioTools(settings.DeclickAudio), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder))
             {
-                Normalize = settings.NormalizeAudio, Trim = settings.TrimSilence,
+                Normalize = settings.NormalizeAudio, Trim = settings.TrimSilence, Stars = stars,
                 TranscriptWritten = (txt, titled) =>
                 {
                     if (used is not { } by || SourceKey(txt) is not { } key) return;
@@ -1555,6 +1581,7 @@ public partial class MainWindow : Window
             return;
         }
         NoteRow.IsUnread = unread.IsUnread;
+        NoteRow.IsStarred = IsStarred;
         SetNotes(names);
         if (sel != null && names.Contains(sel)) NotesList.SelectedItem = sel;
         UpdateHeader();
@@ -2187,7 +2214,10 @@ public partial class MainWindow : Window
     {
         if (e.OriginalSource is not DependencyObject d) return;
         for (; d != null; d = System.Windows.Media.VisualTreeHelper.GetParent(d))
-            if (d is ListBoxItem) { e.Handled = true; BeginRename(); return; }
+            {
+                if (d is System.Windows.Controls.Primitives.ButtonBase) return;   // two quick clicks on the star
+                if (d is ListBoxItem) { e.Handled = true; BeginRename(); return; }
+            }
     }
 
     void BeginRename()
@@ -2217,6 +2247,7 @@ public partial class MainWindow : Window
                 else
                 {
                     name = target;
+                    stars.Move(old, name);
                     if (editedNotes.Remove(old)) editedNotes.Add(name);   // keep asking before Re-transcribe replaces hand edits
                     unread.Rename(old, name);
                     if (NoteRow.Durations.TryRemove(old, out var length)) NoteRow.Durations[name] = length;
@@ -2240,6 +2271,16 @@ public partial class MainWindow : Window
     {
         var name = Selected;   // kept: the list can be refreshed while the question is open
         if (name == null) return;
+        try
+        {
+            if (stars.IsStarred(name)) { JotterMessage.Show(this, Strings.Get("StarredDelete")); return; }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Reading the stars failed", ex);
+            JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         if (settings.ConfirmDelete)
         {
             var dlg = new ConfirmWindow(Strings.Get("Delete"), Strings.Get("DeleteConfirm", name), Strings.Get("DeleteYes"), Strings.Get("Cancel")).OwnedBy(this);
@@ -2253,7 +2294,7 @@ public partial class MainWindow : Window
         StopPlayback(); ReleaseAudioProbes();
         try
         {
-            NoteFiles.Delete(folder, name);
+            NoteFiles.Delete(folder, name, stars);
             if (shownNote == name) transcriptDirty = false;   // only now: if deleting fails, the edits are still saved
         }
         catch (Exception ex)

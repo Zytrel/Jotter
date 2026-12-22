@@ -50,6 +50,13 @@ class SharedCoreTest {
             TranscriptSource.decide(TranscriptSource.decode(str(c["local"])), bool(c["dirty"]), TranscriptSource.decode(str(c["remote"]))).name)
     }
 
+    @org.junit.jupiter.api.Test fun starRules() {
+        val all = SharedCases.file("stars.json")
+        fun cases(section: String) = all.getValue(section).jsonArray.map { it.jsonObject }
+        for (c in cases("decode")) assertEquals(str(c["expected"]), Star.decode(str(c["value"]))?.encode())
+        for (c in cases("decide")) assertEquals(str(c["expected"]), Star.decide(Star.decode(str(c["local"])), Star.decode(str(c["remote"]))).name)
+    }
+
     @org.junit.jupiter.api.Test fun cloudFailure() {
         for (c in SharedCases.file("cloud-failure.json").getValue("status").jsonArray.map { it.jsonObject })
             assertEquals(str(c["expect"]), CloudFailure.ofStatus(int(c["status"]), str(c["body"])!!).name)

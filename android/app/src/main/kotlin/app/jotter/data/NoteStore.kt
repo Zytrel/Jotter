@@ -247,12 +247,12 @@ class NoteStore(private val context: Context, val treeUri: String) {
         item.transcript?.delete()
     }
 
-    /** Removes items older than [days]; returns how many. */
-    fun purgeTrash(days: Int, nowMillis: Long = System.currentTimeMillis()): Int {
+    /** Removes items older than [days] that are not starred ([keep] gets the name without extension); returns how many. */
+    fun purgeTrash(days: Int, nowMillis: Long = System.currentTimeMillis(), keep: (String) -> Boolean = { false }): Int {
         val cutoff = nowMillis - days * 24L * 60 * 60 * 1000
         var removed = 0
         for (item in listTrash()) {
-            if (item.deletedAt in 1 until cutoff) { deleteForever(item); removed++ }
+            if (item.deletedAt in 1 until cutoff && !keep(item.baseName)) { deleteForever(item); removed++ }
         }
         return removed
     }
@@ -483,7 +483,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
      * was made), and recordings and transcripts in the "Replaced" folder (local versions that lost against a newer one from Google
      * Drive) after the same period. Returns how many were removed.
      */
-    fun pruneBackups(value: Int, unit: String, nowMillis: Long = System.currentTimeMillis()): Int {
+    fun pruneBackups(value: Int, unit: String, nowMillis: Long = System.currentTimeMillis(), keep: (String) -> Boolean = { false }): Int {
         var removed = 0
         val replaced = entries().firstOrNull { !it.isFile && it.name == REPLACED_FOLDER }?.file
         for ((dir, texts) in listOf(backupDir() to false, replaced to true)) {
@@ -491,7 +491,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
                 try {
                     val ext = e.name.substringAfterLast('.', "").lowercase()
                     if (!e.isFile || (ext !in AUDIO_EXTENSIONS && !(texts && ext == "txt"))) continue
-                    if (BackupPrune.isOld(e.modified, value, unit, nowMillis) && e.file.delete()) removed++
+                    if (BackupPrune.isOld(e.modified, value, unit, nowMillis) && !keep(e.name) && e.file.delete()) removed++
                 } catch (_: Exception) { }
             }
         }

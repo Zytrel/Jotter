@@ -10,6 +10,7 @@ cases for those rules as data. Both test suites read them and must give the same
 | `note-ids.json` | `SharedCoreTests.Note_ids` | `SharedCoreTest.noteIds` |
 | `note-info.json` | `SharedCoreTests.Note_info` | `SharedCoreTest.noteInfo` |
 | `transcript-source.json` | `SharedCoreTests.Transcript_source` | `SharedCoreTest.transcriptSource` |
+| `stars.json` | `SharedCoreTests.Stars_rules` | `SharedCoreTest.starRules` |
 | `cloud-failure.json` | `SharedCoreTests.Cloud_failure` | `SharedCoreTest.cloudFailure` |
 | `audio.json` | `SharedCoreTests.Audio_rules` | `SharedCoreTest.audioRules` |
 | `drive-sync.json` | `SharedDriveSyncTests.Drive_sync` | `SharedDriveSyncTest.driveSync` |
@@ -82,7 +83,8 @@ Steps:
 - `{"local": "put", "name": n, "content": c, "device": d, "keepTime": true}`: a file written on a device (new or changed).
   `keepTime` keeps the file's time, as a tool does that keeps size and time.
 - `{"local": "rename", "from": a, "to": b}`, `{"local": "delete", "name": n}`, `{"local": "loseState"}` (the sync state of
-  the device is lost).
+  the device is lost), `{"local": "star", "name": n, "on": true, "device": d}` (the note is starred or unstarred there; `name`
+  without extension). A `put` on Drive can carry `"star": value`. A sync also exchanges the stars.
 - `{"sync": d}`: one sync run on that device. Optional: `duringDownload` / `afterUpload` (steps played once, while the next
   file comes down / right after the next upload), `failUpdateAt` (the n-th content update of this run fails, as when the
   connection drops) with `"fails": true` (the run is expected to stop with an error), `locked` (names of local files that cannot
@@ -101,6 +103,7 @@ Steps:
 - `noteOf`: Drive name to its note id.
 - `files`: alias to name: that Drive file is still there under this name (renamed, not uploaded again).
 - `trashed`: aliases that went to the Drive trash.
+- `starred`: per device, the names of its starred notes.
 - `idle`: one more sync on every device changes nothing anywhere. Checked unless `"idle": false`.
 
 `differences` lists scenarios where the two apps behave differently until it is decided, with what each does (`windows`, `android`).

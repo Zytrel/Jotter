@@ -23,6 +23,7 @@ import app.jotter.data.JotterSettings
 import app.jotter.data.MissingKeyException
 import app.jotter.data.Note
 import app.jotter.data.NoteStore
+import app.jotter.data.Stars
 import app.jotter.data.Outcome
 import app.jotter.data.Pipeline
 import app.jotter.data.SecretStore
@@ -59,6 +60,8 @@ data class NoteItem(val key: String, val title: String, val named: Boolean, val 
     val durationMs: Long?,
     val size: Long?,
     val cloud: CloudState,
+    /** Starred notes cannot be deleted. */
+    val starred: Boolean = false,
 )
 
 /** What the provider said about the stored API key the last time it was asked. */
@@ -112,6 +115,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val settingsStore = SettingsStore(app)
     private val secrets = SecretStore(app)
     private val unread = UnreadTracker(app)
+    private val stars = Stars(app)
     /** Shared with the watch-recording worker: only one of them processes notes at a time (see [WearProcessWorker.processLock]). */
     private val lock = WearProcessWorker.processLock
     private var all: List<Note> = emptyList()
@@ -194,13 +198,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) { runCatching { app.jotter.data.WearInbox(getApplication()).flush(store) } }
                 if (s.trash && System.currentTimeMillis() - lastPurge > PURGE_EVERY_MS) {
                     lastPurge = System.currentTimeMillis()
-                    withContext(Dispatchers.IO) { runCatching { store.purgeTrash(s.trashDays) } }
+                    withContext(Dispatchers.IO) { runCatching { store.purgeTrash(s.trashDays, keep = stars::isStarred) } }
                 }
                 // Like the trash: at most once an hour, not on every refresh (three folder listings each time, slow through the
                 // storage framework, and a refresh follows every Drive change).
                 if (s.backupPrune && System.currentTimeMillis() - lastPrune > PURGE_EVERY_MS) {
                     lastPrune = System.currentTimeMillis()
-                    withContext(Dispatchers.IO) { runCatching { store.pruneBackups(s.backupPruneValue, s.backupPruneUnit) } }
+                    withContext(Dispatchers.IO) { runCatching { store.pruneBackups(s.backupPruneValue, s.backupPruneUnit, keep = copiesToKeep(store)) } }
                 }
                 readNotes(store)
                 withContext(Dispatchers.IO) { unread.sync(s.folderUri, all.map { it.baseName }) }
@@ -214,6 +218,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             driveSync()
             runPendingRefresh()
+        }
+    }
+
+    /**
+     * Which backups and replaced versions the clean-up leaves: those named like a starred note (copies of one name get " (2)"
+     * and so on), and the originals of starred recordings, which keep the name they had before their title.
+     */
+    private fun copiesToKeep(store: NoteStore): (String) -> Boolean {
+        val editor = AudioEditor(getApplication(), store)
+        val originals = store.list().filter { stars.isStarred(it.baseName) }
+            .mapNotNull { editor.originalFileOf(it.fileName)?.name }.toSet()
+        return { file ->
+            val name = file.substringBeforeLast('.')
+            file in originals || stars.isStarred(name) || stars.isStarred(name.replace(Regex(""" \(\d+\)$"""), ""))
         }
     }
 
@@ -344,6 +362,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     it.named && it.transcript != null -> CloudState.Done
                     else -> CloudState.Pending
                 },
+                starred = stars.isStarred(it.baseName),
             )
         }
         // What was read from a folder that is no longer the chosen one is not shown.
@@ -530,7 +549,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val ok = withContext(Dispatchers.IO) {
                 val others = store.existingBaseNames().filter { it != note.baseName }
                 newBase = NoteNaming.renamedFor(note.baseName, newTitle, others, store.fallbackTime(note))
-                (newBase == note.baseName || store.rename(note, newBase)).also { if (it) unread.rename(note.baseName, newBase) }
+                (newBase == note.baseName || store.rename(note, newBase)).also { if (it) { unread.rename(note.baseName, newBase); stars.move(note.baseName, newBase) } }
             }
             if (!ok) _state.update { it.copy(message = text(R.string.error_rename_refused)) }
             readNotes(store)
@@ -541,8 +560,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun toggleStar(key: String) {
+        stars.set(key, !stars.isStarred(key))
+        publishItems(all)
+        driveSync()
+    }
+
     fun delete(key: String) {
         val note = all.firstOrNull { it.baseName == key } ?: return
+        if (stars.isStarred(key)) { showStarredHint(); return }
         val store = store() ?: return
         if (player.state.value.key == key) player.release()
         val toTrash = _state.value.settings.trash
@@ -558,6 +584,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             driveSync()
         }
     }
+
+    /** Why delete does nothing on a starred note. */
+    fun showStarredHint() = _state.update { it.copy(message = text(R.string.starred_delete)) }
 
     // --- Google Drive sync (optional, two-way; see cloud/DriveManager) ---
 
