@@ -237,4 +237,15 @@
     <string name="pipeline_too_large">%1$s is larger than 25 MB, which providers do not accept.</string>
     <string name="pipeline_no_speech">No speech found in %1$s.</string>
     <string name="pipeline_rename_refused">The storage provider refused to rename %1$s.</string>
+    <string name="info">Info</string>
+    <string name="close">Close</string>
+    <string name="info_file_name">File name</string>
+    <string name="info_format">Format</string>
+    <string name="info_bitrate">Bitrate</string>
+    <string name="info_sample_rate">Sample rate</string>
+    <string name="info_channels">Channels</string>
+    <string name="info_duration">Duration</string>
+    <string name="info_size">Size</string>
+    <string name="info_recorded">Recorded</string>
+    <string name="info_folder">Folder</string>
 </resources>

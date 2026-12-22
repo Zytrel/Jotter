@@ -362,6 +362,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         play(key, start = false)
     }
 
+    /** The files of a listed note; null when it is gone. */
+    fun note(key: String): Note? = all.firstOrNull { it.baseName == key }
+
     /** A chooser intent that shares the recording (and nothing else) with another app; null when the note is gone. */
     fun shareIntent(key: String): Intent? {
         val note = all.firstOrNull { it.baseName == key } ?: return null

@@ -24,6 +24,19 @@
     </Setter>
   </Style>
 
+  <!-- Read-only values that look like text but can be selected and copied. -->
+  <Style x:Key="PlainText" TargetType="TextBox">
+    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+    <Setter Property="SelectionBrush" Value="{DynamicResource Gold}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="TextBox">
+          <ScrollViewer x:Name="PART_ContentHost" Background="Transparent" Focusable="False"/>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style TargetType="PasswordBox">
     <Setter Property="Foreground" Value="{DynamicResource Text}"/>
     <Setter Property="Background" Value="{DynamicResource Field}"/>

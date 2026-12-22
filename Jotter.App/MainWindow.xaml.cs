@@ -100,6 +100,8 @@ public partial class MainWindow : Window
         SpeedBtn.ToolTip = Strings.Get("PlaybackSpeed");
         System.Windows.Automation.AutomationProperties.SetName(SpeedBtn, Strings.Get("PlaybackSpeed"));
         UpdateSpeedButton();
+        InfoBtn.ToolTip = Strings.Get("NoteInfo");
+        System.Windows.Automation.AutomationProperties.SetName(InfoBtn, Strings.Get("NoteInfo"));
         ListHeader.Text = Strings.Get("ListTitle").ToUpper(System.Globalization.CultureInfo.CurrentUICulture);
         SearchHint.Text = Strings.Get("SearchHint");
         System.Windows.Automation.AutomationProperties.SetName(SearchBox, Strings.Get("SearchHint"));
@@ -1776,6 +1778,57 @@ public partial class MainWindow : Window
         if (dir == folder) await SyncNowAsync();
     }
 
+    /// <summary>The info window of the open note. What is not known (no recording, unreadable stream) is left out.</summary>
+    async void Info_Click(object sender, RoutedEventArgs e)
+    {
+        if (Selected is not { } name) return;
+        var dir = folder;
+        InfoBtn.IsEnabled = false;
+        try
+        {
+            var rows = await Task.Run(() => InfoRows(dir, name));
+            if (Selected == name && dir == folder) new NoteInfoWindow(rows).OwnedBy(this).ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Reading note info failed for " + name, ex);
+            JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { InfoBtn.IsEnabled = Selected != null; }
+    }
+
+    /// <summary>Same rows in the same order as the Android app's info dialog.</summary>
+    static List<(string, string)> InfoRows(string dir, string name)
+    {
+        var culture = System.Globalization.CultureInfo.CurrentUICulture;
+        var audio = NoteFiles.FindAudio(dir, name);
+        var file = new FileInfo(audio ?? Path.Combine(dir, name + ".txt"));
+        AudioProperties? stream = null;
+        TimeSpan duration = TimeSpan.Zero;
+        if (audio != null)
+        {
+            try { duration = PlatformServices.AudioPlayer.Duration(audio); } catch (Exception ex) { Log.Error("Reading the length failed for " + audio, ex); }
+            try { stream = AudioProperties.Read(audio); } catch (Exception ex) { Log.Error("Reading the audio format failed for " + audio, ex); }
+        }
+
+        var rows = new List<(string, string)>();
+        void Add(string key, string? value) { if (value != null) rows.Add((Strings.Get(key), value)); }
+        Add("InfoFileName", file.Name);
+        if (audio != null)
+        {
+            Add("InfoFormat", NoteInfo.FormatName(file.Extension, stream?.Codec));
+            var bitrate = stream?.BitsPerSecond ?? NoteInfo.AverageBitrate(file.Length, (long)duration.TotalMilliseconds);
+            Add("InfoBitrate", bitrate is { } b ? NoteInfo.Bitrate(b) : null);
+            Add("InfoSampleRate", stream?.SampleRate is { } hz ? NoteInfo.SampleRate(hz, culture) : null);
+            Add("InfoChannels", stream?.Channels is { } n ? NoteInfo.Channels(n) : null);
+            Add("InfoDuration", duration > TimeSpan.Zero ? AudioTime.Format(duration) : null);
+        }
+        Add("InfoSize", file.Exists ? NoteInfo.Size(file.Length, culture) : null);
+        Add("InfoRecorded", NoteNaming.Parts(name) is { } p ? $"{p.Date} {p.Time[..2]}:{p.Time[2..]}" : null);
+        Add("InfoFolder", dir);
+        return rows;
+    }
+
     void UpdateAudioLength(string name)
     {
         var parts = NoteNaming.Parts(name);
@@ -1810,7 +1863,7 @@ public partial class MainWindow : Window
         var orphan = name != null && !HasAudio(name);   // transcript without a recording: read-only, can only be deleted
         PlayBtn.IsEnabled = BackBtn.IsEnabled = ForwardBtn.IsEnabled = SpeedBtn.IsEnabled = name != null && !orphan;
         RetranscribeBtn.IsEnabled = name != null;   // for transcript-only notes: title from the text
-        DeleteBtn.IsEnabled = name != null;
+        DeleteBtn.IsEnabled = InfoBtn.IsEnabled = name != null;
         TranscriptBox.IsReadOnly = false;
         TitleBox.IsReadOnly = false;
         NotePage.Visibility = name == null ? Visibility.Collapsed : Visibility.Visible;

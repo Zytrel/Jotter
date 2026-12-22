@@ -373,7 +373,7 @@
           <Grid x:Name="SeekRow">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
-              <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <Button x:Name="BackBtn" Style="{StaticResource GhostButton}" Padding="6,0" Click="Back5_Click" AutomationProperties.Name="−5 s">
               <Grid Width="26" Height="26">
@@ -403,6 +403,11 @@
             <TextBlock x:Name="TotalText" Grid.Column="5" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="12" MinWidth="36"/>
             <Button x:Name="SpeedBtn" Grid.Column="6" Style="{StaticResource GhostButton}" BorderBrush="{DynamicResource Line}" Height="30" MinWidth="54" Margin="8,0,0,0"
                     Padding="8,0" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource Text}" Click="Speed_Click"/>
+            <!-- Info about the open note: an outlined "i". -->
+            <Button x:Name="InfoBtn" Grid.Column="7" Style="{StaticResource IconButton}" Width="30" Height="30" Margin="6,0,0,0" Click="Info_Click">
+              <Path Stroke="{Binding Foreground, ElementName=InfoBtn}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                    Data="M9,1.5 A7.5,7.5 0 1 1 8.99,1.5 Z M9,8 V12.5 M9,5.4 V5.5"/>
+            </Button>
           </Grid>
         </Border>
       </Grid>

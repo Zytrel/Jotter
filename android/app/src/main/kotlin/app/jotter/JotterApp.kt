@@ -41,6 +41,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import app.jotter.ui.NoteInfoDialog
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
@@ -316,13 +318,14 @@ private fun FolderHints(state: UiState, onSettings: () -> Unit) {
     }
 }
 
-/** Back, and what can be done with the open note: transcribe again, share, delete. */
+/** Back, and what can be done with the open note: transcribe again, info, share, delete. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NoteTopBar(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val note = state.selected
     var deleteOpen by remember { mutableStateOf(false) }
+    var infoOpen by remember(state.selectedKey) { mutableStateOf(false) }
     TopAppBar(
         title = { },
         navigationIcon = {
@@ -335,6 +338,7 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                     Icon(Icons.Filled.Autorenew, stringResource(R.string.retranscribe))
                 }
             }
+            IconButton(onClick = { infoOpen = true }, enabled = note != null) { Icon(Icons.Outlined.Info, stringResource(R.string.info)) }
             IconButton(
                 onClick = {
                     val intent = note?.let { vm.shareIntent(it.key) }
@@ -345,6 +349,10 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
             IconButton(onClick = { deleteOpen = true }, enabled = note != null) { Icon(Icons.Filled.Delete, stringResource(R.string.delete)) }
         },
     )
+    if (infoOpen && note != null) {
+        val file = vm.note(note.key)
+        if (file != null) NoteInfoDialog(file, note.recordedAt, state.settings.folderUri) { infoOpen = false }
+    }
     if (deleteOpen && note != null) {
         DeleteDialog(note.title, toTrash = state.settings.trash, onDismiss = { deleteOpen = false }) { vm.player.pause(); vm.delete(note.key) }
     }

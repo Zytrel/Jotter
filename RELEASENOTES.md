@@ -6,6 +6,12 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. From 1.1.3-Alpha3 on, sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
+## Unreleased
+
+### New
+
+- Windows and Android: an info button shows file name, format, bitrate and more about a recording.
+
 ## 1.1.3-Alpha3 (2026-12-22)
 
 ### Changed
