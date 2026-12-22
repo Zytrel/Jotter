@@ -76,6 +76,7 @@ class RecordingService : Service() {
             val opus = useOpus(settings)
             val dir = File(filesDir, "recording").apply { mkdirs() }
             val target = File(dir, "${System.currentTimeMillis()}.${if (opus) "ogg" else "m4a"}")
+            Recorder.inUse += target.name   // before the file exists: it is never taken for a leftover
             file = target
             @Suppress("DEPRECATION")
             val next = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else MediaRecorder()
@@ -106,7 +107,8 @@ class RecordingService : Service() {
             Recorder.failed.value = true
             recorder?.release()
             recorder = null
-            file?.delete()
+            file?.let { it.delete(); Recorder.inUse -= it.name }
+            file = null
             restoreDevice()
             Recorder.state.value = RecorderState()
         }
@@ -221,6 +223,7 @@ class RecordingService : Service() {
         file = null
         if (!keep || !usable) {
             recorded.delete()
+            Recorder.inUse -= recorded.name
             if (keep) Recorder.failed.value = true
             return
         }
@@ -234,6 +237,7 @@ class RecordingService : Service() {
                 runCatching { WearInbox(applicationContext).storeLocal(start, recorded) }
                     .onFailure { Log.w(TAG, "Cannot save the recording: ${it.message}"); Recorder.failed.value = true }
             }
+            Recorder.inUse -= recorded.name   // should saving have failed, the file is still there and is picked up later
             Recorder.saved.update { it + 1 }
             saving--
             stopIfIdle()

@@ -19,6 +19,8 @@ data class Note(
     val audio: DocumentFile,
     val transcript: DocumentFile?,
     val modifiedAt: Long,
+    /** Size of the recording in bytes as the folder listing gave it; 0 when it did not say. */
+    val size: Long = 0,
 ) {
     val fileName get() = "$baseName.$extension"
     val named get() = NoteNaming.isAlreadyNamed(baseName)
@@ -115,7 +117,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
             val ext = name.substringAfterLast('.', "").lowercase()
             if (ext !in AUDIO_EXTENSIONS || !e.isFile) return@mapNotNull null
             val base = name.dropLast(ext.length + 1)
-            Note(base, ext, e.file, transcripts[base.lowercase()], e.modified)
+            Note(base, ext, e.file, transcripts[base.lowercase()], e.modified, e.size)
         }.sortedByDescending { it.modifiedAt }
     }
 

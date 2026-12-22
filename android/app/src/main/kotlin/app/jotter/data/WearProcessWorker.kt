@@ -67,7 +67,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
         val store = NoteStore(app, settings.folderUri).takeIf { it.available } ?: return Result.success()
         try {
             runCatching { setForeground(getForegroundInfo()) }   // may be refused (quota, background start): then it runs as plain work
-            runCatching { WearInbox(app).flush(store) }
+            runCatching { WearInbox(app).run { recoverRecordings(); flush(store) } }
             var notes = store.list()
             // Something else may still be writing into the folder: those recordings wait for the next run.
             val waiting = NoteStore.stillWritten(notes)

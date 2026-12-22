@@ -49,6 +49,20 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             if (!NoteSender.isSending) enqueue(context, now = true, force = false)
         }
 
+        /**
+         * A recording was just finished: it goes out now. A pass that is sending is not stopped for it (the recording on its
+         * way would start over); it takes the new one along when it is through. With auto sync off the note waits for "Send now".
+         */
+        fun sendNew(context: Context) {
+            if (!WatchSettings.get(context).autoSync.value) return
+            if (!NoteSender.takeAlong()) enqueue(context, now = true, force = false)
+        }
+
+        /** The phone came into reach: sends what is waiting, without stopping a pass that is already sending to it. */
+        fun phoneReachable(context: Context) {
+            if (!NoteSender.takeAlong()) enqueue(context, now = true)
+        }
+
         /** Schedules a send pass; [now] replaces a pending retry so that the pass starts immediately. */
         fun enqueue(context: Context, now: Boolean = false, manual: Boolean = false, force: Boolean = now) {
             val request = OneTimeWorkRequestBuilder<SendWorker>()

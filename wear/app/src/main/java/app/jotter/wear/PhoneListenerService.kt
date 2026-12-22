@@ -15,7 +15,7 @@ class PhoneListenerService : WearableListenerService() {
 
     override fun onCapabilityChanged(info: CapabilityInfo) {
         if (info.name == Protocol.PHONE_CAPABILITY && info.nodes.isNotEmpty()) {
-            SendWorker.enqueue(this, now = true)
+            SendWorker.phoneReachable(this)
         }
     }
 }

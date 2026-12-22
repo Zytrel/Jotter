@@ -664,7 +664,12 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
 
         // Push, part 2: files removed (or renamed) locally go to the Drive trash. Done last so that nothing is trashed before its replacement is uploaded.
         // A new file that still waits may be such a replacement, so the removals wait with it.
-        foreach (var (id, e) in waiting ? [] : state.Files.ToList())
+        // A folder without a single recording or transcript is far more likely emptied, moved or not readable right now than
+        // "everything was deleted": then nothing goes to the trash (the same rule as on Android), or every other device
+        // would remove its copies too.
+        var emptied = !Directory.EnumerateFiles(localDir).Any(p => IsSupported(p) && SafeName(Path.GetFileName(p)));
+        if (emptied && state.Files.Count > 0) Log.Info("Drive: the audio folder is empty; nothing is moved to the Drive trash");
+        foreach (var (id, e) in waiting || emptied ? [] : state.Files.ToList())
         {
             ct.ThrowIfCancellationRequested();
             if (held.Contains(id) || File.Exists(Path.Combine(localDir, e.Name))) continue;

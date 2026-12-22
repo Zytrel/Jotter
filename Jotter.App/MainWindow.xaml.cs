@@ -657,6 +657,9 @@ public partial class MainWindow : Window
 
     async void PruneTick(object? sender, EventArgs e)
     {
+        // What was measured about recordings that are gone (waveform, gain, trim) goes with them; independent of the backup setting.
+        var folder = settings.Folder;
+        if (AudioFolder.IsSet(folder)) _ = Task.Run(() => AudioTools.Store.Prune(folder));
         if (!settings.BackupPrune) return;
         var dir = OriginalBackup.ResolveFolder(settings.BackupFolder, settings.Folder);
         var (audio, value, unit) = (settings.Folder, settings.BackupPruneValue, settings.BackupPruneUnit);

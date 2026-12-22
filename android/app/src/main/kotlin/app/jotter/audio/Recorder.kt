@@ -30,6 +30,12 @@ object Recorder {
     /** Set when a recording could not be started or saved; the UI clears it. */
     val failed = MutableStateFlow(false)
 
+    /**
+     * The names of the files the service is recording into or saving right now. Every other file in its folder is a leftover
+     * of an earlier start of the app (see [app.jotter.data.WearInbox.recoverRecordings]).
+     */
+    val inUse: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     fun start(context: Context) {
         ContextCompat.startForegroundService(context, intent(context, RecordingService.ACTION_START))
     }

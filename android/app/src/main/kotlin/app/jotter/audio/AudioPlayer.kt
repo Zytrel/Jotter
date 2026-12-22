@@ -6,6 +6,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
+import app.jotter.core.PeakStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,6 +35,8 @@ class AudioPlayer(
     private val scope: CoroutineScope,
     /** Whether to ask other apps to pause while a recording plays. */
     private val takeFocus: () -> Boolean = { false },
+    /** Where the waveforms are remembered, so a recording is decoded for its outline once and not at every opening. */
+    private val peakStore: PeakStore? = null,
     private val onError: (String) -> Unit,
 ) {
     private var focus: AudioFocusRequest? = null
@@ -43,7 +46,8 @@ class AudioPlayer(
     private val _state = MutableStateFlow(PlayerState())
     val state = _state.asStateFlow()
 
-    fun load(key: String, title: String, uri: Uri, start: Boolean) {
+    /** [stamp] tells one version of the audio from another (see [PeakStore]); null: the waveform is not remembered. */
+    fun load(key: String, title: String, uri: Uri, start: Boolean, stamp: String? = null) {
         release()
         try {
             val next = MediaPlayer()
@@ -58,7 +62,10 @@ class AudioPlayer(
             _state.update { it.copy(key = key, title = title, durationMs = next.duration.coerceAtLeast(0)) }
             if (start) resume()
             peaksJob = scope.launch {
-                val peaks = withContext(Dispatchers.Default) { Peaks.of(context, uri, PEAK_SLICES) }
+                val peaks = withContext(Dispatchers.Default) {
+                    stamp?.let { peakStore?.read(it, PEAK_SLICES) }
+                        ?: Peaks.of(context, uri, PEAK_SLICES)?.also { measured -> if (stamp != null) peakStore?.write(stamp, measured) }
+                }
                 _state.update { if (it.key == key) it.copy(peaks = peaks) else it }
             }
         } catch (e: Exception) {
