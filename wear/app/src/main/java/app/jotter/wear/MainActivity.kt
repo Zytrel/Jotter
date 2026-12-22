@@ -125,6 +125,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -820,11 +821,10 @@ private fun NotePage(note: WatchNote, player: NotePlayer) {
     val volume = remember { WatchVolume(context) }
     val focus = rememberActiveFocusRequester()
     val turned = remember { floatArrayOf(0f) }
-    LaunchedEffect(player.playing) {
-        while (player.playing) {
-            player.update()
-            delay(200)
-        }
+    val ring = rememberRingPosition(player)
+    // Changes once a second at most, unlike the position it is made from.
+    val elapsed by remember(player) {
+        derivedStateOf { if (player.playing || player.positionMs > 0L) formatLength(player.positionMs) else null }
     }
     LaunchedEffect(volume) {
         while (true) {
@@ -849,8 +849,7 @@ private fun NotePage(note: WatchNote, player: NotePlayer) {
     ) {
         Canvas(Modifier.fillMaxSize().padding(4.dp)) {
             val stroke = Stroke(4.dp.toPx(), cap = StrokeCap.Round)
-            val part = (player.positionMs.toFloat() / note.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
-            drawCircle(Raised, size.minDimension / 2, style = stroke)
+            val part = (ring.floatValue / note.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
             if (part > 0f) drawArc(Gold, -90f, 360f * part, useCenter = false, style = stroke)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -882,7 +881,7 @@ private fun NotePage(note: WatchNote, player: NotePlayer) {
             Text(
                 when {
                     player.failed -> stringResource(R.string.play_failed)
-                    player.playing || player.positionMs > 0L -> formatLength(player.positionMs) + " / " + length
+                    elapsed != null -> "$elapsed / $length"
                     else -> length
                 },
                 style = MaterialTheme.typography.body2,
