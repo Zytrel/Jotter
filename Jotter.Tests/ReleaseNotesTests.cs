@@ -53,6 +53,7 @@ public class ReleaseNotesTests
         static IEnumerable<string> Marks(IEnumerable<ReleaseEntry> releases) =>
             releases.SelectMany(r => r.Groups).Where(g => g.Title != null).SelectMany(g => g.Items).Select(i => string.Join(",", ReleaseNotes.Platforms(i)));
         Assert.Equal(Marks(en), Marks(de));
+        Assert.All(en.Concat(de).SelectMany(r => r.Groups), g => Assert.NotNull(g.Title));
         Assert.NotEqual(en[0].Items[0], de[0].Items[0]);
     }
 

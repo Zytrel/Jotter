@@ -63,6 +63,7 @@ class ReleaseNotesTest {
         // Both languages must mark each grouped entry with the same platforms, or the apps would sort them differently.
         fun marks(list: List<ReleaseEntry>) = list.flatMap { it.groups }.filter { it.title != null }.flatMap { it.items }.map { ReleaseNotes.platforms(it) }
         assertEquals(marks(releases), marks(german))
+        assertTrue((releases + german).flatMap { it.groups }.all { it.title != null })
         // Same groups too, under the German headings.
         val headings = mapOf("New" to "Neu", "Changed" to "Geändert", "Fixed" to "Behoben")
         assertEquals(

@@ -4,7 +4,7 @@ Wichtige Änderungen an Jotter für Windows, Android und Wear OS. Neueste zuerst
 
 Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Notes. Bitte synchron halten: gleiche Überschriften ("## Unreleased" bzw. "## Version (Datum)") und gleich viele Einträge.
 
-Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Ab 1.1.3-Alpha3 unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
+Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
 ## 1.1.4-Alpha1 (2026-12-22)
 
@@ -30,85 +30,129 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ## 1.1.3-Alpha2 (2026-12-21)
 
+### Neu
+
 - Windows: Release-Kanal wählbar (Release, Beta oder Alpha) statt des Alpha-Schalters.
-- Windows: Kein Absturz mehr nach dem Hinweis zur Google-Drive-Anmeldung.
+
+### Geändert
+
 - Windows: Schalter gleiten weich, statt zu springen.
+- Android: Die Wiedergabetaste einer Notiz ist eine goldene Scheibe wie die Aufnahmetaste.
 - Uhr: Die Kachel sieht aus wie die App: gleicher Hintergrund, Knopf und Schrift.
 - Uhr: Der Start über die Kachel zeigt kein Splash-Symbol und blendet weich ein.
 - Uhr: Eine laufende Aufnahme zeigt auf dem Zifferblatt die Jotter-Feder statt eines zweiten Mikrofons.
+
+### Behoben
+
+- Windows: Kein Absturz mehr nach dem Hinweis zur Google-Drive-Anmeldung.
+- Windows und Android: „Stille kürzen“ schneidet auch eine spät gestoppte Aufnahme.
+- Windows und Android: Die Marke „Installiert“ in den Release Notes sitzt jetzt richtig.
+- Windows und Android: Aufnahmen mit nur Hintergrundrauschen bleiben nicht mehr als „Thank you“ stehen.
+- Windows und Android: Der Google-Drive-Abgleich bewahrt Änderungen, wenn eine Datei gerade geladen wird oder auf Drive gelöscht wurde.
+- Android: „Aufnahme läuft…“ steht mittig unter der Zeit.
+- Android: Die Notizliste zeigt beim Laden „Wird geladen …“ statt fälschlich einen leeren Ordner zu melden.
 - Uhr: Das Menü ist zentriert und erscheint sofort vollständig.
 - Uhr: Beim Einschalten von „Automatisch senden“ gehen wartende Aufnahmen sofort raus.
 - Uhr: Keine falsche Versionswarnung mehr beim Senden.
-- Windows und Android: „Stille kürzen“ schneidet auch eine spät gestoppte Aufnahme.
-- Android: Die Wiedergabetaste einer Notiz ist eine goldene Scheibe wie die Aufnahmetaste.
-- Android: „Aufnahme läuft…“ steht mittig unter der Zeit.
-- Windows und Android: Die Marke „Installiert“ in den Release Notes sitzt jetzt richtig.
-- Android: Die Notizliste zeigt beim Laden „Wird geladen …“ statt fälschlich einen leeren Ordner zu melden.
-- Windows und Android: Aufnahmen mit nur Hintergrundrauschen bleiben nicht mehr als „Thank you“ stehen.
-- Windows und Android: Der Google-Drive-Abgleich bewahrt Änderungen, wenn eine Datei gerade geladen wird oder auf Drive gelöscht wurde.
 
 ## 1.1.3-Alpha1 (2026-12-21)
 
+### Neu
+
+- Windows und Android: Originale lassen sich auch in Google Drive behalten und auf anderen Geräten wiederherstellen.
+- Windows und Android: Gruppe „Gestern“ in der Notizliste, About-Seite und Release Notes.
+- Windows: Ein Klick auf Ordnersymbol oder Pfad öffnet den Audio-Ordner.
 - Android: Aufnahmen von der Uhr werden im Hintergrund verarbeitet, auch bei geschlossener App.
 - Android: Klicks filtern, Normalisieren, Kürzen und Wiederherstellen wie unter Windows (standardmäßig aus).
 - Android: neue Einstellungen „Mikrofon-Preset“ und „Klangqualität“.
-- Windows und Android: Originale lassen sich auch in Google Drive behalten und auf anderen Geräten wiederherstellen.
-- Windows und Android: Gruppe „Gestern“ in der Notizliste, About-Seite und Release Notes.
+
+### Geändert
+
 - Windows und Android: neue Animationen für Tasten, Status und Audio-Bearbeitung.
-- Windows: Ein Klick auf Ordnersymbol oder Pfad öffnet den Audio-Ordner.
 - Windows: Neue Aufnahmen werden auch im Tray erkannt, und Google Drive gleicht auch ohne „Auto-Transkription“ ab.
+- Windows und Android: schnellerer Abgleich und schnelleres Entklicken; weniger CPU-Last im Hintergrund unter Windows.
+
+### Behoben
+
 - Windows: Eine abgelaufene Google-Anmeldung wird jetzt angezeigt.
 - Windows und Android: Die Suche findet Wörter in beliebiger Reihenfolge und ignoriert Akzente.
-- Windows und Android: schnellerer Abgleich und schnelleres Entklicken; weniger CPU-Last im Hintergrund unter Windows.
 - Windows und Android: viele Abgleich-Korrekturen, damit beim Umbenennen oder Bearbeiten auf zwei Geräten nichts mehr verloren geht oder doppelt erscheint.
 - Windows und Android: „Stille kürzen“ schneidet keine leisen oder kurzen Wörter mehr ab.
-- Wear OS: Das Menü lässt sich scrollen, öffnet zuverlässig und zeigt, warum Notizen warten; Wischen nach rechts geht zurück.
+- Uhr: Das Menü lässt sich scrollen, öffnet zuverlässig und zeigt, warum Notizen warten; Wischen nach rechts geht zurück.
 
 ## 1.1.2-Alpha1 (2026-12-21)
 
-- Neues Aussehen auf allen Plattformen: Graphit und Gold, Schrift Newsreader für Titel und Transkripte.
+### Neu
+
 - Windows: Notizen gruppiert nach Heute, Diese Woche, Dieser Monat, Dieses Jahr und Älter; Titel über dem Transkript editierbar.
 - Windows: Player mit Wellenform, nach Lautstärke gefärbt, ±5 Sekunden und Wiedergabetempo.
-- Windows: Einstellungen öffnen sich als Blatt am rechten Fensterrand; Schalter statt Kontrollkästchen.
 - Windows: Option „Stille kürzen“ neben „Lautstärke normalisieren“.
-- Android: eine Liste mit goldenem Aufnahmeknopf, eigener Aufnahme-Bildschirm und Notiz-Bildschirm mit Wellenform-Player.
+- Windows und Android: Audio-Aktionen bleiben sichtbar; Originale lassen sich lokal wiederherstellen; der Bearbeitungsstatus wird über Google Drive abgeglichen.
 - Android: Seite „Transcription Cloud Service“ mit Hauptschalter und Modell-Listen vom Anbieter.
+
+### Geändert
+
+- Neues Aussehen auf allen Plattformen: Graphit und Gold, Schrift Newsreader für Titel und Transkripte.
 - Neues Dateinamenformat ohne „h“: „2026-12-05 1404 - Titel“. Ältere Namen werden weiter gelesen.
-- Audio-Aktionen bleiben sichtbar; Originale lassen sich lokal wiederherstellen; der Bearbeitungsstatus wird über Google Drive abgeglichen.
+- Windows: Einstellungen öffnen sich als Blatt am rechten Fensterrand; Schalter statt Kontrollkästchen.
+- Android: eine Liste mit goldenem Aufnahmeknopf, eigener Aufnahme-Bildschirm und Notiz-Bildschirm mit Wellenform-Player.
 
 ## 1.0.1-Alpha1 (2026-12-20)
 
-- Google-Drive-Abgleich unter Windows und Android mit „Mit Google anmelden“, in beide Richtungen.
-- Gelesen- und Ungelesen-Punkte werden über Google Drive zwischen den Geräten abgeglichen.
+### Neu
+
+- Windows und Android: Google-Drive-Abgleich mit „Mit Google anmelden“, in beide Richtungen.
+- Windows und Android: Gelesen- und Ungelesen-Punkte werden über Google Drive zwischen den Geräten abgeglichen.
 - Windows: Wolken-Symbol (pulsiert beim Abgleich, rot bei Fehlern) und ein Aktualisieren-Knopf.
 - Windows: In Drive gelöschte Dateien landen hier im Papierkorb, wenn sie unverändert sind.
-- Windows: Lösch- und Schließen-Frage im Jotter-Design, beide mit „Nicht mehr fragen“.
 - Windows: Suchfeld über der Notizliste.
-- Android: Liste, Player und Einstellungen neu gestaltet; Ziehen zum Aktualisieren.
 - Android: Anrufe und Benachrichtigungen während der Aufnahme komplett stumm (optional).
-- Wear OS: App und Kachel neu gestaltet.
+
+### Geändert
+
 - Neues App-Symbol mit Feder.
+- Windows: Lösch- und Schließen-Frage im Jotter-Design, beide mit „Nicht mehr fragen“.
+- Android: Liste, Player und Einstellungen neu gestaltet; Ziehen zum Aktualisieren.
+- Uhr: App und Kachel neu gestaltet.
 
 ## 1.0.0-Alpha3 (2026-12-11)
 
+### Neu
+
 - Windows: Titel direkt in der Liste bearbeiten.
 - Windows: tägliche Update-Prüfung mit eigener Einstellungsseite „Updates“, Alpha- oder Stable-Kanal, optional automatische Updates.
+
+### Geändert
+
+- Windows und Android: aktualisierte OpenAI-Standardmodelle.
+
+### Behoben
+
 - Windows: weniger Flackern beim Öffnen des Hauptfensters.
-- Korrekturen für Google-Drive-Ordner, die Dateien nachsynchronisieren, während Jotter läuft.
-- Aktualisierte OpenAI-Standardmodelle.
+- Windows: Korrekturen für Google-Drive-Ordner, die Dateien nachsynchronisieren, während Jotter läuft.
 
 ## 1.0.0-Alpha2 (2026-12-08)
 
-- Android-App und Wear-OS-App (auf der Uhr aufnehmen, ans Handy senden).
+### Neu
+
 - Windows: Modell-Manager, Statuslichter für CPU, GPU und Cloud, Ungelesen-Punkte in der Liste.
 - Windows: optionale Sicherung der Originale mit automatischer Aufräumfrist.
+- Android und Uhr: neue Apps (auf der Uhr aufnehmen, ans Handy senden).
+
+### Geändert
+
 - Windows: Gelöschte Notizen landen im Papierkorb.
-- Retranskribieren aktualisiert auch den Titel.
-- Groq-Transkripte behalten ihre Großbuchstaben.
+- Windows: Retranskribieren aktualisiert auch den Titel.
+
+### Behoben
+
+- Windows: Groq-Transkripte behalten ihre Großbuchstaben.
 
 ## 1.0.0-Alpha1 (2026-12-06)
 
-- Erste öffentliche Alpha für Windows.
-- Transkribiert Sprachaufnahmen lokal mit Whisper (mit GPU, wenn vorhanden) oder über einen Cloud-Anbieter (Groq, OpenAI und andere).
-- Benennt jede Aufnahme nach Datum, Uhrzeit und einem kurzen Titel, legt das Transkript daneben, normalisiert die Lautstärke und entfernt Aufnahmen ohne Sprache.
-- Oberfläche auf Englisch und Deutsch, helles, dunkles und System-Design, Tray-Modus, Start mit Windows.
+### Neu
+
+- Windows: erste öffentliche Alpha.
+- Windows: transkribiert Sprachaufnahmen lokal mit Whisper (mit GPU, wenn vorhanden) oder über einen Cloud-Anbieter (Groq, OpenAI und andere).
+- Windows: benennt jede Aufnahme nach Datum, Uhrzeit und einem kurzen Titel, legt das Transkript daneben, normalisiert die Lautstärke und entfernt Aufnahmen ohne Sprache.
+- Windows: Oberfläche auf Englisch und Deutsch, helles, dunkles und System-Design, Tray-Modus, Start mit Windows.
