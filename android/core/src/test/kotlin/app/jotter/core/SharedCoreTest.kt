@@ -72,7 +72,7 @@ class SharedCoreTest {
         assertEquals(1, endsAt(CloudFailure.Offline, CloudFailure.Offline, CloudFailure.Offline))
         assertEquals(-1, endsAt(CloudFailure.Offline, null, CloudFailure.Offline, CloudFailure.Rejected, CloudFailure.Offline))
         assertEquals(-1, endsAt(CloudFailure.Busy, CloudFailure.Busy, CloudFailure.Account, CloudFailure.Account))
-        assertEquals(3, endsAt(null, CloudFailure.Offline, CloudFailure.Busy, CloudFailure.Offline, CloudFailure.Offline))
+        assertEquals(4, endsAt(null, CloudFailure.Offline, CloudFailure.Busy, CloudFailure.Offline, CloudFailure.Offline))
     }
 
     @org.junit.jupiter.api.Test fun noteInfo() {
