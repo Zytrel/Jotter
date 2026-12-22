@@ -267,9 +267,8 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         {
             var onCard = usingGpu;
             var text = await RunAsync(bytes, seconds, ct);
-            // A card that ran out of memory can return nothing at all, without any error: the recording would count as silent.
-            if (text.Length > 0 || !onCard || device != WhisperDevice.Auto || !heardNothing) return text;
-            return await CheckOnCpuAsync(bytes, seconds, ct);
+            // A card short of memory can return nothing, without any error: the recording would count as silent.
+            return onCard ? await CardSilence.ConfirmAsync(text, () => CheckOnCpuAsync(bytes, seconds, ct), DropCard) : text;
         }
         catch (Exception ex) when (ex is not OperationCanceledException && usingGpu && device == WhisperDevice.Auto)
         {
@@ -287,28 +286,33 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     }
 
 
-    bool heardNothing;   // the last run produced no text at all, not even a sound annotation
+    /// <summary>The CPU heard words where the card heard none: the card is not to be trusted any more.</summary>
+    void DropCard()
+    {
+        if (device == WhisperDevice.Gpu)
+            throw new InvalidOperationException("The graphics card returned nothing for a recording with speech. The recording is kept.");
+        factory?.Dispose(); factory = null; usingGpu = false;
+        Use(cpuModel ?? preferred);
+        Load(false);
+        onGpuFailed?.Invoke("The graphics card returned nothing for a recording with speech. Jotter switched to the CPU.", false);
+    }
 
-    /// <summary>The card heard nothing: the CPU listens again. If it hears something, the card is not to be trusted any more.</summary>
+    /// <summary>Listens again on the CPU; the card's model is set aside and comes back afterwards.</summary>
     async Task<string> CheckOnCpuAsync(byte[] bytes, double seconds, CancellationToken ct)
     {
-        Log.Info("The graphics card returned no text, checking on the CPU");
+        Log.Info("The graphics card found no speech, checking on the CPU");
         var (card, cardModel) = (factory!, type);
         factory = null; usingGpu = false;
-        var keep = false;
         try
         {
             await SelectAsync(false, ct);
             Load(false);
-            var text = await RunAsync(bytes, seconds, ct);
-            keep = text.Length > 0;
-            if (keep) onGpuFailed?.Invoke("The graphics card returned nothing for a recording with speech. Jotter switched to the CPU.", false);
-            return text;
+            return await RunAsync(bytes, seconds, ct);
         }
+        catch (TimeoutException ex) { throw new InvalidOperationException("The check on the CPU did not finish in time.", ex); }   // not a hung card
         finally
         {
-            if (keep) card.Dispose();
-            else { factory?.Dispose(); factory = card; usingGpu = true; Use(cardModel); }
+            factory?.Dispose(); factory = card; usingGpu = true; Use(cardModel);
         }
     }
 
@@ -331,7 +335,6 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
             return string.Join(' ', parts);
         }, limit, ct);
         Log.Info($"Transcription finished in {sw.Elapsed.TotalSeconds:0.0} s ({text.Length} characters)");
-        heardNothing = text.Trim().Length == 0;
         var kept = Annotations.Strip(text);   // [BLANK_AUDIO], [Musik], (Lachen) ...
         if (kept.Length < text.Trim().Length) Log.Info($"Removed sound annotations; heard: {Shorten(text.Trim())}; kept: {Shorten(kept)}");
         return kept;

@@ -19,8 +19,6 @@ public partial class App : Application
         PlatformServices.Register();
         Jotter.Core.Log.Init(Settings.LogPath);
         Jotter.Core.Log.Info("Jotter " + VersionInfo.Text);
-        CardFailedLastTime = GpuMarker.Init(Path.Combine(Path.GetDirectoryName(Settings.LogPath)!, "gpu-running"));
-        if (CardFailedLastTime) Jotter.Core.Log.Error("The last run ended while the graphics card was working: using the CPU this time");
         // Unexpected errors: log, tell the user what happened, then close cleanly (tray icon removed, models released).
         DispatcherUnhandledException += (_, a) => { a.Handled = true; Crash("Unhandled UI exception", a.Exception); };
         AppDomain.CurrentDomain.UnhandledException += (_, a) =>
@@ -36,6 +34,8 @@ public partial class App : Application
             showEvent.Set();
             Environment.Exit(0);   // Shutdown() alone still creates the StartupUri window, which then fails without a theme
         }
+        CardFailedLastTime = GpuMarker.Init(Path.Combine(Path.GetDirectoryName(Settings.LogPath)!, "gpu-running"));
+        if (CardFailedLastTime) Jotter.Core.Log.Error("The last run ended while the graphics card was working: using the CPU this time");
         // The installer sets this event to end a running Jotter (closing the window may only hide it in the tray).
         var quitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Jotter.Quit");
         var t = new Thread(() =>
