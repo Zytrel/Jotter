@@ -16,6 +16,16 @@ class AudioInfoCache(private val context: Context) {
         return AudioInfo(parts[0].toLong(), parts[1].toLong())
     }
 
+    /** Forgets the recordings that are gone or have changed (their entry is tied to the file's time); [notes] is the whole folder. */
+    fun keepOnly(notes: List<Note>) {
+        val current = notes.mapTo(HashSet()) { key(it) }
+        val gone = prefs.all.keys.filter { it !in current }
+        if (gone.isEmpty()) return
+        val editor = prefs.edit()
+        gone.forEach { editor.remove(it) }
+        editor.apply()
+    }
+
     /** Blocks: call on a background dispatcher. A file that cannot be read gets duration 0. */
     fun read(note: Note) {
         val retriever = MediaMetadataRetriever()

@@ -293,12 +293,28 @@ public class DriveSyncTests : IDisposable
 
     [Fact] public async Task Local_delete_trashes_the_drive_file()
     {
-        var d = new FakeDrive(); d.Add("a.m4a", "x"); d.Add("a.txt", "t", "text/plain");
+        var d = new FakeDrive(); d.Add("a.m4a", "x"); d.Add("a.txt", "t", "text/plain"); d.Add("other.txt", "o", "text/plain");
         await Sync(d).SyncAsync();
         File.Delete(Path.Combine(dir, "a.m4a")); File.Delete(Path.Combine(dir, "a.txt"));
         var r = await Sync(d).SyncAsync();
         Assert.Equal(2, r.Trashed);
-        Assert.Empty(d.LiveNames);
+        Assert.Equal(["other.txt"], d.LiveNames);
+    }
+
+    [Fact] public async Task A_folder_that_is_suddenly_empty_trashes_nothing_on_drive()
+    {
+        var d = new FakeDrive(); d.Add("a.m4a", "x"); d.Add("a.txt", "t", "text/plain");
+        await Sync(d).SyncAsync();
+        File.Delete(Path.Combine(dir, "a.m4a")); File.Delete(Path.Combine(dir, "a.txt"));
+        File.WriteAllText(Path.Combine(dir, "notes.docx"), "not a recording");   // other files do not make it a folder with notes
+        var r = await Sync(d).SyncAsync();
+        Assert.Equal(0, r.Trashed);
+        Assert.Equal(2, d.LiveNames.Count());
+        // Once there is a note in the folder again, what is still missing counts as deleted.
+        File.WriteAllText(Path.Combine(dir, "b.txt"), "new");
+        r = await Sync(d).SyncAsync();
+        Assert.Equal(2, r.Trashed);
+        Assert.Equal(["b.txt"], d.LiveNames);
     }
 
     [Fact] public async Task A_sync_that_fails_halfway_still_remembers_the_files_it_brought_down()

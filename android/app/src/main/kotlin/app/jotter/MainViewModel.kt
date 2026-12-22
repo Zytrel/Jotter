@@ -14,6 +14,7 @@ import app.jotter.core.ApiProvider
 import app.jotter.core.CloudFailure
 import app.jotter.core.NoteNaming
 import app.jotter.core.OutageWatch
+import app.jotter.core.PeakStore
 import app.jotter.data.TranscriptSources
 import app.jotter.data.WearProcessWorker
 import app.jotter.data.AudioAction
@@ -134,7 +135,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val drive = DriveManager.get(app)
     private var lastPurge = 0L
     private var lastPrune = 0L
-    val player = AudioPlayer(app, viewModelScope, takeFocus = { _state.value.settings.pauseOthersPlaying }) { message -> _state.update { it.copy(message = text(R.string.error_play, message)) } }
+    private val peaks = PeakStore(java.io.File(app.cacheDir, "peaks"))
+    /** The same audio keeps its stamp when the note is renamed; an edit or a new download changes the file's size or time. */
+    private fun peakStamp(note: Note) = "${note.extension}-${note.size}-${note.modifiedAt}"
+    val player = AudioPlayer(app, viewModelScope, takeFocus = { _state.value.settings.pauseOthersPlaying }, peakStore = peaks) { message -> _state.update { it.copy(message = text(R.string.error_play, message)) } }
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -198,7 +202,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     return@withLock
                 }
                 _state.update { it.copy(folderLost = false) }
-                withContext(Dispatchers.IO) { runCatching { app.jotter.data.WearInbox(getApplication()).flush(store) } }
+                withContext(Dispatchers.IO) { runCatching { app.jotter.data.WearInbox(getApplication()).run { recoverRecordings(); flush(store) } } }
                 if (s.trash && System.currentTimeMillis() - lastPurge > PURGE_EVERY_MS) {
                     lastPurge = System.currentTimeMillis()
                     withContext(Dispatchers.IO) { runCatching { store.purgeTrash(s.trashDays, keep = stars::isStarred) } }
@@ -342,7 +346,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun readNotes(store: NoteStore) {
-        all = withContext(Dispatchers.IO) { store.list() }
+        all = withContext(Dispatchers.IO) {
+            store.list().also { notes ->
+                // What was remembered about recordings that are gone goes with them, or both stores only ever grow.
+                // An empty list is more likely a folder that cannot be read right now: nothing is forgotten for it.
+                if (notes.isNotEmpty()) {
+                    info.keepOnly(notes)
+                    peaks.keepOnly(notes.map(::peakStamp))
+                }
+            }
+        }
         allFolder = store.treeUri
     }
 
@@ -398,7 +411,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             unread.markRead(key)
             publishItems(all)
         }
-        player.load(key, if (note.named) NoteNaming.titleOf(key) else key, note.audio.uri, start)
+        player.load(key, if (note.named) NoteNaming.titleOf(key) else key, note.audio.uri, start, peakStamp(note))
     }
 
     /** Opens a note in the player without starting it; opening counts as reading it. */

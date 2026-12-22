@@ -22,9 +22,15 @@ class NoteSender(private val context: Context) {
 
     /** Passes never overlap (one-time and periodic work could), so a note is not sent by two of them at once. */
     suspend fun sendPending(force: Boolean = false): Outcome = passes.withLock {
+        gate.begin()
         try {
-            sendPass(force)
+            var outcome = sendPass(force)
+            // Something came up while it ran (a new recording, the phone back in reach): one more round takes it along. The
+            // notes of the round before are not sent again, they wait for their confirmation.
+            while (gate.roundDone()) outcome = sendPass(force = false)
+            outcome
         } finally {
+            gate.end()
             store.sendTracker.stopped()
         }
     }
@@ -88,6 +94,13 @@ class NoteSender(private val context: Context) {
     companion object {
         private const val RESEND_AFTER_MS = 2 * 60 * 1000L
         private val passes = Mutex()
+        private val gate = PassGate()
+
+        /**
+         * Asks the pass that is sending right now to go around once more when it is through, so that it is not stopped in the
+         * middle of a recording (which then started over from its first byte). False when no pass is running: start one.
+         */
+        fun takeAlong(): Boolean = gate.askAgain()
 
         /** True while a pass is delivering notes. */
         val isSending: Boolean get() = passes.isLocked

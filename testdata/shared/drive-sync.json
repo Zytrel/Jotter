@@ -144,6 +144,27 @@
       }
     },
     {
+      "case": "an audio folder that is suddenly empty sends nothing to the Drive trash",
+      "why": "a folder without a single note is far more likely emptied, moved or unreadable than everything deleted, and the other devices would remove their copies too; once a note is there again, what is still missing counts as deleted",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded"},
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.txt", "content": "transcript"},
+        {"sync": "A"},
+        {"local": "delete", "name": "2026-12-21 0503 - Idee.m4a"},
+        {"local": "delete", "name": "2026-12-21 0503 - Idee.txt"},
+        {"sync": "A"},
+        {"sync": "B"}
+      ],
+      "devices": ["A", "B"],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "recorded", "2026-12-21 0503 - Idee.txt": "transcript"},
+        "local": {
+          "A": {},
+          "B": {"2026-12-21 0503 - Idee.m4a": "recorded", "2026-12-21 0503 - Idee.txt": "transcript"}
+        }
+      }
+    },
+    {
       "case": "a file trashed on Drive is removed here when unchanged",
       "steps": [
         {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded", "as": "a"},

@@ -11,12 +11,17 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 ### Changed
 
 - Android: deleting, backups and replaced copies are faster in large folders.
+- Windows and Android: the waveform of a recording is remembered, so opening it again is faster.
+- Watch: the screen stays on only during a recording, no longer the whole time Jotter is open.
 
 ### Fixed
 
 - Windows and Android: a long recording on a slow connection now reaches Google Drive instead of being cut off after ten minutes and starting over at every sync.
 - Windows: a download from Google Drive that stalls no longer holds up the sync.
 - Android: the hourly background sync waits while a recording is being transcribed or edited.
+- Android: a recording that was not saved because the app was closed is picked up at the next start.
+- Windows: an audio folder that is suddenly empty no longer sends all notes to the Google Drive trash.
+- Watch: a new recording or a phone that comes back no longer restarts a transfer that is running.
 
 ## 1.1.4-Alpha1 (2026-12-22)
 

@@ -31,7 +31,7 @@ Both apps must use the same **application id** (`app.jotter` on the phone, `app.
    2. Exactly `size` bytes of the audio file.
 4. It closes the output stream and the channel.
 5. The phone answers with a `MessageClient` message to the watch node on `/jotter/ack/v1`, payload = the recording `id` as UTF-8, **after** the file is durably stored on the phone. The watch deletes the recording and its sidecar only after receiving this ack.
-6. No ack within 60 s, or no reachable phone: keep the file and retry later (when the phone connects, when the app starts, or from a periodic `WorkManager` job, at most every 15 minutes). Sending the same recording twice is safe: the phone ignores ids it has already stored and just acks again.
+6. No ack within 60 s, or no reachable phone: keep the file and retry later (when the phone connects, when the app starts, or from a periodic `WorkManager` job, at most every 15 minutes). Sending the same recording twice is safe: the phone ignores ids it has already stored and just acks again. A pass that is sending is not restarted for a new recording or a phone that reconnects: it finishes the transfer and then sends what arrived meanwhile.
 
 ### Header (one JSON line)
 

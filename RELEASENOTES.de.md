@@ -11,12 +11,17 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 ### Geändert
 
 - Android: Löschen, Sicherungen und ersetzte Kopien gehen in großen Ordnern schneller.
+- Windows und Android: Die Wellenform einer Aufnahme wird gemerkt, erneutes Öffnen geht dadurch schneller.
+- Uhr: Der Bildschirm bleibt nur während einer Aufnahme an, nicht mehr die ganze Zeit, in der Jotter offen ist.
 
 ### Behoben
 
 - Windows und Android: Eine lange Aufnahme kommt auch über eine langsame Verbindung in Google Drive an, statt nach zehn Minuten abzubrechen und bei jedem Abgleich neu zu beginnen.
 - Windows: Ein Download aus Google Drive, der hängen bleibt, hält den Abgleich nicht mehr auf.
 - Android: Der stündliche Abgleich im Hintergrund wartet, solange eine Aufnahme transkribiert oder bearbeitet wird.
+- Android: Eine Aufnahme, die nicht gespeichert wurde, weil die App geschlossen wurde, wird beim nächsten Start eingesammelt.
+- Windows: Ein Audio-Ordner, der plötzlich leer ist, schickt nicht mehr alle Notizen in den Papierkorb von Google Drive.
+- Uhr: Eine neue Aufnahme oder ein Handy, das wieder erreichbar ist, startet eine laufende Übertragung nicht mehr neu.
 
 ## 1.1.4-Alpha1 (2026-12-22)
 

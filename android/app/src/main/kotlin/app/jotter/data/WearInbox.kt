@@ -1,6 +1,7 @@
 package app.jotter.data
 
 import android.content.Context
+import app.jotter.core.LeftoverRecordings
 import app.jotter.core.WearHeader
 import java.io.File
 
@@ -40,6 +41,43 @@ class WearInbox(private val context: Context) {
         check(recorded.renameTo(File(dir, "$name.${recorded.extension}"))) { "Cannot move the recording into the inbox" }
         val settings = SettingsStore(context).load()
         if (settings.folderSet) NoteStore(context, settings.folderUri).takeIf { it.available }?.let { flush(it) }
+    }
+
+    /**
+     * Takes in what the recorder left behind when the app ended before a recording was handed over (see [LeftoverRecordings]):
+     * a playable one goes through the inbox into the audio folder like every recording, with the time it was started.
+     * Call before [flush]. Files the recorder is using right now are not touched.
+     */
+    fun recoverRecordings() = synchronized(FLUSH_LOCK) {
+        val leftovers = File(context.filesDir, "recording").listFiles().orEmpty()
+            .filter { it.isFile && it.name !in app.jotter.audio.Recorder.inUse }
+        for (f in leftovers) {
+            val duration = durationOf(f)
+            when (LeftoverRecordings.step(f.length(), duration)) {
+                LeftoverRecordings.Step.Take -> {
+                    val start = java.time.Instant.ofEpochMilli(LeftoverRecordings.startOf(f.name, f.lastModified(), duration))
+                    runCatching {
+                        val name = app.jotter.core.NoteNaming.placeholderName(java.time.LocalDateTime.ofInstant(start, java.time.ZoneId.systemDefault()), pendingNames())
+                        check(f.renameTo(File(dir, "$name.${f.extension}"))) { "Cannot move the recording into the inbox" }
+                        android.util.Log.i("Jotter", "Took in a recording that was left behind: $name")
+                    }.onFailure { android.util.Log.w("Jotter", "Cannot take in ${f.name}: ${it.message}") }
+                }
+                LeftoverRecordings.Step.Drop -> f.delete()
+                LeftoverRecordings.Step.Leave -> {}
+            }
+        }
+    }
+
+    private fun durationOf(f: File): Long {
+        val retriever = android.media.MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(f.absolutePath)
+            retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        } catch (e: RuntimeException) {
+            0L
+        } finally {
+            runCatching { retriever.release() }
+        }
     }
 
     /** Moves inbox files into the audio folder. Call when the folder is known to work. */

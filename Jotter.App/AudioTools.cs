@@ -92,6 +92,14 @@ public class AudioTools : IAudioTools
     static readonly ConcurrentDictionary<string, Analysis> Measured = new();
 
     /// <summary>
+    /// The same memory on disk, so it outlasts the app: without it every note was decoded again after each start. Entries are
+    /// tied to this build (both assemblies that measure), so a build that measures differently never shows old numbers.
+    /// An edit never relies on it: <see cref="EditInPlace"/> measures the file itself.
+    /// </summary>
+    public static AnalysisStore Store { get; } = new(AnalysisStore.DefaultDir,
+        $"{typeof(AudioTools).Module.ModuleVersionId:N}{typeof(Loudness).Module.ModuleVersionId:N}");
+
+    /// <summary>
     /// Decodes the whole file (call off the UI thread). <paramref name="slices"/> sets the waveform resolution; returns null
     /// when <paramref name="cancelled"/> says so. <paramref name="findThumps"/> also counts the thumps (<see cref="Analysis.Thumps"/>);
     /// with <paramref name="declick"/> the gain and the part to keep are measured as they will be after the thumps are
@@ -102,6 +110,12 @@ public class AudioTools : IAudioTools
         var file = new FileInfo(path);
         var key = $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|{slices}|{declick}|{findThumps}";
         if (Measured.TryGetValue(key, out var known)) return known;
+        string stamp = AnalysisStore.Stamp(file), question = AnalysisStore.Question(slices, declick, findThumps);
+        if (Store.Read(stamp, question) is { } saved)
+        {
+            if (Measured.Count > 200) Measured.Clear();
+            return Measured[key] = new Analysis(saved.Peaks, saved.Gain, saved.Keep, saved.Thumps) { GainTrimmed = saved.GainTrimmed };
+        }
         ThumpGains? thumps = null;
         if (declick || findThumps)
         {
@@ -113,7 +127,11 @@ public class AudioTools : IAudioTools
         a = a with { Thumps = thumps?.Count ?? 0 };
         if (Measured.Count > 200) Measured.Clear();
         file.Refresh();
-        if (file.Exists && key.StartsWith($"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|", StringComparison.Ordinal)) Measured[key] = a;   // not while the file is being written
+        if (file.Exists && key.StartsWith($"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|", StringComparison.Ordinal))   // not while the file is being written
+        {
+            Measured[key] = a;
+            Store.Write(stamp, question, new AnalysisStore.Entry(a.Peaks, a.Gain, a.GainTrimmed, a.Keep, a.Thumps));
+        }
         return a;
     }
 

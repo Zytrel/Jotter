@@ -7,7 +7,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** What the app, the tile and the notification show. [startedAt] is wall clock time in milliseconds. */
-data class RecordingState(val recording: Boolean = false, val startedAt: Long = 0L, val failed: Boolean = false, val paused: Boolean = false)
+data class RecordingState(val recording: Boolean = false, val startedAt: Long = 0L, val failed: Boolean = false, val paused: Boolean = false) {
+    /** The screen is kept on for a recording (also a paused one, which waits for the user), and for nothing else. */
+    val keepsScreenOn: Boolean get() = recording
+}
 
 /**
  * The one recording of this process, shared by the activity, the tile and [RecorderService].
@@ -56,7 +59,7 @@ object Recording {
         val current = recorder ?: return
         val app = context.applicationContext
         recorder = null
-        if (current.stop()) SendWorker.enqueue(app, now = true)
+        if (current.stop()) SendWorker.sendNew(app)
         publish(app, RecordingState())
         app.stopService(Intent(app, RecorderService::class.java))
     }

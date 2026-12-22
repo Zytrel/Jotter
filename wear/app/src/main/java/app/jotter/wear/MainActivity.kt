@@ -149,7 +149,14 @@ open class MainActivity : ComponentActivity() {
         // recreation it shares its window token with this instance.
         current?.get()?.takeIf { it !== this && !it.isDestroyed }?.finish()
         current = WeakReference(this)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // The screen stays on only while a recording runs. It used to stay on for as long as the app was open, also in the
+        // menu and in the list, until the battery was empty.
+        lifecycleScope.launch {
+            Recording.state.collect { state ->
+                if (state.keepsScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
         // A recreated activity or one reopened from the recents list must not start recording again.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
             readIntent(intent)
