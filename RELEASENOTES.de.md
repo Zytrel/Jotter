@@ -11,6 +11,8 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 ### Neu
 
 - Windows und Android: Ein Info-Knopf zeigt Dateiname, Format, Bitrate und mehr zur Aufnahme, auch wie sie transkribiert wurde und ob sie synchronisiert ist.
+- Windows: Notizen, die nur wegen eines kurzen Ausfalls des Online-Dienstes lokal transkribiert wurden, werden von selbst online neu transkribiert. Bearbeitete Notizen bleiben, wie sie sind.
+- Android: Aufnahmen, die bei einem Ausfall des Cloud-Dienstes liegen geblieben sind, werden später von selbst transkribiert.
 
 ## 1.1.3-Alpha3 (2026-12-22)
 

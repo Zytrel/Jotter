@@ -59,6 +59,8 @@ public partial class MainWindow : Window
 
     /// <summary>What made each transcript (info window); shared through Drive.</summary>
     readonly TranscriptSources sources = new();
+    /// <summary>Notes the local model transcribed while the online service was away; they are done again when it is back.</summary>
+    readonly CloudRedoQueue redo = new();
 
     /// <summary>The key of a transcript file as it is now; null when there is none.</summary>
     static string? SourceKey(string txt)
@@ -380,6 +382,7 @@ public partial class MainWindow : Window
         try { ok = dlg.ShowDialog(); } finally { settingsOpen = false; Scrim.Visibility = Visibility.Collapsed; }
         if (ok != true) return;
         modelLoadBlocked = false;
+        redo.Reset();   // maybe another key or model
         var r = dlg.Result;
         var oldFolder = folderBefore;
         settings.Drive = r.Drive;
@@ -547,7 +550,7 @@ public partial class MainWindow : Window
         {
             if (!AudioFolder.IsUsable(folder)) return;
             RefreshList();
-            if (!autoPaused && ProcessingActive && NoteProcessor.HasPending(folder, noSpeech, failedFiles)) _ = ScanAndProcessAsync();
+            if (!autoPaused && ProcessingActive && (NoteProcessor.HasPending(folder, noSpeech, failedFiles) || (settings.Api.TranscribeEnabled && redo.IsDue(folder)))) _ = ScanAndProcessAsync();
         }
         catch (Exception ex) { Log.Error("Looking for new recordings failed", ex); }
     }
@@ -910,7 +913,7 @@ public partial class MainWindow : Window
         try
         {
             driveWarning = await SyncDriveAsync();   // new recordings from Drive first
-            try { await ScanCoreAsync(); syncOnly = true; }
+            try { await RedoOnlineAsync(); await ScanCoreAsync(); syncOnly = true; }   // the scan comes last: its errors stay visible
             catch (Exception ex)
             {
                 // E.g. the folder vanished during the run: show it like any other failed run instead of crashing or staying on "working".
@@ -1178,7 +1181,8 @@ public partial class MainWindow : Window
 
     void CloudFailed(bool text) => Dispatcher.InvokeAsync(() => { lights.MarkCloudFailed(text); UpdateLights(); });
 
-    Services CreateServices()
+    /// <param name="onlineOnly">No local speech model in place of the online service, and no questions (<see cref="RedoOnlineAsync"/>).</param>
+    Services CreateServices(bool onlineOnly = false)
     {
         var s = new Services();
         void Warn(string w) { lock (s.Warnings) s.Warnings.Add(w); }
@@ -1226,11 +1230,13 @@ public partial class MainWindow : Window
         {
             "always" => (_, _) => Task.FromResult(true),
             "never" => (_, _) => Task.FromResult(false),
+            _ when onlineOnly => (_, _) => Task.FromResult(true),   // only titles and corrections are left to stand in for
             _ => AskFallback
         });
 
         // The transcriber that really ran (the cloud or the local fallback) is noted for the transcript it made.
         TranscriptSource? used = null;
+        Exception? serviceError = null;   // why the local model stood in
         ITranscriber local = new TrackedTranscriber(s.Whisper, new(false, "", modelId), x => used = x);
         ITranscriber transcriber = local;
         // Used in place of the cloud service: noted as such, so that it can be told from a local transcript by choice.
@@ -1241,10 +1247,10 @@ public partial class MainWindow : Window
             {
                 var ep = api.ToEndpoint(api.TranscribeProvider, true);
                 var cloud = new TrackedTranscriber(ApiTranscriber.Create(ep, settings.SpeechLanguage, report: Report),
-                    new(true, Jotter.Core.ApiProviders.Get(api.TranscribeProvider).Name, ep.Model), x => used = x);
-                transcriber = new FallbackTranscriber(cloud, fallback, w => { CloudFailed(false); Warn(w); }, policy);
+                    new(true, Jotter.Core.ApiProviders.Get(api.TranscribeProvider).Name, ep.Model), x => { used = x; redo.ServiceWorks(); });
+                transcriber = onlineOnly ? cloud : new FallbackTranscriber(cloud, fallback, w => { CloudFailed(false); Warn(w); }, policy, ex => serviceError = ex);
             }
-            catch (Exception ex) { transcriber = fallback; Log.Error("API transcription is not usable", ex); CloudFailed(false); Warn("API transcription is not usable (" + ex.Message + "). Using local Whisper."); }
+            catch (Exception ex) when (!onlineOnly) { transcriber = fallback; Log.Error("API transcription is not usable", ex); CloudFailed(false); Warn("API transcription is not usable (" + ex.Message + "). Using local Whisper."); }
         }
 
         ITitleGenerator localTitles = s.Llm != null ? s.Llm : new HeuristicTitleGenerator();
@@ -1259,7 +1265,12 @@ public partial class MainWindow : Window
         s.Proc = new NoteProcessor(PlatformServices.CreateAudioTools(settings.DeclickAudio), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder))
             {
                 Normalize = settings.NormalizeAudio, Trim = settings.TrimSilence,
-                TranscriptWritten = txt => { if (used is { } by && SourceKey(txt) is { } key) sources.Set(key, by, dirty: true); },
+                TranscriptWritten = (txt, titled) =>
+                {
+                    if (used is not { } by || SourceKey(txt) is not { } key) return;
+                    sources.Set(key, by, dirty: true);
+                    if (by.Fallback && serviceError != null && CloudFailures.Of(serviceError).Passes()) redo.Add(txt, key, titled);
+                },
             };
         return s;
     }
@@ -1338,6 +1349,82 @@ public partial class MainWindow : Window
         // Failed recordings keep their old name, so a new scan picks up exactly those (plus anything new).
         if (errors > 0) retryAction = () => _ = ScanAndProcessAsync();
         FinishStrip(errors, lastError, svc.Warnings);
+    }
+
+    /// <summary>
+    /// Transcribes the notes again that the local model did only because the online service was away. Part of an automatic run, so
+    /// it never happens with Auto-transcribe off. Failures only go to the log: the note has its local transcript.
+    /// </summary>
+    async Task RedoOnlineAsync()
+    {
+        if (autoPaused || quitting || !ProcessingActive || !settings.Api.TranscribeEnabled || !AudioFolder.IsUsable(folder)
+            || playback != null || OwnedWindows.Count > 0 || !redo.IsDue(folder)) return;
+        var dir = folder;
+        var todo = (await Task.Run(() => redo.Take(dir, sources))).Where(w => !InUse(w, starting: true)).ToList();
+        if (todo.Count == 0 || autoPaused || quitting) return;
+        Services svc;
+        try { svc = CreateServices(onlineOnly: true); }
+        catch (Exception ex)
+        {
+            Log.Error("The online service is not usable, notes keep their local transcript", ex);
+            foreach (var w in todo) redo.Failed(w.Entry, CloudFailure.Account);   // until the settings change
+            return;
+        }
+        syncOnly = false;
+        ShowStrip(false); StatusKey = "Working"; SetStatus("");
+        Log.Info($"The online service may be back: transcribing {todo.Count} note(s) again");
+        string? locked = null;   // the open note, while it is being replaced
+        void Unlock() { if (locked != null && Selected == locked) NotesList_SelectionChanged(null!, null!); locked = null; }
+        await using (svc)
+        {
+            try
+            {
+                await CloudRedo.RunAsync(redo, todo, svc.Proc, () => autoPaused || quitting, runCts!.Token,
+                    mayReplace: w => Dispatcher.Invoke(() =>
+                    {
+                        if (InUse(w, starting: false)) return false;
+                        var name = Path.GetFileNameWithoutExtension(w.AudioPath);
+                        if (Selected == name)
+                        {
+                            locked = name;
+                            TranscriptBox.IsReadOnly = TitleBox.IsReadOnly = true;
+                            PlayBtn.IsEnabled = RetranscribeBtn.IsEnabled = DeleteBtn.IsEnabled = false;
+                        }
+                        return true;
+                    }),
+                    onStart: (index, total, path) =>
+                    {
+                        Unlock();
+                        curIndex = index; curTotal = total; curFile = Path.GetFileName(path);
+                        Report(new ProgressInfo(ProgressKind.Transcribing));
+                    },
+                    onDone: (path, result) =>
+                    {
+                        var name = Path.GetFileNameWithoutExtension(path);
+                        var newName = Path.GetFileNameWithoutExtension(result.AudioPath);
+                        var open = Selected == name;
+                        if (open) SetTranscript(newName, result.Text);
+                        editedNotes.Remove(name);
+                        if (newName != name)
+                        {
+                            unread.Rename(name, newName); RefreshList();
+                            if (open) NotesList.SelectedItem = newName;
+                        }
+                        locked = open ? newName : null;
+                        Unlock();
+                    });
+            }
+            finally { Unlock(); ProgressStrip.Visibility = Visibility.Collapsed; SetReady(); }
+        }
+    }
+
+    /// <summary>Is the user working on this note? Then it must not be replaced. Before the start, a cursor in one of its boxes counts too.</summary>
+    bool InUse(CloudRedoQueue.Work w, bool starting)
+    {
+        var name = Path.GetFileNameWithoutExtension(w.AudioPath);
+        if (Selected != name && shownNote != name) return false;
+        return transcriptDirty || playback != null || (titleNote == name && TitleBox.Text.Trim() != TitleFor(name))
+            || (starting && (TranscriptBox.IsKeyboardFocusWithin || TitleBox.IsKeyboardFocusWithin));
     }
 
     /// <summary>Creates the transcript of the selected note again, with a new title: the recording and its transcript are renamed to match.</summary>

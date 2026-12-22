@@ -163,7 +163,7 @@ public static class ApiTranscriber
                 var snippet = ep.Safe(body.Length > 500 ? body[..500] : body).ReplaceLineEndings(" ");
                 Log.Info($"{what}: {host} answered {(int)resp.StatusCode} {resp.ReasonPhrase}; headers: {(hdr.Length == 0 ? "-" : hdr)}; proxy: {ProxyFor(req.RequestUri)}; body: {snippet}");
                 var hint = (int)resp.StatusCode == 403 ? " Hint: 403 usually means the provider (or a firewall/VPN/proxy in front of it) blocks this connection; try without VPN/proxy or from another network." : "";
-                throw new HttpRequestException($"{what} returned {(int)resp.StatusCode}: {ep.Safe(body)}{hint}");
+                throw new HttpRequestException($"{what} returned {(int)resp.StatusCode}: {ep.Safe(body)}{hint}", null, resp.StatusCode);
             }
             return body;
         }
@@ -432,7 +432,8 @@ public sealed class FallbackPolicy(Func<string, string, Task<bool>>? ask = null)
     }
 }
 
-public sealed class FallbackTranscriber(ITranscriber primary, ITranscriber fallback, Action<string> warn, FallbackPolicy? policy = null) : ITranscriber
+/// <param name="onFallback">Told why the online service could not be used, before the local model takes over.</param>
+public sealed class FallbackTranscriber(ITranscriber primary, ITranscriber fallback, Action<string> warn, FallbackPolicy? policy = null, Action<Exception>? onFallback = null) : ITranscriber
 {
     public async Task<string> TranscribeAsync(Stream wav, CancellationToken ct = default)
     {
@@ -447,6 +448,7 @@ public sealed class FallbackTranscriber(ITranscriber primary, ITranscriber fallb
             if (policy != null && !await policy.AllowAsync("transcription", ex.Message))
                 throw new InvalidOperationException("API transcription failed (" + ex.Message + "). The local model was not used (declined or switched off in the settings); the recording stays queued, use Retry.", ex);
             warn("API transcription failed (" + ex.Message + "). Used local Whisper instead.");
+            onFallback?.Invoke(ex);
             return await fallback.TranscribeAsync(new MemoryStream(bytes), ct);
         }
     }

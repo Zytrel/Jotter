@@ -1,0 +1,49 @@
+package app.jotter.core
+
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.io.InterruptedIOException
+
+/**
+ * Why an online service could not be used, and with that whether trying again later makes sense.
+ * Same rules as the desktop app (Jotter.Core CloudFailure, cases in testdata/shared/cloud-failure.json).
+ */
+enum class CloudFailure(val passes: Boolean) {
+    /** No connection, or something on the way (VPN, proxy) refuses it: passes by itself, and trying costs nothing. */
+    Offline(true),
+    /** The service is overloaded, limits the rate or did not answer in time: passes by itself, but trying may cost quota. */
+    Busy(true),
+    /** Key refused or no credit left: only the user can change that. */
+    Account(false),
+    /** This request is refused (recording too large, unknown model): it would be refused again. */
+    Rejected(false);
+
+    companion object {
+        /** [body] is the answer of the service: some name an empty account "too many requests". */
+        fun ofStatus(status: Int, body: String): CloudFailure = when {
+            status == 429 && body.contains("insufficient_quota", ignoreCase = true) -> Account
+            // Groq's answer to an address it does not serve (VPN exit): the key is fine.
+            status == 403 && body.contains("check your network settings", ignoreCase = true) -> Offline
+            status == 401 || status == 402 || status == 403 -> Account
+            status == 408 || status == 425 || status == 429 || status >= 500 -> Busy
+            else -> Rejected
+        }
+
+        fun of(e: Throwable): CloudFailure = when (e) {
+            is ApiException -> ofStatus(e.code, e.message.orEmpty())
+            is InterruptedIOException -> Busy   // timeouts
+            is FileNotFoundException -> Rejected   // the recording itself is gone
+            is IOException -> Offline
+            else -> Rejected
+        }
+
+        private val WAIT_MINUTES = longArrayOf(2, 5, 15, 30, 60)
+
+        /** Tries in a row that may have cost quota before Jotter stops trying by itself. */
+        const val MAX_ATTEMPTS = 10
+
+        /** How long to wait after [failures] failed tries in a row (1 = the first), or null to stop. */
+        fun waitMinutes(failures: Int): Long? =
+            if (failures >= MAX_ATTEMPTS) null else WAIT_MINUTES[(failures - 1).coerceIn(WAIT_MINUTES.indices)]
+    }
+}

@@ -50,6 +50,16 @@ class SharedCoreTest {
             TranscriptSource.decide(TranscriptSource.decode(str(c["local"])), bool(c["dirty"]), TranscriptSource.decode(str(c["remote"]))).name)
     }
 
+    @org.junit.jupiter.api.Test fun cloudFailure() {
+        for (c in SharedCases.file("cloud-failure.json").getValue("status").jsonArray.map { it.jsonObject })
+            assertEquals(str(c["expect"]), CloudFailure.ofStatus(int(c["status"]), str(c["body"])!!).name)
+        assertEquals(CloudFailure.Offline, CloudFailure.of(java.net.UnknownHostException("api")))
+        assertEquals(CloudFailure.Busy, CloudFailure.of(java.net.SocketTimeoutException()))
+        assertEquals(CloudFailure.Rejected, CloudFailure.of(ApiException("Transcription API returned no text.")))
+        assertEquals(listOf(2L, 5L, 15L, 30L, 60L, 60L), (1..6).map { CloudFailure.waitMinutes(it) })
+        assertEquals(null, CloudFailure.waitMinutes(CloudFailure.MAX_ATTEMPTS))
+    }
+
     @org.junit.jupiter.api.Test fun noteInfo() {
         val all = SharedCases.file("note-info.json")
         fun cases(section: String) = all.getValue(section).jsonArray.map { it.jsonObject }
