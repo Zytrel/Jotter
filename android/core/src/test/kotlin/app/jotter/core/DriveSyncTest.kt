@@ -711,6 +711,24 @@ class DriveSyncTest {
         assertDriveKept(id, "remote")
     }
 
+    @Test fun aTranscriptThatCannotFollowADriveRenameHoldsTheWholeNote() {
+        val oldText = "2026-12-21 0503.txt"
+        val titledText = "2026-12-21 0503 - Test.txt"
+        val id = drive.put(old, "recorded")
+        sync()
+        folder.put(oldText, "new transcript")
+        drive.rename(id, titled)
+        val refusing = object : LocalFolder by folder {
+            override fun rename(from: String, to: String) = if (from == oldText) null else folder.rename(from, to)
+        }
+        DriveSync(drive, refusing, "F", state, {}).run()
+        assertEquals(setOf(old, oldText), folder.data.keys)
+        assertEquals(listOf(titled), drive.names())
+        sync()
+        assertEquals(setOf(titled, titledText), folder.data.keys)
+        assertEquals(1, drive.items.values.map { it.file.noteId }.toSet().size)
+    }
+
     @Test fun aFailedLocalRemovalDoesNotReuploadTheDeletedFile() {
         val id = drive.put("a.m4a", "audio")
         sync()

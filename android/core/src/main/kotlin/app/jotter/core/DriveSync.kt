@@ -179,8 +179,10 @@ class DriveSync(
         // 1. Files that are gone from Drive. Unchanged here: remove locally. Changed here (or the Drive listing is empty, which
         //    looks like a read problem more than "everything was deleted"): only drop the link, the file is uploaded again below.
         //    A name that is still on Drive (another file, e.g. uploaded again) is no deletion either: it is weighed in the pull below.
-        for ((id, e) in state.toList()) {
+        //    A recording that has to wait keeps its transcript, so the note stays whole until both can go (recordings come first).
+        for ((id, e) in state.toList().sortedBy { (_, e) -> NoteIds.isTranscript(e.name) }) {
             if (id in remoteIndex) continue
+            if (e.name.lowercase() in heldNames) { held += id; continue }
             try {
                 val f = local.stat(e.name)
                 // Reading a recording can take time, so the stamp is checked again afterwards.
@@ -194,6 +196,7 @@ class DriveSync(
                 if (ex is CancellationException) throw ex
                 // Dropping the link here would upload the file again as a new recording below.
                 held += id
+                if (!NoteIds.isTranscript(e.name)) heldNames += NoteIds.transcriptName(e.name).lowercase()
                 log("Drive: could not check or remove ${e.name} here, waiting for the next sync (${ex.message})")
                 continue
             }
@@ -254,7 +257,7 @@ class DriveSync(
                     log("Drive: ${r.name} got the same title on Drive")
                     continue
                 }
-                val moved = if (local.stat(r.name) == null) local.rename(now.name, r.name) else null
+                val moved = if (local.stat(r.name) == null) moveHere(now.name, r.name, known) else null
                 if (moved == null) {
                     held += id; heldNames += now.name.lowercase()
                     // The state still has the old name. The new local title may already have a transcript.
@@ -264,7 +267,6 @@ class DriveSync(
                 }
                 state[id] = e.copy(name = r.name); renamed++; saveNow()
                 log("Drive: ${now.name} was renamed on Drive as well; it keeps the Drive name ${r.name}")
-                followTranscript(now.name, r.name, known)
                 continue
             }
             val moved = renameOnDrive(id, now.name)
@@ -317,14 +319,13 @@ class DriveSync(
             if (entry.name != r.name) {
                 val old = local.stat(entry.name)
                 if (old != null) {
-                    val moved = if (local.stat(r.name) == null) local.rename(entry.name, r.name) else null
+                    val moved = if (local.stat(r.name) == null) moveHere(entry.name, r.name, known) else null
                     if (moved == null) { held += r.id; log("Drive: could not rename ${entry.name} to ${r.name}"); continue }
                     // A change made here before the rename stays a change: the old stamp is kept, so it is uploaded or weighed
                     // against a change on Drive below instead of being taken for synced.
                     entry = if (entry.localChanged(old)) entry.copy(name = r.name) else entry.copy(name = r.name).withLocal(moved)
                     syncedNames += r.name.lowercase()
                     renamed++
-                    followTranscript(e.name, r.name, known)
                     state[r.id] = entry; saveNow()   // remembered before the content is touched: a failed download must not make the
                                                    // renamed file look new here and the Drive file look deleted
                     log("Drive: renamed ${e.name} to ${r.name}")
@@ -383,8 +384,10 @@ class DriveSync(
         // only if the removed file and its replacement have identical content.
         val localNames = localFiles.map { it.name.lowercase() }.toSet()
         val removedEdits = remoteFiles.filter { it.audioMark.isNotEmpty() && it.name.lowercase() !in localNames }.groupBy { it.size }
+        var waiting = false   // a new local file could not go up yet
         for (f in localFiles.sortedBy { it.name }) {
             if (f.name.lowercase() in tracked || f.name.lowercase() in heldNames) continue
+            if (!readable(f.name)) { waiting = true; continue }
             val property = removedEdits[f.size]?.let { candidates ->
                 val sha = MessageDigest.getInstance("SHA-256")
                 local.open(f.name).use { input ->
@@ -424,7 +427,7 @@ class DriveSync(
             // A held file's rename is still open: uploading the old local version now would overwrite the newer one on Drive.
             if (id in held) continue
             val f = local.stat(e.name) ?: continue
-            if (!e.localChanged(f)) continue
+            if (!e.localChanged(f) || !readable(e.name)) continue
             val mime = DriveSyncRules.mimeOf(e.name)
             val props = local.audioMark(e.name)
             val origin = originToKeep(e.name, props)
@@ -451,7 +454,8 @@ class DriveSync(
 
         // 5. Local removals (and renames: the new name was uploaded above) go to the Drive trash, last, so nothing is trashed
         //    before its replacement is up. An empty local listing is far more likely a read problem than "deleted everything".
-        if (localFiles.isNotEmpty()) {
+        //    A new file that still waits may be such a replacement, so the removals wait with it.
+        if (localFiles.isNotEmpty() && !waiting) {
             for ((id, e) in state.toList()) {
                 if (id in held || local.stat(e.name) != null) continue
                 remote.trash(id); state.remove(id); trashed++
@@ -585,15 +589,38 @@ class DriveSync(
     }
 
     /**
+     * Gives a local file the name Drive has, its transcript along with it (see [followTranscript]). Null when one of them cannot be
+     * renamed: then both keep the old name, so the note stays together, and the next sync tries again.
+     */
+    private fun moveHere(from: String, to: String, known: Set<String>): LocalFile? {
+        val moved = local.rename(from, to) ?: return null
+        if (followTranscript(from, to, known)) return moved
+        if (local.rename(to, from) != null) return null
+        log("Drive: $to keeps its new name, its transcript the old one")
+        return moved
+    }
+
+    /** False when the file cannot be opened now: then only this file waits, instead of its upload stopping the whole run. */
+    private fun readable(name: String): Boolean =
+        try { local.open(name).close(); true } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            log("Drive: cannot read $name here, waiting for the next sync (${e.message})")
+            false
+        }
+
+    /**
      * When a recording took the name Drive gave it, its transcript (still under the name given here, and not yet on Drive) goes
      * along, so the note stays one note. If Drive has a transcript of that name too, the newer of the two wins as usual.
+     * False when it could not be renamed.
      */
-    private fun followTranscript(from: String, to: String, known: Set<String>) {
-        if (from.endsWith(".txt", ignoreCase = true)) return
+    private fun followTranscript(from: String, to: String, known: Set<String>): Boolean {
+        if (from.endsWith(".txt", ignoreCase = true)) return true
         val transcript = from.substringBeforeLast('.') + ".txt"
         val target = to.substringBeforeLast('.') + ".txt"
-        if (transcript.lowercase() in known || local.stat(transcript) == null || local.stat(target) != null) return
-        if (local.rename(transcript, target) != null) log("Drive: renamed ${transcript} to ${target} along with its recording")
+        if (transcript.lowercase() in known || local.stat(transcript) == null || local.stat(target) != null) return true
+        if (local.rename(transcript, target) == null) return false
+        log("Drive: renamed ${transcript} to ${target} along with its recording")
+        return true
     }
 
     /** Same size is not enough: two transcripts that differ only in a digit have it too. Drive's MD5 decides when it has one. */
