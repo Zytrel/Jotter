@@ -33,9 +33,13 @@ public class DriveSyncTests : IDisposable
             Items[id] = (Items.TryGetValue(id, out var old) ? meta with { Read = old.Meta.Read, NoteId = old.Meta.NoteId, OriginRevision = old.Meta.OriginRevision, OriginRevisionFor = old.Meta.OriginRevisionFor } : meta, data, false);   // a content update keeps the properties, like Drive
         }
 
-        public Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default) =>
-            Task.FromResult(Items.Values.Where(i => !i.Trashed).Select(i => i.Meta).ToList());
-        public Action? DuringDownload, AfterUpload;
+        public int Listings;
+        public Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default)
+        {
+            Listings++;
+            return Task.FromResult(Items.Values.Where(i => !i.Trashed).Select(i => i.Meta).ToList());
+        }
+        public Action? DuringDownload;
         public Task DownloadAsync(string fileId, string destPath, CancellationToken ct = default)
         {
             DuringDownload?.Invoke();
@@ -47,7 +51,6 @@ public class DriveSyncTests : IDisposable
             var id = "id" + next++; Put(id, name, File.ReadAllText(localPath), DriveClient.MimeFor(localPath));
             Items[id] = Items[id] with { Meta = Items[id].Meta with { NoteId = noteId } };
             Mark(id, localPath);
-            AfterUpload?.Invoke();
             return Task.FromResult(Items[id].Meta);
         }
         public List<string> NoteIdWrites = new();
@@ -83,7 +86,6 @@ public class DriveSyncTests : IDisposable
             if (++updates == FailUpdateAt) throw new IOException("connection lost");
             Put(fileId, Items[fileId].Meta.Name, File.ReadAllText(localPath), Items[fileId].Meta.MimeType);
             Mark(fileId, localPath);
-            AfterUpload?.Invoke();
             return Task.FromResult(Items[fileId].Meta);
         }
         public List<string> Renames = new();
@@ -362,6 +364,65 @@ public class DriveSyncTests : IDisposable
         var r = await Sync(d).SyncAsync();
         Assert.False(r.Changed);
         Assert.Single(d.Items);
+    }
+
+    [Fact] public async Task Read_marks_use_one_listing_unless_the_sync_changed_Drive_names_or_membership()
+    {
+        var d = new FakeDrive();
+        var id = d.Add(Old, "audio");
+        var sync = Sync(d);
+        await sync.SyncAsync();
+        await d.MarkReadAsync(id);
+
+        async Task<HashSet<string>> Run(int expectedListings)
+        {
+            d.Listings = 0;
+            var (_, listing) = await sync.SyncWithListingAsync();
+            var read = await ReadMarks.SyncAsync(d, "folder", ["new"], listing: listing);
+            Assert.Equal(expectedListings, d.Listings);
+            return read;
+        }
+
+        Assert.Contains(Path.GetFileNameWithoutExtension(Old), await Run(1));
+        File.Move(Path.Combine(dir, Old), Path.Combine(dir, Titled));
+        Assert.Contains(Path.GetFileNameWithoutExtension(Titled), await Run(2));
+        File.WriteAllText(Path.Combine(dir, "new.m4a"), "new recording");
+        Assert.Contains("new", await Run(2));
+        File.Delete(Path.Combine(dir, "new.m4a"));
+        Assert.DoesNotContain("new", await Run(2));
+        Assert.Contains(Path.GetFileNameWithoutExtension(Titled), await Run(1));
+    }
+
+    [Fact] public async Task A_file_in_use_while_deleted_on_Drive_waits_and_the_rest_is_synced()
+    {
+        var d = new FakeDrive();
+        var id = d.Add("a.m4a", "audio");
+        d.Add("b.m4a", "other");
+        await Sync(d).SyncAsync();
+        await d.TrashAsync(id);
+        d.Add("c.m4a", "new");
+        var path = Path.Combine(dir, "a.m4a");
+        using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var report = await Sync(d).SyncAsync();
+            Assert.Equal((1, 0, 0, 0), (report.Downloaded, report.Uploaded, report.Trashed, report.RemovedLocally));
+        }
+        Assert.True(File.Exists(path));
+        Assert.Equal(1, (await Sync(d).SyncAsync()).RemovedLocally);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact] public async Task An_idle_sync_does_not_rewrite_the_state()
+    {
+        var d = new FakeDrive();
+        d.Add("a.m4a", "audio");
+        d.Add("a.txt", "text", "text/plain");
+        await Sync(d).SyncAsync();
+        var state = Assert.Single(Directory.GetFiles(stateDir));
+        File.SetLastWriteTimeUtc(state, DateTime.UtcNow.AddDays(-1));
+        var written = File.GetLastWriteTimeUtc(state);
+        Assert.False((await Sync(d).SyncAsync()).Changed);
+        Assert.Equal(written, File.GetLastWriteTimeUtc(state));
     }
 
     [Fact] public async Task State_is_kept_outside_the_audio_folder()

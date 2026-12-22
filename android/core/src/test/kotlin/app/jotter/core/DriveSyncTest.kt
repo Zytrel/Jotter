@@ -39,9 +39,12 @@ private class FakeDrive : RemoteDrive {
     override fun downloadRevision(id: String, revision: String, sink: OutputStream) { calls += "revision $id $revision"; sink.write(revisions.getValue(id to revision).toByteArray()) }
     fun trashOnDrive(id: String) { items.remove(id); trashed += id }
 
-    override fun list(folderId: String) = items.values.map { it.file }
+    var listings = 0
+    override fun list(folderId: String): List<RemoteFile> {
+        listings++
+        return items.values.map { it.file }
+    }
     var duringDownload: (() -> Unit)? = null
-    var afterUpload: (() -> Unit)? = null
     override fun download(id: String, sink: OutputStream) {
         calls += "download $id"
         duringDownload?.invoke()
@@ -50,7 +53,6 @@ private class FakeDrive : RemoteDrive {
     override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, content: () -> InputStream): RemoteFile {
         calls += "create $name"
         val id = put(name, content().readBytes().decodeToString())
-        afterUpload?.invoke()
         val item = items.getValue(id)
         item.file = item.file.copy(audioMark = audio?.mark?.substringBefore(':').orEmpty(), audioOrigin = audio?.origin.orEmpty(), noteId = noteId.orEmpty())
         return item.file
@@ -62,7 +64,6 @@ private class FakeDrive : RemoteDrive {
         if (++updates == failUpdateAt) throw java.io.IOException("connection lost")
         calls += "update $id"
         change(id, content().readBytes().decodeToString())
-        afterUpload?.invoke()
         if (audio != null) items.getValue(id).let { it.file = it.file.copy(audioMark = audio.mark.substringBefore(':'), audioOrigin = audio.origin.orEmpty()) }
         return items.getValue(id).file
     }
@@ -696,14 +697,78 @@ class DriveSyncTest {
         assertEquals(other, phone.folder.originals[sha256Of(other)])
     }
 
-    @Test fun anUnchangedSyncSavesTheStateNoMoreThanTwice() {
+    @Test fun anEditDuringTheFinalContentCheckStopsReplacement() {
+        val id = drive.put("a.txt", "before")
+        sync()
+        drive.change(id, "remote")
+        val editing = object : LocalFolder by folder {
+            override fun open(name: String): InputStream =
+                folder.open(name).also { folder.put(name, "new local edit") }
+        }
+        val report = DriveSync(drive, editing, "F", state, {}).run()
+        assertEquals(0, report.downloaded)
+        assertEquals("new local edit", folder.data["a.txt"])
+        assertDriveKept(id, "remote")
+    }
+
+    @Test fun anEditWhileADriveDeletionIsCheckedKeepsTheFile() {
+        val id = drive.put("a.txt", "before")
+        drive.put("b.txt", "other")
+        sync()
+        drive.trashOnDrive(id)
+        val editing = object : LocalFolder by folder {
+            override fun open(name: String): InputStream =
+                folder.open(name).also { if (folder.data[name] == "before") folder.put(name, "new local edit") }
+        }
+        val report = DriveSync(drive, editing, "F", state, {}).run()
+        assertEquals(0, report.removedLocally)
+        assertEquals("new local edit", folder.data["a.txt"])
+    }
+
+    @Test fun aFileThatCannotBeReadWhileDeletedOnDriveWaitsAndTheRestIsSynced() {
+        val id = drive.put("a.txt", "before")
+        drive.put("b.txt", "other")
+        sync()
+        drive.trashOnDrive(id)
+        drive.put("c.txt", "new")
+        val unreadable = object : LocalFolder by folder {
+            override fun open(name: String): InputStream = if (name == "a.txt") throw java.io.IOException("in use") else folder.open(name)
+        }
+        assertEquals(DriveSyncReport(downloaded = 1), DriveSync(drive, unreadable, "F", state, {}).run())
+        assertEquals("before", folder.data["a.txt"])
+        assertEquals(1, sync().removedLocally)
+    }
+
+    @Test fun readMarksUseOneListingUnlessTheSyncChangedDriveNamesOrMembership() {
+        val id = drive.put(old, "audio")
+        val sync = DriveSync(drive, folder, "F", state, {})
+        sync.run()
+        drive.markRead(id)
+        fun run(expectedListings: Int): Set<String> {
+            drive.listings = 0
+            val (_, listing) = sync.runWithListing()
+            val read = ReadMarks.sync(drive, "F", listOf("new"), listing)
+            assertEquals(expectedListings, drive.listings)
+            return read
+        }
+        assertTrue(old.substringBeforeLast('.') in run(1))
+        folder.rename(old, titled)
+        assertTrue(titled.substringBeforeLast('.') in run(2))
+        folder.put("new.m4a", "new recording")
+        assertTrue("new" in run(2))
+        folder.remove("new.m4a")
+        assertFalse("new" in run(2))
+        assertTrue(titled.substringBeforeLast('.') in run(1))
+    }
+
+    @Test fun anUnchangedSyncDoesNotSaveTheState() {
         for (i in 0 until 50) { drive.put("n$i.m4a", "audio $i"); drive.put("n$i.txt", "text $i") }
         var saves = 0
         DriveSync(drive, folder, "F", state, { saves++ }).run()
-        assertTrue(saves < 10, "first sync of 100 files saved $saves times")   // in batches, not once per file
+        assertEquals(2, saves)   // one checkpoint per 50 downloads
         saves = 0
         assertEquals(DriveSyncReport(), DriveSync(drive, folder, "F", state, { saves++ }).run())
-        assertTrue(saves <= 2, "an unchanged sync saved $saves times")
+        assertEquals(0, saves)
     }
 
     @Test fun aSyncThatFailsHalfwayStillRemembersTheFilesItBroughtDown() {
