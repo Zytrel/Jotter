@@ -102,6 +102,9 @@ class DriveManager private constructor(private val app: Application) {
         return files.all { f -> entries.any { it.name.equals(f.name, ignoreCase = true) && !it.localChanged(f) } }
     }
 
+    /** Why the last sync could not settle the note of this file (see [DriveSync.problemOf]); null when it could, or while Drive is off. */
+    fun problemOf(file: String): String? = if (store.enabled) DriveSync.problemOf(store.problems, file) else null
+
     fun clearError() = _state.update { it.copy(error = null) }
 
     private fun fail(e: Exception) {
@@ -145,7 +148,10 @@ class DriveManager private constructor(private val app: Application) {
             entries.clear()
             store.saveEntries(entries)
         }
-        val (report, listed) = DriveSync(api, SafLocalFolder(app, noteStore, toTrash, keepOriginals), folder, entries, { store.saveEntries(entries) }).runWithListing()
+        val problems = store.problems.toMutableMap()
+        val (report, listed) = try {
+            DriveSync(api, SafLocalFolder(app, noteStore, toTrash, keepOriginals), folder, entries, { store.saveEntries(entries) }, problems = problems).runWithListing()
+        } finally { if (problems != store.problems) store.problems = problems }
         val listing = listed ?: api.list(folder)   // the sync changed files on Drive: ask once for both steps below
         // Notes opened here are marked on Drive; notes opened on another device lose their dot here.
         val unread = UnreadTracker(app)

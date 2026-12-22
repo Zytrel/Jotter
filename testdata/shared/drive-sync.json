@@ -348,7 +348,8 @@
       "expect": {
         "drive": {"b.m4a": "free"},
         "local": {"A": {"a.m4a": "busy", "b.m4a": "free"}},
-        "idle": false
+        "idle": false,
+        "problems": {"A": {"a.m4a": "file"}}
       }
     },
     {
@@ -365,7 +366,21 @@
         "drive": {"a.txt": "before", "b.txt": "edited b"},
         "local": {"A": {"a.txt": "edited a", "b.txt": "edited b"}},
         "files": {"a": "a.txt"},
-        "idle": false
+        "idle": false,
+        "problems": {"A": {"a.txt": "file"}}
+      }
+    },
+    {
+      "case": "the problem of a note is gone once a sync gets it through",
+      "steps": [
+        {"local": "put", "name": "a.m4a", "content": "busy"},
+        {"sync": "A", "locked": ["a.m4a"]},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"a.m4a": "busy"},
+        "local": {"A": {"a.m4a": "busy"}},
+        "problems": {}
       }
     },
     {
@@ -382,7 +397,8 @@
         "drive": {"a.m4a": "recorded", "b.m4a": "other"},
         "local": {"A": {"b.m4a": "other", "c.m4a": "recorded"}},
         "files": {"a": "a.m4a"},
-        "idle": false
+        "idle": false,
+        "problems": {"A": {"c.m4a": "file"}}
       }
     },
     {
@@ -399,7 +415,8 @@
       "expect": {
         "drive": {"b.m4a": "other"},
         "local": {"A": {"a.m4a": "recorded", "a.txt": "text", "b.m4a": "other"}},
-        "idle": false
+        "idle": false,
+        "problems": {"A": {"a.m4a": "file", "a.txt": "file"}}
       }
     },
     {
@@ -415,7 +432,8 @@
       "expect": {
         "drive": {"b.m4a": "other"},
         "local": {"A": {"a.m4a": "recorded", "a.txt": "text", "b.m4a": "other"}},
-        "idle": false
+        "idle": false,
+        "problems": {"A": {"a.m4a": "file", "a.txt": "file"}}
       }
     },
     {
@@ -863,6 +881,22 @@
         "drive": {"2026-12-21 0504 - Other.m4a": "recorded", "2026-12-21 0504 (2) - Other.m4a": "another recording"},
         "local": {"A": {"2026-12-21 0504 - Other.m4a": "recorded", "2026-12-21 0504 (2) - Other.m4a": "another recording"}},
         "files": {"a": "2026-12-21 0504 - Other.m4a"}
+      }
+    },
+    {
+      "case": "a recording whose Drive name another recording of the same minute has here has a problem, the other one has none",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"local": "put", "name": "2026-12-21 0503 - Test.m4a", "content": "another recording"},
+        {"drive": "change", "file": "a", "name": "2026-12-21 0503 - Test.m4a"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Test.m4a": ["recorded", "another recording"]},
+        "local": {"A": {"2026-12-21 0503.m4a": "recorded", "2026-12-21 0503 - Test.m4a": "another recording"}},
+        "problems": {"A": {"2026-12-21 0503.m4a": "name"}},
+        "idle": false
       }
     },
     {

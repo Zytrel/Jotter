@@ -1858,8 +1858,10 @@ public partial class MainWindow : Window
         if (driveFolder != null)
         {
             var sync = new DriveSync(null!, driveFolder, dir);
-            var synced = new[] { audio, File.Exists(txt) ? txt : null }.OfType<string>().All(sync.IsSynced);
-            Add("InfoSync", Strings.Get(synced ? "InfoSynced" : "InfoNotSynced"));
+            var files = new[] { audio, File.Exists(txt) ? txt : null }.OfType<string>().ToList();
+            Add("InfoSync", files.Select(sync.ProblemOf).FirstOrDefault(p => p != null) is { } problem
+                ? $"{Strings.Get("InfoSyncFailed")} · {Strings.Get(problem == DriveSync.NameProblem ? "InfoSyncName" : "InfoSyncFile")}"
+                : Strings.Get(files.All(sync.IsSynced) ? "InfoSynced" : "InfoNotSynced"));
         }
         return rows;
     }

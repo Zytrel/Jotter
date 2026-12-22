@@ -89,6 +89,8 @@ Steps:
 - `local`: per device, its files, name to content. Exactly these.
 - `keptAside`: per device, the local versions kept before a newer one replaced them (Windows: the `.replaced` folder). None
   when left out.
+- `problems`: per device, the local files whose note the last sync could not settle, with the reason: `file` (open elsewhere,
+  or not readable, renamable or removable) or `name` (another file here has its Drive name). None when left out.
 - `notes`: groups of Drive names; each group shares one note id, and each group is a note of its own.
 - `noteOf`: Drive name to its note id.
 - `files`: alias to name: that Drive file is still there under this name (renamed, not uploaded again).

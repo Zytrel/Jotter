@@ -36,7 +36,7 @@ class Pipeline(private val context: android.content.Context, private val setting
 
         // What made the transcript, noted under the name the note ends up with.
         fun remember(name: String) = TranscriptSources(context).set(TranscriptSources.key(name, text.toByteArray(Charsets.UTF_8)),
-            TranscriptSource(true, settings.provider.displayName, endpoint.model), dirty = true)
+            TranscriptSource(true, settings.provider.displayName, endpoint.transcribeModel), dirty = true)
 
         if (!renameToTitle) {
             store.writeTranscript(note.baseName, note.transcript, text)

@@ -129,6 +129,7 @@ class SharedDriveSyncTest {
     private inner class Device(clock: Clock) {
         val folder = SharedFolder(clock)
         val state = linkedMapOf<String, SyncEntry>()
+        val problems = mutableMapOf<String, String>()
     }
 
     @TestFactory fun driveSync(): List<DynamicTest> = SharedCases.tests("drive-sync.json", "scenarios") { _, scenario -> play(scenario) }
@@ -184,7 +185,7 @@ class SharedDriveSyncTest {
         }
         drive.play = { steps -> steps.forEach { apply(it.jsonObject) } }
 
-        fun sync(d: Device) = DriveSync(drive, d.folder, "F", d.state, {}).run()
+        fun sync(d: Device) = DriveSync(drive, d.folder, "F", d.state, {}, problems = d.problems).run()
 
         for (node in scenario.getValue("steps").jsonArray) {
             val step = node.jsonObject
@@ -242,6 +243,8 @@ class SharedDriveSyncTest {
         for ((name, d) in devices) {
             assertEquals(map(local[name]), sorted(d.folder.data), "files on $name")
             assertEquals(map(kept?.get(name)), sorted(d.folder.kept), "kept aside on $name")
+            val problems = d.folder.data.keys.mapNotNull { f -> DriveSync.problemOf(d.problems, f)?.let { f to it } }.toMap()
+            assertEquals(map(expect["problems"]?.jsonObject?.get(name)), sorted(problems), "problems on $name")
         }
         val seen = mutableSetOf<String>()
         expect["notes"]?.jsonArray?.forEach { group ->
