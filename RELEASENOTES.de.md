@@ -6,6 +6,10 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna.
 
+## Unreleased
+
+- Windows und Android: Eine gerade benutzte Datei stoppt den Google-Drive-Abgleich nicht mehr; sie folgt beim nächsten Mal.
+
 ## 1.1.3-Alpha2 (2026-12-21)
 
 - Windows: Release-Kanal wählbar (Release, Beta oder Alpha) statt des Alpha-Schalters.
@@ -24,7 +28,6 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Die Notizliste zeigt beim Laden „Wird geladen …“ statt fälschlich einen leeren Ordner zu melden.
 - Windows und Android: Aufnahmen mit nur Hintergrundrauschen bleiben nicht mehr als „Thank you“ stehen.
 - Windows und Android: Der Google-Drive-Abgleich bewahrt Änderungen, wenn eine Datei gerade geladen wird oder auf Drive gelöscht wurde.
-- Windows und Android: Eine gerade benutzte Datei stoppt den Google-Drive-Abgleich nicht mehr; sie folgt beim nächsten Mal.
 
 ## 1.1.3-Alpha1 (2026-12-21)
 
