@@ -46,6 +46,8 @@ class NoteSender(private val context: Context) {
         for (note in notes) {
             // Recently sent notes are waiting for the ack; do not flood the phone with duplicates.
             if (!force && now - note.lastSentAt < RESEND_AFTER_MS) continue
+            // Deleted or confirmed since the pass began.
+            if (!store.beginSend(note)) continue
             try {
                 send(node, note)
                 store.markSent(note)
@@ -53,6 +55,8 @@ class NoteSender(private val context: Context) {
                 throw e   // the worker was stopped: no further notes, and no "failed" status for them
             } catch (e: Exception) {
                 failed = true
+            } finally {
+                store.endSend()
             }
         }
         store.refresh()

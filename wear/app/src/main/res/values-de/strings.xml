@@ -28,4 +28,26 @@
     <string name="status_phone_unreachable">Handy nicht erreichbar. Tippen zum Wiederholen</string>
     <string name="status_no_confirmation">Handy-App bestätigt nicht. Gleiche App-Version?</string>
     <string name="status_send_failed">Senden fehlgeschlagen. Tippen zum Wiederholen</string>
+    <string name="recordings">Aufnahmen</string>
+    <string name="today_at">Heute %1$s</string>
+    <string name="yesterday_at">Gestern %1$s</string>
+    <string name="note_waiting">Wartet · %1$s</string>
+    <string name="note_sent">Gesendet · %1$s</string>
+    <string name="status_waiting">Wartet auf Versand</string>
+    <string name="status_sent">Gesendet</string>
+    <string name="play">Abspielen</string>
+    <string name="play_failed">Nicht abspielbar</string>
+    <string name="delete">Löschen</string>
+    <string name="delete_waiting_question">Endgültig löschen?</string>
+    <string name="delete_waiting_warning">Noch nicht auf dem Handy.</string>
+    <string name="delete_waiting_text">Die Aufnahme ist dann weg.</string>
+    <string name="delete_sent_question">Von der Uhr löschen?</string>
+    <string name="delete_sent_text">Schon ans Handy gesendet. Nur die Kopie auf der Uhr wird gelöscht.</string>
+    <string name="delete_on_watch">Von der Uhr löschen</string>
+    <string name="delete_on_watch_hint">Nur gesendete Aufnahmen</string>
+    <string name="never">Nie</string>
+    <plurals name="after_days">
+        <item quantity="one">Nach %1$d Tag</item>
+        <item quantity="other">Nach %1$d Tagen</item>
+    </plurals>
 </resources>

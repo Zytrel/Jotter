@@ -28,4 +28,26 @@
     <string name="status_phone_unreachable">Phone not reachable. Tap to retry</string>
     <string name="status_no_confirmation">Phone app not confirming. Same app version?</string>
     <string name="status_send_failed">Sending failed. Tap to retry</string>
+    <string name="recordings">Recordings</string>
+    <string name="today_at">Today %1$s</string>
+    <string name="yesterday_at">Yesterday %1$s</string>
+    <string name="note_waiting">Waiting · %1$s</string>
+    <string name="note_sent">Sent · %1$s</string>
+    <string name="status_waiting">Waiting to send</string>
+    <string name="status_sent">Sent</string>
+    <string name="play">Play</string>
+    <string name="play_failed">Cannot be played</string>
+    <string name="delete">Delete</string>
+    <string name="delete_waiting_question">Delete for good?</string>
+    <string name="delete_waiting_warning">Not on your phone yet.</string>
+    <string name="delete_waiting_text">The recording will be gone.</string>
+    <string name="delete_sent_question">Delete from watch?</string>
+    <string name="delete_sent_text">Already sent to your phone. Only the copy on the watch is deleted.</string>
+    <string name="delete_on_watch">Delete on watch</string>
+    <string name="delete_on_watch_hint">Sent recordings only</string>
+    <string name="never">Never</string>
+    <plurals name="after_days">
+        <item quantity="one">After %1$d day</item>
+        <item quantity="other">After %1$d days</item>
+    </plurals>
 </resources>

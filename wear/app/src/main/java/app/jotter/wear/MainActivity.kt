@@ -99,6 +99,30 @@ import androidx.wear.compose.foundation.rotary.rotaryScrollable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import kotlinx.coroutines.delay
+import android.media.AudioManager
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.res.pluralStringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.lifecycleScope
+import androidx.wear.compose.material.scrollAway
+import kotlinx.coroutines.Dispatchers
 import java.lang.ref.WeakReference
 
 open class MainActivity : ComponentActivity() {
@@ -121,6 +145,7 @@ open class MainActivity : ComponentActivity() {
             readIntent(intent)
         }
         val store = NoteStore.get(this)
+        lifecycleScope.launch(Dispatchers.IO) { store.tidy() }
         // Opening the app tries right away, even when an earlier retry is still waiting out its backoff.
         SendWorker.enqueue(this, now = true, force = false)
         SendWorker.schedulePeriodic(this)
@@ -191,7 +216,7 @@ class TileStartActivity : MainActivity() {
     }
 }
 
-private enum class Page { Main, Menu, Settings }
+private enum class Page { Main, Menu, Settings, KeepDays, Recordings, Note, Delete }
 
 // Jotter's graphite and gold, the same palette as the Android app and Jotter.App/Themes/Dark.xaml.
 private val Gold = Color(0xFFE0B050)
@@ -201,6 +226,10 @@ private val GoldText = Color(0xFFE6BC66)
 private val Graphite = Color(0xFF1B1D20)
 private val Raised = Color(0xFF2B2E32)
 private val Ink = Color(0xFFECEAE4)
+private val Bin = Color(0xFF35383D)
+
+/** How far the crown turns for one step of volume. */
+private const val VOLUME_STEP_PX = 48f
 
 private val JotterColors = Colors(
     primary = Gold,
@@ -240,9 +269,37 @@ private fun Screen(
     onOpenOnPhone: () -> Unit,
 ) {
     val state by Recording.state.collectAsStateWithLifecycle()
-    var page by remember { mutableStateOf(Page.Main) }
+    // The open pages, the visible one last. Swiping back or the back button returns to the one before it.
+    var pages by remember { mutableStateOf(listOf(Page.Main)) }
+    val page = pages.last()
+    fun go(next: Page) { pages = pages + next }
+    fun back() { if (pages.size > 1) pages = pages.dropLast(1) }
     val context = LocalContext.current
     val pending by store.pendingCount.collectAsStateWithLifecycle()
+    val notes by store.notes.collectAsStateWithLifecycle()
+    val sending by store.sending.collectAsStateWithLifecycle()
+    // The recording that is open in the player or in the delete question.
+    var selected by remember { mutableStateOf<WatchNote?>(null) }
+    val openNote = selected?.takeIf { Page.Note in pages || Page.Delete in pages }
+    // The phone may confirm it while it is open, so the state on screen follows the store.
+    val shownNote = openNote?.let { note -> notes.find { it.id == note.id } ?: note }
+    val player = remember(openNote?.id) { openNote?.let { NotePlayer(context, it.audio) } }
+    DisposableEffect(player) {
+        val id = openNote?.id
+        if (id != null) store.hold(id)
+        onDispose {
+            player?.release()
+            if (id != null) store.release(id)
+        }
+    }
+    // No playback behind the watch face or the delete question.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player?.pause() }
+    LaunchedEffect(page) { if (page != Page.Note) player?.pause() }
+    // The list and its menu entry go away with the last recording, and while a new one is being recorded.
+    val listAvailable = notes.isNotEmpty() && !state.recording
+    LaunchedEffect(listAvailable) {
+        if (!listAvailable && Page.Recordings in pages) pages = if (state.recording) listOf(Page.Main) else listOf(Page.Main, Page.Menu)
+    }
     val sendState by store.sendTracker.state.collectAsStateWithLifecycle()
     // Collected here, not in the menu, so the menu opens already knowing whether the phone has stopped answering.
     var notConfirmed by remember { mutableStateOf(false) }
@@ -263,16 +320,19 @@ private fun Screen(
     fun openMenu() {
         scope.launch {
             menuEnter.snapTo(0f)
-            page = Page.Menu
+            pages = listOf(Page.Main, Page.Menu)
             drag.snapTo(0f)
             menuEnter.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
         }
     }
-    BackHandler(enabled = page != Page.Main) { page = if (page == Page.Settings) Page.Menu else Page.Main }
+    BackHandler(enabled = page != Page.Main) { back() }
 
     // Graphite in the middle fading to black at the rim, so it blends into the watch's black bezel.
     val fade = remember { Brush.radialGradient(0.55f to Graphite, 1f to Color.Black) }
-    Scaffold(modifier = Modifier.background(fade), timeText = { TimeText() }) {
+    // The time makes room: it scrolls away with a list, and the pages of a single recording need the space.
+    val timeScroll = remember { mutableStateOf<Modifier>(Modifier) }
+    val timeText: @Composable () -> Unit = { if (page != Page.Note && page != Page.Delete) TimeText(timeScroll.value) }
+    Scaffold(modifier = Modifier.background(fade), timeText = timeText) {
         @Composable
         fun Render(p: Page) = when (p) {
             Page.Menu -> MenuPage(
@@ -281,14 +341,40 @@ private fun Screen(
                     translationY = (1f - menuEnter.value) * 56.dp.toPx()
                 },
                 pending = pending,
-                sendStatus = sendState.status,
-                notConfirmed = notConfirmed,
+                problem = sendProblem(sendState.status, notConfirmed),
+                hasRecordings = listAvailable,
                 onOpenOnPhone = onOpenOnPhone,
+                onRecordings = { go(Page.Recordings) },
+                onSettings = { go(Page.Settings) },
+            )
+            Page.Settings -> SettingsPage(onKeepDays = { go(Page.KeepDays) })
+            Page.KeepDays -> KeepDaysPage()
+            Page.Recordings -> RecordingsPage(
+                notes = notes,
+                sending = sending,
+                pending = pending,
+                sendStatus = sendState.status,
+                problem = sendProblem(sendState.status, notConfirmed),
                 // A second tap while sending would stop the running pass and send its note again.
                 onSendNow = { if (!NoteSender.isSending) SendWorker.enqueue(context, now = true, manual = true) },
-                onSettings = { page = Page.Settings },
+                onOpen = { selected = it; go(Page.Note) },
+                onDelete = { selected = it; go(Page.Delete) },
             )
-            Page.Settings -> SettingsPage()
+            Page.Note -> if (shownNote != null && player != null) {
+                NotePage(shownNote, player, canDelete = sending != shownNote.id, onDelete = { go(Page.Delete) })
+            } else Unit
+            Page.Delete -> if (shownNote != null) {
+                DeletePage(
+                    sent = shownNote.sent,
+                    onCancel = { back() },
+                    onDelete = {
+                        player?.pause()
+                        // Refused while it is just being sent: then it is still in the list.
+                        store.delete(shownNote.id)
+                        pages = listOf(Page.Main, Page.Menu, Page.Recordings)
+                    },
+                )
+            } else Unit
             Page.Main -> Box(
                 modifier = Modifier.fillMaxSize()
                     // Swiping up (the page follows the finger) or a long press opens the menu, like on the reference recorder.
@@ -321,12 +407,16 @@ private fun Screen(
             Render(Page.Main)
         } else {
             // Swiping right goes back one screen (showing it underneath) instead of leaving the app.
-            val previous = if (page == Page.Settings) Page.Menu else Page.Main
+            val previous = pages[pages.size - 2]
             SwipeToDismissBox(
-                onDismissed = { page = previous },
+                onDismissed = { back() },
                 backgroundKey = previous,
                 contentKey = page,
-            ) { isBackground -> Render(if (isBackground) previous else page) }
+            ) { isBackground ->
+                CompositionLocalProvider(LocalTimeScroll provides if (isBackground) null else timeScroll) {
+                    Render(if (isBackground) previous else page)
+                }
+            }
         }
     }
 }
@@ -395,7 +485,7 @@ private fun MainPage(
                 pulse = !state.paused,
                 onClick = onPause,
             )
-            SideButton(R.drawable.ic_check, R.string.save, onSave)
+            SideButton(R.drawable.ic_check, R.string.save, onClick = onSave)
         }
         Spacer(Modifier.height(8.dp))
         Text(formatElapsed(elapsed), style = MaterialTheme.typography.title2, color = GoldText, textAlign = TextAlign.Center)
@@ -458,23 +548,44 @@ private fun RoundButton(icon: Int, description: Int, size: Int, iconSize: Int, p
 }
 
 @Composable
-private fun SideButton(icon: Int, description: Int, onClick: () -> Unit) {
+private fun SideButton(
+    icon: Int,
+    description: Int,
+    background: Color = Raised,
+    tint: Color = Ink,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = Modifier.requiredSize(36.dp),
-        colors = ButtonDefaults.buttonColors(backgroundColor = Raised),
+        colors = ButtonDefaults.buttonColors(backgroundColor = background),
     ) {
         Icon(
             painter = painterResource(icon),
             contentDescription = stringResource(description),
             modifier = Modifier.size(22.dp),
-            tint = Ink,
+            tint = if (enabled) tint else tint.copy(alpha = 0.38f),
         )
     }
 }
 
 /** The visible area of the surrounding [WatchList], for [shrinkAtRim]. */
 private val LocalViewport = compositionLocalOf<() -> LayoutCoordinates?> { { null } }
+
+/** Where the page in front puts how the time scrolls away; null for a page that only shows through behind it. */
+private val LocalTimeScroll = compositionLocalOf<MutableState<Modifier>?> { null }
+
+/** Lets the time at the top scroll away with this page's list. */
+@Composable
+private fun TimeScrollsAway(scroll: Modifier) {
+    val time = LocalTimeScroll.current
+    DisposableEffect(time, scroll) {
+        time?.value = scroll
+        onDispose { if (time?.value === scroll) time.value = Modifier }
+    }
+}
 
 /** Makes a row of a [WatchList] smaller towards the top and bottom, where the round screen gets narrow. */
 @Composable
@@ -503,6 +614,7 @@ private fun WatchList(modifier: Modifier = Modifier, content: @Composable Column
     val scroll = rememberScrollState()
     val focus = rememberActiveFocusRequester()
     val viewport = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    TimeScrollsAway(remember(scroll) { Modifier.scrollAway(scroll) })
     CompositionLocalProvider(LocalViewport provides { viewport[0] }) {
         Column(
             modifier = modifier
@@ -518,8 +630,24 @@ private fun WatchList(modifier: Modifier = Modifier, content: @Composable Column
     }
 }
 
+/** What keeps the queued notes from being delivered, null when nothing is wrong. */
+private fun sendProblem(status: SendStatus, notConfirmed: Boolean): Int? = when {
+    notConfirmed -> R.string.status_no_confirmation
+    status == SendStatus.PHONE_UNREACHABLE -> R.string.status_phone_unreachable
+    status == SendStatus.FAILED -> R.string.status_send_failed
+    else -> null
+}
+
 @Composable
-private fun MenuPage(modifier: Modifier = Modifier, pending: Int, sendStatus: SendStatus, notConfirmed: Boolean, onOpenOnPhone: () -> Unit, onSendNow: () -> Unit, onSettings: () -> Unit) {
+private fun MenuPage(
+    modifier: Modifier = Modifier,
+    pending: Int,
+    problem: Int?,
+    hasRecordings: Boolean,
+    onOpenOnPhone: () -> Unit,
+    onRecordings: () -> Unit,
+    onSettings: () -> Unit,
+) {
     WatchList(modifier) {
         Chip(
             onClick = onOpenOnPhone,
@@ -528,24 +656,22 @@ private fun MenuPage(modifier: Modifier = Modifier, pending: Int, sendStatus: Se
             icon = { Icon(painterResource(R.drawable.ic_phone), null, tint = GoldText) },
             colors = ChipDefaults.secondaryChipColors(),
         )
-        if (pending > 0) {
-            Chip(
-                onClick = onSendNow,
-                modifier = Modifier.fillMaxWidth().shrinkAtRim(),
-                label = { Text(stringResource(R.string.waiting_to_send, pending)) },
-                secondaryLabel = {
-                    val problem = when {
-                        notConfirmed -> R.string.status_no_confirmation
-                        sendStatus == SendStatus.PHONE_UNREACHABLE -> R.string.status_phone_unreachable
-                        sendStatus == SendStatus.FAILED -> R.string.status_send_failed
-                        else -> null
-                    }
-                    val idle = if (sendStatus == SendStatus.IDLE) R.string.send_now else R.string.sending
+        if (hasRecordings) {
+            val waiting: (@Composable RowScope.() -> Unit)? = if (pending == 0) null else {
+                {
+                    // Red says that sending is stuck; the list tells why.
                     Text(
-                        stringResource(problem ?: idle),
+                        stringResource(R.string.waiting_to_send, pending),
                         color = if (problem == null) Color.Unspecified else MaterialTheme.colors.error,
                     )
-                },
+                }
+            }
+            Chip(
+                onClick = onRecordings,
+                modifier = Modifier.fillMaxWidth().shrinkAtRim(),
+                label = { Text(stringResource(R.string.recordings)) },
+                secondaryLabel = waiting,
+                icon = { Icon(painterResource(R.drawable.ic_list), null, tint = GoldText) },
                 colors = ChipDefaults.secondaryChipColors(),
             )
         }
@@ -559,12 +685,240 @@ private fun MenuPage(modifier: Modifier = Modifier, pending: Int, sendStatus: Se
     }
 }
 
+/**
+ * The recordings on the watch: queued ones first, then the copies of sent ones. A lazy list, unlike [WatchList]: with "Delete
+ * after sync" off there can be hundreds.
+ */
+@OptIn(ExperimentalWearFoundationApi::class)
 @Composable
-private fun SettingsPage() {
+private fun RecordingsPage(
+    notes: List<WatchNote>,
+    sending: String?,
+    pending: Int,
+    sendStatus: SendStatus,
+    problem: Int?,
+    onSendNow: () -> Unit,
+    onOpen: (WatchNote) -> Unit,
+    onDelete: (WatchNote) -> Unit,
+) {
+    val list = rememberLazyListState()
+    val focus = rememberActiveFocusRequester()
+    val viewport = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    TimeScrollsAway(remember(list) { Modifier.scrollAway(list) })
+    CompositionLocalProvider(LocalViewport provides { viewport[0] }) {
+        LazyColumn(
+            state = list,
+            modifier = Modifier
+                .fillMaxSize()
+                .onPlaced { viewport[0] = it }
+                .rotaryScrollable(RotaryScrollableDefaults.behavior(list), focus),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            item(key = "title") {
+                Text(stringResource(R.string.recordings), style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center)
+            }
+            if (pending > 0) {
+                item(key = "send") {
+                    Chip(
+                        onClick = onSendNow,
+                        modifier = Modifier.fillMaxWidth().shrinkAtRim(),
+                        label = { Text(stringResource(R.string.send_now)) },
+                        secondaryLabel = {
+                            Text(
+                                when {
+                                    problem != null -> stringResource(problem)
+                                    sendStatus == SendStatus.IDLE -> stringResource(R.string.waiting_to_send, pending)
+                                    else -> stringResource(R.string.sending)
+                                },
+                                color = if (problem == null) Color.Unspecified else MaterialTheme.colors.error,
+                            )
+                        },
+                        colors = ChipDefaults.secondaryChipColors(),
+                    )
+                }
+            }
+            items(notes, key = { it.id }) { note ->
+                NoteRow(note, canDelete = sending != note.id, onOpen = { onOpen(note) }, onDelete = { onDelete(note) })
+            }
+        }
+    }
+}
+
+/** One recording: tapping it opens the player; the bin has the right end of the row to itself, over the full height. */
+@Composable
+private fun NoteRow(note: WatchNote, canDelete: Boolean, onOpen: () -> Unit, onDelete: () -> Unit) {
+    val label = noteLabel(LocalContext.current, note.startedAt)
+    val deleteLabel = stringResource(R.string.delete) + ", " + label
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .shrinkAtRim()
+            .heightIn(min = 52.dp)
+            .height(IntrinsicSize.Min)
+            .clip(RoundedCornerShape(26.dp))
+            .background(MaterialTheme.colors.surface),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .clickable(role = Role.Button, onClick = onOpen)
+                .padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                painterResource(if (note.sent) R.drawable.ic_check else R.drawable.ic_waiting),
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+                tint = if (note.sent) MaterialTheme.colors.onSurfaceVariant else GoldText,
+            )
+            Column {
+                Text(label, style = MaterialTheme.typography.button, maxLines = 2)
+                Text(
+                    stringResource(if (note.sent) R.string.note_sent else R.string.note_waiting, formatLength(note.durationMs)),
+                    style = MaterialTheme.typography.caption2,
+                    color = if (note.sent) MaterialTheme.colors.onSurfaceVariant else GoldText,
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .width(48.dp)
+                .fillMaxHeight()
+                .clickable(enabled = canDelete, role = Role.Button, onClick = onDelete)
+                .semantics { contentDescription = deleteLabel },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(36.dp).background(Bin, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(
+                    painterResource(R.drawable.ic_delete),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = if (canDelete) Ink else Ink.copy(alpha = 0.38f),
+                )
+            }
+        }
+    }
+}
+
+/** The player: play/pause, a ring at the rim for the position, and delete. The crown changes the volume. */
+@OptIn(ExperimentalWearFoundationApi::class)
+@Composable
+private fun NotePage(note: WatchNote, player: NotePlayer, canDelete: Boolean, onDelete: () -> Unit) {
+    val context = LocalContext.current
+    val audio = remember { context.getSystemService(AudioManager::class.java) }
+    val focus = rememberActiveFocusRequester()
+    val turned = remember { floatArrayOf(0f) }
+    LaunchedEffect(player.playing) {
+        while (player.playing) {
+            player.update()
+            delay(200)
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onRotaryScrollEvent { event ->
+                turned[0] += event.verticalScrollPixels
+                if (abs(turned[0]) >= VOLUME_STEP_PX) {
+                    val direction = if (turned[0] > 0f) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+                    turned[0] = 0f
+                    audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
+                }
+                true
+            }
+            .focusRequester(focus)
+            .focusable(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.fillMaxSize().padding(4.dp)) {
+            val stroke = Stroke(4.dp.toPx(), cap = StrokeCap.Round)
+            val part = (player.positionMs.toFloat() / note.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+            drawCircle(Raised, size.minDimension / 2, style = stroke)
+            if (part > 0f) drawArc(Gold, -90f, 360f * part, useCenter = false, style = stroke)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(noteLabel(context, note.startedAt), style = MaterialTheme.typography.title3, color = GoldText, maxLines = 1)
+            Text(
+                stringResource(if (note.sent) R.string.status_sent else R.string.status_waiting),
+                style = MaterialTheme.typography.caption2,
+                color = if (note.sent) MaterialTheme.colors.onSurfaceVariant else GoldText,
+            )
+            Spacer(Modifier.height(4.dp))
+            RoundButton(
+                if (player.playing) R.drawable.ic_pause else R.drawable.ic_play,
+                if (player.playing) R.string.pause else R.string.play,
+                68,
+                34,
+                onClick = player::toggle,
+            )
+            val length = formatLength(note.durationMs)
+            Text(
+                when {
+                    player.failed -> stringResource(R.string.play_failed)
+                    player.playing || player.positionMs > 0L -> formatLength(player.positionMs) + " / " + length
+                    else -> length
+                },
+                style = MaterialTheme.typography.body2,
+                color = if (player.failed) MaterialTheme.colors.error else Ink,
+            )
+            Spacer(Modifier.height(4.dp))
+            SideButton(R.drawable.ic_delete, R.string.delete, enabled = canDelete, onClick = onDelete)
+        }
+    }
+}
+
+/** Asks before deleting. A queued recording exists nowhere else, which is said clearly; of a sent one only the copy goes. */
+@Composable
+private fun DeletePage(sent: Boolean, onCancel: () -> Unit, onDelete: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            stringResource(if (sent) R.string.delete_sent_question else R.string.delete_waiting_question),
+            style = MaterialTheme.typography.title3,
+            color = GoldText,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(8.dp))
+        if (!sent) {
+            Text(
+                stringResource(R.string.delete_waiting_warning),
+                style = MaterialTheme.typography.body2,
+                color = MaterialTheme.colors.error,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Text(
+            stringResource(if (sent) R.string.delete_sent_text else R.string.delete_waiting_text),
+            style = MaterialTheme.typography.body2,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            SideButton(R.drawable.ic_close, android.R.string.cancel, onClick = onCancel)
+            if (sent) {
+                SideButton(R.drawable.ic_check, R.string.delete, onClick = onDelete)
+            } else {
+                SideButton(R.drawable.ic_delete, R.string.delete, background = MaterialTheme.colors.error, tint = Graphite, onClick = onDelete)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsPage(onKeepDays: () -> Unit) {
     val context = LocalContext.current
     val settings = remember { WatchSettings.get(context) }
     val autoSync by settings.autoSync.collectAsStateWithLifecycle()
     val deleteAfterSync by settings.deleteAfterSync.collectAsStateWithLifecycle()
+    val keepDays by settings.keepDays.collectAsStateWithLifecycle()
     WatchList {
         Text(stringResource(R.string.settings), style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center)
         ToggleChip(
@@ -584,6 +938,45 @@ private fun SettingsPage() {
             label = { Text(stringResource(R.string.delete_after_sync)) },
             toggleControl = { Icon(ToggleChipDefaults.switchIcon(deleteAfterSync), null) },
         )
+        if (!deleteAfterSync) {
+            Chip(
+                onClick = onKeepDays,
+                modifier = Modifier.fillMaxWidth().shrinkAtRim(),
+                label = { Text(stringResource(R.string.delete_on_watch)) },
+                secondaryLabel = { Text(keepDaysLabel(keepDays)) },
+                colors = ChipDefaults.secondaryChipColors(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun keepDaysLabel(days: Int): String =
+    if (days == 0) stringResource(R.string.never) else pluralStringResource(R.plurals.after_days, days, days)
+
+/** How long sent recordings stay on the watch. A new choice takes effect with the next housekeeping, not under the finger. */
+@Composable
+private fun KeepDaysPage() {
+    val context = LocalContext.current
+    val settings = remember { WatchSettings.get(context) }
+    val keepDays by settings.keepDays.collectAsStateWithLifecycle()
+    WatchList {
+        Text(stringResource(R.string.delete_on_watch), style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center)
+        Text(
+            stringResource(R.string.delete_on_watch_hint),
+            style = MaterialTheme.typography.caption2,
+            color = MaterialTheme.colors.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        for (days in WatchSettings.KEEP_DAYS) {
+            ToggleChip(
+                checked = days == keepDays,
+                onCheckedChange = { settings.setKeepDays(days) },
+                modifier = Modifier.fillMaxWidth().shrinkAtRim(),
+                label = { Text(keepDaysLabel(days)) },
+                toggleControl = { Icon(ToggleChipDefaults.radioIcon(days == keepDays), null) },
+            )
+        }
     }
 }
 

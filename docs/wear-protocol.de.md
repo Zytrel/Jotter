@@ -58,8 +58,11 @@ Beide Apps müssen dieselbe **Application-ID** nutzen (`app.jotter` auf dem Hand
 
 ## Uhr-Einstellungen, die die Auslieferung beeinflussen
 
-- **Auto-Sync zum Handy** (Standard: an). Aus: Fertige Notizen bleiben auf der Uhr in der Warteschlange und werden nur gesendet, wenn die Nutzerin oder der Nutzer im Uhr-Menü "Jetzt senden" antippt. Beim Einschalten werden die wartenden Notizen sofort gesendet. Das Übertragungsprotokoll ändert sich nicht.
+- **Auto-Sync zum Handy** (Standard: an). Aus: Fertige Notizen bleiben auf der Uhr in der Warteschlange und werden nur gesendet, wenn die Nutzerin oder der Nutzer im Uhr-Menü unter "Aufnahmen" auf "Jetzt senden" tippt. Beim Einschalten werden die wartenden Notizen sofort gesendet. Das Übertragungsprotokoll ändert sich nicht.
 - **Nach Sync löschen** (Standard: an). Aus: Nach dem Ack des Handys entfernt die Uhr die Notiz aus ihrer Warteschlange, behält aber die Audiodatei. Die obigen Ack-Regeln bleiben unverändert.
+- **Von der Uhr löschen** (nie oder nach 1, 7 oder 30 Tagen; Standard: nie; nur sichtbar, solange "Nach Sync löschen" aus ist). Entfernt eine behaltene Aufnahme so viele Tage nach dem Ack des Handys. Aufnahmen, die das Handy noch nicht bestätigt hat, werden nie automatisch entfernt.
+
+Der Menüeintrag "Aufnahmen" (nur vorhanden, solange Audio auf der Uhr liegt) listet die wartenden und die behaltenen Aufnahmen zum Abspielen und Löschen. Vor dem Löschen einer wartenden wird gewarnt, weil sie nirgends sonst liegt; eine Aufnahme, die gerade gesendet wird, lässt sich nicht löschen. Das Handy erfährt nichts vom Löschen.
 
 ## Auf dem Handy öffnen (Uhr-Menü)
 

@@ -58,8 +58,11 @@ Both apps must use the same **application id** (`app.jotter` on the phone, `app.
 
 ## Watch settings that affect delivery
 
-- **Auto sync to phone** (default on). Off: finished notes stay queued on the watch and are only sent when the user taps "Send now" in the watch menu. Switching it on sends the queued notes right away. The wire protocol does not change.
+- **Auto sync to phone** (default on). Off: finished notes stay queued on the watch and are only sent when the user taps "Send now" in the watch menu under "Recordings". Switching it on sends the queued notes right away. The wire protocol does not change.
 - **Delete after sync** (default on). Off: after the phone's ack the watch removes the note from its queue but keeps the audio file. The ack rules above are unchanged.
+- **Delete on watch** (never, or after 1, 7 or 30 days; default never; only shown while "Delete after sync" is off). Removes a kept recording that many days after the phone's ack. Recordings the phone has not acknowledged are never removed automatically.
+
+The menu entry "Recordings" (only there while audio is on the watch) lists the queued and the kept recordings to play or delete them. Deleting a queued one asks first, because it exists nowhere else; a recording that is just being sent cannot be deleted. The phone is not told about deletions.
 
 ## Open on phone (watch menu)
 
