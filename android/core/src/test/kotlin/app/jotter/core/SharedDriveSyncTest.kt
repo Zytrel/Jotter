@@ -43,6 +43,8 @@ class SharedDriveSyncTest {
         lateinit var play: (JsonArray) -> Unit
         var failUpdateAt = 0
         var updates = 0
+        /** The next new file arrives, but its answer is lost: it is passed here and the upload fails. */
+        var loseAnswer: ((Item) -> Unit)? = null
 
         fun get(id: String) = items.single { it.file.id == id && !it.trashed }
 
@@ -75,6 +77,7 @@ class SharedDriveSyncTest {
         }
         override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, content: () -> InputStream): RemoteFile {
             val item = put(name, content().readBytes().decodeToString(), noteId)
+            loseAnswer?.let { lost -> loseAnswer = null; lost(item); throw java.io.IOException("answer lost") }
             once({ afterUpload }) { afterUpload = null }
             return item.file
         }
@@ -191,11 +194,12 @@ class SharedDriveSyncTest {
             drive.duringDownload = step["duringDownload"]?.jsonArray
             drive.afterUpload = step["afterUpload"]?.jsonArray
             drive.failUpdateAt = step["failUpdateAt"]?.jsonPrimitive?.int?.let { drive.updates + it } ?: 0
+            str(step["loseAnswer"])?.let { alias -> drive.loseAnswer = { aliases[alias] = it } }
             val fails = step["fails"]?.jsonPrimitive?.boolean == true
             device.folder.locked = step["locked"]?.let(::strings).orEmpty().toSet()
             val error = runCatching { sync(device) }.exceptionOrNull()
             device.folder.locked = emptySet()
-            drive.duringDownload = null; drive.afterUpload = null; drive.failUpdateAt = 0
+            drive.duringDownload = null; drive.afterUpload = null; drive.failUpdateAt = 0; drive.loseAnswer = null
             if (fails) assertTrue(error != null, "the sync was expected to fail")
             else if (error != null) throw AssertionError("sync on $which failed", error)
         }

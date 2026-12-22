@@ -78,7 +78,8 @@ Steps:
 - `{"sync": d}`: one sync run on that device. Optional: `duringDownload` / `afterUpload` (steps played once, while the next
   file comes down / right after the next upload), `failUpdateAt` (the n-th content update of this run fails, as when the
   connection drops) with `"fails": true` (the run is expected to stop with an error), `locked` (names of local files that cannot
-  be read during this run, as when another program has them open).
+  be read during this run, as when another program has them open), `loseAnswer`
+  (an alias: the first new file of this run arrives on Drive under it, but the answer is lost; use with `"fails": true`).
 
 `expect`:
 
