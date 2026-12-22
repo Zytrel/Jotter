@@ -154,6 +154,15 @@ public class SharedDriveSyncTests
         });
         Device DeviceOf(JsonObject step) => devices[Str(step["device"]) ?? devices.Keys.First()];
 
+        // "origin": the Drive file is an edit of this content, kept as a version unless "keptOriginal" is false.
+        static void Edited(SharedDrive.Item item, JsonObject step)
+        {
+            if (Str(step["origin"]) is not { } original) return;
+            var sha = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(original)));
+            var kept = step["keptOriginal"]?.GetValue<bool>() != false;
+            item.Meta = item.Meta with { AudioMark = "N", AudioOrigin = sha, OriginRevision = kept ? "original" : null, OriginRevisionFor = kept ? sha : null };
+        }
+
         void Apply(JsonObject step)
         {
             if (step["drive"] is JsonNode op)
@@ -163,8 +172,12 @@ public class SharedDriveSyncTests
                     case "put":
                         var item = drive.Put(Str(step["name"])!, Str(step["content"])!, Str(step["noteId"]), step["created"]?.GetValue<long>());
                         if (Str(step["as"]) is { } alias) aliases[alias] = item;
+                        Edited(item, step);
                         break;
-                    case "change": drive.Change(aliases[Str(step["file"])!], Str(step["name"]), Str(step["content"])); break;
+                    case "change":
+                        drive.Change(aliases[Str(step["file"])!], Str(step["name"]), Str(step["content"]));
+                        Edited(aliases[Str(step["file"])!], step);
+                        break;
                     case "trash": aliases[Str(step["file"])!].Trashed = true; break;
                     default: throw new InvalidDataException("Unknown drive step " + op);
                 }

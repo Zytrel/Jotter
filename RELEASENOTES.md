@@ -15,6 +15,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 ### Fixed
 
 - Windows and Android: a file that is in use no longer stops Google Drive sync; it follows on the next sync.
+- Windows and Android: a recording that arrives a second time no longer shows up as a duplicate note.
 
 ## 1.1.3-Alpha2 (2026-12-21)
 
