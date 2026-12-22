@@ -6,7 +6,7 @@ using Jotter.Core;
 namespace Jotter.Local;
 
 /// <summary>
-/// The CUDA build of llama.cpp (ggml.dll) imports ggml-cpu.dll, which ships in four CPU variants with the same file name.
+/// The GPU build of llama.cpp (ggml.dll) imports ggml-cpu.dll, which ships in four CPU variants with the same file name.
 /// They live in "llama-cpu\&lt;variant&gt;\" next to the app. Loading the best one this CPU supports before LLamaSharp starts
 /// lets Windows resolve ggml.dll's import to the already loaded module. Their own import of ggml-base.dll is preloaded the same way.
 /// </summary>

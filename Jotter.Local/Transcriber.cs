@@ -26,7 +26,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     readonly List<WhisperFactory> abandoned = [];   // contexts of timed-out runs stay alive: disposing them while native code still runs could crash
     WhisperFactory? factory;
     bool usingGpu;
-    /// <summary>True once the model is loaded and runs on the GPU (the CUDA runtime was really loaded).</summary>
+    /// <summary>True once the model is loaded and runs on the GPU (the Vulkan runtime was really loaded).</summary>
     public bool UsingGpu => usingGpu;
     public bool Loaded => factory != null;
     /// <summary>The model that is loaded (or will be tried first): the CPU one after a fallback.</summary>
@@ -51,7 +51,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         this.modelDir = modelDir;
         this.device = device;
         this.onGpuFailed = onGpuFailed;
-        this.gpuBackend = gpuBackend ?? new CudaBackend();
+        this.gpuBackend = gpuBackend ?? new VulkanBackend();
         Directory.CreateDirectory(modelDir);
         Use(type);
     }
@@ -82,7 +82,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     public bool Failed => setupFailure != null;
 
     /// <summary>
-    /// Makes the model ready once. A failure (download, missing CUDA, damaged file) is remembered and thrown again for every later call
+    /// Makes the model ready once. A failure (download, missing runtime, damaged file) is remembered and thrown again for every later call
     /// without touching the disk, network or GPU again. A new instance (the Retry button) tries again.
     /// </summary>
     async Task EnsureAsync(CancellationToken ct)
@@ -141,6 +141,13 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
                 onGpuFailed?.Invoke(msg + " Jotter uses the CPU instead.", false);
             }
             else Log.Info($"{gpuBackend.Name} check passed");
+            if (tryGpu && !gpuBackend.HasRoom(NeededMb(preferred)))
+            {
+                const string full = "the graphics card does not have enough free memory.";
+                if (device == WhisperDevice.Gpu) throw new InvalidOperationException("\"Graphics card only\" is selected, but " + full);
+                tryGpu = false;
+                onGpuFailed?.Invoke("Jotter uses the CPU: " + full, false);
+            }
         }
 
         Use(tryGpu || cpuModel == null ? preferred : cpuModel.Value);
@@ -191,8 +198,14 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
             "Details are in the log file; the Visual C++ runtime or a graphics driver problem can also cause this.", first);
     }
 
+    /// <summary>Video memory to load a model and run it (measured: turbo about 2.3 GB, small 1 GB).</summary>
+    static long NeededMb(GgmlType t) => MinBytes(t) / 1_000_000 + 800;
+    /// <summary>Video memory one run takes on top of the loaded model.</summary>
+    const long RunMb = 600;
+
     void Load(bool useGpu)
     {
+        using var card = useGpu ? GpuMarker.Enter() : null;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         Log.Info($"Loading Whisper model {Path.GetFileName(modelPath)} ({SizeOf(modelPath)}), requested device: {(useGpu ? "GPU" : "CPU")}");
         // Flash attention is switched off explicitly: it is the least tested path on older GPUs.
@@ -241,6 +254,15 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         }
         var seconds = Seconds(bytes.Length);
 
+        // Another program may have filled the card since the model was loaded.
+        if (usingGpu && device == WhisperDevice.Auto && !gpuBackend.HasRoom(RunMb))
+        {
+            factory!.Dispose(); factory = null; usingGpu = false;
+            await SelectAsync(false, ct);
+            Load(false);
+            onGpuFailed?.Invoke("Jotter uses the CPU: the graphics card does not have enough free memory.", false);
+        }
+
         try { return await RunAsync(bytes, seconds, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException && usingGpu && device == WhisperDevice.Auto)
         {
@@ -262,6 +284,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     {
         var f = factory!;
         var gpu = usingGpu;
+        using var card = gpu ? GpuMarker.Enter() : null;
         var limit = Limit(gpu, seconds);
         Log.Info($"Transcribing {seconds:0.0} s of audio on the {(gpu ? "GPU" : "CPU")} ({type}, language {language}, limit {limit.TotalSeconds:0} s)");
         var sw = System.Diagnostics.Stopwatch.StartNew();

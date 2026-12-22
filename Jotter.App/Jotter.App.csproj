@@ -31,7 +31,7 @@
   </ItemGroup>
   <ItemGroup>
     <!--
-      The CUDA backend's ggml.dll imports ggml-cpu.dll, which only the (excluded) CPU backend ships. Without it llama.dll never
+      The Vulkan backend's ggml.dll imports ggml-cpu.dll, which only the (excluded) CPU backend ships. Without it llama.dll never
       loads ("The native library cannot be correctly loaded"). Ship every CPU variant in its own folder; LlamaCpuBackend preloads
       the one this CPU supports before LLamaSharp starts.
     -->

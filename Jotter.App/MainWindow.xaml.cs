@@ -1261,7 +1261,7 @@ public partial class MainWindow : Window
     (string Model, WhisperDevice Device, string? CpuModel) PlannedWhisper()
     {
         var device = settings.WhisperDevice switch { "gpu" => WhisperDevice.Gpu, "cpu" => WhisperDevice.Cpu, _ => WhisperDevice.Auto };
-        if (device == WhisperDevice.Auto && PlatformServices.GpuBackend.PreferCpu(Gpu))
+        if (device == WhisperDevice.Auto && (App.CardFailedLastTime || PlatformServices.GpuBackend.PreferCpu(Gpu)))
             device = WhisperDevice.Cpu;   // old or small cards: CPU is the reliable default (the user can still force the GPU in the settings)
         if (settings.WhisperModel != "auto") return (settings.WhisperModel, device, null);
         var model = WhisperModels.Recommend(Gpu?.Name, Gpu?.VramMb);
@@ -1283,7 +1283,7 @@ public partial class MainWindow : Window
         var autoDevice = settings.WhisperDevice == "auto";
         if (autoDevice && device == WhisperDevice.Cpu)
         {
-            Log.Info("Graphics card is old or has less than 6 GB: using the CPU for transcription (setting 'Graphics card only' overrides this)");
+            Log.Info(App.CardFailedLastTime ? "Using the CPU for transcription after the graphics card failed last time" : "Graphics card is old or has less than 6 GB: using the CPU for transcription (setting 'Graphics card only' overrides this)");
         }
         Log.Info($"Whisper model: {modelId} (setting '{settings.WhisperModel}'), device setting: {device}, GPU: {(Gpu == null ? "unknown" : Gpu.Name + ", " + Gpu.VramMb + " MB")}");
         plannedGpu = device != WhisperDevice.Cpu;
@@ -1317,7 +1317,7 @@ public partial class MainWindow : Window
         s.Whisper = whisperCache;
         // Speech and title model do not fit into a small card together (turbo plus title model ran several times slower on 4 GB):
         // there the title model runs on the CPU whenever the speech model uses the card.
-        var llmOnGpu = device == WhisperDevice.Cpu || !(Gpu?.VramMb < 6000);
+        var llmOnGpu = !App.CardFailedLastTime && (device == WhisperDevice.Cpu || !(Gpu?.VramMb < 6000));
         if (llmCache != null && (!settings.UseLlm || llmCache.Failed || llmCache.UsesGpu != llmOnGpu)) { llmCache.Dispose(); llmCache = null; }
         if (settings.UseLlm) llmCache ??= new LocalLlm(ModelsDir, Report, AskRepair, PlatformServices.GpuBackend, llmOnGpu);
         s.Llm = llmCache;

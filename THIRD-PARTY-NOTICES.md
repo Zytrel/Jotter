@@ -9,10 +9,10 @@ Jotter is licensed under the GNU General Public License, version 3 or (at your o
 | Component | License | Link |
 | --- | --- | --- |
 | Whisper.net 1.8.1 | MIT | https://github.com/sandrohanea/whisper.net |
-| Whisper.net.Runtime and Whisper.net.Runtime.Cuda (native whisper.cpp / ggml builds, Windows x64 CPU and CUDA) | MIT | https://github.com/sandrohanea/whisper.net |
+| Whisper.net.Runtime and Whisper.net.Runtime.Vulkan (native whisper.cpp / ggml builds, Windows x64 CPU and Vulkan) | MIT | https://github.com/sandrohanea/whisper.net |
 | whisper.cpp / ggml (inside the runtimes above) | MIT | https://github.com/ggml-org/whisper.cpp |
 | LLamaSharp 0.25.0 | MIT | https://github.com/SciSharp/LLamaSharp |
-| LLamaSharp.Backend.Cpu and LLamaSharp.Backend.Cuda12 (native llama.cpp builds) | MIT | https://github.com/SciSharp/LLamaSharp |
+| LLamaSharp.Backend.Cpu and LLamaSharp.Backend.Vulkan (native llama.cpp builds) | MIT | https://github.com/SciSharp/LLamaSharp |
 | llama.cpp / ggml (inside the backends above) | MIT | https://github.com/ggml-org/llama.cpp |
 | NAudio 2.2.1 | MIT | https://github.com/naudio/NAudio |
 | System.Security.Cryptography.ProtectedData 8.0.0 | MIT | https://github.com/dotnet/runtime |
@@ -23,11 +23,9 @@ Build and test tooling only (not shipped): xunit (Apache-2.0), Microsoft.NET.Tes
 
 The MIT-licensed components keep their copyright notices; their full license texts are included in the respective NuGet packages and in the upstream repositories linked above.
 
-## NVIDIA CUDA
+## Vulkan
 
-The CUDA builds of whisper.cpp and llama.cpp (`ggml-cuda*.dll`) are compiled by the upstream projects against the NVIDIA CUDA Toolkit. Jotter does **not** ship separate NVIDIA DLLs such as `cudart64_*.dll` or `cublas64_*.dll`. For GPU use, the user needs a recent NVIDIA driver and the NVIDIA CUDA Toolkit 12 installed, which the user obtains from NVIDIA under NVIDIA's own license (the CUDA Toolkit EULA, https://docs.nvidia.com/cuda/eula/). The CUDA parts that are linked statically into the upstream `ggml-cuda` DLLs fall under the "Distributable Software" terms of that EULA, which allow redistribution as part of an application.
-
-If a future Jotter version bundles NVIDIA runtime DLLs, only files listed as distributable in the CUDA EULA (Attachment A) may be included, with the notices that the EULA requires, and this file must be updated. NVIDIA's license is proprietary and is not under the GPL; such DLLs would sit next to Jotter as separate programs and would keep NVIDIA's license.
+The GPU builds of whisper.cpp and llama.cpp (`ggml-vulkan*.dll`) use the Vulkan loader (`vulkan-1.dll`) that comes with the graphics driver. Jotter does not ship it.
 
 ## AI models (downloaded at runtime, not distributed with Jotter)
 

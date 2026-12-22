@@ -1,5 +1,7 @@
 using System.Threading;
 using Jotter.Core;
+using Jotter.Local;
+using System.IO;
 using System.Windows;
 
 namespace Jotter.App;
@@ -9,11 +11,16 @@ public partial class App : Application
     Mutex? single;
     EventWaitHandle? showEvent;
 
+    /// <summary>The last run ended in the middle of work on the graphics card (driver failure, or killed): this one leaves the card alone.</summary>
+    public static bool CardFailedLastTime { get; private set; }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         PlatformServices.Register();
         Jotter.Core.Log.Init(Settings.LogPath);
         Jotter.Core.Log.Info("Jotter " + VersionInfo.Text);
+        CardFailedLastTime = GpuMarker.Init(Path.Combine(Path.GetDirectoryName(Settings.LogPath)!, "gpu-running"));
+        if (CardFailedLastTime) Jotter.Core.Log.Error("The last run ended while the graphics card was working: using the CPU this time");
         // Unexpected errors: log, tell the user what happened, then close cleanly (tray icon removed, models released).
         DispatcherUnhandledException += (_, a) => { a.Handled = true; Crash("Unhandled UI exception", a.Exception); };
         AppDomain.CurrentDomain.UnhandledException += (_, a) =>

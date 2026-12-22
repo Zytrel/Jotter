@@ -10,7 +10,7 @@ static class PlatformServices
     public static IAudioPlayer AudioPlayer { get; } = new NAudioPlayer();
     public static IGpuDetector Gpu { get; } = new WindowsGpuDetector();
     /// <summary>The graphics card runtime for the local models.</summary>
-    public static IGpuBackend GpuBackend { get; } = new CudaBackend();
+    public static IGpuBackend GpuBackend { get; } = new VulkanBackend(() => Gpu.Detect()?.VramMb);
     public static IAudioTools CreateAudioTools(bool declick = false) => new AudioTools { Declick = declick };
     public static ITray CreateTray() => new NotifyIconTray();
 

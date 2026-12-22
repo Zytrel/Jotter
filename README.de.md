@@ -8,7 +8,7 @@ Jotter räumt deine Sprachnotizen automatisch auf. Es ist eine Windows-App (WPF,
 
 Die Windows-App: Sobald du einen Audio-Ordner gewählt hast, verarbeitet sie beim Öffnen jede Aufnahme darin, die noch keinen richtigen Namen hat:
 
-1. Transkribiert sie lokal mit Whisper (Nvidia-GPU über CUDA, sonst CPU).
+1. Transkribiert sie lokal mit Whisper (Grafikkarte über Vulkan, sonst CPU).
 2. Löscht Aufnahmen ohne Sprache.
 3. Sichert die Original-Aufnahme (Option in den Einstellungen, standardmäßig an; siehe unten) und normalisiert dann die Lautstärke.
 4. Erzeugt lokal einen kurzen Titel mit einem kleinen lokalen KI-Modell (Qwen2.5 3B über LLamaSharp, kein Cloud-Dienst). Ist das Modell nicht verfügbar oder in den Einstellungen abgeschaltet, wird ein regelbasierter Titel verwendet.
@@ -54,7 +54,7 @@ Die **Android-App** in [`android/`](android) (dunkle Oberfläche, eine Notizlist
 ## Voraussetzungen
 
 - Windows x64. Der Installer enthält die .NET-Laufzeit; nur eine selbst gebaute oder gezippte Version braucht die [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
-- Optional, für GPU-Tempo: NVIDIA CUDA Toolkit 12 (sonst läuft Whisper auf der CPU)
+- Optional, für GPU-Tempo: eine Grafikkarte mit aktuellem Treiber (sonst ist nichts zu installieren; ohne sie läuft Whisper auf der CPU)
 - Beim ersten Start wird einmalig das Whisper-Modell geladen (standardmäßig passend zum Videospeicher deiner Grafikkarte gewählt, z. B. "small" mit etwa 470 MB bei 4 GB, "large-v3-turbo" mit etwa 1,6 GB ab 8 GB) sowie das Titel-/Korrekturmodell (etwa 2 GB).
 
 ## Modelle und Einstellungen
@@ -142,7 +142,7 @@ dotnet test Jotter.Tests
 dotnet publish Jotter.App -c Release -r win-x64 --self-contained false -o out
 ```
 
-Der GitHub-Actions-Workflow (`.github/workflows/build.yml`) macht dasselbe (Test, Publish, Zip) bei jedem Push auf `main` und bei jedem Pull Request und lässt sich auch manuell starten: Reiter Actions, Build, Run workflow. Er lädt `Jotter-win-x64.zip` als Artefakt hoch (3 Tage aufbewahrt). Er legt nie Tags oder Releases an. Die GPU-Transkription selbst läuft nur auf einem PC mit Nvidia-GPU.
+Der GitHub-Actions-Workflow (`.github/workflows/build.yml`) macht dasselbe (Test, Publish, Zip) bei jedem Push auf `main` und bei jedem Pull Request und lässt sich auch manuell starten: Reiter Actions, Build, Run workflow. Er lädt `Jotter-win-x64.zip` als Artefakt hoch (3 Tage aufbewahrt). Er legt nie Tags oder Releases an. Die GPU-Transkription selbst läuft nur auf einem PC mit Grafikkarte.
 
 ## Aufbau
 

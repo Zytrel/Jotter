@@ -86,6 +86,10 @@ public class WhisperSupportTests
     [InlineData("NVIDIA GeForce GTX 1080", 8192L, false)]
     [InlineData("NVIDIA GeForce RTX 3060", 12288L, false)]
     [InlineData("NVIDIA GeForce GTX 750 Ti", 8192L, true)]
+    [InlineData("Intel(R) UHD Graphics 630", 8192L, true)]
+    [InlineData("AMD Radeon(TM) Graphics", 8192L, true)]
+    [InlineData("AMD Radeon RX 7800 XT", 16384L, false)]
+    [InlineData("Intel(R) Arc(TM) A770 Graphics", 16384L, false)]
     [InlineData(null, null, false)]
     public void Old_or_small_cards_prefer_cpu(string? name, long? mb, bool expected) => Assert.Equal(expected, WhisperModels.PreferCpu(name, mb));
 }
