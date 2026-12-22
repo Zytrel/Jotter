@@ -292,7 +292,15 @@ class DriveSync(
             val e = state[r.id]
             if (e == null) {
                 val own = local.stat(r.name)
-                if (own == null) { download(r, null); continue }
+                if (own == null) {
+                    val first = redelivery(r.name, r.sha256, remoteFiles)?.takeIf { it.created <= r.created }
+                    if (first != null && state[first.id]?.let { local.stat(it.name) } != null && remoteFiles.none { NoteIds.isTranscript(it.name) && it.noteId == r.noteId }) {
+                        // Another device put it up again. It is already here under its title, so the second copy does not become a note.
+                        remote.trash(r.id); trashed++
+                        log("Drive: ${r.name} is ${first.name} a second time; moved to the Drive trash")
+                    } else download(r, null)
+                    continue
+                }
                 if (r.name.lowercase() in syncedNames) {
                     // The local file of that name belongs to another Drive file (its rename is held): never pair it with this one.
                     held += r.id
@@ -388,6 +396,21 @@ class DriveSync(
         for (f in localFiles.sortedBy { it.name }) {
             if (f.name.lowercase() in tracked || f.name.lowercase() in heldNames) continue
             if (!readable(f.name)) { waiting = true; continue }
+            if (local.stat(f.name.substringBeforeLast('.') + ".txt") == null && !NoteNaming.isAlreadyNamed(f.name.substringBeforeLast('.'))) {
+                val same = redelivery(f.name, hashOf(f.name, "SHA-256"), remoteFiles.filter { it.id !in held && local.stat(it.name) != null })
+                if (same != null) {
+                    // Handed over again by a watch or phone after it got its title: what is here already holds it.
+                    try {
+                        local.remove(f.name); removed++
+                        log("Drive: ${f.name} is ${same.name} a second time; removed here")
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        waiting = true
+                        log("Drive: could not remove ${f.name} here, waiting for the next sync (${e.message})")
+                    }
+                    continue
+                }
+            }
             val property = removedEdits[f.size]?.let { candidates ->
                 val sha = MessageDigest.getInstance("SHA-256")
                 local.open(f.name).use { input ->
@@ -512,6 +535,23 @@ class DriveSync(
         return result
     }
 
+    /**
+     * The same recording handed over twice: a file without a title whose content a titled recording of the same minute holds,
+     * as it is or as its original kept on Drive (a watch or phone delivers it again after another device edited and titled it).
+     * Null when [name] is no such second copy.
+     */
+    private fun redelivery(name: String, sha256: String, others: List<RemoteFile>): RemoteFile? {
+        fun minuteOf(n: String) = NoteNaming.recordingKey(n.substringBeforeLast('.'))?.substringBeforeLast(' ')
+        fun titled(n: String) = NoteNaming.isAlreadyNamed(n.substringBeforeLast('.'))
+        if (sha256.isEmpty() || NoteIds.isTranscript(name) || titled(name)) return null
+        val minute = minuteOf(name) ?: return null
+        fun same(other: String) = sha256.equals(other, ignoreCase = true)
+        return others.firstOrNull {
+            !NoteIds.isTranscript(it.name) && titled(it.name) && minuteOf(it.name) == minute &&
+                (same(it.sha256) || same(it.audioOrigin) && it.originRevision.isNotEmpty() && (it.originRevisionFor.isEmpty() || same(it.originRevisionFor)))
+        }
+    }
+
     /** The SHA-256 of the untouched original of an edited recording, when originals are kept here. */
     private fun originToKeep(name: String, props: AudioProps?): String? =
         props?.origin?.takeIf { it.isNotEmpty() && local.keepsOriginals && !NoteIds.isTranscript(name) }
@@ -631,13 +671,15 @@ class DriveSync(
     }
 
     /** The MD5 of the local file [name] (one read; used only for the file about to be compared or replaced). */
-    private fun md5Of(name: String): String {
-        val md5 = MessageDigest.getInstance("MD5")
+    private fun md5Of(name: String) = hashOf(name, "MD5")
+
+    private fun hashOf(name: String, algorithm: String): String {
+        val digest = MessageDigest.getInstance(algorithm)
         local.open(name).use { input ->
             val buffer = ByteArray(65536)
-            while (true) { val n = input.read(buffer); if (n < 0) break; md5.update(buffer, 0, n) }
+            while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
         }
-        return md5.digest().toHexString()
+        return digest.digest().toHexString()
     }
 
     /** Before overwriting or removing a file that looks unchanged: does it differ from the last synced content? False when Drive gave no MD5. */

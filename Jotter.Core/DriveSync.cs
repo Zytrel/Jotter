@@ -436,6 +436,15 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 if (!await DownloadAsync(r, path, before, sameStamp ? e : null)) continue;
                 Remember(e, r, path); down++;
             }
+            else if (!File.Exists(path) && Redelivery(r.Name, r.Sha256, remote) is { } first && first.Created <= r.Created &&
+                state.Files.TryGetValue(first.Id, out var kept) && File.Exists(Path.Combine(localDir, kept.Name)) &&
+                !remote.Any(t => NoteIds.IsTranscript(t.Name) && t.NoteId == r.NoteId))
+            {
+                // Another device put it up again. It is already here under its title, so the second copy does not become a note.
+                await api.TrashAsync(r.Id, ct);
+                trashed++;
+                Log.Info($"Drive: {r.Name} is {first.Name} a second time; moved to the Drive trash");
+            }
             else if (File.Exists(path) && syncedNames.Contains(r.Name))
             {
                 // The local file of that name belongs to another Drive file (its rename is held): never pair it with this one.
@@ -504,6 +513,25 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             var name = Path.GetFileName(path);
             if (tracked.Contains(name) || heldNames.Contains(name)) continue;
             if (!Readable(path)) { waiting = true; continue; }
+            if (!File.Exists(Path.Combine(localDir, Path.ChangeExtension(name, ".txt"))) && !NoteNaming.IsAlreadyNamed(Path.GetFileNameWithoutExtension(name)) &&
+                Redelivery(name, Sha256Of(path), remote.Where(r => !held.Contains(r.Id) && File.Exists(Path.Combine(localDir, r.Name)))) is { } same)
+            {
+                // Handed over again by a watch or phone after it got its title: what is here already holds it.
+                try
+                {
+                    (trash ?? Trash.Current).Remove(path);
+                    removed++;
+                    Log.Info($"Drive: {name} is {same.Name} a second time; removed here");
+                    continue;
+                }
+                catch (RemovalDeclinedException) { }   // the user keeps it: it goes up like any new file
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    waiting = true;
+                    Log.Info($"Drive: could not remove {name} here, waiting for the next sync: {ex.Message}");
+                    continue;
+                }
+            }
             var uploading = Stamp(path);
             var note = noteOfName.GetValueOrDefault(Path.GetFileNameWithoutExtension(name)) ?? NoteIds.New();
             var keep = OriginToKeep(path);
@@ -611,6 +639,27 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             }
         }
         return result;
+    }
+
+    /// <summary>
+    /// The same recording handed over twice: a file without a title whose content a titled recording of the same minute holds,
+    /// as it is or as its original kept on Drive (a watch or phone delivers it again after another device edited and titled it).
+    /// Null when <paramref name="name"/> is no such second copy.
+    /// </summary>
+    static DriveFile? Redelivery(string name, string sha256, IEnumerable<DriveFile> others)
+    {
+        static string? MinuteOf(string n) => NoteNaming.RecordingKey(Path.GetFileNameWithoutExtension(n)) is { } k ? k[..k.LastIndexOf(' ')] : null;
+        static bool Titled(string n) => NoteNaming.IsAlreadyNamed(Path.GetFileNameWithoutExtension(n));
+        if (sha256.Length == 0 || NoteIds.IsTranscript(name) || Titled(name) || MinuteOf(name) is not { } minute) return null;
+        bool Same(string? other) => sha256.Equals(other, StringComparison.OrdinalIgnoreCase);
+        return others.FirstOrDefault(o => !NoteIds.IsTranscript(o.Name) && Titled(o.Name) && MinuteOf(o.Name) == minute &&
+            (Same(o.Sha256) || Same(o.AudioOrigin) && o.OriginRevision != null && (o.OriginRevisionFor == null || Same(o.OriginRevisionFor))));
+    }
+
+    static string Sha256Of(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream));
     }
 
     /// <summary>The digest of the untouched original of an edited recording, and where it is here (null when not on this computer).</summary>

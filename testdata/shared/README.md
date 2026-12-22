@@ -68,6 +68,8 @@ Steps:
 - `{"drive": "put", "name": n, "content": c, "as": alias, "noteId": id, "created": t}`: a file another device put on Drive.
   `as` names it for later steps, `noteId` sets its note id, `created` (a clock value, 1 is older than everything) its creation time.
 - `{"drive": "change", "file": alias, "name": n, "content": c}`: another device renamed and/or changed it.
+- `"origin": c` on a `put` or `change`: the Drive file is an edit of content `c`, which Drive keeps as a version (not with
+  `"keptOriginal": false`).
 - `{"drive": "trash", "file": alias}`: moved to the Drive trash elsewhere.
 - `{"local": "put", "name": n, "content": c, "device": d, "keepTime": true}`: a file written on a device (new or changed).
   `keepTime` keeps the file's time, as a tool does that keeps size and time.

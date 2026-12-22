@@ -137,14 +137,23 @@ class SharedDriveSyncTest {
         val devices = (scenario["devices"]?.let(::strings) ?: listOf("A")).associateWith { Device(clock) }
         fun deviceOf(step: JsonObject) = devices.getValue(str(step["device"]) ?: devices.keys.first())
 
+        // "origin": the Drive file is an edit of this content, kept as a version unless "keptOriginal" is false.
+        fun edited(item: SharedDrive.Item, step: JsonObject) {
+            val original = str(step["origin"]) ?: return
+            val sha = hex("SHA-256", original).uppercase()
+            val kept = step["keptOriginal"]?.jsonPrimitive?.boolean != false
+            item.file = item.file.copy(audioMark = "N", audioOrigin = sha, originRevision = if (kept) "original" else "", originRevisionFor = if (kept) sha else "")
+        }
+
         fun apply(step: JsonObject) {
             str(step["drive"])?.let { op ->
                 when (op) {
                     "put" -> {
                         val item = drive.put(str(step["name"])!!, str(step["content"])!!, str(step["noteId"]), step["created"]?.jsonPrimitive?.long)
                         str(step["as"])?.let { aliases[it] = item }
+                        edited(item, step)
                     }
-                    "change" -> drive.change(aliases.getValue(str(step["file"])!!), str(step["name"]), str(step["content"]))
+                    "change" -> aliases.getValue(str(step["file"])!!).let { drive.change(it, str(step["name"]), str(step["content"])); edited(it, step) }
                     "trash" -> aliases.getValue(str(step["file"])!!).trashed = true
                     else -> error("Unknown drive step $op")
                 }
