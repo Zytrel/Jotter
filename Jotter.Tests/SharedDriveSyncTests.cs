@@ -281,6 +281,8 @@ public class SharedDriveSyncTests
         {
             Assert.Equal(Map(local[name]), Sorted(dev.Files()));
             Assert.Equal(Map(kept?[name]), Sorted(dev.Kept()));
+            var sync = new DriveSync(drive, "folder", dev.Dir, dev.State);
+            Assert.Equal(Map(expect["problems"]?[name]), Sorted(dev.Files().Keys.Where(f => sync.ProblemOf(dev.PathOf(f)) != null).ToDictionary(f => f, f => sync.ProblemOf(dev.PathOf(f))!)));
         }
 
         if (expect["notes"] is JsonArray notes)

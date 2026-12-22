@@ -41,6 +41,26 @@ class SharedCoreTest {
         }
     }
 
+    @org.junit.jupiter.api.Test fun transcriptSource() {
+        val all = SharedCases.file("transcript-source.json")
+        fun cases(section: String) = all.getValue(section).jsonArray.map { it.jsonObject }
+        for (c in cases("property")) assertEquals(str(c["expected"]), TranscriptSource.fromProperty(str(c["value"]), str(c["md5"])!!)?.encode())
+        for (c in cases("stamp")) assertEquals(str(c["expected"]), TranscriptSource.noteStamp(str(c["name"])!!))
+        for (c in cases("decide")) assertEquals(str(c["expected"]),
+            TranscriptSource.decide(TranscriptSource.decode(str(c["local"])), bool(c["dirty"]), TranscriptSource.decode(str(c["remote"]))).name)
+    }
+
+    @org.junit.jupiter.api.Test fun noteInfo() {
+        val all = SharedCases.file("note-info.json")
+        fun cases(section: String) = all.getValue(section).jsonArray.map { it.jsonObject }
+        fun locale(c: kotlinx.serialization.json.JsonObject) = if (bool(c["german"])) java.util.Locale.GERMANY else java.util.Locale.US
+        for (c in cases("formatName")) assertEquals(str(c["expected"]), NoteInfo.formatName(str(c["extension"])!!, str(c["codec"])))
+        for (c in cases("size")) assertEquals(str(c["expected"]), NoteInfo.size(long(c["bytes"]), locale(c)))
+        for (c in cases("averageBitrate")) assertEquals(str(c["expected"]), NoteInfo.averageBitrate(long(c["bytes"]), long(c["durationMs"]))?.let { NoteInfo.bitrate(it) })
+        for (c in cases("sampleRate")) assertEquals(str(c["expected"]), NoteInfo.sampleRate(int(c["hertz"]), locale(c)))
+        for (c in cases("channels")) assertEquals(str(c["expected"]), NoteInfo.channels(int(c["count"])))
+    }
+
     @TestFactory fun noteIds(): List<DynamicTest> = SharedCases.tests("note-ids.json", "settle", "valid", "freeName", "transcriptName", "isTranscript") { section, c ->
         when (section) {
             "settle" -> {

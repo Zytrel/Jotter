@@ -57,6 +57,16 @@ public partial class MainWindow : Window
     void Transcript_Changed(object sender, TextChangedEventArgs e) { if (!settingTranscript && shownNote != null) { transcriptDirty = true; editedNotes.Add(shownNote); } }
     void Transcript_LostFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => SaveTranscript();
 
+    /// <summary>What made each transcript (info window); shared through Drive.</summary>
+    readonly TranscriptSources sources = new();
+
+    /// <summary>The key of a transcript file as it is now; null when there is none.</summary>
+    static string? SourceKey(string txt)
+    {
+        try { return File.Exists(txt) ? TranscriptSource.Key(Path.GetFileNameWithoutExtension(txt), TranscriptSources.Md5Of(txt)) : null; }
+        catch (IOException) { return null; }
+    }
+
     bool SaveTranscript()
     {
         if (!transcriptDirty || shownNote == null) return true;
@@ -65,7 +75,9 @@ public partial class MainWindow : Window
             var txt = Path.Combine(folder, shownNote + ".txt");
             // Note deleted or renamed meanwhile: nothing to write to. A transcript-only note has no recording but its .txt exists.
             if (!File.Exists(txt) && !HasAudio(shownNote)) throw new FileNotFoundException(txt);
+            var before = SourceKey(txt);
             AtomicFile.WriteAllText(txt, TranscriptBox.Text);
+            if (before != null && SourceKey(txt) is { } after) sources.Move(before, after);
             transcriptDirty = false;
             Log.Info("Transcript edited and saved: " + shownNote);
             return true;
@@ -100,6 +112,8 @@ public partial class MainWindow : Window
         SpeedBtn.ToolTip = Strings.Get("PlaybackSpeed");
         System.Windows.Automation.AutomationProperties.SetName(SpeedBtn, Strings.Get("PlaybackSpeed"));
         UpdateSpeedButton();
+        InfoBtn.ToolTip = Strings.Get("NoteInfo");
+        System.Windows.Automation.AutomationProperties.SetName(InfoBtn, Strings.Get("NoteInfo"));
         ListHeader.Text = Strings.Get("ListTitle").ToUpper(System.Globalization.CultureInfo.CurrentUICulture);
         SearchHint.Text = Strings.Get("SearchHint");
         System.Windows.Automation.AutomationProperties.SetName(SearchBox, Strings.Get("SearchHint"));
@@ -949,9 +963,11 @@ public partial class MainWindow : Window
                 Wave.Peaks = null;
                 UpdateAudioLength(open);
             }
+            listing ??= await api.ListAsync(d.FolderId, token);   // the sync changed files on Drive: ask once for both steps below
             // Opened-here notes are marked on Drive; notes opened on another device lose their dot here.
             var readElsewhere = await ReadMarks.SyncAsync(api, d.FolderId, unread.Opened, token, listing);
             if (unread.ApplyRead(readElsewhere)) RefreshDots();
+            await sources.SyncAsync(api, listing, token);
             driveError = null;
             RefreshList();
             return null;
@@ -1213,15 +1229,22 @@ public partial class MainWindow : Window
             _ => AskFallback
         });
 
-        ITranscriber transcriber = s.Whisper;
+        // The transcriber that really ran (the cloud or the local fallback) is noted for the transcript it made.
+        TranscriptSource? used = null;
+        ITranscriber local = new TrackedTranscriber(s.Whisper, new(false, "", modelId), x => used = x);
+        ITranscriber transcriber = local;
+        // Used in place of the cloud service: noted as such, so that it can be told from a local transcript by choice.
+        var fallback = new TrackedTranscriber(s.Whisper, new(false, "", modelId, Fallback: true), x => used = x);
         if (api.TranscribeEnabled)
         {
             try
             {
                 var ep = api.ToEndpoint(api.TranscribeProvider, true);
-                transcriber = new FallbackTranscriber(ApiTranscriber.Create(ep, settings.SpeechLanguage, report: Report), s.Whisper, w => { CloudFailed(false); Warn(w); }, policy);
+                var cloud = new TrackedTranscriber(ApiTranscriber.Create(ep, settings.SpeechLanguage, report: Report),
+                    new(true, Jotter.Core.ApiProviders.Get(api.TranscribeProvider).Name, ep.Model), x => used = x);
+                transcriber = new FallbackTranscriber(cloud, fallback, w => { CloudFailed(false); Warn(w); }, policy);
             }
-            catch (Exception ex) { Log.Error("API transcription is not usable", ex); CloudFailed(false); Warn("API transcription is not usable (" + ex.Message + "). Using local Whisper."); }
+            catch (Exception ex) { transcriber = fallback; Log.Error("API transcription is not usable", ex); CloudFailed(false); Warn("API transcription is not usable (" + ex.Message + "). Using local Whisper."); }
         }
 
         ITitleGenerator localTitles = s.Llm != null ? s.Llm : new HeuristicTitleGenerator();
@@ -1234,7 +1257,10 @@ public partial class MainWindow : Window
             titles = fb; corrector = fb;
         }
         s.Proc = new NoteProcessor(PlatformServices.CreateAudioTools(settings.DeclickAudio), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder))
-            { Normalize = settings.NormalizeAudio, Trim = settings.TrimSilence };
+            {
+                Normalize = settings.NormalizeAudio, Trim = settings.TrimSilence,
+                TranscriptWritten = txt => { if (used is { } by && SourceKey(txt) is { } key) sources.Set(key, by, dirty: true); },
+            };
         return s;
     }
 
@@ -1776,6 +1802,83 @@ public partial class MainWindow : Window
         if (dir == folder) await SyncNowAsync();
     }
 
+    /// <summary>The info window of the open note. What is not known (no recording, unreadable stream) is left out.</summary>
+    async void Info_Click(object sender, RoutedEventArgs e)
+    {
+        if (Selected is not { } name) return;
+        var dir = folder;
+        InfoBtn.IsEnabled = false;
+        try
+        {
+            var processing = ProcessingLine(name);
+            var drive = settings.Drive.Usable ? settings.Drive.FolderId : null;
+            var rows = await Task.Run(() => InfoRows(dir, name, processing, drive));
+            if (Selected == name && dir == folder) new NoteInfoWindow(rows).OwnedBy(this).ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Reading note info failed for " + name, ex);
+            JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { InfoBtn.IsEnabled = Selected != null; }
+    }
+
+    /// <summary>Same rows in the same order as the Android app's info dialog.</summary>
+    List<(string, string)> InfoRows(string dir, string name, string? processing, string? driveFolder)
+    {
+        var culture = System.Globalization.CultureInfo.CurrentUICulture;
+        var audio = NoteFiles.FindAudio(dir, name);
+        var file = new FileInfo(audio ?? Path.Combine(dir, name + ".txt"));
+        AudioProperties? stream = null;
+        TimeSpan duration = TimeSpan.Zero;
+        if (audio != null)
+        {
+            try { duration = PlatformServices.AudioPlayer.Duration(audio); } catch (Exception ex) { Log.Error("Reading the length failed for " + audio, ex); }
+            try { stream = AudioProperties.Read(audio); } catch (Exception ex) { Log.Error("Reading the audio format failed for " + audio, ex); }
+        }
+
+        var rows = new List<(string, string)>();
+        void Add(string key, string? value) { if (value != null) rows.Add((Strings.Get(key), value)); }
+        Add("InfoFileName", file.Name);
+        if (audio != null)
+        {
+            Add("InfoFormat", NoteInfo.FormatName(file.Extension, stream?.Codec));
+            var bitrate = stream?.BitsPerSecond ?? NoteInfo.AverageBitrate(file.Length, (long)duration.TotalMilliseconds);
+            Add("InfoBitrate", bitrate is { } b ? NoteInfo.Bitrate(b) : null);
+            Add("InfoSampleRate", stream?.SampleRate is { } hz ? NoteInfo.SampleRate(hz, culture) : null);
+            Add("InfoChannels", stream?.Channels is { } n ? NoteInfo.Channels(n) : null);
+            Add("InfoDuration", duration > TimeSpan.Zero ? AudioTime.Format(duration) : null);
+        }
+        Add("InfoSize", file.Exists ? NoteInfo.Size(file.Length, culture) : null);
+        Add("InfoRecorded", NoteNaming.Parts(name) is { } p ? $"{p.Date} {p.Time[..2]}:{p.Time[2..]}" : null);
+        var txt = Path.Combine(dir, name + ".txt");
+        if (SourceKey(txt) is { } key && sources.Get(key).Source is { } by)
+            Add("InfoTranscription", by.Cloud ? $"{Strings.Get("InfoCloud")} · {by.Provider} · {by.Model}" : $"{Strings.Get(by.Fallback ? "InfoFallback" : "InfoLocal")} · {by.Model}");
+        Add("InfoProcessing", processing ?? HistoryLine(audio));
+        if (driveFolder != null)
+        {
+            var sync = new DriveSync(null!, driveFolder, dir);
+            var files = new[] { audio, File.Exists(txt) ? txt : null }.OfType<string>().ToList();
+            Add("InfoSync", files.Select(sync.ProblemOf).FirstOrDefault(p => p != null) is { } problem
+                ? $"{Strings.Get("InfoSyncFailed")} · {Strings.Get(problem == DriveSync.NameProblem ? "InfoSyncName" : "InfoSyncFile")}"
+                : Strings.Get(files.All(sync.IsSynced) ? "InfoSynced" : "InfoNotSynced"));
+        }
+        return rows;
+    }
+
+    /// <summary>What was done to the open note's audio, as its status line says it; null while it is not measured.</summary>
+    string? ProcessingLine(string name) => analyzedNote == name && analysis is { } a
+        ? DoneLine(audioEdit?.Declicked == true, IsNormalized(audioEdit, a), audioEdit?.Trimmed == true) : null;
+
+    static string? HistoryLine(string? audio) => audio != null && ReadAudioEdit(audio) is { } e ? DoneLine(e.Declicked, e.Normalized, e.Trimmed) : null;
+
+    static string? DoneLine(bool declicked, bool normalized, bool trimmed)
+    {
+        var done = new[] { declicked ? "Declicked" : null, normalized ? "Normalized" : null, trimmed ? "Trimmed" : null }.OfType<string>().Select(k => Strings.Get(k));
+        var line = string.Join("  ·  ", done);
+        return line.Length > 0 ? line : null;
+    }
+
     void UpdateAudioLength(string name)
     {
         var parts = NoteNaming.Parts(name);
@@ -1810,7 +1913,7 @@ public partial class MainWindow : Window
         var orphan = name != null && !HasAudio(name);   // transcript without a recording: read-only, can only be deleted
         PlayBtn.IsEnabled = BackBtn.IsEnabled = ForwardBtn.IsEnabled = SpeedBtn.IsEnabled = name != null && !orphan;
         RetranscribeBtn.IsEnabled = name != null;   // for transcript-only notes: title from the text
-        DeleteBtn.IsEnabled = name != null;
+        DeleteBtn.IsEnabled = InfoBtn.IsEnabled = name != null;
         TranscriptBox.IsReadOnly = false;
         TitleBox.IsReadOnly = false;
         NotePage.Visibility = name == null ? Visibility.Collapsed : Visibility.Visible;

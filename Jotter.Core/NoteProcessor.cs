@@ -26,6 +26,8 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     public bool Normalize { get; init; } = true;
     /// <summary>Cut silence at the start and end of new recordings (setting "Trim silence").</summary>
     public bool Trim { get; init; }
+    /// <summary>Called with the path of every transcript written from a recording.</summary>
+    public Action<string>? TranscriptWritten { get; init; }
 
     public static readonly string[] Extensions = [".m4a", ".mp3", ".wav", ".aac", ".ogg", ".flac"];
 
@@ -200,6 +202,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
             catch (Exception ex) { Log.Error("Could not delete the old transcript " + staleTxt, ex); }
         }
         Log.Info($"Renamed to {newPath}");
+        TranscriptWritten?.Invoke(Path.Combine(folder, name + ".txt"));
         return new(path, newPath, text, false);
     }
 
@@ -264,6 +267,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         ct.ThrowIfCancellationRequested();   // the old transcript stays untouched when cancelled
         EnsureUnchanged(audioPath, before);   // never keep a transcript of a recording that is still being synced
         AtomicFile.WriteAllText(Path.ChangeExtension(audioPath, ".txt"), text);
+        TranscriptWritten?.Invoke(Path.ChangeExtension(audioPath, ".txt"));
         return text;
     }
 
@@ -296,11 +300,11 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
             .Where(n => !FileNames.Same(n, oldName));
         var name = NoteNaming.RenamedFor(oldName, title, others, File.GetCreationTime(audioPath), File.GetLastWriteTime(audioPath));
         var oldTxt = Path.ChangeExtension(audioPath, ".txt");
-        if (name == oldName) { AtomicFile.WriteAllText(oldTxt, text); Log.Info("Transcript replaced, the name stays " + oldName); return new(text, audioPath); }
+        if (name == oldName) { AtomicFile.WriteAllText(oldTxt, text); TranscriptWritten?.Invoke(oldTxt); Log.Info("Transcript replaced, the name stays " + oldName); return new(text, audioPath); }
 
         var newPath = Path.Combine(folder, name + Path.GetExtension(audioPath));
         var newTxt = Path.Combine(folder, name + ".txt");
-        if (File.Exists(newPath) || File.Exists(newTxt)) { AtomicFile.WriteAllText(oldTxt, text); return new(text, audioPath); }   // never overwrite another note
+        if (File.Exists(newPath) || File.Exists(newTxt)) { AtomicFile.WriteAllText(oldTxt, text); TranscriptWritten?.Invoke(oldTxt); return new(text, audioPath); }   // never overwrite another note
         File.Move(audioPath, newPath);
         try { AtomicFile.WriteAllText(newTxt, text); }
         catch
@@ -310,6 +314,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         }
         try { if (File.Exists(oldTxt)) File.Delete(oldTxt); } catch (Exception ex) { Log.Error("Could not delete the old transcript " + oldTxt, ex); }
         Log.Info($"Renamed to {newPath}");
+        TranscriptWritten?.Invoke(newTxt);
         return new(text, newPath);
     }
 

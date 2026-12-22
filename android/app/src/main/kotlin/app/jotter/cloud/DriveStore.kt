@@ -46,5 +46,13 @@ class DriveStore(context: Context) {
         prefs.edit().putString("entries2", o.toString()).remove("entries").apply()
     }
 
+    /** The notes the last sync could not settle, with the reason (see DriveSync.problemOf). */
+    var problems: Map<String, String>
+        get() = runCatching {
+            val o = JSONObject(prefs.getString("problems", null) ?: "{}")
+            o.keys().asSequence().associateWith { o.getString(it) }
+        }.getOrDefault(emptyMap())
+        set(v) { prefs.edit().putString("problems", JSONObject(v).toString()).apply() }
+
     fun clear() { prefs.edit().clear().apply() }
 }

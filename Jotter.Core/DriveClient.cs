@@ -11,6 +11,8 @@ public record DriveFile(string Id, string Name, string MimeType, long Size, stri
     public string? AudioOrigin { get; init; }
     /// <summary>The note this file belongs to (see <see cref="NoteIds"/>); null for a file uploaded before note ids existed.</summary>
     public string? NoteId { get; init; }
+    /// <summary>What made this transcript (see <see cref="TranscriptSource.Property"/>).</summary>
+    public string? Source { get; init; }
     /// <summary>SHA-256 of the content as Drive computed it (upper-case hex); "" when Drive gave none.</summary>
     public string Sha256 { get; init; } = "";
     /// <summary>Drive's id of the current content version; needed to keep it as the original before an edit replaces it.</summary>
@@ -64,6 +66,8 @@ public interface IDriveApi
     Task DownloadRevisionAsync(string fileId, string revisionId, string destPath, CancellationToken ct = default);
     /// <summary>Marks the file as read (the note was opened on some device); see <see cref="ReadMarks"/>.</summary>
     Task MarkReadAsync(string fileId, CancellationToken ct = default);
+    /// <summary>Sets what made a transcript (only this property).</summary>
+    Task SetSourceAsync(string fileId, string value, CancellationToken ct = default) => Task.CompletedTask;
 }
 
 /// <summary>Google Drive REST API v3 over plain HttpClient (no extra packages).</summary>
@@ -124,6 +128,8 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
             && origin.ValueKind == JsonValueKind.String ? origin.GetString() : null,
         NoteId = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(NoteIds.Property, out var note)
             && note.ValueKind == JsonValueKind.String && NoteIds.Valid(note.GetString()) ? note.GetString() : null,
+        Source = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(TranscriptSource.Property, out var source)
+            && source.ValueKind == JsonValueKind.String ? source.GetString() : null,
         Sha256 = f.TryGetProperty("sha256Checksum", out var sha) ? (sha.GetString() ?? "").ToUpperInvariant() : "",
         HeadRevision = f.TryGetProperty("headRevisionId", out var head) ? head.GetString() ?? "" : "",
         OriginRevision = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(DriveFile.OriginRevisionProperty, out var rev)
@@ -272,6 +278,13 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
     public async Task SetNoteIdAsync(string fileId, string noteId, CancellationToken ct = default)
     {
         var body = JsonSerializer.Serialize(new { properties = new Dictionary<string, string> { [NoteIds.Property] = noteId } });
+        using var r = await SendAsync(HttpMethod.Patch, $"{baseUrl}/drive/v3/files/{Q(fileId)}?supportsAllDrives=true&fields=id",
+            new StringContent(body, Encoding.UTF8, "application/json"), ct);
+    }
+
+    public async Task SetSourceAsync(string fileId, string value, CancellationToken ct = default)
+    {
+        var body = JsonSerializer.Serialize(new { properties = new Dictionary<string, string> { [TranscriptSource.Property] = value } });
         using var r = await SendAsync(HttpMethod.Patch, $"{baseUrl}/drive/v3/files/{Q(fileId)}?supportsAllDrives=true&fields=id",
             new StringContent(body, Encoding.UTF8, "application/json"), ct);
     }

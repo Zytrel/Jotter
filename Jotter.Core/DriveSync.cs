@@ -32,6 +32,8 @@ public class DriveSyncState
 {
     public string FolderId { get; set; } = "";
     public Dictionary<string, DriveSyncEntry> Files { get; set; } = new();
+    /// <summary>The notes the last run had to leave as they are, each with the reason (see <see cref="DriveSync.ProblemOf"/>).</summary>
+    public Dictionary<string, string> Problems { get; set; } = new();
 }
 
 /// <summary>
@@ -124,6 +126,33 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     }
     static bool LocalChanged(DriveSyncEntry e, string path) { var (l, t) = Stamp(path); return l != e.LocalLength || t != e.LocalWriteTicks; }
 
+    /// <summary>Is this local file on Drive as it is now, as far as the last sync knows?</summary>
+    public bool IsSynced(string path)
+    {
+        var name = Path.GetFileName(path);
+        return LoadState().Files.Values.Any(e => FileNames.Same(e.Name, name) && File.Exists(path) && !LocalChanged(e, path));
+    }
+
+    /// <summary>A file of the note is open in another program, or cannot be read, renamed or removed.</summary>
+    public const string FileProblem = "file";
+    /// <summary>The note was renamed on Drive to a name another file has here.</summary>
+    public const string NameProblem = "name";
+
+    /// <summary>
+    /// Why the last sync could not settle the note of this file, or null. A run starts without problems once it has the Drive
+    /// listing, so a problem lasts until a sync gets the note through; without a connection nothing changes here.
+    /// </summary>
+    public string? ProblemOf(string path) => LoadState().Problems.GetValueOrDefault(NoteOf(path));
+
+    static string NoteOf(string file) => Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
+
+    Dictionary<string, string> problems = new();
+    void Problem(string localName, string reason)
+    {
+        problems[NoteOf(localName)] = reason;
+        unsaved++;   // written with the state, at the latest at the end of the run
+    }
+
     void Remember(DriveSyncEntry e, DriveFile remote, string path, (long, long)? uploaded = null)
     {
         if (uploaded == null) audioHistory?.Import(path, remote.AudioMark, remote.AudioOrigin);
@@ -156,6 +185,8 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         renamedOnDrive = false;
         RemoveStaleDownloads();
         var listing = await api.ListAsync(folderId, ct);
+        problems = state.Problems;
+        if (problems.Count > 0) { problems.Clear(); unsaved++; }
         try
         {
             var report = await SyncAsync(state, listing, ct);
@@ -215,6 +246,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         void HoldRemoval(string id, string name)
         {
             held.Add(id);
+            Problem(name, FileProblem);
             if (!NoteIds.IsTranscript(name)) heldNames.Add(NoteIds.TranscriptName(name));
         }
         foreach (var id in state.Files.Keys.Where(id => !remoteIndex.ContainsKey(id)).OrderBy(id => NoteIds.IsTranscript(state.Files[id].Name)).ToList())
@@ -340,6 +372,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                     // Open in another program (or here, while it is played): nothing was replaced, so the copy is not needed either.
                     held.Add(file.Id);
                     heldNames.Add(file.Name);
+                    Problem(file.Name, FileProblem);
                     Log.Info($"Drive: {file.Name} cannot be replaced here, waiting for the next sync: {ex.Message}");
                     try { if (copy != null) File.Delete(copy); }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error("Removing the unused copy failed", e); }
@@ -389,6 +422,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                             // Only this file waits. The other local file of that name is a note of its own: it goes up like any new
                             // file, the two notes of one name are told apart on Drive (SettleDuplicates) and the name comes free.
                             held.Add(r.Id);
+                            Problem(e.Name, NameProblem);
                             Log.Info($"Drive: {e.Name} could not take the Drive name {r.Name}, another file has it; left as it is until it can");
                             continue;
                         }
@@ -417,6 +451,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                         try { if (audioHistory?.Import(path, r.AudioMark, r.AudioOrigin) == true) { marked++; Log.Info($"Drive: new edit status for {r.Name}"); } }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                         {
+                            Problem(r.Name, FileProblem);
                             Log.Info($"Drive: cannot read {r.Name} for its new edit status, waiting for the next sync: {ex.Message}");
                             continue;
                         }
@@ -461,6 +496,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                     // No link yet. Also hold the local name so the push cannot create a duplicate.
                     held.Add(r.Id);
                     heldNames.Add(r.Name);
+                    Problem(r.Name, FileProblem);
                     Log.Info($"Drive: cannot compare {r.Name} here, waiting for the next sync: {ex.Message}");
                     continue;
                 }
@@ -528,6 +564,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     waiting = true;
+                    Problem(name, FileProblem);
                     Log.Info($"Drive: could not remove {name} here, waiting for the next sync: {ex.Message}");
                     continue;
                 }
@@ -751,6 +788,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             try { File.Move(from, to); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                Problem(t.Name, FileProblem);
                 Log.Info($"Drive: could not rename {t.Name} to {target} here, waiting for the next sync: {ex.Message}");
                 continue;
             }
@@ -780,6 +818,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Info($"Drive: could not rename {from} to {to} here, waiting for the next sync: {ex.Message}");
+            Problem(from, FileProblem);
             if (!moved) return false;
             try { File.Move(destination, source); return false; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -791,11 +830,12 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     }
 
     /// <summary>False when another program has the file open for itself: then only this file waits, instead of its upload stopping the whole run.</summary>
-    static bool Readable(string path)
+    bool Readable(string path)
     {
         try { using var stream = File.OpenRead(path); return true; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            Problem(path, FileProblem);
             Log.Info($"Drive: cannot read {Path.GetFileName(path)} here, waiting for the next sync: {ex.Message}");
             return false;
         }
@@ -862,6 +902,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             held.Add(r.Id); heldNames.Add(r.Name);
+            Problem(r.Name, FileProblem);
             Log.Error($"Drive: the local {r.Name} could not be kept before the newer Drive version replaces it; left as it is until the next sync", ex);
             return false;
         }

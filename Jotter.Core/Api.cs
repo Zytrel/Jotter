@@ -452,6 +452,17 @@ public sealed class FallbackTranscriber(ITranscriber primary, ITranscriber fallb
     }
 }
 
+/// <summary>Reports which backend made a transcript, after it did.</summary>
+public sealed class TrackedTranscriber(ITranscriber inner, TranscriptSource source, Action<TranscriptSource> used) : ITranscriber
+{
+    public async Task<string> TranscribeAsync(Stream wav, CancellationToken ct = default)
+    {
+        var text = await inner.TranscribeAsync(wav, ct);
+        used(source);
+        return text;
+    }
+}
+
 /// <summary>Uses the primary text backend (API); on failure reports a warning and uses the local title/correction instead.</summary>
 public sealed class FallbackText(IAsyncTitleGenerator primaryTitles, ITranscriptCorrector primaryCorrector,
     ITitleGenerator fallbackTitles, ITranscriptCorrector? fallbackCorrector, Action<string> warn, FallbackPolicy? policy = null) : IAsyncTitleGenerator, ITranscriptCorrector

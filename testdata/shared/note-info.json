@@ -1,0 +1,34 @@
+{
+  "formatName": [
+    { "extension": "m4a", "codec": "AAC", "expected": "M4A (AAC)" },
+    { "extension": ".ogg", "codec": "Opus", "expected": "OGG (Opus)" },
+    { "extension": "mp3", "codec": "MP3", "expected": "MP3" },
+    { "extension": "wav", "codec": "PCM", "expected": "WAV (PCM)" },
+    { "extension": "flac", "codec": null, "expected": "FLAC" }
+  ],
+  "size": [
+    { "bytes": 0, "german": false, "expected": "0 B" },
+    { "bytes": 1023, "german": false, "expected": "1023 B" },
+    { "bytes": 1024, "german": false, "expected": "1 KB" },
+    { "bytes": 49664, "german": false, "expected": "49 KB" },
+    { "bytes": 1048576, "german": false, "expected": "1 MB" },
+    { "bytes": 1258291, "german": false, "expected": "1.2 MB" },
+    { "bytes": 1258291, "german": true, "expected": "1,2 MB" }
+  ],
+  "averageBitrate": [
+    { "bytes": 32000, "durationMs": 2000, "expected": "128 kbit/s" },
+    { "bytes": 32000, "durationMs": 0, "expected": null },
+    { "bytes": 0, "durationMs": 2000, "expected": null }
+  ],
+  "sampleRate": [
+    { "hertz": 44100, "german": false, "expected": "44.1 kHz" },
+    { "hertz": 44100, "german": true, "expected": "44,1 kHz" },
+    { "hertz": 16000, "german": false, "expected": "16 kHz" },
+    { "hertz": 22050, "german": false, "expected": "22.05 kHz" }
+  ],
+  "channels": [
+    { "count": 1, "expected": "Mono" },
+    { "count": 2, "expected": "Stereo" },
+    { "count": 6, "expected": "6" }
+  ]
+}

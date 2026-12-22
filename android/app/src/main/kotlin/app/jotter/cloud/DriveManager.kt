@@ -11,7 +11,10 @@ import androidx.work.WorkManager
 import app.jotter.core.DriveApi
 import app.jotter.core.DriveSync
 import app.jotter.core.DriveSyncReport
+import app.jotter.core.LocalFile
 import app.jotter.core.ReadMarks
+import app.jotter.core.sync
+import app.jotter.data.TranscriptSources
 import app.jotter.data.NoteStore
 import app.jotter.data.SyncedAudio
 import app.jotter.data.UnreadTracker
@@ -92,6 +95,16 @@ class DriveManager private constructor(private val app: Application) {
         _state.value = DriveUiState()
     }
 
+    /** Is every one of these files on Drive as it is now, as far as the last sync knows? Null while Drive is off. */
+    fun isSynced(files: List<LocalFile>): Boolean? {
+        if (!store.enabled) return null
+        val entries = store.entries().values
+        return files.all { f -> entries.any { it.name.equals(f.name, ignoreCase = true) && !it.localChanged(f) } }
+    }
+
+    /** Why the last sync could not settle the note of this file (see [DriveSync.problemOf]); null when it could, or while Drive is off. */
+    fun problemOf(file: String): String? = if (store.enabled) DriveSync.problemOf(store.problems, file) else null
+
     fun clearError() = _state.update { it.copy(error = null) }
 
     private fun fail(e: Exception) {
@@ -135,10 +148,15 @@ class DriveManager private constructor(private val app: Application) {
             entries.clear()
             store.saveEntries(entries)
         }
-        val (report, listing) = DriveSync(api, SafLocalFolder(app, noteStore, toTrash, keepOriginals), folder, entries, { store.saveEntries(entries) }).runWithListing()
+        val problems = store.problems.toMutableMap()
+        val (report, listed) = try {
+            DriveSync(api, SafLocalFolder(app, noteStore, toTrash, keepOriginals), folder, entries, { store.saveEntries(entries) }, problems = problems).runWithListing()
+        } finally { if (problems != store.problems) store.problems = problems }
+        val listing = listed ?: api.list(folder)   // the sync changed files on Drive: ask once for both steps below
         // Notes opened here are marked on Drive; notes opened on another device lose their dot here.
         val unread = UnreadTracker(app)
         val dotsCleared = unread.applyRead(ReadMarks.sync(api, folder, unread.opened(), listing))
+        TranscriptSources(app).sync(api, listing)
         return if (dotsCleared) report.copy(dotsCleared = true) else report
     }
 

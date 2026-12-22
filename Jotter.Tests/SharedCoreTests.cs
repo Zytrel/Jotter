@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Jotter.Core;
 using static SharedCases;
@@ -71,6 +72,39 @@ public class SharedCoreTests
     public static TheoryData<string, int, string> Ids => Of("note-ids.json", "settle", "valid", "freeName", "transcriptName", "isTranscript");
 
     static readonly DateTime T0 = new(2026, 12, 21, 5, 3, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public void Transcript_source()
+    {
+        var all = SharedCases.Load("transcript-source.json");
+        foreach (var c in all["property"]!.AsArray())
+            Assert.Equal((string?)c!["expected"], TranscriptSource.FromProperty((string?)c["value"], (string)c["md5"]!)?.Encode());
+        foreach (var c in all["stamp"]!.AsArray())
+            Assert.Equal((string?)c!["expected"], TranscriptSource.NoteStamp((string)c["name"]!));
+        foreach (var c in all["decide"]!.AsArray())
+            Assert.Equal((string?)c!["expected"], TranscriptSource.Decide(TranscriptSource.Decode((string?)c["local"]),
+                c["dirty"]!.GetValue<bool>(), TranscriptSource.Decode((string?)c["remote"])).ToString());
+    }
+
+    [Fact]
+    public void Note_info()
+    {
+        var all = SharedCases.Load("note-info.json");
+        static CultureInfo Culture(System.Text.Json.Nodes.JsonNode c) => CultureInfo.GetCultureInfo(c["german"]!.GetValue<bool>() ? "de-DE" : "en-US");
+        foreach (var c in all["formatName"]!.AsArray())
+            Assert.Equal((string?)c!["expected"], NoteInfo.FormatName((string)c["extension"]!, (string?)c["codec"]));
+        foreach (var c in all["size"]!.AsArray())
+            Assert.Equal((string?)c!["expected"], NoteInfo.Size(c["bytes"]!.GetValue<long>(), Culture(c)));
+        foreach (var c in all["averageBitrate"]!.AsArray())
+        {
+            var rate = NoteInfo.AverageBitrate(c!["bytes"]!.GetValue<long>(), c["durationMs"]!.GetValue<long>());
+            Assert.Equal((string?)c["expected"], rate is { } r ? NoteInfo.Bitrate(r) : null);
+        }
+        foreach (var c in all["sampleRate"]!.AsArray())
+            Assert.Equal((string?)c!["expected"], NoteInfo.SampleRate(c["hertz"]!.GetValue<int>(), Culture(c)));
+        foreach (var c in all["channels"]!.AsArray())
+            Assert.Equal((string?)c!["expected"], NoteInfo.Channels(c["count"]!.GetValue<int>()));
+    }
 
     [Theory, MemberData(nameof(Ids))]
     public void Note_ids(string section, int index, string label)
