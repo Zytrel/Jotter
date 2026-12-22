@@ -114,6 +114,41 @@ public class DriveSyncTests : IDisposable
         d.Items[id] = (item.Meta with { Name = name ?? item.Meta.Name, Size = data.Length, Md5 = md5, Modified = when ?? item.Meta.Modified.AddSeconds(1) }, data, false);
     }
 
+    [Fact] public async Task A_change_from_another_device_is_seen_before_a_transcript_is_replaced_here()
+    {
+        var d = new FakeDrive();
+        var id = d.Add("2026-12-21 0503 - Test.txt", "local model text", "text/plain");
+        var other = d.Add("2026-12-21 0700 - Other.txt", "other", "text/plain");
+        var path = Path.Combine(dir, "2026-12-21 0503 - Test.txt");
+        DriveSync Sync() => new(d, "folder", dir, stateDir);
+        await Sync().SyncAsync();
+        Assert.False(await Sync().ChangedOnDriveAsync(path));
+        File.WriteAllText(Path.Combine(dir, "new.txt"), "never synced");
+        Assert.False(await Sync().ChangedOnDriveAsync(Path.Combine(dir, "new.txt")));
+
+        // A change of another note, or only of a property (the read mark moves the modified time), is none of this text.
+        ChangeOnDrive(d, other, content: "other, edited");
+        await d.MarkReadAsync(id);
+        Assert.False(await Sync().ChangedOnDriveAsync(path));
+
+        // Edited on the phone a moment ago. Replacing the text here now would make this side the newer one, and the edit would be lost.
+        ChangeOnDrive(d, id, content: "edited on the phone");
+        Assert.True(await Sync().ChangedOnDriveAsync(path));
+        // Left alone, the next sync brings the edit.
+        await Sync().SyncAsync();
+        Assert.Equal("edited on the phone", File.ReadAllText(path));
+        Assert.False(await Sync().ChangedOnDriveAsync(path));
+
+        ChangeOnDrive(d, id, name: "2026-12-21 0503 - Title from the phone.txt");
+        Assert.True(await Sync().ChangedOnDriveAsync(path));
+        await Sync().SyncAsync();
+        path = Path.Combine(dir, "2026-12-21 0503 - Title from the phone.txt");
+        Assert.False(await Sync().ChangedOnDriveAsync(path));
+
+        await d.TrashAsync(id);
+        Assert.True(await Sync().ChangedOnDriveAsync(path));
+    }
+
     [Fact] public async Task A_recording_that_got_its_title_is_renamed_on_Drive_not_uploaded_again()
     {
         var d = new FakeDrive();

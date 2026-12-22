@@ -13,6 +13,7 @@ import app.jotter.cloud.DriveManager
 import app.jotter.core.ApiProvider
 import app.jotter.core.CloudFailure
 import app.jotter.core.NoteNaming
+import app.jotter.core.OutageWatch
 import app.jotter.data.TranscriptSources
 import app.jotter.data.WearProcessWorker
 import app.jotter.data.AudioAction
@@ -28,6 +29,7 @@ import app.jotter.data.Outcome
 import app.jotter.data.Pipeline
 import app.jotter.data.SecretStore
 import app.jotter.data.SettingsStore
+import app.jotter.data.SilentNotes
 import app.jotter.data.TrashItem
 import app.jotter.data.endpoint
 import app.jotter.data.UnreadTracker
@@ -116,6 +118,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val secrets = SecretStore(app)
     private val unread = UnreadTracker(app)
     private val stars = Stars(app)
+    private val silent = SilentNotes(app)
     /** Shared with the watch-recording worker: only one of them processes notes at a time (see [WearProcessWorker.processLock]). */
     private val lock = WearProcessWorker.processLock
     private var all: List<Note> = emptyList()
@@ -213,7 +216,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // for the cloud alike (a note that got its title first would never be processed, and half a file is no note).
                 val waiting = if (process) stillWritten(all) else emptySet()
                 if (process) autoProcess(store, waiting)
-                if (process && _state.value.cloudReady) runPipeline(store, all.filter { (!it.named || it.transcript == null) && it.baseName !in waiting })
+                if (process && _state.value.cloudReady) {
+                    silent.keepOnly(all)
+                    runPipeline(store, all.filter { (!it.named || it.transcript == null) && it.baseName !in waiting && !knownSilent(it) })
+                }
                 if (waiting.isNotEmpty()) processLater()
             }
             driveSync()
@@ -284,13 +290,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * The service found no speech in this recording before and it has not changed since ([SilentNotes]): it is not sent again
+     * by itself, and the list says why, as it did right after that try.
+     */
+    private fun knownSilent(note: Note): Boolean {
+        if (note !in silent) return false
+        errors.getOrPut(note.baseName) { text(R.string.pipeline_no_speech, note.fileName) }
+        return true
+    }
+
     private suspend fun runPipeline(store: NoteStore, pending: List<Note>) {
         if (pending.isEmpty()) return
         val pipeline = Pipeline(getApplication(), _state.value.settings, secrets)
         var failure: CloudFailure? = null
-        pending.forEachIndexed { i, note ->
+        val outage = OutageWatch()
+        for ((i, note) in pending.withIndex()) {
             _state.update { it.copy(status = Status.Working(i, pending.size)) }
-            runOne(store, pipeline, note, allowDelete = !note.named, renameToTitle = !note.named)?.let { if (it.passes) failure = it }
+            val why = runOne(store, pipeline, note, allowDelete = !note.named, renameToTitle = !note.named)
+            if (why?.passes == true) failure = why
+            if (outage.endsRun(why)) break   // the service cannot be reached: the rest waits for the retry
         }
         failure?.let { WearProcessWorker.retryLater(getApplication(), it) }   // the service is only away for the moment
         _state.update { it.copy(status = Status.Idle) }

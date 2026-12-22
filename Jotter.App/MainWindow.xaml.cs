@@ -883,9 +883,11 @@ public partial class MainWindow : Window
     bool syncOnly
     {
         get => syncOnlyFlag;
-        set { syncOnlyFlag = value; if (!value) WakeWaitingAction(); }   // real work starts: a waiting action is refused
+        set { syncOnlyFlag = value; if (!value) { runWorked = true; WakeWaitingAction(); } }   // real work starts: a waiting action is refused
     }
     bool syncOnlyFlag;
+    bool runWorked;    // the run did more than sync (transcribed, renamed, edited): its results go to Drive at its end
+    bool syncWanted;   // a change made by hand during a run asked for a sync: the run's closing sync does it
     TaskCompletionSource? idle;
     void WakeWaitingAction() { if (idle is { } done) { idle = null; done.TrySetResult(); } }
     bool actionWaiting;
@@ -933,6 +935,7 @@ public partial class MainWindow : Window
         if (modelLoadBlocked) return;   // the model could not be loaded: no new attempt for every folder change, only after Retry or a settings change
         scanning = true;
         syncOnly = true;   // until ScanCoreAsync finds recordings to process
+        runWorked = syncWanted = false;
         runCts = new CancellationTokenSource();
         string? driveWarning = null;
         try
@@ -947,7 +950,9 @@ public partial class MainWindow : Window
                 retryAction = () => _ = ScanAndProcessAsync();
                 FinishStrip(1, ex.Message, Array.Empty<string>());
             }
-            driveWarning ??= await SyncDriveAsync();   // then the results (renamed audio, transcripts, removals) back
+            // Then the results (renamed audio, transcripts, removals) back. Most runs find nothing to do (this also runs every
+            // 2 minutes for Drive): a second sync right after the first would only ask Drive for the same list again.
+            if (runWorked || syncWanted) driveWarning ??= await SyncDriveAsync();
         }
         finally { scanning = false; runCts.Dispose(); runCts = null; }
         if (driveWarning != null) ShowDriveWarning(driveWarning);
@@ -1030,10 +1035,11 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>Syncs right after a manual change (rename, delete, re-transcribe) so that Drive follows; skipped while a run is active (that run syncs at its end).</summary>
+    /// <summary>Syncs right after a manual change (rename, delete, re-transcribe) so that Drive follows; during a run, that run is told to sync at its end.</summary>
     async Task SyncNowAsync()
     {
-        if (!settings.Drive.Usable || scanning) return;
+        if (!settings.Drive.Usable) return;
+        if (scanning) { syncWanted = true; return; }
         scanning = true; syncOnly = true; runCts = new CancellationTokenSource();
         string? warning;
         try { warning = await SyncDriveAsync(); }
@@ -1342,7 +1348,7 @@ public partial class MainWindow : Window
         SetReady();
     }
 
-    readonly NoSpeechMemory noSpeech = new();   // named recordings without speech: not transcribed again on every scan
+    readonly NoSpeechMemory noSpeech = new(NoSpeechMemory.DefaultFile);   // recordings without speech that stay (named or starred): not transcribed again on every scan or start
     readonly NoSpeechMemory failedFiles = new();   // failed files: a folder change alone does not start a run for them
 
     async Task ScanCoreAsync()
@@ -1400,6 +1406,18 @@ public partial class MainWindow : Window
         syncOnly = false;
         ShowStrip(false); StatusKey = "Working"; SetStatus("");
         Log.Info($"The online service may be back: transcribing {todo.Count} note(s) again");
+        // An edit another device made since the sync at the start of this run would lose against the new transcript ("the newer
+        // one wins"), so Drive is asked once more right before a note is replaced. Runs on the worker thread.
+        var d = settings.Drive; var token = runCts!.Token;
+        var drive = d.Usable ? new DriveSync(new DriveClient(new GoogleAuth(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)), d.FolderId, dir) : null;
+        bool ChangedElsewhere(CloudRedoQueue.Work w)
+        {
+            if (drive == null) return false;
+            try { if (!drive.ChangedOnDriveAsync(w.TranscriptPath, token).GetAwaiter().GetResult()) return false; }
+            catch (Exception ex) when (!token.IsCancellationRequested) { Log.Info("Drive could not be asked before transcribing again; going on: " + ex.Message); return false; }
+            Log.Info("Left for the next sync, the note was changed on another device: " + w.TranscriptPath);
+            return true;
+        }
         string? locked = null;   // the open note, while it is being replaced
         void Unlock() { if (locked != null && Selected == locked) NotesList_SelectionChanged(null!, null!); locked = null; }
         await using (svc)
@@ -1407,7 +1425,7 @@ public partial class MainWindow : Window
             try
             {
                 await CloudRedo.RunAsync(redo, todo, svc.Proc, () => autoPaused || quitting, runCts!.Token,
-                    mayReplace: w => Dispatcher.Invoke(() =>
+                    mayReplace: w => !ChangedElsewhere(w) && Dispatcher.Invoke(() =>
                     {
                         if (InUse(w, starting: false)) return false;
                         var name = Path.GetFileNameWithoutExtension(w.AudioPath);
