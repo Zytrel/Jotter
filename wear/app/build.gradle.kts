@@ -10,6 +10,8 @@ plugins {
 // Version shared with Windows and Wear: version.properties in the repo root.
 val jotterVersion = Properties().apply { file("../../version.properties").inputStream().use { load(it) } }
 apply(from = "../../version-code.gradle.kts")
+// Read here: inside android { defaultConfig { } }, "extra" would mean that block's own properties.
+val jotterVersionCodeBase = extra["jotterVersionCodeBase"] as Int
 
 android {
     namespace = "app.jotter.wear"
@@ -21,7 +23,7 @@ android {
         minSdk = 30
         targetSdk = 34
         // TT PPP RR VV, see version-code.gradle.kts.
-        versionCode = targetSdk!! * 10_000_000 + (extra["jotterVersionCodeBase"] as Int) + 51
+        versionCode = targetSdk!! * 10_000_000 + jotterVersionCodeBase + 51
         versionName = jotterVersion.getProperty("versionName")
         resourceConfigurations += listOf("en", "de")
     }
