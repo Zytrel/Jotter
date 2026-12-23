@@ -119,7 +119,7 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
         finally { gate.Release(); }
     }
 
-    TextTasks Tasks => tasks ??= new TextTasks(AskAsync, fallback);
+    TextTasks Tasks => tasks ??= new TextTasks(AskAsync, fallback, wordByWord: true);
     TextTasks? tasks;
 
     public string Generate(string transcript) => Tasks.Generate(transcript);
