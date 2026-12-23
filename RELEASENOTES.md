@@ -36,6 +36,14 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: a recording that was not saved because the app was closed is picked up at the next start.
 - Windows: an audio folder that is suddenly empty no longer sends all notes to the Google Drive trash.
 - Watch: a new recording or a phone that comes back no longer restarts a transfer that is running.
+- Windows: after the graphics card hung once, further recordings go straight to the CPU instead of waiting for the card every time.
+- Windows: "CPU only" transcribes without loading the graphics card.
+- Windows: big models on the CPU get enough time for long recordings.
+- Windows: closing Jotter during a local transcription no longer starts it again on the CPU.
+- Windows: a model update also replaces a model that is loaded.
+- Windows: a Google Drive request that is refused once no longer asks for a new sign-in right away.
+- Windows: unplugging headphones during playback can no longer close Jotter.
+- Android: two rare crashes when opening or playing a note are fixed.
 
 ## 1.1.3-Alpha3 (2026-12-22)
 

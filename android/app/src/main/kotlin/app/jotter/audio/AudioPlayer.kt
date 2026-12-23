@@ -98,7 +98,12 @@ class AudioPlayer(
     private fun resume() {
         val p = player ?: return
         requestFocus()
-        p.start()
+        // A player that ran into an error (the media service died, the file became unreadable) refuses to start by throwing.
+        try { p.start() } catch (e: IllegalStateException) {
+            release()
+            onError(e.message ?: e.javaClass.simpleName)
+            return
+        }
         // Setting the speed of a paused player would start it, so it is applied only here and while playing.
         applySpeed(p)
         _state.update { it.copy(playing = true) }
@@ -122,7 +127,7 @@ class AudioPlayer(
     fun seekTo(ms: Int) {
         val p = player ?: return
         val target = ms.coerceIn(0, _state.value.durationMs)
-        p.seekTo(target.toLong(), MediaPlayer.SEEK_CLOSEST)
+        try { p.seekTo(target.toLong(), MediaPlayer.SEEK_CLOSEST) } catch (e: IllegalStateException) { return }   // a player in its error state
         _state.update { it.copy(positionMs = target) }
     }
 
