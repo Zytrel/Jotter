@@ -114,10 +114,9 @@ class RecordingService : Service() {
         }
     }
 
-    /** Opus needs Android 10; without an encoder in the device's list it is used only when the user forces it. */
+    /** Opus needs Android 10; without an encoder in the device's list the recording is made in AAC. */
     private fun useOpus(s: JotterSettings): Boolean {
         if (s.format != "ogg" || Build.VERSION.SDK_INT < 29) return false
-        if (s.forceFormat) return true
         return MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { c -> c.isEncoder && c.supportedTypes.any { it.equals("audio/opus", true) } }
     }
 

@@ -4,12 +4,17 @@ Wichtige Änderungen an Jotter für Windows, Android und Wear OS. Neueste zuerst
 
 Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Notes. Bitte synchron halten: gleiche Überschriften ("## Unreleased" bzw. "## Version (Datum)") und gleich viele Einträge.
 
-Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
+Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Geändert
+
+- Android: Der Schalter „Audio-Dateityp erzwingen“ entfällt.
+
+### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
 ## Unreleased
 
 ### Neu
 
+- Android: Bearbeitete Aufnahmen können zurück auf die Uhr geschickt werden (Einstellungen > Erweitert, standardmäßig aus).
 - Windows und Android: Das Info-Fenster zeigt bei lokal transkribierten Notizen auch, ob die Grafikkarte (GPU) oder der Prozessor (CPU) gerechnet hat.
 
 ### Behoben

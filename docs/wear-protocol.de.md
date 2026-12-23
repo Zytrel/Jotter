@@ -64,6 +64,22 @@ Beide Apps müssen dieselbe **Application-ID** nutzen (`app.jotter` auf dem Hand
 
 Der Menüeintrag "Aufnahmen" (nur vorhanden, solange Audio auf der Uhr liegt) listet die wartenden und die behaltenen Aufnahmen zum Abspielen und Löschen. Vor dem Löschen einer wartenden wird gewarnt, weil sie nirgends sonst liegt; eine Aufnahme, die gerade gesendet wird, lässt sich nicht löschen. Das Handy erfährt nichts vom Löschen.
 
+## Bearbeitete Aufnahmen zurück auf die Uhr
+
+Standardmäßig aus: **Bearbeitete Aufnahmen zurück auf die Uhr** in den erweiterten Einstellungen am Handy. Ersetzt wird die Kopie, die die Uhr behalten hat (**Nach Sync löschen** aus), wenn die Datei dieser Aufnahme am Handy nicht mehr den Inhalt hat, der auf der Uhr liegt, egal ob sie am Handy bearbeitet wurde oder die Änderung über Drive kam.
+
+Das Handy merkt sich zu jeder empfangenen Aufnahme die `id`, den Uhr-Knoten, den Dateinamen (Umbenennungen werden mitgeführt) und den SHA-256 dessen, was die Uhr hat. Es bietet nur an; das Audio geht erst raus, wenn die Uhr danach fragt. Hat die Uhr die Aufnahme gelöscht oder läuft dort eine ältere App, wird nichts übertragen.
+
+| Pfad | Richtung | Art | Inhalt |
+|---|---|---|---|
+| `/jotter/offer/v1` | Handy an Uhr | Nachricht | `id` |
+| `/jotter/want/v1` | Uhr an Handy | Nachricht | `id`: die Kopie ist da, bitte senden |
+| `/jotter/gone/v1` | Uhr an Handy | Nachricht | `id`: nichts zu ersetzen; das Handy vergisst sie |
+| `/jotter/replace/v1` | Handy an Uhr | Kanal | eine JSON-Zeile `{"v":1,"id":…,"size":…,"sha256":…,"durationMs":…}` und `\n`, dann `size` Bytes |
+| `/jotter/replaced/v1` | Uhr an Handy | Nachricht | `id sha256` |
+
+Solange die Aufnahme noch in der Warteschlange oder im Player offen ist, antwortet die Uhr nicht; das Handy bietet sie nach der nächsten Änderung, Synchronisierung oder beim Start erneut an. Das neue Audio wird neben die alte Datei geschrieben und erst darüber umbenannt, wenn Größe und SHA-256 stimmen und die Aufnahme noch behalten ist: Eine abgebrochene Übertragung lässt die alte stehen, eine gelöschte Aufnahme kommt nicht zurück. Aufnahmen, die vor diesem Stand der Handy-App ankamen, kennt sie nicht und ersetzt sie nicht.
+
 ## Auf dem Handy öffnen (Uhr-Menü)
 
 Der Menüeintrag "Auf dem Handy öffnen" nutzt `RemoteActivityHelper.startRemoteActivity` mit `ACTION_VIEW`, Kategorie `BROWSABLE`, Daten `jotter://open` und Paket `app.jotter`. Die Handy-App muss einen Activity-Intent-Filter für das Schema `jotter`, Host `open` (browsable) deklarieren, der den Hauptbildschirm öffnet. Es ist weder eine Nachricht noch ein Kanal beteiligt.

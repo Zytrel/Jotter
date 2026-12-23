@@ -11,6 +11,13 @@ object Protocol {
     const val PHONE_CAPABILITY = "jotter_phone_receiver"
     const val NOTE_PATH = "/jotter/recording/v1"
     const val ACK_PATH = "/jotter/ack/v1"
+
+    // The way back: an edited recording replaces the kept copy.
+    const val OFFER_PATH = "/jotter/offer/v1"
+    const val WANT_PATH = "/jotter/want/v1"
+    const val GONE_PATH = "/jotter/gone/v1"
+    const val REPLACE_PATH = "/jotter/replace/v1"
+    const val REPLACED_PATH = "/jotter/replaced/v1"
 }
 
 /** Sends queued notes to the phone over a Data Layer channel (docs/wear-protocol.md). */

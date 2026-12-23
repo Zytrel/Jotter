@@ -16,6 +16,7 @@ import app.jotter.core.NoteNaming
 import app.jotter.core.OutageWatch
 import app.jotter.core.PeakStore
 import app.jotter.data.TranscriptSources
+import app.jotter.data.WatchReturn
 import app.jotter.data.WearProcessWorker
 import app.jotter.data.AudioAction
 import app.jotter.data.AudioEditor
@@ -226,6 +227,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (waiting.isNotEmpty()) processLater()
             }
+            WatchReturn.request(getApplication())
             driveSync()
             runPendingRefresh()
         }
@@ -522,6 +524,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     analyzeAudio(key)
                 }
             }
+            WatchReturn.request(getApplication())
             driveSync()
         }
     }
@@ -732,6 +735,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         _state.update { it.copy(settings = next, hasKey = secrets.hasKey(next.provider)) }
         if (next.folderUri != before.folderUri) _state.update { it.copy(notes = emptyList(), folderSince = System.currentTimeMillis()) }
+        if (next.watchReturn && !before.watchReturn) WatchReturn.request(getApplication())
         if (next.useCloud != before.useCloud || next.provider != before.provider || next.customUrl != before.customUrl) checkCloud(thenProcess = true)
     }
 

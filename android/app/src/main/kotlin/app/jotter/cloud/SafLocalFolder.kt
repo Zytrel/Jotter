@@ -7,6 +7,7 @@ import app.jotter.core.LocalFile
 import app.jotter.core.LocalFolder
 import app.jotter.data.AudioEditor
 import app.jotter.data.NoteStore
+import app.jotter.data.WatchCopies
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -61,6 +62,7 @@ class SafLocalFolder(private val context: Context, private val store: NoteStore,
         val f = store.find(from) ?: return null
         val renamed = f.renameTo(to)
         changed()
+        if (renamed) WatchCopies(context).renamed(from, to)
         return if (renamed) stat(to) else null
     }
 

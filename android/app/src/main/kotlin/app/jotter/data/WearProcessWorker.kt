@@ -54,7 +54,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
         }
         // The view model also lives while the app is minimized and reacts to [received] too: the lock keeps the two from
         // processing (and paying for) the same recording at once, and what is listed below is what the other one left.
-        return processLock.withLock { process() }
+        return processLock.withLock { process() }.also { WatchReturn.request(applicationContext) }
     }
 
     /** Started by [retryLater]: recordings wait because the cloud service was away. */

@@ -73,8 +73,8 @@ data class JotterSettings(
     val pauseOthersPlaying: Boolean = true,
     /** Ask other apps to pause their audio while recording. */
     val pauseOthersRecording: Boolean = false,
-    /** Use the chosen format even when the device does not list an encoder for it. */
-    val forceFormat: Boolean = false,
+    /** Send an edited recording back to the watch when the watch kept it ([WatchReturn]). */
+    val watchReturn: Boolean = false,
 ) {
     val folderSet get() = folderUri.isNotEmpty()
 
@@ -154,7 +154,7 @@ class SettingsStore(context: Context) {
         pauseOnCall = prefs.getBoolean("pauseOnCall", true),
         pauseOthersPlaying = prefs.getBoolean("pauseOthersPlaying", true),
         pauseOthersRecording = prefs.getBoolean("pauseOthersRecording", false),
-        forceFormat = prefs.getBoolean("forceFormat", false),
+        watchReturn = prefs.getBoolean("watchReturn", false),
     )
 
     /** Before the presets there were a source list and two effect switches: the nearest preset to what was set. */
@@ -196,7 +196,7 @@ class SettingsStore(context: Context) {
             .putBoolean("pauseOnCall", s.pauseOnCall)
             .putBoolean("pauseOthersPlaying", s.pauseOthersPlaying)
             .putBoolean("pauseOthersRecording", s.pauseOthersRecording)
-            .putBoolean("forceFormat", s.forceFormat)
+            .putBoolean("watchReturn", s.watchReturn)
             .apply()
     }
 }
