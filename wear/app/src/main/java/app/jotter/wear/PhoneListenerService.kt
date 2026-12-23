@@ -1,16 +1,50 @@
 package app.jotter.wear
 
+import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.CapabilityInfo
+import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.MessageEvent
+import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 
-/** Handles the phone's ack (delete the note) and the phone becoming reachable (send queued notes). */
+/**
+ * Handles the phone's ack (delete the note), an edited recording coming back, and the phone becoming reachable (send queued
+ * notes).
+ */
 class PhoneListenerService : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
-        if (event.path != Protocol.ACK_PATH) return
         val id = String(event.data, Charsets.UTF_8).trim()
         // An empty payload is the answer to an optional ping, not an ack.
-        if (id.isNotEmpty()) NoteStore.get(this).acknowledge(id)
+        if (id.isEmpty()) return
+        when (event.path) {
+            Protocol.ACK_PATH -> NoteStore.get(this).acknowledge(id)
+            Protocol.OFFER_PATH -> when (NoteStore.get(this).answerOffer(id)) {
+                Offer.WANT -> reply(event.sourceNodeId, Protocol.WANT_PATH, id)
+                Offer.GONE -> reply(event.sourceNodeId, Protocol.GONE_PATH, id)
+                Offer.LATER -> {}   // open in the player or not confirmed yet: the phone offers it again
+            }
+        }
+    }
+
+    override fun onChannelOpened(channel: ChannelClient.Channel) {
+        if (channel.path != Protocol.REPLACE_PATH) return
+        // Callbacks run on a worker thread of the service; blocking here is the documented way to read the stream.
+        val client = Wearable.getChannelClient(this)
+        try {
+            Tasks.await(client.getInputStream(channel)).use { input ->
+                val header = Replacement.read(input) ?: return
+                if (NoteStore.get(this).replace(header, input)) reply(channel.nodeId, Protocol.REPLACED_PATH, "${header.id} ${header.sha256}")
+            }
+        } catch (e: Exception) {
+            // The old recording is untouched; the phone offers the new one again.
+            android.util.Log.w("Jotter", "Receiving an edited recording failed: ${e.message}")
+        } finally {
+            runCatching { Tasks.await(client.close(channel)) }
+        }
+    }
+
+    private fun reply(node: String, path: String, payload: String) {
+        runCatching { Tasks.await(Wearable.getMessageClient(this).sendMessage(node, path, payload.toByteArray(Charsets.UTF_8))) }
     }
 
     override fun onCapabilityChanged(info: CapabilityInfo) {

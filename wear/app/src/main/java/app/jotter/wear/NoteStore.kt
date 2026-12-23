@@ -20,6 +20,9 @@ data class PendingNote(val header: NoteHeader, val audio: File, val meta: File, 
 /** A recording that is on the watch. [sent] means the phone confirmed it, so the watch only holds a copy. */
 data class WatchNote(val id: String, val startedAt: OffsetDateTime, val durationMs: Long, val sent: Boolean, val audio: File)
 
+/** What the watch answers when the phone offers an edited version of a recording. */
+enum class Offer { WANT, GONE, LATER }
+
 /**
  * Notes live in the app's private storage: `<id>.m4a` plus a sidecar. `<id>.json` (header fields and the time of the last send
  * attempt) means queued; `<id>.sent` (the same and the time of the confirmation) means the phone has it and the watch keeps a
@@ -148,6 +151,39 @@ class NoteStore internal constructor(
         return true
     }
 
+    /** Whether an edited version of [id] can replace what is here now. */
+    fun answerOffer(id: String): Offer = synchronized(QUEUE) {
+        when {
+            queued(id).exists() || held == id -> Offer.LATER
+            kept(id).exists() && audio(id).exists() -> Offer.WANT
+            else -> Offer.GONE
+        }
+    }
+
+    /**
+     * Puts the edited audio that [input] holds in place of the kept copy of a sent note. The new file is written beside it and
+     * renamed over it only when it is complete and nothing happened to the note meanwhile: a deleted note does not come back,
+     * and a transfer that breaks off leaves the old recording.
+     */
+    fun replace(header: Replacement, input: java.io.InputStream): Boolean {
+        val id = header.id
+        if (answerOffer(id) != Offer.WANT) return false
+        val next = File(dir, "$id.replace")
+        try {
+            if (!header.receive(input, next)) return false
+            synchronized(QUEUE) {
+                if (answerOffer(id) != Offer.WANT) return false
+                val json = JSONObject(kept(id).readText())
+                if (!next.renameTo(audio(id))) return false
+                keep(json.put("durationMs", header.durationMs))
+            }
+        } finally {
+            next.delete()
+        }
+        refresh()
+        return true
+    }
+
     /** Protects [id] from being cleared away while it is open. */
     fun hold(id: String) = synchronized(QUEUE) { held = id }
 
@@ -158,6 +194,8 @@ class NoteStore internal constructor(
 
     /** Housekeeping, off the main thread: takes in copies kept by earlier versions and clears sent notes that are due. */
     fun tidy() {
+        // What a transfer left behind that was cut off with the app.
+        files(".replace").filter { clock() - it.lastModified() > TimeUnit.HOURS.toMillis(1) }.forEach { it.delete() }
         adopt()
         clearSent()
     }

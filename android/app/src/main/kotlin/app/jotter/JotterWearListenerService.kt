@@ -2,9 +2,13 @@ package app.jotter
 
 import android.util.Log
 import app.jotter.core.WearHeader
+import app.jotter.core.WearReplace
+import app.jotter.data.WatchCopies
+import app.jotter.data.WatchReturn
 import app.jotter.data.WearInbox
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.ChannelClient
+import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import java.io.File
@@ -31,7 +35,7 @@ class JotterWearListenerService : WearableListenerService() {
                 }
                 val part = inbox.tempFile(header.id).also { f -> partial = f }
                 copyExactly(it, part, header.size)
-                inbox.store(header, part)
+                inbox.store(header, part, channel.nodeId)
                 partial = null
                 // Stored: processing starts whether or not the watch hears about it (a failed ack makes the watch send it again,
                 // which is then recognized, see above).
@@ -44,6 +48,16 @@ class JotterWearListenerService : WearableListenerService() {
             partial?.delete()
         } finally {
             runCatching { Tasks.await(client.close(channel)) }
+        }
+    }
+
+    /** The watch's answers about recordings it got an edited version offered for. */
+    override fun onMessageReceived(event: MessageEvent) {
+        val payload = String(event.data, Charsets.UTF_8).trim()
+        when (event.path) {
+            WearReplace.WANT_PATH -> WatchReturn.deliver(this, payload)
+            WearReplace.GONE_PATH -> WatchCopies(this).forget(payload)
+            WearReplace.REPLACED_PATH -> WearReplace.parseReplaced(payload)?.let { (id, sha) -> WatchCopies(this).delivered(id, sha) }
         }
     }
 

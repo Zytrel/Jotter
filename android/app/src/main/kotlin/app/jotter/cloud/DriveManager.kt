@@ -14,6 +14,7 @@ import app.jotter.core.DriveSyncReport
 import app.jotter.core.LocalFile
 import app.jotter.core.ReadMarks
 import app.jotter.core.sync
+import app.jotter.data.WatchReturn
 import app.jotter.data.Stars
 import app.jotter.data.TranscriptSources
 import app.jotter.data.NoteStore
@@ -126,6 +127,7 @@ class DriveManager private constructor(private val app: Application) {
                 val marks = withContext(Dispatchers.IO) { audio() }
                 _state.update { it.copy(syncing = false, error = null, needsSignIn = false, lastSync = this.store.lastSync, audio = marks) }
                 if (report.localChanged) _localChanges.tryEmit(Unit)
+                WatchReturn.request(app)
                 report
             } catch (e: Exception) { fail(e); null }
             finally { _state.update { it.copy(syncing = false) } }   // also when cancelled: "syncing" must not stay on

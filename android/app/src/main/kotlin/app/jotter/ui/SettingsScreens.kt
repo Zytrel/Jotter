@@ -178,7 +178,7 @@ fun TuningSettings(state: UiState, vm: MainViewModel) {
             FORMATS.map { it to formatName(it) },
         ) { v -> vm.updateSettings { it.copy(format = v) } }
         if (s.format == "ogg") Note(R.string.opus_not_processed)
-        if (s.format == "ogg" && Build.VERSION.SDK_INT < 29 && !s.forceFormat) {
+        if (s.format == "ogg" && Build.VERSION.SDK_INT < 29) {
             Text(stringResource(R.string.opus_needs_android10), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
     }
@@ -303,7 +303,7 @@ fun AdvancedSettings(state: UiState, vm: MainViewModel) {
         SwitchRow(stringResource(R.string.pause_on_call), s.pauseOnCall, stringResource(R.string.pause_on_call_note)) { v -> vm.updateSettings { it.copy(pauseOnCall = v) } }
         SwitchRow(stringResource(R.string.pause_others_playing), s.pauseOthersPlaying, stringResource(R.string.pause_others_playing_note)) { v -> vm.updateSettings { it.copy(pauseOthersPlaying = v) } }
         SwitchRow(stringResource(R.string.pause_others_recording), s.pauseOthersRecording, stringResource(R.string.pause_others_recording_note)) { v -> vm.updateSettings { it.copy(pauseOthersRecording = v) } }
-        SwitchRow(stringResource(R.string.force_format), s.forceFormat, stringResource(R.string.force_format_note)) { v -> vm.updateSettings { it.copy(forceFormat = v) } }
+        SwitchRow(stringResource(R.string.watch_return), s.watchReturn, stringResource(R.string.watch_return_note)) { v -> vm.updateSettings { it.copy(watchReturn = v) } }
     }
 }
 

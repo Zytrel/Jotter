@@ -157,12 +157,14 @@ class NoteStore(private val context: Context, val treeUri: String) {
     fun rename(note: Note, newBase: String): Boolean {
         if (!note.audio.renameTo("$newBase.${note.extension}")) return false
         note.transcript?.renameTo("$newBase.txt")
+        WatchCopies(context).renamed(note.fileName, "$newBase.${note.extension}")
         return true
     }
 
     fun delete(note: Note) {
         note.audio.delete()
         note.transcript?.delete()
+        WatchCopies(context).removed(note.fileName)
     }
 
     // --- Recently deleted ---
@@ -217,9 +219,12 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     /** Takes one file away: into "Recently deleted" when [toTrash], otherwise for good. */
     fun removeFile(file: DocumentFile, toTrash: Boolean) {
-        if (!toTrash) { check(file.delete()) { "Cannot remove ${file.name}" }; return }
-        val trash = trashDir(create = true) ?: error("No audio folder")
-        moveInto(file, trash, mimeOfName(file.name.orEmpty()))
+        val name = file.name.orEmpty()
+        if (toTrash) {
+            val trash = trashDir(create = true) ?: error("No audio folder")
+            moveInto(file, trash, mimeOfName(name))
+        } else check(file.delete()) { "Cannot remove $name" }
+        WatchCopies(context).removed(name)
     }
 
     /** Keeps a copy of a file in the "Replaced" folder (a version that lost against a newer one from Drive). */
@@ -235,6 +240,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
     fun moveToTrash(note: Note) {
         val trash = trashDir(create = true) ?: error("No audio folder")
         moveInto(note.audio, trash, mimeOf(note))
+        WatchCopies(context).removed(note.fileName)
         note.transcript?.let { moveInto(it, trash, "text/plain") }
     }
 

@@ -142,4 +142,56 @@ class NoteListTest {
         store.tidy()
         assertTrue(ids().isEmpty())
     }
+
+    private fun replacement(id: String, audio: String, claimed: String = audio): Replacement {
+        val sha = java.security.MessageDigest.getInstance("SHA-256").digest(claimed.toByteArray()).joinToString("") { "%02x".format(it) }
+        return Replacement(id, audio.length.toLong(), sha, 700)
+    }
+
+    private fun replace(id: String, audio: String, claimed: String = audio) =
+        store.replace(replacement(id, audio, claimed), audio.byteInputStream())
+
+    @Test
+    fun anEditedVersionReplacesTheKeptCopy() {
+        record("a")
+        store.acknowledge("a")
+        assertEquals(Offer.WANT, store.answerOffer("a"))
+        assertTrue(replace("a", "edited"))
+        assertEquals("edited", File(dir, "a.m4a").readText())
+        assertEquals(700L, store.notes.value.single().durationMs)
+        assertTrue(store.notes.value.single().sent)
+    }
+
+    @Test
+    fun aBrokenTransferLeavesTheOldRecording() {
+        record("a")
+        store.acknowledge("a")
+        assertFalse(replace("a", "edit", claimed = "edited"))
+        assertEquals("audio", File(dir, "a.m4a").readText())
+        assertEquals(setOf("a.m4a", "a.sent"), dir.list()!!.toSet())
+    }
+
+    @Test
+    fun queuedOpenAndDeletedNotesAreNotReplaced() {
+        record("a")
+        assertEquals(Offer.LATER, store.answerOffer("a"))
+        assertFalse(replace("a", "edited"))
+        store.acknowledge("a")
+        store.hold("a")
+        assertEquals(Offer.LATER, store.answerOffer("a"))
+        assertFalse(replace("a", "edited"))
+        store.release("a")
+        store.delete("a")
+        assertEquals(Offer.GONE, store.answerOffer("a"))
+        assertFalse(replace("a", "edited"))
+        assertTrue(dir.list()!!.isEmpty())
+    }
+
+    @Test
+    fun theHeaderOfAnEditedRecordingIsChecked() {
+        val line = """{"v":1,"id":"ab-1","size":3,"sha256":"00","durationMs":5}""" + "\nabc"
+        assertEquals(Replacement("ab-1", 3, "00", 5), Replacement.read(line.byteInputStream()))
+        assertEquals(null, Replacement.read(line.replace("\"v\":1", "\"v\":2").byteInputStream()))
+        assertEquals(null, Replacement.read(line.replace("ab-1", "../x").byteInputStream()))
+    }
 }

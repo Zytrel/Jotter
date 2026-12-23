@@ -64,6 +64,22 @@ Both apps must use the same **application id** (`app.jotter` on the phone, `app.
 
 The menu entry "Recordings" (only there while audio is on the watch) lists the queued and the kept recordings to play or delete them. Deleting a queued one asks first, because it exists nowhere else; a recording that is just being sent cannot be deleted. The phone is not told about deletions.
 
+## Edited recordings back to the watch
+
+Off by default: **Send edited audio back to the watch** in the phone's Advanced settings. It replaces the copy the watch kept (**Delete after sync** off) when the phone's file of that recording no longer has the content the watch holds, whether it was edited on the phone or elsewhere and arrived through Drive.
+
+The phone remembers for each received recording its `id`, the watch node, the file name (following renames) and the SHA-256 the watch holds. It only offers; the audio goes out when the watch asks for it, so a watch that deleted the recording, or an older watch app, costs no transfer.
+
+| Path | Direction | Kind | Payload |
+|---|---|---|---|
+| `/jotter/offer/v1` | phone to watch | message | `id` |
+| `/jotter/want/v1` | watch to phone | message | `id`: the kept copy is there, send it |
+| `/jotter/gone/v1` | watch to phone | message | `id`: nothing to replace; the phone forgets it |
+| `/jotter/replace/v1` | phone to watch | channel | one JSON line `{"v":1,"id":…,"size":…,"sha256":…,"durationMs":…}` and `\n`, then `size` bytes |
+| `/jotter/replaced/v1` | watch to phone | message | `id sha256` |
+
+The watch does not answer an offer while the recording is still queued or open in the player; the phone offers it again after its next change, sync or start. The new audio is written beside the old file and renamed over it only when size and SHA-256 match and the recording is still kept, so a broken transfer leaves the old one and a deleted recording does not come back. Recordings received before the phone app had this are not known to it and are not replaced.
+
 ## Open on phone (watch menu)
 
 The watch menu entry "Open on phone" uses `RemoteActivityHelper.startRemoteActivity` with `ACTION_VIEW`, category `BROWSABLE`, data `jotter://open` and package `app.jotter`. The phone app must declare an activity intent filter for the `jotter` scheme, host `open` (browsable) that opens the main screen. No message or channel is involved.

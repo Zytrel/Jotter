@@ -21,7 +21,8 @@ class WearInbox(private val context: Context) {
     fun tempFile(id: String) = File(dir, "$id.part")
 
     /** Stores a fully received recording. Returns normally only when it is durably stored. */
-    fun store(header: WearHeader, received: File) {
+    fun store(header: WearHeader, received: File, node: String) {
+        val sha = AudioEdits.sha256(received)
         val settings = SettingsStore(context).load()
         val store = if (settings.folderSet) NoteStore(context, settings.folderUri).takeIf { it.available } else null
         val placeholder = WearHeader.placeholderName(header.localStart, store?.existingBaseNames().orEmpty() + pendingNames())
@@ -31,6 +32,7 @@ class WearInbox(private val context: Context) {
         } else {
             check(received.renameTo(File(dir, "$placeholder.${header.ext}"))) { "Cannot move the recording into the inbox" }
         }
+        WatchCopies(context).add(header.id, node, "$placeholder.${header.ext}", sha, pending = store == null)
         prefs.edit().putLong(header.id, System.currentTimeMillis()).apply()
         prune()
     }
@@ -90,7 +92,7 @@ class WearInbox(private val context: Context) {
             val ext = f.extension
             val name = if (base !in existing) base
             else WearHeader.placeholderName(app.jotter.core.NoteNaming.recordedAt(base) ?: java.time.LocalDateTime.now(), existing)
-            runCatching { f.inputStream().use { store.createAudio(name, ext, it) } }.onSuccess { f.delete(); existing.add(name) }
+            runCatching { f.inputStream().use { store.createAudio(name, ext, it) } }.onSuccess { f.delete(); existing.add(name); WatchCopies(context).flushed(f.name, "$name.$ext") }
         }
     }
 
