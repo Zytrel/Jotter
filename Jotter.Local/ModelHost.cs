@@ -81,10 +81,17 @@ public static class ModelHost
         running?.Cancel();
     }
 
+    /// <summary>
+    /// The native Whisper libraries to try, in this order. Whisper.net's own order starts with CUDA: files left over from an
+    /// older Jotter would be loaded instead of Vulkan, and the model would run on the CPU.
+    /// </summary>
+    public static IReadOnlyList<RuntimeLibrary> WhisperRuntimes(bool cpuOnly)
+        => cpuOnly ? [RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx] : [RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx];
+
     /// <param name="cpuOnly">After a crash: the helper must not touch the card again.</param>
     public static IModelEngine CreateEngine(HostMessage first, IGpuBackend gpu, bool cpuOnly)
     {
-        if (cpuOnly) RuntimeOptions.RuntimeLibraryOrder = [RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx];
+        RuntimeOptions.RuntimeLibraryOrder = [.. WhisperRuntimes(cpuOnly)];
         return first.Op == "transcribe" ? new WhisperEngine(gpu) : new LlmEngine(gpu);
     }
 
