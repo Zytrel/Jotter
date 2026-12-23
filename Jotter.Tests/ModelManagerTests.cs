@@ -27,10 +27,21 @@ public class ModelManagerTests : IDisposable
         Assert.Empty(Directory.GetFiles(dir));
     }
 
-    [Fact] public void In_use_only_while_processing()
+    [Fact] public void Used_local_only()
     {
-        Assert.Empty(ModelManager.InUse(false, "small", true));
-        Assert.Equal(new[] { "small", ModelManager.LlmId }.Order(), ModelManager.InUse(true, "small", true).Order());
-        Assert.Equal(["small"], ModelManager.InUse(true, "small", false));
+        Assert.Equal(new[] { "large-v3-turbo", "small", ModelManager.LlmId }.Order(),
+            ModelManager.Used("large-v3-turbo", "small", true, false, false, "never").Order());
+        Assert.Equal(["medium"], ModelManager.Used("medium", null, false, false, false, "ask"));
+    }
+
+    [Theory]
+    [InlineData("ask", true)]
+    [InlineData("always", true)]
+    [InlineData("never", false)]
+    public void Used_online_counts_local_models_only_as_stand_in(string fallbackMode, bool used)
+    {
+        var set = ModelManager.Used("small", null, true, true, true, fallbackMode);
+        Assert.Equal(used, set.Contains("small"));
+        Assert.Equal(used, set.Contains(ModelManager.LlmId));
     }
 }

@@ -395,7 +395,7 @@ public partial class MainWindow : Window
         if (!SaveTranscript()) return;
         var folderBefore = folder;
         var driveBefore = settings.Drive.Usable ? settings.Drive.FolderId : "";   // the Drive dialog saves its settings at once, so the old folder has to be noted before
-        var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, PlannedWhisper().Model, settings.UseLlm), update, channel => CheckUpdatesAsync(manual: true, channel), SaveDriveNow, openDrive).OwnedBy(this);
+        var dlg = new SettingsWindow(settings, ModelsDir, ModelUse, update, channel => CheckUpdatesAsync(manual: true, channel), SaveDriveNow, openDrive).OwnedBy(this);
         // The window may delete or replace model files: release the loaded models first (they are loaded again at the next run).
         if (!scanning) DisposeModels();
         // The settings open as a sheet on the right side of this window; the rest is dimmed meanwhile.
@@ -1274,6 +1274,14 @@ public partial class MainWindow : Window
         if (device == WhisperDevice.Cpu) return (WhisperModels.ForCpu(model), device, null);
         var small = WhisperModels.ForCpu(model);
         return (model, device, device == WhisperDevice.Auto && small != model ? small : null);
+    }
+
+    /// <summary>For the "Local models" window: the models the current settings use, and whether a run is going on right now.</summary>
+    (ISet<string> Used, bool Busy) ModelUse()
+    {
+        var (model, _, cpuModel) = PlannedWhisper();
+        var api = settings.Api;
+        return (ModelManager.Used(model, cpuModel, settings.UseLlm, api.TranscribeEnabled, api.TextEnabled, settings.FallbackMode), scanning);
     }
 
     void CloudFailed(bool text) => Dispatcher.InvokeAsync(() => { lights.MarkCloudFailed(text); UpdateLights(); });
