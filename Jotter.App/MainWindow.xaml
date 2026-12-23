@@ -294,8 +294,14 @@
     <Border x:Name="ProgressStrip" Grid.Row="1" Visibility="Collapsed" Padding="20,10" Background="{DynamicResource Panel}"
             BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
       <StackPanel>
-        <TextBlock x:Name="PhaseText" TextTrimming="CharacterEllipsis" FontSize="13" MouseLeftButtonUp="PhaseText_Click"/>
-        <ProgressBar x:Name="Bar" Height="3" Margin="0,8,0,0" Minimum="0" Maximum="100" Foreground="{DynamicResource Gold}" Background="{DynamicResource Line}" BorderThickness="0"/>
+        <!-- Cancel (or Resume) sits at the right end of the phase text and the bar -->
+        <DockPanel>
+          <Button x:Name="CancelBtn" DockPanel.Dock="Right" Style="{StaticResource GhostButton}" BorderBrush="{DynamicResource Line}" Height="28" Margin="16,0,0,0" FontSize="12" VerticalAlignment="Center" Visibility="Collapsed" Click="Cancel_Click"/>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock x:Name="PhaseText" TextTrimming="CharacterEllipsis" FontSize="13" MouseLeftButtonUp="PhaseText_Click"/>
+            <ProgressBar x:Name="Bar" Height="3" Margin="0,8,0,0" Minimum="0" Maximum="100" Foreground="{DynamicResource Gold}" Background="{DynamicResource Line}" BorderThickness="0"/>
+          </StackPanel>
+        </DockPanel>
         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
           <TextBlock x:Name="LogLink" FontSize="12" Visibility="Collapsed" VerticalAlignment="Center">
             <Hyperlink x:Name="LogHyperlink" Foreground="{DynamicResource Accent}" Click="OpenLog_Click"/>
