@@ -20,6 +20,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     readonly string language;
     readonly Action<ProgressInfo>? report;
     readonly ModelRepairPrompt? askRepair;
+    readonly ModelDownload download;
     readonly WhisperDevice device;
     readonly Action<string, bool>? onGpuFailed;
     readonly IGpuBackend gpuBackend;
@@ -41,10 +42,11 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     /// <param name="cpuModel">Model for CPU runs when <paramref name="type"/> is too big for the CPU.</param>
     public WhisperTranscriber(string modelDir, string language = "auto", GgmlType type = GgmlType.LargeV3Turbo, Action<ProgressInfo>? report = null,
         ModelRepairPrompt? askRepair = null, WhisperDevice device = WhisperDevice.Auto, Action<string, bool>? onGpuFailed = null,
-        IGpuBackend? gpuBackend = null, GgmlType? cpuModel = null)
+        IGpuBackend? gpuBackend = null, GgmlType? cpuModel = null, ModelDownload? download = null)
     {
         this.report = report;
         this.askRepair = askRepair;
+        this.download = download ?? ((url, path, kind, ct) => ModelDownloader.EnsureAsync(url, path, kind, report, ct));
         this.language = language;
         preferred = type;
         this.cpuModel = cpuModel;
@@ -66,7 +68,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     };
 
     Task DownloadAsync(CancellationToken ct) =>
-        ModelDownloader.EnsureAsync(ModelUrlBase + $"ggml-{Slug(type)}.bin", modelPath, ProgressKind.DownloadingWhisper, report, ct);
+        download(ModelUrlBase + $"ggml-{Slug(type)}.bin", modelPath, ProgressKind.DownloadingWhisper, ct);
 
     /// <summary>Asks the user to delete the model file; true if it was deleted (the caller then downloads it again).</summary>
     async Task<bool> DeleteIfUserAgreesAsync(string reason)

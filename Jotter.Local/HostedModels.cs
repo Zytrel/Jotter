@@ -27,7 +27,7 @@ sealed class HostConnection(HostLauncher launch, bool cpuOnly = false) : IDispos
     IHostLink? link;
 
     public async Task<HostMessage> RequestAsync(HostMessage request, byte[]? data, TimeSpan silence, Action<HostMessage> onEvent,
-        ModelRepairPrompt? askRepair, CancellationToken ct)
+        ModelRepairPrompt? askRepair, ModelDownload download, CancellationToken ct)
     {
         await gate.WaitAsync(ct);
         try
@@ -79,6 +79,23 @@ sealed class HostConnection(HostLauncher launch, bool cpuOnly = false) : IDispos
                         var yes = !ct.IsCancellationRequested && askRepair != null && await askRepair(message.Path!, message.Text!);
                         Send(host, new() { Op = "answer", Flag = yes });
                         break;
+                    case "download":
+                        try
+                        {
+                            await download(message.Text!, message.Path!, Enum.Parse<ProgressKind>(message.Kind!), ct);
+                            Send(host, new() { Op = "answer", Flag = true });
+                        }
+                        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                        {
+                            Send(host, new() { Op = "cancel" });   // first, so that the helper does not take this for a failed download
+                            Send(host, new() { Op = "answer" });
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Error("Downloading " + message.Text + " failed", ex);
+                            Send(host, new() { Op = "answer", Text = ex.Message });
+                        }
+                        break;
                     case "result":
                         ct.ThrowIfCancellationRequested();
                         return message;
@@ -107,7 +124,8 @@ sealed class HostConnection(HostLauncher launch, bool cpuOnly = false) : IDispos
 
 /// <summary>Local Whisper in a helper process. When that dies on the graphics card, the recording is finished on the CPU.</summary>
 public sealed class HostedTranscriber(HostLauncher launch, string modelDir, string language, GgmlType type, Action<ProgressInfo>? report = null,
-    ModelRepairPrompt? askRepair = null, WhisperDevice device = WhisperDevice.Auto, Action<string, bool>? onGpuFailed = null, GgmlType? cpuModel = null)
+    ModelRepairPrompt? askRepair = null, WhisperDevice device = WhisperDevice.Auto, Action<string, bool>? onGpuFailed = null, GgmlType? cpuModel = null,
+    ModelDownload? download = null)
     : ITranscriber, IAsyncDisposable
 {
     readonly HostConnection host = new(launch);
@@ -118,6 +136,9 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
     public bool UsingGpu { get; private set; }
     public GgmlType ActiveModel { get; private set; } = device == WhisperDevice.Cpu ? cpuModel ?? type : type;
     public bool Failed => setupFailure != null;
+
+    Task Download(string url, string path, ProgressKind kind, CancellationToken ct) =>
+        download?.Invoke(url, path, kind, ct) ?? ModelDownloader.EnsureAsync(url, path, kind, report, ct);
 
     public async Task<string> TranscribeAsync(Stream wav, CancellationToken ct = default)
     {
@@ -138,7 +159,7 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
         };
         try
         {
-            try { return Done(await host.RequestAsync(request, bytes, silence, OnEvent, askRepair, ct)); }
+            try { return Done(await host.RequestAsync(request, bytes, silence, OnEvent, askRepair, Download, ct)); }
             catch (Exception ex) when (ex is HostDiedException or TimeoutException && device != WhisperDevice.Cpu)
             {
                 Loaded = UsingGpu = false;
@@ -148,7 +169,7 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
                     throw new InvalidOperationException("The graphics card failed (driver problem or not enough video memory). The recording is kept.", ex);
                 onGpuFailed?.Invoke("The graphics card failed (driver problem or not enough video memory). This recording is transcribed on the CPU.", false);
                 using var cpu = new HostConnection(launch, cpuOnly: true);
-                var result = await cpu.RequestAsync(request with { Device = WhisperDevice.Cpu }, bytes, silence, OnEvent, askRepair, ct);
+                var result = await cpu.RequestAsync(request with { Device = WhisperDevice.Cpu }, bytes, silence, OnEvent, askRepair, Download, ct);
                 ActiveModel = Enum.Parse<GgmlType>(result.Model!);
                 return result.Text ?? "";
             }
@@ -212,12 +233,12 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
         try
         {
             HostMessage result;
-            try { result = await host.RequestAsync(request, null, Silence, OnEvent, askRepair, ct); }
+            try { result = await host.RequestAsync(request, null, Silence, OnEvent, askRepair, Download, ct); }
             catch (Exception ex) when (ex is HostDiedException or TimeoutException)
             {
                 Log.Error("The AI model helper failed, trying once without the graphics card", ex);
                 using var cpu = new HostConnection(launch, cpuOnly: true);
-                result = await cpu.RequestAsync(request with { Flag = false }, null, Silence, OnEvent, askRepair, ct);
+                result = await cpu.RequestAsync(request with { Flag = false }, null, Silence, OnEvent, askRepair, Download, ct);
             }
             Failed = result.Flag;
             return result.Text;
@@ -225,6 +246,8 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { Log.Error("Local AI request failed", ex); return null; }
     }
+
+    Task Download(string url, string path, ProgressKind kind, CancellationToken ct) => ModelDownloader.EnsureAsync(url, path, kind, report, ct);
 
     public string Generate(string transcript) => tasks.Generate(transcript);
     public Task<string> GenerateAsync(string transcript, CancellationToken ct = default) => tasks.GenerateAsync(transcript, ct);

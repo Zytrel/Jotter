@@ -18,21 +18,22 @@ public class HostedModelTests
         public Stream ToHost => to;
         public Stream FromHost => from;
 
-        public FakeHost(Func<HostMessage, byte[], Action, Task<HostMessage>> run)
+        public FakeHost(Func<HostMessage, byte[], Action, Task<HostMessage>> run, Func<HostCallbacks, Task>? before = null)
         {
             input = new(PipeDirection.In, to.GetClientHandleAsString());
             output = new(PipeDirection.Out, from.GetClientHandleAsString());
-            new Thread(() => ModelHost.Serve(input, output, _ => new Engine(run, Kill))) { IsBackground = true }.Start();
+            new Thread(() => ModelHost.Serve(input, output, _ => new Engine(run, Kill, before))) { IsBackground = true }.Start();
         }
 
         public void Kill() { Killed = true; output.Dispose(); input.Dispose(); }
         public void Dispose() => Kill();
 
-        sealed class Engine(Func<HostMessage, byte[], Action, Task<HostMessage>> run, Action die) : IModelEngine
+        sealed class Engine(Func<HostMessage, byte[], Action, Task<HostMessage>> run, Action die, Func<HostCallbacks, Task>? before) : IModelEngine
         {
             public async Task<HostMessage> RunAsync(HostMessage r, byte[] data, HostCallbacks calls, CancellationToken ct)
             {
                 calls.Report(new ProgressInfo(ProgressKind.Transcribing));
+                if (before != null) await before(calls);
                 return await run(r, data, die).WaitAsync(ct);
             }
             public void Dispose() { }
@@ -93,6 +94,17 @@ public class HostedModelTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => t.TranscribeAsync(Audio, cancel.Token));
         Assert.Equal("again", await t.TranscribeAsync(Audio));
         Assert.False(Assert.Single(hosts).Killed);
+    }
+
+    [Fact] public async Task The_helper_leaves_downloads_to_Jotter()
+    {
+        var fetched = new List<string>();
+        var missing = Path.Combine(Path.GetTempPath(), "jotter-missing-" + Guid.NewGuid());
+        await using var t = new HostedTranscriber(_ => new FakeHost((_, _, _) => Task.FromResult(Heard("x")),
+                calls => calls.Download("https://example.test/m.bin", missing, ProgressKind.DownloadingWhisper, default)),
+            "models", "de", GgmlType.Small, download: (url, path, _, _) => { fetched.Add(url + " " + path); return Task.CompletedTask; });
+        Assert.Equal("x", await t.TranscribeAsync(Audio));
+        Assert.Equal(["https://example.test/m.bin " + missing], fetched);
     }
 
     [Fact] public async Task Releasing_the_model_ends_the_helper()

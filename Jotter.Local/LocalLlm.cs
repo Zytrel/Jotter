@@ -28,6 +28,7 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
 
     readonly Action<ProgressInfo>? report;
     readonly ModelRepairPrompt? askRepair;
+    readonly ModelDownload download;
     readonly IGpuBackend gpuBackend;
 
     readonly int gpuLayers;
@@ -35,10 +36,11 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
     /// <summary>False: the model was asked to stay on the CPU, because the card is needed for the speech model.</summary>
     public bool UsesGpu => gpuLayers > 0;
 
-    public LocalLlm(string modelDir, Action<ProgressInfo>? report = null, ModelRepairPrompt? askRepair = null, IGpuBackend? gpuBackend = null, bool useGpu = true)
+    public LocalLlm(string modelDir, Action<ProgressInfo>? report = null, ModelRepairPrompt? askRepair = null, IGpuBackend? gpuBackend = null, bool useGpu = true, ModelDownload? download = null)
     {
         this.report = report;
         this.askRepair = askRepair;
+        this.download = download ?? ((url, path, kind, ct) => ModelDownloader.EnsureAsync(url, path, kind, report, ct));
         gpuLayers = useGpu ? 99 : 0;
         this.gpuBackend = gpuBackend ?? new VulkanBackend();
         Directory.CreateDirectory(modelDir);
@@ -65,7 +67,7 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
 
             for (var round = 0; ; round++)
             {
-                await ModelDownloader.EnsureAsync(ModelUrl, modelPath, ProgressKind.DownloadingLlm, report, ct);
+                await download(ModelUrl, modelPath, ProgressKind.DownloadingLlm, ct);
                 report?.Invoke(new ProgressInfo(ProgressKind.LoadingLlm));
                 try
                 {
