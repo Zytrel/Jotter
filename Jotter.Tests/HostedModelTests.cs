@@ -1,4 +1,3 @@
-using System.IO.Pipes;
 using Jotter.Core;
 using Jotter.Local;
 using Whisper.net.Ggml;
@@ -9,23 +8,18 @@ namespace Jotter.Tests;
 /// <summary>The models run in a helper process: when it dies, Jotter goes on. No graphics card or model is needed here.</summary>
 public class HostedModelTests
 {
-    /// <summary>A "helper" on real pipes in this process; dying closes its ends, which is what Jotter sees of a dead process.</summary>
+    /// <summary>A "helper" in this process; dying closes its ends, which is what Jotter sees of a dead process.</summary>
     sealed class FakeHost : IHostLink
     {
-        readonly AnonymousPipeServerStream to = new(PipeDirection.Out), from = new(PipeDirection.In);
-        readonly AnonymousPipeClientStream input, output;
+        readonly MemoryPipe to = new(), from = new();
         public bool Killed;
         public Stream ToHost => to;
         public Stream FromHost => from;
 
         public FakeHost(Func<HostMessage, byte[], Action, Task<HostMessage>> run, Func<HostCallbacks, Task>? before = null)
-        {
-            input = new(PipeDirection.In, to.GetClientHandleAsString());
-            output = new(PipeDirection.Out, from.GetClientHandleAsString());
-            new Thread(() => ModelHost.Serve(input, output, _ => new Engine(run, Kill, before))) { IsBackground = true }.Start();
-        }
+            => new Thread(() => ModelHost.Serve(to, from, _ => new Engine(run, Kill, before))) { IsBackground = true }.Start();
 
-        public void Kill() { Killed = true; output.Dispose(); input.Dispose(); }
+        public void Kill() { Killed = true; from.Close(); to.Close(); }
         public void Dispose() => Kill();
 
         sealed class Engine(Func<HostMessage, byte[], Action, Task<HostMessage>> run, Action die, Func<HostCallbacks, Task>? before) : IModelEngine
@@ -126,4 +120,45 @@ public class HostedModelTests
         Assert.Equal(new HeuristicTitleGenerator().Generate(text), await llm.GenerateAsync(text));
         Assert.Equal(2, starts);
     }
+}
+
+/// <summary>
+/// A pipe in memory: reading waits for data, and returns nothing once it is closed. Real anonymous pipes cannot be used
+/// with both ends in one process: on Linux they would share and twice close the same file descriptors.
+/// </summary>
+sealed class MemoryPipe : Stream
+{
+    readonly Queue<byte> buffer = new();
+    bool closed;
+
+    public override void Write(byte[] bytes, int offset, int count)
+    {
+        lock (buffer)
+        {
+            if (closed) throw new IOException("The pipe is closed.");
+            for (var i = 0; i < count; i++) buffer.Enqueue(bytes[offset + i]);
+            Monitor.PulseAll(buffer);
+        }
+    }
+
+    public override int Read(byte[] bytes, int offset, int count)
+    {
+        lock (buffer)
+        {
+            while (buffer.Count == 0 && !closed) Monitor.Wait(buffer);
+            var n = Math.Min(count, buffer.Count);
+            for (var i = 0; i < n; i++) bytes[offset + i] = buffer.Dequeue();
+            return n;
+        }
+    }
+
+    protected override void Dispose(bool disposing) { lock (buffer) { closed = true; Monitor.PulseAll(buffer); } }
+    public override void Flush() { }
+    public override bool CanRead => true;
+    public override bool CanWrite => true;
+    public override bool CanSeek => false;
+    public override long Length => throw new NotSupportedException();
+    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
 }
