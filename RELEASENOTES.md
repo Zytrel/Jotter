@@ -18,7 +18,6 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Watch: the player has buttons for quieter and louder and shows the volume.
 - Watch: with "Delete after sync" off, sent recordings can be deleted from the watch after 1, 7 or 30 days.
 
-
 ### Changed
 
 - Windows: the graphics card is used through Vulkan, so CUDA no longer has to be installed, and the installer is smaller.
