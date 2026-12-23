@@ -5,10 +5,10 @@ import org.json.JSONObject
 
 /**
  * The recordings that came from the watch, so that an edited version can be sent back to it (docs/wear-protocol.md). Matched by
- * the watch's id to the file name here, which follows renames. [sha] is the content the watch holds; [pending] means the file
+ * the watch's id to the file name here, which follows renames. [sha] is the content the watch holds, [textSha] that of the title and transcript it has; [pending] means the file
  * still waits in the inbox and [name] is not one of the audio folder yet.
  */
-data class WatchCopy(val id: String, val node: String, val name: String, val sha: String, val stamp: String, val at: Long, val pending: Boolean)
+data class WatchCopy(val id: String, val node: String, val name: String, val sha: String, val stamp: String, val at: Long, val pending: Boolean, val textSha: String = "")
 
 class WatchCopies(context: Context) {
     private val prefs = context.getSharedPreferences("jotter_watch_copies", Context.MODE_PRIVATE)
@@ -18,7 +18,7 @@ class WatchCopies(context: Context) {
     fun get(id: String): WatchCopy? = prefs.getString(id, null)?.let { text ->
         runCatching {
             val o = JSONObject(text)
-            WatchCopy(id, o.getString("node"), o.getString("name"), o.getString("sha"), o.optString("stamp"), o.getLong("at"), o.optBoolean("pending"))
+            WatchCopy(id, o.getString("node"), o.getString("name"), o.getString("sha"), o.optString("stamp"), o.getLong("at"), o.optBoolean("pending"), o.optString("text"))
         }.getOrNull()
     }
 
@@ -41,6 +41,8 @@ class WatchCopies(context: Context) {
 
     fun delivered(id: String, sha: String) = change({ it.id == id }) { it.copy(sha = sha, stamp = "") }
 
+    fun textDelivered(id: String, sha: String) = change({ it.id == id }) { it.copy(textSha = sha) }
+
     fun forget(id: String) = prefs.edit().remove(id).apply()
 
     private fun change(which: (WatchCopy) -> Boolean, to: (WatchCopy) -> WatchCopy) = synchronized(LOCK) {
@@ -48,7 +50,7 @@ class WatchCopies(context: Context) {
     }
 
     private fun put(c: WatchCopy) {
-        val o = JSONObject().put("node", c.node).put("name", c.name).put("sha", c.sha).put("stamp", c.stamp).put("at", c.at).put("pending", c.pending)
+        val o = JSONObject().put("node", c.node).put("name", c.name).put("sha", c.sha).put("stamp", c.stamp).put("at", c.at).put("pending", c.pending).put("text", c.textSha)
         prefs.edit().putString(c.id, o.toString()).apply()
     }
 

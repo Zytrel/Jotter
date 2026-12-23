@@ -31,8 +31,6 @@
     <string name="recordings">Recordings</string>
     <string name="today_at">Today %1$s</string>
     <string name="yesterday_at">Yesterday %1$s</string>
-    <string name="note_waiting">Waiting · %1$s</string>
-    <string name="note_sent">Sent · %1$s</string>
     <string name="status_waiting">Waiting to send</string>
     <string name="status_sent">Sent</string>
     <string name="play">Play</string>
@@ -53,4 +51,12 @@
     <string name="quieter">Quieter</string>
     <string name="louder">Louder</string>
     <string name="volume">Volume</string>
+    <string name="group_today">Today</string>
+    <string name="group_yesterday">Yesterday</string>
+    <string name="group_week">This week</string>
+    <string name="group_month">This month</string>
+    <string name="group_year">This year</string>
+    <string name="group_older">Older</string>
+    <string name="untitled">Recording</string>
+    <string name="transcript">Transcript</string>
 </resources>

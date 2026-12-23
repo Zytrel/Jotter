@@ -4,18 +4,20 @@ Notable changes to Jotter for Windows, Android and Wear OS. Newest first. German
 
 Both files are built into the apps and shown under Settings > Release Notes. Keep them in step: same headings ("## Unreleased" or "## Version (date)") and the same number of entries.
 
-Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Changed
-
-- Android: the switch "Force the audio file type" is gone.
-
-### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
+Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
 ## Unreleased
 
 ### New
 
+- Watch: recordings kept on the watch show their title and transcript; swipe up in the player to read it.
 - Android: edited recordings can be sent back to the watch (Settings > Advanced, off by default).
 - Windows and Android: the info window of a locally transcribed note also says whether the graphics card (GPU) or the processor (CPU) did it.
+
+### Changed
+
+- Watch: the recordings list is grouped by date (Today, Yesterday, ...), newest first.
+- Android: the switch "Force the audio file type" is gone.
 
 ### Fixed
 

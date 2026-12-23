@@ -18,6 +18,10 @@ object Protocol {
     const val GONE_PATH = "/jotter/gone/v1"
     const val REPLACE_PATH = "/jotter/replace/v1"
     const val REPLACED_PATH = "/jotter/replaced/v1"
+
+    // Title and transcript of a kept recording.
+    const val TEXT_PATH = "/jotter/text/v1"
+    const val TEXTED_PATH = "/jotter/texted/v1"
 }
 
 /** Sends queued notes to the phone over a Data Layer channel (docs/wear-protocol.md). */

@@ -3,11 +3,13 @@ package app.jotter.data
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.util.Log
+import androidx.documentfile.provider.DocumentFile
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import app.jotter.core.NoteNaming
 import app.jotter.core.WearReplace
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.Wearable
@@ -15,51 +17,75 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
- * Sends edited recordings back to the watch ("Send edited audio back to the watch"). The phone only offers: the audio goes out
- * when the watch says it still has the recording, so nothing is transferred to a watch that deleted it or is too old for this.
+ * Keeps the recordings the watch kept up to date: their title and transcript, and with "Send edited audio back to the watch" the
+ * edited audio. Text is small and goes out as a message. Audio is only offered: it goes out when the watch says it still has the
+ * recording, so nothing large is transferred to a watch that deleted it or is too old for this.
  */
 object WatchReturn {
     private const val TAG = "JotterWear"
     private const val UNIQUE = "watch-return"
     private val sending = mutableSetOf<String>()
 
-    private fun enabled(context: Context) = SettingsStore(context).load().run { watchReturn && folderSet }
+    private fun settings(context: Context) = SettingsStore(context).load()
 
     /** Call after recordings may have changed. Waits a moment, so that a run of changes leads to one look. */
     fun request(context: Context) {
         val app = context.applicationContext
-        if (!enabled(app) || WatchCopies(app).all().isEmpty()) return
+        if (WatchCopies(app).all().isEmpty() || !settings(app).folderSet) return
         val work = OneTimeWorkRequestBuilder<Worker>().setInitialDelay(5, TimeUnit.SECONDS).build()
         WorkManager.getInstance(app).enqueueUniqueWork(UNIQUE, ExistingWorkPolicy.REPLACE, work)
     }
 
+    private class Message(val node: String, val path: String, val payload: String)
+
     class Worker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
         override suspend fun doWork(): Result {
             val app = applicationContext
-            if (!enabled(app)) return Result.success()
-            val store = NoteStore(app, SettingsStore(app).load().folderUri).takeIf { it.available } ?: return Result.success()
+            val settings = settings(app)
+            if (!settings.folderSet) return Result.success()
+            val store = NoteStore(app, settings.folderUri).takeIf { it.available } ?: return Result.success()
             val copies = WatchCopies(app)
+            val messages = mutableListOf<Message>()
             // Not while a recording is being rewritten.
-            val changed = WearProcessWorker.processLock.withLock {
+            WearProcessWorker.processLock.withLock {
                 val files = store.files().associate { (file, name) -> name to file }
-                copies.all().filter { !it.pending }.filter { copy ->
-                    val file = files[copy.name] ?: return@filter false
+                for (copy in copies.all().filter { !it.pending }) {
+                    val file = files[copy.name] ?: continue
+                    textMessage(store, copy, files[copy.name.substringBeforeLast('.') + ".txt"])?.let { messages += it }
+                    if (!settings.watchReturn) continue
                     val stamp = "${file.length()}|${file.lastModified()}"
-                    if (stamp == copy.stamp) return@filter false
-                    val sha = runCatching { privateCopy(app, store, copy.name) { AudioEdits.sha256(it) } }.getOrNull() ?: return@filter false
-                    !sha.equals(copy.sha, ignoreCase = true).also { same -> if (same) copies.upToDate(copy.id, stamp) }
+                    if (stamp == copy.stamp) continue
+                    val sha = runCatching { privateCopy(app, store, copy.name) { AudioEdits.sha256(it) } }.getOrNull() ?: continue
+                    if (sha.equals(copy.sha, ignoreCase = true)) copies.upToDate(copy.id, stamp)
+                    else messages += Message(copy.node, WearReplace.OFFER_PATH, copy.id)
                 }
             }
-            changed.forEach { copy ->
+            for (m in messages) {
                 // A watch out of reach is asked again at the next change, sync or start of the app.
-                runCatching { send(app, copy.node, WearReplace.OFFER_PATH, copy.id.toByteArray(Charsets.UTF_8)) }
+                runCatching { send(app, m.node, m.path, m.payload.toByteArray(Charsets.UTF_8)) }
                     .onFailure { Log.i(TAG, "The watch is not reachable: ${it.message}") }
             }
             return Result.success()
         }
+
+        /** The title and transcript for the watch when it does not have them as they are now. */
+        private fun textMessage(store: NoteStore, copy: WatchCopy, transcript: DocumentFile?): Message? {
+            val base = copy.name.substringBeforeLast('.')
+            val title = if (NoteNaming.isAlreadyNamed(base)) NoteNaming.titleOf(base) else ""
+            val text = runCatching { store.transcriptBytes(transcript)?.toString(Charsets.UTF_8) }
+                .getOrElse { return null }.orEmpty().removePrefix("\uFEFF").trim()
+            // Nothing to say yet; once something was sent, its removal is news too.
+            if (title.isEmpty() && text.isEmpty() && copy.textSha.isEmpty()) return null
+            val payload = WearReplace.textPayload(copy.id, title, text)
+            return if (sha256(payload).equals(copy.textSha, ignoreCase = true)) null else Message(copy.node, WearReplace.TEXT_PATH, payload)
+        }
+
+        private fun sha256(text: String) =
+            MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
     }
 
     private fun send(context: Context, node: String, path: String, data: ByteArray) {
@@ -81,9 +107,10 @@ object WatchReturn {
     fun deliver(context: Context, id: String) {
         synchronized(sending) { if (!sending.add(id)) return }
         try {
-            if (!enabled(context)) return
+            val settings = settings(context)
+            if (!settings.watchReturn || !settings.folderSet) return
             val copy = WatchCopies(context).get(id)?.takeIf { !it.pending } ?: return
-            val store = NoteStore(context, SettingsStore(context).load().folderUri).takeIf { it.available } ?: return
+            val store = NoteStore(context, settings.folderUri).takeIf { it.available } ?: return
             val tmp = File.createTempFile("watch-", ".m4a", context.cacheDir)
             try {
                 val copied = runBlocking {

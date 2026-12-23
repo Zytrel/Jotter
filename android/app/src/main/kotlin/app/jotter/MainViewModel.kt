@@ -227,7 +227,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (waiting.isNotEmpty()) processLater()
             }
-            WatchReturn.request(getApplication())
             driveSync()
             runPendingRefresh()
         }
@@ -524,7 +523,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     analyzeAudio(key)
                 }
             }
-            WatchReturn.request(getApplication())
             driveSync()
         }
     }
@@ -661,6 +659,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Mirrors the audio folder with Google Drive, if the user signed in to Google. Waits for a running refresh or processing run. */
     fun driveSync() {
+        // Every change of the recordings ends here, with Drive on or off.
+        WatchReturn.request(getApplication())
         if (!drive.enabled) return
         viewModelScope.launch {
             lock.withLock {

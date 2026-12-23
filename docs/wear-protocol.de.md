@@ -80,6 +80,15 @@ Das Handy merkt sich zu jeder empfangenen Aufnahme die `id`, den Uhr-Knoten, den
 
 Solange die Aufnahme noch in der Warteschlange oder im Player offen ist, antwortet die Uhr nicht; das Handy bietet sie nach der nächsten Änderung, Synchronisierung oder beim Start erneut an. Das neue Audio wird neben die alte Datei geschrieben und erst darüber umbenannt, wenn Größe und SHA-256 stimmen und die Aufnahme noch behalten ist: Eine abgebrochene Übertragung lässt die alte stehen, eine gelöschte Aufnahme kommt nicht zurück. Aufnahmen, die vor diesem Stand der Handy-App ankamen, kennt sie nicht und ersetzt sie nicht.
 
+## Titel und Transkripte
+
+Zu jeder Aufnahme, die die Uhr noch hat, schickt das Handy Titel und Transkript, egal ob auch Audio zurückgeht. Sie sind klein und gehen deshalb ohne vorheriges Angebot als Nachricht raus. Hat die Uhr die Aufnahme nicht mehr, antwortet sie mit `gone`.
+
+| Pfad | Richtung | Art | Inhalt |
+|---|---|---|---|
+| `/jotter/text/v1` | Handy an Uhr | Nachricht | `{"v":1,"id":…,"title":…,"text":…}`; beide dürfen leer sein, `text` wird bei 30000 Zeichen gekürzt |
+| `/jotter/texted/v1` | Uhr an Handy | Nachricht | `id sha256` der empfangenen Nachricht; das Handy sendet neu, wenn sich sein Inhalt ändert |
+
 ## Auf dem Handy öffnen (Uhr-Menü)
 
 Der Menüeintrag "Auf dem Handy öffnen" nutzt `RemoteActivityHelper.startRemoteActivity` mit `ACTION_VIEW`, Kategorie `BROWSABLE`, Daten `jotter://open` und Paket `app.jotter`. Die Handy-App muss einen Activity-Intent-Filter für das Schema `jotter`, Host `open` (browsable) deklarieren, der den Hauptbildschirm öffnet. Es ist weder eine Nachricht noch ein Kanal beteiligt.

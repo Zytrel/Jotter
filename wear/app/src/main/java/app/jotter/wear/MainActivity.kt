@@ -2,6 +2,17 @@ package app.jotter.wear
 
 import android.Manifest
 import android.content.Intent
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.sp
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.WeekFields
+import java.util.Locale
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -233,7 +244,7 @@ class TileStartActivity : MainActivity() {
     }
 }
 
-private enum class Page { Main, Menu, Settings, KeepDays, Recordings, Note, Delete }
+private enum class Page { Main, Menu, Settings, KeepDays, Recordings, Note, Transcript, Delete }
 
 // Jotter's graphite and gold, the same palette as the Android app and Jotter.App/Themes/Dark.xaml.
 private val Gold = Color(0xFFE0B050)
@@ -311,7 +322,8 @@ private fun Screen(
     }
     // No playback behind the watch face or the delete question.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { player?.pause() }
-    LaunchedEffect(page) { if (page != Page.Note) player?.pause() }
+    // Reading along is fine: the transcript page does not stop it.
+    LaunchedEffect(page) { if (page != Page.Note && page != Page.Transcript) player?.pause() }
     // The list and its menu entry go away with the last recording, and while a new one is being recorded.
     val listAvailable = notes.isNotEmpty() && !state.recording
     LaunchedEffect(listAvailable) {
@@ -378,7 +390,10 @@ private fun Screen(
                 onDelete = { selected = it; go(Page.Delete) },
             )
             Page.Note -> if (shownNote != null && player != null) {
-                NotePage(shownNote, player)
+                NotePage(shownNote, player, onTranscript = { if (pages.last() == Page.Note) go(Page.Transcript) })
+            } else Unit
+            Page.Transcript -> if (shownNote != null) {
+                TranscriptPage(shownNote, onBack = { if (pages.last() == Page.Transcript) back() })
             } else Unit
             Page.Delete -> if (shownNote != null) {
                 DeletePage(
@@ -754,8 +769,21 @@ private fun RecordingsPage(
                     )
                 }
             }
-            items(notes, key = { it.id }) { note ->
-                NoteRow(note, canDelete = sending != note.id, onOpen = { onOpen(note) }, onDelete = { onDelete(note) })
+            val today = LocalDate.now()
+            val firstDay = WeekFields.of(Locale.getDefault()).firstDayOfWeek
+            val groups = notes.groupBy { noteGroup(it.startedAt.atZoneSameInstant(ZoneId.systemDefault()).toLocalDate(), today, firstDay) }
+            groups.forEach { (group, inGroup) ->
+                item(key = group.name) {
+                    Text(
+                        stringResource(group.title),
+                        modifier = Modifier.fillMaxWidth().shrinkAtRim().padding(start = 14.dp, top = 2.dp),
+                        style = MaterialTheme.typography.caption1,
+                        color = GoldText,
+                    )
+                }
+                items(inGroup, key = { it.id }) { note ->
+                    NoteRow(note, today, canDelete = sending != note.id, onOpen = { onOpen(note) }, onDelete = { onDelete(note) })
+                }
             }
         }
     }
@@ -763,9 +791,9 @@ private fun RecordingsPage(
 
 /** One recording: tapping it opens the player; the bin has the right end of the row to itself, over the full height. */
 @Composable
-private fun NoteRow(note: WatchNote, canDelete: Boolean, onOpen: () -> Unit, onDelete: () -> Unit) {
-    val label = noteLabel(LocalContext.current, note.startedAt)
-    val deleteLabel = stringResource(R.string.delete) + ", " + label
+private fun NoteRow(note: WatchNote, today: LocalDate, canDelete: Boolean, onOpen: () -> Unit, onDelete: () -> Unit) {
+    val context = LocalContext.current
+    val deleteLabel = stringResource(R.string.delete) + ", " + note.title.ifEmpty { noteLabel(context, note.startedAt) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -776,27 +804,33 @@ private fun NoteRow(note: WatchNote, canDelete: Boolean, onOpen: () -> Unit, onD
             .background(MaterialTheme.colors.surface),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
                 .clickable(role = Role.Button, onClick = onOpen)
-                .padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(start = 14.dp, top = 6.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
-            Icon(
-                painterResource(if (note.sent) R.drawable.ic_check else R.drawable.ic_waiting),
-                contentDescription = null,
-                modifier = Modifier.size(22.dp),
-                tint = if (note.sent) MaterialTheme.colors.onSurfaceVariant else GoldText,
+            Text(
+                note.title.ifEmpty { stringResource(R.string.untitled) },
+                style = MaterialTheme.typography.button,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
-            Column {
-                Text(label, style = MaterialTheme.typography.button, maxLines = 2)
+            val color = if (note.sent) MaterialTheme.colors.onSurfaceVariant else GoldText
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Icon(
+                    painterResource(if (note.sent) R.drawable.ic_check else R.drawable.ic_waiting),
+                    contentDescription = stringResource(if (note.sent) R.string.status_sent else R.string.status_waiting),
+                    modifier = Modifier.size(13.dp),
+                    tint = color,
+                )
                 Text(
-                    stringResource(if (note.sent) R.string.note_sent else R.string.note_waiting, formatLength(note.durationMs)),
+                    rowTime(context, note.startedAt, today) + " · " + formatLength(note.durationMs),
                     style = MaterialTheme.typography.caption2,
-                    color = if (note.sent) MaterialTheme.colors.onSurfaceVariant else GoldText,
+                    color = color,
+                    maxLines = 1,
                 )
             }
         }
@@ -820,10 +854,13 @@ private fun NoteRow(note: WatchNote, canDelete: Boolean, onOpen: () -> Unit, onD
     }
 }
 
-/** The player: quieter, play/pause, louder, the volume below, and a ring at the rim for the position. The crown changes the volume too. */
+/**
+ * The player: quieter, play/pause, louder, the volume below, and a ring at the rim for the position. The crown changes the
+ * volume too. With a transcript, swiping up or tapping the mark at the bottom opens it.
+ */
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
-private fun NotePage(note: WatchNote, player: NotePlayer) {
+private fun NotePage(note: WatchNote, player: NotePlayer, onTranscript: () -> Unit) {
     val context = LocalContext.current
     val volume = remember { WatchVolume(context) }
     val focus = rememberActiveFocusRequester()
@@ -833,6 +870,8 @@ private fun NotePage(note: WatchNote, player: NotePlayer) {
     val elapsed by remember(player) {
         derivedStateOf { if (player.playing || player.positionMs > 0L) formatLength(player.positionMs) else null }
     }
+    val hasTranscript = note.transcript.isNotEmpty()
+    val openTranscript by rememberUpdatedState(onTranscript)
     LaunchedEffect(volume) {
         while (true) {
             volume.refresh()
@@ -851,7 +890,18 @@ private fun NotePage(note: WatchNote, player: NotePlayer) {
                 true
             }
             .focusRequester(focus)
-            .focusable(),
+            .focusable()
+            .pointerInput(hasTranscript) {
+                if (!hasTranscript) return@pointerInput
+                var pulled = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { pulled = 0f },
+                    onDragEnd = { if (pulled < -40.dp.toPx()) openTranscript() },
+                ) { change, delta ->
+                    change.consume()
+                    pulled += delta
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize().padding(4.dp)) {
@@ -859,13 +909,9 @@ private fun NotePage(note: WatchNote, player: NotePlayer) {
             val part = (ring.floatValue / note.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
             if (part > 0f) drawArc(Gold, -90f, 360f * part, useCenter = false, style = stroke)
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(noteLabel(context, note.startedAt), style = MaterialTheme.typography.title3, color = GoldText, maxLines = 1)
-            Text(
-                stringResource(if (note.sent) R.string.status_sent else R.string.status_waiting),
-                style = MaterialTheme.typography.caption2,
-                color = if (note.sent) MaterialTheme.colors.onSurfaceVariant else GoldText,
-            )
+        // Room for the transcript mark below.
+        Column(Modifier.padding(bottom = if (hasTranscript) 12.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            PlayerTitle(note.title.ifEmpty { noteLabel(context, note.startedAt) })
             Spacer(Modifier.height(5.dp))
             // Everything a little smaller on watches smaller than the Pixel Watch, so that the buttons stay clear of the ring.
             val small = LocalConfiguration.current.screenWidthDp < 210
@@ -897,6 +943,79 @@ private fun NotePage(note: WatchNote, player: NotePlayer) {
             Spacer(Modifier.height(6.dp))
             VolumeBar(volume.state)
         }
+        if (hasTranscript) {
+            val label = stringResource(R.string.transcript)
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .size(width = 72.dp, height = 32.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onTranscript)
+                    .semantics { contentDescription = label },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_transcript), null, Modifier.size(14.dp), tint = MaterialTheme.colors.onSurfaceVariant)
+                Icon(painterResource(R.drawable.ic_expand_more), null, Modifier.size(16.dp), tint = MaterialTheme.colors.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** The title over the player: up to two lines, in smaller type when it does not fit in one. */
+@Composable
+private fun PlayerTitle(title: String) {
+    var small by remember(title) { mutableStateOf(false) }
+    val style = MaterialTheme.typography.title3
+    Text(
+        title,
+        modifier = Modifier.padding(horizontal = 36.dp),
+        style = if (small) style.copy(fontSize = 13.sp, lineHeight = 16.sp) else style,
+        color = GoldText,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { if (!small && it.lineCount > 1) small = true },
+    )
+}
+
+/**
+ * The transcript of the open recording. Scrolls by touch and crown; swiping right, or pulling down at the top, goes back to
+ * the player.
+ */
+@Composable
+private fun TranscriptPage(note: WatchNote, onBack: () -> Unit) {
+    val back by rememberUpdatedState(onBack)
+    val threshold = with(LocalDensity.current) { 60.dp.toPx() }
+    val pull = remember(threshold) {
+        object : NestedScrollConnection {
+            private var pulled = 0f
+
+            // What the list does not take of a downward drag: it is at its top.
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                pulled = if (available.y > 0f && consumed.y == 0f) pulled + available.y else 0f
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (pulled > threshold) back()
+                pulled = 0f
+                return Velocity.Zero
+            }
+        }
+    }
+    WatchList(Modifier.nestedScroll(pull)) {
+        if (note.title.isNotEmpty()) {
+            Text(note.title, style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(4.dp))
+        }
+        Text(
+            note.transcript,
+            modifier = Modifier.padding(horizontal = 10.dp),
+            style = MaterialTheme.typography.body2,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

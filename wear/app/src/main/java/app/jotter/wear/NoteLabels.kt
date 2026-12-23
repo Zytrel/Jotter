@@ -2,10 +2,12 @@ package app.jotter.wear
 
 import android.content.Context
 import android.text.format.DateFormat
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
 import java.util.Date
 import java.util.Locale
 
@@ -19,7 +21,40 @@ internal fun noteDay(day: LocalDate, today: LocalDate): NoteDay = when {
     else -> NoteDay.EARLIER
 }
 
-/** "Today 14:05", "Yesterday 18:30", "20.12. 07:45": the watch does not know a note's title. */
+/** The headings of the list, the same groups as in the phone and Windows apps. */
+internal enum class NoteGroup(val title: Int) {
+    TODAY(R.string.group_today), YESTERDAY(R.string.group_yesterday), WEEK(R.string.group_week),
+    MONTH(R.string.group_month), YEAR(R.string.group_year), OLDER(R.string.group_older),
+}
+
+internal fun noteGroup(day: LocalDate, today: LocalDate, firstDayOfWeek: DayOfWeek): NoteGroup = when {
+    !day.isBefore(today) -> NoteGroup.TODAY
+    day == today.minusDays(1) -> NoteGroup.YESTERDAY
+    !day.isBefore(today.with(TemporalAdjusters.previousOrSame(firstDayOfWeek))) -> NoteGroup.WEEK
+    day.year != today.year -> NoteGroup.OLDER
+    day.month == today.month -> NoteGroup.MONTH
+    else -> NoteGroup.YEAR
+}
+
+/**
+ * When a row of the list was recorded: the time alone under "Today" and "Yesterday", the date with it further back, and only
+ * the year for another year, so the line stays short.
+ */
+internal fun rowTime(context: Context, startedAt: OffsetDateTime, today: LocalDate): String {
+    val local = startedAt.atZoneSameInstant(ZoneId.systemDefault())
+    val time = DateFormat.getTimeFormat(context).format(Date.from(startedAt.toInstant()))
+    val day = local.toLocalDate()
+    return when {
+        day == today || day == today.minusDays(1) -> time
+        day.year == today.year -> {
+            val locale = Locale.getDefault()
+            local.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "ddMM"), locale)) + " " + time
+        }
+        else -> day.year.toString()
+    }
+}
+
+/** "Today 14:05", "Yesterday 18:30", "20.12. 07:45": for a note without a title. */
 fun noteLabel(context: Context, startedAt: OffsetDateTime): String {
     val local = startedAt.atZoneSameInstant(ZoneId.systemDefault())
     val time = DateFormat.getTimeFormat(context).format(Date.from(startedAt.toInstant()))
