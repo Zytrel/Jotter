@@ -6,70 +6,44 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
-## Unreleased
+## 1.1.4-Alpha1 (2026-12-23)
 
 ### New
 
-- Watch: recordings kept on the watch show their title and transcript; swipe up in the player to read it.
-- Android: edited recordings can be sent back to the watch (Settings > Advanced, off by default).
-- Windows and Android: the info window of a locally transcribed note also says whether the graphics card (GPU) or the processor (CPU) did it.
-
-### Changed
-
-- Watch: the recordings list is grouped by date (Today, Yesterday, ...), newest first.
-- Android: the switch "Force the audio file type" is gone.
-
-### Fixed
-
-- Windows and Android: titles no longer come out all in lowercase.
-- Windows: buttons clicked with the mouse no longer stay highlighted, for example the info button after opening from the tray.
-
-## 1.1.4-Alpha1 (2026-12-22)
-
-### New
-
+- Windows and Android: star a recording to protect it from deleting.
+- Windows and Android: an info button shows details about a recording, including how it was transcribed.
+- Windows and Android: after the online service was away, Jotter transcribes online later by itself.
 - Windows: a Cancel button stops a model download or a local transcription.
-- Windows and Android: star a recording to protect it from deleting, by hand or by clean-up; stars sync through Google Drive.
-- Windows and Android: an info button shows file name, format, bitrate and more about a recording, including how it was transcribed and whether it is synced.
-- Windows: notes transcribed locally because the online service was briefly away are transcribed again online by themselves. Edited notes stay as they are.
-- Android: recordings left over while the cloud service was away are transcribed later by themselves.
-- Watch: "Recordings" in the menu lists what is still on the watch, to play or delete it.
-- Watch: the player has buttons for quieter and louder and shows the volume.
-- Watch: with "Delete after sync" off, sent recordings can be deleted from the watch after 1, 7 or 30 days.
-- Windows: "Local models" marks the models your settings use with "(In-Use)".
+- Windows: "Local models" marks the models in use.
+- Android: edited recordings can be sent back to the watch (off by default).
+- Watch: a list of the recordings on the watch with title and transcript, to play and delete.
+- Watch: the player has volume buttons.
+- Watch: sent recordings can be deleted from the watch automatically after 1, 7 or 30 days.
 
 ### Changed
 
-- Windows and Android: the list shows a clock for waiting and a warning sign for failed recordings; finished ones have no icon.
-- Windows: the graphics card is used through Vulkan, so CUDA no longer has to be installed, and the installer is smaller.
-- Windows: the local AI runs as a program of its own, Jotter.LocalAI.exe; a problem with the graphics card no longer closes Jotter.
-- Windows: on a GeForce GTX 970 or 980 "Automatic" now transcribes on the graphics card with Large v3 Turbo, and falls back to Small on the CPU.
-- Windows: local models are unloaded after 5 minutes without work, and at once in the tray without background processing.
-- Android: deleting, backups and replaced copies are faster in large folders.
-- Windows and Android: the waveform of a recording is remembered, so opening it again is faster.
-- Watch: the screen stays on only during a recording, no longer the whole time Jotter is open.
-- Windows: unclear words in transcripts are marked with proper quotation marks, „word“ in German and “word” otherwise.
+- Windows and Android: new symbols in the list for waiting and failed recordings.
+- Windows and Android: opening a recording again is faster.
+- Windows: the graphics card is used without CUDA, and the installer is smaller.
+- Windows: the local AI runs separately, so graphics card problems no longer close Jotter.
+- Windows: a GeForce GTX 970 or 980 now uses the better Large v3 Turbo model with "Automatic".
+- Windows: local models free their memory when idle.
+- Android: deleting and backups are faster in large folders.
+- Android: the switch "Force the audio file type" is gone.
+- Watch: the screen stays on only during a recording.
 
 ### Fixed
 
-- Windows: a model download is tried again after a short server or network problem and goes on where it stopped.
-- Windows and Android: a long recording on a slow connection now reaches Google Drive instead of being cut off after ten minutes and starting over at every sync.
-- Windows: a download from Google Drive that stalls no longer holds up the sync.
-- Android: the hourly background sync waits while a recording is being transcribed or edited.
-- Android: a recording that was not saved because the app was closed is picked up at the next start.
-- Windows: an audio folder that is suddenly empty no longer sends all notes to the Google Drive trash.
-- Watch: a new recording or a phone that comes back no longer restarts a transfer that is running.
-- Windows: after the graphics card hung once, further recordings go straight to the CPU instead of waiting for the card every time.
-- Windows: "CPU only" transcribes without loading the graphics card.
-- Windows: big models on the CPU get enough time for long recordings.
-- Windows: closing Jotter during a local transcription no longer starts it again on the CPU.
-- Windows: a model update also replaces a model that is loaded.
-- Windows: a Google Drive request that is refused once no longer asks for a new sign-in right away.
-- Windows: unplugging headphones during playback can no longer close Jotter.
-- Android: two rare crashes when opening or playing a note are fixed.
-- Windows: a single hang of the graphics card no longer switches the setting from "Automatic" to "CPU only".
-- Windows: with the AI model on the processor, the graphics driver is no longer loaded.
-- Windows: the local AI model now really corrects unclear words, also in long transcripts.
+- Windows and Android: Google Drive sync copes better with long recordings and slow connections.
+- Windows and Android: titles no longer come out all in lowercase.
+- Windows: the local AI now really corrects unclear words.
+- Windows: an audio folder that is suddenly empty no longer empties Google Drive too.
+- Windows: interrupted model downloads are resumed.
+- Windows: unplugging headphones no longer closes Jotter.
+- Windows: clicked buttons no longer stay highlighted.
+- Android: two rare crashes when opening or playing a note.
+- Android: a recording is no longer left behind when the app was closed.
+- Watch: a running transfer is no longer started over.
 
 ## 1.1.3-Alpha3 (2026-12-22)
 
