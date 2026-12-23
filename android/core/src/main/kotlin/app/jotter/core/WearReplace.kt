@@ -5,6 +5,9 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /** The way back to the watch: an edited recording replaces the copy the watch kept (docs/wear-protocol.md). */
 object WearReplace {
+    /** Declared by a watch app that answers what is sent here. Nothing goes to a watch without it, or out of reach. */
+    const val WATCH_CAPABILITY = "jotter_watch_copies"
+
     const val PATH = "/jotter/replace/v1"
     const val OFFER_PATH = "/jotter/offer/v1"
     const val WANT_PATH = "/jotter/want/v1"

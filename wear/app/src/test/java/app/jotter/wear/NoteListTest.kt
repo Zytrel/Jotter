@@ -200,11 +200,35 @@ class NoteListTest {
         record("a")
         store.acknowledge("a")
         assertTrue(store.setText(TextUpdate("a", "Dentist", "Call them")))
-        assertEquals("Dentist" to "Call them", store.notes.value.single().let { it.title to it.transcript })
+        assertEquals("Dentist", store.notes.value.single().title)
+        assertTrue(store.notes.value.single().hasTranscript)
+        assertEquals("Call them", store.transcript("a"))
+        // A later title without a text takes the transcript away again.
+        assertTrue(store.setText(TextUpdate("a", "Dentist at nine", "")))
+        assertEquals("Dentist at nine" to false, store.notes.value.single().let { it.title to it.hasTranscript })
         store.delete("a")
         assertTrue(dir.list()!!.isEmpty())
         assertFalse(store.setText(TextUpdate("a", "Dentist", "Call them")))
         assertTrue(dir.list()!!.isEmpty())
+    }
+
+    @Test
+    fun aTextSentBeforeTheConfirmationGoesWithTheRecording() {
+        deleteAfterSync = true
+        record("a")
+        assertTrue(store.setText(TextUpdate("a", "Dentist", "Call them")))
+        store.acknowledge("a")
+        assertTrue(dir.list()!!.isEmpty())
+    }
+
+    @Test
+    fun aLengthThePhoneCouldNotReadKeepsTheKnownOne() {
+        record("a")
+        store.acknowledge("a")
+        val before = store.notes.value.single().durationMs
+        val sha = java.security.MessageDigest.getInstance("SHA-256").digest("edited".toByteArray()).joinToString("") { "%02x".format(it) }
+        assertTrue(store.replace(Replacement("a", 6, sha, 0), "edited".byteInputStream()))
+        assertEquals(before, store.notes.value.single().durationMs)
     }
 
     @Test

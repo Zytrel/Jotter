@@ -207,9 +207,6 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     // --- Google Drive sync (see cloud/SafLocalFolder) ---
 
-    /** The files directly inside the audio folder, with their names. */
-    fun files(): List<Pair<DocumentFile, String>> = entries().filter { it.isFile }.map { it.file to it.name }
-
     /** Name, size and time of every file directly inside the audio folder, in one query (after an interrupted write was finished). Throws when the listing fails. */
     fun fileStamps(): List<LocalFile> = rootEntries(strict = true).filter { it.isFile }.map { LocalFile(it.name, it.size, it.modified) }
 

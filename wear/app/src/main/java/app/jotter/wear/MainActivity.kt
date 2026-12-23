@@ -393,7 +393,7 @@ private fun Screen(
                 NotePage(shownNote, player, onTranscript = { if (pages.last() == Page.Note) go(Page.Transcript) })
             } else Unit
             Page.Transcript -> if (shownNote != null) {
-                TranscriptPage(shownNote, onBack = { if (pages.last() == Page.Transcript) back() })
+                TranscriptPage(shownNote, store, onBack = { if (pages.last() == Page.Transcript) back() })
             } else Unit
             Page.Delete -> if (shownNote != null) {
                 DeletePage(
@@ -870,7 +870,7 @@ private fun NotePage(note: WatchNote, player: NotePlayer, onTranscript: () -> Un
     val elapsed by remember(player) {
         derivedStateOf { if (player.playing || player.positionMs > 0L) formatLength(player.positionMs) else null }
     }
-    val hasTranscript = note.transcript.isNotEmpty()
+    val hasTranscript = note.hasTranscript
     val openTranscript by rememberUpdatedState(onTranscript)
     LaunchedEffect(volume) {
         while (true) {
@@ -984,8 +984,10 @@ private fun PlayerTitle(title: String) {
  * the player.
  */
 @Composable
-private fun TranscriptPage(note: WatchNote, onBack: () -> Unit) {
+private fun TranscriptPage(note: WatchNote, store: NoteStore, onBack: () -> Unit) {
     val back by rememberUpdatedState(onBack)
+    // Read when the page opens, and again when the phone sends a newer one: one small file, so the page is complete at once.
+    val transcript = remember(note.id, note.transcriptAt) { store.transcript(note.id) }
     val threshold = with(LocalDensity.current) { 60.dp.toPx() }
     val pull = remember(threshold) {
         object : NestedScrollConnection {
@@ -1011,7 +1013,7 @@ private fun TranscriptPage(note: WatchNote, onBack: () -> Unit) {
             Spacer(Modifier.height(4.dp))
         }
         Text(
-            note.transcript,
+            transcript,
             modifier = Modifier.padding(horizontal = 10.dp),
             style = MaterialTheme.typography.body2,
             textAlign = TextAlign.Center,

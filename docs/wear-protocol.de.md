@@ -13,6 +13,7 @@ Beide Apps müssen dieselbe **Application-ID** nutzen (`app.jotter` auf dem Hand
 | Name | Wert |
 |---|---|
 | Handy-Capability (von der Handy-App in `res/values/wear.xml` deklariert) | `jotter_phone_receiver` |
+| Uhr-Capability (von der Uhr-App in `res/values/wear.xml` deklariert) | `jotter_watch_copies` |
 | Kanalpfad (Uhr zum Handy) | `/jotter/recording/v1` |
 | Ack-Nachrichtenpfad (Handy zur Uhr) | `/jotter/ack/v1` |
 | Status-Nachrichtenpfad (Uhr zum Handy, optional) | `/jotter/ping/v1` |
@@ -68,7 +69,9 @@ Der Menüeintrag "Aufnahmen" (nur vorhanden, solange Audio auf der Uhr liegt) li
 
 Standardmäßig aus: **Bearbeitete Aufnahmen zurück auf die Uhr** in den erweiterten Einstellungen am Handy. Ersetzt wird die Kopie, die die Uhr behalten hat (**Nach Sync löschen** aus), wenn die Datei dieser Aufnahme am Handy nicht mehr den Inhalt hat, der auf der Uhr liegt, egal ob sie am Handy bearbeitet wurde oder die Änderung über Drive kam.
 
-Das Handy merkt sich zu jeder empfangenen Aufnahme die `id`, den Uhr-Knoten, den Dateinamen (Umbenennungen werden mitgeführt) und den SHA-256 dessen, was die Uhr hat. Es bietet nur an; das Audio geht erst raus, wenn die Uhr danach fragt. Hat die Uhr die Aufnahme gelöscht oder läuft dort eine ältere App, wird nichts übertragen.
+Das Handy merkt sich zu jeder empfangenen Aufnahme die `id`, den Uhr-Knoten, den Dateinamen (Umbenennungen werden mitgeführt) und den SHA-256 dessen, was die Uhr hat. Es bietet nur an; das Audio geht erst raus, wenn die Uhr danach fragt. Hat die Uhr die Aufnahme gelöscht, wird nichts übertragen.
+
+Alles aus diesem und dem nächsten Abschnitt geht nur an eine Uhr, die erreichbar ist und die Capability `jotter_watch_copies` deklariert (`CapabilityClient.getCapability("jotter_watch_copies", FILTER_REACHABLE)`). Eine ältere Uhr-App beantwortet diese Nachrichten nicht, eine Uhr außer Reichweite kann es nicht: Ohne die Prüfung würde das Handy bei jedem Nachsehen alles neu lesen und senden. Das Handy merkt sich außerdem, was es zu einer Datei ermittelt hat (SHA-256 des Audios, Inhalt der Textnachricht), zusammen mit Größe und Zeit der Datei, und liest beim Nachsehen nur Dateien, die sich geändert haben.
 
 | Pfad | Richtung | Art | Inhalt |
 |---|---|---|---|
@@ -78,7 +81,7 @@ Das Handy merkt sich zu jeder empfangenen Aufnahme die `id`, den Uhr-Knoten, den
 | `/jotter/replace/v1` | Handy an Uhr | Kanal | eine JSON-Zeile `{"v":1,"id":…,"size":…,"sha256":…,"durationMs":…}` und `\n`, dann `size` Bytes |
 | `/jotter/replaced/v1` | Uhr an Handy | Nachricht | `id sha256` |
 
-Solange die Aufnahme noch in der Warteschlange oder im Player offen ist, antwortet die Uhr nicht; das Handy bietet sie nach der nächsten Änderung, Synchronisierung oder beim Start erneut an. Das neue Audio wird neben die alte Datei geschrieben und erst darüber umbenannt, wenn Größe und SHA-256 stimmen und die Aufnahme noch behalten ist: Eine abgebrochene Übertragung lässt die alte stehen, eine gelöschte Aufnahme kommt nicht zurück. Aufnahmen, die vor diesem Stand der Handy-App ankamen, kennt sie nicht und ersetzt sie nicht.
+Solange die Aufnahme noch in der Warteschlange oder im Player offen ist, antwortet die Uhr nicht; das Handy bietet sie nach der nächsten Änderung, Synchronisierung oder beim Start erneut an. Das neue Audio wird neben die alte Datei geschrieben und erst darüber umbenannt, wenn Größe und SHA-256 stimmen und die Aufnahme noch behalten ist: Eine abgebrochene Übertragung lässt die alte stehen, eine gelöschte Aufnahme kommt nicht zurück. Ein `durationMs` von 0 (das Handy konnte die Länge nicht lesen) lässt die Länge stehen, die die Uhr kennt. Aufnahmen, die vor diesem Stand der Handy-App ankamen, kennt sie nicht und ersetzt sie nicht.
 
 ## Titel und Transkripte
 
