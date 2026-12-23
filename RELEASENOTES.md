@@ -40,6 +40,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Fixed
 
+- Windows: a model download is tried again after a short server or network problem and goes on where it stopped.
 - Windows and Android: a long recording on a slow connection now reaches Google Drive instead of being cut off after ten minutes and starting over at every sync.
 - Windows: a download from Google Drive that stalls no longer holds up the sync.
 - Android: the hourly background sync waits while a recording is being transcribed or edited.

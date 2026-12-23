@@ -40,6 +40,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Behoben
 
+- Windows: ein Modell-Download wird nach einer kurzen Störung von Server oder Netz erneut versucht und macht dort weiter, wo er war.
 - Windows und Android: Eine lange Aufnahme kommt auch über eine langsame Verbindung in Google Drive an, statt nach zehn Minuten abzubrechen und bei jedem Abgleich neu zu beginnen.
 - Windows: Ein Download aus Google Drive, der hängen bleibt, hält den Abgleich nicht mehr auf.
 - Android: Der stündliche Abgleich im Hintergrund wartet, solange eine Aufnahme transkribiert oder bearbeitet wird.
