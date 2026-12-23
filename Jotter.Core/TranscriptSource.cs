@@ -8,6 +8,8 @@ namespace Jotter.Core;
 /// <summary>
 /// What made a transcript: the local Whisper model or a cloud service and its model. It is remembered for one note with one
 /// text, and shared through Google Drive as a property of the transcript file. android/core TranscriptSource does the same.
+/// A local transcript has no provider; that place says what computed it ("GPU" or "CPU", empty when unknown), so that older
+/// versions, which read exactly three parts, still understand the value.
 /// <paramref name="Fallback"/> marks a local transcript made because the cloud service could not be used, not by choice.
 /// </summary>
 public sealed record TranscriptSource(bool Cloud, string Provider, string Model, bool Fallback = false)
@@ -16,6 +18,9 @@ public sealed record TranscriptSource(bool Cloud, string Provider, string Model,
     public const string Property = "jotterSource";
     /// <summary>Drive allows 124 bytes for a property's name and value together.</summary>
     const int ValueLimit = 124 - 12;
+
+    /// <summary>What the info window lists after "Local" or "Cloud": "Groq · whisper-large-v3" or "small · GPU".</summary>
+    public string Details => string.Join(" · ", (Cloud ? new[] { Provider, Model } : [Model, Provider]).Where(p => p.Length > 0));
 
     public string Encode() => $"{(Cloud ? "cloud" : Fallback ? "fallback" : "local")}|{Provider.Replace("|", "")}|{Model.Replace("|", "")}";
 
