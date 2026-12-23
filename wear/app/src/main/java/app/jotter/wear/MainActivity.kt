@@ -207,6 +207,12 @@ open class MainActivity : ComponentActivity() {
         readIntent(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        // What changed on the phone while the watch was out of reach comes now.
+        PhoneCheck.ask(this)
+    }
+
     override fun onResume() {
         super.onResume()
         refreshPermission()
@@ -325,6 +331,8 @@ private fun Screen(
         onDispose {
             player?.release()
             if (id != null) store.release(id)
+            // An edited version that was offered while the recording was open can come now.
+            if (store.takeMissedOffer()) PhoneCheck.ask(context, now = true)
         }
     }
     // No playback behind the watch face or the delete question.

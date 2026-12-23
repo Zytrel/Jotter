@@ -237,4 +237,26 @@ class NoteListTest {
         assertEquals(null, TextUpdate.parse("""{"v":2,"id":"ab-1","title":"T","text":"x"}"""))
         assertEquals(null, TextUpdate.parse("""{"v":1,"id":"../x","title":"T","text":"x"}"""))
     }
+
+    @Test
+    fun anOfferForAnOpenRecordingIsRemembered() {
+        record("a")
+        store.acknowledge("a")
+        assertEquals(Offer.WANT, store.answerOffer("a"))
+        assertFalse(store.takeMissedOffer())
+        store.hold("a")
+        assertEquals(Offer.LATER, store.answerOffer("a"))
+        store.release("a")
+        assertTrue(store.takeMissedOffer())
+        assertFalse(store.takeMissedOffer())   // asked for once
+    }
+
+    @Test
+    fun thePhoneIsNotAskedAgainWithinAMinute() {
+        assertTrue(PhoneCheck.wanted(askedAt = 0, time = 1_000_000, now = false))
+        assertFalse(PhoneCheck.wanted(askedAt = 1_000_000, time = 1_030_000, now = false))
+        assertTrue(PhoneCheck.wanted(askedAt = 1_000_000, time = 1_030_000, now = true))
+        assertTrue(PhoneCheck.wanted(askedAt = 1_000_000, time = 1_060_000, now = false))
+        assertTrue(PhoneCheck.wanted(askedAt = 1_000_000, time = 900_000, now = false))   // the clock was set back
+    }
 }

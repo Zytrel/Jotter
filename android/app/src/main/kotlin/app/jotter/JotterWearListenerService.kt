@@ -51,10 +51,11 @@ class JotterWearListenerService : WearableListenerService() {
         }
     }
 
-    /** The watch's answers about recordings it got an edited version offered for. */
+    /** The watch's answers about recordings it kept, and its request to look for changes. */
     override fun onMessageReceived(event: MessageEvent) {
         val payload = String(event.data, Charsets.UTF_8).trim()
         when (event.path) {
+            WearReplace.CHECK_PATH -> WatchReturn.request(this)
             WearReplace.WANT_PATH -> WatchReturn.deliver(this, payload)
             WearReplace.GONE_PATH -> WatchCopies(this).forget(payload)
             WearReplace.TEXTED_PATH -> WearReplace.parseReplaced(payload)?.let { (id, sha) -> WatchCopies(this).textDelivered(id, sha) }

@@ -175,11 +175,17 @@ class NoteStore internal constructor(
     /** Whether an edited version of [id] can replace what is here now. */
     fun answerOffer(id: String): Offer = synchronized(QUEUE) {
         when {
-            queued(id).exists() || held == id -> Offer.LATER
+            queued(id).exists() || held == id -> Offer.LATER.also { offerMissed = true }
             kept(id).exists() && audio(id).exists() -> Offer.WANT
             else -> Offer.GONE
         }
     }
+
+    /** An edited version was offered for a recording that could not be replaced just then. Guarded by [QUEUE]. */
+    private var offerMissed = false
+
+    /** True once after such an offer: the phone does not repeat it by itself, so it is asked to ([PhoneCheck]). */
+    fun takeMissedOffer(): Boolean = synchronized(QUEUE) { offerMissed.also { offerMissed = false } }
 
     /**
      * Puts the edited audio that [input] holds in place of the kept copy of a sent note. The new file is written beside it and
