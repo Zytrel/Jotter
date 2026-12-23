@@ -164,12 +164,18 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
     async Task<string> CorrectWordsAsync(string transcript, CancellationToken ct)
     {
         var result = new System.Text.StringBuilder();
+        // Build the model's plain text once. Skipped marks also shift the following words in it.
+        var plain = Mark.Replace(transcript, "$1");
+        var removed = 0;
         var done = 0;
         foreach (Match mark in Mark.Matches(transcript))
         {
+            ct.ThrowIfCancellationRequested();
             var heard = mark.Groups[1].Value;
+            var start = mark.Index - removed;
+            removed += mark.Length - heard.Length;
             if (heard.Length < 3 || heard.Any(char.IsDigit)) continue;   // too short to judge; a wrong number is the worst
-            var user = $"Sentence: {SentenceAround(transcript, mark)}\nUnsure word: {heard}";
+            var user = $"Sentence: {SentenceAround(plain, start, heard.Length)}\nUnsure word: {heard}";
             var answer = (await ask(WordPrompt, user, 12, ct))?.Trim().Split('\n')[0];
             var word = Regex.Replace(answer ?? "", @"^\W+|\W+$", "");
             if (!IsCloseWord(heard, word)) continue;
@@ -182,16 +188,16 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
     static readonly Regex Mark = new("\\(\"([^\"\\n]+)\"\\?\\)");
 
     /// <summary>The sentence or line with the mark (at most 200 characters on each side), all marks as their plain words.</summary>
-    static string SentenceAround(string text, Match mark)
+    static string SentenceAround(string text, int index, int length)
     {
-        static string Plain(string s) => Mark.Replace(s, "$1");
-        var before = Plain(text[..mark.Index]);
-        var after = Plain(text[(mark.Index + mark.Length)..]);
-        var start = Regex.Match(before, @"[.!?…\n]\s", RegexOptions.RightToLeft);
-        if (start.Success) before = before[(start.Index + 2)..];
+        var before = text[Math.Max(0, index - 200)..index];
+        var next = index + length;
+        var after = text.Substring(next, Math.Min(200, text.Length - next));
+        var start = Regex.Match(before, @"[.!?…]\s|\n", RegexOptions.RightToLeft);
+        if (start.Success) before = before[(start.Index + start.Length)..];
         var end = Regex.Match(after, @"[.!?…](?=\s|$)|\n");
         if (end.Success) after = after[..(end.Index + 1)];
-        return (before[Math.Max(0, before.Length - 200)..] + mark.Groups[1].Value + after[..Math.Min(200, after.Length)]).Trim();
+        return string.Concat(before.AsSpan(), text.AsSpan(index, length), after.AsSpan()).Trim();
     }
 
     /// <summary>One other word, spelled almost like the heard one: one letter different in a short word, two in a longer one.</summary>

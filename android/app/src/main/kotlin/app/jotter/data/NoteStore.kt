@@ -46,7 +46,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
     val available get() = root != null && root.canRead() && root.canWrite()
 
     /** Metadata scans need no document handles. A lookup by name only needs the matching handle. */
-    private class Entry(val name: String, val isFile: Boolean, val size: Long, val modified: Long, resolve: () -> DocumentFile) {
+    internal class Entry(val name: String, val isFile: Boolean, val size: Long, val modified: Long, resolve: () -> DocumentFile) {
         val file by lazy(LazyThreadSafetyMode.NONE, resolve)
     }
 
@@ -157,14 +157,14 @@ class NoteStore(private val context: Context, val treeUri: String) {
     fun rename(note: Note, newBase: String): Boolean {
         if (!note.audio.renameTo("$newBase.${note.extension}")) return false
         note.transcript?.renameTo("$newBase.txt")
-        WatchCopies(context).renamed(note.fileName, "$newBase.${note.extension}")
+        WatchCopies(context).renamed(treeUri, note.fileName, "$newBase.${note.extension}")
         return true
     }
 
     fun delete(note: Note) {
         note.audio.delete()
         note.transcript?.delete()
-        WatchCopies(context).removed(note.fileName)
+        WatchCopies(context).removed(treeUri, note.fileName)
     }
 
     // --- Recently deleted ---
@@ -210,6 +210,12 @@ class NoteStore(private val context: Context, val treeUri: String) {
     /** Name, size and time of every file directly inside the audio folder, in one query (after an interrupted write was finished). Throws when the listing fails. */
     fun fileStamps(): List<LocalFile> = rootEntries(strict = true).filter { it.isFile }.map { LocalFile(it.name, it.size, it.modified) }
 
+    /** One strict snapshot per watch pass. Resolve only the documents that actually need reading. */
+    internal fun watchFiles() = rootEntries(strict = true).filter { it.isFile }.associateBy { it.name }
+
+    internal fun audioDigest(file: DocumentFile) =
+        hex(sha256(resolver.openInputStream(file.uri) ?: error("Cannot read recording")))
+
     fun find(name: String): DocumentFile? = entries().firstOrNull { it.isFile && it.name == name }?.file
 
     fun createFile(mime: String, name: String): DocumentFile? = root?.createFile(mime, name)
@@ -221,7 +227,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
             val trash = trashDir(create = true) ?: error("No audio folder")
             moveInto(file, trash, mimeOfName(name))
         } else check(file.delete()) { "Cannot remove $name" }
-        WatchCopies(context).removed(name)
+        WatchCopies(context).removed(treeUri, name)
     }
 
     /** Keeps a copy of a file in the "Replaced" folder (a version that lost against a newer one from Drive). */
@@ -237,7 +243,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
     fun moveToTrash(note: Note) {
         val trash = trashDir(create = true) ?: error("No audio folder")
         moveInto(note.audio, trash, mimeOf(note))
-        WatchCopies(context).removed(note.fileName)
+        WatchCopies(context).removed(treeUri, note.fileName)
         note.transcript?.let { moveInto(it, trash, "text/plain") }
     }
 

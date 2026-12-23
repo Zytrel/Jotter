@@ -86,6 +86,23 @@ public class WordCorrectionTests
         Assert.Equal("Sentence: Ich rufe den Zahnartzt an, dann kaufe ich Brod.\nUnsure word: Zahnartzt", asked[0]);
     }
 
+    [Fact] public async Task Local_context_stops_at_a_line_break_even_without_punctuation()
+    {
+        var asked = new List<string>();
+        var text = "Previous line\nUm (\"12\"?) kaufe ich (\"Brod\"?) und (\"Milch\"?)\nNext line";
+        Assert.Equal(text, await Tasks(_ => null, asked).CorrectAsync(text));
+        Assert.Equal("Sentence: Um 12 kaufe ich Brod und Milch\nUnsure word: Brod", asked[0]);
+        Assert.Equal("Sentence: Um 12 kaufe ich Brod und Milch\nUnsure word: Milch", asked[1]);
+    }
+
+    [Fact] public async Task Local_context_limits_apply_to_plain_text_on_both_sides()
+    {
+        var asked = new List<string>();
+        var text = new string('A', 220) + " (\"zu\"?) (\"Brod\"?) (\"12\"?) " + new string('B', 220);
+        await Tasks(_ => null, asked).CorrectAsync(text);
+        Assert.Equal("Sentence: " + new string('A', 196) + " zu Brod 12 " + new string('B', 196) + "\nUnsure word: Brod", Assert.Single(asked));
+    }
+
     [Fact] public async Task Without_a_usable_answer_the_text_stays()
     {
         var text = "Die (\"Werkstadt\"?) hat (\"Bremsen\"?) getauscht.";

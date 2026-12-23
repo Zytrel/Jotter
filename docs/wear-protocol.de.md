@@ -69,7 +69,9 @@ Der Menüeintrag "Aufnahmen" (nur vorhanden, solange Audio auf der Uhr liegt) li
 
 Standardmäßig aus: **Bearbeitete Aufnahmen zurück auf die Uhr** in den erweiterten Einstellungen am Handy. Ersetzt wird die Kopie, die die Uhr behalten hat (**Nach Sync löschen** aus), wenn die Datei dieser Aufnahme am Handy nicht mehr den Inhalt hat, der auf der Uhr liegt, egal ob sie am Handy bearbeitet wurde oder die Änderung über Drive kam.
 
-Das Handy merkt sich zu jeder empfangenen Aufnahme die `id`, den Uhr-Knoten, den Dateinamen (Umbenennungen werden mitgeführt) und den SHA-256 dessen, was die Uhr hat. Es bietet nur an; das Audio geht erst raus, wenn die Uhr danach fragt. Hat die Uhr die Aufnahme gelöscht, wird nichts übertragen.
+Das Handy merkt sich zu jeder empfangenen Aufnahme die `id`, den Uhr-Knoten, den Audioordner, den Dateinamen samt Umbenennungen und die SHA-256-Prüfsumme der Aufnahme auf der Uhr. Es sendet das Audio erst, wenn die Uhr danach fragt.
+
+Die Zuordnung gilt für den Ordner, in dem das Handy die Aufnahme speichert. Das gilt auch beim Verschieben aus dem Posteingang. Nach einem Ordnerwechsel pausieren die Aktualisierungen für den bisherigen Ordner, selbst wenn der neue Ordner eine gleichnamige Datei enthält. Bei älteren Zuordnungen ohne Ordner prüft das Handy zuerst, ob das Audio mit der letzten bekannten Kopie auf dem Handy oder der Uhr übereinstimmt. Falls keine der beiden passt, überspringt es die Aktualisierung.
 
 Alles aus diesem und dem nächsten Abschnitt geht nur an eine Uhr, die erreichbar ist und die Capability `jotter_watch_copies` deklariert (`CapabilityClient.getCapability("jotter_watch_copies", FILTER_REACHABLE)`). Eine ältere Uhr-App beantwortet diese Nachrichten nicht, eine Uhr außer Reichweite kann es nicht: Ohne die Prüfung würde das Handy bei jedem Nachsehen alles neu lesen und senden. Das Handy merkt sich außerdem, was es zu einer Datei ermittelt hat (SHA-256 des Audios, Inhalt der Textnachricht), zusammen mit Größe und Zeit der Datei, und liest beim Nachsehen nur Dateien, die sich geändert haben.
 
