@@ -12,6 +12,7 @@ cases for those rules as data. Both test suites read them and must give the same
 | `transcript-source.json` | `SharedCoreTests.Transcript_source` | `SharedCoreTest.transcriptSource` |
 | `stars.json` | `SharedCoreTests.Stars_rules` | `SharedCoreTest.starRules` |
 | `cloud-failure.json` | `SharedCoreTests.Cloud_failure` | `SharedCoreTest.cloudFailure` |
+| `annotations.json` | `SharedCoreTests.Annotation_rules` | `SharedCoreTest.annotationRules` |
 | `audio.json` | `SharedCoreTests.Audio_rules` | `SharedCoreTest.audioRules` |
 | `drive-sync.json` | `SharedDriveSyncTests.Drive_sync` | `SharedDriveSyncTest.driveSync` |
 

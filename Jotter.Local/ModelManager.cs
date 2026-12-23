@@ -54,15 +54,22 @@ public static class ModelManager
     }
 
     /// <summary>
-    /// Models the running processing needs (and may have loaded): the chosen Whisper model, and the title model when the local AI is on.
-    /// Only while processing runs; otherwise nothing is in use.
+    /// The models Jotter works with under the given settings, whether or not one is loaded right now: the speech model, the
+    /// smaller one "Automatic" falls back to on the CPU, and the title model. With an online service the local model only
+    /// counts while it may stand in for it (fallback mode not "never").
     /// </summary>
-    public static ISet<string> InUse(bool processing, string whisperModelId, bool useLlm)
+    /// <param name="whisperModelId">The planned speech model.</param>
+    /// <param name="cpuModelId">The planned reserve for CPU runs, or null.</param>
+    public static ISet<string> Used(string whisperModelId, string? cpuModelId, bool useLlm, bool apiTranscribe, bool apiText, string fallbackMode)
     {
+        var mayStandIn = fallbackMode != "never";
         var set = new HashSet<string>();
-        if (!processing) return set;
-        set.Add(whisperModelId);
-        if (useLlm) set.Add(LlmId);
+        if (!apiTranscribe || mayStandIn)
+        {
+            set.Add(whisperModelId);
+            if (cpuModelId != null) set.Add(cpuModelId);
+        }
+        if (useLlm && (!apiText || mayStandIn)) set.Add(LlmId);
         return set;
     }
 }

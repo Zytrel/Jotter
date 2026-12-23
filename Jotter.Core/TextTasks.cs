@@ -81,11 +81,24 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
         return CleanTitle(answer) ?? fallbackTitles.Generate(transcript);
     }
 
+    /// <summary>
+    /// The model is asked with straight quotation marks in the marks; the answer gets the transcript's own ones back.
+    /// </summary>
     public async Task<string> CorrectAsync(string transcript, CancellationToken ct = default)
+    {
+        var quotes = UnclearMarker.QuotesIn(transcript);
+        var corrected = await CorrectPlainAsync(quotes == null ? transcript : UnclearMarker.Restyle(transcript, Straight), ct);
+        return quotes == null ? corrected : UnclearMarker.Restyle(corrected, quotes.Value);
+    }
+
+    static readonly (string, string) Straight = ("\"", "\"");
+
+    async Task<string> CorrectPlainAsync(string transcript, CancellationToken ct)
     {
         if (IsUncased(transcript)) transcript = await RestoreAsync(transcript, ct);
         if (!transcript.Contains("(\"")) return transcript;   // nothing marked as unclear
         var answer = await ask(CorrectPrompt, transcript, Math.Min(1500, transcript.Length / 2 + 200), ct);
+        if (answer != null) answer = UnclearMarker.Restyle(answer, Straight);
         return IsSafeCorrection(transcript, answer) ? answer! : transcript;
     }
 
