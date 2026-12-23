@@ -18,6 +18,8 @@ public class Settings
     public string WhisperModel { get; set; } = "auto";
     /// <summary>"auto" (GPU, CPU if the GPU fails or hangs), "gpu" or "cpu".</summary>
     public string WhisperDevice { get; set; } = "auto";
+    /// <summary>Graphics card hangs in a row while the device is "auto"; the second one sets it to "cpu".</summary>
+    public int GpuHangs { get; set; }
     /// <summary>When an online (API) backend fails: "ask" (default) before using the local model, "always" use it, "never" use it (the recording stays queued for Retry).</summary>
     public string FallbackMode { get; set; } = "ask";
     /// <summary>Ask at startup (at most once a day) whether newer versions of the downloaded models exist.</summary>
