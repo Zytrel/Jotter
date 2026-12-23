@@ -2,6 +2,13 @@ package app.jotter.wear
 
 import android.Manifest
 import android.content.Intent
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.ScrollState
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -343,6 +350,24 @@ private fun Screen(
         }
     }
     val scope = rememberCoroutineScope()
+    val slide = remember(scope) { TranscriptSlide(scope) }
+    // Hidden again before the next recording is opened.
+    LaunchedEffect(page) { if (page != Page.Note && page != Page.Transcript) slide.moveTo(0f) }
+    // Read when the player opens (one small file, off the main thread) and laid out below the screen, so the slide neither waits
+    // for it nor stutters. A newer one from the phone takes its place once it is read.
+    val loaded by produceState<Pair<String, String>?>(null, shownNote?.id, shownNote?.transcriptAt) {
+        val note = shownNote
+        value = if (note == null || !note.hasTranscript) null else note.id to withContext(Dispatchers.IO) { store.transcript(note.id) }
+    }
+    val transcript = loaded?.takeIf { it.first == shownNote?.id }?.second.orEmpty()
+    // Shared by the sheet while it slides and the page it becomes, so both show the same place.
+    val transcriptScroll = remember(openNote?.id) { ScrollState(0) }
+    fun openTranscript() = slide.settle(open = true) { if (pages.last() == Page.Note) go(Page.Transcript) }
+    fun closeTranscript() {
+        // The player takes over at once; the transcript slides away above it.
+        if (pages.last() == Page.Transcript) back()
+        slide.settle(open = false)
+    }
     // 1 = fully shown. The menu slides in from below after the swipe up; the main page follows the finger meanwhile.
     val menuEnter = remember { Animatable(1f) }
     val drag = remember { Animatable(0f) }
@@ -354,16 +379,25 @@ private fun Screen(
             menuEnter.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
         }
     }
-    BackHandler(enabled = page != Page.Main) { back() }
+    BackHandler(enabled = page != Page.Main) { if (page == Page.Transcript) closeTranscript() else back() }
 
     // Graphite in the middle fading to black at the rim, so it blends into the watch's black bezel.
     val fade = remember { Brush.radialGradient(0.55f to Graphite, 1f to Color.Black) }
     // The time makes room: it scrolls away with a list, and the pages of a single recording need the space.
     val timeScroll = remember { mutableStateOf<Modifier>(Modifier) }
-    val timeText: @Composable () -> Unit = { if (page != Page.Note && page != Page.Delete) TimeText(timeScroll.value) }
+    val screenHeight = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    val timeText: @Composable () -> Unit = {
+        when (page) {
+            Page.Delete -> {}
+            // The player has no time; the transcript brings it along as it slides in.
+            Page.Note, Page.Transcript -> TimeText(timeScroll.value.graphicsLayer { translationY = (1f - slide.value) * screenHeight })
+            else -> TimeText(timeScroll.value)
+        }
+    }
     Scaffold(modifier = Modifier.background(fade), timeText = timeText) {
+        // [behind]: the page only shows through under the one being swiped away.
         @Composable
-        fun Render(p: Page) = when (p) {
+        fun Render(p: Page, behind: Boolean) = when (p) {
             Page.Menu -> MenuPage(
                 modifier = Modifier.graphicsLayer {
                     alpha = menuEnter.value
@@ -389,11 +423,19 @@ private fun Screen(
                 onOpen = { selected = it; go(Page.Note) },
                 onDelete = { selected = it; go(Page.Delete) },
             )
-            Page.Note -> if (shownNote != null && player != null) {
-                NotePage(shownNote, player, onTranscript = { if (pages.last() == Page.Note) go(Page.Transcript) })
-            } else Unit
-            Page.Transcript -> if (shownNote != null) {
-                TranscriptPage(shownNote, store, onBack = { if (pages.last() == Page.Transcript) back() })
+            Page.Note, Page.Transcript -> if (shownNote != null && player != null) {
+                NoteWithTranscript(
+                    note = shownNote,
+                    player = player,
+                    transcript = transcript,
+                    scroll = transcriptScroll,
+                    slide = slide,
+                    backdrop = fade,
+                    open = p == Page.Transcript,
+                    withSheet = !behind,
+                    onOpen = { openTranscript() },
+                    onClose = { closeTranscript() },
+                )
             } else Unit
             Page.Delete -> if (shownNote != null) {
                 DeletePage(
@@ -436,17 +478,21 @@ private fun Screen(
             }
         }
         if (page == Page.Main) {
-            Render(Page.Main)
+            Render(Page.Main, behind = false)
         } else {
             // Swiping right goes back one screen (showing it underneath) instead of leaving the app.
             val previous = pages[pages.size - 2]
             SwipeToDismissBox(
-                onDismissed = { back() },
+                onDismissed = {
+                    // Swiped away sideways: the player it uncovered is not covered again.
+                    if (page == Page.Transcript) slide.moveTo(0f)
+                    back()
+                },
                 backgroundKey = previous,
                 contentKey = page,
             ) { isBackground ->
                 CompositionLocalProvider(LocalTimeScroll provides if (isBackground) null else timeScroll) {
-                    Render(if (isBackground) previous else page)
+                    Render(if (isBackground) previous else page, behind = isBackground)
                 }
             }
         }
@@ -855,15 +901,67 @@ private fun NoteRow(note: WatchNote, today: LocalDate, canDelete: Boolean, onOpe
 }
 
 /**
+ * How far the transcript covers the player: 0 = out of sight below it, 1 = in place. It follows the finger ([moveBy]) and
+ * glides the rest of the way ([settle]). Main thread only.
+ */
+private class TranscriptSlide(private val scope: CoroutineScope) {
+    var value by mutableFloatStateOf(0f)
+        private set
+    private var gliding: Job? = null
+
+    fun moveTo(part: Float) {
+        gliding?.cancel()
+        value = part.coerceIn(0f, 1f)
+    }
+
+    fun moveBy(part: Float) = moveTo(value + part)
+
+    /** Glides open or shut; [then] runs when it got there, not when a finger took over on the way. */
+    fun settle(open: Boolean, then: () -> Unit = {}) {
+        gliding?.cancel()
+        gliding = scope.launch {
+            animate(value, if (open) 1f else 0f, animationSpec = tween(260, easing = FastOutSlowInEasing)) { part, _ -> value = part }
+            then()
+        }
+    }
+}
+
+/**
+ * The player, and the transcript of its recording as a sheet that slides up over it. With [open] the transcript is the page
+ * in front and touch and crown are its own; otherwise they are the player's, and the sheet waits below the screen.
+ */
+@Composable
+private fun NoteWithTranscript(
+    note: WatchNote,
+    player: NotePlayer,
+    transcript: String,
+    scroll: ScrollState,
+    slide: TranscriptSlide,
+    backdrop: Brush,
+    open: Boolean,
+    withSheet: Boolean,
+    onOpen: () -> Unit,
+    onClose: () -> Unit,
+) {
+    // Under a transcript that is in place there is no player: its ring would be drawn many times a second for nothing.
+    val covered by remember(slide) { derivedStateOf { slide.value >= 1f } }
+    Box(Modifier.fillMaxSize()) {
+        if (!open || !covered) NotePage(note, player, slide, active = !open, onTranscript = onOpen)
+        if (withSheet && (open || note.hasTranscript)) TranscriptSheet(note, transcript, scroll, slide, backdrop, active = open, onClose = onClose)
+    }
+}
+
+/**
  * The player: quieter, play/pause, louder, the volume below, and a ring at the rim for the position. The crown changes the
- * volume too. With a transcript, swiping up or tapping the mark at the bottom opens it.
+ * volume too. With a transcript, swiping up (it follows the finger) or tapping the mark at the bottom opens it. Not [active]:
+ * it only shows under the transcript that is being pulled down.
  */
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
-private fun NotePage(note: WatchNote, player: NotePlayer, onTranscript: () -> Unit) {
+private fun NotePage(note: WatchNote, player: NotePlayer, slide: TranscriptSlide, active: Boolean, onTranscript: () -> Unit) {
     val context = LocalContext.current
     val volume = remember { WatchVolume(context) }
-    val focus = rememberActiveFocusRequester()
+    val focus = if (active) rememberActiveFocusRequester() else null
     val turned = remember { floatArrayOf(0f) }
     val ring = rememberRingPosition(player)
     // Changes once a second at most, unlike the position it is made from.
@@ -881,25 +979,39 @@ private fun NotePage(note: WatchNote, player: NotePlayer, onTranscript: () -> Un
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .onRotaryScrollEvent { event ->
-                turned[0] += event.verticalScrollPixels
-                if (abs(turned[0]) >= VOLUME_STEP_PX) {
-                    volume.step(louder = turned[0] > 0f)
-                    turned[0] = 0f
-                }
-                true
-            }
-            .focusRequester(focus)
-            .focusable()
-            .pointerInput(hasTranscript) {
-                if (!hasTranscript) return@pointerInput
-                var pulled = 0f
+            .then(
+                if (focus == null) Modifier else Modifier
+                    .onRotaryScrollEvent { event ->
+                        turned[0] += event.verticalScrollPixels
+                        if (abs(turned[0]) >= VOLUME_STEP_PX) {
+                            volume.step(louder = turned[0] > 0f)
+                            turned[0] = 0f
+                        }
+                        true
+                    }
+                    .focusRequester(focus)
+                    .focusable(),
+            )
+            .pointerInput(hasTranscript, active) {
+                if (!hasTranscript || !active) return@pointerInput
+                val tracker = VelocityTracker()
+                val flick = FLICK.toPx()
                 detectVerticalDragGestures(
-                    onDragStart = { pulled = 0f },
-                    onDragEnd = { if (pulled < -40.dp.toPx()) openTranscript() },
+                    onDragStart = {
+                        tracker.resetTracking()
+                        slide.moveBy(0f)   // caught on its way
+                    },
+                    onDragEnd = {
+                        // A quick flick decides by its direction, a slow drag by how far the transcript has come.
+                        val speed = tracker.calculateVelocity().y
+                        val open = if (abs(speed) > flick) speed < 0f else slide.value > 0.3f
+                        if (open) openTranscript() else slide.settle(open = false)
+                    },
+                    onDragCancel = { slide.settle(open = false) },
                 ) { change, delta ->
+                    tracker.addPosition(change.uptimeMillis, change.position)
                     change.consume()
-                    pulled += delta
+                    slide.moveBy(-delta / size.height)
                 }
             },
         contentAlignment = Alignment.Center,
@@ -979,45 +1091,86 @@ private fun PlayerTitle(title: String) {
     )
 }
 
-/**
- * The transcript of the open recording. Scrolls by touch and crown; swiping right, or pulling down at the top, goes back to
- * the player.
- */
-@Composable
-private fun TranscriptPage(note: WatchNote, store: NoteStore, onBack: () -> Unit) {
-    val back by rememberUpdatedState(onBack)
-    // Read when the page opens, and again when the phone sends a newer one: one small file, so the page is complete at once.
-    val transcript = remember(note.id, note.transcriptAt) { store.transcript(note.id) }
-    val threshold = with(LocalDensity.current) { 60.dp.toPx() }
-    val pull = remember(threshold) {
-        object : NestedScrollConnection {
-            private var pulled = 0f
+/** How fast a finger leaves the screen for a flick, which opens or shuts the transcript whatever the distance. */
+private val FLICK = 300.dp
 
-            // What the list does not take of a downward drag: it is at its top.
+/**
+ * The transcript of the open recording, on a background of its own so that it covers the player while it slides. In front
+ * ([active]) it scrolls by touch and crown; swiping right goes back to the player, and so does pulling down at the top, where
+ * it follows the finger. Not [active], it is only looked at: it waits below the screen or glides.
+ */
+@OptIn(ExperimentalWearFoundationApi::class)
+@Composable
+private fun TranscriptSheet(
+    note: WatchNote,
+    transcript: String,
+    scroll: ScrollState,
+    slide: TranscriptSlide,
+    backdrop: Brush,
+    active: Boolean,
+    onClose: () -> Unit,
+) {
+    val close by rememberUpdatedState(onClose)
+    val density = LocalDensity.current
+    val height = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    val flick = with(density) { FLICK.toPx() }
+    val pull = remember(slide, height, flick) {
+        object : NestedScrollConnection {
+            // Pulled down a little and pushed up again: the sheet goes back into place before the text scrolls.
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || available.y >= 0f || slide.value >= 1f) return Offset.Zero
+                slide.moveBy(-available.y / height)
+                return Offset(0f, available.y)
+            }
+
+            // What the text does not take of a downward drag: it is at its top, and the sheet follows the finger.
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput) return Offset.Zero
-                pulled = if (available.y > 0f && consumed.y == 0f) pulled + available.y else 0f
-                return Offset.Zero
+                if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
+                slide.moveBy(-available.y / height)
+                return Offset(0f, available.y)
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (pulled > threshold) back()
-                pulled = 0f
-                return Velocity.Zero
+                if (slide.value >= 1f) return Velocity.Zero
+                val shut = if (abs(available.y) > flick) available.y > 0f else slide.value < 0.7f
+                if (shut) close() else slide.settle(open = true)
+                return available   // the text does not fly on from a pull on the sheet
             }
         }
     }
-    WatchList(Modifier.nestedScroll(pull)) {
-        if (note.title.isNotEmpty()) {
-            Text(note.title, style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(4.dp))
+    val focus = if (active) rememberActiveFocusRequester() else null
+    TimeScrollsAway(remember(scroll) { Modifier.scrollAway(scroll) })
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { translationY = (1f - slide.value) * size.height }
+            .background(backdrop)
+            // Out of sight or passing through, it is nothing to read out.
+            .then(if (active) Modifier else Modifier.clearAndSetSemantics { }),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (focus == null) Modifier
+                    else Modifier.nestedScroll(pull).rotaryScrollable(RotaryScrollableDefaults.behavior(scroll), focus),
+                )
+                .verticalScroll(scroll, enabled = active)
+                .padding(horizontal = 14.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (note.title.isNotEmpty()) {
+                Text(note.title, style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(4.dp))
+            }
+            Text(
+                transcript,
+                modifier = Modifier.padding(horizontal = 10.dp),
+                style = MaterialTheme.typography.body2,
+                textAlign = TextAlign.Center,
+            )
         }
-        Text(
-            transcript,
-            modifier = Modifier.padding(horizontal = 10.dp),
-            style = MaterialTheme.typography.body2,
-            textAlign = TextAlign.Center,
-        )
     }
 }
 
