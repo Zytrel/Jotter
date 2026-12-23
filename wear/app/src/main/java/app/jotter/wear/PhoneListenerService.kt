@@ -22,7 +22,7 @@ class PhoneListenerService : WearableListenerService() {
             Protocol.OFFER_PATH -> when (NoteStore.get(this).answerOffer(id)) {
                 Offer.WANT -> reply(event.sourceNodeId, Protocol.WANT_PATH, id)
                 Offer.GONE -> reply(event.sourceNodeId, Protocol.GONE_PATH, id)
-                Offer.LATER -> {}   // open in the player or not confirmed yet: the phone offers it again
+                Offer.LATER -> {}   // open in the player or not confirmed yet: the phone is asked again when the player closes or the app opens
             }
         }
     }

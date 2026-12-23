@@ -22,6 +22,9 @@ object Protocol {
     // Title and transcript of a kept recording.
     const val TEXT_PATH = "/jotter/text/v1"
     const val TEXTED_PATH = "/jotter/texted/v1"
+
+    /** Watch to phone: look whether anything changed for the recordings kept here ([PhoneCheck]). */
+    const val CHECK_PATH = "/jotter/check/v1"
 }
 
 /** Sends queued notes to the phone over a Data Layer channel (docs/wear-protocol.md). */

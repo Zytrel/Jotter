@@ -80,8 +80,9 @@ Everything in this section and the next goes only to a watch that is in reach an
 | `/jotter/gone/v1` | watch to phone | message | `id`: nothing to replace; the phone forgets it |
 | `/jotter/replace/v1` | phone to watch | channel | one JSON line `{"v":1,"id":…,"size":…,"sha256":…,"durationMs":…}` and `\n`, then `size` bytes |
 | `/jotter/replaced/v1` | watch to phone | message | `id sha256` |
+| `/jotter/check/v1` | watch to phone | message | empty: look for changes now |
 
-The watch does not answer an offer while the recording is still queued or open in the player; the phone offers it again after its next change, sync or start. The new audio is written beside the old file and renamed over it only when size and SHA-256 match and the recording is still kept, so a broken transfer leaves the old one and a deleted recording does not come back. A `durationMs` of 0 (the phone could not read the length) leaves the length the watch knows. Recordings received before the phone app had this are not known to it and are not replaced.
+The watch does not answer an offer while the recording is still queued or open in the player; the phone offers it again after its next change, sync or start, and when the watch asks with `check`. The watch asks when its app is opened (at most once a minute, and only while it keeps a sent recording) and when the player closes a recording an offer came for. The phone then looks as after a change of its own and sends only what differs, titles and transcripts included; an older phone app ignores the message. The new audio is written beside the old file and renamed over it only when size and SHA-256 match and the recording is still kept, so a broken transfer leaves the old one and a deleted recording does not come back. A `durationMs` of 0 (the phone could not read the length) leaves the length the watch knows. Recordings received before the phone app had this are not known to it and are not replaced.
 
 ## Titles and transcripts
 

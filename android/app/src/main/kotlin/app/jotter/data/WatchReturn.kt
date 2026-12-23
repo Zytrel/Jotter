@@ -33,7 +33,7 @@ object WatchReturn {
 
     private fun settings(context: Context) = SettingsStore(context).load()
 
-    /** Call after recordings may have changed. Waits a moment, so that a run of changes leads to one look. */
+    /** Call after recordings may have changed, and when the watch asks. Waits a moment, so that a run of changes leads to one look. */
     fun request(context: Context) {
         val app = context.applicationContext
         if (WatchCopies(app).isEmpty() || !settings(app).folderSet) return
@@ -50,7 +50,8 @@ object WatchReturn {
             if (!settings.folderSet) return Result.success()
             val copies = WatchCopies(app)
             // Only for watches that are in reach and answer: one out of reach, or an older watch app, would otherwise have every
-            // transcript read and sent again with each look. They are asked at the next change, sync or start of the app.
+            // transcript read and sent again with each look. They are asked at the next change, sync or start of the app, or
+            // when the watch app is opened ([WearReplace.CHECK_PATH]).
             val inReach = runCatching { watches(app) }.getOrElse { Log.i(TAG, "Cannot look for the watch: ${it.message}"); return Result.success() }
             val known = copies.all().filter { !it.pending && it.node in inReach }
             if (known.isEmpty()) return Result.success()

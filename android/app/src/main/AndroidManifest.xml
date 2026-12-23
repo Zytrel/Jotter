@@ -60,13 +60,14 @@
                     android:host="*"
                     android:pathPrefix="/jotter/recording/v1" />
             </intent-filter>
-            <!-- The watch's answers about recordings it kept. -->
+            <!-- The watch's answers about recordings it kept, and its request to look for changes. -->
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/jotter/want/v1" />
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/jotter/gone/v1" />
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/jotter/replaced/v1" />
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/jotter/texted/v1" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/jotter/check/v1" />
             </intent-filter>
         </service>
     </application>
