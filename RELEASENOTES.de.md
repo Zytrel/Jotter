@@ -6,70 +6,44 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
-## Unreleased
+## 1.1.4-Alpha1 (2026-12-23)
 
 ### Neu
 
-- Uhr: Aufnahmen, die auf der Uhr bleiben, zeigen Titel und Transkript; im Player nach oben wischen zum Lesen.
-- Android: Bearbeitete Aufnahmen können zurück auf die Uhr geschickt werden (Einstellungen > Erweitert, standardmäßig aus).
-- Windows und Android: Das Info-Fenster zeigt bei lokal transkribierten Notizen auch, ob die Grafikkarte (GPU) oder der Prozessor (CPU) gerechnet hat.
-
-### Geändert
-
-- Uhr: Die Aufnahmenliste ist nach Datum gruppiert (Heute, Gestern, ...), Neueste zuerst.
-- Android: Der Schalter „Audio-Dateityp erzwingen“ entfällt.
-
-### Behoben
-
-- Windows und Android: Titel werden nicht mehr komplett kleingeschrieben.
-- Windows: Mit der Maus geklickte Knöpfe bleiben nicht mehr hervorgehoben, zum Beispiel der Info-Knopf nach dem Öffnen über den Tray.
-
-## 1.1.4-Alpha1 (2026-12-22)
-
-### Neu
-
+- Windows und Android: einen Stern setzen, um eine Aufnahme vor dem Löschen zu schützen.
+- Windows und Android: ein Info-Knopf zeigt Details zur Aufnahme, auch wie sie transkribiert wurde.
+- Windows und Android: nach einem Ausfall des Online-Dienstes holt Jotter die Online-Transkription von selbst nach.
 - Windows: ein Abbrechen-Knopf stoppt einen Modell-Download oder eine lokale Transkription.
-- Windows und Android: Ein Stern schützt eine Aufnahme vor dem Löschen, von Hand oder beim Aufräumen; Sterne werden über Google Drive abgeglichen.
-- Windows und Android: Ein Info-Knopf zeigt Dateiname, Format, Bitrate und mehr zur Aufnahme, auch wie sie transkribiert wurde und ob sie synchronisiert ist.
-- Windows: Notizen, die nur wegen eines kurzen Ausfalls des Online-Dienstes lokal transkribiert wurden, werden von selbst online neu transkribiert. Bearbeitete Notizen bleiben, wie sie sind.
-- Android: Aufnahmen, die bei einem Ausfall des Cloud-Dienstes liegen geblieben sind, werden später von selbst transkribiert.
-- Uhr: „Aufnahmen“ im Menü zeigt, was noch auf der Uhr liegt, zum Abspielen und Löschen.
-- Uhr: Der Player hat Knöpfe für leiser und lauter und zeigt die Lautstärke.
-- Uhr: Ist „Nach Sync löschen“ aus, lassen sich gesendete Aufnahmen nach 1, 7 oder 30 Tagen von der Uhr löschen.
-- Windows: „Lokale Modelle“ markiert die Modelle, die deine Einstellungen verwenden, mit „(In Verwendung)“.
+- Windows: „Lokale Modelle“ markiert die verwendeten Modelle.
+- Android: bearbeitete Aufnahmen lassen sich zurück auf die Uhr schicken (standardmäßig aus).
+- Uhr: Liste der Aufnahmen auf der Uhr mit Titel und Transkript, zum Abspielen und Löschen.
+- Uhr: der Player hat Lautstärke-Knöpfe.
+- Uhr: gesendete Aufnahmen lassen sich nach 1, 7 oder 30 Tagen von selbst löschen.
 
 ### Geändert
 
-- Windows und Android: Die Liste zeigt eine Uhr für wartende und ein Warnzeichen für fehlgeschlagene Aufnahmen; fertige haben kein Symbol.
-- Windows: Die Grafikkarte wird über Vulkan genutzt; CUDA muss nicht mehr installiert werden, und der Installer ist kleiner.
-- Windows: Die lokale KI läuft als eigenes Programm, Jotter.LocalAI.exe; ein Problem mit der Grafikkarte beendet Jotter nicht mehr.
-- Windows: Auf einer GeForce GTX 970 oder 980 transkribiert „Automatisch“ jetzt mit Large v3 Turbo auf der Grafikkarte, notfalls mit Small auf der CPU.
-- Windows: Lokale Modelle werden nach 5 Minuten ohne Arbeit entladen, im Tray ohne Hintergrundverarbeitung sofort.
-- Android: Löschen, Sicherungen und ersetzte Kopien gehen in großen Ordnern schneller.
-- Windows und Android: Die Wellenform einer Aufnahme wird gemerkt, erneutes Öffnen geht dadurch schneller.
-- Uhr: Der Bildschirm bleibt nur während einer Aufnahme an, nicht mehr die ganze Zeit, in der Jotter offen ist.
-- Windows: Unklare Wörter im Transkript stehen in richtigen Anführungszeichen, „Wort“ auf Deutsch, sonst “Wort”.
+- Windows und Android: neue Symbole in der Liste für wartende und fehlgeschlagene Aufnahmen.
+- Windows und Android: erneutes Öffnen einer Aufnahme geht schneller.
+- Windows: die Grafikkarte läuft ohne CUDA, und der Installer ist kleiner.
+- Windows: die lokale KI läuft getrennt, Probleme mit der Grafikkarte beenden Jotter nicht mehr.
+- Windows: eine GeForce GTX 970 oder 980 nutzt bei „Automatisch“ jetzt das bessere Modell Large v3 Turbo.
+- Windows: lokale Modelle geben ohne Arbeit den Speicher wieder frei.
+- Android: Löschen und Sicherungen gehen in großen Ordnern schneller.
+- Android: der Schalter „Audio-Dateityp erzwingen“ entfällt.
+- Uhr: der Bildschirm bleibt nur während einer Aufnahme an.
 
 ### Behoben
 
-- Windows: ein Modell-Download wird nach einer kurzen Störung von Server oder Netz erneut versucht und macht dort weiter, wo er war.
-- Windows und Android: Eine lange Aufnahme kommt auch über eine langsame Verbindung in Google Drive an, statt nach zehn Minuten abzubrechen und bei jedem Abgleich neu zu beginnen.
-- Windows: Ein Download aus Google Drive, der hängen bleibt, hält den Abgleich nicht mehr auf.
-- Android: Der stündliche Abgleich im Hintergrund wartet, solange eine Aufnahme transkribiert oder bearbeitet wird.
-- Android: Eine Aufnahme, die nicht gespeichert wurde, weil die App geschlossen wurde, wird beim nächsten Start eingesammelt.
-- Windows: Ein Audio-Ordner, der plötzlich leer ist, schickt nicht mehr alle Notizen in den Papierkorb von Google Drive.
-- Uhr: Eine neue Aufnahme oder ein Handy, das wieder erreichbar ist, startet eine laufende Übertragung nicht mehr neu.
-- Windows: Hat die Grafikkarte einmal gehangen, laufen weitere Aufnahmen direkt auf der CPU, statt jedes Mal wieder auf die Karte zu warten.
-- Windows: „Nur CPU“ transkribiert, ohne die Grafikkarte zu laden.
-- Windows: Große Modelle auf der CPU bekommen genug Zeit für lange Aufnahmen.
-- Windows: Wird Jotter während einer lokalen Transkription geschlossen, startet sie nicht mehr auf der CPU neu.
-- Windows: Ein Modell-Update ersetzt auch ein Modell, das gerade geladen ist.
-- Windows: Eine einmal abgelehnte Anfrage an Google Drive verlangt nicht mehr sofort eine neue Anmeldung.
-- Windows: Kopfhörer abziehen während der Wiedergabe kann Jotter nicht mehr beenden.
-- Android: Zwei seltene Abstürze beim Öffnen und Abspielen einer Notiz sind behoben.
-- Windows: Ein einzelner Hänger der Grafikkarte stellt die Einstellung nicht mehr von „Automatisch“ auf „Nur CPU“.
-- Windows: Rechnet das KI-Modell auf dem Prozessor, wird der Grafiktreiber nicht mehr geladen.
-- Windows: Das lokale KI-Modell korrigiert unklare Wörter jetzt wirklich, auch in langen Transkripten.
+- Windows und Android: der Google-Drive-Abgleich kommt mit langen Aufnahmen und langsamen Verbindungen besser zurecht.
+- Windows und Android: Titel werden nicht mehr komplett kleingeschrieben.
+- Windows: die lokale KI korrigiert unklare Wörter jetzt wirklich.
+- Windows: ein plötzlich leerer Audio-Ordner leert nicht mehr auch Google Drive.
+- Windows: unterbrochene Modell-Downloads werden fortgesetzt.
+- Windows: Kopfhörer abziehen beendet Jotter nicht mehr.
+- Windows: angeklickte Knöpfe bleiben nicht mehr hervorgehoben.
+- Android: zwei seltene Abstürze beim Öffnen und Abspielen einer Notiz.
+- Android: eine Aufnahme geht nicht mehr verloren, wenn die App geschlossen wurde.
+- Uhr: eine laufende Übertragung beginnt nicht mehr von vorn.
 
 ## 1.1.3-Alpha3 (2026-12-22)
 
