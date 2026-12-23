@@ -5,17 +5,17 @@ using Jotter.Local;
 
 namespace Jotter.App;
 
-/// <summary>Lists the downloaded local models with Re-download and Delete. The explicit click is the user's decision; Delete still asks, and a model in use is blocked.</summary>
+/// <summary>Lists the downloaded local models with Re-download and Delete, and marks the ones the settings use. The explicit click is the user's decision; Delete still asks, and a used model is blocked while a run is going on.</summary>
 public partial class ModelsWindow : Window
 {
     readonly string modelsDir;
-    readonly Func<ISet<string>> inUse;
+    readonly Func<(ISet<string> Used, bool Busy)> use;
     bool downloading;
 
-    public ModelsWindow(string modelsDir, Func<ISet<string>> inUse)
+    public ModelsWindow(string modelsDir, Func<(ISet<string> Used, bool Busy)> use)
     {
         this.modelsDir = modelsDir;
-        this.inUse = inUse;
+        this.use = use;
         InitializeComponent();
         NoWhiteFlash.Apply(this);
         Title = Strings.Get("ModelsTitle");
@@ -40,7 +40,16 @@ public partial class ModelsWindow : Window
     {
         var mb = ModelManager.SizeOf(modelsDir, m) / 1_000_000;
         var name = new TextBlock { Text = NameOf(m), TextWrapping = TextWrapping.Wrap };
-        var info = new TextBlock { Text = $"{mb} MB", FontSize = 12, Foreground = (System.Windows.Media.Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap };
+        var info = new TextBlock { FontSize = 12, Foreground = (System.Windows.Media.Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap };
+        void ShowSize(long size, string? note = null)
+        {
+            info.Text = note == null ? $"{size} MB" : $"{size} MB · {note}";
+            if (!use().Used.Contains(m.Id)) return;
+            var mark = new System.Windows.Documents.Run(" " + Strings.Get("ModelUsed"));
+            mark.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Accent");
+            info.Inlines.Add(mark);
+        }
+        ShowSize(mb);
         var texts = new StackPanel { Children = { name, info } };
         var redo = new Button { Content = Strings.Get("ModelRedownload"), Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(8, 0, 0, 0) };
         var del = new Button { Content = Strings.Get("ModelDelete"), Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(8, 0, 0, 0) };
@@ -52,8 +61,9 @@ public partial class ModelsWindow : Window
 
         bool Blocked()
         {
-            if (!inUse().Contains(m.Id)) return false;
-            info.Text = $"{mb} MB · {Strings.Get("ModelInUse")}";
+            var (used, busy) = use();
+            if (!busy || !used.Contains(m.Id)) return false;
+            ShowSize(mb, Strings.Get("ModelInUse"));
             JotterMessage.Show(this, Strings.Get("ModelInUseBlocked"), "Jotter", MessageBoxButton.OK, MessageBoxImage.Information);
             return true;
         }
@@ -78,7 +88,7 @@ public partial class ModelsWindow : Window
                 await Task.Run(() => ModelManager.RedownloadAsync(modelsDir, m,
                     p => Dispatcher.Invoke(() => info.Text = p.Percent >= 0 ? Strings.Get("ModelDownloading", p.Percent) : Strings.Get("ModelDownloadingNoPct")),
                     CancellationToken.None));
-                info.Text = $"{ModelManager.SizeOf(modelsDir, m) / 1_000_000} MB · {Strings.Get("ModelDone")}";
+                ShowSize(ModelManager.SizeOf(modelsDir, m) / 1_000_000, Strings.Get("ModelDone"));
             }
             catch (Exception ex) { Log.Error("Re-download failed for " + m.FileName, ex); info.Text = Strings.Get("ModelFailed", ex.Message); }
             finally { downloading = false; redo.IsEnabled = true; del.IsEnabled = true; }

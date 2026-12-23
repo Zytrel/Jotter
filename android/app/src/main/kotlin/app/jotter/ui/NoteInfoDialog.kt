@@ -50,7 +50,7 @@ fun NoteInfoDialog(note: Note, recordedAt: Long, folderUri: String, processing: 
     val details = loaded ?: return
     val audio = details.audio
     val transcription = details.source?.let {
-        "${stringResource(if (it.cloud) R.string.info_cloud else if (it.fallback) R.string.info_fallback else R.string.info_local)} · " + listOf(it.provider, it.model).filter(String::isNotEmpty).joinToString(" · ")
+        "${stringResource(if (it.cloud) R.string.info_cloud else if (it.fallback) R.string.info_fallback else R.string.info_local)} · ${it.details}"
     }
     val done = processing.map { stringResource(it) }.joinToString("  ·  ")
     val synced = when (details.problem) {

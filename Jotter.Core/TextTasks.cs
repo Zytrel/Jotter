@@ -87,8 +87,18 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
     /// <summary>
     /// The local model sees about 2000 tokens at once, question and answer together: a longer text is corrected piece by
     /// piece. The pieces are cut after sentences, and only those with a mark are asked about.
+    /// The model is asked with straight quotation marks in the marks; the answer gets the transcript's own ones back.
     /// </summary>
     public async Task<string> CorrectAsync(string transcript, CancellationToken ct = default)
+    {
+        var quotes = UnclearMarker.QuotesIn(transcript);
+        var corrected = await CorrectPlainAsync(quotes == null ? transcript : UnclearMarker.Restyle(transcript, Straight), ct);
+        return quotes == null ? corrected : UnclearMarker.Restyle(corrected, quotes.Value);
+    }
+
+    static readonly (string, string) Straight = ("\"", "\"");
+
+    async Task<string> CorrectPlainAsync(string transcript, CancellationToken ct)
     {
         if (IsUncased(transcript)) transcript = await RestoreAsync(transcript, ct);
         if (!transcript.Contains("(\"")) return transcript;   // nothing marked as unclear
@@ -101,6 +111,7 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
             if (body.Contains("(\""))
             {
                 var answer = (await ask(CorrectPrompt, body, Math.Min(1500, body.Length / 2 + 200), ct))?.Trim();
+                if (answer != null) answer = UnclearMarker.Restyle(answer, Straight);   // a model may answer with other quotation marks
                 // A piece of a longer text must also keep its words: a lost or repeated sentence at a seam would go unnoticed.
                 if (IsSafeCorrection(body, answer) && (pieces.Count == 1 || KeepsWords(body, answer!))) body = answer!;
             }

@@ -93,3 +93,19 @@ public class WordCorrectionTests
         Assert.Equal(text, await Tasks(u => Heard(u) == "Bremsen" ? null : "Auto").CorrectAsync(text));
     }
 }
+
+/// <summary>Typographic marks in the transcript: the model is asked with straight ones, the result has the transcript's own.</summary>
+public class QuotedCorrectionTests
+{
+    [Fact] public async Task The_local_word_correction_keeps_the_marks_of_the_transcript()
+    {
+        var tasks = new TextTasks((_, _, _, _) => Task.FromResult<string?>("Brot"), new HeuristicTitleGenerator(), wordByWord: true);
+        Assert.Equal("Ich kaufe Brot („Brod“?) ein.", await tasks.CorrectAsync("Ich kaufe („Brod“?) ein."));
+    }
+
+    [Fact] public async Task An_answer_with_typographic_marks_is_accepted()
+    {
+        var tasks = new TextTasks((_, user, _, _) => Task.FromResult<string?>(user.Replace("(\"Brod\"?)", "Brot (“Brod”?)")), new HeuristicTitleGenerator());
+        Assert.Equal("Ich kaufe Brot („Brod“?) ein.", await tasks.CorrectAsync("Ich kaufe („Brod“?) ein."));
+    }
+}
