@@ -3,12 +3,16 @@ package app.jotter.core
 /**
  * What made a transcript: a local Whisper model (Windows) or a cloud service and its model. It is remembered for one note with
  * one text, and shared through Google Drive as a property of the transcript file. Jotter.Core TranscriptSource does the same.
+ * A local transcript has no provider; that place says what computed it ("GPU" or "CPU", empty when unknown).
  */
 data class TranscriptSource(
     val cloud: Boolean, val provider: String, val model: String,
     /** A local transcript made because the cloud service could not be used, not by choice. */
     val fallback: Boolean = false,
 ) {
+    /** What the info window lists after "Local" or "Cloud": "Groq · whisper-large-v3" or "small · GPU". */
+    val details get() = (if (cloud) listOf(provider, model) else listOf(model, provider)).filter(String::isNotEmpty).joinToString(" · ")
+
     fun encode() = "${if (cloud) "cloud" else if (fallback) "fallback" else "local"}|${provider.replace("|", "")}|${model.replace("|", "")}"
 
     enum class Step { None, Push, Adopt }
