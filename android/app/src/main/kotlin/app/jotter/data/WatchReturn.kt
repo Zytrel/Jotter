@@ -3,15 +3,16 @@ package app.jotter.data
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.util.Log
-import androidx.documentfile.provider.DocumentFile
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import app.jotter.core.LocalFile
 import app.jotter.core.NoteNaming
 import app.jotter.core.WearReplace
 import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
@@ -35,7 +36,7 @@ object WatchReturn {
     /** Call after recordings may have changed. Waits a moment, so that a run of changes leads to one look. */
     fun request(context: Context) {
         val app = context.applicationContext
-        if (WatchCopies(app).all().isEmpty() || !settings(app).folderSet) return
+        if (WatchCopies(app).isEmpty() || !settings(app).folderSet) return
         val work = OneTimeWorkRequestBuilder<Worker>().setInitialDelay(5, TimeUnit.SECONDS).build()
         WorkManager.getInstance(app).enqueueUniqueWork(UNIQUE, ExistingWorkPolicy.REPLACE, work)
     }
@@ -47,25 +48,30 @@ object WatchReturn {
             val app = applicationContext
             val settings = settings(app)
             if (!settings.folderSet) return Result.success()
-            val store = NoteStore(app, settings.folderUri).takeIf { it.available } ?: return Result.success()
             val copies = WatchCopies(app)
+            // Only for watches that are in reach and answer: one out of reach, or an older watch app, would otherwise have every
+            // transcript read and sent again with each look. They are asked at the next change, sync or start of the app.
+            val inReach = runCatching { watches(app) }.getOrElse { Log.i(TAG, "Cannot look for the watch: ${it.message}"); return Result.success() }
+            val known = copies.all().filter { !it.pending && it.node in inReach }
+            if (known.isEmpty()) return Result.success()
+            val store = NoteStore(app, settings.folderUri).takeIf { it.available } ?: return Result.success()
             val messages = mutableListOf<Message>()
             // Not while a recording is being rewritten.
             WearProcessWorker.processLock.withLock {
-                val files = store.files().associate { (file, name) -> name to file }
-                for (copy in copies.all().filter { !it.pending }) {
+                // One listing tells which files changed; only those are read.
+                val files = runCatching { store.fileStamps() }.getOrElse { return@withLock }.associateBy { it.name }
+                for (copy in known) {
                     val file = files[copy.name] ?: continue
-                    textMessage(store, copy, files[copy.name.substringBeforeLast('.') + ".txt"])?.let { messages += it }
+                    textMessage(store, copies, copy, files[copy.name.substringBeforeLast('.') + ".txt"])?.let { messages += it }
                     if (!settings.watchReturn) continue
-                    val stamp = "${file.length()}|${file.lastModified()}"
-                    if (stamp == copy.stamp) continue
-                    val sha = runCatching { privateCopy(app, store, copy.name) { AudioEdits.sha256(it) } }.getOrNull() ?: continue
-                    if (sha.equals(copy.sha, ignoreCase = true)) copies.upToDate(copy.id, stamp)
-                    else messages += Message(copy.node, WearReplace.OFFER_PATH, copy.id)
+                    val stamp = "${file.size}|${file.modified}"
+                    val sha = if (stamp == copy.stamp && copy.fileSha.isNotEmpty()) copy.fileSha
+                    else runCatching { privateCopy(app, store, copy.name) { AudioEdits.sha256(it) } }.getOrNull()
+                        ?.also { copies.hashed(copy.id, stamp, it) } ?: continue
+                    if (!sha.equals(copy.sha, ignoreCase = true)) messages += Message(copy.node, WearReplace.OFFER_PATH, copy.id)
                 }
             }
             for (m in messages) {
-                // A watch out of reach is asked again at the next change, sync or start of the app.
                 runCatching { send(app, m.node, m.path, m.payload.toByteArray(Charsets.UTF_8)) }
                     .onFailure { Log.i(TAG, "The watch is not reachable: ${it.message}") }
             }
@@ -73,20 +79,33 @@ object WatchReturn {
         }
 
         /** The title and transcript for the watch when it does not have them as they are now. */
-        private fun textMessage(store: NoteStore, copy: WatchCopy, transcript: DocumentFile?): Message? {
+        private fun textMessage(store: NoteStore, copies: WatchCopies, copy: WatchCopy, transcript: LocalFile?): Message? {
             val base = copy.name.substringBeforeLast('.')
+            // The title is part of the name, the text is the transcript file: while neither changed, the payload is the one
+            // worked out before. (A provider that gives no time for a file cannot say so.)
+            val stamp = "${copy.name}|${transcript?.size}|${transcript?.modified}"
+            val unchanged = stamp == copy.textStamp && transcript?.modified != 0L
+            if (unchanged && copy.textWant.equals(copy.textSha, ignoreCase = true)) return null
             val title = if (NoteNaming.isAlreadyNamed(base)) NoteNaming.titleOf(base) else ""
-            val text = runCatching { store.transcriptBytes(transcript)?.toString(Charsets.UTF_8) }
+            val text = runCatching { transcript?.let { store.transcriptBytes(store.find(it.name)) }?.toString(Charsets.UTF_8) }
                 .getOrElse { return null }.orEmpty().removePrefix("\uFEFF").trim()
-            // Nothing to say yet; once something was sent, its removal is news too.
-            if (title.isEmpty() && text.isEmpty() && copy.textSha.isEmpty()) return null
             val payload = WearReplace.textPayload(copy.id, title, text)
-            return if (sha256(payload).equals(copy.textSha, ignoreCase = true)) null else Message(copy.node, WearReplace.TEXT_PATH, payload)
+            // Nothing to say yet; once something was sent, its removal is news too.
+            val want = if (title.isEmpty() && text.isEmpty() && copy.textSha.isEmpty()) "" else sha256(payload)
+            if (stamp != copy.textStamp || want != copy.textWant) copies.textSeen(copy.id, stamp, want)
+            return if (want.equals(copy.textSha, ignoreCase = true)) null else Message(copy.node, WearReplace.TEXT_PATH, payload)
         }
 
         private fun sha256(text: String) =
             MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
     }
+
+    /** The watches in reach whose app takes what this sends (it declares [WearReplace.WATCH_CAPABILITY]). */
+    private fun watches(context: Context): Set<String> =
+        Tasks.await(
+            Wearable.getCapabilityClient(context).getCapability(WearReplace.WATCH_CAPABILITY, CapabilityClient.FILTER_REACHABLE),
+            10, TimeUnit.SECONDS,
+        ).nodes.mapTo(HashSet<String>()) { it.id }
 
     private fun send(context: Context, node: String, path: String, data: ByteArray) {
         Tasks.await(Wearable.getMessageClient(context).sendMessage(node, path, data))

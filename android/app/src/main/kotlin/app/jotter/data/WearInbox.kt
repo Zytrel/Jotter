@@ -32,8 +32,9 @@ class WearInbox(private val context: Context) {
         } else {
             check(received.renameTo(File(dir, "$placeholder.${header.ext}"))) { "Cannot move the recording into the inbox" }
         }
-        WatchCopies(context).add(header.id, node, "$placeholder.${header.ext}", sha, pending = store == null)
+        // Stored: noted first, so that nothing after it can make the watch's next attempt store the recording a second time.
         prefs.edit().putLong(header.id, System.currentTimeMillis()).apply()
+        runCatching { WatchCopies(context).add(header.id, node, "$placeholder.${header.ext}", sha, pending = store == null) }
         prune()
     }
 

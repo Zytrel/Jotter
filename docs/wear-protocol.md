@@ -13,6 +13,7 @@ Both apps must use the same **application id** (`app.jotter` on the phone, `app.
 | Name | Value |
 |---|---|
 | Phone capability (declared by the phone app in `res/values/wear.xml`) | `jotter_phone_receiver` |
+| Watch capability (declared by the watch app in `res/values/wear.xml`) | `jotter_watch_copies` |
 | Channel path (watch to phone) | `/jotter/recording/v1` |
 | Ack message path (phone to watch) | `/jotter/ack/v1` |
 | Status message path (watch to phone, optional) | `/jotter/ping/v1` |
@@ -68,7 +69,9 @@ The menu entry "Recordings" (only there while audio is on the watch) lists the q
 
 Off by default: **Send edited audio back to the watch** in the phone's Advanced settings. It replaces the copy the watch kept (**Delete after sync** off) when the phone's file of that recording no longer has the content the watch holds, whether it was edited on the phone or elsewhere and arrived through Drive.
 
-The phone remembers for each received recording its `id`, the watch node, the file name (following renames) and the SHA-256 the watch holds. It only offers; the audio goes out when the watch asks for it, so a watch that deleted the recording, or an older watch app, costs no transfer.
+The phone remembers for each received recording its `id`, the watch node, the file name (following renames) and the SHA-256 the watch holds. It only offers; the audio goes out when the watch asks for it, so a watch that deleted the recording costs no transfer.
+
+Everything in this section and the next goes only to a watch that is in reach and declares the capability `jotter_watch_copies` (`CapabilityClient.getCapability("jotter_watch_copies", FILTER_REACHABLE)`). An older watch app does not answer these messages, and a watch out of reach cannot: without the check the phone would read and send everything again each time it looks. The phone also remembers what it worked out for a file (the audio's SHA-256, the text's payload) with the file's size and time, so a look reads only files that changed.
 
 | Path | Direction | Kind | Payload |
 |---|---|---|---|
@@ -78,7 +81,7 @@ The phone remembers for each received recording its `id`, the watch node, the fi
 | `/jotter/replace/v1` | phone to watch | channel | one JSON line `{"v":1,"id":…,"size":…,"sha256":…,"durationMs":…}` and `\n`, then `size` bytes |
 | `/jotter/replaced/v1` | watch to phone | message | `id sha256` |
 
-The watch does not answer an offer while the recording is still queued or open in the player; the phone offers it again after its next change, sync or start. The new audio is written beside the old file and renamed over it only when size and SHA-256 match and the recording is still kept, so a broken transfer leaves the old one and a deleted recording does not come back. Recordings received before the phone app had this are not known to it and are not replaced.
+The watch does not answer an offer while the recording is still queued or open in the player; the phone offers it again after its next change, sync or start. The new audio is written beside the old file and renamed over it only when size and SHA-256 match and the recording is still kept, so a broken transfer leaves the old one and a deleted recording does not come back. A `durationMs` of 0 (the phone could not read the length) leaves the length the watch knows. Recordings received before the phone app had this are not known to it and are not replaced.
 
 ## Titles and transcripts
 

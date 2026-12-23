@@ -18,13 +18,16 @@ import java.util.concurrent.TimeUnit
 data class PendingNote(val header: NoteHeader, val audio: File, val meta: File, val lastSentAt: Long)
 
 /**
- * A recording that is on the watch. [sent] means the phone confirmed it, so the watch only holds a copy. [title] and
- * [transcript] come from the phone and are empty until it sends them.
+ * A recording that is on the watch. [sent] means the phone confirmed it, so the watch only holds a copy. [title] comes from
+ * the phone and is empty until it sends one. The transcript is read when it is shown ([NoteStore.transcript]);
+ * [transcriptAt] is when the one that is there arrived, 0 without one.
  */
 data class WatchNote(
     val id: String, val startedAt: OffsetDateTime, val durationMs: Long, val sent: Boolean, val audio: File,
-    val title: String = "", val transcript: String = "",
-)
+    val title: String = "", val transcriptAt: Long = 0L,
+) {
+    val hasTranscript get() = transcriptAt != 0L
+}
 
 /** What the watch answers when the phone offers an edited version of a recording. */
 enum class Offer { WANT, GONE, LATER }
@@ -56,6 +59,14 @@ class NoteStore internal constructor(
 
     /** The note that is open in the player; it is not cleared away under the user. */
     private var held: String? = null
+
+    /**
+     * What the list shows of a note's text file, read once: the list is rebuilt after every change, and with many kept
+     * recordings that meant reading every transcript again each time. Null: the note has no text. Guarded by [QUEUE].
+     */
+    private val texts = HashMap<String, ListedText?>()
+
+    private class ListedText(val title: String, val transcriptAt: Long)
 
     init {
         dir.mkdirs()
@@ -134,7 +145,10 @@ class NoteStore internal constructor(
             // A second confirmation, or one for a note the user has deleted, changes nothing.
             if (meta.exists()) {
                 val delete = deleteAfterSync()
-                if (delete && held != id) audio(id).delete()
+                if (delete && held != id) {
+                    audio(id).delete()
+                    dropText(id)   // the phone may have sent it before this confirmation got through
+                }
                 // An open note stays until the player is closed, then it goes ("drop").
                 if (audio(id).exists()) {
                     runCatching { keep(JSONObject(meta.readText()).put("sentAt", clock()).put("drop", delete)) }
@@ -182,7 +196,8 @@ class NoteStore internal constructor(
                 if (answerOffer(id) != Offer.WANT) return false
                 val json = JSONObject(kept(id).readText())
                 if (!next.renameTo(audio(id))) return false
-                keep(json.put("durationMs", header.durationMs))
+                // A length the phone could not read (0) does not replace the known one.
+                if (header.durationMs > 0L) keep(json.put("durationMs", header.durationMs))
             }
         } finally {
             next.delete()
@@ -197,10 +212,15 @@ class NoteStore internal constructor(
             val id = update.id
             if (!audio(id).exists() || (!queued(id).exists() && !kept(id).exists())) return false
             write(textFile(id), JSONObject().put("title", update.title).put("text", update.text))
+            texts.remove(id)
         }
         refresh()
         return true
     }
+
+    /** The transcript the phone sent for [id], empty when there is none. Reads that one file (100 KB at most). */
+    fun transcript(id: String): String =
+        runCatching { JSONObject(textFile(id).readText()).optString("text") }.getOrDefault("")
 
     /** Protects [id] from being cleared away while it is open. */
     fun hold(id: String) = synchronized(QUEUE) { held = id }
@@ -214,6 +234,8 @@ class NoteStore internal constructor(
     fun tidy() {
         // What a transfer left behind that was cut off with the app.
         files(".replace").filter { clock() - it.lastModified() > TimeUnit.HOURS.toMillis(1) }.forEach { it.delete() }
+        // A text whose recording is gone.
+        synchronized(QUEUE) { files(".text").map { id(it) }.filter { !audio(it).exists() }.forEach { dropText(it) } }
         adopt()
         clearSent()
     }
@@ -264,7 +286,23 @@ class NoteStore internal constructor(
         audio(id).delete()
         queued(id).delete()
         kept(id).delete()
+        dropText(id)
+    }
+
+    private fun dropText(id: String) {
         textFile(id).delete()
+        texts.remove(id)
+    }
+
+    /** Title and transcript time of [id] for the list, from [texts] or read now. Call under [QUEUE]. */
+    private fun listedText(id: String): ListedText? {
+        if (texts.containsKey(id)) return texts[id]
+        val file = textFile(id)
+        val text = if (!file.exists()) null else runCatching { JSONObject(file.readText()) }.getOrNull()?.let {
+            ListedText(it.optString("title"), if (it.optString("text").isEmpty()) 0L else file.lastModified().coerceAtLeast(1L))
+        }
+        texts[id] = text
+        return text
     }
 
     private fun keep(json: JSONObject) = write(kept(json.getString("id")), json)
@@ -276,10 +314,10 @@ class NoteStore internal constructor(
     }
 
     private fun watchNote(header: NoteHeader, sent: Boolean): WatchNote {
-        val text = textFile(header.id).takeIf { it.exists() }?.let { runCatching { JSONObject(it.readText()) }.getOrNull() }
+        val text = listedText(header.id)
         return WatchNote(
             header.id, OffsetDateTime.parse(header.startedAt), header.durationMs, sent, audio(header.id),
-            text?.optString("title").orEmpty(), text?.optString("text").orEmpty(),
+            text?.title.orEmpty(), text?.transcriptAt ?: 0L,
         )
     }
 
