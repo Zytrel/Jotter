@@ -325,7 +325,8 @@ public class ProcessorTests : IDisposable
     [Fact] public void UnclearWordsAreMarked()
     {
         var t = new (string, float)[] { (" Call", .9f), (" Dr", .8f), ("ewes", .2f), (" tomorrow", .9f), (".", .9f) };
-        Assert.Equal(" Call (\"Drewes\"?) tomorrow.", UnclearMarker.Render(t));
+        Assert.Equal(" Call (“Drewes”?) tomorrow.", UnclearMarker.Render(t));
+        Assert.Equal(" Call („Drewes“?) tomorrow.", UnclearMarker.Render(t, "de"));
     }
 
     [Fact] public async Task An_untitled_phone_recording_keeps_its_time_and_counter()
@@ -364,6 +365,25 @@ public class LlmHelperTests
 
 public class CorrectorTests
 {
+    // The model gets straight marks and may answer with any; the note keeps those of its language.
+    [Theory]
+    [InlineData("„", "“", "\"", "\"")]
+    [InlineData("“", "”", "„", "\"")]
+    [InlineData("\"", "\"", "“", "”")]   // an older transcript stays straight
+    [InlineData("„", "“", "'", "'")]
+    public async Task CorrectionKeepsTheQuotationMarksOfTheTranscript(string open, string close, string answerOpen, string answerClose)
+    {
+        var note = $"Er sagte \"Hallo\" und rief ({open}Drewes{close}?) morgen an.";
+        string? asked = null;
+        var tasks = new TextTasks((_, text, _, _) =>
+        {
+            asked = text;
+            return Task.FromResult<string?>($"Er sagte \"Hallo\" und rief Drews ({answerOpen}Drewes{answerClose}?) morgen an.");
+        }, new HeuristicTitleGenerator());
+        Assert.Equal($"Er sagte \"Hallo\" und rief Drews ({open}Drewes{close}?) morgen an.", await tasks.CorrectAsync(note));
+        Assert.Equal("Er sagte \"Hallo\" und rief (\"Drewes\"?) morgen an.", asked);
+    }
+
     sealed class Fix : ITranscriptCorrector
     {
         public Task<string> CorrectAsync(string t, CancellationToken ct = default) => Task.FromResult(t.Replace("(\"x\"?)", "y (\"x\"?)"));

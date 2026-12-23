@@ -6,10 +6,17 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
+## Unreleased
+
+### New
+
+- Windows and Android: the info window of a locally transcribed note also says whether the graphics card (GPU) or the processor (CPU) did it.
+
 ## 1.1.4-Alpha1 (2026-12-22)
 
 ### New
 
+- Windows: a Cancel button stops a model download or a local transcription.
 - Windows and Android: star a recording to protect it from deleting, by hand or by clean-up; stars sync through Google Drive.
 - Windows and Android: an info button shows file name, format, bitrate and more about a recording, including how it was transcribed and whether it is synced.
 - Windows: notes transcribed locally because the online service was briefly away are transcribed again online by themselves. Edited notes stay as they are.
@@ -17,9 +24,11 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Watch: "Recordings" in the menu lists what is still on the watch, to play or delete it.
 - Watch: the player has buttons for quieter and louder and shows the volume.
 - Watch: with "Delete after sync" off, sent recordings can be deleted from the watch after 1, 7 or 30 days.
+- Windows: "Local models" marks the models your settings use with "(In-Use)".
 
 ### Changed
 
+- Android: the list shows a clock for waiting and a warning sign for failed recordings; finished ones have no icon.
 - Windows: the graphics card is used through Vulkan, so CUDA no longer has to be installed, and the installer is smaller.
 - Windows: the local AI runs as a program of its own, Jotter.LocalAI.exe; a problem with the graphics card no longer closes Jotter.
 - Windows: on a GeForce GTX 970 or 980 "Automatic" now transcribes on the graphics card with Large v3 Turbo, and falls back to Small on the CPU.
@@ -27,6 +36,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: deleting, backups and replaced copies are faster in large folders.
 - Windows and Android: the waveform of a recording is remembered, so opening it again is faster.
 - Watch: the screen stays on only during a recording, no longer the whole time Jotter is open.
+- Windows: unclear words in transcripts are marked with proper quotation marks, „word“ in German and “word” otherwise.
 
 ### Fixed
 

@@ -6,10 +6,17 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
+## Unreleased
+
+### Neu
+
+- Windows und Android: Das Info-Fenster zeigt bei lokal transkribierten Notizen auch, ob die Grafikkarte (GPU) oder der Prozessor (CPU) gerechnet hat.
+
 ## 1.1.4-Alpha1 (2026-12-22)
 
 ### Neu
 
+- Windows: ein Abbrechen-Knopf stoppt einen Modell-Download oder eine lokale Transkription.
 - Windows und Android: Ein Stern schützt eine Aufnahme vor dem Löschen, von Hand oder beim Aufräumen; Sterne werden über Google Drive abgeglichen.
 - Windows und Android: Ein Info-Knopf zeigt Dateiname, Format, Bitrate und mehr zur Aufnahme, auch wie sie transkribiert wurde und ob sie synchronisiert ist.
 - Windows: Notizen, die nur wegen eines kurzen Ausfalls des Online-Dienstes lokal transkribiert wurden, werden von selbst online neu transkribiert. Bearbeitete Notizen bleiben, wie sie sind.
@@ -17,9 +24,11 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Uhr: „Aufnahmen“ im Menü zeigt, was noch auf der Uhr liegt, zum Abspielen und Löschen.
 - Uhr: Der Player hat Knöpfe für leiser und lauter und zeigt die Lautstärke.
 - Uhr: Ist „Nach Sync löschen“ aus, lassen sich gesendete Aufnahmen nach 1, 7 oder 30 Tagen von der Uhr löschen.
+- Windows: „Lokale Modelle“ markiert die Modelle, die deine Einstellungen verwenden, mit „(In Verwendung)“.
 
 ### Geändert
 
+- Android: Die Liste zeigt eine Uhr für wartende und ein Warnzeichen für fehlgeschlagene Aufnahmen; fertige haben kein Symbol.
 - Windows: Die Grafikkarte wird über Vulkan genutzt; CUDA muss nicht mehr installiert werden, und der Installer ist kleiner.
 - Windows: Die lokale KI läuft als eigenes Programm, Jotter.LocalAI.exe; ein Problem mit der Grafikkarte beendet Jotter nicht mehr.
 - Windows: Auf einer GeForce GTX 970 oder 980 transkribiert „Automatisch“ jetzt mit Large v3 Turbo auf der Grafikkarte, notfalls mit Small auf der CPU.
@@ -27,6 +36,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Löschen, Sicherungen und ersetzte Kopien gehen in großen Ordnern schneller.
 - Windows und Android: Die Wellenform einer Aufnahme wird gemerkt, erneutes Öffnen geht dadurch schneller.
 - Uhr: Der Bildschirm bleibt nur während einer Aufnahme an, nicht mehr die ganze Zeit, in der Jotter offen ist.
+- Windows: Unklare Wörter im Transkript stehen in richtigen Anführungszeichen, „Wort“ auf Deutsch, sonst “Wort”.
 
 ### Behoben
 

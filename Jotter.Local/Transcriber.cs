@@ -332,7 +332,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
             var parts = new List<string>();
             await foreach (var seg in p.ProcessAsync(new MemoryStream(wavBytes), token))
                 parts.Add(seg.Tokens is { Length: > 0 } t
-                    ? UnclearMarker.Render(t.Select(x => (x.Text ?? "", x.Probability)))
+                    ? UnclearMarker.Render(t.Select(x => (x.Text ?? "", x.Probability)), seg.Language)
                     : seg.Text);
             return string.Join(' ', parts);
         }, limit, ct);
