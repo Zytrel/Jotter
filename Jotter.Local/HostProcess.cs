@@ -68,7 +68,7 @@ public sealed class HostProcess : IHostLink
             using var input = new AnonymousPipeClientStream(PipeDirection.In, args[1]);
             using var output = new AnonymousPipeClientStream(PipeDirection.Out, args[2]);
             var cpuOnly = args.Contains(CpuOnly);
-            ModelHost.Serve(input, output, first => ModelHost.CreateEngine(first, gpu, cpuOnly));
+            ModelHost.Serve(input, output, first => ModelHost.CreateEngine(first, gpu, cpuOnly), forwardLog: true);
         }
         finally { Environment.Exit(0); }   // native code may still be busy (cancelled or hung): leave anyway
     }

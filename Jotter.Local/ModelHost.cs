@@ -22,7 +22,7 @@ public sealed record HostCallbacks(Action<ProgressInfo> Report, ModelRepairPromp
 public static class ModelHost
 {
     /// <summary>Serves requests until Jotter closes the pipe.</summary>
-    public static void Serve(Stream input, Stream output, Func<HostMessage, IModelEngine> create)
+    public static void Serve(Stream input, Stream output, Func<HostMessage, IModelEngine> create, bool forwardLog = false)
     {
         IModelEngine? engine = null;
         CancellationTokenSource? running = null;
@@ -30,7 +30,8 @@ public static class ModelHost
         var usingGpu = false; string? model = null;
         void Send(HostMessage m) { try { HostFrames.Write(output, m); } catch (Exception ex) when (ex is IOException or ObjectDisposedException) { } }
 
-        Log.Forward = (level, text) => Send(new() { Op = "log", Kind = level, Text = text });
+        // Only in a real helper process: the log is process-wide, and Jotter would forward its own lines to itself.
+        if (forwardLog) Log.Forward = (level, text) => Send(new() { Op = "log", Kind = level, Text = text });
         var calls = new HostCallbacks(
             p => Send(new() { Op = "progress", Kind = p.Kind.ToString(), Number = p.Percent, UsingGpu = usingGpu, Model = model }),
             (path, reason) =>
@@ -66,7 +67,7 @@ public static class ModelHost
                 });
             }
         }
-        Log.Forward = null;
+        if (forwardLog) Log.Forward = null;
         running?.Cancel();
     }
 
