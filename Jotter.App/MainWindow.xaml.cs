@@ -744,6 +744,7 @@ public partial class MainWindow : Window
             try
             {
                 curIndex = 1; curTotal = 1; curFile = c.Name; ShowStrip(true); StatusKey = "Working"; SetStatus("");
+                DisposeModels();   // a loaded model keeps its file open, and the new one could not take its place
                 await Task.Run(() => ModelUpdates.ApplyAsync(u, c.Kind, Report, CancellationToken.None));
                 Log.Info($"Model updated: {c.Name}");
             }
@@ -861,7 +862,12 @@ public partial class MainWindow : Window
         }
     }
 
-    void Window_Closed(object? sender, EventArgs e) { closed = true; drivePoll?.Stop(); StopWatching(); notifyTimer?.Stop(); StopPlayback(); tray?.Dispose(); DisposeModels(); }
+    void Window_Closed(object? sender, EventArgs e)
+    {
+        closed = true; drivePoll?.Stop(); StopWatching(); notifyTimer?.Stop(); releaseTimer?.Stop(); StopPlayback(); tray?.Dispose();
+        runCts?.Cancel();   // a run in progress stops instead of taking the ended helper for a crashed one
+        DisposeModels();
+    }
 
     /// <summary>Processes all recordings that are not named yet (runs when the app opens or the folder changes).</summary>
     bool scanningFlag;
@@ -1435,7 +1441,7 @@ public partial class MainWindow : Window
 
         await using var svc = CreateServices();
         curTotal = todo.Count;
-        var result = await NoteRunner.RunAsync(plan, svc.Proc, noSpeech, failedFiles, () => autoPaused || quitting, runCts!.Token,
+        var result = await NoteRunner.RunAsync(plan, svc.Proc, noSpeech, failedFiles, () => autoPaused || quitting || closed, runCts!.Token,
             onStart: (index, total, path) => { curIndex = index; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Transcribing)); },
             onNewProcessed: _ => { if (!IsVisible) { hiddenProcessed++; SetBadge(true); } },
             onError: _ => MarkFailed(),
@@ -1488,7 +1494,7 @@ public partial class MainWindow : Window
         {
             try
             {
-                await CloudRedo.RunAsync(redo, todo, svc.Proc, () => autoPaused || quitting, runCts!.Token,
+                await CloudRedo.RunAsync(redo, todo, svc.Proc, () => autoPaused || quitting || closed, runCts!.Token,
                     mayReplace: w => !ChangedElsewhere(w) && Dispatcher.Invoke(() =>
                     {
                         if (InUse(w, starting: false)) return false;
@@ -1599,7 +1605,7 @@ public partial class MainWindow : Window
             if (newName != name) renamedTo = newName;   // also when another note was chosen meanwhile: the read state moves with the note
             if (Selected == name) SetTranscript(renamedTo ?? name, result.Text);
         }
-        catch (OperationCanceledException) when (autoPaused || quitting) { Log.Info("Re-transcribe stopped: " + audio); }
+        catch (OperationCanceledException) when (autoPaused || quitting || closed) { Log.Info("Re-transcribe stopped: " + audio); }
         catch (Exception ex)
         {
             errors = 1; lastError = Strings.Get("RetranscribeFailed", ex.Message); MarkFailed();
@@ -2398,7 +2404,8 @@ public partial class MainWindow : Window
         var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = Directory.Exists(folder) ? folder : null };
         if (dlg.ShowDialog() != true) return;
         if (!SaveTranscript()) return;
-        settings.Folder = dlg.FolderName; settings.Save();
+        settings.Folder = dlg.FolderName;
+        try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }   // the folder is used all the same; it is asked for again at the next start
         recordingCount = null;
         StopPlayback();
         SetTranscript(null, "");

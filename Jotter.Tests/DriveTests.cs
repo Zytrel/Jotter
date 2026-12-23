@@ -1108,6 +1108,22 @@ public class DriveClientTests
         await Assert.ThrowsAsync<DriveAuthException>(() => new DriveClient(_ => Task.FromResult("tok"), new HttpClient(h)).ListAsync("x"));
     }
 
+    [Fact] public async Task A_refused_access_token_is_replaced_once_before_it_counts_as_signed_out()
+    {
+        var token = "old";
+        var asked = new List<string>();
+        var h = new Handler(r => r.Headers.Authorization!.Parameter == "new" ? Json("""{"files":[]}""") : Json("""{"error":{"message":"Invalid Credentials"}}""", HttpStatusCode.Unauthorized));
+        var c = new DriveClient(_ => { asked.Add(token); return Task.FromResult(token); }, new HttpClient(h)) { TokenRejected = refused => { Assert.Equal("old", refused); token = "new"; } };
+        Assert.Empty(await c.ListAsync("x"));
+        Assert.Equal(["old", "new"], asked);
+
+        // A new token that is refused as well is a real "signed out": no third try.
+        var never = new Handler(_ => Json("""{"error":{"message":"Invalid Credentials"}}""", HttpStatusCode.Unauthorized));
+        var ex = await Assert.ThrowsAsync<DriveAuthException>(() => new DriveClient(_ => Task.FromResult("tok"), new HttpClient(never)) { TokenRejected = _ => { } }.ListAsync("x"));
+        Assert.True(ex.SignInExpired);
+        Assert.Equal(2, never.Urls.Count);
+    }
+
     [Fact] public async Task Download_never_leaves_a_partial_file_under_the_real_name()
     {
         var dir = Directory.CreateTempSubdirectory("jotter-dl").FullName;
@@ -1237,6 +1253,19 @@ public class GoogleAuthTests
         Assert.Equal("A", await a.GetAccessTokenAsync());
         Assert.Equal("A", await a.GetAccessTokenAsync());
         Assert.Equal(1, h.Calls);
+    }
+
+    [Fact] public async Task A_forgotten_access_token_is_fetched_again()
+    {
+        var n = 0;
+        var h = new TokenHandler(_ => new(HttpStatusCode.OK) { Content = new StringContent($$"""{"access_token":"A{{++n}}","expires_in":3600}""") });
+        var a = new GoogleAuth("c", "s", "refresh", new HttpClient(h));
+        var first = await a.GetAccessTokenAsync();
+        a.Forget("another token");   // not the one in use: it stays
+        Assert.Equal("A1", await a.GetAccessTokenAsync());
+        a.Forget(first);
+        Assert.Equal("A2", await a.GetAccessTokenAsync());
+        Assert.Equal(2, h.Calls);
     }
 
     [Fact] public async Task Revoked_refresh_token_asks_for_a_new_sign_in()

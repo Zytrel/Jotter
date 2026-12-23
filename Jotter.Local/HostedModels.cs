@@ -22,23 +22,31 @@ public sealed class HostDiedException() : InvalidOperationException("The model h
 /// <summary>One helper process and the talk with it: started on first use, gone after a crash, a hang or <see cref="Dispose"/>.</summary>
 sealed class HostConnection(HostLauncher launch, bool cpuOnly = false) : IDisposable
 {
-    static readonly TimeSpan CancelLimit = TimeSpan.FromSeconds(15);
+    // Shorter than the helper's own wait for its native code (Watchdog: 15 s): a helper that answers in time has really
+    // stopped, and one whose native code runs on is never kept.
+    static readonly TimeSpan CancelLimit = TimeSpan.FromSeconds(12);
     readonly SemaphoreSlim gate = new(1, 1);
     IHostLink? link;
+
+    /// <summary>Whether the next helper that is started must leave the graphics card alone.</summary>
+    public bool CpuOnly { get; set; } = cpuOnly;
 
     public async Task<HostMessage> RequestAsync(HostMessage request, byte[]? data, TimeSpan silence, Action<HostMessage> onEvent,
         ModelRepairPrompt? askRepair, ModelDownload download, CancellationToken ct)
     {
         await gate.WaitAsync(ct);
+        // False until the helper has answered this request to its end. Whatever else ends the talk (no answer, a broken
+        // frame, a failed question to the user) leaves a helper that still works on it: it must not get the next request.
+        var settled = false;
         try
         {
             var fresh = link == null;
-            var host = link ??= launch(cpuOnly);
+            var host = link ??= launch(CpuOnly);
             try { Send(host, request, data); }
             catch (HostDiedException) when (!fresh)
             {
                 // It was gone before this request: not this recording's doing.
-                host = link = launch(cpuOnly);
+                host = link = launch(CpuOnly);
                 Send(host, request, data);
             }
             var cancel = new TaskCompletionSource();
@@ -97,9 +105,12 @@ sealed class HostConnection(HostLauncher launch, bool cpuOnly = false) : IDispos
                         }
                         break;
                     case "result":
+                        settled = true;
                         ct.ThrowIfCancellationRequested();
                         return message;
                     case "error":
+                        // After a run that did not finish in time, native code may still be busy in the helper: a new one next time.
+                        settled = message.Kind != "timeout";
                         ct.ThrowIfCancellationRequested();
                         if (message.Kind == "cancelled") throw new OperationCanceledException();
                         throw message.Kind == "load" ? new ModelLoadException(message.Text!, new InvalidOperationException(message.Text)) : new InvalidOperationException(message.Text);
@@ -107,7 +118,11 @@ sealed class HostConnection(HostLauncher launch, bool cpuOnly = false) : IDispos
                 }
             }
         }
-        finally { gate.Release(); }
+        finally
+        {
+            if (!settled) Drop();
+            gate.Release();
+        }
     }
 
     void Send(IHostLink host, HostMessage message, byte[]? data = null)
@@ -128,9 +143,12 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
     ModelDownload? download = null)
     : ITranscriber, IAsyncDisposable
 {
-    readonly HostConnection host = new(launch);
+    // "CPU only" (chosen, or because the card is old or small): the helper never loads the graphics card runtime at all.
+    readonly HostConnection host = new(launch, cpuOnly: device == WhisperDevice.Cpu);
     ModelLoadException? setupFailure;
     bool dropAfterRun;
+    bool cardHung;    // the card did not answer in time: this transcriber stays on the CPU (a new one tries the card again)
+    volatile bool disposed;
 
     public bool Loaded { get; private set; }
     public bool UsingGpu { get; private set; }
@@ -142,6 +160,7 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
 
     public async Task<string> TranscribeAsync(Stream wav, CancellationToken ct = default)
     {
+        ObjectDisposedException.ThrowIf(disposed, this);
         if (setupFailure != null) throw setupFailure;
         byte[] bytes;
         if (wav is MemoryStream whole && whole.Position == 0) bytes = whole.ToArray();
@@ -151,21 +170,25 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
             await wav.CopyToAsync(buffer, ct);
             bytes = buffer.ToArray();
         }
-        // The helper has its own, tighter limits; this one is for a helper that says nothing at all any more.
-        var silence = TimeSpan.FromSeconds(600 + 15 * bytes.Length / 32000.0);
+        // The helper has its own, tighter limits; this one is for a helper that says nothing at all any more. It has to be
+        // longer than the longest stretch the helper is silent for: one run on the CPU.
+        var silence = WhisperTranscriber.Limit(gpu: false, WhisperTranscriber.Seconds(bytes.Length), type) + TimeSpan.FromMinutes(5);
+        // After a hang the card is left alone: the helper was ended with it, and a new one would only hang again.
+        var now = cardHung ? WhisperDevice.Cpu : device;
         var request = new HostMessage
         {
-            Op = "transcribe", ModelDir = modelDir, Language = language, Model = type.ToString(), CpuModel = cpuModel?.ToString(), Device = device
+            Op = "transcribe", ModelDir = modelDir, Language = language, Model = type.ToString(), CpuModel = cpuModel?.ToString(), Device = now
         };
         try
         {
             try { return Done(await host.RequestAsync(request, bytes, silence, OnEvent, askRepair, Download, ct)); }
-            catch (Exception ex) when (ex is HostDiedException or TimeoutException && device != WhisperDevice.Cpu)
+            // Not when Jotter itself ended the helper (closing in the middle of a run): nothing is started then.
+            catch (Exception ex) when (ex is HostDiedException or TimeoutException && now != WhisperDevice.Cpu && !disposed)
             {
                 Loaded = UsingGpu = false;
                 // Not reported as "hung": that would be remembered in the settings, and this is about one recording only.
                 Log.Error("The speech model helper failed", ex);
-                if (device == WhisperDevice.Gpu)
+                if (now == WhisperDevice.Gpu)
                     throw new InvalidOperationException("The graphics card failed (driver problem or not enough video memory). The recording is kept.", ex);
                 onGpuFailed?.Invoke("The graphics card failed (driver problem or not enough video memory). This recording is transcribed on the CPU.", false);
                 using var cpu = new HostConnection(launch, cpuOnly: true);
@@ -178,7 +201,7 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
         finally
         {
             // A hung context stays in the helper: ending the process is the only clean way to free its memory.
-            if (dropAfterRun) { dropAfterRun = false; host.Drop(); Loaded = UsingGpu = false; }
+            if (dropAfterRun) { dropAfterRun = false; host.CpuOnly = true; host.Drop(); Loaded = UsingGpu = false; }
         }
     }
 
@@ -190,11 +213,11 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
 
     void OnEvent(HostMessage m)
     {
-        if (m.Op == "gpufailed") { dropAfterRun |= m.Flag; onGpuFailed?.Invoke(m.Text!, m.Flag); }
+        if (m.Op == "gpufailed") { if (m.Flag) dropAfterRun = cardHung = true; onGpuFailed?.Invoke(m.Text!, m.Flag); }
         else if (m.Op == "progress") report?.Invoke(new ProgressInfo(Enum.Parse<ProgressKind>(m.Kind!), m.Number));
     }
 
-    public ValueTask DisposeAsync() { host.Dispose(); Loaded = UsingGpu = false; return ValueTask.CompletedTask; }
+    public ValueTask DisposeAsync() { disposed = true; host.Dispose(); Loaded = UsingGpu = false; return ValueTask.CompletedTask; }
 }
 
 /// <summary>The local text model in a helper process. When it dies, one more try without the card, then the simple title.</summary>
@@ -213,6 +236,7 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
 
     public bool Failed { get; private set; }
     public bool UsesGpu { get; }
+    volatile bool disposed;
 
     public HostedLlm(HostLauncher launch, string modelDir, Action<ProgressInfo>? report = null, ModelRepairPrompt? askRepair = null, bool useGpu = true)
     {
@@ -227,14 +251,14 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
 
     async Task<string?> AskAsync(string system, string user, int maxTokens, CancellationToken ct)
     {
-        if (Failed) return null;
+        if (Failed || disposed) return null;
         var request = new HostMessage { Op = "ask", ModelDir = modelDir, System = system, Text = user, Number = maxTokens, Flag = UsesGpu };
         void OnEvent(HostMessage m) { if (m.Op == "progress") report?.Invoke(new ProgressInfo(Enum.Parse<ProgressKind>(m.Kind!), m.Number)); }
         try
         {
             HostMessage result;
             try { result = await host.RequestAsync(request, null, Silence, OnEvent, askRepair, Download, ct); }
-            catch (Exception ex) when (ex is HostDiedException or TimeoutException)
+            catch (Exception ex) when (ex is HostDiedException or TimeoutException && !disposed)   // not when Jotter itself ended it
             {
                 Log.Error("The AI model helper failed, trying once without the graphics card", ex);
                 using var cpu = new HostConnection(launch, cpuOnly: true);
@@ -253,5 +277,5 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
     public Task<string> GenerateAsync(string transcript, CancellationToken ct = default) => tasks.GenerateAsync(transcript, ct);
     public Task<string> CorrectAsync(string transcript, CancellationToken ct = default) => tasks.CorrectAsync(transcript, ct);
 
-    public void Dispose() => host.Dispose();
+    public void Dispose() { disposed = true; host.Dispose(); }
 }

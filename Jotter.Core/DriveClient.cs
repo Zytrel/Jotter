@@ -100,21 +100,34 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
     /// <summary>The same kind of failure as a request that ran into the client's time limit, so everything that handles that one handles this too.</summary>
     static TaskCanceledException TimedOut(string message) => new(message, new TimeoutException(message));
 
-    public DriveClient(GoogleAuth auth) : this(auth.GetAccessTokenAsync) { }
+    public DriveClient(GoogleAuth auth) : this(auth.GetAccessTokenAsync) => TokenRejected = auth.Forget;
+
+    /// <summary>Told the access token that Drive refused, so that the next request gets a new one (<see cref="GoogleAuth.Forget"/>).</summary>
+    public Action<string>? TokenRejected { get; init; }
 
     async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, HttpContent? content, CancellationToken ct, HttpCompletionOption option = HttpCompletionOption.ResponseContentRead)
     {
         // Retries rate limits and short server hiccups a few times, with growing pauses.
+        var renewed = false;
         for (var attempt = 0; ; attempt++)
         {
+            var token = await accessToken(ct);
             using var req = new HttpRequestMessage(method, url) { Content = content };
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await accessToken(ct));
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             var resp = await http.SendAsync(req, option, ct);
             var code = (int)resp.StatusCode;
             if (resp.IsSuccessStatusCode) return resp;
-            var retry = (code == 429 || code >= 500) && attempt < 3 && content == null;   // only requests without a body: a used body cannot be sent twice
             var body = await resp.Content.ReadAsStringAsync(ct);
             resp.Dispose();
+            // The access token is kept for about an hour and can stop working before that (the PC clock was set back, Google
+            // withdrew it): one try with a new one before this counts as "signed out", which the user would have to repair by hand.
+            if (code == 401 && !renewed && content == null && TokenRejected is { } forget)
+            {
+                renewed = true; attempt--;
+                forget(token);
+                continue;
+            }
+            var retry = (code == 429 || code >= 500) && attempt < 3 && content == null;   // only requests without a body: a used body cannot be sent twice
             if (!retry) throw Error(code, body);
             await Task.Delay(TimeSpan.FromSeconds(Math.Pow(2, attempt)), ct);
         }

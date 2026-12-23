@@ -233,13 +233,16 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     };
 
     /// <summary>16 kHz mono 16-bit WAV: 32000 bytes per second (the 44-byte header is ignored).</summary>
-    static double Seconds(long wavBytes) => Math.Max(0, wavBytes - 44) / 32000.0;
+    public static double Seconds(long wavBytes) => Math.Max(0, wavBytes - 44) / 32000.0;
 
     /// <summary>
     /// GPU runs get a watchdog (a hanging graphics driver would otherwise block forever): about 60 s plus twice the audio length.
-    /// CPU runs get a very generous limit so that even a slow PC finishes, but a real hang still ends with an error.
+    /// CPU runs get a very generous limit so that even a slow PC finishes, but a real hang still ends with an error: ten times
+    /// the audio length for the models up to "small" (measured: 1 to 1.5 times on a 4-core CPU), thirty times for the bigger
+    /// ones (measured: 5 to 11 times, so ten was not enough for a long recording on a slower PC).
     /// </summary>
-    static TimeSpan Limit(bool gpu, double seconds) => TimeSpan.FromSeconds(gpu ? 60 + 2 * seconds : 300 + 10 * seconds);
+    public static TimeSpan Limit(bool gpu, double seconds, GgmlType model) =>
+        TimeSpan.FromSeconds(gpu ? 60 + 2 * seconds : 300 + (model is GgmlType.Tiny or GgmlType.Base or GgmlType.Small ? 10 : 30) * seconds);
 
     public async Task<string> TranscribeAsync(Stream wav, CancellationToken ct = default)
     {
@@ -274,7 +277,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         catch (Exception ex) when (ex is not OperationCanceledException && usingGpu && device == WhisperDevice.Auto)
         {
             var hung = ex is TimeoutException;
-            Log.Error(hung ? $"GPU transcription timed out after {Limit(true, seconds).TotalSeconds:0} s, switching to the CPU" : "GPU transcription failed, switching to the CPU", ex);
+            Log.Error(hung ? $"GPU transcription timed out after {Limit(true, seconds, type).TotalSeconds:0} s, switching to the CPU" : "GPU transcription failed, switching to the CPU", ex);
             // A hung context stays alive (native code still runs in it); a failed one has returned, so its memory is freed.
             if (hung) abandoned.Add(factory!); else factory!.Dispose();
             factory = null;
@@ -321,7 +324,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     {
         var f = factory!;
         var gpu = usingGpu;
-        var limit = Limit(gpu, seconds);
+        var limit = Limit(gpu, seconds, type);
         Log.Info($"Transcribing {seconds:0.0} s of audio on the {(gpu ? "GPU" : "CPU")} ({type}, language {language}, limit {limit.TotalSeconds:0} s)");
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var text = await Watchdog.RunAsync(async token =>
