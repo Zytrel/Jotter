@@ -36,6 +36,14 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Eine Aufnahme, die nicht gespeichert wurde, weil die App geschlossen wurde, wird beim nächsten Start eingesammelt.
 - Windows: Ein Audio-Ordner, der plötzlich leer ist, schickt nicht mehr alle Notizen in den Papierkorb von Google Drive.
 - Uhr: Eine neue Aufnahme oder ein Handy, das wieder erreichbar ist, startet eine laufende Übertragung nicht mehr neu.
+- Windows: Hat die Grafikkarte einmal gehangen, laufen weitere Aufnahmen direkt auf der CPU, statt jedes Mal wieder auf die Karte zu warten.
+- Windows: „Nur CPU“ transkribiert, ohne die Grafikkarte zu laden.
+- Windows: Große Modelle auf der CPU bekommen genug Zeit für lange Aufnahmen.
+- Windows: Wird Jotter während einer lokalen Transkription geschlossen, startet sie nicht mehr auf der CPU neu.
+- Windows: Ein Modell-Update ersetzt auch ein Modell, das gerade geladen ist.
+- Windows: Eine einmal abgelehnte Anfrage an Google Drive verlangt nicht mehr sofort eine neue Anmeldung.
+- Windows: Kopfhörer abziehen während der Wiedergabe kann Jotter nicht mehr beenden.
+- Android: Zwei seltene Abstürze beim Öffnen und Abspielen einer Notiz sind behoben.
 
 ## 1.1.3-Alpha3 (2026-12-22)
 

@@ -1,7 +1,5 @@
 using System.Threading;
 using Jotter.Core;
-using Jotter.Local;
-using System.IO;
 using System.Windows;
 
 namespace Jotter.App;
@@ -10,7 +8,6 @@ public partial class App : Application
 {
     Mutex? single;
     EventWaitHandle? showEvent;
-
 
     protected override void OnStartup(StartupEventArgs e)
     {

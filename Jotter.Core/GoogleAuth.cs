@@ -136,6 +136,12 @@ public class GoogleAuth(string clientId, string clientSecret, string refreshToke
         finally { refreshing.Release(); }
     }
 
+    /// <summary>
+    /// Drive refused this access token although it should still be good: the next call asks Google for a new one. A token
+    /// that was replaced meanwhile stays.
+    /// </summary>
+    public void Forget(string rejected) => Interlocked.CompareExchange(ref access, null, rejected);
+
     /// <summary>Tells Google to forget the refresh token (best effort), and forgets it here.</summary>
     public async Task SignOutAsync(CancellationToken ct = default)
     {

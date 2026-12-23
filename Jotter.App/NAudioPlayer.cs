@@ -54,7 +54,7 @@ public sealed class NAudioPlayer : IAudioPlayer
             {
                 var bytesPerSecond = output.OutputWaveFormat?.AverageBytesPerSecond ?? 0;
                 if (bytesPerSecond <= 0) return reader.CurrentTime;
-                var played = TimeSpan.FromSeconds((output.GetPosition() - playedAtSeek) / (double)bytesPerSecond * speed);
+                var played = TimeSpan.FromSeconds((Played() - playedAtSeek) / (double)bytesPerSecond * speed);
                 var pos = seekedTo + played;
                 return pos > reader.TotalTime ? reader.TotalTime : pos;
             }
@@ -63,7 +63,24 @@ public sealed class NAudioPlayer : IAudioPlayer
                 if (stretched == null) reader.CurrentTime = value;
                 else lock (stretched.Gate) { reader.CurrentTime = value; stretched.Stretcher.Reset(); }
                 seekedTo = value;
-                playedAtSeek = output.GetPosition();
+                playedAtSeek = Played();
+            }
+        }
+
+        long lastPlayed;
+        bool outputGone;
+
+        /// <summary>
+        /// What the sound card has played so far, in bytes. Asking fails once the output device is gone (headphones unplugged while
+        /// playing); the position is read for every frame on the UI thread, so that must not end the app: the last value stays.
+        /// </summary>
+        long Played()
+        {
+            try { return lastPlayed = output.GetPosition(); }
+            catch (Exception ex)
+            {
+                if (!outputGone) { outputGone = true; Log.Info("The audio output no longer tells its position: " + ex.Message); }
+                return lastPlayed;
             }
         }
 

@@ -17,8 +17,7 @@ public sealed class HostProcess : IHostLink
     public const string Argument = "--model-host";
     const string CpuOnly = "--cpu-only";
 
-    readonly AnonymousPipeServerStream to = new(PipeDirection.Out, HandleInheritability.Inheritable);
-    readonly AnonymousPipeServerStream from = new(PipeDirection.In, HandleInheritability.Inheritable);
+    readonly AnonymousPipeServerStream to, from;
     readonly Process process;
 
     public Stream ToHost => to;
@@ -31,6 +30,10 @@ public sealed class HostProcess : IHostLink
     {
         lock (Starting)
         {
+            // Made inside the lock: until the start below is over, their helper ends can be inherited, and a helper that held
+            // another one's pipe open would keep Jotter from noticing that the other one died.
+            to = new(PipeDirection.Out, HandleInheritability.Inheritable);
+            from = new(PipeDirection.In, HandleInheritability.Inheritable);
             var start = new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true };
             foreach (var a in new[] { Argument, to.GetClientHandleAsString(), from.GetClientHandleAsString() }) start.ArgumentList.Add(a);
             if (cpuOnly) start.ArgumentList.Add(CpuOnly);
@@ -65,6 +68,12 @@ public sealed class HostProcess : IHostLink
     {
         // A crash inside the driver must not put up a Windows error window.
         if (OperatingSystem.IsWindows()) { SetErrorMode(0x0001 | 0x0002); _ = WerSetFlags(0x20 /* no error window */); }
+        // Nor may an error nobody caught, on whatever thread: the helper ends quietly, and Jotter goes on without it.
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            try { if (e.ExceptionObject is Exception ex) Log.Error("Unexpected error in the model helper", ex); } catch { }
+            Environment.Exit(1);
+        };
         try
         {
             using var input = new AnonymousPipeClientStream(PipeDirection.In, args[1]);

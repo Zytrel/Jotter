@@ -72,7 +72,9 @@ public static class ModelHost
                     catch (Exception ex)
                     {
                         Log.Error("The model helper failed", ex);
-                        Send(new() { Op = "error", Kind = ex is ModelLoadException ? "load" : "other", Text = ex.Message });
+                        // "timeout": the run did not come back, and its native code may still be busy in this process.
+                        var kind = ex is ModelLoadException ? "load" : ex is TimeoutException || ex.InnerException is TimeoutException ? "timeout" : "other";
+                        Send(new() { Op = "error", Kind = kind, Text = ex.Message });
                     }
                 });
             }

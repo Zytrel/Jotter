@@ -454,7 +454,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (player.state.value.key != key) play(key, start = false)
         viewModelScope.launch {
             val note = all.firstOrNull { it.baseName == key } ?: return@launch
-            val text = withContext(Dispatchers.IO) { store()?.readTranscript(note).orEmpty() }
+            // The file may be gone by now (renamed or removed by the Drive sync or the background run a moment ago, before the
+            // list was read again): opening it throws then, and nothing would catch that here.
+            val text = withContext(Dispatchers.IO) { runCatching { store()?.readTranscript(note).orEmpty() }.getOrDefault("") }
             _state.update { if (it.selectedKey == key) it.copy(transcript = text) else it }
         }
     }

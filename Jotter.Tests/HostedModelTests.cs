@@ -74,6 +74,101 @@ public class HostedModelTests
         Assert.IsNotType<NoSpeechException>(ex);
     }
 
+    [Fact] public async Task After_a_hang_the_card_is_left_alone_for_the_rest_of_the_session()
+    {
+        var starts = new List<bool>();
+        var devices = new List<WhisperDevice>();
+        var hosts = new List<FakeHost>();
+        var hung = 0;
+        await using var t = new HostedTranscriber(cpuOnly =>
+        {
+            starts.Add(cpuOnly);
+            var h = new FakeHost((r, _, _) => { devices.Add(r.Device); return Task.FromResult(Heard("x")); },
+                // The helper itself finished the first recording on the CPU and says that the card hung.
+                calls => { if (!cpuOnly) calls.GpuFailed("hung", true); return Task.CompletedTask; });
+            hosts.Add(h);
+            return h;
+        }, "models", "de", GgmlType.LargeV3Turbo, onGpuFailed: (_, h) => { if (h) hung++; }, cpuModel: GgmlType.Small);
+
+        await t.TranscribeAsync(Audio);
+        Assert.True(hosts[0].Killed);   // the hung context goes with its process
+        await t.TranscribeAsync(Audio);
+        await t.TranscribeAsync(Audio);
+        // One helper with the card, then one without it for all that follows: the card is not tried (and waited for) again.
+        Assert.Equal([false, true], starts);
+        Assert.Equal([WhisperDevice.Auto, WhisperDevice.Cpu, WhisperDevice.Cpu], devices);
+        Assert.Equal(1, hung);
+    }
+
+    [Theory]
+    [InlineData(WhisperDevice.Cpu, true)]
+    [InlineData(WhisperDevice.Auto, false)]
+    [InlineData(WhisperDevice.Gpu, false)]
+    public async Task CPU_only_never_starts_a_helper_that_loads_the_card_runtime(WhisperDevice device, bool cpuOnly)
+    {
+        var starts = new List<bool>();
+        await using var t = Transcriber(c => { starts.Add(c); return new FakeHost((_, _, _) => Task.FromResult(Heard("x"))); }, device);
+        await t.TranscribeAsync(Audio);
+        Assert.Equal([cpuOnly], starts);
+    }
+
+    [Fact] public async Task A_run_that_did_not_finish_in_time_ends_its_helper()
+    {
+        var hosts = new List<FakeHost>();
+        var calls = 0;
+        await using var t = Transcriber(_ =>
+        {
+            var h = new FakeHost((_, _, _) => calls++ == 0 ? Task.FromException<HostMessage>(new TimeoutException("No result after 60 seconds.")) : Task.FromResult(Heard("again")));
+            hosts.Add(h);
+            return h;
+        }, WhisperDevice.Gpu);
+        var ex = await Assert.ThrowsAnyAsync<InvalidOperationException>(() => t.TranscribeAsync(Audio));
+        Assert.Contains("60 seconds", ex.Message);
+        Assert.True(hosts[0].Killed);   // native code may still run in it
+        Assert.Equal("again", await t.TranscribeAsync(Audio));
+        Assert.Equal(2, hosts.Count);
+    }
+
+    [Fact] public async Task A_talk_that_breaks_off_in_the_middle_never_leaves_its_helper_for_the_next_recording()
+    {
+        var hosts = new List<FakeHost>();
+        var asked = 0;
+        await using var t = new HostedTranscriber(_ =>
+        {
+            var h = new FakeHost((_, _, _) => Task.FromResult(Heard("x")),
+                async calls => { if (asked++ == 0) await calls.AskRepair("ggml-Small.bin", "damaged"); });
+            hosts.Add(h);
+            return h;
+        }, "models", "de", GgmlType.Small, askRepair: (_, _) => throw new InvalidOperationException("The window is gone."), device: WhisperDevice.Cpu);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => t.TranscribeAsync(Audio));
+        Assert.True(hosts[0].Killed);   // it still waits for the answer
+        Assert.Equal("x", await t.TranscribeAsync(Audio));
+        Assert.Equal(2, hosts.Count);
+    }
+
+    [Fact] public async Task After_Jotter_released_the_model_no_helper_is_started_for_a_run_that_was_still_going()
+    {
+        var starts = 0;
+        var t = Transcriber(_ => { starts++; return new FakeHost((_, _, _) => Never); });
+        var run = t.TranscribeAsync(Audio);
+        await Task.Delay(100);
+        await t.DisposeAsync();
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => run);
+        Assert.Equal(1, starts);   // no second helper "on the CPU": the first one did not crash
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => t.TranscribeAsync(Audio));
+    }
+
+    [Fact] public void The_CPU_gets_time_for_the_big_models_too()
+    {
+        // Measured on a 4-core CPU: medium and turbo take 5 to 11 times the length of the recording, small 1 to 1.5 times.
+        var hour = 3600.0;
+        Assert.True(WhisperTranscriber.Limit(gpu: false, hour, GgmlType.Medium) > TimeSpan.FromHours(22));
+        Assert.True(WhisperTranscriber.Limit(gpu: false, hour, GgmlType.LargeV3Turbo) > TimeSpan.FromHours(22));
+        Assert.Equal(TimeSpan.FromSeconds(300 + 10 * hour), WhisperTranscriber.Limit(gpu: false, hour, GgmlType.Small));
+        Assert.Equal(TimeSpan.FromSeconds(60 + 2 * hour), WhisperTranscriber.Limit(gpu: true, hour, GgmlType.LargeV3Turbo));
+    }
+
     [Fact] public async Task Cancelling_ends_the_run_and_keeps_the_helper()
     {
         var hosts = new List<FakeHost>();
