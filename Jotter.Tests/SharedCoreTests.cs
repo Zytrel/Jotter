@@ -86,6 +86,8 @@ public class SharedCoreTests
         var all = SharedCases.Load("transcript-source.json");
         foreach (var c in all["property"]!.AsArray())
             Assert.Equal((string?)c!["expected"], TranscriptSource.FromProperty((string?)c["value"], (string)c["md5"]!)?.Encode());
+        foreach (var c in all["details"]!.AsArray())
+            Assert.Equal((string?)c!["expected"], TranscriptSource.Decode((string)c["source"]!)!.Details);
         foreach (var c in all["stamp"]!.AsArray())
             Assert.Equal((string?)c!["expected"], TranscriptSource.NoteStamp((string)c["name"]!));
         foreach (var c in all["decide"]!.AsArray())

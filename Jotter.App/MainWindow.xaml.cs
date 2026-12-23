@@ -1339,10 +1339,12 @@ public partial class MainWindow : Window
         // The transcriber that really ran (the cloud or the local fallback) is noted for the transcript it made.
         TranscriptSource? used = null;
         Exception? serviceError = null;   // why the local model stood in
-        ITranscriber local = new TrackedTranscriber(s.Whisper, new(false, "", modelId), x => used = x with { Model = WhisperTranscriber.Slug(s.Whisper.ActiveModel) });
+        // The model and the device of the run itself, not of the settings: the helper may have gone over to the CPU.
+        void UsedLocal(TranscriptSource x) => used = x with { Model = WhisperTranscriber.Slug(s.Whisper.ActiveModel), Provider = s.Whisper.UsingGpu ? "GPU" : "CPU" };
+        ITranscriber local = new TrackedTranscriber(s.Whisper, new(false, "", modelId), UsedLocal);
         ITranscriber transcriber = local;
         // Used in place of the cloud service: noted as such, so that it can be told from a local transcript by choice.
-        var fallback = new TrackedTranscriber(s.Whisper, new(false, "", modelId, Fallback: true), x => used = x with { Model = WhisperTranscriber.Slug(s.Whisper.ActiveModel) });
+        var fallback = new TrackedTranscriber(s.Whisper, new(false, "", modelId, Fallback: true), UsedLocal);
         if (api.TranscribeEnabled)
         {
             try
@@ -2055,7 +2057,7 @@ public partial class MainWindow : Window
         Add("InfoRecorded", NoteNaming.Parts(name) is { } p ? $"{p.Date} {p.Time[..2]}:{p.Time[2..]}" : null);
         var txt = Path.Combine(dir, name + ".txt");
         if (SourceKey(txt) is { } key && sources.Get(key).Source is { } by)
-            Add("InfoTranscription", by.Cloud ? $"{Strings.Get("InfoCloud")} · {by.Provider} · {by.Model}" : $"{Strings.Get(by.Fallback ? "InfoFallback" : "InfoLocal")} · {by.Model}");
+            Add("InfoTranscription", $"{Strings.Get(by.Cloud ? "InfoCloud" : by.Fallback ? "InfoFallback" : "InfoLocal")} · {by.Details}");
         Add("InfoProcessing", processing ?? HistoryLine(audio));
         if (driveFolder != null)
         {
