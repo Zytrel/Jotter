@@ -31,8 +31,8 @@ object WearReplace {
     }
 
     /**
-     * Watch to phone, empty: the watch app was opened (or closed a recording an offer came for) and asks for a look at what
-     * changed. That covers what the phone could not deliver when it changed, because the watch was out of reach.
+     * Watch to phone, empty: the watch app was opened and asks for a look at what changed. That covers what the phone could
+     * not deliver when it changed, because the watch was out of reach.
      */
     const val CHECK_PATH = "/jotter/check/v1"
 

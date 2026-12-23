@@ -12,8 +12,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Asks the phone to look whether the title, transcript or audio of a recording kept here has changed (docs/wear-protocol.md).
- * The phone looks by itself after every change on its side, but not again for a watch that was out of reach then, or for a
- * recording that was open in the player.
+ * The phone looks by itself after every change on its side, but not again for a watch that was out of reach then.
  */
 object PhoneCheck {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -24,11 +23,11 @@ object PhoneCheck {
     @Volatile
     private var askedAt = 0L
 
-    /** Returns at once. With [now] the pause since the last question does not count. */
-    fun ask(context: Context, now: Boolean = false) {
+    /** Returns at once. */
+    fun ask(context: Context) {
         val app = context.applicationContext
         val time = System.currentTimeMillis()
-        if (!wanted(askedAt, time, now)) return
+        if (!wanted(askedAt, time)) return
         askedAt = time
         scope.launch {
             val store = NoteStore.get(app)
@@ -47,5 +46,5 @@ object PhoneCheck {
         }
     }
 
-    internal fun wanted(askedAt: Long, time: Long, now: Boolean) = now || time - askedAt >= PAUSE_MS || time < askedAt
+    internal fun wanted(askedAt: Long, time: Long) = time - askedAt >= PAUSE_MS || time < askedAt
 }
