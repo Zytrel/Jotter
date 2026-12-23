@@ -96,6 +96,13 @@ public class SharedCoreTests
     }
 
     [Fact]
+    public void Annotation_rules()
+    {
+        foreach (var c in SharedCases.Load("annotations.json")["strip"]!.AsArray())
+            Assert.Equal((string?)c!["expect"], Annotations.Strip((string)c["text"]!));
+    }
+
+    [Fact]
     public void Stars_rules()
     {
         var all = SharedCases.Load("stars.json");

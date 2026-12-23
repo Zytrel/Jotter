@@ -335,7 +335,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     /// <summary>The title is made from the text without the ("word"?) marks.</summary>
     async Task<string> TitleAsync(string text, CancellationToken ct)
     {
-        var clean = System.Text.RegularExpressions.Regex.Replace(text, @"\s*\(""[^""]*""\?\)", "");
+        var clean = System.Text.RegularExpressions.Regex.Replace(text, @"\s*\([""„“][^""„“”()]*[""“”]\?\)", "");
         var title = titles is IAsyncTitleGenerator a ? await a.GenerateAsync(clean, ct) : titles.Generate(clean);
         // A title without a single letter or digit ("[]", "...") would make a name nobody can find the note by.
         return title.Any(char.IsLetterOrDigit) ? title : new HeuristicTitleGenerator().Generate(clean);
