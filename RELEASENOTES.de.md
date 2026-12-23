@@ -6,6 +6,16 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
+## Unreleased
+
+### Geändert
+
+- Windows: die lokale KI korrigiert unklare Wörter in langen Transkripten schneller.
+
+### Behoben
+
+- Android: nach einem Wechsel des Audio-Ordners bekommt die Uhr Titel, Transkript oder Audio nicht mehr von einer anderen Aufnahme mit gleichem Namen.
+
 ## 1.1.4-Alpha1 (2026-12-23)
 
 ### Neu
