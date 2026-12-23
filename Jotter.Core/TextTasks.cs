@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Jotter.Core;
 
 /// <summary>
@@ -81,12 +83,74 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
         return CleanTitle(answer) ?? fallbackTitles.Generate(transcript);
     }
 
+    /// <summary>
+    /// The local model sees about 2000 tokens at once, question and answer together: a longer text is corrected piece by
+    /// piece. The pieces are cut after sentences, and only those with a mark are asked about.
+    /// </summary>
     public async Task<string> CorrectAsync(string transcript, CancellationToken ct = default)
     {
         if (IsUncased(transcript)) transcript = await RestoreAsync(transcript, ct);
         if (!transcript.Contains("(\"")) return transcript;   // nothing marked as unclear
-        var answer = await ask(CorrectPrompt, transcript, Math.Min(1500, transcript.Length / 2 + 200), ct);
-        return IsSafeCorrection(transcript, answer) ? answer! : transcript;
+        var pieces = SplitAfterSentences(transcript);
+        var result = new System.Text.StringBuilder();
+        foreach (var piece in pieces)
+        {
+            var body = piece.TrimEnd();
+            if (body.Contains("(\""))
+            {
+                var answer = (await ask(CorrectPrompt, body, Math.Min(1500, body.Length / 2 + 200), ct))?.Trim();
+                // A piece of a longer text must also keep its words: a lost or repeated sentence at a seam would go unnoticed.
+                if (IsSafeCorrection(body, answer) && (pieces.Count == 1 || KeepsWords(body, answer!))) body = answer!;
+            }
+            result.Append(body).Append(piece.AsSpan(piece.TrimEnd().Length));   // the space or line break after it stays
+        }
+        return result.ToString();
+    }
+
+    /// <summary>
+    /// Cuts into pieces of at most <paramref name="size"/> characters, after a sentence or line where there is one, otherwise
+    /// between words (never inside a mark, which holds no space). Put together again, the pieces are exactly the text.
+    /// </summary>
+    public static List<string> SplitAfterSentences(string text, int size = 1200)
+    {
+        var pieces = new List<string>();
+        int start = 0, sentenceEnd = 0;
+        foreach (Match word in Regex.Matches(text, @"\S+\s*"))
+        {
+            var end = word.Index + word.Length;
+            while (end - start > size && word.Index > start)
+            {
+                var cut = sentenceEnd > start ? sentenceEnd : word.Index;
+                pieces.Add(text[start..cut]);
+                start = cut;
+            }
+            var w = word.Value.TrimEnd();
+            // The question mark of ("word"?) ends no sentence.
+            if (word.Value.Contains('\n') || Regex.IsMatch(w, "[.!?…][\"'“”)]*$") && !w.EndsWith("\"?)")) sentenceEnd = end;
+        }
+        if (start < text.Length) pieces.Add(text[start..]);
+        return pieces;
+    }
+
+    static List<string> PlainWords(string text) =>
+        Regex.Replace(text, "\\(\"[^\"]*\"\\?\\)", " ").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Select(Skeleton).Where(w => w.Length > 0).ToList();
+
+    /// <summary>
+    /// True when the corrected piece still has the words outside the marks, in their order (two may differ), starts and
+    /// ends like the original and brings little more than the replacements.
+    /// </summary>
+    static bool KeepsWords(string original, string corrected)
+    {
+        var (a, b) = (PlainWords(original), PlainWords(corrected));
+        var common = new int[b.Count + 1];   // longest common subsequence, one row at a time
+        foreach (var word in a)
+            for (int j = 1, diagonal = 0; j <= b.Count; j++)
+                (common[j], diagonal) = (word == b[j - 1] ? diagonal + 1 : Math.Max(common[j], common[j - 1]), common[j]);
+        var marks = Regex.Matches(original, "\\(\"").Count;
+        const int slack = 2;
+        return a.Count - common[b.Count] <= slack && b.Count - common[b.Count] <= marks + slack
+            && (a.Count == 0 || b.Count > 0 && (b.Contains(a[^1]) && b.LastIndexOf(a[^1]) >= b.Count - 3 && b.IndexOf(a[0]) is >= 0 and < 3));
     }
 
     /// <summary>Accepts a correction only if it stays close to the original (the model must not rewrite or shorten the note).</summary>

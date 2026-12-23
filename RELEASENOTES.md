@@ -44,6 +44,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: a Google Drive request that is refused once no longer asks for a new sign-in right away.
 - Windows: unplugging headphones during playback can no longer close Jotter.
 - Android: two rare crashes when opening or playing a note are fixed.
+- Windows: unclear passages are now corrected in long transcripts too.
 
 ## 1.1.3-Alpha3 (2026-12-22)
 
