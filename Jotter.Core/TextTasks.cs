@@ -6,7 +6,8 @@ namespace Jotter.Core;
 /// The two text jobs (title, correction of unclear passages) on top of any "ask a model" function, so the local model and
 /// the API backends share prompts and safety checks. <paramref name="ask"/> returns null (or throws) when the model fails.
 /// </summary>
-public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<string?>> ask, ITitleGenerator fallbackTitles) : IAsyncTitleGenerator, ITranscriptCorrector
+public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<string?>> ask, ITitleGenerator fallbackTitles, bool wordByWord = false)
+    : IAsyncTitleGenerator, ITranscriptCorrector
 {
     public const string TitlePrompt =
         "You write short titles for voice notes. Answer with the title only: 3 to 7 words separated by spaces, in the same language as the note, normal spelling and capitalisation, no quotes, no hyphens between the words, no trailing period.";
@@ -91,6 +92,7 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
     {
         if (IsUncased(transcript)) transcript = await RestoreAsync(transcript, ct);
         if (!transcript.Contains("(\"")) return transcript;   // nothing marked as unclear
+        if (wordByWord) return await CorrectWordsAsync(transcript, ct);
         var pieces = SplitAfterSentences(transcript);
         var result = new System.Text.StringBuilder();
         foreach (var piece in pieces)
@@ -130,6 +132,63 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
         }
         if (start < text.Length) pieces.Add(text[start..]);
         return pieces;
+    }
+
+    // ---- The small local model: asked for one word at a time ----
+
+    public const string WordPrompt =
+        "You proofread one word of a sentence written down by a speech recognizer. The word may be misspelled or misheard. " +
+        "Answer with the correctly spelled word that fits the sentence, in the language of the sentence, and nothing else.";
+
+    /// <summary>
+    /// Asked for the whole transcript, the local model mostly leaves the required form out, and a section takes most of a
+    /// minute. So it only names one word per mark, from the sentence around it, and Jotter writes the result itself: nothing
+    /// else can change, and a word that is not close to what was heard is not taken.
+    /// </summary>
+    async Task<string> CorrectWordsAsync(string transcript, CancellationToken ct)
+    {
+        var result = new System.Text.StringBuilder();
+        var done = 0;
+        foreach (Match mark in Mark.Matches(transcript))
+        {
+            var heard = mark.Groups[1].Value;
+            if (heard.Length < 3 || heard.Any(char.IsDigit)) continue;   // too short to judge; a wrong number is the worst
+            var user = $"Sentence: {SentenceAround(transcript, mark)}\nUnsure word: {heard}";
+            var answer = (await ask(WordPrompt, user, 12, ct))?.Trim().Split('\n')[0];
+            var word = Regex.Replace(answer ?? "", @"^\W+|\W+$", "");
+            if (!IsCloseWord(heard, word)) continue;
+            result.Append(transcript, done, mark.Index - done).Append(word).Append(' ').Append(mark.Value);
+            done = mark.Index + mark.Length;
+        }
+        return result.Append(transcript.AsSpan(done)).ToString();
+    }
+
+    static readonly Regex Mark = new("\\(\"([^\"\\n]+)\"\\?\\)");
+
+    /// <summary>The sentence or line with the mark (at most 200 characters on each side), all marks as their plain words.</summary>
+    static string SentenceAround(string text, Match mark)
+    {
+        static string Plain(string s) => Mark.Replace(s, "$1");
+        var before = Plain(text[..mark.Index]);
+        var after = Plain(text[(mark.Index + mark.Length)..]);
+        var start = Regex.Match(before, @"[.!?…\n]\s", RegexOptions.RightToLeft);
+        if (start.Success) before = before[(start.Index + 2)..];
+        var end = Regex.Match(after, @"[.!?…](?=\s|$)|\n");
+        if (end.Success) after = after[..(end.Index + 1)];
+        return (before[Math.Max(0, before.Length - 200)..] + mark.Groups[1].Value + after[..Math.Min(200, after.Length)]).Trim();
+    }
+
+    /// <summary>One other word, spelled almost like the heard one: one letter different in a short word, two in a longer one.</summary>
+    public static bool IsCloseWord(string heard, string answer)
+    {
+        if (answer.Length == 0 || answer.Any(c => !char.IsLetter(c) && c is not ('-' or '\'' or '’'))) return false;
+        var (a, b) = (heard.ToLowerInvariant(), answer.ToLowerInvariant());
+        if (a == b) return false;
+        var row = Enumerable.Range(0, b.Length + 1).ToArray();   // edit distance, one row at a time
+        for (var i = 1; i <= a.Length; i++)
+            for (int j = 1, diagonal = row[0]++; j <= b.Length; j++)
+                (row[j], diagonal) = (Math.Min(Math.Min(row[j], row[j - 1]) + 1, diagonal + (a[i - 1] == b[j - 1] ? 0 : 1)), row[j]);
+        return row[b.Length] <= (a.Length < 7 ? 1 : 2);
     }
 
     static List<string> PlainWords(string text) =>

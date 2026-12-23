@@ -56,3 +56,40 @@ public class LongCorrectionTests
         Assert.Equal(Correct(Long)[Correct(first).Length..], result[first.Length..]);
     }
 }
+
+/// <summary>The local model is asked word by word.</summary>
+public class WordCorrectionTests
+{
+    static TextTasks Tasks(Func<string, string?> answer, List<string>? asked = null) =>
+        new((_, user, _, _) => { asked?.Add(user); return Task.FromResult(answer(user)); }, new HeuristicTitleGenerator(), wordByWord: true);
+
+    static string Heard(string user) => user[(user.LastIndexOf(": ", StringComparison.Ordinal) + 2)..];
+
+    [Theory]
+    [InlineData("Zahnartzt", "Zahnarzt", true)]
+    [InlineData("invoyce", "invoice", true)]
+    [InlineData("Brod", "Brot", true)]
+    [InlineData("Werkstadt", "Auto", false)]
+    [InlineData("Brod", "Bread", false)]
+    [InlineData("Brod", "brod", false)]
+    [InlineData("Brod", "Brot und", false)]
+    [InlineData("Brod", "", false)]
+    public void Only_a_close_single_word_is_taken(string heard, string answer, bool taken) =>
+        Assert.Equal(taken, TextTasks.IsCloseWord(heard, answer));
+
+    [Fact] public async Task The_word_is_written_before_the_mark_and_nothing_else_changes()
+    {
+        var asked = new List<string>();
+        var text = "Erst das.\nIch rufe den (\"Zahnartzt\"?) an, dann kaufe ich (\"Brod\"?). Fertig um (\"15\"?) Uhr.";
+        var result = await Tasks(u => Heard(u) == "Brod" ? "\"Brot\".\nNoch was" : "Zahnarzt", asked).CorrectAsync(text);
+        Assert.Equal("Erst das.\nIch rufe den Zahnarzt (\"Zahnartzt\"?) an, dann kaufe ich Brot (\"Brod\"?). Fertig um (\"15\"?) Uhr.", result);
+        Assert.Equal(2, asked.Count);   // the number is not asked about
+        Assert.Equal("Sentence: Ich rufe den Zahnartzt an, dann kaufe ich Brod.\nUnsure word: Zahnartzt", asked[0]);
+    }
+
+    [Fact] public async Task Without_a_usable_answer_the_text_stays()
+    {
+        var text = "Die (\"Werkstadt\"?) hat (\"Bremsen\"?) getauscht.";
+        Assert.Equal(text, await Tasks(u => Heard(u) == "Bremsen" ? null : "Auto").CorrectAsync(text));
+    }
+}
