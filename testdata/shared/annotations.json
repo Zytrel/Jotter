@@ -1,0 +1,13 @@
+{
+ "about": "Sound annotations and the marks around unclear words (Annotations). Older transcripts have straight quotation marks.",
+ "strip": [
+  { "case": "annotations go", "text": "[BLANK_AUDIO] Termin (Lachen) am Montag *Seufzen* ♪", "expect": "Termin am Montag" },
+  { "case": "straight mark stays", "text": "[Musik] Termin am (\"Montag\"?) verschieben.", "expect": "Termin am (\"Montag\"?) verschieben." },
+  { "case": "German mark stays", "text": "[Musik] Termin am („Montag“?) verschieben.", "expect": "Termin am („Montag“?) verschieben." },
+  { "case": "English mark stays", "text": "[Music] Move it to (“Monday”?) please.", "expect": "Move it to (“Monday”?) please." },
+  { "case": "straight mark inside an annotation", "text": "[(\"Musik\"?)] ((\"Gelächter\"?))", "expect": "" },
+  { "case": "German mark inside an annotation", "text": "[(„Musik“?)] ((„Gelächter“?))", "expect": "" },
+  { "case": "English mark inside an annotation", "text": "[(“Music”?)] ((“Laughter”?))", "expect": "" },
+  { "case": "spoken quotation marks stay", "text": "Er sagte „Hallo“ und “bye” und \"ciao\".", "expect": "Er sagte „Hallo“ und “bye” und \"ciao\"." }
+ ]
+}

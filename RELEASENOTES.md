@@ -27,6 +27,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: deleting, backups and replaced copies are faster in large folders.
 - Windows and Android: the waveform of a recording is remembered, so opening it again is faster.
 - Watch: the screen stays on only during a recording, no longer the whole time Jotter is open.
+- Windows: unclear words in transcripts are marked with proper quotation marks, „word“ in German and “word” otherwise.
 
 ### Fixed
 
