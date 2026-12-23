@@ -72,7 +72,6 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
                     gpuBackend.PrepareTextModel();   // must run before anything touches LLama.Native (ModelParams does)
                     if (gpuLayers > 0 && !gpuBackend.HasRoom(MinBytes / 1_000_000 + 700)) loadedLayers = 0;
                     else loadedLayers = gpuLayers;
-                    using var card = GpuMarker.Enter();   // the Vulkan build uses the card even with no layers on it
                     weights = LLamaWeights.LoadFromFile(new ModelParams(modelPath) { ContextSize = 2048, GpuLayerCount = loadedLayers });
                     Log.Info($"AI model loaded (GPU layers requested: {loadedLayers}; the GPU build uses the graphics card when it can)");
                     return true;
@@ -95,13 +94,12 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
     }
 
     /// <summary>Runs one instruction through the chat template and returns the answer text.</summary>
-    async Task<string?> AskAsync(string system, string user, int maxTokens, CancellationToken ct)
+    public async Task<string?> AskAsync(string system, string user, int maxTokens, CancellationToken ct)
     {
         await gate.WaitAsync(ct);
         try
         {
             if (!await EnsureAsync(ct)) return null;
-            using var card = GpuMarker.Enter();
             var prompt = $"<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n{user}<|im_end|>\n<|im_start|>assistant\n";
             var ex = new StatelessExecutor(weights!, new ModelParams(modelPath) { ContextSize = 2048, GpuLayerCount = loadedLayers });
             var inf = new InferenceParams

@@ -10,6 +10,9 @@ public static class Log
 
     public static string? Path => path;
 
+    /// <summary>A model helper process has no log file: it hands level and message to Jotter.</summary>
+    public static Action<string, string>? Forward { get; set; }
+
     public static void Init(string file)
     {
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
@@ -27,6 +30,7 @@ public static class Log
 
     static void Write(string level, string message)
     {
+        if (Forward is { } forward) { forward(level.Trim(), message); return; }
         if (path == null) return;
         lock (Gate)
         {

@@ -1157,16 +1157,17 @@ public partial class MainWindow : Window
     sealed class Services : IAsyncDisposable
     {
         public NoteProcessor Proc = null!;
-        public WhisperTranscriber Whisper = null!;
-        public LocalLlm? Llm;
+        public HostedTranscriber Whisper = null!;
+        public HostedLlm? Llm;
         public readonly List<string> Warnings = [];
         // Whisper and the AI model are shared between runs (see CreateServices) and are not disposed with the run.
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     // The loaded models live across runs: loading takes seconds (Whisper) to much longer (AI model), so a run reuses them.
-    WhisperTranscriber? whisperCache; string? whisperKey;
-    LocalLlm? llmCache;
+    HostedTranscriber? whisperCache; string? whisperKey;
+    HostedLlm? llmCache;
+    static readonly HostLauncher Helper = cpuOnly => new HostProcess(Environment.ProcessPath!, cpuOnly);
     Action<string>? currentWarn;
     bool modelLoadBlocked;
 
@@ -1261,7 +1262,7 @@ public partial class MainWindow : Window
     (string Model, WhisperDevice Device, string? CpuModel) PlannedWhisper()
     {
         var device = settings.WhisperDevice switch { "gpu" => WhisperDevice.Gpu, "cpu" => WhisperDevice.Cpu, _ => WhisperDevice.Auto };
-        if (device == WhisperDevice.Auto && (App.CardFailedLastTime || PlatformServices.GpuBackend.PreferCpu(Gpu)))
+        if (device == WhisperDevice.Auto && PlatformServices.GpuBackend.PreferCpu(Gpu))
             device = WhisperDevice.Cpu;   // old or small cards: CPU is the reliable default (the user can still force the GPU in the settings)
         if (settings.WhisperModel != "auto") return (settings.WhisperModel, device, null);
         var model = WhisperModels.Recommend(Gpu?.Name, Gpu?.VramMb);
@@ -1283,7 +1284,7 @@ public partial class MainWindow : Window
         var autoDevice = settings.WhisperDevice == "auto";
         if (autoDevice && device == WhisperDevice.Cpu)
         {
-            Log.Info(App.CardFailedLastTime ? "Using the CPU for transcription after the graphics card failed last time" : "Graphics card is old or has less than 6 GB: using the CPU for transcription (setting 'Graphics card only' overrides this)");
+            Log.Info("Graphics card is old or has less than 6 GB: using the CPU for transcription (setting 'Graphics card only' overrides this)");
         }
         Log.Info($"Whisper model: {modelId} (setting '{settings.WhisperModel}'), device setting: {device}, GPU: {(Gpu == null ? "unknown" : Gpu.Name + ", " + Gpu.VramMb + " MB")}");
         plannedGpu = device != WhisperDevice.Cpu;
@@ -1297,7 +1298,7 @@ public partial class MainWindow : Window
         if (whisperCache == null)
         {
             whisperKey = key;
-            whisperCache = new WhisperTranscriber(ModelsDir, settings.SpeechLanguage, WhisperModels.Get(modelId).Type, Report, AskRepair, device,
+            whisperCache = new HostedTranscriber(Helper, ModelsDir, settings.SpeechLanguage, WhisperModels.Get(modelId).Type, Report, AskRepair, device,
                 cpuModel: cpuModel == null ? null : WhisperModels.Get(cpuModel).Type,
                 onGpuFailed: (_, hung) =>
                 {
@@ -1311,15 +1312,14 @@ public partial class MainWindow : Window
                     // Called on the transcription thread: the settings are changed and saved on the UI thread, which saves them too
                     // (two writers of the same file would collide).
                     Dispatcher.InvokeAsync(() => { settings.WhisperDevice = "cpu"; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } });
-                },
-                gpuBackend: PlatformServices.GpuBackend);
+                });
         }
         s.Whisper = whisperCache;
         // Speech and title model do not fit into a small card together (turbo plus title model ran several times slower on 4 GB):
         // there the title model runs on the CPU whenever the speech model uses the card.
-        var llmOnGpu = !App.CardFailedLastTime && (device == WhisperDevice.Cpu || !(Gpu?.VramMb < 6000));
+        var llmOnGpu = device == WhisperDevice.Cpu || !(Gpu?.VramMb < 6000);
         if (llmCache != null && (!settings.UseLlm || llmCache.Failed || llmCache.UsesGpu != llmOnGpu)) { llmCache.Dispose(); llmCache = null; }
-        if (settings.UseLlm) llmCache ??= new LocalLlm(ModelsDir, Report, AskRepair, PlatformServices.GpuBackend, llmOnGpu);
+        if (settings.UseLlm) llmCache ??= new HostedLlm(Helper, ModelsDir, Report, AskRepair, llmOnGpu);
         s.Llm = llmCache;
         var api = settings.Api;
         Log.Info(api.TranscribeEnabled ? $"Transcription backend: online ({api.TranscribeProvider}); local {modelId} on {device} is used only as fallback (mode {settings.FallbackMode})" : $"Transcription backend: local {modelId} on {device}");
