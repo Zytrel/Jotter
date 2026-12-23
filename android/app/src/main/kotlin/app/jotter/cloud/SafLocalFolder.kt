@@ -62,7 +62,7 @@ class SafLocalFolder(private val context: Context, private val store: NoteStore,
         val f = store.find(from) ?: return null
         val renamed = f.renameTo(to)
         changed()
-        if (renamed) WatchCopies(context).renamed(from, to)
+        if (renamed) WatchCopies(context).renamed(store.treeUri, from, to)
         return if (renamed) stat(to) else null
     }
 

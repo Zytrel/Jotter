@@ -69,7 +69,9 @@ The menu entry "Recordings" (only there while audio is on the watch) lists the q
 
 Off by default: **Send edited audio back to the watch** in the phone's Advanced settings. It replaces the copy the watch kept (**Delete after sync** off) when the phone's file of that recording no longer has the content the watch holds, whether it was edited on the phone or elsewhere and arrived through Drive.
 
-The phone remembers for each received recording its `id`, the watch node, the file name (following renames) and the SHA-256 the watch holds. It only offers; the audio goes out when the watch asks for it, so a watch that deleted the recording costs no transfer.
+The phone remembers each recording's `id`, watch node, audio folder, file name (following renames) and the SHA-256 of the audio on the watch. It sends audio only when the watch requests it.
+
+The link follows the folder where the recording was saved, including recordings moved out of the inbox. Choosing another folder pauses updates for the original folder, even when both contain a file of the same name. For older links without a folder, the phone first checks that the audio matches the last known phone or watch copy. If neither matches, it skips the update.
 
 Everything in this section and the next goes only to a watch that is in reach and declares the capability `jotter_watch_copies` (`CapabilityClient.getCapability("jotter_watch_copies", FILTER_REACHABLE)`). An older watch app does not answer these messages, and a watch out of reach cannot: without the check the phone would read and send everything again each time it looks. The phone also remembers what it worked out for a file (the audio's SHA-256, the text's payload) with the file's size and time, so a look reads only files that changed.
 

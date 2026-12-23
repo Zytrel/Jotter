@@ -34,7 +34,7 @@ class WearInbox(private val context: Context) {
         }
         // Stored: noted first, so that nothing after it can make the watch's next attempt store the recording a second time.
         prefs.edit().putLong(header.id, System.currentTimeMillis()).apply()
-        runCatching { WatchCopies(context).add(header.id, node, "$placeholder.${header.ext}", sha, pending = store == null) }
+        runCatching { WatchCopies(context).add(header.id, node, "$placeholder.${header.ext}", sha, store?.treeUri) }
         prune()
     }
 
@@ -93,7 +93,11 @@ class WearInbox(private val context: Context) {
             val ext = f.extension
             val name = if (base !in existing) base
             else WearHeader.placeholderName(app.jotter.core.NoteNaming.recordedAt(base) ?: java.time.LocalDateTime.now(), existing)
-            runCatching { f.inputStream().use { store.createAudio(name, ext, it) } }.onSuccess { f.delete(); existing.add(name); WatchCopies(context).flushed(f.name, "$name.$ext") }
+            runCatching { f.inputStream().use { store.createAudio(name, ext, it) } }.onSuccess {
+                f.delete()
+                existing.add(name)
+                WatchCopies(context).flushed(store.treeUri, f.name, "$name.$ext")
+            }
         }
     }
 
