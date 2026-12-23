@@ -4,7 +4,7 @@ using Microsoft.Win32;
 namespace Jotter.App;
 
 /// <summary>Reads the graphics card from the Windows driver registry (the same place Device Manager uses).</summary>
-public sealed class WindowsGpuDetector : IGpuDetector
+internal sealed class WindowsGpuDetector : IGpuDetector
 {
     const string ClassKey = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
 

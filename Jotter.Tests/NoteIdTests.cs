@@ -1,5 +1,4 @@
 using Jotter.Core;
-using Xunit;
 
 // How note ids are settled, checked and named is in testdata/shared/note-ids.json (SharedCoreTests, run by the Android tests too).
 public class NoteIdTests

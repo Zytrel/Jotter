@@ -132,13 +132,10 @@ vector(AR / "drawable/ic_stat_feather.xml", f'    <path android:fillColor="#FFFF
 watch = small.copy(); watch[(xx > 318) & (yy > 340)] = 0
 watch_cs = trace(cv2.dilate(watch, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))))
 vector(ROOT / "wear/app/src/main/res/drawable/ic_stat_feather.xml", f'    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="{path_d(watch_cs, fit(watch_cs, 24, 0.96), 1)}" />\n', w=24, vp=24)
-# legacy launcher PNGs (square and round) for the density buckets
+# legacy launcher PNGs for the density buckets
 for dens, px in {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}.items():
     out = AR / f"mipmap-{dens}"; out.mkdir(exist_ok=True)
     png(full_icon(0.66, size=px * 4), px).save(out / "ic_launcher.png")
-    rnd = png(svg(f'<defs>{GRAD}{BG}</defs><circle cx="{px*2}" cy="{px*2}" r="{px*2}" fill="url(#b)"/>'
-                  f'<path fill="url(#f)" fill-rule="evenodd" d="{path_d(full_cs, fit(full_cs, px*4, 0.5))}"/>', px * 4), px)
-    rnd.save(out / "ic_launcher_round.png")
 
 # ---------- Wear OS ----------
 WR = ROOT / "wear/app/src/main/res/drawable"

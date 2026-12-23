@@ -106,8 +106,6 @@ class DriveManager private constructor(private val app: Application) {
     /** Why the last sync could not settle the note of this file (see [DriveSync.problemOf]); null when it could, or while Drive is off. */
     fun problemOf(file: String): String? = if (store.enabled) DriveSync.problemOf(store.problems, file) else null
 
-    fun clearError() = _state.update { it.copy(error = null) }
-
     private fun fail(e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e
         if (e is SignInNeeded) { _state.update { it.copy(syncing = false, error = null, needsSignIn = true) }; return }

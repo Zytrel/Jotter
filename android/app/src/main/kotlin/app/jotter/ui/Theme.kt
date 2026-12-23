@@ -34,9 +34,6 @@ val WaveLoud = Color(0xFF8F836B)
 /** The quietest played bars of a waveform; louder ones brighten towards [Gold]. */
 val GoldQuiet = Color(0xFFA47C34)
 
-/** Marks what worked (a transcribed recording). */
-val StatusOn = Color(0xFF5CCB7A)
-
 /** Newsreader, the typeface of titles and transcripts (SIL Open Font License, see THIRD-PARTY-NOTICES.md). */
 val Serif = FontFamily(Font(R.font.newsreader_text, FontWeight.Normal))
 val SerifDisplay = FontFamily(Font(R.font.newsreader_display, FontWeight.Medium))

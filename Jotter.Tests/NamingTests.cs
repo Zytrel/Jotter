@@ -1,5 +1,4 @@
 using Jotter.Core;
-using Xunit;
 
 // The naming rules both apps share (named or not, counters, times, titles, recording keys) are checked by the cases in
 // testdata/shared/note-naming.json (SharedCoreTests); these are the parts only the Windows app has.

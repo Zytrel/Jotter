@@ -1,5 +1,4 @@
 using Jotter.App;
-using Xunit;
 
 public class CrashReportTests
 {

@@ -281,8 +281,6 @@ class NoteStore(private val context: Context, val treeUri: String) {
         else if (!hidden && marker != null) marker.delete()
     }
 
-    fun isHiddenFromMedia(): Boolean = entries().any { it.name == NOMEDIA }
-
     /** Copies the recording unchanged into the "Backup" subfolder and returns the copy's name. Throws if the copy fails, so the caller keeps the original. */
     fun backup(note: Note): String {
         val dir = root ?: error("No audio folder")
@@ -325,9 +323,6 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     /** A copy in the "Backup" subfolder by its name; null when it is gone. */
     fun findBackup(name: String): DocumentFile? = entries(backupDir()).firstOrNull { it.isFile && it.name == name }?.file
-
-    /** The names of the copies in the "Backup" subfolder, in one query. */
-    fun backupNames(): Set<String> = entries(backupDir()).filter { it.isFile }.mapTo(HashSet()) { it.name }
 
     private fun backupDir(): DocumentFile? = entries().firstOrNull { !it.isFile && it.name == BACKUP_FOLDER }?.file
 

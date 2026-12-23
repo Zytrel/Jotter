@@ -1,8 +1,6 @@
 using System.Text.RegularExpressions;
 using Whisper.net.Ggml;
 
-using Jotter.Core;
-
 namespace Jotter.Local;
 
 public sealed record WhisperModelInfo(string Id, GgmlType Type, int SizeMb);
