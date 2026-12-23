@@ -1,6 +1,5 @@
 package app.jotter.ui
 
-import android.text.format.Formatter
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
@@ -33,6 +32,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import app.jotter.CloudState
+import app.jotter.core.NoteInfo
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -64,7 +64,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -354,7 +353,6 @@ private fun GroupHeading(text: String) {
  */
 @Composable
 private fun NoteRow(note: NoteItem, timeOnly: Boolean, cloud: Boolean, onOpen: () -> Unit) {
-    val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val date = remember(note.recordedAt, locale, timeOnly) {
         val format = if (timeOnly) DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT) else DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
@@ -366,7 +364,7 @@ private fun NoteRow(note: NoteItem, timeOnly: Boolean, cloud: Boolean, onOpen: (
     val meta = listOfNotNull(
         date,
         note.durationMs?.let { formatDuration(it) },
-        note.size?.let { Formatter.formatShortFileSize(context, it) },
+        note.size?.let { NoteInfo.size(it, locale) },
     ).joinToString("  ·  ")
 
     Row(
