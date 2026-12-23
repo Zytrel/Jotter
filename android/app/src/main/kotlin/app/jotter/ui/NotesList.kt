@@ -399,7 +399,7 @@ private fun NoteRow(note: NoteItem, timeOnly: Boolean, cloud: Boolean, onOpen: (
             Icon(Icons.Filled.Star, stringResource(R.string.starred), Modifier.size(18.dp), tint = Gold)
         }
         if (waiting || failed) Spacer(Modifier.size(if (note.starred) 12.dp else 8.dp))
-        if (waiting) Icon(Icons.Filled.Schedule, stringResource(R.string.cloud_pending), Modifier.size(18.dp), tint = Wave)
+        if (waiting) Icon(Icons.Filled.Schedule, stringResource(R.string.cloud_pending), Modifier.size(18.dp), tint = muted)
         if (failed) Icon(Icons.Filled.Warning, stringResource(R.string.cloud_error), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
     }
 }
