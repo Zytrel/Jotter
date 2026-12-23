@@ -1449,7 +1449,8 @@ public partial class MainWindow : Window
             afterEach: RefreshList);
         int errors = result.Errors; string lastError = result.LastError;
         if (result.ModelLoadBlocked) modelLoadBlocked = true;
-        if (autoPaused) { ProgressStrip.Visibility = Visibility.Collapsed; SetReady(); RefreshList(); return; }
+        RefreshList();   // a run that stopped early has not redrawn its last file
+        if (autoPaused) { ProgressStrip.Visibility = Visibility.Collapsed; SetReady(); return; }
         // Failed recordings keep their old name, so a new scan picks up exactly those (plus anything new).
         if (errors > 0) retryAction = () => _ = ScanAndProcessAsync();
         FinishStrip(errors, lastError, svc.Warnings);
@@ -1653,6 +1654,9 @@ public partial class MainWindow : Window
         var dotsChanged = unread.Sync(folder, allNames);
         if (!IsVisible && unread.Count > unreadBefore) SetBadge(true);   // new notes while hidden in the tray
         if (sel != null && IsVisible && unread.MarkRead(sel)) dotsChanged = true;   // the note on screen is not "new" any more
+        var statuses = ScanPlan.Build(files, noSpeech).Statuses(failedFiles);
+        if (statuses.Count != NoteRow.Statuses.Count || statuses.Except(NoteRow.Statuses).Any()) dotsChanged = true;   // the rows are redrawn
+        NoteRow.Statuses = statuses;
         var names = Filtered(allNames, keep: sel);
         if (NotesList.ItemsSource is List<string> current && current.SequenceEqual(names))
         {

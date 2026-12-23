@@ -44,6 +44,8 @@ public static class Strings
         ["NewNote"] = ("New", "Neu"),
         ["StarAdd"] = ("Star (protects from deleting)", "Stern setzen (schützt vor dem Löschen)"),
         ["StarRemove"] = ("Remove star", "Stern entfernen"),
+        ["StatusWaiting"] = ("Waiting to be processed", "Wartet auf die Verarbeitung"),
+        ["StatusFailed"] = ("Processing failed", "Verarbeitung fehlgeschlagen"),
         ["StarredDelete"] = ("This note is starred. Remove the star to delete it.", "Diese Notiz hat einen Stern. Zum Löschen zuerst den Stern entfernen."),
         ["Retranscribe"] = ("Re-transcribe", "Retranskribieren"),
         ["Play"] = ("Play", "Abspielen"),
