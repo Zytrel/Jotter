@@ -331,8 +331,6 @@ private fun Screen(
         onDispose {
             player?.release()
             if (id != null) store.release(id)
-            // An edited version that was offered while the recording was open can come now.
-            if (store.takeMissedOffer()) PhoneCheck.ask(context, now = true)
         }
     }
     // No playback behind the watch face or the delete question.
