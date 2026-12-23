@@ -16,7 +16,7 @@ Status: Phase 0 (foundation) is done; the Android prototype and the Wear OS reco
 | Layer | Project | Contents | Platforms |
 |---|---|---|---|
 | Core | `Jotter.Core` | naming, scan, pipeline (`NoteProcessor`), API backends, settings model, `ISecretStore`, `IAudioTools`, the platform interfaces, `NoteFiles`, `FfmpegAudioTools`, `Loudness`, `ITranscriber`; no native packages | any .NET 10 target |
-| Local inference | `Jotter.Local` | `WhisperTranscriber`, `LocalLlm`, `ModelManager`, `WhisperModels`, GPU backends (CUDA runtime checks, llama CPU preload) with the Whisper.net and LLamaSharp native packages | desktop (Windows today) |
+| Local inference | `Jotter.Local` | `WhisperTranscriber`, `LocalLlm`, `ModelManager`, `WhisperModels`, GPU backend (Vulkan, video memory check, crash marker, llama CPU preload) with the Whisper.net and LLamaSharp native packages | desktop (Windows today) |
 | Windows UI | `Jotter.App` (WPF) | UI, tray, autostart, NAudio (`AudioTools`), DPAPI (`DpapiSecretStore`) | Windows |
 | Shared UI | `Jotter.Avalonia` | list of notes + transcript (proof today) | Windows, Linux |
 | Mobile | planned | Android app (Kotlin or .NET MAUI/Avalonia, to decide), Wear OS in native Kotlin | later |
@@ -28,7 +28,7 @@ Status: Phase 0 (foundation) is done; the Android prototype and the Wear OS reco
 - `ITrash`, `IAutostart`, `IAudioPlayer`, `ITray`, `IGpuDetector`: Windows implements them in `Jotter.App` (Recycle Bin, registry Run key, NAudio, NotifyIcon, driver registry), collected in `PlatformServices`. Linux has no implementations yet.
 - File names are compared through `FileNames` (ignoring case on Windows only); listing, renaming and deleting notes are in `NoteFiles`.
 - Transcription: `ITranscriber`. Local `WhisperTranscriber` (desktop) or an API transcriber (all platforms).
-- GPU runtime of the local models: `IGpuBackend`, injected into `WhisperTranscriber` and `LocalLlm`. `CudaBackend` is the only one; a Vulkan backend also needs the Vulkan native packages.
+- GPU runtime of the local models: `IGpuBackend`, injected into `WhisperTranscriber` and `LocalLlm`. `VulkanBackend` is the only one.
 
 ## Done in Phase 0
 

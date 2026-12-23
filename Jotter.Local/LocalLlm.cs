@@ -28,18 +28,21 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
 
     readonly Action<ProgressInfo>? report;
     readonly ModelRepairPrompt? askRepair;
+    readonly ModelDownload download;
     readonly IGpuBackend gpuBackend;
 
     readonly int gpuLayers;
+    int loadedLayers;   // 0 also when the card was too full at loading time
     /// <summary>False: the model was asked to stay on the CPU, because the card is needed for the speech model.</summary>
     public bool UsesGpu => gpuLayers > 0;
 
-    public LocalLlm(string modelDir, Action<ProgressInfo>? report = null, ModelRepairPrompt? askRepair = null, IGpuBackend? gpuBackend = null, bool useGpu = true)
+    public LocalLlm(string modelDir, Action<ProgressInfo>? report = null, ModelRepairPrompt? askRepair = null, IGpuBackend? gpuBackend = null, bool useGpu = true, ModelDownload? download = null)
     {
         this.report = report;
         this.askRepair = askRepair;
+        this.download = download ?? ((url, path, kind, ct) => ModelDownloader.EnsureAsync(url, path, kind, report, ct));
         gpuLayers = useGpu ? 99 : 0;
-        this.gpuBackend = gpuBackend ?? new CudaBackend();
+        this.gpuBackend = gpuBackend ?? new VulkanBackend();
         Directory.CreateDirectory(modelDir);
         modelPath = Path.Combine(modelDir, ModelFile);
     }
@@ -64,13 +67,15 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
 
             for (var round = 0; ; round++)
             {
-                await ModelDownloader.EnsureAsync(ModelUrl, modelPath, ProgressKind.DownloadingLlm, report, ct);
+                await download(ModelUrl, modelPath, ProgressKind.DownloadingLlm, ct);
                 report?.Invoke(new ProgressInfo(ProgressKind.LoadingLlm));
                 try
                 {
                     gpuBackend.PrepareTextModel();   // must run before anything touches LLama.Native (ModelParams does)
-                    weights = LLamaWeights.LoadFromFile(new ModelParams(modelPath) { ContextSize = 2048, GpuLayerCount = gpuLayers });
-                    Log.Info($"AI model loaded (GPU layers requested: {gpuLayers}; the GPU build uses the graphics card when it can)");
+                    if (gpuLayers > 0 && !gpuBackend.HasRoom(MinBytes / 1_000_000 + 700)) loadedLayers = 0;
+                    else loadedLayers = gpuLayers;
+                    weights = LLamaWeights.LoadFromFile(new ModelParams(modelPath) { ContextSize = 2048, GpuLayerCount = loadedLayers });
+                    Log.Info($"AI model loaded (GPU layers requested: {loadedLayers}; the GPU build uses the graphics card when it can)");
                     return true;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException && round == 0)
@@ -91,14 +96,14 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
     }
 
     /// <summary>Runs one instruction through the chat template and returns the answer text.</summary>
-    async Task<string?> AskAsync(string system, string user, int maxTokens, CancellationToken ct)
+    public async Task<string?> AskAsync(string system, string user, int maxTokens, CancellationToken ct)
     {
         await gate.WaitAsync(ct);
         try
         {
             if (!await EnsureAsync(ct)) return null;
             var prompt = $"<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n{user}<|im_end|>\n<|im_start|>assistant\n";
-            var ex = new StatelessExecutor(weights!, new ModelParams(modelPath) { ContextSize = 2048, GpuLayerCount = gpuLayers });
+            var ex = new StatelessExecutor(weights!, new ModelParams(modelPath) { ContextSize = 2048, GpuLayerCount = loadedLayers });
             var inf = new InferenceParams
             {
                 MaxTokens = maxTokens,

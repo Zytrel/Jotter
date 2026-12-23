@@ -26,10 +26,10 @@ if ($null -ne $optimizerOff) {
   if ($Configuration -eq 'Debug' -and -not $optimizerOff) { throw 'Debug installer requested, but the staged binaries are Release builds' }
 }
 
-# Keep only the Windows x64 Whisper runtimes (CUDA and CPU fallback), same as the zip packaging.
-Get-ChildItem (Join-Path $out 'runtimes') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin @('cuda', 'win-x64') } | Remove-Item -Recurse -Force
-$cuda = Join-Path $out 'runtimes\cuda'
-if (Test-Path $cuda) { Get-ChildItem $cuda -Directory | Where-Object { $_.Name -ne 'win-x64' } | Remove-Item -Recurse -Force }
+# Keep only the Windows x64 Whisper runtimes (Vulkan and CPU fallback), same as the zip packaging.
+Get-ChildItem (Join-Path $out 'runtimes') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin @('vulkan', 'win-x64') } | Remove-Item -Recurse -Force
+$vulkan = Join-Path $out 'runtimes\vulkan'
+if (Test-Path $vulkan) { Get-ChildItem $vulkan -Directory | Where-Object { $_.Name -ne 'win-x64' } | Remove-Item -Recurse -Force }
 Remove-Item (Join-Path $out '*.metal') -ErrorAction SilentlyContinue
 
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1

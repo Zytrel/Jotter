@@ -16,7 +16,7 @@ Stand: Phase 0 (Fundament) ist erledigt; der Android-Prototyp und der Wear-OS-Re
 | Schicht | Projekt | Inhalt | Plattformen |
 |---|---|---|---|
 | Core | `Jotter.Core` | Benennung, Scan, Pipeline (`NoteProcessor`), API-Backends, Einstellungsmodell, `ISecretStore`, `IAudioTools`, die Plattform-Schnittstellen, `NoteFiles`, `FfmpegAudioTools`, `Loudness`, `ITranscriber`; keine nativen Pakete | jedes .NET-10-Ziel |
-| Lokale Inferenz | `Jotter.Local` | `WhisperTranscriber`, `LocalLlm`, `ModelManager`, `WhisperModels`, GPU-Backends (CUDA-Laufzeitprüfungen, llama-CPU-Preload) mit den nativen Paketen von Whisper.net und LLamaSharp | Desktop (heute Windows) |
+| Lokale Inferenz | `Jotter.Local` | `WhisperTranscriber`, `LocalLlm`, `ModelManager`, `WhisperModels`, GPU-Backend (Vulkan, Prüfung des Videospeichers, Absturz-Merker, llama-CPU-Preload) mit den nativen Paketen von Whisper.net und LLamaSharp | Desktop (heute Windows) |
 | Windows-Oberfläche | `Jotter.App` (WPF) | Oberfläche, Tray, Autostart, NAudio (`AudioTools`), DPAPI (`DpapiSecretStore`) | Windows |
 | Gemeinsame Oberfläche | `Jotter.Avalonia` | Liste der Notizen + Transkript (heute als Machbarkeitsnachweis) | Windows, Linux |
 | Mobil | geplant | Android-App (Kotlin oder .NET MAUI/Avalonia, noch zu entscheiden), Wear OS in nativem Kotlin | später |
@@ -28,7 +28,7 @@ Stand: Phase 0 (Fundament) ist erledigt; der Android-Prototyp und der Wear-OS-Re
 - `ITrash`, `IAutostart`, `IAudioPlayer`, `ITray`, `IGpuDetector`: Windows implementiert sie in `Jotter.App` (Papierkorb, Registry-Run-Schlüssel, NAudio, NotifyIcon, Treiber-Registry), zusammengefasst in `PlatformServices`. Linux hat noch keine Implementierungen.
 - Dateinamen werden über `FileNames` verglichen (Groß-/Kleinschreibung wird nur unter Windows ignoriert); Auflisten, Umbenennen und Löschen von Notizen steckt in `NoteFiles`.
 - Transkription: `ITranscriber`. Lokaler `WhisperTranscriber` (Desktop) oder ein API-Transkribierer (alle Plattformen).
-- GPU-Laufzeit der lokalen Modelle: `IGpuBackend`, in `WhisperTranscriber` und `LocalLlm` injiziert. `CudaBackend` ist das einzige; ein Vulkan-Backend braucht zusätzlich die nativen Vulkan-Pakete.
+- GPU-Laufzeit der lokalen Modelle: `IGpuBackend`, in `WhisperTranscriber` und `LocalLlm` injiziert. `VulkanBackend` ist das einzige.
 
 ## In Phase 0 erledigt
 

@@ -29,7 +29,7 @@ public static class WhisperModels
 
     /// <summary>
     /// The model "Automatic" uses on the graphics card: one that fits its video memory with room to spare. No card, an unknown one
-    /// or one of another maker (CUDA needs NVIDIA) gets "small", which also runs well on a CPU.
+    /// or one of another maker (only NVIDIA was measured) gets "small", which also runs well on a CPU.
     /// </summary>
     public static string Recommend(string? gpuName, long? vramMb)
     {
@@ -50,13 +50,15 @@ public static class WhisperModels
 
     /// <summary>
     /// True for cards where the GPU path is not worth it: less than 6 GB video memory or an old architecture
-    /// (Maxwell and older, e.g. GTX 9xx/7xx/6xx; recent CUDA builds are slow or unstable there), except the measured
+    /// (Maxwell and older, e.g. GTX 9xx/7xx/6xx; recent GPU builds are slow or unstable there), except the measured
     /// <see cref="RunsTurbo"/> cards. Unknown card: false (try it, with the watchdog).
     /// </summary>
     public static bool PreferCpu(string? gpuName, long? vramMb)
     {
         if (RunsTurbo(gpuName, vramMb)) return false;
         if (vramMb is < 6000) return true;
+        // Graphics built into the processor can report a lot of (shared) memory but is no faster than the CPU.
+        if (gpuName != null && Regex.IsMatch(gpuName, @"\bIntel\b.*\b(U?HD|Iris)\b|\bRadeon(\(TM\))?( Vega( \d+)?)? Graphics\b", RegexOptions.IgnoreCase)) return true;
         return gpuName != null && Regex.IsMatch(gpuName, @"\b(GTX\s*)?(9[0-9]{2}|7[0-9]{2}|6[0-9]{2})(\s*Ti)?\b|GTX\s*TITAN\s*X\b", RegexOptions.IgnoreCase);
     }
 }

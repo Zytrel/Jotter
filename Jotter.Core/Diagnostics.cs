@@ -10,6 +10,9 @@ public static class Log
 
     public static string? Path => path;
 
+    /// <summary>A model helper process has no log file: it hands level and message to Jotter.</summary>
+    public static Action<string, string>? Forward { get; set; }
+
     public static void Init(string file)
     {
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
@@ -27,6 +30,7 @@ public static class Log
 
     static void Write(string level, string message)
     {
+        if (Forward is { } forward) { forward(level.Trim(), message); return; }
         if (path == null) return;
         lock (Gate)
         {
@@ -41,6 +45,9 @@ public static class Log
 /// Returns true only if the user agreed. Files are never deleted without that answer.
 /// </summary>
 public delegate Task<bool> ModelRepairPrompt(string modelPath, string reason);
+
+/// <summary>Fetches a model file that is not there yet (<see cref="ModelDownloader.EnsureAsync"/>).</summary>
+public delegate Task ModelDownload(string url, string path, ProgressKind kind, CancellationToken ct);
 
 public enum ProgressKind { DownloadingWhisper, DownloadingLlm, LoadingModel, LoadingLlm, Transcribing, Normalizing, Correcting, Titling, Renaming }
 

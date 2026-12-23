@@ -1157,16 +1157,17 @@ public partial class MainWindow : Window
     sealed class Services : IAsyncDisposable
     {
         public NoteProcessor Proc = null!;
-        public WhisperTranscriber Whisper = null!;
-        public LocalLlm? Llm;
+        public HostedTranscriber Whisper = null!;
+        public HostedLlm? Llm;
         public readonly List<string> Warnings = [];
         // Whisper and the AI model are shared between runs (see CreateServices) and are not disposed with the run.
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     // The loaded models live across runs: loading takes seconds (Whisper) to much longer (AI model), so a run reuses them.
-    WhisperTranscriber? whisperCache; string? whisperKey;
-    LocalLlm? llmCache;
+    HostedTranscriber? whisperCache; string? whisperKey;
+    HostedLlm? llmCache;
+    static readonly HostLauncher Helper = cpuOnly => new HostProcess(System.IO.Path.Combine(AppContext.BaseDirectory, HostProcess.Program), cpuOnly);
     Action<string>? currentWarn;
     bool modelLoadBlocked;
 
@@ -1297,7 +1298,7 @@ public partial class MainWindow : Window
         if (whisperCache == null)
         {
             whisperKey = key;
-            whisperCache = new WhisperTranscriber(ModelsDir, settings.SpeechLanguage, WhisperModels.Get(modelId).Type, Report, AskRepair, device,
+            whisperCache = new HostedTranscriber(Helper, ModelsDir, settings.SpeechLanguage, WhisperModels.Get(modelId).Type, Report, AskRepair, device,
                 cpuModel: cpuModel == null ? null : WhisperModels.Get(cpuModel).Type,
                 onGpuFailed: (_, hung) =>
                 {
@@ -1311,15 +1312,14 @@ public partial class MainWindow : Window
                     // Called on the transcription thread: the settings are changed and saved on the UI thread, which saves them too
                     // (two writers of the same file would collide).
                     Dispatcher.InvokeAsync(() => { settings.WhisperDevice = "cpu"; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } });
-                },
-                gpuBackend: PlatformServices.GpuBackend);
+                });
         }
         s.Whisper = whisperCache;
         // Speech and title model do not fit into a small card together (turbo plus title model ran several times slower on 4 GB):
         // there the title model runs on the CPU whenever the speech model uses the card.
         var llmOnGpu = device == WhisperDevice.Cpu || !(Gpu?.VramMb < 6000);
         if (llmCache != null && (!settings.UseLlm || llmCache.Failed || llmCache.UsesGpu != llmOnGpu)) { llmCache.Dispose(); llmCache = null; }
-        if (settings.UseLlm) llmCache ??= new LocalLlm(ModelsDir, Report, AskRepair, PlatformServices.GpuBackend, llmOnGpu);
+        if (settings.UseLlm) llmCache ??= new HostedLlm(Helper, ModelsDir, Report, AskRepair, llmOnGpu);
         s.Llm = llmCache;
         var api = settings.Api;
         Log.Info(api.TranscribeEnabled ? $"Transcription backend: online ({api.TranscribeProvider}); local {modelId} on {device} is used only as fallback (mode {settings.FallbackMode})" : $"Transcription backend: local {modelId} on {device}");

@@ -20,13 +20,14 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     readonly string language;
     readonly Action<ProgressInfo>? report;
     readonly ModelRepairPrompt? askRepair;
+    readonly ModelDownload download;
     readonly WhisperDevice device;
     readonly Action<string, bool>? onGpuFailed;
     readonly IGpuBackend gpuBackend;
     readonly List<WhisperFactory> abandoned = [];   // contexts of timed-out runs stay alive: disposing them while native code still runs could crash
     WhisperFactory? factory;
     bool usingGpu;
-    /// <summary>True once the model is loaded and runs on the GPU (the CUDA runtime was really loaded).</summary>
+    /// <summary>True once the model is loaded and runs on the GPU (the Vulkan runtime was really loaded).</summary>
     public bool UsingGpu => usingGpu;
     public bool Loaded => factory != null;
     /// <summary>The model that is loaded (or will be tried first): the CPU one after a fallback.</summary>
@@ -41,17 +42,18 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     /// <param name="cpuModel">Model for CPU runs when <paramref name="type"/> is too big for the CPU.</param>
     public WhisperTranscriber(string modelDir, string language = "auto", GgmlType type = GgmlType.LargeV3Turbo, Action<ProgressInfo>? report = null,
         ModelRepairPrompt? askRepair = null, WhisperDevice device = WhisperDevice.Auto, Action<string, bool>? onGpuFailed = null,
-        IGpuBackend? gpuBackend = null, GgmlType? cpuModel = null)
+        IGpuBackend? gpuBackend = null, GgmlType? cpuModel = null, ModelDownload? download = null)
     {
         this.report = report;
         this.askRepair = askRepair;
+        this.download = download ?? ((url, path, kind, ct) => ModelDownloader.EnsureAsync(url, path, kind, report, ct));
         this.language = language;
         preferred = type;
         this.cpuModel = cpuModel;
         this.modelDir = modelDir;
         this.device = device;
         this.onGpuFailed = onGpuFailed;
-        this.gpuBackend = gpuBackend ?? new CudaBackend();
+        this.gpuBackend = gpuBackend ?? new VulkanBackend();
         Directory.CreateDirectory(modelDir);
         Use(type);
     }
@@ -66,7 +68,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     };
 
     Task DownloadAsync(CancellationToken ct) =>
-        ModelDownloader.EnsureAsync(ModelUrlBase + $"ggml-{Slug(type)}.bin", modelPath, ProgressKind.DownloadingWhisper, report, ct);
+        download(ModelUrlBase + $"ggml-{Slug(type)}.bin", modelPath, ProgressKind.DownloadingWhisper, ct);
 
     /// <summary>Asks the user to delete the model file; true if it was deleted (the caller then downloads it again).</summary>
     async Task<bool> DeleteIfUserAgreesAsync(string reason)
@@ -82,7 +84,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     public bool Failed => setupFailure != null;
 
     /// <summary>
-    /// Makes the model ready once. A failure (download, missing CUDA, damaged file) is remembered and thrown again for every later call
+    /// Makes the model ready once. A failure (download, missing runtime, damaged file) is remembered and thrown again for every later call
     /// without touching the disk, network or GPU again. A new instance (the Retry button) tries again.
     /// </summary>
     async Task EnsureAsync(CancellationToken ct)
@@ -141,6 +143,13 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
                 onGpuFailed?.Invoke(msg + " Jotter uses the CPU instead.", false);
             }
             else Log.Info($"{gpuBackend.Name} check passed");
+            if (tryGpu && !gpuBackend.HasRoom(NeededMb(preferred)))
+            {
+                const string full = "the graphics card does not have enough free memory.";
+                if (device == WhisperDevice.Gpu) throw new InvalidOperationException("\"Graphics card only\" is selected, but " + full);
+                tryGpu = false;
+                onGpuFailed?.Invoke("Jotter uses the CPU: " + full, false);
+            }
         }
 
         Use(tryGpu || cpuModel == null ? preferred : cpuModel.Value);
@@ -190,6 +199,11 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
             $"The Whisper model could not be loaded ({SizeOf(modelPath)} at {modelPath}). Cause: {first?.Message}. " +
             "Details are in the log file; the Visual C++ runtime or a graphics driver problem can also cause this.", first);
     }
+
+    /// <summary>Video memory to load a model and run it (measured: turbo about 2.3 GB, small 1 GB).</summary>
+    static long NeededMb(GgmlType t) => MinBytes(t) / 1_000_000 + 800;
+    /// <summary>Video memory one run takes on top of the loaded model.</summary>
+    const long RunMb = 600;
 
     void Load(bool useGpu)
     {
@@ -241,7 +255,22 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         }
         var seconds = Seconds(bytes.Length);
 
-        try { return await RunAsync(bytes, seconds, ct); }
+        // Another program may have filled the card since the model was loaded.
+        if (usingGpu && device == WhisperDevice.Auto && !gpuBackend.HasRoom(RunMb))
+        {
+            factory!.Dispose(); factory = null; usingGpu = false;
+            await SelectAsync(false, ct);
+            Load(false);
+            onGpuFailed?.Invoke("Jotter uses the CPU: the graphics card does not have enough free memory.", false);
+        }
+
+        try
+        {
+            var onCard = usingGpu;
+            var text = await RunAsync(bytes, seconds, ct);
+            // A card short of memory can return nothing, without any error: the recording would count as silent.
+            return onCard ? await CardSilence.ConfirmAsync(text, () => CheckOnCpuAsync(bytes, seconds, ct), DropCard) : text;
+        }
         catch (Exception ex) when (ex is not OperationCanceledException && usingGpu && device == WhisperDevice.Auto)
         {
             var hung = ex is TimeoutException;
@@ -257,6 +286,36 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         }
     }
 
+
+    /// <summary>The CPU heard words where the card heard none: the card is not to be trusted any more.</summary>
+    void DropCard()
+    {
+        if (device == WhisperDevice.Gpu)
+            throw new InvalidOperationException("The graphics card returned nothing for a recording with speech. The recording is kept.");
+        factory?.Dispose(); factory = null; usingGpu = false;
+        Use(cpuModel ?? preferred);
+        Load(false);
+        onGpuFailed?.Invoke("The graphics card returned nothing for a recording with speech. Jotter switched to the CPU.", false);
+    }
+
+    /// <summary>Listens again on the CPU; the card's model is set aside and comes back afterwards.</summary>
+    async Task<string> CheckOnCpuAsync(byte[] bytes, double seconds, CancellationToken ct)
+    {
+        Log.Info("The graphics card found no speech, checking on the CPU");
+        var (card, cardModel) = (factory!, type);
+        factory = null; usingGpu = false;
+        try
+        {
+            await SelectAsync(false, ct);
+            Load(false);
+            return await RunAsync(bytes, seconds, ct);
+        }
+        catch (TimeoutException ex) { throw new InvalidOperationException("The check on the CPU did not finish in time.", ex); }   // not a hung card
+        finally
+        {
+            factory?.Dispose(); factory = card; usingGpu = true; Use(cardModel);
+        }
+    }
 
     async Task<string> RunAsync(byte[] wavBytes, double seconds, CancellationToken ct)
     {
