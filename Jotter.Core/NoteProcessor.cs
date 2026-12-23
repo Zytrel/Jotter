@@ -72,13 +72,13 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     /// True when a scan would have something to do: a recording or transcript-only note that is neither known to be silent nor
     /// known to have failed (and unchanged since). Used to pick up files that arrive while Jotter is running.
     /// </summary>
-    public static bool HasPending(string folder, NoSpeechMemory noSpeech, NoSpeechMemory failed)
+    public static bool HasPending(string folder, NoSpeechMemory noSpeech, NoSpeechMemory failed, NoSpeechMemory? cancelled = null)
     {
         var files = ListFiles(folder);
         return FindNew(files)
             .Concat(FindUntranscribed(files)).Concat(FindUnnamedOrphanTranscripts(files))
             .Where(f => !noSpeech.Contains(f))   // new recordings are only in there when they are starred: silent, but kept
-            .Any(f => !failed.Contains(f));
+            .Any(f => !failed.Contains(f) && cancelled?.Contains(f) != true);
     }
 
     /// <summary>

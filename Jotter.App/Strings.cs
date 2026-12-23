@@ -187,8 +187,6 @@ public static class Strings
         ["No"] = ("No", "Nein"),
         ["Cancel"] = ("Cancel", "Abbrechen"),
         ["Cancelling"] = ("Cancelling…", "Wird abgebrochen…"),
-        ["CancelledWaiting"] = ("Cancelled. Nothing starts by itself until you resume or restart Jotter.", "Abgebrochen. Von selbst startet nichts, bis du fortsetzt oder Jotter neu startest."),
-        ["Resume"] = ("Resume", "Fortsetzen"),
         ["TrayOpen"] = ("Open", "Öffnen"),
         ["TrayNewNotes"] = ("Jotter - new notes", "Jotter - neue Notizen"),
         ["TrayExit"] = ("Exit", "Beenden"),

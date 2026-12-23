@@ -150,7 +150,6 @@ public partial class MainWindow : Window
         UpdateThemeButton();
         UpdateHeader();
         UpdatePauseUi();
-        if (offersResume && !scanning) CloseStrip();   // its texts in the new language
         NotesList_SelectionChanged(null!, null!);
         RefreshDots();
     }
@@ -163,29 +162,21 @@ public partial class MainWindow : Window
     // ---- "Cancel" in the progress strip ----
     CancellationTokenSource? updateCts;   // the download of a model update, which is no processing run
     bool cancelRequested;   // "Cancel" was clicked; stays set until the strip is used again
-    /// <summary>The user cancelled automatic work: nothing starts by itself until "Resume", the Auto-transcribe switch or the next start.</summary>
-    bool heldByCancel;
-    bool offersResume;      // the button of the strip reads "Resume"
+    /// <summary>
+    /// Recordings that were waiting when the user cancelled: they do not start again by themselves. "Re-transcribe", the
+    /// Auto-transcribe switch or the next start take them up again; recordings that arrive later are processed as usual.
+    /// </summary>
+    NoSpeechMemory cancelledFiles = new();
     bool manualRun;         // the run in progress was started by "Re-transcribe"
     ProgressKind stripPhase;
 
-    async void Cancel_Click(object sender, RoutedEventArgs e)
+    void Cancel_Click(object sender, RoutedEventArgs e)
     {
-        if (offersResume)
-        {
-            if (!await ReadyForActionAsync()) return;   // a Drive sync may be running: wait for it
-            heldByCancel = false; modelLoadBlocked = false;
-            Log.Info("Processing resumed by the user");
-            CloseStrip();
-            await ScanAndProcessAsync();
-            return;
-        }
         if ((updateCts ?? runCts) is not { } cts || cancelRequested) return;
         cancelRequested = true;
-        // Cancelled work must not start again by itself. After a cancelled "Re-transcribe" only a download is at risk of that,
-        // and only when recordings are waiting that need the model.
-        var downloading = stripPhase is ProgressKind.DownloadingWhisper or ProgressKind.DownloadingLlm;
-        if (updateCts == null && !autoPaused && (!manualRun || downloading && HasWaitingRecordings())) heldByCancel = true;
+        // A cancelled download must not start again for the recordings that wait for that model. (A cancelled run over the
+        // folder notes its own recordings.)
+        if (manualRun && stripPhase is ProgressKind.DownloadingWhisper or ProgressKind.DownloadingLlm) SkipWaiting();
         Log.Info("Cancelled by the user: " + PhaseText.Text);
         CancelBtn.IsEnabled = false;   // the model helper can take a few seconds to stop
         PhaseText.Text = Strings.Get("Cancelling");
@@ -193,31 +184,16 @@ public partial class MainWindow : Window
         cts.Cancel();
     }
 
-    bool HasWaitingRecordings()
+    void SkipWaiting()
     {
-        try { return NoteProcessor.HasPending(folder, noSpeech, failedFiles); }
-        catch (Exception ex) { Log.Error("Looking for waiting recordings failed", ex); return true; }
+        try { foreach (var f in ScanPlan.Build(NoteProcessor.ListFiles(folder), noSpeech).Todo) cancelledFiles.Add(f); }
+        catch (Exception ex) { Log.Error("Looking for waiting recordings failed", ex); }
     }
 
-    void ShowResumeButton()
-    {
-        offersResume = true;
-        CancelBtn.Content = Strings.Get("Resume"); CancelBtn.IsEnabled = true; CancelBtn.Visibility = Visibility.Visible;
-    }
-
-    /// <summary>Hides the progress strip. While cancelled work waits, it stays and offers "Resume" instead.</summary>
     void CloseStrip()
     {
-        if (!heldByCancel || autoPaused)
-        {
-            offersResume = false; CancelBtn.Visibility = Visibility.Collapsed;
-            ProgressStrip.Visibility = Visibility.Collapsed;
-            return;
-        }
-        ShowStrip(false);
-        PhaseText.Text = Strings.Get("CancelledWaiting");
-        Bar.Visibility = Visibility.Collapsed;
-        ShowResumeButton();
+        CancelBtn.Visibility = Visibility.Collapsed;
+        ProgressStrip.Visibility = Visibility.Collapsed;
     }
 
     void UpdatePauseUi()
@@ -272,8 +248,7 @@ public partial class MainWindow : Window
         try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
         Log.Info(autoPaused ? "Auto-transcribe switched off by the user" : "Auto-transcribe switched on by the user");
         if (autoPaused && scanning) { StatusKey = "Pausing"; SetStatus(""); runCts?.Cancel(); }   // abort at once; nothing half-done is left behind
-        heldByCancel = false;   // the switch is a fresh start either way
-        if (offersResume) CloseStrip();
+        cancelledFiles = new();   // the switch is a fresh start either way
         UpdatePauseUi();
         if (!autoPaused) _ = ScanAndProcessAsync();
     }
@@ -637,7 +612,7 @@ public partial class MainWindow : Window
         {
             if (!AudioFolder.IsUsable(folder)) return;
             RefreshList();
-            if (!autoPaused && !heldByCancel && ProcessingActive && (NoteProcessor.HasPending(folder, noSpeech, failedFiles) || (settings.Api.TranscribeEnabled && redo.IsDue(folder)))) _ = ScanAndProcessAsync();
+            if (!autoPaused && ProcessingActive && (NoteProcessor.HasPending(folder, noSpeech, failedFiles, cancelledFiles) || (settings.Api.TranscribeEnabled && redo.IsDue(folder)))) _ = ScanAndProcessAsync();
         }
         catch (Exception ex) { Log.Error("Looking for new recordings failed", ex); }
     }
@@ -1000,7 +975,7 @@ public partial class MainWindow : Window
     async Task ScanAndProcessAsync()
     {
         if (scanning || quitting) return; // a run is already in progress
-        if (autoPaused || heldByCancel)
+        if (autoPaused)
         {
             // Nothing is processed, but Google Drive still syncs: new recordings show up, renames and deletions go up. This used
             // to skip the sync as well, so with "Auto-transcribe" off (the default) Drive was only synced after a manual change.
@@ -1017,7 +992,7 @@ public partial class MainWindow : Window
         try
         {
             driveWarning = await SyncDriveAsync();   // new recordings from Drive first
-            try { await RedoOnlineAsync(); if (!heldByCancel) await ScanCoreAsync(); syncOnly = true; }   // the scan comes last: its errors stay visible
+            try { await RedoOnlineAsync(); if (!runCts.IsCancellationRequested) await ScanCoreAsync(); syncOnly = true; }   // the scan comes last: its errors stay visible
             catch (Exception ex)
             {
                 // E.g. the folder vanished during the run: show it like any other failed run instead of crashing or staying on "working".
@@ -1225,7 +1200,6 @@ public partial class MainWindow : Window
         var cancellable = scanning && (updateCts ?? runCts) != null
             && (p.Kind is ProgressKind.DownloadingWhisper or ProgressKind.DownloadingLlm
                 || !settings.Api.TranscribeEnabled || lights.TranscribeFellBack || lights.Current(LightState()) is Backend.Cpu or Backend.Gpu);
-        offersResume = false;
         CancelBtn.Content = Strings.Get("Cancel");
         CancelBtn.Visibility = cancellable ? Visibility.Visible : Visibility.Collapsed;
         Bar.IsIndeterminate = p.Percent < 0;
@@ -1471,7 +1445,7 @@ public partial class MainWindow : Window
     {
         retryAction = null; RetryBtn.Visibility = Visibility.Collapsed;
         LogLink.Visibility = Visibility.Collapsed; PhaseText.Cursor = null; PhaseText.ToolTip = null;
-        cancelRequested = offersResume = false; CancelBtn.Visibility = Visibility.Collapsed; CancelBtn.IsEnabled = true;
+        cancelRequested = false; CancelBtn.Visibility = Visibility.Collapsed; CancelBtn.IsEnabled = true;
         HintText.Text = firstStartHint ? Strings.Get("FirstStartHint") : "";
         HintText.Visibility = firstStartHint ? Visibility.Visible : Visibility.Collapsed;
         PhaseText.Foreground = (System.Windows.Media.Brush)FindResource("Text");
@@ -1484,7 +1458,7 @@ public partial class MainWindow : Window
     {
         Bar.Visibility = Visibility.Collapsed;
         HintText.Text = ""; HintText.Visibility = Visibility.Collapsed;
-        offersResume = false; CancelBtn.Visibility = Visibility.Collapsed;
+        CancelBtn.Visibility = Visibility.Collapsed;
         if (errors > 0 || warnings.Count > 0)
         {
             PhaseText.Foreground = System.Windows.Media.Brushes.IndianRed;
@@ -1493,7 +1467,6 @@ public partial class MainWindow : Window
             LogLink.Visibility = Visibility.Visible; PhaseText.Cursor = System.Windows.Input.Cursors.Hand;
             if (errors > 0 && retryAction != null) { RetryBtn.Content = Strings.Get("Retry"); RetryBtn.Visibility = Visibility.Visible; }
             PhaseText.ToolTip = Strings.Get("OpenLogLink");
-            if (heldByCancel && !autoPaused) ShowResumeButton();
         }
         else CloseStrip();
         SetReady();
@@ -1509,7 +1482,7 @@ public partial class MainWindow : Window
         if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); return; }
         RefreshList();
         var files = NoteProcessor.ListFiles(folder);   // one listing for all three kinds of work
-        var plan = ScanPlan.Build(files, noSpeech);
+        var plan = ScanPlan.Build(files, noSpeech, cancelledFiles);
         var todo = plan.Todo; var transcribeOnly = plan.TranscribeOnly;
         if (todo.Count == 0) { SetReady(); ProgressStrip.Visibility = Visibility.Collapsed; return; }
         syncOnly = false;   // real work from here on: a clicked action is refused, not queued
@@ -1522,14 +1495,19 @@ public partial class MainWindow : Window
 
         await using var svc = CreateServices();
         curTotal = todo.Count;
-        var result = await NoteRunner.RunAsync(plan, svc.Proc, noSpeech, failedFiles, () => autoPaused || heldByCancel || quitting || closed, runCts!.Token,
+        var token = runCts!.Token;
+        var result = await NoteRunner.RunAsync(plan, svc.Proc, noSpeech, failedFiles, () => autoPaused || token.IsCancellationRequested || quitting || closed, token,
             onStart: (index, total, path) => { curIndex = index; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Transcribing)); },
             onNewProcessed: _ => { if (!IsVisible) { hiddenProcessed++; SetBadge(true); } },
             onError: _ => MarkFailed(),
             afterEach: RefreshList);
         int errors = result.Errors; string lastError = result.LastError;
         if (result.ModelLoadBlocked) modelLoadBlocked = true;
-        if (autoPaused || heldByCancel) { CloseStrip(); SetReady(); RefreshList(); return; }
+        if (autoPaused || token.IsCancellationRequested)
+        {
+            if (!autoPaused) foreach (var path in todo.Where(File.Exists)) cancelledFiles.Add(path);   // the finished ones are renamed or have their text
+            CloseStrip(); SetReady(); RefreshList(); return;
+        }
         // Failed recordings keep their old name, so a new scan picks up exactly those (plus anything new).
         if (errors > 0) retryAction = () => _ = ScanAndProcessAsync();
         FinishStrip(errors, lastError, svc.Warnings);
@@ -1544,7 +1522,7 @@ public partial class MainWindow : Window
         if (autoPaused || quitting || !ProcessingActive || !settings.Api.TranscribeEnabled || !AudioFolder.IsUsable(folder)
             || playback != null || OwnedWindows.Count > 0 || !redo.IsDue(folder)) return;
         var dir = folder;
-        var todo = (await Task.Run(() => redo.Take(dir, sources))).Where(w => !InUse(w, starting: true)).ToList();
+        var todo = (await Task.Run(() => redo.Take(dir, sources))).Where(w => !InUse(w, starting: true) && !cancelledFiles.Contains(w.AudioPath)).ToList();
         if (todo.Count == 0 || autoPaused || quitting) return;
         Services svc;
         try { svc = CreateServices(onlineOnly: true); }
@@ -1575,7 +1553,7 @@ public partial class MainWindow : Window
         {
             try
             {
-                await CloudRedo.RunAsync(redo, todo, svc.Proc, () => autoPaused || cancelRequested || quitting || closed, runCts!.Token,
+                await CloudRedo.RunAsync(redo, todo, svc.Proc, () => autoPaused || token.IsCancellationRequested || quitting || closed, token,
                     mayReplace: w => !ChangedElsewhere(w) && Dispatcher.Invoke(() =>
                     {
                         if (InUse(w, starting: false)) return false;
@@ -1610,7 +1588,11 @@ public partial class MainWindow : Window
                         Unlock();
                     });
             }
-            finally { Unlock(); CloseStrip(); SetReady(); }
+            finally
+            {
+                if (token.IsCancellationRequested && !autoPaused) foreach (var w in todo.Where(w => File.Exists(w.AudioPath))) cancelledFiles.Add(w.AudioPath);
+                Unlock(); CloseStrip(); SetReady();
+            }
         }
     }
 
