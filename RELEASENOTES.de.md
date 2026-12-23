@@ -12,6 +12,10 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 - Windows und Android: Das Info-Fenster zeigt bei lokal transkribierten Notizen auch, ob die Grafikkarte (GPU) oder der Prozessor (CPU) gerechnet hat.
 
+### Behoben
+
+- Windows: Mit der Maus geklickte Knöpfe bleiben nicht mehr hervorgehoben, zum Beispiel der Info-Knopf nach dem Öffnen über den Tray.
+
 ## 1.1.4-Alpha1 (2026-12-22)
 
 ### Neu

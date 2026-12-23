@@ -11,6 +11,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         PlatformServices.Register();
+        FocusCue.Register();   // before the first window, so no focus change is missed
         Jotter.Core.Log.Init(Settings.LogPath);
         Jotter.Core.Log.Info("Jotter " + VersionInfo.Text);
         // Unexpected errors: log, tell the user what happened, then close cleanly (tray icon removed, models released).

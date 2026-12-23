@@ -21,7 +21,7 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+              <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -84,7 +84,7 @@
                 <Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/>
                 <Setter Property="Foreground" Value="{DynamicResource Text}"/>
               </Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+              <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -134,7 +134,7 @@
               <Trigger Property="IsPressed" Value="True">
                 <Setter TargetName="Root" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="0.92" ScaleY="0.92"/></Setter.Value></Setter>
               </Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
+              <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
               <Trigger Property="Tag" Value="Playing">
                 <Trigger.EnterActions>
@@ -175,7 +175,7 @@
                 <Setter TargetName="B" Property="Background" Value="{DynamicResource Selected}"/>
                 <Setter Property="Foreground" Value="{DynamicResource Text}"/>
               </Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+              <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -196,7 +196,7 @@
                                  TrackOff="{DynamicResource Line}" TrackOn="{DynamicResource Gold}" KnobOff="{DynamicResource Muted}" KnobOn="{DynamicResource OnGold}"/>
             </StackPanel>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Foreground" Value="{DynamicResource Text}"/></Trigger>
+              <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter Property="Foreground" Value="{DynamicResource Text}"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -498,7 +498,7 @@
                     <ContentPresenter/>
                     <ControlTemplate.Triggers>
                       <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource Accent}"/></Trigger>
-                      <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Foreground" Value="{DynamicResource Accent}"/></Trigger>
+                      <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter Property="Foreground" Value="{DynamicResource Accent}"/></Trigger>
                     </ControlTemplate.Triggers>
                   </ControlTemplate>
                 </Button.Template>

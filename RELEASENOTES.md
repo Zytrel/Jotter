@@ -12,6 +12,10 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 - Windows and Android: the info window of a locally transcribed note also says whether the graphics card (GPU) or the processor (CPU) did it.
 
+### Fixed
+
+- Windows: buttons clicked with the mouse no longer stay highlighted, for example the info button after opening from the tray.
+
 ## 1.1.4-Alpha1 (2026-12-22)
 
 ### New
