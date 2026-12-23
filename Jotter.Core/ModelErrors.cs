@@ -6,7 +6,7 @@ public sealed class ModelLoadException(string message, Exception? inner = null) 
 public static class ModelErrors
 {
     /// <summary>
-    /// True if the error comes from the native runtime (missing CUDA or Visual C++ DLLs, wrong architecture) rather than from the
+    /// True if the error comes from the native runtime (missing graphics or Visual C++ DLLs, wrong architecture) rather than from the
     /// model file. Downloading the model again cannot fix that, so the user is not asked to delete a good multi-GB file.
     /// </summary>
     public static bool IsNativeLibraryFailure(Exception ex)

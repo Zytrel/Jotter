@@ -1,5 +1,3 @@
-using System.Net;
-
 namespace Jotter.Core;
 
 /// <summary>A newer version of a downloaded model is available on the server.</summary>

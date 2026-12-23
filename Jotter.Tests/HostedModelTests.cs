@@ -1,7 +1,6 @@
 using Jotter.Core;
 using Jotter.Local;
 using Whisper.net.Ggml;
-using Xunit;
 
 namespace Jotter.Tests;
 

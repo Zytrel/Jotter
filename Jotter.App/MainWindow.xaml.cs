@@ -260,7 +260,6 @@ public partial class MainWindow : Window
     readonly StatusLights lights = new();
 
     LightInputs LightState() => new(settings.Api.TranscribeEnabled, settings.Api.TextEnabled, settings.UseLlm, Gpu != null, LocalOnGpu());
-    Backend? CurrentBackend() => lights.Current(LightState());
     void MarkFailed() { lights.MarkFailed(LightState()); UpdateLights(); }
     bool LocalOnGpu() => whisperCache is { } w && (w.Loaded ? w.UsingGpu : plannedGpu);
 
@@ -460,7 +459,7 @@ public partial class MainWindow : Window
             [
                 new(Strings.Get("TrayOpen"), () => Dispatcher.Invoke(ShowFromTray)),
                 new(Strings.Get("AutoTranscribe"), () => Dispatcher.Invoke(TogglePause), Checked: !autoPaused),
-                .. update == null ? Array.Empty<TrayMenuItem>() : [new TrayMenuItem(Strings.Get("TrayUpdate", update.Version), () => Dispatcher.Invoke(() => _ = OfferUpdateAsync(update, userAsked: true)))],
+                .. update == null ? Array.Empty<TrayMenuItem>() : [new TrayMenuItem(Strings.Get("TrayUpdate", update.Version), () => Dispatcher.Invoke(() => _ = OfferUpdateAsync(update)))],
                 new(Strings.Get("TrayExit"), () => Dispatcher.Invoke(() => { exiting = true; Close(); })),
             ]);
             Log.Info($"Tray: icon visible={tray.IsVisible}, closeAction={settings.CloseAction}");
@@ -806,7 +805,7 @@ public partial class MainWindow : Window
         if (await MaybeAutoUpdateAsync() || Ending) return;
         if (!settings.UpdatePopup || settings.DismissedUpdate == u.Tag) return;
         if (!IsVisible) { tray?.ShowHint("Jotter", Strings.Get("TrayUpdateHint", u.Version)); return; }   // hidden in the tray: no popup out of nowhere
-        await OfferUpdateAsync(u, userAsked: false);
+        await OfferUpdateAsync(u);
     }
 
     /// <summary>With "Install updates automatically" on: installs a found update as soon as nothing is being processed. True when it started.</summary>
@@ -817,7 +816,7 @@ public partial class MainWindow : Window
         return installingUpdate;
     }
 
-    async Task OfferUpdateAsync(UpdateInfo u, bool userAsked)
+    async Task OfferUpdateAsync(UpdateInfo u)
     {
         var canInstall = !VersionInfo.IsDebug && UpdateChecker.CanInstall(u);
         var note = VersionInfo.IsDebug ? Strings.Get("UpdateDebugNote") : canInstall ? null : Strings.Get("UpdateNoInstaller");

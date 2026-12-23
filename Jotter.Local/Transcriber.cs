@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Whisper.net;
 using Whisper.net.Ggml;
 using Whisper.net.LibraryLoader;

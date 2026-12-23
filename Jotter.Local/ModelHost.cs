@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Whisper.net.Ggml;
 using Whisper.net.LibraryLoader;
 

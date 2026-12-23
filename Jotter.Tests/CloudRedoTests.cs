@@ -1,6 +1,5 @@
 using System.Net;
 using Jotter.Core;
-using Xunit;
 
 public class CloudRedoTests : IDisposable
 {

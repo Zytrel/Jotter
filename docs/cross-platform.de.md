@@ -19,7 +19,8 @@ Stand: Phase 0 (Fundament) ist erledigt; der Android-Prototyp und der Wear-OS-Re
 | Lokale Inferenz | `Jotter.Local` | `WhisperTranscriber`, `LocalLlm`, `ModelManager`, `WhisperModels`, GPU-Backend (Vulkan, Prüfung des Videospeichers, Absturz-Merker, llama-CPU-Preload) mit den nativen Paketen von Whisper.net und LLamaSharp | Desktop (heute Windows) |
 | Windows-Oberfläche | `Jotter.App` (WPF) | Oberfläche, Tray, Autostart, NAudio (`AudioTools`), DPAPI (`DpapiSecretStore`) | Windows |
 | Gemeinsame Oberfläche | `Jotter.Avalonia` | Liste der Notizen + Transkript (heute als Machbarkeitsnachweis) | Windows, Linux |
-| Mobil | geplant | Android-App (Kotlin oder .NET MAUI/Avalonia, noch zu entscheiden), Wear OS in nativem Kotlin | später |
+| Hilfsprozess | `Jotter.LocalAI` | `Jotter.LocalAI.exe`: führt die lokalen Modelle außerhalb der App aus, damit ein Absturz des Grafiktreibers sie nicht beendet | Windows |
+| Mobil | `android/`, `wear/` | Android-App und Wear-OS-Rekorder in nativem Kotlin, mit denselben Regeln wie Core (gemeinsame Testfälle in `testdata/shared`) | Android, Wear OS |
 
 ### Plattform-Nahtstellen (Schnittstellen)
 

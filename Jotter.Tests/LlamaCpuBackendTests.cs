@@ -1,6 +1,4 @@
-using Jotter.Core;
 using Jotter.Local;
-using Xunit;
 
 public class LlamaCpuBackendTests
 {
@@ -12,7 +10,7 @@ public class LlamaCpuBackendTests
         Assert.All(v, x => Assert.Contains(x, new[] { "avx512", "avx2", "avx", "noavx" }));
     }
 
-    /// <summary>Regression: without ggml-cpu.dll the CUDA build's ggml.dll could not load, so the AI model never worked.</summary>
+    /// <summary>Regression: without ggml-cpu.dll the graphics card build's ggml.dll could not load, so the AI model never worked.</summary>
     [Fact] public void App_output_ships_every_cpu_variant()
     {
         var csproj = File.ReadAllText(Path.Combine(RepoRoot(), "Jotter.App", "Jotter.App.csproj"));

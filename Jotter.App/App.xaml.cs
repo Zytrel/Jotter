@@ -1,4 +1,3 @@
-using System.Threading;
 using Jotter.Core;
 using System.Windows;
 

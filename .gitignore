@@ -6,7 +6,7 @@ out/
 out-installer*/
 installer/Output/
 
-# Google Desktop client (contains the client secret); copied next to the app by the build
+# Google Desktop client (contains the client secret); the build compiles it in from the repository root (see Jotter.Core.csproj)
 google-client.json
 
 # Release signing secrets (keystore itself lives outside the repo)

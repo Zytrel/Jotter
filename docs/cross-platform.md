@@ -19,7 +19,8 @@ Status: Phase 0 (foundation) is done; the Android prototype and the Wear OS reco
 | Local inference | `Jotter.Local` | `WhisperTranscriber`, `LocalLlm`, `ModelManager`, `WhisperModels`, GPU backend (Vulkan, video memory check, crash marker, llama CPU preload) with the Whisper.net and LLamaSharp native packages | desktop (Windows today) |
 | Windows UI | `Jotter.App` (WPF) | UI, tray, autostart, NAudio (`AudioTools`), DPAPI (`DpapiSecretStore`) | Windows |
 | Shared UI | `Jotter.Avalonia` | list of notes + transcript (proof today) | Windows, Linux |
-| Mobile | planned | Android app (Kotlin or .NET MAUI/Avalonia, to decide), Wear OS in native Kotlin | later |
+| Helper process | `Jotter.LocalAI` | `Jotter.LocalAI.exe`: runs the local models outside the app, so a crash of the graphics driver cannot end it | Windows |
+| Mobile | `android/`, `wear/` | Android app and Wear OS recorder in native Kotlin, with the same rules as Core (shared test cases in `testdata/shared`) | Android, Wear OS |
 
 ### Platform seams (interfaces)
 

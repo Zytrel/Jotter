@@ -11,8 +11,6 @@ class UnreadTracker(context: Context) {
 
     fun isUnread(name: String) = name in prefs.getStringSet("unread", emptySet()).orEmpty()
 
-    fun unreadCount() = prefs.getStringSet("unread", emptySet()).orEmpty().size
-
     /** Call with the names currently listed. */
     @Synchronized
     fun sync(folder: String, names: Collection<String>) {

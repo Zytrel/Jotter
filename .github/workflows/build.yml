@@ -58,20 +58,9 @@ jobs:
       - name: Publish (win-x64)
         run: dotnet publish Jotter.App -c Release -r win-x64 --self-contained false -o out
 
-      # Keep only the Windows x64 Whisper runtimes (Vulkan and CPU fallback) to keep the package small.
-      - name: Trim native runtimes
-        shell: pwsh
-        run: |
-          Get-ChildItem out/runtimes -Directory | Where-Object { $_.Name -notin @('vulkan', 'win-x64') } | Remove-Item -Recurse -Force
-          Get-ChildItem out/runtimes/vulkan -Directory | Where-Object { $_.Name -ne 'win-x64' } | Remove-Item -Recurse -Force
-          Remove-Item out/*.metal -ErrorAction SilentlyContinue
-
-      - name: Zip
-        shell: pwsh
-        run: Compress-Archive -Path out/* -DestinationPath Jotter-win-x64.zip
-
+      # The folder as the installer packs it (see installer/build-installer.ps1), without the .NET runtime.
       - uses: actions/upload-artifact@v4
         with:
           name: Jotter-win-x64
-          path: Jotter-win-x64.zip
+          path: out
           retention-days: 3

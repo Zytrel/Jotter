@@ -1,5 +1,3 @@
-using Whisper.net.Ggml;
-
 using Jotter.Core;
 
 namespace Jotter.Local;

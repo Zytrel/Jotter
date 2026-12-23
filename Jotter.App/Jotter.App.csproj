@@ -41,6 +41,18 @@
           Link="llama-cpu\%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
+  <!--
+    Whisper.net brings its native libraries for every platform along in runtimes/. A published Jotter (installer and CI package)
+    is Windows x64 only: of those it keeps the CPU runtime and the Vulkan one, and llama.cpp's Metal shader (macOS) stays out too.
+  -->
+  <Target Name="PublishOnlyWindowsX64Runtimes" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <_PublishedFile Include="@(ResolvedFileToPublish)" Slashed="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/'))" />
+      <_ForeignFile Include="@(_PublishedFile)" Condition="$([System.String]::Copy('%(Slashed)').StartsWith('runtimes/')) and !$([System.String]::Copy('%(Slashed)').StartsWith('runtimes/win-x64/')) and !$([System.String]::Copy('%(Slashed)').StartsWith('runtimes/vulkan/win-x64/'))" />
+      <_ForeignFile Include="@(_PublishedFile)" Condition="'%(Extension)' == '.metal'" />
+      <ResolvedFileToPublish Remove="@(_ForeignFile)" />
+    </ItemGroup>
+  </Target>
   <!-- Builds before this one copied google-client.json next to the exe; a stale copy (old client) must not shadow the compiled-in one. -->
   <Target Name="RemoveStaleGoogleClientJson" AfterTargets="Build">
     <Delete Files="$(OutDir)google-client.json" />

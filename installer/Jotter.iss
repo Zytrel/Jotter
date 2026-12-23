@@ -7,7 +7,7 @@
   #error Configuration must be passed with /DConfiguration=Debug or /DConfiguration=Release (use installer/build-installer.ps1)
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\out-installer"
+  #error SourceDir must be passed with /DSourceDir=... (use installer/build-installer.ps1, which publishes into it)
 #endif
 
 [Setup]

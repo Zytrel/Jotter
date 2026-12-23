@@ -142,13 +142,15 @@ dotnet test Jotter.Tests
 dotnet publish Jotter.App -c Release -r win-x64 --self-contained false -o out
 ```
 
-Der GitHub-Actions-Workflow (`.github/workflows/build.yml`) macht dasselbe (Test, Publish, Zip) bei jedem Push auf `main` und bei jedem Pull Request und lässt sich auch manuell starten: Reiter Actions, Build, Run workflow. Er lädt `Jotter-win-x64.zip` als Artefakt hoch (3 Tage aufbewahrt). Er legt nie Tags oder Releases an. Die GPU-Transkription selbst läuft nur auf einem PC mit Grafikkarte.
+Der GitHub-Actions-Workflow (`.github/workflows/build.yml`) macht dasselbe (Test, Publish) bei jedem Push auf `main` und bei jedem Pull Request und lässt sich auch manuell starten: Reiter Actions, Build, Run workflow. Er lädt den veröffentlichten Ordner als Artefakt `Jotter-win-x64` hoch (3 Tage aufbewahrt). Er legt nie Tags oder Releases an. Die GPU-Transkription selbst läuft nur auf einem PC mit Grafikkarte.
 
 ## Aufbau
 
 Ein Repository, mehrere Apps:
 
-- `Jotter.Core`: Namensschema, Titelerzeugung, Whisper-Anbindung, API-Anbieter, Verarbeitung der Notizen (plattformunabhängig)
+- `Jotter.Core`: Namensschema, Titelerzeugung, API-Anbieter, Abgleich mit Google Drive, Verarbeitung der Notizen (plattformunabhängig, ohne native Pakete)
+- `Jotter.Local`: die lokalen Modelle (Whisper und llama.cpp) mit ihren nativen Laufzeiten
+- `Jotter.LocalAI`: `Jotter.LocalAI.exe`, der Hilfsprozess, in dem die lokalen Modelle laufen, neben `Jotter.App.exe`
 - `Jotter.App`: die Windows-App (WPF-Oberfläche, Tray, Audio-Dekodierung und -Normalisierung mit NAudio, DPAPI)
 - `Jotter.Avalonia`: minimaler plattformübergreifender UI-Beweis (Liste und Transkript, läuft unter Linux)
 - `Jotter.Tests`: Unit-Tests

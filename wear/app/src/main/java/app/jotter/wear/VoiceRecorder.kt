@@ -19,7 +19,6 @@ class VoiceRecorder(
     private var accumulated = 0L
     private var paused = false
 
-    val isRecording: Boolean get() = recorder != null
     val isPaused: Boolean get() = paused
 
     fun start(): Boolean {

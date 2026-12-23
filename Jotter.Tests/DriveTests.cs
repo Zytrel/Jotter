@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text;
 using Jotter.Core;
-using Xunit;
 
 public class DriveSyncTests : IDisposable
 {
@@ -238,7 +237,7 @@ public class DriveSyncTests : IDisposable
 
     [Fact] public async Task A_file_that_missed_the_mark_gets_it_when_the_note_is_read_elsewhere()
     {
-        var d = new FakeDrive(); var a = d.Add("n.m4a", "audio");
+        var d = new FakeDrive(); d.Add("n.m4a", "audio");
         await ReadMarks.SyncAsync(d, "folder", ["n"]);
         var t = d.Add("n.txt", "text", "text/plain");   // transcript arrives after the note was read
         await ReadMarks.SyncAsync(d, "folder", []);
