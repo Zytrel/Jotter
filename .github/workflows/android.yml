@@ -49,8 +49,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # The tests live in :core; the app module has none of its own.
       - name: Unit tests
-        run: ./gradlew :core:test :app:testDebugUnitTest
+        run: ./gradlew :core:test
 
       # Only checks that the app builds: the APK is not uploaded, on purpose (no ready-made APKs on GitHub).
       - name: Build debug APK
