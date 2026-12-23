@@ -59,7 +59,8 @@ class WatchCopies(context: Context) {
 
     fun textDelivered(id: String, sha: String) = change({ it.id == id }) { it.copy(textSha = sha) }
 
-    fun forget(id: String) = prefs.edit().remove(id).apply()
+    /** Under the lock like every change: one that is rewriting this recording's entry must not bring it back. */
+    fun forget(id: String) = synchronized(LOCK) { prefs.edit().remove(id).apply() }
 
     private fun change(which: (WatchCopy) -> Boolean, to: (WatchCopy) -> WatchCopy) = synchronized(LOCK) {
         all().filter(which).forEach { put(to(it)) }
