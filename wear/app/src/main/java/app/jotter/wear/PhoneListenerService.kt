@@ -8,11 +8,12 @@ import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 
 /**
- * Handles the phone's ack (delete the note), an edited recording coming back, and the phone becoming reachable (send queued
- * notes).
+ * Handles the phone's ack (delete the note), titles, transcripts and edited recordings coming back, and the phone becoming
+ * reachable (send queued notes).
  */
 class PhoneListenerService : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
+        if (event.path == Protocol.TEXT_PATH) return takeText(event)
         val id = String(event.data, Charsets.UTF_8).trim()
         // An empty payload is the answer to an optional ping, not an ack.
         if (id.isEmpty()) return
@@ -23,6 +24,16 @@ class PhoneListenerService : WearableListenerService() {
                 Offer.GONE -> reply(event.sourceNodeId, Protocol.GONE_PATH, id)
                 Offer.LATER -> {}   // open in the player or not confirmed yet: the phone offers it again
             }
+        }
+    }
+
+    private fun takeText(event: MessageEvent) {
+        val update = TextUpdate.parse(String(event.data, Charsets.UTF_8)) ?: return
+        if (NoteStore.get(this).setText(update)) {
+            val sha = java.security.MessageDigest.getInstance("SHA-256").digest(event.data).joinToString("") { "%02x".format(it) }
+            reply(event.sourceNodeId, Protocol.TEXTED_PATH, "${update.id} $sha")
+        } else {
+            reply(event.sourceNodeId, Protocol.GONE_PATH, update.id)
         }
     }
 

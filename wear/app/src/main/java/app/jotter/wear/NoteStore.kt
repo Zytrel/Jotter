@@ -17,8 +17,14 @@ import java.util.concurrent.TimeUnit
 /** A recorded note that has not been acknowledged by the phone yet. */
 data class PendingNote(val header: NoteHeader, val audio: File, val meta: File, val lastSentAt: Long)
 
-/** A recording that is on the watch. [sent] means the phone confirmed it, so the watch only holds a copy. */
-data class WatchNote(val id: String, val startedAt: OffsetDateTime, val durationMs: Long, val sent: Boolean, val audio: File)
+/**
+ * A recording that is on the watch. [sent] means the phone confirmed it, so the watch only holds a copy. [title] and
+ * [transcript] come from the phone and are empty until it sends them.
+ */
+data class WatchNote(
+    val id: String, val startedAt: OffsetDateTime, val durationMs: Long, val sent: Boolean, val audio: File,
+    val title: String = "", val transcript: String = "",
+)
 
 /** What the watch answers when the phone offers an edited version of a recording. */
 enum class Offer { WANT, GONE, LATER }
@@ -41,7 +47,7 @@ class NoteStore internal constructor(
     private val _sending = MutableStateFlow<String?>(null)
     val pendingCount: StateFlow<Int> = _pending
 
-    /** Everything on the watch: the queued notes, then the sent ones, each newest first. */
+    /** Everything on the watch, newest first. */
     val notes: StateFlow<List<WatchNote>> = _notes
 
     /** The id of the note that is going out right now. */
@@ -58,6 +64,7 @@ class NoteStore internal constructor(
     private fun audio(id: String) = File(dir, "$id.m4a")
     private fun queued(id: String) = File(dir, "$id.json")
     private fun kept(id: String) = File(dir, "$id.sent")
+    private fun textFile(id: String) = File(dir, "$id.text")
 
     /** A new, empty file to record into. */
     fun newRecordingFile(id: String): File = File(dir, "$id.m4a.part")
@@ -184,6 +191,17 @@ class NoteStore internal constructor(
         return true
     }
 
+    /** Takes the title and transcript the phone sent; false when the recording is not on the watch (any more). */
+    fun setText(update: TextUpdate): Boolean {
+        synchronized(QUEUE) {
+            val id = update.id
+            if (!audio(id).exists() || (!queued(id).exists() && !kept(id).exists())) return false
+            write(textFile(id), JSONObject().put("title", update.title).put("text", update.text))
+        }
+        refresh()
+        return true
+    }
+
     /** Protects [id] from being cleared away while it is open. */
     fun hold(id: String) = synchronized(QUEUE) { held = id }
 
@@ -235,7 +253,7 @@ class NoteStore internal constructor(
         val sent = files(".sent").filter { !queued(id(it)).exists() && audio(id(it)).exists() }
             .mapNotNull { meta -> runCatching { watchNote(header(JSONObject(meta.readText())), sent = true) }.getOrNull() }
         _pending.value = waiting.size
-        _notes.value = (waiting + sent).sortedWith(compareBy<WatchNote> { it.sent }.thenByDescending { it.startedAt.toInstant() })
+        _notes.value = (waiting + sent).sortedByDescending { it.startedAt.toInstant() }
     }
 
     private fun files(ending: String): List<File> = dir.listFiles { f -> f.name.endsWith(ending) }?.toList() ?: emptyList()
@@ -246,17 +264,24 @@ class NoteStore internal constructor(
         audio(id).delete()
         queued(id).delete()
         kept(id).delete()
+        textFile(id).delete()
     }
 
-    private fun keep(json: JSONObject) {
-        val target = kept(json.getString("id"))
+    private fun keep(json: JSONObject) = write(kept(json.getString("id")), json)
+
+    private fun write(target: File, json: JSONObject) {
         val next = File(dir, target.name + ".tmp")
         next.writeText(json.toString())
         if (!next.renameTo(target)) next.delete()
     }
 
-    private fun watchNote(header: NoteHeader, sent: Boolean) =
-        WatchNote(header.id, OffsetDateTime.parse(header.startedAt), header.durationMs, sent, audio(header.id))
+    private fun watchNote(header: NoteHeader, sent: Boolean): WatchNote {
+        val text = textFile(header.id).takeIf { it.exists() }?.let { runCatching { JSONObject(it.readText()) }.getOrNull() }
+        return WatchNote(
+            header.id, OffsetDateTime.parse(header.startedAt), header.durationMs, sent, audio(header.id),
+            text?.optString("title").orEmpty(), text?.optString("text").orEmpty(),
+        )
+    }
 
     private fun header(json: JSONObject) =
         NoteHeader(json.getString("id"), json.getString("startedAt"), json.getLong("durationMs"))

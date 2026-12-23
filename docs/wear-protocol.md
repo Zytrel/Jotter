@@ -80,6 +80,15 @@ The phone remembers for each received recording its `id`, the watch node, the fi
 
 The watch does not answer an offer while the recording is still queued or open in the player; the phone offers it again after its next change, sync or start. The new audio is written beside the old file and renamed over it only when size and SHA-256 match and the recording is still kept, so a broken transfer leaves the old one and a deleted recording does not come back. Recordings received before the phone app had this are not known to it and are not replaced.
 
+## Titles and transcripts
+
+For every recording the watch still keeps, the phone sends the title and transcript, whether or not audio goes back. They are small, so they go as a message without an offer first. A watch without the recording answers `gone`.
+
+| Path | Direction | Kind | Payload |
+|---|---|---|---|
+| `/jotter/text/v1` | phone to watch | message | `{"v":1,"id":…,"title":…,"text":…}`; both may be empty, `text` is cut at 30000 characters |
+| `/jotter/texted/v1` | watch to phone | message | `id sha256` of the payload as received; the phone sends again when its payload changes |
+
 ## Open on phone (watch menu)
 
 The watch menu entry "Open on phone" uses `RemoteActivityHelper.startRemoteActivity` with `ACTION_VIEW`, category `BROWSABLE`, data `jotter://open` and package `app.jotter`. The phone app must declare an activity intent filter for the `jotter` scheme, host `open` (browsable) that opens the main screen. No message or channel is involved.

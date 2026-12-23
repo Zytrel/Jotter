@@ -53,7 +53,7 @@ class NoteListTest {
     }
 
     @Test
-    fun waitingNotesComeFirst() {
+    fun theNewestComesFirst() {
         record("a")
         store.acknowledge("a")
         record("b")
@@ -193,5 +193,24 @@ class NoteListTest {
         assertEquals(Replacement("ab-1", 3, "00", 5), Replacement.read(line.byteInputStream()))
         assertEquals(null, Replacement.read(line.replace("\"v\":1", "\"v\":2").byteInputStream()))
         assertEquals(null, Replacement.read(line.replace("ab-1", "../x").byteInputStream()))
+    }
+
+    @Test
+    fun titleAndTranscriptStayWithTheRecording() {
+        record("a")
+        store.acknowledge("a")
+        assertTrue(store.setText(TextUpdate("a", "Dentist", "Call them")))
+        assertEquals("Dentist" to "Call them", store.notes.value.single().let { it.title to it.transcript })
+        store.delete("a")
+        assertTrue(dir.list()!!.isEmpty())
+        assertFalse(store.setText(TextUpdate("a", "Dentist", "Call them")))
+        assertTrue(dir.list()!!.isEmpty())
+    }
+
+    @Test
+    fun aTextMessageIsChecked() {
+        assertEquals(TextUpdate("ab-1", "T", "x"), TextUpdate.parse("""{"v":1,"id":"ab-1","title":"T","text":"x"}"""))
+        assertEquals(null, TextUpdate.parse("""{"v":2,"id":"ab-1","title":"T","text":"x"}"""))
+        assertEquals(null, TextUpdate.parse("""{"v":1,"id":"../x","title":"T","text":"x"}"""))
     }
 }

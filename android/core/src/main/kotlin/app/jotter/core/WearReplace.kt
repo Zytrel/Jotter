@@ -1,5 +1,8 @@
 package app.jotter.core
 
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
 /** The way back to the watch: an edited recording replaces the copy the watch kept (docs/wear-protocol.md). */
 object WearReplace {
     const val PATH = "/jotter/replace/v1"
@@ -12,7 +15,19 @@ object WearReplace {
     fun header(id: String, size: Long, sha256: String, durationMs: Long): String =
         """{"v":1,"id":"$id","size":$size,"sha256":"$sha256","durationMs":$durationMs}"""
 
-    /** Payload of [REPLACED_PATH], "id sha256"; null when it is something else. */
+    // Title and transcript of a kept recording: small enough for a message, sent whether or not audio goes back.
+    const val TEXT_PATH = "/jotter/text/v1"
+    const val TEXTED_PATH = "/jotter/texted/v1"
+
+    /** A message holds about 100 KB; a transcript longer than this many characters is cut. */
+    private const val MAX_TEXT = 30_000
+
+    fun textPayload(id: String, title: String, text: String): String {
+        val cut = if (text.length <= MAX_TEXT) text else text.take(MAX_TEXT).trimEnd { it.isHighSurrogate() } + "…"
+        return JsonObject(mapOf("v" to JsonPrimitive(1), "id" to JsonPrimitive(id), "title" to JsonPrimitive(title), "text" to JsonPrimitive(cut))).toString()
+    }
+
+    /** Payload of [REPLACED_PATH] and [TEXTED_PATH], "id sha256"; null when it is something else. */
     fun parseReplaced(payload: String): Pair<String, String>? {
         val parts = payload.trim().split(' ')
         if (parts.size != 2 || !Regex("""[0-9A-Fa-f]{64}""").matches(parts[1])) return null

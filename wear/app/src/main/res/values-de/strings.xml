@@ -31,8 +31,6 @@
     <string name="recordings">Aufnahmen</string>
     <string name="today_at">Heute %1$s</string>
     <string name="yesterday_at">Gestern %1$s</string>
-    <string name="note_waiting">Wartet · %1$s</string>
-    <string name="note_sent">Gesendet · %1$s</string>
     <string name="status_waiting">Wartet auf Versand</string>
     <string name="status_sent">Gesendet</string>
     <string name="play">Abspielen</string>
@@ -53,4 +51,12 @@
     <string name="quieter">Leiser</string>
     <string name="louder">Lauter</string>
     <string name="volume">Lautstärke</string>
+    <string name="group_today">Heute</string>
+    <string name="group_yesterday">Gestern</string>
+    <string name="group_week">Diese Woche</string>
+    <string name="group_month">Dieser Monat</string>
+    <string name="group_year">Dieses Jahr</string>
+    <string name="group_older">Älter</string>
+    <string name="untitled">Aufnahme</string>
+    <string name="transcript">Transkript</string>
 </resources>
