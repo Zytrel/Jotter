@@ -146,7 +146,7 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
                 Log.Error("The speech model helper failed", ex);
                 if (device == WhisperDevice.Gpu)
                     throw new InvalidOperationException("The graphics card failed (driver problem or not enough video memory). The recording is kept.", ex);
-                onGpuFailed?.Invoke("The graphics card failed (driver problem or not enough video memory). This recording is transcribed on the CPU.", hung);
+                onGpuFailed?.Invoke("The graphics card failed (driver problem or not enough video memory). This recording is transcribed on the CPU.", false);
                 using var cpu = new HostConnection(launch, cpuOnly: true);
                 var result = await cpu.RequestAsync(request with { Device = WhisperDevice.Cpu }, bytes, silence, OnEvent, askRepair, ct);
                 ActiveModel = Enum.Parse<GgmlType>(result.Model!);
