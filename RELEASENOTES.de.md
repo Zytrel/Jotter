@@ -16,6 +16,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Neu
 
+- Windows: ein Abbrechen-Knopf stoppt einen Modell-Download oder eine lokale Transkription.
 - Windows und Android: Ein Stern schützt eine Aufnahme vor dem Löschen, von Hand oder beim Aufräumen; Sterne werden über Google Drive abgeglichen.
 - Windows und Android: Ein Info-Knopf zeigt Dateiname, Format, Bitrate und mehr zur Aufnahme, auch wie sie transkribiert wurde und ob sie synchronisiert ist.
 - Windows: Notizen, die nur wegen eines kurzen Ausfalls des Online-Dienstes lokal transkribiert wurden, werden von selbst online neu transkribiert. Bearbeitete Notizen bleiben, wie sie sind.
@@ -23,6 +24,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Uhr: „Aufnahmen“ im Menü zeigt, was noch auf der Uhr liegt, zum Abspielen und Löschen.
 - Uhr: Der Player hat Knöpfe für leiser und lauter und zeigt die Lautstärke.
 - Uhr: Ist „Nach Sync löschen“ aus, lassen sich gesendete Aufnahmen nach 1, 7 oder 30 Tagen von der Uhr löschen.
+- Windows: „Lokale Modelle“ markiert die Modelle, die deine Einstellungen verwenden, mit „(In Verwendung)“.
 
 ### Geändert
 
@@ -34,6 +36,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Löschen, Sicherungen und ersetzte Kopien gehen in großen Ordnern schneller.
 - Windows und Android: Die Wellenform einer Aufnahme wird gemerkt, erneutes Öffnen geht dadurch schneller.
 - Uhr: Der Bildschirm bleibt nur während einer Aufnahme an, nicht mehr die ganze Zeit, in der Jotter offen ist.
+- Windows: Unklare Wörter im Transkript stehen in richtigen Anführungszeichen, „Wort“ auf Deutsch, sonst “Wort”.
 
 ### Behoben
 

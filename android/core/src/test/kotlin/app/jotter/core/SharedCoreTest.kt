@@ -51,6 +51,11 @@ class SharedCoreTest {
             TranscriptSource.decide(TranscriptSource.decode(str(c["local"])), bool(c["dirty"]), TranscriptSource.decode(str(c["remote"]))).name)
     }
 
+    @org.junit.jupiter.api.Test fun annotationRules() {
+        for (c in SharedCases.file("annotations.json").getValue("strip").jsonArray.map { it.jsonObject })
+            assertEquals(str(c["expect"]), Annotations.strip(str(c["text"])!!))
+    }
+
     @org.junit.jupiter.api.Test fun starRules() {
         val all = SharedCases.file("stars.json")
         fun cases(section: String) = all.getValue(section).jsonArray.map { it.jsonObject }

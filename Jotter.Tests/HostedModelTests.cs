@@ -184,6 +184,21 @@ public class HostedModelTests
         Assert.False(Assert.Single(hosts).Killed);
     }
 
+    [Fact] public async Task Cancelling_a_download_is_a_cancel_and_the_next_run_asks_for_it_again()
+    {
+        var hosts = 0;
+        var downloads = 0;
+        var missing = Path.Combine(Path.GetTempPath(), "jotter-missing-" + Guid.NewGuid());
+        using var cancel = new CancellationTokenSource();
+        await using var t = new HostedTranscriber(_ => { hosts++; return new FakeHost((_, _, _) => Task.FromResult(Heard("x")),
+                calls => calls.Download("https://example.test/m.bin", missing, ProgressKind.DownloadingWhisper, default)); },
+            "models", "de", GgmlType.Small, download: async (_, _, _, ct) => { if (downloads++ == 0) { cancel.Cancel(); await Task.Delay(Timeout.Infinite, ct); } });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => t.TranscribeAsync(Audio, cancel.Token));
+        Assert.False(t.Failed);
+        Assert.Equal("x", await t.TranscribeAsync(Audio));
+        Assert.Equal((2, 1), (downloads, hosts));
+    }
+
     [Fact] public async Task The_helper_leaves_downloads_to_Jotter()
     {
         var fetched = new List<string>();

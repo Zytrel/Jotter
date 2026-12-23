@@ -11,7 +11,7 @@ public static class Annotations
 {
     // Square brackets never hold speech; round ones only as an unclear mark ("word"?), which may itself sit in an annotation.
     static readonly Regex Bracketed = new(@"\[[^\[\]]*\]", RegexOptions.Compiled);
-    static readonly Regex Parenthesized = new(@"\(\s*(?:[\p{L} ]+|\(""[^""]*""\?\))\s*\)", RegexOptions.Compiled);
+    static readonly Regex Parenthesized = new(@"\(\s*(?:[\p{L} ]+|\([""„“][^""„“”]*[""“”]\?\))\s*\)", RegexOptions.Compiled);
     static readonly Regex Starred = new(@"\*[\p{L} ]+\*|♪+", RegexOptions.Compiled);
     static readonly Regex Spaces = new(@"\s+", RegexOptions.Compiled);
 

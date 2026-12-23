@@ -16,6 +16,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### New
 
+- Windows: a Cancel button stops a model download or a local transcription.
 - Windows and Android: star a recording to protect it from deleting, by hand or by clean-up; stars sync through Google Drive.
 - Windows and Android: an info button shows file name, format, bitrate and more about a recording, including how it was transcribed and whether it is synced.
 - Windows: notes transcribed locally because the online service was briefly away are transcribed again online by themselves. Edited notes stay as they are.
@@ -23,6 +24,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Watch: "Recordings" in the menu lists what is still on the watch, to play or delete it.
 - Watch: the player has buttons for quieter and louder and shows the volume.
 - Watch: with "Delete after sync" off, sent recordings can be deleted from the watch after 1, 7 or 30 days.
+- Windows: "Local models" marks the models your settings use with "(In-Use)".
 
 ### Changed
 
@@ -34,6 +36,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: deleting, backups and replaced copies are faster in large folders.
 - Windows and Android: the waveform of a recording is remembered, so opening it again is faster.
 - Watch: the screen stays on only during a recording, no longer the whole time Jotter is open.
+- Windows: unclear words in transcripts are marked with proper quotation marks, „word“ in German and “word” otherwise.
 
 ### Fixed
 

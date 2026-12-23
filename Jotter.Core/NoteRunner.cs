@@ -13,12 +13,14 @@ public sealed class ScanPlan
     /// <summary>Transcript-only notes: title and date from the text.</summary>
     public HashSet<string> Retitle { get; } = new(FileNames.Comparer);
 
-    public static ScanPlan Build(IReadOnlyCollection<string> files, NoSpeechMemory noSpeech)
+    /// <param name="skip">Recordings the user cancelled: left alone until they change or the app starts again.</param>
+    public static ScanPlan Build(IReadOnlyCollection<string> files, NoSpeechMemory noSpeech, NoSpeechMemory? skip = null)
     {
         var plan = new ScanPlan();
         plan.Todo.AddRange(NoteProcessor.FindNew(files).Where(f => !noSpeech.Contains(f)));
         foreach (var f in NoteProcessor.FindUntranscribed(files).Where(f => !noSpeech.Contains(f))) { plan.TranscribeOnly.Add(f); plan.Todo.Add(f); }
         foreach (var f in NoteProcessor.FindUnnamedOrphanTranscripts(files).Where(f => !noSpeech.Contains(f))) { plan.Retitle.Add(f); plan.Todo.Add(f); }
+        if (skip != null) plan.Todo.RemoveAll(skip.Contains);
         return plan;
     }
 
