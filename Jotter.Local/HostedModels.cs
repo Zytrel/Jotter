@@ -245,7 +245,7 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
         this.report = report;
         this.askRepair = askRepair;
         UsesGpu = useGpu;
-        host = new(launch);
+        host = new(launch, cpuOnly: !useGpu);   // on the CPU the graphics card runtime and driver are not loaded at all
         tasks = new(AskAsync, fallback, wordByWord: true);
     }
 
