@@ -187,6 +187,7 @@ public static class Strings
         ["Yes"] = ("Yes", "Ja"),
         ["No"] = ("No", "Nein"),
         ["Cancel"] = ("Cancel", "Abbrechen"),
+        ["Cancelling"] = ("Cancelling…", "Wird abgebrochen…"),
         ["TrayOpen"] = ("Open", "Öffnen"),
         ["TrayNewNotes"] = ("Jotter - new notes", "Jotter - neue Notizen"),
         ["TrayExit"] = ("Exit", "Beenden"),
