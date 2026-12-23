@@ -14,6 +14,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Behoben
 
+- Windows und Android: Titel werden nicht mehr komplett kleingeschrieben.
 - Windows: Mit der Maus geklickte Knöpfe bleiben nicht mehr hervorgehoben, zum Beispiel der Info-Knopf nach dem Öffnen über den Tray.
 
 ## 1.1.4-Alpha1 (2026-12-22)

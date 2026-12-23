@@ -352,6 +352,25 @@ public class LlmHelperTests
     [InlineData("E-Mail-Adresse ändern", "E-Mail-Adresse ändern")]
     public void CleansTitle(string raw, string expected) => Assert.Equal(expected, Jotter.Core.TextTasks.CleanTitle(raw));
 
+    [Theory]
+    [InlineData("spenden motivation demo", "Das ist die Demo zur Spenden Motivation.", "Spenden Motivation Demo")]
+    [InlineData("akku vom iphone tauschen", "iPhone ist leer. Ich muss den Akku vom iPhone tauschen.", "Akku vom iPhone tauschen")]
+    [InlineData("iPhone Akku tauschen", "der akku", "iPhone Akku tauschen")]
+    [InlineData("morgen zahnarzt anrufen", "Morgen muss ich den Zahnarzt anrufen. Ich rufe morgen an.", "Morgen Zahnarzt anrufen")]   // a sentence start proves nothing
+    [InlineData("spenden demo", "spenden demo ohne jede großschreibung", "Spenden demo")]
+    [InlineData("Call Tom about the move", "call tom about the move", "Call Tom about the move")]
+    public void FixesLowercaseTitle(string title, string transcript, string expected) =>
+        Assert.Equal(expected, Jotter.Core.TextTasks.FixCase(title, transcript));
+
+    [Fact] public async Task OnlyTheLocalModelGetsTitleExamples()
+    {
+        var asked = new List<string>();
+        Task<string?> Ask(string system, string user, int max, CancellationToken ct) { asked.Add(system); return Task.FromResult<string?>("backup morgen anstoßen"); }
+        Assert.Equal("Backup morgen anstoßen", await new Jotter.Core.TextTasks(Ask, new HeuristicTitleGenerator(), wordByWord: true).GenerateAsync("x"));
+        await new Jotter.Core.TextTasks(Ask, new HeuristicTitleGenerator()).GenerateAsync("x");
+        Assert.Equal([Jotter.Core.TextTasks.LocalTitlePrompt, Jotter.Core.TextTasks.TitlePrompt], asked);
+    }
+
     [Fact] public void RejectsEmptyTitle() => Assert.Null(Jotter.Core.TextTasks.CleanTitle("  "));
 
     [Fact] public void CorrectionMustStayCloseToOriginal()

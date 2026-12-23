@@ -26,6 +26,14 @@ class NoteNamingTest {
         assertEquals("2026-12-03 0505 (3)", NoteNaming.placeholderName(t, listOf("2026-12-03 0505", "2026-12-03 0505 (2) - Titled")))
     }
 
+    @Test fun fixesLowercaseTitle() {
+        assertEquals("Spenden Motivation Demo", TextTasks.fixCase("spenden motivation demo", "Das ist die Demo zur Spenden Motivation."))
+        assertEquals("Akku vom iPhone tauschen", TextTasks.fixCase("akku vom iphone tauschen", "iPhone ist leer. Ich muss den Akku vom iPhone tauschen."))
+        assertEquals("iPhone Akku tauschen", TextTasks.fixCase("iPhone Akku tauschen", "der akku"))
+        assertEquals("Morgen Zahnarzt anrufen", TextTasks.fixCase("morgen zahnarzt anrufen", "Morgen muss ich den Zahnarzt anrufen. Ich rufe morgen an."))
+        assertEquals("Spenden demo", TextTasks.fixCase("spenden demo", "spenden demo ohne jede großschreibung"))
+    }
+
     @Test fun heuristicAndCleanTitle() {
         assertEquals("Buy milk tomorrow", HeuristicTitle.generate("so I need to buy milk tomorrow. And more"))
         assertEquals("My title", TextTasks.cleanTitle("Title: \"My title.\""))
