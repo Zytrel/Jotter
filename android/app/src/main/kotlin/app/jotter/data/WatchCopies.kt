@@ -25,7 +25,7 @@ class WatchCopies(context: Context) {
             val o = JSONObject(text)
             WatchCopy(
                 id, o.getString("node"), o.getString("name"), o.getString("sha"), o.optString("stamp"), o.getLong("at"), o.optBoolean("pending"),
-                o.optString("text"), o.optString("file"), o.optString("textStamp"), o.optString("textWant"), o.optString("folder"),
+                o.optString("text"), o.optString("file"), o.optString("textStamp"), o.optString("textWant"), o.optString("folder"), o.optString("miss"),
             )
         }.getOrNull()
     }
@@ -36,7 +36,7 @@ class WatchCopies(context: Context) {
         all().sortedByDescending { it.at }.drop(MAX).forEach { forget(it.id) }
     }
 
-    fun renamed(folder: String, from: String, to: String) = change({ it.inFolder(folder) && it.name == from }) { it.copy(name = to, stamp = "", fileSha = "") }
+    fun renamed(folder: String, from: String, to: String) = change({ it.mayBeIn(folder) && it.name == from }) { it.renamedTo(folder, to) }
 
     /** A file left the inbox for the audio folder. */
     fun flushed(folder: String, from: String, to: String) = change({ it.pending && it.name == from }) { it.copy(name = to, pending = false, folder = folder) }
@@ -50,6 +50,9 @@ class WatchCopies(context: Context) {
             it.copy(folder = copy.folder, stamp = "", textStamp = "")
         else it
     }
+
+    /** The file [key] is not the one an entry without a folder came from. */
+    fun missed(id: String, key: String) = update(id) { it.copy(miss = key) }
 
     /** The file as it is now ([stamp]: size and time) holds [fileSha]. */
     fun hashed(id: String, stamp: String, fileSha: String) = update(id) { it.copy(stamp = stamp, fileSha = fileSha) }
@@ -77,7 +80,7 @@ class WatchCopies(context: Context) {
 
     private fun put(c: WatchCopy) {
         val o = JSONObject().put("node", c.node).put("name", c.name).put("sha", c.sha).put("stamp", c.stamp).put("at", c.at).put("pending", c.pending)
-            .put("text", c.textSha).put("file", c.fileSha).put("textStamp", c.textStamp).put("textWant", c.textWant).put("folder", c.folder)
+            .put("text", c.textSha).put("file", c.fileSha).put("textStamp", c.textStamp).put("textWant", c.textWant).put("folder", c.folder).put("miss", c.miss)
         prefs.edit().putString(c.id, o.toString()).apply()
     }
 

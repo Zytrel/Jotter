@@ -61,14 +61,18 @@ object WatchReturn {
             // Not while a recording is being rewritten.
             WearProcessWorker.processLock.withLock {
                 // One listing tells which files changed; only those are read.
-                val known = copies.all().filter { !it.pending && it.node in inReach && (it.folder.isEmpty() || it.inFolder(store.treeUri)) }
+                val known = copies.all().filter { !it.pending && it.node in inReach && it.mayBeIn(store.treeUri) }
                 if (known.isEmpty()) return@withLock
                 val files = runCatching { store.watchFiles() }.getOrElse { return@withLock }
                 for (entry in known) {
                     currentCoroutineContext().ensureActive()
                     val file = files[entry.name] ?: continue
                     val digest by lazy(LazyThreadSafetyMode.NONE) { store.audioDigest(file.file) }
-                    val copy = runCatching { entry.verifiedIn(store.treeUri) { digest } }.getOrNull() ?: continue
+                    val miss = entry.missKey(store.treeUri, file.size, file.modified)
+                    if (entry.folder.isEmpty() && miss.isNotEmpty() && miss == entry.miss) continue
+                    // A failed read says nothing about the file: it is tried again at the next look.
+                    val checked = runCatching { entry.verifiedIn(store.treeUri) { digest } }.getOrElse { continue }
+                    val copy = checked ?: run { copies.missed(entry.id, miss); continue }
                     if (entry.folder.isEmpty()) copies.bind(copy)
                     textMessage(store, copies, copy, files[copy.name.substringBeforeLast('.') + ".txt"])?.let { messages += it }
                     if (!settings.watchReturn) continue

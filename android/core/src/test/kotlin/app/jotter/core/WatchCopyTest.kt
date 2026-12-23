@@ -37,6 +37,22 @@ class WatchCopyTest {
         }
     }
 
+    @Test fun anOlderCopyFollowsARenameAndCanStillBeLinked() {
+        val old = saved.copy(folder = "")
+        val renamed = old.renamedTo("folder-a", "b.m4a")
+        assertEquals("b.m4a", renamed.name)
+        assertTrue(renamed.mayBeIn("folder-a"))
+        assertTrue(renamed.verifiedIn("folder-a") { "cd" }!!.inFolder("folder-a"))
+        assertEquals("", saved.renamedTo("folder-a", "b.m4a").fileSha)
+        assertFalse(saved.mayBeIn("folder-b"))
+    }
+
+    @Test fun aMissIsRememberedOnlyForAFileWithATime() {
+        val old = saved.copy(folder = "")
+        assertEquals("folder-a|a.m4a|10|5", old.missKey("folder-a", 10, 5))
+        assertEquals("", old.missKey("folder-a", 10, 0))
+    }
+
     @Test fun anUnknownTimestampCannotHideASameSizeEdit() {
         assertEquals("CD", saved.cachedAudio(10, 5))
         assertNull(saved.cachedAudio(9, 5))
