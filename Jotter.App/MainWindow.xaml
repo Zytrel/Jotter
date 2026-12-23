@@ -294,8 +294,14 @@
     <Border x:Name="ProgressStrip" Grid.Row="1" Visibility="Collapsed" Padding="20,10" Background="{DynamicResource Panel}"
             BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
       <StackPanel>
-        <TextBlock x:Name="PhaseText" TextTrimming="CharacterEllipsis" FontSize="13" MouseLeftButtonUp="PhaseText_Click"/>
-        <ProgressBar x:Name="Bar" Height="3" Margin="0,8,0,0" Minimum="0" Maximum="100" Foreground="{DynamicResource Gold}" Background="{DynamicResource Line}" BorderThickness="0"/>
+        <!-- Cancel sits at the right end of the phase text and the bar -->
+        <DockPanel>
+          <Button x:Name="CancelBtn" DockPanel.Dock="Right" Style="{StaticResource GhostButton}" BorderBrush="{DynamicResource Line}" Height="28" Margin="16,0,0,0" FontSize="12" VerticalAlignment="Center" Visibility="Collapsed" Click="Cancel_Click"/>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock x:Name="PhaseText" TextTrimming="CharacterEllipsis" FontSize="13" MouseLeftButtonUp="PhaseText_Click"/>
+            <ProgressBar x:Name="Bar" Height="3" Margin="0,8,0,0" Minimum="0" Maximum="100" Foreground="{DynamicResource Gold}" Background="{DynamicResource Line}" BorderThickness="0"/>
+          </StackPanel>
+        </DockPanel>
         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
           <TextBlock x:Name="LogLink" FontSize="12" Visibility="Collapsed" VerticalAlignment="Center">
             <Hyperlink x:Name="LogHyperlink" Foreground="{DynamicResource Accent}" Click="OpenLog_Click"/>
@@ -339,7 +345,7 @@
             <ListBox.ItemTemplate>
               <DataTemplate>
                 <Grid>
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <!-- Gold dot: new note that was not opened yet. -->
                   <Ellipse Width="7" Height="7" Margin="0,0,10,0" VerticalAlignment="Center" Fill="{DynamicResource Gold}"
                            Visibility="{Binding Converter={x:Static local:NoteRow.Dot}}"
@@ -355,6 +361,16 @@
                   <Button Grid.Column="2" Style="{StaticResource StarButton}" Click="Star_Click"
                           ToolTip="{Binding Converter={x:Static local:NoteRow.StarTip}}"
                           AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.StarTip}}"/>
+                  <!-- Only what needs attention: a clock while waiting, a warning sign after a failure. After the star. -->
+                  <Grid Grid.Column="3" Width="16" Height="16" Margin="10,0,0,0" VerticalAlignment="Center" Background="Transparent"
+                        Visibility="{Binding Converter={x:Static local:NoteRow.StatusVisibility}}"
+                        ToolTip="{Binding Converter={x:Static local:NoteRow.StatusTip}}">
+                    <Path Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                          Data="M12,2 A10,10 0 1 1 11.99,2 Z M12,6.5 L12,12 L15.5,14"
+                          Visibility="{Binding Converter={x:Static local:NoteRow.Waiting}}"/>
+                    <Path Stretch="Uniform" Fill="{DynamicResource Danger}" Data="F0 M1,21 L12,2 L23,21 Z M11,10 H13 V14 H11 Z M11,16 H13 V18 H11 Z"
+                          Visibility="{Binding Converter={x:Static local:NoteRow.Failed}}"/>
+                  </Grid>
                 </Grid>
               </DataTemplate>
             </ListBox.ItemTemplate>

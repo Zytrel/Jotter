@@ -6,6 +6,12 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
+## Unreleased
+
+### Neu
+
+- Windows und Android: Das Info-Fenster zeigt bei lokal transkribierten Notizen auch, ob die Grafikkarte (GPU) oder der Prozessor (CPU) gerechnet hat.
+
 ### Behoben
 
 - Windows: Mit der Maus geklickte Knöpfe bleiben nicht mehr hervorgehoben, zum Beispiel der Info-Knopf nach dem Öffnen über den Tray.
@@ -14,6 +20,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Neu
 
+- Windows: ein Abbrechen-Knopf stoppt einen Modell-Download oder eine lokale Transkription.
 - Windows und Android: Ein Stern schützt eine Aufnahme vor dem Löschen, von Hand oder beim Aufräumen; Sterne werden über Google Drive abgeglichen.
 - Windows und Android: Ein Info-Knopf zeigt Dateiname, Format, Bitrate und mehr zur Aufnahme, auch wie sie transkribiert wurde und ob sie synchronisiert ist.
 - Windows: Notizen, die nur wegen eines kurzen Ausfalls des Online-Dienstes lokal transkribiert wurden, werden von selbst online neu transkribiert. Bearbeitete Notizen bleiben, wie sie sind.
@@ -21,9 +28,11 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Uhr: „Aufnahmen“ im Menü zeigt, was noch auf der Uhr liegt, zum Abspielen und Löschen.
 - Uhr: Der Player hat Knöpfe für leiser und lauter und zeigt die Lautstärke.
 - Uhr: Ist „Nach Sync löschen“ aus, lassen sich gesendete Aufnahmen nach 1, 7 oder 30 Tagen von der Uhr löschen.
+- Windows: „Lokale Modelle“ markiert die Modelle, die deine Einstellungen verwenden, mit „(In Verwendung)“.
 
 ### Geändert
 
+- Windows und Android: Die Liste zeigt eine Uhr für wartende und ein Warnzeichen für fehlgeschlagene Aufnahmen; fertige haben kein Symbol.
 - Windows: Die Grafikkarte wird über Vulkan genutzt; CUDA muss nicht mehr installiert werden, und der Installer ist kleiner.
 - Windows: Die lokale KI läuft als eigenes Programm, Jotter.LocalAI.exe; ein Problem mit der Grafikkarte beendet Jotter nicht mehr.
 - Windows: Auf einer GeForce GTX 970 oder 980 transkribiert „Automatisch“ jetzt mit Large v3 Turbo auf der Grafikkarte, notfalls mit Small auf der CPU.
@@ -31,9 +40,11 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Löschen, Sicherungen und ersetzte Kopien gehen in großen Ordnern schneller.
 - Windows und Android: Die Wellenform einer Aufnahme wird gemerkt, erneutes Öffnen geht dadurch schneller.
 - Uhr: Der Bildschirm bleibt nur während einer Aufnahme an, nicht mehr die ganze Zeit, in der Jotter offen ist.
+- Windows: Unklare Wörter im Transkript stehen in richtigen Anführungszeichen, „Wort“ auf Deutsch, sonst “Wort”.
 
 ### Behoben
 
+- Windows: ein Modell-Download wird nach einer kurzen Störung von Server oder Netz erneut versucht und macht dort weiter, wo er war.
 - Windows und Android: Eine lange Aufnahme kommt auch über eine langsame Verbindung in Google Drive an, statt nach zehn Minuten abzubrechen und bei jedem Abgleich neu zu beginnen.
 - Windows: Ein Download aus Google Drive, der hängen bleibt, hält den Abgleich nicht mehr auf.
 - Android: Der stündliche Abgleich im Hintergrund wartet, solange eine Aufnahme transkribiert oder bearbeitet wird.
@@ -48,6 +59,9 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: Eine einmal abgelehnte Anfrage an Google Drive verlangt nicht mehr sofort eine neue Anmeldung.
 - Windows: Kopfhörer abziehen während der Wiedergabe kann Jotter nicht mehr beenden.
 - Android: Zwei seltene Abstürze beim Öffnen und Abspielen einer Notiz sind behoben.
+- Windows: Ein einzelner Hänger der Grafikkarte stellt die Einstellung nicht mehr von „Automatisch“ auf „Nur CPU“.
+- Windows: Rechnet das KI-Modell auf dem Prozessor, wird der Grafiktreiber nicht mehr geladen.
+- Windows: Das lokale KI-Modell korrigiert unklare Wörter jetzt wirklich, auch in langen Transkripten.
 
 ## 1.1.3-Alpha3 (2026-12-22)
 

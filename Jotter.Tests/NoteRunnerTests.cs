@@ -1,5 +1,26 @@
 using Jotter.Core;
 
+public class CancelledRecordingTests
+{
+    [Fact] public void A_cancelled_recording_waits_while_a_new_one_is_processed()
+    {
+        var dir = Directory.CreateTempSubdirectory("jotter-cancelled").FullName;
+        try
+        {
+            var old = Path.Combine(dir, "Recording 2026-12-23 12-00.m4a");
+            var added = Path.Combine(dir, "Recording 2026-12-23 12-05.m4a");
+            File.WriteAllText(old, "a");
+            var cancelled = new NoSpeechMemory();
+            cancelled.Add(old);
+            Assert.False(NoteProcessor.HasPending(dir, new(), new(), cancelled));
+            File.WriteAllText(added, "b");
+            Assert.True(NoteProcessor.HasPending(dir, new(), new(), cancelled));
+            Assert.Equal([added], ScanPlan.Build(NoteProcessor.ListFiles(dir), new(), cancelled).Todo);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}
+
 public class NoteRunnerTests : IDisposable
 {
     readonly string dir = Directory.CreateTempSubdirectory("jotter").FullName;
@@ -53,6 +74,9 @@ public class NoteRunnerTests : IDisposable
         Assert.Contains("boom", r.LastError);
         Assert.Equal(2, t.Calls);
         Assert.Single(plan.Todo.Where(failed.Contains));
+        var statuses = ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech).Statuses(failed);
+        Assert.Equal(NoteStatus.Failed, Assert.Single(statuses).Value);   // the other one is done and has no mark
+        Assert.Equal(NoteStatus.Waiting, Assert.Single(ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech).Statuses(new NoSpeechMemory())).Value);
     }
 
     [Fact] public async Task Stop_request_ends_the_run_before_the_next_file()

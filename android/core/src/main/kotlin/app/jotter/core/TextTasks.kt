@@ -21,7 +21,7 @@ object TextTasks {
  */
 object Annotations {
     private val bracketed = Regex("""\[[^\[\]]*\]""")
-    private val parenthesized = Regex("""\(\s*(?:[\p{L} ]+|\("[^"]*"\?\))\s*\)""")
+    private val parenthesized = Regex("""\(\s*(?:[\p{L} ]+|\(["„“][^"„“”]*["“”]\?\))\s*\)""")
     private val starred = Regex("""\*[\p{L} ]+\*|♪+""")
     private val spaces = Regex("""\s+""")
 
