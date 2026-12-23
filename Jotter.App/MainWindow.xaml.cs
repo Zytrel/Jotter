@@ -1167,7 +1167,7 @@ public partial class MainWindow : Window
     // The loaded models live across runs: loading takes seconds (Whisper) to much longer (AI model), so a run reuses them.
     HostedTranscriber? whisperCache; string? whisperKey;
     HostedLlm? llmCache;
-    static readonly HostLauncher Helper = cpuOnly => new HostProcess(Environment.ProcessPath!, cpuOnly);
+    static readonly HostLauncher Helper = cpuOnly => new HostProcess(System.IO.Path.Combine(AppContext.BaseDirectory, HostProcess.Program), cpuOnly);
     Action<string>? currentWarn;
     bool modelLoadBlocked;
 

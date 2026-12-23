@@ -7,11 +7,13 @@ using Jotter.Core;
 namespace Jotter.Local;
 
 /// <summary>
-/// The helper is Jotter's own program, started with <see cref="Argument"/>: no window, two private pipes, and it ends with
+/// The helper is <see cref="Program"/>, started with <see cref="Argument"/>: no window, two private pipes, and it ends with
 /// Jotter (it sees the pipe close; on Windows a job object also ends it when Jotter is killed in the middle of its work).
 /// </summary>
 public sealed class HostProcess : IHostLink
 {
+    /// <summary>The helper's file name, next to Jotter's.</summary>
+    public const string Program = "Jotter.LocalAI.exe";
     public const string Argument = "--model-host";
     const string CpuOnly = "--cpu-only";
 
@@ -25,11 +27,11 @@ public sealed class HostProcess : IHostLink
 
     static readonly object Starting = new();   // one start at a time: a helper must not inherit another helper's pipes
 
-    public HostProcess(string program, bool cpuOnly)
+    public HostProcess(string path, bool cpuOnly)
     {
         lock (Starting)
         {
-            var start = new ProcessStartInfo(program) { UseShellExecute = false, CreateNoWindow = true };
+            var start = new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true };
             foreach (var a in new[] { Argument, to.GetClientHandleAsString(), from.GetClientHandleAsString() }) start.ArgumentList.Add(a);
             if (cpuOnly) start.ArgumentList.Add(CpuOnly);
             try

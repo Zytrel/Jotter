@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The helper process for the local models. A program of its own, next to Jotter.App.exe: only it uses the graphics card,
+    so tools with per-program rules (power savers, firewalls) can treat it apart from Jotter. Its name and place are what
+    such rules hang on: do not change them. Published with the app, whose runtime and DLLs it shares.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <ApplicationIcon>..\Jotter.App\Assets\Jotter.ico</ApplicationIcon>
+    <AssemblyTitle>Jotter Local AI</AssemblyTitle>
+    <Product>Jotter</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Jotter.Core\Jotter.Core.csproj" />
+    <ProjectReference Include="..\Jotter.Local\Jotter.Local.csproj" />
+    <!-- As in the App project: the colliding CPU variants are excluded, the App ships ggml-cpu.dll in folders of their own. -->
+    <PackageReference Include="LLamaSharp.Backend.Cpu" Version="0.25.0" ExcludeAssets="all" />
+    <Compile Include="..\Jotter.App\HardwareInfo.cs" Link="HardwareInfo.cs" />
+  </ItemGroup>
+</Project>

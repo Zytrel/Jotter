@@ -13,6 +13,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jotter.Avalonia", "Jotter.A
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jotter.Local", "Jotter.Local\Jotter.Local.csproj", "{924ACB51-11C9-4E44-94E3-8F059E326C57}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jotter.LocalAI", "Jotter.LocalAI\Jotter.LocalAI.csproj", "{B77EA132-323E-4B23-BD03-73D63EC2DF87}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -83,6 +85,18 @@ Global
 		{924ACB51-11C9-4E44-94E3-8F059E326C57}.Release|x64.Build.0 = Release|Any CPU
 		{924ACB51-11C9-4E44-94E3-8F059E326C57}.Release|x86.ActiveCfg = Release|Any CPU
 		{924ACB51-11C9-4E44-94E3-8F059E326C57}.Release|x86.Build.0 = Release|Any CPU
+		{B77EA132-323E-4B23-BD03-73D63EC2DF87}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B77EA132-323E-4B23-BD03-73D63EC2DF87}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B77EA132-323E-4B23-BD03-73D63EC2DF87}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{B77EA132-323E-4B23-BD03-73D63EC2DF87}.Debug|x64.Build.0 = Debug|Any CPU
+		{B77EA132-323E-4B23-BD03-73D63EC2DF87}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{B77EA132-323E-4B23-BD03-73D63EC2DF87}.Debug|x86.Build.0 = Debug|Any CPU
+		{B77EA132-323E-4B23-BD03-73D63EC2DF87}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B77EA132-323E-4B23-BD03-73D63EC2DF87}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B77EA132-323E-4B23-BD03-73D63EC2DF87}.Release|x64.ActiveCfg = Release|Any CPU
+		{B77EA132-323E-4B23-BD03-73D63EC2DF87}.Release|x64.Build.0 = Release|Any CPU
+		{B77EA132-323E-4B23-BD03-73D63EC2DF87}.Release|x86.ActiveCfg = Release|Any CPU
+		{B77EA132-323E-4B23-BD03-73D63EC2DF87}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

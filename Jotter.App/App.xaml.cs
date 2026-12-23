@@ -15,13 +15,6 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         PlatformServices.Register();
-        if (e.Args.Length >= 3 && e.Args[0] == HostProcess.Argument)
-        {
-            // A helper for the local models: no window, no single-instance check, no log file of its own.
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            new Thread(() => HostProcess.RunHelper(e.Args, PlatformServices.GpuBackend)) { IsBackground = false }.Start();
-            return;
-        }
         Jotter.Core.Log.Init(Settings.LogPath);
         Jotter.Core.Log.Info("Jotter " + VersionInfo.Text);
         // Unexpected errors: log, tell the user what happened, then close cleanly (tray icon removed, models released).

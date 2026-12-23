@@ -93,6 +93,14 @@ begin
   end;
 end;
 
+// The helper with the local models ends with Jotter; one that is left over must not keep its files locked.
+procedure EndLocalAI();
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Jotter.LocalAI.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
 // Asks a running Jotter to quit (it finishes cleanly), and ends the process if that does not work: versions before
 // Alpha3 do not listen for the request, and closing their window only hides it in the tray.
 function CloseJotter(): Boolean;
@@ -101,7 +109,11 @@ var
   ResultCode: Integer;
 begin
   Result := True;
-  if not JotterRunning() then exit;
+  if not JotterRunning() then
+  begin
+    EndLocalAI();
+    exit;
+  end;
   if SuppressibleMsgBox(CustomMessage('JotterRunning'), mbInformation, MB_OKCANCEL, IDOK) <> IDOK then
   begin
     Result := False;
@@ -119,6 +131,7 @@ begin
     Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Jotter.App.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     WaitForJotterExit(10);
   end;
+  EndLocalAI();
   Sleep(500);   // let Windows release the program files
   Result := not JotterRunning();
 end;
