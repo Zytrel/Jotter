@@ -48,6 +48,12 @@ german.JotterStillRunning=Jotter konnte nicht beendet werden. Beende es (Rechtsk
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+; Versions before 1.1.4 used CUDA. Its files (about 670 MB) must not stay behind: Whisper.net would find and prefer them.
+; Only these names in Jotter's own program folder; settings, models and recordings are elsewhere.
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\runtimes\cuda"
+Type: files; Name: "{app}\ggml-cuda*.dll"
+
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
