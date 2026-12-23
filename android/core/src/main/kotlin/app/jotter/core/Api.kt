@@ -77,7 +77,7 @@ class OpenAiCompatClient(
         )
         val content = parseObject(body)["choices"]?.jsonArray?.firstOrNull()?.jsonObject
             ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
-        return TextTasks.cleanTitle(content)
+        return TextTasks.cleanTitle(content)?.let { TextTasks.fixCase(it, transcript) }
     }
 
     /** Every model this key may use; fails with code 401 when the provider rejects the key. Only the key is sent. */

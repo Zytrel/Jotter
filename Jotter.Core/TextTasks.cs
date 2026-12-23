@@ -12,6 +12,11 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
     public const string TitlePrompt =
         "You write short titles for voice notes. Answer with the title only: 3 to 7 words separated by spaces, in the same language as the note, normal spelling and capitalisation, no quotes, no hyphens between the words, no trailing period.";
 
+    /// <summary>The small local model often answers all in lowercase; two examples make it write normally.</summary>
+    public const string LocalTitlePrompt = TitlePrompt +
+        "\nExamples:\nNote: ich muss noch die reifen wechseln lassen bevor es schneit\nTitle: Reifen vor dem Schnee wechseln" +
+        "\nNote: remind me to send Tom the photos from the trip\nTitle: Send Tom the trip photos";
+
     public const string CorrectPrompt =
         "You correct speech-to-text transcripts. Passages the recognizer was unsure about are written as (\"word\"?). " +
         "Replace each such passage with the most likely correct word given the context and keep the original in parentheses directly behind it, " +
@@ -80,8 +85,8 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
     public async Task<string> GenerateAsync(string transcript, CancellationToken ct = default)
     {
         var text = transcript.Length > 3000 ? transcript[..3000] : transcript;
-        var answer = await ask(TitlePrompt, text, 24, ct);
-        return CleanTitle(answer) ?? fallbackTitles.Generate(transcript);
+        var answer = await ask(wordByWord ? LocalTitlePrompt : TitlePrompt, text, 24, ct);
+        return CleanTitle(answer) is { } title ? FixCase(title, transcript) : fallbackTitles.Generate(transcript);
     }
 
     /// <summary>
@@ -230,6 +235,33 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
         var ratio = (double)corrected.Length / original.Length;
         return ratio is > 0.8 and < 1.6 && corrected.Contains("(\"");
     }
+
+    /// <summary>
+    /// Capitalises a title the model wrote in lowercase: a word the transcript writes with capitals inside a sentence (a
+    /// German noun, a name, "iPhone") gets that spelling, and the title starts with a capital. Words the model wrote with
+    /// a capital stay as they are.
+    /// </summary>
+    public static string FixCase(string title, string transcript)
+    {
+        var seen = new Dictionary<string, (string Spelling, int Score)>(StringComparer.OrdinalIgnoreCase);
+        foreach (Match m in Word.Matches(transcript))
+        {
+            var word = m.Value;
+            var mixed = word.Skip(1).Any(char.IsUpper);   // "iPhone", "DKMS": meant like that anywhere
+            var before = transcript.AsSpan(0, m.Index).TrimEnd(" \t\r\"'„“”(");
+            var startsSentence = before.IsEmpty || ".!?…:\n".Contains(before[^1]);
+            if (startsSentence && !mixed) continue;   // the capital there says nothing about the word
+            var (spelling, score) = seen.GetValueOrDefault(word, (word, 0));
+            var capital = word.Any(char.IsUpper);
+            seen[word] = (capital ? word : spelling, score + (capital ? 1 : -1));
+        }
+        title = Word.Replace(title, m =>
+            !m.Value.Any(char.IsUpper) && seen.TryGetValue(m.Value, out var known) && known.Score > 0 ? known.Spelling : m.Value);
+        var first = title.Split(' ')[0];
+        return first.Any(char.IsUpper) ? title : char.ToUpper(title[0]) + title[1..];
+    }
+
+    static readonly Regex Word = new(@"[\p{L}\p{M}\p{N}]+");
 
     public static string? CleanTitle(string? raw)
     {

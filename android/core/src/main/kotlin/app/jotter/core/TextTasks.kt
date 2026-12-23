@@ -3,7 +3,34 @@ package app.jotter.core
 /** Title helpers shared by all backends. Prompts match the desktop app. */
 object TextTasks {
     const val TITLE_PROMPT =
-        "You write short titles for voice notes. Answer with the title only: 3 to 7 words, in the same language as the note, no quotes, no trailing period."
+        "You write short titles for voice notes. Answer with the title only: 3 to 7 words separated by spaces, in the same language as the note, normal spelling and capitalisation, no quotes, no hyphens between the words, no trailing period."
+
+    private val word = Regex("""[\p{L}\p{M}\p{N}]+""")
+
+    /**
+     * Capitalises a title the model wrote in lowercase: a word the transcript writes with capitals inside a sentence (a
+     * German noun, a name, "iPhone") gets that spelling, and the title starts with a capital. Words the model wrote with
+     * a capital stay as they are. Same rule as the desktop app (Jotter.Core TextTasks.FixCase).
+     */
+    fun fixCase(title: String, transcript: String): String {
+        val seen = HashMap<String, Pair<String, Int>>()
+        for (m in word.findAll(transcript)) {
+            val w = m.value
+            val mixed = w.drop(1).any { it.isUpperCase() }   // "iPhone", "DKMS": meant like that anywhere
+            val before = transcript.substring(0, m.range.first).trimEnd(' ', '\t', '\r', '"', '\'', '„', '“', '”', '(')
+            val startsSentence = before.isEmpty() || before.last() in ".!?…:\n"
+            if (startsSentence && !mixed) continue   // the capital there says nothing about the word
+            val (spelling, score) = seen[w.lowercase()] ?: (w to 0)
+            val capital = w.any { it.isUpperCase() }
+            seen[w.lowercase()] = (if (capital) w else spelling) to score + (if (capital) 1 else -1)
+        }
+        val fixed = word.replace(title) { m ->
+            val known = seen[m.value.lowercase()]
+            if (known != null && known.second > 0 && m.value.none { it.isUpperCase() }) known.first else m.value
+        }
+        val first = fixed.substringBefore(' ')
+        return if (first.any { it.isUpperCase() }) fixed else fixed.replaceFirstChar { it.uppercase() }
+    }
 
     fun cleanTitle(raw: String?): String? {
         if (raw.isNullOrBlank()) return null

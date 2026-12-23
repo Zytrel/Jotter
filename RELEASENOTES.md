@@ -14,6 +14,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Fixed
 
+- Windows and Android: titles no longer come out all in lowercase.
 - Windows: buttons clicked with the mouse no longer stay highlighted, for example the info button after opening from the tray.
 
 ## 1.1.4-Alpha1 (2026-12-22)
