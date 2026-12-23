@@ -36,7 +36,12 @@ public sealed class HostProcess : IHostLink
             from = new(PipeDirection.In, HandleInheritability.Inheritable);
             var start = new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true };
             foreach (var a in new[] { Argument, to.GetClientHandleAsString(), from.GetClientHandleAsString() }) start.ArgumentList.Add(a);
-            if (cpuOnly) start.ArgumentList.Add(CpuOnly);
+            if (cpuOnly)
+            {
+                start.ArgumentList.Add(CpuOnly);
+                // The text model's library starts Vulkan either way: without drivers it loads none and finds no card.
+                start.Environment["VK_LOADER_DRIVERS_DISABLE"] = "*";
+            }
             try
             {
                 process = Process.Start(start) ?? throw new InvalidOperationException("The model helper did not start.");

@@ -245,8 +245,8 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
         this.report = report;
         this.askRepair = askRepair;
         UsesGpu = useGpu;
-        host = new(launch);
-        tasks = new(AskAsync, fallback);
+        host = new(launch, cpuOnly: !useGpu);   // on the CPU the graphics card runtime and driver are not loaded at all
+        tasks = new(AskAsync, fallback, wordByWord: true);
     }
 
     async Task<string?> AskAsync(string system, string user, int maxTokens, CancellationToken ct)

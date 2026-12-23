@@ -56,6 +56,8 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: unplugging headphones during playback can no longer close Jotter.
 - Android: two rare crashes when opening or playing a note are fixed.
 - Windows: a single hang of the graphics card no longer switches the setting from "Automatic" to "CPU only".
+- Windows: with the AI model on the processor, the graphics driver is no longer loaded.
+- Windows: the local AI model now really corrects unclear words, also in long transcripts.
 
 ## 1.1.3-Alpha3 (2026-12-22)
 
