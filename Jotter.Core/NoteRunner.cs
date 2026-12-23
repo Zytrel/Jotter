@@ -1,5 +1,8 @@
 namespace Jotter.Core;
 
+/// <summary>Where a recording that a scan still has to handle stands; finished ones have no entry.</summary>
+public enum NoteStatus { Waiting, Failed }
+
 /// <summary>What one scan of the folder found to do: new recordings, named ones without transcript, and transcript-only notes.</summary>
 public sealed class ScanPlan
 {
@@ -10,13 +13,23 @@ public sealed class ScanPlan
     /// <summary>Transcript-only notes: title and date from the text.</summary>
     public HashSet<string> Retitle { get; } = new(FileNames.Comparer);
 
-    public static ScanPlan Build(IReadOnlyCollection<string> files, NoSpeechMemory noSpeech)
+    /// <param name="skip">Recordings the user cancelled: left alone until they change or the app starts again.</param>
+    public static ScanPlan Build(IReadOnlyCollection<string> files, NoSpeechMemory noSpeech, NoSpeechMemory? skip = null)
     {
         var plan = new ScanPlan();
         plan.Todo.AddRange(NoteProcessor.FindNew(files).Where(f => !noSpeech.Contains(f)));
         foreach (var f in NoteProcessor.FindUntranscribed(files).Where(f => !noSpeech.Contains(f))) { plan.TranscribeOnly.Add(f); plan.Todo.Add(f); }
         foreach (var f in NoteProcessor.FindUnnamedOrphanTranscripts(files).Where(f => !noSpeech.Contains(f))) { plan.Retitle.Add(f); plan.Todo.Add(f); }
+        if (skip != null) plan.Todo.RemoveAll(skip.Contains);
         return plan;
+    }
+
+    /// <summary>What the list marks: by name without extension, whether a note to handle waits or failed (and is unchanged since).</summary>
+    public Dictionary<string, NoteStatus> Statuses(NoSpeechMemory failedFiles)
+    {
+        var statuses = new Dictionary<string, NoteStatus>(FileNames.Comparer);
+        foreach (var path in Todo) statuses[Path.GetFileNameWithoutExtension(path)] = failedFiles.Contains(path) ? NoteStatus.Failed : NoteStatus.Waiting;
+        return statuses;
     }
 }
 

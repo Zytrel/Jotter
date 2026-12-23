@@ -156,8 +156,45 @@ public partial class MainWindow : Window
 
     /// <summary>Auto-transcribe is switched off (saved setting; off on a fresh install). Manual re-transcribe still works.</summary>
     bool autoPaused => !settings.AutoTranscribe;
-    /// <summary>Token of the run in progress (scan or manual re-transcribe); "Stop" cancels it.</summary>
+    /// <summary>Token of the run in progress (scan or manual re-transcribe); switching Auto-transcribe off or "Cancel" cancels it.</summary>
     CancellationTokenSource? runCts;
+
+    // ---- "Cancel" in the progress strip ----
+    CancellationTokenSource? updateCts;   // the download of a model update, which is no processing run
+    bool cancelRequested;   // "Cancel" was clicked; stays set until the strip is used again
+    /// <summary>
+    /// Recordings that were waiting when the user cancelled: they do not start again by themselves. "Re-transcribe", the
+    /// Auto-transcribe switch or the next start take them up again; recordings that arrive later are processed as usual.
+    /// </summary>
+    NoSpeechMemory cancelledFiles = new();
+    bool manualRun;         // the run in progress was started by "Re-transcribe"
+    ProgressKind stripPhase;
+
+    void Cancel_Click(object sender, RoutedEventArgs e)
+    {
+        if ((updateCts ?? runCts) is not { } cts || cancelRequested) return;
+        cancelRequested = true;
+        // A cancelled download must not start again for the recordings that wait for that model. (A cancelled run over the
+        // folder notes its own recordings.)
+        if (manualRun && stripPhase is ProgressKind.DownloadingWhisper or ProgressKind.DownloadingLlm) SkipWaiting();
+        Log.Info("Cancelled by the user: " + PhaseText.Text);
+        CancelBtn.IsEnabled = false;   // the model helper can take a few seconds to stop
+        PhaseText.Text = Strings.Get("Cancelling");
+        Bar.IsIndeterminate = true; HintText.Visibility = Visibility.Collapsed;
+        cts.Cancel();
+    }
+
+    void SkipWaiting()
+    {
+        try { foreach (var f in ScanPlan.Build(NoteProcessor.ListFiles(folder), noSpeech).Todo) cancelledFiles.Add(f); }
+        catch (Exception ex) { Log.Error("Looking for waiting recordings failed", ex); }
+    }
+
+    void CloseStrip()
+    {
+        CancelBtn.Visibility = Visibility.Collapsed;
+        ProgressStrip.Visibility = Visibility.Collapsed;
+    }
 
     void UpdatePauseUi()
     {
@@ -211,6 +248,7 @@ public partial class MainWindow : Window
         try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
         Log.Info(autoPaused ? "Auto-transcribe switched off by the user" : "Auto-transcribe switched on by the user");
         if (autoPaused && scanning) { StatusKey = "Pausing"; SetStatus(""); runCts?.Cancel(); }   // abort at once; nothing half-done is left behind
+        cancelledFiles = new();   // the switch is a fresh start either way
         UpdatePauseUi();
         if (!autoPaused) _ = ScanAndProcessAsync();
     }
@@ -395,7 +433,7 @@ public partial class MainWindow : Window
         if (!SaveTranscript()) return;
         var folderBefore = folder;
         var driveBefore = settings.Drive.Usable ? settings.Drive.FolderId : "";   // the Drive dialog saves its settings at once, so the old folder has to be noted before
-        var dlg = new SettingsWindow(settings, ModelsDir, () => ModelManager.InUse(scanning, PlannedWhisper().Model, settings.UseLlm), update, channel => CheckUpdatesAsync(manual: true, channel), SaveDriveNow, openDrive).OwnedBy(this);
+        var dlg = new SettingsWindow(settings, ModelsDir, ModelUse, update, channel => CheckUpdatesAsync(manual: true, channel), SaveDriveNow, openDrive).OwnedBy(this);
         // The window may delete or replace model files: release the loaded models first (they are loaded again at the next run).
         if (!scanning) DisposeModels();
         // The settings open as a sheet on the right side of this window; the rest is dimmed meanwhile.
@@ -575,7 +613,7 @@ public partial class MainWindow : Window
         {
             if (!AudioFolder.IsUsable(folder)) return;
             RefreshList();
-            if (!autoPaused && ProcessingActive && (NoteProcessor.HasPending(folder, noSpeech, failedFiles) || (settings.Api.TranscribeEnabled && redo.IsDue(folder)))) _ = ScanAndProcessAsync();
+            if (!autoPaused && ProcessingActive && (NoteProcessor.HasPending(folder, noSpeech, failedFiles, cancelledFiles) || (settings.Api.TranscribeEnabled && redo.IsDue(folder)))) _ = ScanAndProcessAsync();
         }
         catch (Exception ex) { Log.Error("Looking for new recordings failed", ex); }
     }
@@ -745,11 +783,13 @@ public partial class MainWindow : Window
             {
                 curIndex = 1; curTotal = 1; curFile = c.Name; ShowStrip(true); StatusKey = "Working"; SetStatus("");
                 DisposeModels();   // a loaded model keeps its file open, and the new one could not take its place
-                await Task.Run(() => ModelUpdates.ApplyAsync(u, c.Kind, Report, CancellationToken.None));
+                var cancel = (updateCts = new CancellationTokenSource()).Token;
+                await Task.Run(() => ModelUpdates.ApplyAsync(u, c.Kind, Report, cancel));
                 Log.Info($"Model updated: {c.Name}");
             }
+            catch (OperationCanceledException) when (updateCts?.IsCancellationRequested == true) { Log.Info("Model update cancelled: " + c.Name); }
             catch (Exception ex) { errors = 1; last = ex.Message; Log.Error("Model update failed for " + c.Name, ex); }
-            finally { scanning = false; }
+            finally { scanning = false; updateCts?.Dispose(); updateCts = null; }
             FinishStrip(errors, last, new List<string>());
         }
     }
@@ -866,6 +906,7 @@ public partial class MainWindow : Window
     {
         closed = true; drivePoll?.Stop(); StopWatching(); notifyTimer?.Stop(); releaseTimer?.Stop(); StopPlayback(); tray?.Dispose();
         runCts?.Cancel();   // a run in progress stops instead of taking the ended helper for a crashed one
+        updateCts?.Cancel();
         DisposeModels();
     }
 
@@ -952,7 +993,7 @@ public partial class MainWindow : Window
         try
         {
             driveWarning = await SyncDriveAsync();   // new recordings from Drive first
-            try { await RedoOnlineAsync(); await ScanCoreAsync(); syncOnly = true; }   // the scan comes last: its errors stay visible
+            try { await RedoOnlineAsync(); if (!runCts.IsCancellationRequested) await ScanCoreAsync(); syncOnly = true; }   // the scan comes last: its errors stay visible
             catch (Exception ex)
             {
                 // E.g. the folder vanished during the run: show it like any other failed run instead of crashing or staying on "working".
@@ -963,6 +1004,8 @@ public partial class MainWindow : Window
             }
             // Then the results (renamed audio, transcripts, removals) back. Most runs find nothing to do (this also runs every
             // 2 minutes for Drive): a second sync right after the first would only ask Drive for the same list again.
+            // After "Cancel" (not after switching Auto-transcribe off or closing), what was finished still goes to Drive.
+            if (runCts.IsCancellationRequested && !autoPaused && !quitting && !closed) { runCts.Dispose(); runCts = new CancellationTokenSource(); }
             if (runWorked || syncWanted) driveWarning ??= await SyncDriveAsync();
         }
         finally { scanning = false; runCts.Dispose(); runCts = null; }
@@ -1140,6 +1183,8 @@ public partial class MainWindow : Window
     void Report(ProgressInfo p) => Dispatcher.InvokeAsync(() =>
     {
         if (scanning) { lights.Activity = p.Kind; }
+        if (cancelRequested) { UpdateLights(); return; }   // the strip says "Cancelling"
+        stripPhase = p.Kind;
         var pct = p.Percent >= 0 ? $"{p.Percent}%" : "…";
         PhaseText.Text = p.Kind switch
         {
@@ -1152,6 +1197,12 @@ public partial class MainWindow : Window
             _ => Strings.Get("PhaseTitling", curIndex, curTotal),
         };
         UpdateLights();
+        // Cancel is offered for downloads and for work of the local models, not while the online service transcribes.
+        var cancellable = scanning && (updateCts ?? runCts) != null
+            && (p.Kind is ProgressKind.DownloadingWhisper or ProgressKind.DownloadingLlm
+                || !settings.Api.TranscribeEnabled || lights.TranscribeFellBack || lights.Current(LightState()) is Backend.Cpu or Backend.Gpu);
+        CancelBtn.Content = Strings.Get("Cancel");
+        CancelBtn.Visibility = cancellable ? Visibility.Visible : Visibility.Collapsed;
         Bar.IsIndeterminate = p.Percent < 0;
         if (p.Percent >= 0) Bar.Value = p.Percent;
         if (phaseLog.ShouldLog(p, PhaseText.Text)) Log.Info("Phase: " + PhaseText.Text);
@@ -1277,6 +1328,14 @@ public partial class MainWindow : Window
         return (model, device, device == WhisperDevice.Auto && small != model ? small : null);
     }
 
+    /// <summary>For the "Local models" window: the models the current settings use, and whether a run is going on right now.</summary>
+    (ISet<string> Used, bool Busy) ModelUse()
+    {
+        var (model, _, cpuModel) = PlannedWhisper();
+        var api = settings.Api;
+        return (ModelManager.Used(model, cpuModel, settings.UseLlm, api.TranscribeEnabled, api.TextEnabled, settings.FallbackMode), scanning);
+    }
+
     void CloudFailed(bool text) => Dispatcher.InvokeAsync(() => { lights.MarkCloudFailed(text); UpdateLights(); });
 
     /// <param name="onlineOnly">No local speech model in place of the online service, and no questions (<see cref="RedoOnlineAsync"/>).</param>
@@ -1347,10 +1406,12 @@ public partial class MainWindow : Window
         // The transcriber that really ran (the cloud or the local fallback) is noted for the transcript it made.
         TranscriptSource? used = null;
         Exception? serviceError = null;   // why the local model stood in
-        ITranscriber local = new TrackedTranscriber(s.Whisper, new(false, "", modelId), x => used = x with { Model = WhisperTranscriber.Slug(s.Whisper.ActiveModel) });
+        // The model and the device of the run itself, not of the settings: the helper may have gone over to the CPU.
+        void UsedLocal(TranscriptSource x) => used = x with { Model = WhisperTranscriber.Slug(s.Whisper.ActiveModel), Provider = s.Whisper.UsingGpu ? "GPU" : "CPU" };
+        ITranscriber local = new TrackedTranscriber(s.Whisper, new(false, "", modelId), UsedLocal);
         ITranscriber transcriber = local;
         // Used in place of the cloud service: noted as such, so that it can be told from a local transcript by choice.
-        var fallback = new TrackedTranscriber(s.Whisper, new(false, "", modelId, Fallback: true), x => used = x with { Model = WhisperTranscriber.Slug(s.Whisper.ActiveModel) });
+        var fallback = new TrackedTranscriber(s.Whisper, new(false, "", modelId, Fallback: true), UsedLocal);
         if (api.TranscribeEnabled)
         {
             try
@@ -1400,6 +1461,7 @@ public partial class MainWindow : Window
     {
         retryAction = null; RetryBtn.Visibility = Visibility.Collapsed;
         LogLink.Visibility = Visibility.Collapsed; PhaseText.Cursor = null; PhaseText.ToolTip = null;
+        cancelRequested = false; CancelBtn.Visibility = Visibility.Collapsed; CancelBtn.IsEnabled = true;
         HintText.Text = firstStartHint ? Strings.Get("FirstStartHint") : "";
         HintText.Visibility = firstStartHint ? Visibility.Visible : Visibility.Collapsed;
         PhaseText.Foreground = (System.Windows.Media.Brush)FindResource("Text");
@@ -1412,6 +1474,7 @@ public partial class MainWindow : Window
     {
         Bar.Visibility = Visibility.Collapsed;
         HintText.Text = ""; HintText.Visibility = Visibility.Collapsed;
+        CancelBtn.Visibility = Visibility.Collapsed;
         if (errors > 0 || warnings.Count > 0)
         {
             PhaseText.Foreground = System.Windows.Media.Brushes.IndianRed;
@@ -1421,7 +1484,7 @@ public partial class MainWindow : Window
             if (errors > 0 && retryAction != null) { RetryBtn.Content = Strings.Get("Retry"); RetryBtn.Visibility = Visibility.Visible; }
             PhaseText.ToolTip = Strings.Get("OpenLogLink");
         }
-        else ProgressStrip.Visibility = Visibility.Collapsed;
+        else CloseStrip();
         SetReady();
     }
 
@@ -1435,7 +1498,7 @@ public partial class MainWindow : Window
         if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); return; }
         RefreshList();
         var files = NoteProcessor.ListFiles(folder);   // one listing for all three kinds of work
-        var plan = ScanPlan.Build(files, noSpeech);
+        var plan = ScanPlan.Build(files, noSpeech, cancelledFiles);
         var todo = plan.Todo; var transcribeOnly = plan.TranscribeOnly;
         if (todo.Count == 0) { SetReady(); ProgressStrip.Visibility = Visibility.Collapsed; return; }
         syncOnly = false;   // real work from here on: a clicked action is refused, not queued
@@ -1448,7 +1511,8 @@ public partial class MainWindow : Window
 
         await using var svc = CreateServices();
         curTotal = todo.Count;
-        var result = await NoteRunner.RunAsync(plan, svc.Proc, noSpeech, failedFiles, () => autoPaused || quitting || closed, runCts!.Token,
+        var token = runCts!.Token;
+        var result = await NoteRunner.RunAsync(plan, svc.Proc, noSpeech, failedFiles, () => autoPaused || token.IsCancellationRequested || quitting || closed, token,
             onStart: (index, total, path) => { curIndex = index; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Transcribing)); },
             onNewProcessed: _ => { if (!IsVisible) { hiddenProcessed++; SetBadge(true); } },
             onError: _ => MarkFailed(),
@@ -1457,7 +1521,12 @@ public partial class MainWindow : Window
         if (result.ModelLoadBlocked) modelLoadBlocked = true;
         // The card did its work: an earlier hang was a single one.
         if (settings.GpuHangs > 0 && whisperCache is { UsingGpu: true }) { settings.GpuHangs = 0; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } }
-        if (autoPaused) { ProgressStrip.Visibility = Visibility.Collapsed; SetReady(); RefreshList(); return; }
+        RefreshList();   // a run that stopped early has not redrawn its last file
+        if (autoPaused || token.IsCancellationRequested)
+        {
+            if (!autoPaused) foreach (var path in todo.Where(File.Exists)) cancelledFiles.Add(path);   // the finished ones are renamed or have their text
+            CloseStrip(); SetReady(); return;
+        }
         // Failed recordings keep their old name, so a new scan picks up exactly those (plus anything new).
         if (errors > 0) retryAction = () => _ = ScanAndProcessAsync();
         FinishStrip(errors, lastError, svc.Warnings);
@@ -1472,7 +1541,7 @@ public partial class MainWindow : Window
         if (autoPaused || quitting || !ProcessingActive || !settings.Api.TranscribeEnabled || !AudioFolder.IsUsable(folder)
             || playback != null || OwnedWindows.Count > 0 || !redo.IsDue(folder)) return;
         var dir = folder;
-        var todo = (await Task.Run(() => redo.Take(dir, sources))).Where(w => !InUse(w, starting: true)).ToList();
+        var todo = (await Task.Run(() => redo.Take(dir, sources))).Where(w => !InUse(w, starting: true) && !cancelledFiles.Contains(w.AudioPath)).ToList();
         if (todo.Count == 0 || autoPaused || quitting) return;
         Services svc;
         try { svc = CreateServices(onlineOnly: true); }
@@ -1503,7 +1572,7 @@ public partial class MainWindow : Window
         {
             try
             {
-                await CloudRedo.RunAsync(redo, todo, svc.Proc, () => autoPaused || quitting || closed, runCts!.Token,
+                await CloudRedo.RunAsync(redo, todo, svc.Proc, () => autoPaused || token.IsCancellationRequested || quitting || closed, token,
                     mayReplace: w => !ChangedElsewhere(w) && Dispatcher.Invoke(() =>
                     {
                         if (InUse(w, starting: false)) return false;
@@ -1538,7 +1607,11 @@ public partial class MainWindow : Window
                         Unlock();
                     });
             }
-            finally { Unlock(); ProgressStrip.Visibility = Visibility.Collapsed; SetReady(); }
+            finally
+            {
+                if (token.IsCancellationRequested && !autoPaused) foreach (var w in todo.Where(w => File.Exists(w.AudioPath))) cancelledFiles.Add(w.AudioPath);
+                Unlock(); CloseStrip(); SetReady();
+            }
         }
     }
 
@@ -1598,6 +1671,7 @@ public partial class MainWindow : Window
         string audio;
         try { audio = AudioPath(name); } catch { scanning = false; return; }
         runCts = new CancellationTokenSource();
+        manualRun = true;
         StopPlayback();
         PlayBtn.IsEnabled = RetranscribeBtn.IsEnabled = DeleteBtn.IsEnabled = false; TitleBox.IsReadOnly = true;
         curIndex = 1; curTotal = 1; curFile = Path.GetFileName(audio);
@@ -1614,7 +1688,7 @@ public partial class MainWindow : Window
             if (newName != name) renamedTo = newName;   // also when another note was chosen meanwhile: the read state moves with the note
             if (Selected == name) SetTranscript(renamedTo ?? name, result.Text);
         }
-        catch (OperationCanceledException) when (autoPaused || quitting || closed) { Log.Info("Re-transcribe stopped: " + audio); }
+        catch (OperationCanceledException) when (cancelRequested || autoPaused || quitting || closed) { Log.Info("Re-transcribe stopped: " + audio); }
         catch (Exception ex)
         {
             errors = 1; lastError = Strings.Get("RetranscribeFailed", ex.Message); MarkFailed();
@@ -1623,6 +1697,7 @@ public partial class MainWindow : Window
         finally
         {
             scanning = false; runCts?.Dispose(); runCts = null;
+            manualRun = false;
             if (renamedTo != null)
             {
                 var wasSelected = Selected == name;
@@ -1631,7 +1706,7 @@ public partial class MainWindow : Window
             }
             NotesList_SelectionChanged(null!, null!);
         }
-        if (autoPaused) { ProgressStrip.Visibility = Visibility.Collapsed; SetReady(); return; }
+        if (cancelRequested) warnings.Clear();   // nothing to report about work the user stopped
         if (errors > 0) retryAction = () => _ = RetranscribeAsync(name);
         FinishStrip(errors, lastError, warnings);
         _ = SyncNowAsync();
@@ -1661,6 +1736,9 @@ public partial class MainWindow : Window
         var dotsChanged = unread.Sync(folder, allNames);
         if (!IsVisible && unread.Count > unreadBefore) SetBadge(true);   // new notes while hidden in the tray
         if (sel != null && IsVisible && unread.MarkRead(sel)) dotsChanged = true;   // the note on screen is not "new" any more
+        var statuses = ScanPlan.Build(files, noSpeech).Statuses(failedFiles);
+        if (statuses.Count != NoteRow.Statuses.Count || statuses.Except(NoteRow.Statuses).Any()) dotsChanged = true;   // the rows are redrawn
+        NoteRow.Statuses = statuses;
         var names = Filtered(allNames, keep: sel);
         if (NotesList.ItemsSource is List<string> current && current.SequenceEqual(names))
         {
@@ -2065,7 +2143,7 @@ public partial class MainWindow : Window
         Add("InfoRecorded", NoteNaming.Parts(name) is { } p ? $"{p.Date} {p.Time[..2]}:{p.Time[2..]}" : null);
         var txt = Path.Combine(dir, name + ".txt");
         if (SourceKey(txt) is { } key && sources.Get(key).Source is { } by)
-            Add("InfoTranscription", by.Cloud ? $"{Strings.Get("InfoCloud")} · {by.Provider} · {by.Model}" : $"{Strings.Get(by.Fallback ? "InfoFallback" : "InfoLocal")} · {by.Model}");
+            Add("InfoTranscription", $"{Strings.Get(by.Cloud ? "InfoCloud" : by.Fallback ? "InfoFallback" : "InfoLocal")} · {by.Details}");
         Add("InfoProcessing", processing ?? HistoryLine(audio));
         if (driveFolder != null)
         {

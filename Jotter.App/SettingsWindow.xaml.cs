@@ -15,7 +15,7 @@ public partial class SettingsWindow : Window
     public Settings Result { get; }
 
     readonly string modelsDir;
-    readonly Func<ISet<string>> modelsInUse;
+    readonly Func<(ISet<string> Used, bool Busy)> modelUse;
     readonly Action<DriveSettings>? driveSaved;
     readonly Button folderBrowse = new();
     readonly TextBlock cacheBadge = new() { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), IsHitTestVisible = false };
@@ -37,12 +37,12 @@ public partial class SettingsWindow : Window
     Button updatePageBtn = null!;
     string? updatePageUrl;
 
-    public SettingsWindow(Settings current, string modelsDir = "", Func<ISet<string>>? modelsInUse = null, UpdateInfo? available = null, Func<string, Task<UpdateResult>>? checkNow = null, Action<DriveSettings>? driveSaved = null, bool openDrive = false)
+    public SettingsWindow(Settings current, string modelsDir = "", Func<(ISet<string> Used, bool Busy)>? modelUse = null, UpdateInfo? available = null, Func<string, Task<UpdateResult>>? checkNow = null, Action<DriveSettings>? driveSaved = null, bool openDrive = false)
     {
         this.driveSaved = driveSaved;
         this.available = available; this.checkNow = checkNow;
         this.modelsDir = modelsDir;
-        this.modelsInUse = modelsInUse ?? (() => new HashSet<string>());
+        this.modelUse = modelUse ?? (() => (new HashSet<string>(), false));
         InitializeComponent();
         NoWhiteFlash.Apply(this);
         Loaded += (_, _) => DockToOwner();
@@ -295,7 +295,7 @@ public partial class SettingsWindow : Window
         page.Check(UpdateBox, Strings.Get("CheckModelUpdates"));
         UpdateBox.IsChecked = Result.CheckModelUpdates;
         var models = new Button { Content = Strings.Get("ModelsButton"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
-        models.Click += (_, _) => new ModelsWindow(modelsDir, modelsInUse).OwnedBy(this).ShowDialog();
+        models.Click += (_, _) => new ModelsWindow(modelsDir, modelUse).OwnedBy(this).ShowDialog();
         page.Children.Add(models);
         return page;
     }
