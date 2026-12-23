@@ -31,13 +31,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.MoreVert
 import app.jotter.CloudState
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -391,16 +390,16 @@ private fun NoteRow(note: NoteItem, timeOnly: Boolean, cloud: Boolean, onOpen: (
             if (!note.named && cloud) Text(stringResource(R.string.not_processed), style = small, color = muted)
             note.error?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis) }
         }
-        Spacer(Modifier.size(8.dp))
+        // Only what needs attention gets an icon: a finished recording has none.
+        val waiting = cloud && note.cloud == CloudState.Pending
+        val failed = note.cloud == CloudState.Error
         // Only set stars show here; setting and removing happens on the note's screen.
         if (note.starred) {
+            Spacer(Modifier.size(8.dp))
             Icon(Icons.Filled.Star, stringResource(R.string.starred), Modifier.size(18.dp), tint = Gold)
-            Spacer(Modifier.size(12.dp))
         }
-        when (note.cloud) {
-            CloudState.Done -> Icon(Icons.Filled.CloudDone, stringResource(R.string.cloud_done), Modifier.size(18.dp), tint = muted)
-            CloudState.Pending -> if (cloud) Icon(Icons.Filled.CloudQueue, stringResource(R.string.cloud_pending), Modifier.size(18.dp), tint = Wave)
-            CloudState.Error -> Icon(Icons.Filled.CloudOff, stringResource(R.string.cloud_error), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
-        }
+        if (waiting || failed) Spacer(Modifier.size(if (note.starred) 12.dp else 8.dp))
+        if (waiting) Icon(Icons.Filled.Schedule, stringResource(R.string.cloud_pending), Modifier.size(18.dp), tint = Wave)
+        if (failed) Icon(Icons.Filled.Warning, stringResource(R.string.cloud_error), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
     }
 }
