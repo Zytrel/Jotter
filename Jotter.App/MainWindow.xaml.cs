@@ -454,7 +454,8 @@ public partial class MainWindow : Window
         settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction; settings.CloseWhileBusy = r.CloseWhileBusy; settings.ConfirmDelete = r.ConfirmDelete; settings.NormalizeAudio = r.NormalizeAudio; settings.TrimSilence = r.TrimSilence; settings.StartInTray = r.StartInTray;
         settings.BackupOriginals = r.BackupOriginals; settings.OriginalsInDrive = r.OriginalsInDrive; settings.BackupFolder = r.BackupFolder;
         settings.BackupPrune = r.BackupPrune; settings.BackupPruneValue = r.BackupPruneValue; settings.BackupPruneUnit = r.BackupPruneUnit;
-        settings.WhisperModel = r.WhisperModel; settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
+        settings.WhisperModel = r.WhisperModel; if (settings.WhisperDevice != r.WhisperDevice) settings.GpuHangs = 0;
+        settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
         var declickChanged = settings.DeclickAudio != r.DeclickAudio;
         settings.DeclickAudio = r.DeclickAudio;
         var channelChanged = settings.UpdateChannel != r.UpdateChannel;
@@ -1370,12 +1371,19 @@ public partial class MainWindow : Window
                     // Only a hang is remembered across starts. A load error or full video memory (e.g. a game is running) is often
                     // temporary: the loaded CPU model stays for this session, and the next start tries the card again.
                     if (!hung) return;
-                    if (!autoDevice) currentWarn?.Invoke(Strings.Get("GpuFellBack"));   // in "Auto" the fallback is expected
+                    // "Automatic" is kept after a first hang (this transcriber stays on the CPU, the next start tries the card
+                    // again). A card that hangs twice in a row would make every start wait, so then the CPU is remembered.
+                    if (autoDevice && settings.GpuHangs == 0)
+                    {
+                        Dispatcher.InvokeAsync(() => { settings.GpuHangs = 1; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } });
+                        return;
+                    }
+                    currentWarn?.Invoke(Strings.Get("GpuFellBack"));
                     var next = settings.WhisperModel == "auto" ? WhisperModels.ForCpu(modelId) : modelId;
                     whisperKey = $"{next}|{WhisperDevice.Cpu}|{settings.SpeechLanguage}|";   // it runs on the CPU now: no reload because of the changed setting
                     // Called on the transcription thread: the settings are changed and saved on the UI thread, which saves them too
                     // (two writers of the same file would collide).
-                    Dispatcher.InvokeAsync(() => { settings.WhisperDevice = "cpu"; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } });
+                    Dispatcher.InvokeAsync(() => { settings.WhisperDevice = "cpu"; settings.GpuHangs = 0; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } });
                 });
         }
         s.Whisper = whisperCache;
@@ -1511,6 +1519,8 @@ public partial class MainWindow : Window
             afterEach: RefreshList);
         int errors = result.Errors; string lastError = result.LastError;
         if (result.ModelLoadBlocked) modelLoadBlocked = true;
+        // The card did its work: an earlier hang was a single one.
+        if (settings.GpuHangs > 0 && whisperCache is { UsingGpu: true }) { settings.GpuHangs = 0; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } }
         RefreshList();   // a run that stopped early has not redrawn its last file
         if (autoPaused || token.IsCancellationRequested)
         {

@@ -55,6 +55,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: Eine einmal abgelehnte Anfrage an Google Drive verlangt nicht mehr sofort eine neue Anmeldung.
 - Windows: Kopfhörer abziehen während der Wiedergabe kann Jotter nicht mehr beenden.
 - Android: Zwei seltene Abstürze beim Öffnen und Abspielen einer Notiz sind behoben.
+- Windows: Ein einzelner Hänger der Grafikkarte stellt die Einstellung nicht mehr von „Automatisch“ auf „Nur CPU“.
 - Windows: Rechnet das KI-Modell auf dem Prozessor, wird der Grafiktreiber nicht mehr geladen.
 - Windows: Das lokale KI-Modell korrigiert unklare Wörter jetzt wirklich, auch in langen Transkripten.
 
