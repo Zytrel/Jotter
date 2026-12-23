@@ -28,7 +28,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Geändert
 
-- Android: Die Liste zeigt eine Uhr für wartende und ein Warnzeichen für fehlgeschlagene Aufnahmen; fertige haben kein Symbol.
+- Windows und Android: Die Liste zeigt eine Uhr für wartende und ein Warnzeichen für fehlgeschlagene Aufnahmen; fertige haben kein Symbol.
 - Windows: Die Grafikkarte wird über Vulkan genutzt; CUDA muss nicht mehr installiert werden, und der Installer ist kleiner.
 - Windows: Die lokale KI läuft als eigenes Programm, Jotter.LocalAI.exe; ein Problem mit der Grafikkarte beendet Jotter nicht mehr.
 - Windows: Auf einer GeForce GTX 970 oder 980 transkribiert „Automatisch“ jetzt mit Large v3 Turbo auf der Grafikkarte, notfalls mit Small auf der CPU.

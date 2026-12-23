@@ -1,5 +1,8 @@
 namespace Jotter.Core;
 
+/// <summary>Where a recording that a scan still has to handle stands; finished ones have no entry.</summary>
+public enum NoteStatus { Waiting, Failed }
+
 /// <summary>What one scan of the folder found to do: new recordings, named ones without transcript, and transcript-only notes.</summary>
 public sealed class ScanPlan
 {
@@ -19,6 +22,14 @@ public sealed class ScanPlan
         foreach (var f in NoteProcessor.FindUnnamedOrphanTranscripts(files).Where(f => !noSpeech.Contains(f))) { plan.Retitle.Add(f); plan.Todo.Add(f); }
         if (skip != null) plan.Todo.RemoveAll(skip.Contains);
         return plan;
+    }
+
+    /// <summary>What the list marks: by name without extension, whether a note to handle waits or failed (and is unchanged since).</summary>
+    public Dictionary<string, NoteStatus> Statuses(NoSpeechMemory failedFiles)
+    {
+        var statuses = new Dictionary<string, NoteStatus>(FileNames.Comparer);
+        foreach (var path in Todo) statuses[Path.GetFileNameWithoutExtension(path)] = failedFiles.Contains(path) ? NoteStatus.Failed : NoteStatus.Waiting;
+        return statuses;
     }
 }
 

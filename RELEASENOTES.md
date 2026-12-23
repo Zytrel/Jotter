@@ -28,7 +28,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Changed
 
-- Android: the list shows a clock for waiting and a warning sign for failed recordings; finished ones have no icon.
+- Windows and Android: the list shows a clock for waiting and a warning sign for failed recordings; finished ones have no icon.
 - Windows: the graphics card is used through Vulkan, so CUDA no longer has to be installed, and the installer is smaller.
 - Windows: the local AI runs as a program of its own, Jotter.LocalAI.exe; a problem with the graphics card no longer closes Jotter.
 - Windows: on a GeForce GTX 970 or 980 "Automatic" now transcribes on the graphics card with Large v3 Turbo, and falls back to Small on the CPU.

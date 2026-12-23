@@ -74,6 +74,9 @@ public class NoteRunnerTests : IDisposable
         Assert.Contains("boom", r.LastError);
         Assert.Equal(2, t.Calls);
         Assert.Single(plan.Todo.Where(failed.Contains));
+        var statuses = ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech).Statuses(failed);
+        Assert.Equal(NoteStatus.Failed, Assert.Single(statuses).Value);   // the other one is done and has no mark
+        Assert.Equal(NoteStatus.Waiting, Assert.Single(ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech).Statuses(new NoSpeechMemory())).Value);
     }
 
     [Fact] public async Task Stop_request_ends_the_run_before_the_next_file()

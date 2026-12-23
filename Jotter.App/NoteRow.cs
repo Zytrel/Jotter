@@ -18,6 +18,9 @@ public sealed class NoteRow : IValueConverter
     /// <summary>Set by the main window: is this note starred?</summary>
     public static Func<string, bool> IsStarred { get; set; } = _ => false;
 
+    /// <summary>Set by the main window: the notes that wait to be processed or failed (name without extension).</summary>
+    public static IReadOnlyDictionary<string, NoteStatus> Statuses { get; set; } = new Dictionary<string, NoteStatus>();
+
     /// <summary>Lengths of the recordings, filled in the background by the main window (name without extension).</summary>
     public static ConcurrentDictionary<string, TimeSpan> Durations { get; } = new();
 
@@ -30,8 +33,12 @@ public sealed class NoteRow : IValueConverter
     public static readonly NoteRow Group = new(Mode.Group);
     public static readonly NoteRow Starred = new(Mode.Starred);
     public static readonly NoteRow StarTip = new(Mode.StarTip);
+    public static readonly NoteRow Waiting = new(Mode.Waiting);
+    public static readonly NoteRow Failed = new(Mode.Failed);
+    public static readonly NoteRow StatusVisibility = new(Mode.StatusVisibility);
+    public static readonly NoteRow StatusTip = new(Mode.StatusTip);
 
-    enum Mode { Title, Sub, SubVisibility, Weight, Dot, Tip, Group, Starred, StarTip }
+    enum Mode { Title, Sub, SubVisibility, Weight, Dot, Tip, Group, Starred, StarTip, Waiting, Failed, StatusVisibility, StatusTip }
     readonly Mode mode;
     NoteRow(Mode mode) => this.mode = mode;
 
@@ -48,10 +55,16 @@ public sealed class NoteRow : IValueConverter
             case Mode.Dot: return unread ? Visibility.Visible : Visibility.Hidden;
             case Mode.Starred: return IsStarred(name);
             case Mode.StarTip: return Strings.Get(IsStarred(name) ? "StarRemove" : "StarAdd");
+            case Mode.Waiting: return Is(name, NoteStatus.Waiting) ? Visibility.Visible : Visibility.Collapsed;
+            case Mode.Failed: return Is(name, NoteStatus.Failed) ? Visibility.Visible : Visibility.Collapsed;
+            case Mode.StatusVisibility: return Statuses.ContainsKey(name) ? Visibility.Visible : Visibility.Collapsed;
+            case Mode.StatusTip: return Statuses.TryGetValue(name, out var status) ? Strings.Get(status == NoteStatus.Failed ? "StatusFailed" : "StatusWaiting") : null;
             case Mode.Tip: return unread ? Strings.Get("NewNote") : null;
             default: return Strings.Get(DayKey(name, DateTime.Today));
         }
     }
+
+    static bool Is(string name, NoteStatus status) => Statuses.TryGetValue(name, out var s) && s == status;
 
     /// <summary>"19:12 · 0:24"; notes from before yesterday start with their date. Empty for names without a date part.</summary>
     static string SubLine(string name)
