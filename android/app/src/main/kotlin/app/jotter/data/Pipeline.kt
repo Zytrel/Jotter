@@ -24,7 +24,7 @@ class Pipeline(private val context: android.content.Context, private val setting
     fun process(store: NoteStore, note: Note, allowDeleteWithoutSpeech: Boolean, renameToTitle: Boolean = true): Outcome {
         if (endpoint.key.isBlank() && !endpoint.baseUrl.contains("localhost")) throw MissingKeyException()
         if (store.sizeOf(note) > MAX_BYTES) throw IllegalStateException(context.getString(R.string.pipeline_too_large, note.fileName))
-        val text = Annotations.strip(client.transcribe(store.readAudio(note), note.fileName, store.mimeOf(note), settings.language))
+        var text = Annotations.strip(client.transcribe(store.readAudio(note), note.fileName, store.mimeOf(note), settings.language))
 
         // A stock phrase the speech model invents for noise is no speech either, if the audio agrees.
         if (isNoSpeech(text) || (PhantomText.isStockPhrase(text) && !AudioEditor(context, store).hasSound(note))) {
@@ -36,6 +36,8 @@ class Pipeline(private val context: android.content.Context, private val setting
             store.delete(note)
             return Outcome.DeletedNoSpeech
         }
+
+        text = client.restore(text)   // Whisper sometimes answers all lowercase without punctuation
 
         // What made the transcript, noted under the name the note ends up with.
         fun remember(name: String) = TranscriptSources(context).set(TranscriptSources.key(name, text.toByteArray(Charsets.UTF_8)),

@@ -14,6 +14,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Behoben
 
+- Windows und Android: Transkripte, die der Online-Dienst komplett klein liefert, bekommen Großschreibung und Satzzeichen, auch kurze.
 - Android: nach einem Wechsel des Audio-Ordners bekommt die Uhr Titel, Transkript oder Audio nicht mehr von einer anderen Aufnahme mit gleichem Namen.
 
 ## 1.1.4-Alpha1 (2026-12-23)

@@ -430,6 +430,11 @@ public class CorrectorTests
         Assert.True(Jotter.Core.TextTasks.IsUncased(Lower));
         Assert.False(Jotter.Core.TextTasks.IsUncased("Ich habe heute mit dem Entropic-Support gesprochen. Die Quota wurde noch nicht erhöht, deshalb warte ich."));
         Assert.False(Jotter.Core.TextTasks.IsUncased("kurz"));
+        Assert.True(Jotter.Core.TextTasks.IsUncased("nach einer neuen aufnahme auf android direkt nach oben in der liste springen"));
+        Assert.True(Jotter.Core.TextTasks.IsUncased("morgen die reifen wechseln"));
+        Assert.False(Jotter.Core.TextTasks.IsUncased("Morgen die Reifen wechseln"));
+        Assert.False(Jotter.Core.TextTasks.IsUncased("morgen die reifen wechseln."));
+        Assert.False(Jotter.Core.TextTasks.IsUncased("reifen wechseln morgen"));
     }
 
     [Fact] public async Task RestoresCaseAndPunctuationWithoutChangingWords()

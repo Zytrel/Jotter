@@ -14,6 +14,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Fixed
 
+- Windows and Android: transcripts the online service returns all in lowercase get capitals and punctuation, short ones too.
 - Android: after a change of the audio folder, the watch no longer gets title, transcript or audio from another recording with the same name.
 
 ## 1.1.4-Alpha1 (2026-12-23)

@@ -62,6 +62,8 @@ class OpenAiCompatClient(
         val ownLanguage = endpoint.transcribeModel.startsWith("gpt-transcribe", ignoreCase = true)
         if (!ownLanguage) form.addFormDataPart("response_format", "json")
         if (language != "auto" && !ownLanguage) form.addFormDataPart("language", language)
+        // Style hint: Whisper continues the style of this text, which avoids all-lowercase output without punctuation.
+        TextTasks.stylePrompt(language)?.let { form.addFormDataPart("prompt", it) }
         val body = send(request("audio/transcriptions").post(form.build()), "Transcription API")
         return parseObject(body)["text"]?.jsonPrimitive?.contentOrNull?.trim()
             ?: throw ApiException("Transcription API returned no text.")
@@ -70,14 +72,27 @@ class OpenAiCompatClient(
     /** A short title, or null when the model fails or answers nonsense (the caller then uses [HeuristicTitle]). */
     fun title(transcript: String): String? {
         val text = if (transcript.length > 3000) transcript.substring(0, 3000) else transcript
-        val payload = chatBody(endpoint.textModel, TextTasks.TITLE_PROMPT, text, 24)
-        val body = send(
-            request("chat/completions").post(payload.toString().toRequestBody("application/json".toMediaType())),
-            "Title API",
-        )
-        val content = parseObject(body)["choices"]?.jsonArray?.firstOrNull()?.jsonObject
-            ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
+        val content = ask(TextTasks.TITLE_PROMPT, text, 24, "Title API")
         return TextTasks.cleanTitle(content)?.let { TextTasks.fixCase(it, transcript) }
+    }
+
+    /**
+     * Capitals and punctuation for a transcript that came back all lowercase; no word can change. A piece the model
+     * fails on or rewrites stays as it was.
+     */
+    fun restore(transcript: String): String {
+        if (!TextTasks.isUncased(transcript)) return transcript
+        return TextTasks.chunk(transcript).joinToString(" ") { part ->
+            val answer = runCatching { ask(TextTasks.RESTORE_PROMPT, part, part.length / 2 + 200, "Correction API") }.getOrNull()?.trim()
+            if (TextTasks.isSafeRestoration(part, answer)) answer!! else part
+        }
+    }
+
+    private fun ask(system: String, user: String, maxTokens: Int, what: String): String? {
+        val payload = chatBody(endpoint.textModel, system, user, maxTokens)
+        val body = send(request("chat/completions").post(payload.toString().toRequestBody("application/json".toMediaType())), what)
+        return parseObject(body)["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+            ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
     }
 
     /** Every model this key may use; fails with code 401 when the provider rejects the key. Only the key is sent. */
