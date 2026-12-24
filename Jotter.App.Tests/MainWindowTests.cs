@@ -50,7 +50,7 @@ public class MainWindowTests(WpfApp app)
         using var s = new Session(app);
         s.Settings.Folder = "";
         var w = await s.Start();
-        Assert.Equal(0, w.NotesList.Items.Count);
+        Assert.Empty(w.NotesList.Items);
         Assert.Equal(Strings.Get("FolderNone"), w.FolderText.Text);
         Assert.Equal(Strings.Get("FolderNotSet"), w.StatusText.Text);
     });
