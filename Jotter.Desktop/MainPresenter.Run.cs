@@ -354,7 +354,7 @@ public sealed partial class MainPresenter
                         {
                             locked = name;
                             view.TranscriptReadOnly = view.TitleReadOnly = true;
-                            view.CanPlay = view.CanRetranscribe = view.CanDelete = false;
+                            CanDelete = view.CanPlay = view.CanRetranscribe = false;
                         }
                         return true;
                     }),
@@ -446,7 +446,7 @@ public sealed partial class MainPresenter
         runCts = new CancellationTokenSource();
         manualRun = true;
         StopPlayback();
-        view.CanPlay = view.CanRetranscribe = view.CanDelete = false; view.TitleReadOnly = true;
+        CanDelete = view.CanPlay = view.CanRetranscribe = false; view.TitleReadOnly = true;
         curIndex = 1; curTotal = 1; curFile = Path.GetFileName(audio);
         ShowStrip(false); StatusKey = "Working"; SetStatus("");
         int errors = 0; string lastError = ""; var warnings = new List<string>(); string? renamedTo = null;

@@ -20,12 +20,13 @@ public sealed class NoteRow : IValueConverter
     public static readonly NoteRow Group = new(Mode.Group);
     public static readonly NoteRow Starred = new(Mode.Starred);
     public static readonly NoteRow StarTip = new(Mode.StarTip);
+    public static readonly NoteRow DeleteTip = new(Mode.DeleteTip);
     public static readonly NoteRow Waiting = new(Mode.Waiting);
     public static readonly NoteRow Failed = new(Mode.Failed);
     public static readonly NoteRow StatusVisibility = new(Mode.StatusVisibility);
     public static readonly NoteRow StatusTip = new(Mode.StatusTip);
 
-    enum Mode { Title, Sub, SubVisibility, Weight, Dot, Tip, Group, Starred, StarTip, Waiting, Failed, StatusVisibility, StatusTip }
+    enum Mode { Title, Sub, SubVisibility, Weight, Dot, Tip, Group, Starred, StarTip, DeleteTip, Waiting, Failed, StatusVisibility, StatusTip }
     readonly Mode mode;
     NoteRow(Mode mode) => this.mode = mode;
 
@@ -42,6 +43,7 @@ public sealed class NoteRow : IValueConverter
             case Mode.Dot: return unread ? Visibility.Visible : Visibility.Hidden;
             case Mode.Starred: return NoteRows.IsStarred(name);
             case Mode.StarTip: return Strings.Get(NoteRows.IsStarred(name) ? "StarRemove" : "StarAdd");
+            case Mode.DeleteTip: return Strings.Get("Delete");
             case Mode.Waiting: return NoteRows.Is(name, NoteStatus.Waiting) ? Visibility.Visible : Visibility.Collapsed;
             case Mode.Failed: return NoteRows.Is(name, NoteStatus.Failed) ? Visibility.Visible : Visibility.Collapsed;
             case Mode.StatusVisibility: return NoteRows.Statuses.ContainsKey(name) ? Visibility.Visible : Visibility.Collapsed;

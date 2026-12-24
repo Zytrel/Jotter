@@ -70,6 +70,17 @@ sealed class Session : IDisposable
             ?? throw new InvalidOperationException($"The list draws no row for \"{name}\"; it holds: {string.Join(", ", list.Items.Cast<string>())}");
     }
 
+    /// <summary>The star of a row. It is only drawn while the mouse is over the row or the star is set, but it is always there.</summary>
+    public Button Star(string name) => RowButton(name, "StarAdd", "StarRemove");
+    /// <summary>The bin of a row (shown while the mouse is over a row without a star).</summary>
+    public Button Bin(string name) => RowButton(name, "Delete");
+
+    Button RowButton(string name, params string[] tips)
+    {
+        var said = tips.Select(t => Strings.Get(t)).ToArray();
+        return Ui.All<Button>(Row(name)).First(b => said.Contains(System.Windows.Automation.AutomationProperties.GetName(b)));
+    }
+
     public string[] Listed() => W!.NotesList.Items.Cast<string>().ToArray();
 
     /// <summary>A model helper in this process that "hears" this text in every recording.</summary>

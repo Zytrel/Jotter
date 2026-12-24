@@ -220,6 +220,33 @@ public class MainPresenterTests : IDisposable
         Assert.Empty(Files());
     });
 
+    [Fact] public void The_bin_of_a_list_entry_deletes_that_note_not_the_open_one() => ui.Run(async () =>
+    {
+        Note(Dentist); Note(Milk);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        await p.DeleteRowAsync(Milk);
+        Assert.Single(view.Confirmed);   // the same question as the bin of the note page
+        Assert.Equal([Dentist + ".m4a", Dentist + ".txt"], Files());
+        Assert.Equal([Dentist], view.Notes);
+        Assert.Equal(Dentist, view.SelectedNote);
+        Assert.True(view.NoteOpen);
+    });
+
+    [Fact] public void The_bin_of_a_list_entry_respects_the_star_and_a_No() => ui.Run(async () =>
+    {
+        Note(Dentist); Note(Milk);
+        var p = await StartAsync();
+        await p.ToggleStarAsync(Milk);
+        await p.DeleteRowAsync(Milk);
+        Assert.Equal([Strings.Get("StarredDelete")], view.Asked);
+        Assert.Empty(view.Confirmed);
+        view.Confirm = (false, false);
+        await p.DeleteRowAsync(Dentist);
+        Assert.Single(view.Confirmed);
+        Assert.Equal(4, Files().Length);
+    });
+
     [Fact] public void Deleting_asks_first_and_No_keeps_the_note() => ui.Run(async () =>
     {
         Note(Dentist);

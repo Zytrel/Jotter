@@ -548,6 +548,12 @@ public partial class MainWindow : Window, IMainView
     async void Info_Click(object sender, RoutedEventArgs e) => await presenter.ShowInfoAsync();
     async void Delete_Click(object sender, RoutedEventArgs e) => await presenter.DeleteSelectedAsync();
 
+    /// <summary>The bin of a list entry.</summary>
+    async void RowDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: string name }) await presenter.DeleteRowAsync(name);
+    }
+
     // ---- Renaming: the title above the transcript is a text box. Enter or leaving it renames the note, Esc cancels. ----
 
     async void TitleBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)

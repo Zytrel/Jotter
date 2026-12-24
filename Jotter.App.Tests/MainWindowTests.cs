@@ -161,7 +161,7 @@ public class MainWindowTests(WpfApp app)
         s.Note(Dentist); s.Note(Milk);
         await s.Start();
         var rows = (s.Row(Dentist), s.Row(Milk));
-        var star = Ui.All<ButtonBase>(s.Row(Dentist)).First();
+        var star = s.Star(Dentist);
         Assert.NotEqual(Visibility.Visible, star.Visibility);   // no star, no mouse over the entry
         Ui.Click(star, mustBeVisible: false);
         await Ui.Until(() => NoteRows.IsStarred(Dentist), "the star is set");
@@ -169,7 +169,7 @@ public class MainWindowTests(WpfApp app)
         // The same entries as before: building the list anew made it jerk.
         Assert.Same(rows.Item1, s.Row(Dentist));
         Assert.Same(rows.Item2, s.Row(Milk));
-        Assert.Same(star, Ui.All<ButtonBase>(s.Row(Dentist)).First());
+        Assert.Same(star, s.Star(Dentist));
     });
 
     [Fact] public void A_star_protects_a_note_from_deleting() => app.Run(async () =>
@@ -177,7 +177,7 @@ public class MainWindowTests(WpfApp app)
         using var s = new Session(app);
         s.Note(Dentist);
         var w = await s.Start();
-        Ui.Click(Ui.All<ButtonBase>(s.Row(Dentist)).First(), mustBeVisible: false);   // the star of the row
+        Ui.Click(s.Star(Dentist), mustBeVisible: false);   // the star of the row
         await Ui.Until(() => NoteRows.IsStarred(Dentist), "the star is set");
         w.NotesList.SelectedItem = Dentist;
         var said = "";
@@ -187,7 +187,7 @@ public class MainWindowTests(WpfApp app)
         Assert.Contains(Strings.Get("StarredDelete"), said);
         Assert.Equal(2, s.Files().Length);
 
-        Ui.Click(Ui.All<ButtonBase>(s.Row(Dentist)).First(), mustBeVisible: false);
+        Ui.Click(s.Star(Dentist), mustBeVisible: false);
         await Ui.Until(() => !NoteRows.IsStarred(Dentist), "the star is gone");
         var asked = Ui.Expect<ConfirmWindow>(d => Ui.Click(Ui.All<Button>(d).First(b => b.IsDefault)));
         Ui.Click(w.DeleteBtn);
@@ -196,6 +196,36 @@ public class MainWindowTests(WpfApp app)
         Assert.Contains(Dentist + ".wav", app.Trash.Removed);   // into the recycle bin, not deleted for good
         Assert.Empty(s.Listed());
         Assert.Equal(Visibility.Visible, w.EmptyPage.Visibility);
+    });
+
+    [Fact] public void The_bin_of_a_list_entry_deletes_that_note_and_leaves_the_open_one() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist); s.Note(Milk);
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        var bin = s.Bin(Milk);
+        // Without the mouse over the entry it is not drawn, but it keeps its room: the title must not move when it shows up.
+        Assert.Equal(Visibility.Hidden, bin.Visibility);
+        Assert.Equal(Strings.Get("Delete"), bin.ToolTip);
+        var asked = "";
+        var question = Ui.Expect<ConfirmWindow>(d => { asked = string.Join(" ", Ui.Texts(d)); Ui.Click(Ui.All<Button>(d).First(b => b.IsDefault)); });
+        Ui.Click(bin, mustBeVisible: false);
+        await question.Done();
+        Assert.Contains(Milk, asked);
+        await Ui.Until(() => s.Files().Length == 2, "the note of that entry is removed");
+        Assert.Contains(Milk + ".wav", app.Trash.Removed);
+        Assert.Equal([Dentist], s.Listed());
+        Assert.Equal(Dentist, w.NotesList.SelectedItem);
+        Assert.Equal(Visibility.Collapsed, w.EmptyPage.Visibility);
+
+        // A star keeps the bin away, and a click that still arrives is answered like the bin of the note page.
+        Ui.Click(s.Star(Dentist), mustBeVisible: false);
+        await Ui.Until(() => NoteRows.IsStarred(Dentist), "the star is set");
+        var told = Ui.Expect<JotterMessage>(d => Ui.Click(Ui.ButtonWith(d, Strings.Get("Ok"))));
+        Ui.Click(s.Bin(Dentist), mustBeVisible: false);
+        await told.Done();
+        Assert.Equal(2, s.Files().Length);
     });
 
     [Fact] public void Deleting_asks_first_and_remembers_Dont_ask_again() => app.Run(async () =>

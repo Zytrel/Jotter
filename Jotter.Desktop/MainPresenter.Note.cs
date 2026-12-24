@@ -352,7 +352,7 @@ public sealed partial class MainPresenter
         var orphan = name != null && !HasAudio(name);   // transcript without a recording: read-only, can only be deleted
         view.CanPlay = view.CanSkip = name != null && !orphan;
         view.CanRetranscribe = name != null;   // for transcript-only notes: title from the text
-        view.CanDelete = view.CanInfo = name != null;
+        CanDelete = view.CanInfo = name != null;
         view.TranscriptReadOnly = false;
         view.TitleReadOnly = false;
         view.NoteOpen = name != null;
@@ -423,10 +423,18 @@ public sealed partial class MainPresenter
         _ = SyncNowAsync();
     }
 
-    public async Task DeleteSelectedAsync()
+    /// <summary>Whether the open note can be deleted right now: not while it is being re-transcribed or replaced.</summary>
+    bool canDelete;
+    bool CanDelete { set { canDelete = value; view.CanDelete = value; } }
+
+    public Task DeleteSelectedAsync() => Selected is { } name ? DeleteAsync(name) : Task.CompletedTask;
+
+    /// <summary>The bin of a list entry: deletes that note, which need not be the open one.</summary>
+    public Task DeleteRowAsync(string name) => name == Selected && !canDelete ? Task.CompletedTask : DeleteAsync(name);
+
+    /// <summary>Deletes a note after the usual question. The name is kept: the list can be refreshed while the question is open.</summary>
+    async Task DeleteAsync(string name)
     {
-        var name = Selected;   // kept: the list can be refreshed while the question is open
-        if (name == null) return;
         try
         {
             if (stars.IsStarred(name)) { await view.AskAsync(Strings.Get("StarredDelete")); return; }
@@ -447,7 +455,7 @@ public sealed partial class MainPresenter
                 try { SaveSettings(); } catch (Exception ex) { Log.Error("Settings could not be saved", ex); }
             }
         }
-        StopPlayback(); ReleaseAudioProbes();
+        StopPlayback(); ReleaseAudioProbes();   // the list is set anew below, which ends playback of any note
         try
         {
             NoteFiles.Delete(folder, name, stars);
