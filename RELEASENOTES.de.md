@@ -6,14 +6,6 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
-## Unreleased
-
-### Behoben
-
-- Uhr: die Zeit auf der Kachel läuft während der Aufnahme mit.
-- Uhr: die Kachel fragt vor dem Verwerfen einer Aufnahme nach, wie die App.
-- Android und Uhr: eine am Handy oder unter Windows gelöschte Aufnahme verschwindet auch von der Uhr.
-
 ## 1.1.4-Alpha2 (2026-12-24)
 
 ### Geändert
@@ -31,6 +23,9 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows und Android: steht die Liste ganz oben, bleibt sie bei neuen Aufnahmen dort, sodass diese sofort zu sehen sind.
 - Android: nach einem Wechsel des Audio-Ordners bekommt die Uhr Titel, Transkript oder Audio nicht mehr von einer anderen Aufnahme mit gleichem Namen.
 - Windows: das CPU-Licht leuchtet jetzt, wenn die lokale KI Titel und Korrekturen auf dem Prozessor macht (bisher leuchtete das GPU-Licht).
+- Uhr: die Zeit auf der Kachel läuft während der Aufnahme mit.
+- Uhr: die Kachel fragt vor dem Verwerfen einer Aufnahme nach, wie die App.
+- Android und Uhr: eine am Handy oder unter Windows gelöschte Aufnahme verschwindet auch von der Uhr.
 
 ## 1.1.4-Alpha1 (2026-12-23)
 
