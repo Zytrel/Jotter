@@ -183,6 +183,37 @@ public class SettingsFormTests
     static DriveForm Drive(DriveSettings current, string folder = "") => new(current, folder, _ => throw new InvalidOperationException("No browser in this test."));
     static DriveSettings SignedIn() => new() { RefreshTokenProtected = "token", TokenClientId = "my-client", ClientId = "my-client", ClientSecretProtected = "secret", FolderId = "folder", AccountHint = "someone" };
 
+    [Fact] public void The_sync_times_are_two_lists_with_2_minutes_as_default()
+    {
+        var form = Drive(SignedIn());
+        Assert.Equal((2, 2), (form.PollOpen, form.PollTray));
+        Assert.Equal([1, 2, 5, 10, 0], form.PollOpenChoices.Select(c => c.Minutes));
+        Assert.Equal([2, 5, 15, 30, 60, 0], form.PollTrayChoices.Select(c => c.Minutes));
+        Assert.Equal(Strings.Get("DrivePollManual"), form.PollOpenChoices[^1].Text);
+        Assert.Equal(Strings.Get("DrivePollOff"), form.PollTrayChoices[^1].Text);
+        Assert.Equal(Strings.Get("DrivePollHour"), form.PollTrayChoices[4].Text);
+        Assert.Equal(Strings.Get("DrivePollMinutes", 15), form.PollTrayChoices[2].Text);
+        (form.PollOpen, form.PollTray) = (0, 30);
+        Assert.Equal((0, 30), (form.Result.PollOpenMinutes, form.Result.PollTrayMinutes));
+        form.PollOpen = 7;   // not on offer
+        Assert.Equal(2, form.Result.PollOpenMinutes);
+    }
+
+    [Fact] public void The_look_at_Drive_by_the_clock_follows_the_window_and_the_settings()
+    {
+        var d = SignedIn(); d.Enabled = true;
+        Assert.Equal((2, 2), (d.PollMinutesFor(windowOpen: true), d.PollMinutesFor(windowOpen: false)));
+        (d.PollOpenMinutes, d.PollTrayMinutes) = (10, 0);
+        Assert.Equal((10, 0), (d.PollMinutesFor(windowOpen: true), d.PollMinutesFor(windowOpen: false)));
+        d.PollTrayMinutes = 1;   // only offered for the open window: a settings file edited by hand
+        Assert.Equal(2, d.PollMinutesFor(windowOpen: false));
+        d.Enabled = false;
+        Assert.Equal(0, d.PollMinutesFor(windowOpen: true));
+        // A settings file from before the option has the default.
+        var old = System.Text.Json.JsonSerializer.Deserialize<DriveSettings>("{\"Enabled\":true}")!;
+        Assert.Equal((2, 2), (old.PollOpenMinutes, old.PollTrayMinutes));
+    }
+
     [Fact] public void The_account_line_says_who_is_signed_in()
     {
         Assert.Equal(Strings.Get("DriveNotSignedIn"), Drive(new DriveSettings()).StateText);

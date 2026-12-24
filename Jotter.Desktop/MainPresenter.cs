@@ -299,6 +299,7 @@ public sealed partial class MainPresenter
         StopNotifyCheck();
         view.ShowWindow(activate: true);
         UpdateWatching();
+        UpdateDrivePoll();   // the open window has its own time
         _ = ScanAndProcessAsync();   // paused mode: catch up on what arrived meanwhile (no-op when nothing is new or a run is active)
     }
 
@@ -312,6 +313,7 @@ public sealed partial class MainPresenter
         view.HideWindow();
         StartNotifyCheck();
         UpdateWatching();
+        UpdateDrivePoll();   // the tray has its own time
         ScheduleModelRelease();
         if (settings.CloseAction == "background") _ = ScanAndProcessAsync();   // files that arrived before hiding
         if (!trayTipShown)

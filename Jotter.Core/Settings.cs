@@ -264,6 +264,19 @@ public class DriveSettings
     public string FolderPath { get; set; } = "";
     /// <summary>Account shown after signing in (informational).</summary>
     public string AccountHint { get; set; } = "";
+    /// <summary>How often Jotter looks at Drive while its window is open, in minutes; 0 = only when asked (one of <see cref="PollOpenChoices"/>).</summary>
+    public int PollOpenMinutes { get; set; } = DefaultPollMinutes;
+    /// <summary>The same while the window is hidden in the tray, active or inactive; 0 = not at all (one of <see cref="PollTrayChoices"/>).</summary>
+    public int PollTrayMinutes { get; set; } = DefaultPollMinutes;
+
+    public const int DefaultPollMinutes = 2;
+    /// <summary>What the settings offer, in their order; 0 is "Manual only" and "Off".</summary>
+    public static readonly IReadOnlyList<int> PollOpenChoices = [1, 2, 5, 10, 0];
+    public static readonly IReadOnlyList<int> PollTrayChoices = [2, 5, 15, 30, 60, 0];
+    /// <summary>The minutes to look by: a value the settings do not offer (a settings file edited by hand) counts as the default.</summary>
+    public static int PollMinutes(int stored, IReadOnlyList<int> choices) => choices.Contains(stored) ? stored : DefaultPollMinutes;
+    /// <summary>How often to look at Drive by the clock right now, in minutes; 0 = not by the clock (Drive is off, or the setting says so).</summary>
+    public int PollMinutesFor(bool windowOpen) => !Usable ? 0 : windowOpen ? PollMinutes(PollOpenMinutes, PollOpenChoices) : PollMinutes(PollTrayMinutes, PollTrayChoices);
 
     [JsonIgnore] public string ClientSecret { get => SecretStores.Current.Unprotect(ClientSecretProtected); set => ClientSecretProtected = SecretStores.Current.Protect(value); }
     [JsonIgnore] public string RefreshToken { get => SecretStores.Current.Unprotect(RefreshTokenProtected); set => RefreshTokenProtected = SecretStores.Current.Protect(value); }

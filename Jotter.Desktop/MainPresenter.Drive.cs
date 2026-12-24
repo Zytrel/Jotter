@@ -163,14 +163,22 @@ public sealed partial class MainPresenter
     }
 
     IUiTimer? drivePoll;
+    int drivePollMinutes;
 
-    /// <summary>With Drive on, looks for new recordings in the Drive folder every 2 minutes (window open, or hidden in "keep processing" mode).</summary>
+    /// <summary>
+    /// With Drive on, looks at the Drive folder by the clock: as often as the Drive settings say for the open window and for
+    /// the tray (2 minutes each unless changed; 0 = not by the clock). Called whenever the settings or the window's place change.
+    /// A timer that already runs with the right time is left alone.
+    /// </summary>
     void UpdateDrivePoll()
     {
-        drivePoll?.Stop();
-        if (!settings.Drive.Usable) { drivePoll = null; return; }
-        drivePoll ??= ui.CreateTimer(TimeSpan.FromMinutes(2));
-        drivePoll.Tick -= DrivePoll_Tick; drivePoll.Tick += DrivePoll_Tick;
+        var minutes = settings.Drive.PollMinutesFor(IsVisible);
+        if (drivePoll != null && minutes == drivePollMinutes) { drivePoll.Start(); return; }
+        if (drivePoll != null) { drivePoll.Stop(); drivePoll.Tick -= DrivePoll_Tick; drivePoll = null; }
+        drivePollMinutes = minutes;
+        if (minutes <= 0) return;
+        drivePoll = ui.CreateTimer(TimeSpan.FromMinutes(minutes));
+        drivePoll.Tick += DrivePoll_Tick;
         drivePoll.Start();
     }
 

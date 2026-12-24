@@ -19,6 +19,7 @@ public partial class DriveSettingsWindow : Window
     PasswordBox secret = null!;
     TextBlock signState = null!, error = null!;
     Button signInBtn = null!, signOutBtn = null!;
+    ComboBox pollOpen = null!, pollTray = null!;
     CancellationTokenSource? signInCts;
 
     public DriveSettingsWindow(DriveSettings current, string audioFolder)
@@ -66,6 +67,17 @@ public partial class DriveSettingsWindow : Window
             Child = new StackPanel { Children = { signState, buttons } }
         });
 
+        // How often Jotter looks at Drive by the clock: one list for the open window, one for the tray.
+        var polls = new Grid { Margin = new Thickness(0, 0, 0, 16) };
+        polls.ColumnDefinitions.Add(new ColumnDefinition());
+        polls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
+        polls.RowDefinitions.Add(new RowDefinition());
+        polls.RowDefinitions.Add(new RowDefinition { Height = new GridLength(8) });
+        polls.RowDefinitions.Add(new RowDefinition());
+        pollOpen = PollRow(polls, 0, "DrivePollOpen", form.PollOpenChoices, form.PollOpen);
+        pollTray = PollRow(polls, 2, "DrivePollTray", form.PollTrayChoices, form.PollTray);
+        Root.Children.Add(polls);
+
         var advanced = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         var builtIn = GoogleClientConfig.HasDefault;
         advanced.Children.Add(new TextBlock { Text = Strings.Get(builtIn ? "DriveBuiltIn" : "DriveNoBuiltIn"), TextWrapping = TextWrapping.Wrap, Foreground = builtIn ? Res("Accent") : Res("Muted"), FontSize = 12, Margin = new Thickness(0, 0, 0, 8) });
@@ -89,6 +101,24 @@ public partial class DriveSettingsWindow : Window
         Root.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { ok, cancel } });
         Refresh();
     }
+
+    static ComboBox PollRow(Grid grid, int row, string key, IReadOnlyList<(int Minutes, string Text)> choices, int chosen)
+    {
+        var label = UiHelp.Label(Strings.Get(key), Strings.Get("Tip." + key));
+        label.VerticalAlignment = VerticalAlignment.Center;
+        var box = new ComboBox { Name = key + "Box" };
+        foreach (var (minutes, text) in choices)
+        {
+            var item = new ComboBoxItem { Content = text, Tag = minutes };
+            box.Items.Add(item);
+            if (minutes == chosen) box.SelectedItem = item;
+        }
+        Grid.SetRow(label, row); Grid.SetRow(box, row); Grid.SetColumn(box, 1);
+        grid.Children.Add(label); grid.Children.Add(box);
+        return box;
+    }
+
+    static int Picked(ComboBox box) => (int)((ComboBoxItem)box.SelectedItem).Tag;
 
     void Refresh()
     {
@@ -134,6 +164,7 @@ public partial class DriveSettingsWindow : Window
     async void Ok_Click(object sender, RoutedEventArgs e)
     {
         ShowError(null);
+        (form.PollOpen, form.PollTray) = (Picked(pollOpen), Picked(pollTray));
         if (form.Accept(clientId.Text, secret.Password, enabled.IsChecked == true, out var mirrorWarning) is { } missing) { ShowError(missing); return; }
         if (mirrorWarning) JotterMessage.Show(this, Strings.Get("DriveMirrorWarning"), "Jotter", MessageBoxButton.OK);
         if (await form.FinishAsync() is { } failed) { ShowError(failed); return; }

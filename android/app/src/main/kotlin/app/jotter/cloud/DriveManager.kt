@@ -188,12 +188,15 @@ class DriveManager private constructor(private val app: Application) {
     }
 
     /**
-     * Background run about every 30 minutes, only with a network connection (Android may move it to save power).
-     * UPDATE, not KEEP: an installation that was scheduled with the earlier period of one hour gets the new one, and the
-     * time of the next run is not started over each time the app starts.
+     * Background run as often as the settings say (30 minutes unless changed; not at all with "Off"), only with a network
+     * connection (Android may move it to save power). Call again when the setting changed.
+     * UPDATE, not KEEP: a run that is scheduled with another period gets the new one, and the time of the next run is not
+     * started over each time the app starts.
      */
     fun schedule() {
-        val request = PeriodicWorkRequestBuilder<DriveSyncWorker>(BACKGROUND_MINUTES, TimeUnit.MINUTES)
+        val minutes = app.jotter.data.SettingsStore(app).load().drivePollBackground
+        if (!store.enabled || minutes <= 0) { unschedule(); return }
+        val request = PeriodicWorkRequestBuilder<DriveSyncWorker>(minutes.toLong(), TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
         WorkManager.getInstance(app).enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
@@ -203,7 +206,6 @@ class DriveManager private constructor(private val app: Application) {
 
     companion object {
         private const val WORK_NAME = "drive-sync"
-        private const val BACKGROUND_MINUTES = 30L
 
         @Volatile private var instance: DriveManager? = null
 
