@@ -14,9 +14,14 @@ public sealed class NotifyIconTray : ITray
     // The feather on its way to gold and back, shown one after the other while recordings are processed. Made when first
     // needed, one set without and one with the "new notes" dot.
     System.Drawing.Icon[]? goldPlain, goldBadge;
-    const int GoldSteps = 5;
-    readonly System.Windows.Threading.DispatcherTimer pulse;   // runs only while recordings are processed
-    int pulseStep;
+    const int GoldSteps = 16;
+    static readonly TimeSpan FadePeriod = TimeSpan.FromMilliseconds(2400);   // to gold and back
+    readonly System.Windows.Threading.DispatcherTimer pulse;   // runs only while the feather fades
+    // The fade follows the clock, not the number of ticks: a tick that comes late (busy UI thread) skips ahead instead of
+    // stretching the fade, which looked jerky.
+    readonly System.Diagnostics.Stopwatch fade = new();
+    TimeSpan fadeEnd;   // work is over: the fade runs on to here (its next return to the plain feather) and stops
+    int level;          // the step towards gold that is shown, 0 = plain
     bool taskbarLight, badgeOn, working, disposed;
 
     public event Action? Activated;
@@ -27,8 +32,8 @@ public sealed class NotifyIconTray : ITray
         Theme.Changed += RefreshTheme;
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;   // the taskbar colour changes independently of the app theme
         icon = new Forms.NotifyIcon { Icon = plain, Text = "Jotter", Visible = true };
-        pulse = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
-        pulse.Tick += (_, _) => { pulseStep = (pulseStep + 1) % (2 * GoldSteps); ShowIcon(); };
+        pulse = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(40) };
+        pulse.Tick += (_, _) => FadeTick();
         icon.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) Activated?.Invoke(); };   // single left click opens; right click keeps the menu
         Log.Info($"Tray icon created ({plain.Width}x{plain.Height})");
     }
@@ -53,10 +58,23 @@ public sealed class NotifyIconTray : ITray
         if (this.working != working)
         {
             Log.Info("Tray activity " + (working ? "on" : "off"));
-            pulseStep = 0;
-            if (working) pulse.Start(); else pulse.Stop();
+            if (working && !pulse.IsEnabled) { level = 0; fade.Restart(); pulse.Start(); }
+            // The end of the work does not cut the fade off: it finishes its way back to the plain feather (2.4 s at most).
+            // So the end looks calm, and work of a moment (one clicked edit) still shows one whole fade.
+            if (!working) fadeEnd = FadePeriod * Math.Ceiling(Math.Max(fade.Elapsed / FadePeriod, 0.001));
         }
         badgeOn = newNotes; this.working = working;
+        ShowIcon();
+    }
+
+    void FadeTick()
+    {
+        var t = fade.Elapsed;
+        if (!working && t >= fadeEnd) { pulse.Stop(); fade.Reset(); level = 0; ShowIcon(); return; }
+        // A cosine: slow at both ends, so the turn at full gold and at the plain feather is soft.
+        var next = (int)Math.Round(GoldSteps * (0.5 - 0.5 * Math.Cos(2 * Math.PI * (t / FadePeriod))));
+        if (next == level) return;   // nothing new to show: the tray is left alone
+        level = next;
         ShowIcon();
     }
 
@@ -64,19 +82,18 @@ public sealed class NotifyIconTray : ITray
     void ShowIcon()
     {
         var still = badgeOn && badge != null ? badge : plain;
-        if (!working) { icon.Icon = still; return; }
+        if (level == 0 || !pulse.IsEnabled) { icon.Icon = still; return; }
         try
         {
             ref var frames = ref badgeOn ? ref goldBadge : ref goldPlain;
             frames ??= Enumerable.Range(1, GoldSteps).Select(i => MakeIcon(plain, (double)i / GoldSteps, badgeOn, taskbarLight)).ToArray();
-            var level = pulseStep <= GoldSteps ? pulseStep : 2 * GoldSteps - pulseStep;   // 0..5..1: to gold and back
-            icon.Icon = level == 0 ? still : frames[level - 1];
+            icon.Icon = frames[level - 1];
         }
         catch (Exception ex)
         {
-            // Without the gold icons the tray keeps its usual one; no new attempt five times a second.
+            // Without the gold icons the tray keeps its usual one; no new attempt with every tick.
             Log.Error("Tray activity icons could not be created", ex);
-            pulse.Stop(); icon.Icon = still;
+            pulse.Stop(); fade.Reset(); level = 0; icon.Icon = still;
         }
     }
 

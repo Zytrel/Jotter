@@ -274,6 +274,7 @@ public sealed partial class MainPresenter
     /// <summary>Shows or clears the "new notes" dot on the tray icon.</summary>
     void SetBadge(bool on) { trayNewNotes = on; ShowTrayState(); }
     bool trayNewNotes, trayCheckQueued;
+    string? trayWork;   // the text of the work a click started (an edit of the audio, a new transcript or title); null in an automatic run
 
     /// <summary>
     /// Tells the tray icon what to show: the "new notes" dot and whether recordings are processed right now (transcribing,
@@ -286,8 +287,14 @@ public sealed partial class MainPresenter
         var working = scanning && !syncOnly;
         var tip = trayNewNotes ? Strings.Get("TrayNewNotes") : "Jotter";
         if (working)
-            tip += (trayNewNotes ? ", " : " - ") + (curTotal > 1 && curIndex >= 1 && curIndex <= curTotal
-                ? Strings.Get("TrayWorkingCount", curIndex, curTotal) : Strings.Get("TrayWorking"));
+        {
+            // What a click started says so itself; an automatic run says which recording is on, and when its audio is edited.
+            var counted = curTotal > 1 && curIndex >= 1 && curIndex <= curTotal;
+            var audio = lights.Activity == ProgressKind.Normalizing;
+            tip += (trayNewNotes ? ", " : " - ") + (trayWork != null ? Strings.Get(trayWork)
+                : counted ? Strings.Get(audio ? "TrayAudioCount" : "TrayWorkingCount", curIndex, curTotal)
+                : Strings.Get(audio ? "TrayAudio" : "TrayWorking"));
+        }
         try { tray.SetState(trayNewNotes, working, tip); }
         catch (Exception ex) { Log.Error("Tray icon could not be updated", ex); }
     }

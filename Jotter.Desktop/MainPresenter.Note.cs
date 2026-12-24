@@ -241,6 +241,7 @@ public sealed partial class MainPresenter
             await view.AskAsync(Strings.Get("EditBackup", backup?.Folder ?? ""), Ask.OkCancel) != Answer.Ok) return;
         if (scanning && !await ReadyForActionAsync() || name != Selected || dir != folder || audioEdit != edit) return;
         scanning = true;
+        trayWork = action switch { AudioAction.Normalize => "TrayNormalize", AudioAction.Trim => "TrayTrim", AudioAction.Declick => "TrayDeclick", _ => "TrayRestore" };
         StopPlayback();
         view.AudioActionsEnabled = false;
         view.CanPlay = false;

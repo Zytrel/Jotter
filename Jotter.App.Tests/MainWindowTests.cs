@@ -473,12 +473,13 @@ public class MainWindowTests(WpfApp app)
         using var s = new Session(app);
         await s.Start();
         var tray = s.Platform.Tray!;
-        // More than one round of the fade (2 s) without and then with the "new notes" dot: every gold icon is made and shown.
+        // More than one round of the fade (2.4 s) without and then with the "new notes" dot: every gold icon is made and shown.
         tray.SetState(false, true, "Jotter - " + Strings.Get("TrayWorkingCount", 1, 2));
-        await Task.Delay(2500);
+        await Task.Delay(3000);
         tray.SetState(true, true, Strings.Get("TrayNewNotes") + ", " + Strings.Get("TrayWorking"));
-        await Task.Delay(2500);
+        await Task.Delay(3000);
         tray.SetState(false, false, "Jotter");
+        await Task.Delay(3000);   // the fade runs to its end and stops
         Assert.True(tray.IsVisible);
         Assert.DoesNotContain("Tray activity icons could not be created", File.ReadAllText(Path.Combine(app.Root, "jotter.log")));
     }, 60);

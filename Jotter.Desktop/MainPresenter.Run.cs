@@ -93,7 +93,7 @@ public sealed partial class MainPresenter
         get => scanningFlag;
         set
         {
-            if (value && !scanningFlag) { lights.ResetFailures(); curIndex = curTotal = 0; }   // a new run: forget the failures and the counts of the last one
+            if (value && !scanningFlag) { lights.ResetFailures(); curIndex = curTotal = 0; trayWork = null; }   // a new run: forget the failures and the counts of the last one
             if (value) ReleaseAudioProbes();   // a run renames and rewrites recordings: nothing of ours may hold them open
             bool started = value && !scanningFlag, ended = scanningFlag && !value;
             if (value != scanningFlag) syncOnly = false;   // whoever starts a run says so if it only syncs
@@ -417,6 +417,7 @@ public sealed partial class MainPresenter
         if (scanning) { SetStatus(Strings.Get("Busy")); return; }
         if (!SaveTranscript()) return;
         scanning = true;
+        trayWork = "TrayRetitle";
         runCts = new CancellationTokenSource();
         StatusKey = "Working"; SetStatus("");
         string? renamedTo = null; string error = "";
@@ -449,6 +450,7 @@ public sealed partial class MainPresenter
         try { audio = AudioPath(name); } catch { scanning = false; return; }
         runCts = new CancellationTokenSource();
         manualRun = true;
+        trayWork = "TrayRetranscribe";
         StopPlayback();
         CanDelete = view.CanPlay = view.CanRetranscribe = false; view.TitleReadOnly = true;
         curIndex = 1; curTotal = 1; curFile = Path.GetFileName(audio);
