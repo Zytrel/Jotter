@@ -12,6 +12,11 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 - Windows: Das Programm hinter dem Fenster ist jetzt vom Fenster selbst getrennt, als Vorbereitung für Linux. Aussehen und Bedienung bleiben gleich.
 
+### Behoben
+
+- Windows: Ein Transkript, das ein anderes Programm geöffnet hält, beendet Jotter beim Auswählen der Notiz nicht mehr. Es erscheint, sobald es lesbar ist.
+- Windows: Die Statuszeile zeigt sofort „aus“, wenn Auto-Transkription während eines Laufs abgeschaltet wird.
+
 ## 1.1.4-Alpha2 (2026-12-24)
 
 ### Geändert

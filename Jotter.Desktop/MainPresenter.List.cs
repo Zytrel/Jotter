@@ -77,11 +77,10 @@ public sealed partial class MainPresenter
             if (dotsChanged) RefreshDots();
             // Same notes as shown: re-setting the list would stop playback and reload the transcript (caret jumps) after every
             // processed file. Only pick up a transcript that was written meanwhile for the shown note.
-            if (sel != null && shownNote == sel && !transcriptDirty)
+            if (sel != null && shownNote == sel && !transcriptDirty && ReadTranscript(sel) is { } text)
             {
-                var txt = Path.Combine(folder, sel + ".txt");
-                var text = File.Exists(txt) ? File.ReadAllText(txt) : "";
                 if (text != view.TranscriptText) SetTranscript(sel, text);
+                if (unreadableNote == sel) { unreadableNote = null; view.TranscriptReadOnly = false; }   // it can be read now
             }
             UpdateHeader();
             UpdateListHeader();

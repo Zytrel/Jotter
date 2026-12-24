@@ -1,5 +1,4 @@
 using Jotter.Core;
-using Jotter.Local;
 
 namespace Jotter.Desktop;
 
@@ -354,13 +353,7 @@ public sealed partial class MainPresenter
                 return false;
             }
             transcriptDirty = false;
-            if (shownNote != null)
-            {
-                var txt = Path.Combine(folder, shownNote + ".txt");
-                try { SetTranscript(shownNote, File.Exists(txt) ? File.ReadAllText(txt) : ""); }
-                catch (IOException) { SetTranscript(shownNote, ""); }
-                catch (UnauthorizedAccessException) { SetTranscript(shownNote, ""); }
-            }
+            if (shownNote != null) SetTranscript(shownNote, ReadTranscript(shownNote) ?? "");
         }
         if (exiting || settings.CloseAction == "exit") return true;
         if (settings.CloseAction == "tray" && scanning && !await ConfirmCloseWhileBusyAsync())
@@ -455,7 +448,8 @@ public sealed partial class MainPresenter
     /// <summary>The window is gone: everything stops.</summary>
     public void Closed()
     {
-        closed = true; drivePoll?.Stop(); syncSoon?.Stop(); StopWatching(); notifyTimer?.Stop(); releaseTimer?.Stop(); StopPlayback(); tray?.Dispose();
+        closed = true; drivePoll?.Stop(); syncSoon?.Stop(); StopWatching(); notifyTimer?.Stop(); releaseTimer?.Stop(); pruneTimer?.Stop(); updateTimer?.Stop();
+        StopPlayback(); tray?.Dispose();
         runCts?.Cancel();   // a run in progress stops instead of taking the ended helper for a crashed one
         updateCts?.Cancel();
         DisposeModels();

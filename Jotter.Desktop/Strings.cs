@@ -177,6 +177,7 @@ public static class Strings
         ["RunAtStartup"] = ("Run at startup", "Beim Windows-Start starten"),
         ["EditedRetranscribe"] = ("You edited this transcript. Re-transcribing replaces your changes. Continue?", "Du hast dieses Transkript bearbeitet. Retranskribieren ersetzt deine Änderungen. Fortfahren?"),
         ["TranscriptSaveFailed"] = ("The transcript could not be saved: {0}", "Das Transkript konnte nicht gespeichert werden: {0}"),
+        ["TranscriptReadFailed"] = ("The transcript cannot be read right now (another program is using the file). Choose the note again later.", "Das Transkript lässt sich gerade nicht lesen (ein anderes Programm verwendet die Datei). Bitte die Notiz später noch einmal wählen."),
         ["CloseToTray"] = ("Move to the tray when the window is closed", "Beim Schließen in den Tray verschieben"),
         ["TrayActive"] = ("Stay active in the tray (keep transcribing new files)", "Im Tray aktiv bleiben (neue Dateien weiter transkribieren)"),
         ["CloseWhileBusy"] = ("Jotter is still processing recordings.", "Jotter verarbeitet noch Aufnahmen."),

@@ -197,9 +197,9 @@ sealed class ApiPage : StackPanel
         if (missing != null)
         {
             show(); Edit(missing);
-            JotterMessage.Show(owner, Strings.Get("ApiNeedKey", ApiProviders.Get(missing).Name), Strings.Get("PageOnline"), MessageBoxButton.OK, MessageBoxImage.Information);
+            JotterMessage.Show(owner, Strings.Get("ApiNeedKey", ApiProviders.Get(missing).Name), Strings.Get("PageOnline"), MessageBoxButton.OK);
             return false;
         }
-        return !form.NeedsConsent || JotterMessage.Show(owner, Strings.Get("ApiConfirm"), Strings.Get("PageOnline"), MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+        return !form.NeedsConsent || JotterMessage.Show(owner, Strings.Get("ApiConfirm"), Strings.Get("PageOnline"), MessageBoxButton.YesNo) == MessageBoxResult.Yes;
     }
 }

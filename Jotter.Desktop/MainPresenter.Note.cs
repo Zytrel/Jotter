@@ -16,6 +16,19 @@ public sealed partial class MainPresenter
         shownNote = note; transcriptDirty = false;
     }
 
+    string? unreadableNote;   // the open note, while its transcript could not be read (see SelectionChanged)
+
+    /// <summary>
+    /// The transcript of a note; "" when it has none. Null when the file is there but cannot be read right now (another program
+    /// holds it): choosing a note or a look at the folder must not end Jotter for that.
+    /// </summary>
+    string? ReadTranscript(string name)
+    {
+        var txt = Path.Combine(folder, name + ".txt");
+        try { return File.Exists(txt) ? File.ReadAllText(txt) : ""; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("Reading the transcript failed for " + name, ex); return null; }
+    }
+
     /// <summary>The user changed the text of the transcript.</summary>
     public void TranscriptChanged() { if (!settingTranscript && shownNote != null) { transcriptDirty = true; editedNotes.Add(shownNote); } }
 
@@ -344,9 +357,12 @@ public sealed partial class MainPresenter
         view.TitleReadOnly = false;
         view.NoteOpen = name != null;
         titleNote = name;
-        if (name == null) { view.TitleText = view.MetaText = ""; SetTranscript(null, ""); total = TimeSpan.Zero; LoadPeaks(null); UpdateSeekUi(); return; }
-        var txt = Path.Combine(folder, name + ".txt");
-        SetTranscript(name, File.Exists(txt) ? File.ReadAllText(txt) : "");
+        if (name == null) { view.TitleText = view.MetaText = ""; SetTranscript(null, ""); unreadableNote = null; total = TimeSpan.Zero; LoadPeaks(null); UpdateSeekUi(); return; }
+        var text = ReadTranscript(name);
+        SetTranscript(name, text ?? "");
+        unreadableNote = text == null ? name : null;
+        // A transcript that cannot be read right now stays closed for typing: an edit would replace the text that is in the file.
+        if (text == null) { view.TranscriptReadOnly = true; SetStatus(Strings.Get("TranscriptReadFailed")); }
 
         // "2026-12-03 0505 (2) - Title": show the title, then date · time · duration · normalized.
         view.TitleText = TitleFor(name);

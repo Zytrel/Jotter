@@ -14,9 +14,10 @@ public partial class MainWindow : Window, IMainView
 {
     readonly MainPresenter presenter;
 
-    public MainWindow()
+    /// <param name="settings">The settings the app has loaded at its start (for the theme); the window does not read the file a second time.</param>
+    public MainWindow(Settings settings)
     {
-        presenter = new MainPresenter(this, PlatformServices.Windows, new WpfUiThread(Dispatcher));   // before the controls: their events go to it
+        presenter = new MainPresenter(this, PlatformServices.Windows, new WpfUiThread(Dispatcher), settings);   // before the controls: their events go to it
         InitializeComponent();
         ApplyListWidth(presenter.ListWidth);
         SizeChanged += (_, _) => { ListColumn.MaxWidth = MaxListWidth(); if (ListColumn.ActualWidth > MaxListWidth()) ApplyListWidth(MaxListWidth()); };
@@ -77,6 +78,7 @@ public partial class MainWindow : Window, IMainView
     /// <summary>Applies the current UI language to all static texts.</summary>
     void IMainView.ApplyLanguage()
     {
+        header = null;   // the next header is drawn in any case: it carries texts of its own (settings button, "no folder")
         UpdatePlayButton();
         RetranscribeText.Text = Strings.Get("Retranscribe");
         RestoreAudio.ToolTip = Strings.Get("RestoreAudio");
@@ -188,6 +190,7 @@ public partial class MainWindow : Window, IMainView
 
     void IMainView.ShowHeader(HeaderState h)
     {
+        if (h == header) return;   // asked for far more often than anything changes; measuring the folder text is the costly part
         header = h;
         if ((DriveCloudHost.Visibility == Visibility.Visible) != h.DriveShown)
         {

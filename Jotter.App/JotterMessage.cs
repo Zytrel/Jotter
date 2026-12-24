@@ -55,8 +55,8 @@ public sealed class JotterMessage : Window
         return dlg.result == MessageBoxResult.Yes;
     }
 
-    /// <summary>Like <see cref="MessageBox.Show(Window, string, string, MessageBoxButton, MessageBoxImage)"/>; the image is not shown.</summary>
-    public static MessageBoxResult Show(Window? owner, string message, string title = "Jotter", MessageBoxButton buttons = MessageBoxButton.OK, MessageBoxImage image = MessageBoxImage.None)
+    /// <summary>Like <see cref="MessageBox.Show(Window, string, string, MessageBoxButton)"/>, in Jotter's look.</summary>
+    public static MessageBoxResult Show(Window? owner, string message, string title = "Jotter", MessageBoxButton buttons = MessageBoxButton.OK)
     {
         var cancel = buttons switch { MessageBoxButton.OK => MessageBoxResult.OK, MessageBoxButton.YesNo => MessageBoxResult.No, _ => MessageBoxResult.Cancel };
         var dlg = new JotterMessage(message, title, buttons, cancel);
@@ -65,7 +65,4 @@ public sealed class JotterMessage : Window
         dlg.ShowDialog();
         return dlg.result;
     }
-
-    public static MessageBoxResult Show(string message, string title = "Jotter", MessageBoxButton buttons = MessageBoxButton.OK, MessageBoxImage image = MessageBoxImage.None) =>
-        Show(null, message, title, buttons, image);
 }

@@ -153,6 +153,24 @@ public class MainPresenterTests : IDisposable
         Assert.True(await started.ClosingAsync());
     });
 
+    [Fact] public void A_transcript_held_by_another_program_is_shown_as_soon_as_it_can_be_read() => ui.Run(async () =>
+    {
+        Note(Dentist, "Call the dentist.");
+        await StartAsync();
+        using (new FileStream(Path.Combine(folder, Dentist + ".txt"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            view.SelectedNote = Dentist;   // must not end the app
+            Assert.Equal(Dentist, view.SelectedNote);
+            Assert.Equal("", view.TranscriptText);
+            Assert.True(view.TranscriptReadOnly);   // typing would replace the text that is in the file
+            Assert.Equal(Strings.Get("TranscriptReadFailed"), view.Header.Status);
+        }
+        ui.Timer(TimeSpan.FromSeconds(15)).Fire();   // the next look at the folder
+        Assert.Equal("Call the dentist.", view.TranscriptText);
+        Assert.False(view.TranscriptReadOnly);
+        Assert.Equal("Call the dentist.", Text(Dentist));
+    });
+
     [Fact] public void The_search_looks_in_titles_and_transcripts() => ui.Run(async () =>
     {
         Note(Dentist, "Ask about the appointment."); Note(Milk, "And bread.");

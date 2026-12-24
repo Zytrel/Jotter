@@ -135,7 +135,7 @@ public partial class DriveSettingsWindow : Window
     {
         ShowError(null);
         if (form.Accept(clientId.Text, secret.Password, enabled.IsChecked == true, out var mirrorWarning) is { } missing) { ShowError(missing); return; }
-        if (mirrorWarning) JotterMessage.Show(this, Strings.Get("DriveMirrorWarning"), "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+        if (mirrorWarning) JotterMessage.Show(this, Strings.Get("DriveMirrorWarning"), "Jotter", MessageBoxButton.OK);
         if (await form.FinishAsync() is { } failed) { ShowError(failed); return; }
         if (!IsVisible) return;   // cancelled while the folder was looked up: a closed dialog takes no result
         DialogResult = true;

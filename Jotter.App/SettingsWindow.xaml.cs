@@ -2,7 +2,6 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Jotter.Core;
-using Jotter.Local;
 
 namespace Jotter.App;
 
@@ -391,7 +390,7 @@ public partial class SettingsWindow : Window
             CheckForUpdates: UpdateCheckBox.IsChecked == true, UpdateChannel: Pick(ChannelBox),
             AutoUpdate: AutoUpdateBox.IsChecked == true, UpdatePopup: PopupBox.IsChecked == true));
         try { PlatformServices.Autostart.Set(AutoBox.IsChecked == true); }
-        catch (Exception ex) { Log.Error("Run at startup could not be changed", ex); JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { Log.Error("Run at startup could not be changed", ex); JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK); }
         DialogResult = true;
     }
 }
