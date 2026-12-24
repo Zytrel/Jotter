@@ -46,9 +46,10 @@ public sealed class JotterMessage : Window
         Content = panel;
     }
 
-    public static bool ConfirmDiscard(Window owner, string error)
+    /// <summary>The question before edits are lost ("Discard" / "Keep editing"). True = discard; Esc and X keep editing.</summary>
+    public static bool ConfirmDiscard(Window owner, string question)
     {
-        var dlg = new JotterMessage(error + "\n\n" + Strings.Get("DiscardTranscript"), "Jotter",
+        var dlg = new JotterMessage(question, "Jotter",
             MessageBoxButton.OKCancel, MessageBoxResult.Cancel, discard: true)
             { WindowStartupLocation = WindowStartupLocation.CenterOwner }.OwnedBy(owner);
         dlg.ShowDialog();

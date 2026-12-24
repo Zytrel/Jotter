@@ -66,7 +66,8 @@ public partial class MainWindow : Window
         RefreshRows();
         SyncSoon();
     }
-    // Transcript editing: the text box is editable; changes are written to the .txt when focus leaves, when another note is chosen, on rename and on exit.
+    // Transcript and title editing, as in the Android app: an edit is written only by its "Save changes" button (Ctrl+S; Enter in the title).
+    // Leaving the note with edits that were not saved asks first (another note, closing, Re-transcribe, Delete, the settings).
     string? shownNote;        // note whose transcript is in the box
     bool transcriptDirty, settingTranscript;
     readonly HashSet<string> editedNotes = new();   // edited by hand in this session: Re-transcribe asks first
@@ -88,10 +89,59 @@ public partial class MainWindow : Window
     {
         settingTranscript = true; TranscriptBox.Text = text; settingTranscript = false;
         shownNote = note; transcriptDirty = false;
+        UpdateSaveButtons();
     }
 
-    void Transcript_Changed(object sender, TextChangedEventArgs e) { if (!settingTranscript && shownNote != null) { transcriptDirty = true; editedNotes.Add(shownNote); } }
-    void Transcript_LostFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => SaveTranscript();
+    void Transcript_Changed(object sender, TextChangedEventArgs e) { if (!settingTranscript && shownNote != null) { transcriptDirty = true; UpdateSaveButtons(); } }
+    void TranscriptSave_Click(object sender, RoutedEventArgs e) => SaveTranscript();
+
+    /// <summary>The title box holds another title than the note has. An emptied box does not count: a note cannot lose its title.</summary>
+    bool TitleDirty => titleNote != null && TitleBox.Text.Trim() is { Length: > 0 } typed && typed != TitleFor(titleNote);
+
+    /// <summary>Title or transcript hold edits that were not saved.</summary>
+    bool EditsPending => transcriptDirty || TitleDirty;
+
+    /// <summary>Each "Save changes" button is there only while its box holds an edit that was not saved.</summary>
+    void UpdateSaveButtons()
+    {
+        TranscriptSaveBtn.Visibility = transcriptDirty ? Visibility.Visible : Visibility.Collapsed;
+        var title = TitleDirty ? Visibility.Visible : Visibility.Collapsed;
+        if (TitleSaveBtn.Visibility == title) return;
+        TitleSaveBtn.Visibility = title;
+        FitTitle();
+    }
+
+    /// <summary>The button stands right behind the title: the title box is as wide as its text and leaves the button its room.</summary>
+    void FitTitle()
+    {
+        var room = 0.0;
+        if (TitleSaveBtn.Visibility == Visibility.Visible)
+        {
+            TitleSaveBtn.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            room = TitleSaveBtn.DesiredSize.Width;
+        }
+        TitleBox.MaxWidth = Math.Max(120, TitleRow.ActualWidth - room);
+    }
+
+    void TitleRow_SizeChanged(object sender, SizeChangedEventArgs e) => FitTitle();
+
+    /// <summary>
+    /// Before the open note is left or replaced: asks whether edits that were not saved may go. True when there are none
+    /// or the user gave them up (the boxes then show the saved state again); false to stay and keep editing.
+    /// </summary>
+    bool LeaveEdits()
+    {
+        if (!EditsPending) return true;
+        var question = transcriptDirty && TitleDirty ? "DiscardEdits" : transcriptDirty ? "DiscardTranscript" : "DiscardTitle";
+        if (!JotterMessage.ConfirmDiscard(this, Strings.Get(question)))
+        {
+            if (transcriptDirty) TranscriptBox.Focus(); else TitleBox.Focus();
+            return false;
+        }
+        if (titleNote != null) TitleBox.Text = TitleFor(titleNote);
+        if (transcriptDirty && shownNote != null) SetTranscript(shownNote, ReadTranscript(shownNote) ?? "");
+        return true;
+    }
 
     /// <summary>What made each transcript (info window); shared through Drive.</summary>
     readonly TranscriptSources sources = new();
@@ -117,6 +167,8 @@ public partial class MainWindow : Window
             AtomicFile.WriteAllText(txt, TranscriptBox.Text);
             if (before != null && SourceKey(txt) is { } after) sources.Move(before, after);
             transcriptDirty = false;
+            editedNotes.Add(shownNote);
+            UpdateSaveButtons();
             Log.Info("Transcript edited and saved: " + shownNote);
             return true;
         }
@@ -142,6 +194,7 @@ public partial class MainWindow : Window
     {
         UpdatePlayButton();
         RetranscribeText.Text = Strings.Get("Retranscribe");
+        TranscriptSaveBtn.Content = TitleSaveBtn.Content = Strings.Get("SaveChanges");
         RestoreAudio.ToolTip = Strings.Get("RestoreAudio");
         System.Windows.Automation.AutomationProperties.SetName(RestoreAudio, Strings.Get("RestoreAudio"));
         DeleteBtn.ToolTip = Strings.Get("Delete");
@@ -449,7 +502,7 @@ public partial class MainWindow : Window
     void OpenSettings(bool openDrive)
     {
         if (settingsOpen || Ending) return;   // one sheet only, however the request arrives (automation, a queued click)
-        if (!SaveTranscript()) return;
+        if (!LeaveEdits()) return;   // the settings can change the folder under the open note
         var folderBefore = folder;
         var driveBefore = settings.Drive.Usable ? settings.Drive.FolderId : "";   // the Drive dialog saves its settings at once, so the old folder has to be noted before
         var dlg = new SettingsWindow(settings, ModelsDir, ModelUse, update, channel => CheckUpdatesAsync(manual: true, channel), SaveDriveNow, openDrive).OwnedBy(this);
@@ -649,7 +702,7 @@ public partial class MainWindow : Window
     /// <summary>Asked to end from outside (the installer): cancels a run, waits for it to finish cleanly and closes.</summary>
     public async Task QuitAsync()
     {
-        if (quitting || !SaveTranscript()) return;
+        if (quitting || !SaveTranscript()) return;   // nobody can be asked here: an edited transcript is saved rather than lost
         Log.Info("Closing on request (installer)");
         quitting = exiting = true;
         StopWatching();
@@ -664,17 +717,12 @@ public partial class MainWindow : Window
     void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (ListColumn.ActualWidth > 0 && Math.Abs(settings.ListWidth - ListColumn.ActualWidth) > 1) { settings.ListWidth = Math.Round(ListColumn.ActualWidth); try { settings.Save(); } catch { } }
-        if (!SaveTranscript())
+        if (!LeaveEdits())
         {
-            if (!JotterMessage.ConfirmDiscard(this, status))
-            {
-                e.Cancel = true;
-                exiting = quitting = false;
-                UpdateWatching();
-                return;
-            }
-            transcriptDirty = false;
-            if (shownNote != null) SetTranscript(shownNote, ReadTranscript(shownNote) ?? "");
+            e.Cancel = true;
+            exiting = quitting = false;
+            UpdateWatching();
+            return;
         }
         if (exiting || settings.CloseAction == "exit") return;
         if (settings.CloseAction == "tray" && scanning && !ConfirmCloseWhileBusy())
@@ -901,7 +949,7 @@ public partial class MainWindow : Window
                 lastPercent = p;
                 Dispatcher.BeginInvoke(() => SetStatus(Strings.Get("UpdateDownloading", p)));
             }, CancellationToken.None));
-            if (!SaveTranscript()) { installingUpdate = false; return; }
+            if (!LeaveEdits()) { installingUpdate = false; return; }
             Log.Info("Starting the installer of " + u.Tag);
             UpdateChecker.Installer.Start(path);
             await QuitAsync();
@@ -1741,10 +1789,11 @@ public partial class MainWindow : Window
     /// <summary>Creates the transcript of the selected note again, with a new title: the recording and its transcript are renamed to match.</summary>
     async void Retranscribe_Click(object sender, RoutedEventArgs e)
     {
-        if (Selected is not { } name) return;
+        if (Selected is not { } name || !LeaveEdits()) return;
         if (editedNotes.Contains(name) && JotterMessage.Show(this, Strings.Get("EditedRetranscribe"), "Jotter", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         if (!await ReadyForActionAsync() || Selected != name) return;
         transcriptDirty = false;   // the user agreed to replace the edits
+        UpdateSaveButtons();
         _ = HasAudio(name) ? RetranscribeAsync(name) : RetitleOrphanAsync(name);
     }
 
@@ -1881,13 +1930,17 @@ public partial class MainWindow : Window
     /// <summary>Shows these notes, grouped by day (today, yesterday, earlier).</summary>
     void SetNotes(List<string> names)
     {
-        if (!SaveTranscript()) return; // replacing ItemsSource clears the selection
         var view = System.Windows.Data.CollectionViewSource.GetDefaultView(names);
         if (view.GroupDescriptions.Count == 0) view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription(null, NoteRow.Group));
         // A list that is at the top stays there, so new recordings are in view; a list scrolled further down is left alone.
         var scroller = ScrollerOf(NotesList);
         var atTop = scroller is { VerticalOffset: < 1 };
-        NotesList.ItemsSource = names;
+        // Replacing ItemsSource clears the selection. With edits that were not saved the page stays as it is meanwhile:
+        // a look at the folder must neither ask about them nor take them away (RefreshList selects the note again).
+        var keepPage = EditsPending;
+        if (keepPage) refreshingDots = true;
+        try { NotesList.ItemsSource = names; }
+        finally { if (keepPage) refreshingDots = false; }
         if (atTop) scroller!.ScrollToTop();
     }
 
@@ -1978,7 +2031,16 @@ public partial class MainWindow : Window
     /// <summary>Ctrl+F: to the search box (lost in the redesign).</summary>
     void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key != System.Windows.Input.Key.F || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
+        if (System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
+        if (e.Key == System.Windows.Input.Key.S)
+        {
+            // Ctrl+S: what the two "Save changes" buttons do.
+            e.Handled = true;
+            if (TitleDirty) CommitRename();
+            SaveTranscript();
+            return;
+        }
+        if (e.Key != System.Windows.Input.Key.F) return;
         e.Handled = true;
         SearchBox.Focus(); SearchBox.SelectAll();
     }
@@ -2347,16 +2409,30 @@ public partial class MainWindow : Window
         MetaText.Text = string.Join("  ·  ", meta);
     }
 
+    bool askingToLeave;
+
     void NotesList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (refreshingDots) return;
         var name = Selected;
-        if (!SaveTranscript())
+        // The same note again (the list was rebuilt, or it was renamed) keeps what is typed in its boxes.
+        var keepEdits = name != null && name == shownNote && EditsPending;
+        if (!keepEdits && EditsPending)
         {
+            // Another note with edits that were not saved: stay on this one and ask. The question comes after this
+            // click is over; a window opened inside it leaves the list selecting whatever the mouse moves over.
             refreshingDots = true;
             try { NotesList.SelectedItem = shownNote; }
             finally { refreshingDots = false; }
-            TranscriptBox.Focus();
+            if (askingToLeave) return;
+            askingToLeave = true;
+            Dispatcher.BeginInvoke(() =>
+            {
+                bool leave;
+                try { leave = LeaveEdits(); }
+                finally { askingToLeave = false; }
+                if (leave && (name == null || NotesList.Items.Contains(name))) NotesList.SelectedItem = name;
+            });
             return;
         }
         if (name != null && IsVisible && unread.MarkRead(name)) RefreshDots();   // opening a note clears its dot
@@ -2371,14 +2447,17 @@ public partial class MainWindow : Window
         EmptyPage.Visibility = name == null ? Visibility.Visible : Visibility.Collapsed;
         titleNote = name;
         if (name == null) { TitleBox.Text = MetaText.Text = ""; SetTranscript(null, ""); unreadableNote = null; total = TimeSpan.Zero; LoadPeaks(null); UpdateSeekUi(); return; }
-        var text = ReadTranscript(name);
-        SetTranscript(name, text ?? "");
-        unreadableNote = text == null ? name : null;
-        // A transcript that cannot be read right now stays closed for typing: an edit would replace the text that is in the file.
-        if (text == null) { TranscriptBox.IsReadOnly = true; SetStatus(Strings.Get("TranscriptReadFailed")); }
+        if (!keepEdits)
+        {
+            var text = ReadTranscript(name);
+            SetTranscript(name, text ?? "");
+            unreadableNote = text == null ? name : null;
+            // A transcript that cannot be read right now stays closed for typing: an edit would replace the text that is in the file.
+            if (text == null) { TranscriptBox.IsReadOnly = true; SetStatus(Strings.Get("TranscriptReadFailed")); }
 
-        // "2026-12-03 0505 (2) - Title": show the title, then date · time · duration · normalized.
-        TitleBox.Text = TitleFor(name);
+            // "2026-12-03 0505 (2) - Title": show the title, then date · time · duration · normalized.
+            TitleBox.Text = TitleFor(name);
+        }
         total = TimeSpan.Zero;
         if (orphan) { LoadPeaks(null); UpdateSeekUi(); MetaText.Text = Strings.Get("TranscriptOnly"); return; }
         UpdateAudioLength(name);
@@ -2531,7 +2610,7 @@ public partial class MainWindow : Window
         SeekTo(AudioTime.FromBar(e.GetPosition(SeekBar).X, SeekBar.ActualWidth, total));
     }
 
-    // ---- Renaming: the title above the transcript is a text box. Enter or leaving it renames the note, Esc cancels. ----
+    // ---- Renaming: the title above the transcript is a text box. Enter or "Save changes" behind it renames the note, Esc cancels. ----
 
     /// <summary>What the title box shows for a note: its title, or the whole name when it has no date part (see NoteFiles.RenameTarget).</summary>
     static string TitleFor(string name) => NoteNaming.IsAlreadyNamed(name) ? NoteNaming.TitleOf(name) : name;
@@ -2542,7 +2621,14 @@ public partial class MainWindow : Window
         else if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; if (titleNote != null) TitleBox.Text = TitleFor(titleNote); NotesList.Focus(); }
     }
 
-    void TitleBox_LostFocus(object sender, RoutedEventArgs e) => CommitRename();
+    /// <summary>Leaving the box saves nothing. Only an emptied title gets its text back.</summary>
+    void TitleBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (titleNote != null && TitleBox.Text.Trim().Length == 0) TitleBox.Text = TitleFor(titleNote);
+    }
+
+    void Title_Changed(object sender, TextChangedEventArgs e) => UpdateSaveButtons();
+    void TitleSave_Click(object sender, RoutedEventArgs e) => CommitRename();
 
     /// <summary>F2 in the list: straight to the title.</summary>
     void NotesList_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -2578,7 +2664,6 @@ public partial class MainWindow : Window
         var name = old;
         try
         {
-            if (!SaveTranscript()) return;
             var target = NoteFiles.RenameTarget(folder, old, input);
             if (target != old)
             {
@@ -2587,6 +2672,8 @@ public partial class MainWindow : Window
                 else
                 {
                     name = target;
+                    if (shownNote == old) shownNote = name;   // an edited transcript stays in its box and is saved under the new name
+                    if (titleNote == old) titleNote = name;
                     stars.Move(old, name);
                     if (editedNotes.Remove(old)) editedNotes.Add(name);   // keep asking before Re-transcribe replaces hand edits
                     unread.Rename(old, name);
@@ -2600,6 +2687,7 @@ public partial class MainWindow : Window
             JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { renaming = false; }
+        if (titleNote == old || titleNote == name) TitleBox.Text = TitleFor(name);   // before the list is rebuilt: the title is not an open edit any more
         var wasSelected = Selected == old;
         RefreshList();
         if (wasSelected) NotesList.SelectedItem = name;   // otherwise the user already went on to another note
@@ -2621,6 +2709,7 @@ public partial class MainWindow : Window
             JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+        if (!LeaveEdits() || Selected != name) return;
         if (settings.ConfirmDelete)
         {
             var dlg = new ConfirmWindow(Strings.Get("Delete"), Strings.Get("DeleteConfirm", name), Strings.Get("DeleteYes"), Strings.Get("Cancel")).OwnedBy(this);
@@ -2654,7 +2743,7 @@ public partial class MainWindow : Window
         if (scanning) { SetStatus(Strings.Get("Busy")); return; }
         var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = Directory.Exists(folder) ? folder : null };
         if (dlg.ShowDialog() != true) return;
-        if (!SaveTranscript()) return;
+        if (!LeaveEdits()) return;
         settings.Folder = dlg.FolderName;
         try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }   // the folder is used all the same; it is asked for again at the next start
         recordingCount = null;
