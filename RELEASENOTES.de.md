@@ -43,6 +43,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Uhr: der Start einer Aufnahme über die Kachel zeigt keine kurze Überblendung mehr.
 - Uhr: der große Knopf verschiebt sich beim Start einer Aufnahme nicht mehr um ein paar Pixel, in der App und auf der Kachel.
 - Windows und Android: eine Aufnahme knapp über der Längengrenze eines Online-Dienstes hinterlässt kein winziges letztes Teil mehr, das scheitern oder erfundene Wörter anhängen konnte.
+- Android: eine Aufnahme, die unfertig zu Google Drive ging, während der Online-Dienst ausfiel, wird nicht ein zweites Mal transkribiert, wenn ein anderes Gerät sie inzwischen fertig gemacht hat.
 
 ## 1.1.4-Alpha1 (2026-12-23)
 

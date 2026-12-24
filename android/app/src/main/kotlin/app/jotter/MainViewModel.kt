@@ -207,6 +207,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         job = viewModelScope.launch {
             var worked = false
             var arrived = false
+            var looked = false
             lock.withLock {
                 val s = _state.value.settings
                 if (!s.folderSet) { allFolder = s.folderUri; publish(emptyList()); return@withLock }
@@ -238,7 +239,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (process && autoProcess(store, waiting)) worked = true
                 if (process && _state.value.cloudReady) {
                     silent.keepOnly(all)
-                    if (runPipeline(store, all.filter { (!it.named || it.transcript == null) && it.baseName !in waiting && !knownSilent(it) })) worked = true
+                    fun pending() = all.filter { (!it.named || it.transcript == null) && it.baseName !in waiting && !knownSilent(it) }
+                    // A recording that went to Drive unfinished (the service was away then) may have got its title and transcript from
+                    // another device meanwhile: look there first, so it is not transcribed a second time and ends up with two names.
+                    if (drive.enabled && pending().isNotEmpty()) {
+                        val known = withContext(Dispatchers.IO) { drive.known() }
+                        if (pending().any { it.fileName in known }) {
+                            drive.sync(store, s.trash, s.keepsOriginalsInDrive)
+                            looked = true
+                            readNotes(store)
+                            publish(all)
+                        }
+                    }
+                    if (runPipeline(store, pending())) worked = true
                 }
                 if (waiting.isNotEmpty()) processLater()
             }
@@ -246,7 +259,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (worked) watchSync()
             // One sync for this run and for the refreshes asked for meanwhile. With a processing run waiting (a new recording came
             // in), the sync follows that run: the recording goes up once, finished, not first as it was recorded.
-            if (sync || worked || arrived) syncOwed = true
+            if ((sync && !looked) || worked || arrived) syncOwed = true   // synced a moment ago: again only for what changed since
             if (syncOwed && !rerun) { syncOwed = false; driveSync() }
             runPendingRefresh()
         }

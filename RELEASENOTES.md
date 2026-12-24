@@ -43,6 +43,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Watch: starting a recording from the tile no longer shows a short fade.
 - Watch: the big button no longer shifts by a few pixels when a recording starts, in the app and on the tile.
 - Windows and Android: a recording just over the length limit of an online service no longer leaves a tiny last piece, which could fail or add invented words.
+- Android: a recording that went to Google Drive unfinished while the online service was away is not transcribed a second time when another device has finished it meanwhile.
 
 ## 1.1.4-Alpha1 (2026-12-23)
 
