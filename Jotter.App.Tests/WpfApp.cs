@@ -39,7 +39,7 @@ public sealed class WpfApp : IDisposable
         {
             try
             {
-                Application.ResourceAssembly = typeof(App).Assembly;   // "pack://application:,,,/..." means Jotter.App, not the test host
+                UseResourcesOf(typeof(App).Assembly);
                 var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };   // the tests close many main windows
                 app.InitializeComponent();
                 SecretStores.Current = new DpapiSecretStore();
@@ -61,6 +61,22 @@ public sealed class WpfApp : IDisposable
         thread.Start();
         ready.Wait();
         if (failed != null) throw new InvalidOperationException("The WPF application did not start: " + failed, failed);
+    }
+
+    /// <summary>
+    /// "pack://application:,,,/..." means the program that was started; here that is the test host, which has no themes, icons
+    /// or fonts. WPF only lets a process without a start program choose (Application.ResourceAssembly), so the two places it
+    /// keeps the answer in are set directly.
+    /// </summary>
+    static void UseResourcesOf(Assembly assembly)
+    {
+        const BindingFlags hidden = BindingFlags.Static | BindingFlags.NonPublic;
+        var ofApplication = typeof(Application).GetField("_resourceAssembly", hidden)
+            ?? throw new InvalidOperationException("This version of WPF keeps the resource assembly elsewhere (Application)");
+        var ofUris = typeof(System.Windows.Navigation.BaseUriHelper).GetField("_resourceAssembly", hidden)
+            ?? throw new InvalidOperationException("This version of WPF keeps the resource assembly elsewhere (BaseUriHelper)");
+        ofApplication.SetValue(null, assembly);
+        ofUris.SetValue(null, assembly);
     }
 
     public void Dispose()
