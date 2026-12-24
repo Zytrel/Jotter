@@ -8,7 +8,7 @@ namespace Jotter.App;
 /// <summary>The Windows implementations of the platform-specific parts (see Jotter.Core and Jotter.Desktop).</summary>
 static class PlatformServices
 {
-    public static IAutostart Autostart { get; } = new WindowsAutostart();
+    public static IAutostart Autostart { get; internal set; } = new WindowsAutostart();   // set by the window tests only
     public static IAudioPlayer AudioPlayer { get; } = new NAudioPlayer();
     public static IGpuDetector Gpu { get; } = new WindowsGpuDetector();
     /// <summary>The graphics card runtime for the local models.</summary>

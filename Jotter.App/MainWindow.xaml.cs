@@ -15,9 +15,11 @@ public partial class MainWindow : Window, IMainView
     readonly MainPresenter presenter;
 
     /// <param name="settings">The settings the app has loaded at its start (for the theme); the window does not read the file a second time.</param>
-    public MainWindow(Settings settings)
+    /// <param name="platform">Tests: stand-ins for parts of the computer (the model helper, the tray). The app leaves it out.</param>
+    /// <param name="dataDir">Tests: where this window keeps its own files, away from the user's. The app leaves it out.</param>
+    public MainWindow(Settings settings, IDesktopPlatform? platform = null, string? dataDir = null)
     {
-        presenter = new MainPresenter(this, PlatformServices.Windows, new WpfUiThread(Dispatcher), settings);   // before the controls: their events go to it
+        presenter = new MainPresenter(this, platform ?? PlatformServices.Windows, new WpfUiThread(Dispatcher), settings, dataDir);   // before the controls: their events go to it
         InitializeComponent();
         ApplyListWidth(presenter.ListWidth);
         SizeChanged += (_, _) => { ListColumn.MaxWidth = MaxListWidth(); if (ListColumn.ActualWidth > MaxListWidth()) ApplyListWidth(MaxListWidth()); };

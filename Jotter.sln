@@ -17,6 +17,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jotter.LocalAI", "Jotter.Lo
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jotter.Desktop", "Jotter.Desktop\Jotter.Desktop.csproj", "{94A4F4E9-9DB9-4D7D-B9F3-A88445B1AAAF}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jotter.App.Tests", "Jotter.App.Tests\Jotter.App.Tests.csproj", "{BC1EB265-CBDC-4C72-AB6A-B7DB998E53CD}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -111,6 +113,18 @@ Global
 		{94A4F4E9-9DB9-4D7D-B9F3-A88445B1AAAF}.Release|x64.Build.0 = Release|Any CPU
 		{94A4F4E9-9DB9-4D7D-B9F3-A88445B1AAAF}.Release|x86.ActiveCfg = Release|Any CPU
 		{94A4F4E9-9DB9-4D7D-B9F3-A88445B1AAAF}.Release|x86.Build.0 = Release|Any CPU
+		{BC1EB265-CBDC-4C72-AB6A-B7DB998E53CD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BC1EB265-CBDC-4C72-AB6A-B7DB998E53CD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BC1EB265-CBDC-4C72-AB6A-B7DB998E53CD}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{BC1EB265-CBDC-4C72-AB6A-B7DB998E53CD}.Debug|x64.Build.0 = Debug|Any CPU
+		{BC1EB265-CBDC-4C72-AB6A-B7DB998E53CD}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{BC1EB265-CBDC-4C72-AB6A-B7DB998E53CD}.Debug|x86.Build.0 = Debug|Any CPU
+		{BC1EB265-CBDC-4C72-AB6A-B7DB998E53CD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BC1EB265-CBDC-4C72-AB6A-B7DB998E53CD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BC1EB265-CBDC-4C72-AB6A-B7DB998E53CD}.Release|x64.ActiveCfg = Release|Any CPU
+		{BC1EB265-CBDC-4C72-AB6A-B7DB998E53CD}.Release|x64.Build.0 = Release|Any CPU
+		{BC1EB265-CBDC-4C72-AB6A-B7DB998E53CD}.Release|x86.ActiveCfg = Release|Any CPU
+		{BC1EB265-CBDC-4C72-AB6A-B7DB998E53CD}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

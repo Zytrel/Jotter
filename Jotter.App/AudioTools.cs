@@ -9,7 +9,7 @@ namespace Jotter.App;
 
 public class AudioTools : IAudioTools
 {
-    public static AudioEditHistory History { get; } = new(Path.Combine(
+    public static AudioEditHistory History { get; internal set; } = new(Path.Combine(   // set by the window tests only
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "audio-edits"));
     static AudioTools() => MediaFoundationApi.Startup();
 
@@ -86,7 +86,7 @@ public class AudioTools : IAudioTools
     /// tied to this build (both assemblies that measure), so a build that measures differently never shows old numbers.
     /// An edit never relies on it: <see cref="EditInPlace"/> measures the file itself.
     /// </summary>
-    public static AnalysisStore Store { get; } = new(AnalysisStore.DefaultDir,
+    public static AnalysisStore Store { get; internal set; } = new(AnalysisStore.DefaultDir,   // set by the window tests only
         $"{typeof(AudioTools).Module.ModuleVersionId:N}{typeof(Loudness).Module.ModuleVersionId:N}");
 
     /// <summary>

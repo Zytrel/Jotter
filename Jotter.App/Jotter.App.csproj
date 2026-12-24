@@ -17,6 +17,8 @@
     <Using Remove="System.Drawing" />
     <!-- What the app does lives in Jotter.Desktop; this project is its Windows window. -->
     <Using Include="Jotter.Desktop" />
+    <!-- The window tests reach the named controls of the windows. -->
+    <InternalsVisibleTo Include="Jotter.App.Tests" />
     <Resource Include="Assets\Jotter.ico" />
     <Resource Include="Assets\TrayDark.ico" />
     <Resource Include="Assets\TrayLight.ico" />

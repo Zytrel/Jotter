@@ -40,6 +40,11 @@ jobs:
       - name: Test
         run: dotnet test Jotter.Tests -c Release
 
+      # The real windows of the Windows app, opened and used by tests (see Jotter.App.Tests).
+      - name: Test the windows (Windows)
+        if: runner.os == 'Windows'
+        run: dotnet test Jotter.App.Tests -c Release --logger "console;verbosity=normal"
+
       # The shared Avalonia UI must compile on Windows and Linux.
       - name: Build Avalonia UI
         run: dotnet build Jotter.Avalonia -c Release
