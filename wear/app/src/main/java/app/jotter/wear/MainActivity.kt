@@ -433,7 +433,7 @@ private fun Screen(
                 backdrop = fade,
                 active = !behind,
                 onClose = { closeMenu() },
-                underneath = { MainPage(state, hasPermission, onAllow, onRecord, onPause, onDiscard, onSave) },
+                underneath = { MainPage(state, hasPermission, onAllow, onRecord, onPause, onDiscard, onSave, onMenu = {}) },
             ) { pulled ->
                 MenuPage(
                     modifier = pulled.graphicsLayer {
@@ -513,7 +513,7 @@ private fun Screen(
                         alpha = 1f + drag.value / (4f * 120.dp.toPx())
                     },
             ) {
-                MainPage(state, hasPermission, onAllow, onRecord, onPause, onDiscard, onSave)
+                MainPage(state, hasPermission, onAllow, onRecord, onPause, onDiscard, onSave, onMenu = { openMenu() })
             }
         }
         if (page == Page.Main) {
@@ -547,9 +547,45 @@ private fun Screen(
     }
 }
 
-/** Idle: big gold mic and "Ready to start". Recording: X, big pause/resume, check, and the elapsed time below. */
+/**
+ * Idle: big gold mic and "Ready to start". Recording: X, big pause/resume, check, and the elapsed time below. At the bottom a
+ * small sign that swiping up brings the menu; a tap on it opens the menu too.
+ */
 @Composable
 private fun MainPage(
+    state: RecordingState,
+    hasPermission: Boolean,
+    onAllow: () -> Unit,
+    onRecord: () -> Unit,
+    onPause: () -> Unit,
+    onDiscard: () -> Unit,
+    onSave: () -> Unit,
+    onMenu: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize()) {
+        MainContent(state, hasPermission, onAllow, onRecord, onPause, onDiscard, onSave)
+        // Paler while recording: the menu is still there, but the recording comes first.
+        val hintAlpha by animateFloatAsState(if (state.recording) 0.55f else 1f, tween(TIME_FADE_MS), label = "menuHint")
+        val label = stringResource(R.string.menu)
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .size(width = 72.dp, height = 32.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onMenu)
+                .semantics { contentDescription = label }
+                .graphicsLayer { alpha = hintAlpha },
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.ic_list), null, Modifier.size(14.dp), tint = MaterialTheme.colors.onSurfaceVariant)
+            Icon(painterResource(R.drawable.ic_expand_less), null, Modifier.size(16.dp), tint = MaterialTheme.colors.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun MainContent(
     state: RecordingState,
     hasPermission: Boolean,
     onAllow: () -> Unit,
