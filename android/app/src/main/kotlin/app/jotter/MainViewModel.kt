@@ -638,7 +638,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleStar(key: String) {
         stars.set(key, !stars.isStarred(key))
         publishItems(all)
-        driveSync()
+        driveSync(settle = true)   // stars often come several in a row
     }
 
     fun delete(key: String) {
@@ -701,13 +701,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** The title, transcript or audio of a recording changed here, or it was deleted: a watch that kept the recording follows ([WatchReturn]). */
     private fun watchSync() = WatchReturn.request(getApplication())
 
-    /** Mirrors the audio folder with Google Drive, if the user signed in to Google. Waits for a running refresh or processing run. */
-    fun driveSync() {
+    /**
+     * Mirrors the audio folder with Google Drive, if the user signed in to Google. Waits for a running refresh or processing run.
+     * With [settle] it first waits a moment for more of the same change, so that these go up together.
+     */
+    fun driveSync(settle: Boolean = false) {
         // Several changes in a row (stars, a rename, a refresh) while a run or a sync is busy: one sync for all of them, not one each.
         if (!drive.enabled || syncWaiting) return
         syncWaiting = true
         viewModelScope.launch {
-            try { lock.lock() } catch (e: kotlinx.coroutines.CancellationException) { syncWaiting = false; throw e }
+            try {
+                if (settle) kotlinx.coroutines.delay(SYNC_SETTLE_MS)
+                lock.lock()
+            } catch (e: kotlinx.coroutines.CancellationException) { syncWaiting = false; throw e }
             try {
                 syncWaiting = false   // a change from here on is not seen by this sync any more: it gets the next one
                 val store = withContext(Dispatchers.IO) { store() } ?: return@launch
@@ -819,6 +825,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val PURGE_EVERY_MS = 60L * 60 * 1000
+        /** How long a sync after a star waits for the next star. */
+        const val SYNC_SETTLE_MS = 2000L
         /** How long a recording written by another app is left alone: it may still be growing. */
         const val SETTLE_MS = NoteStore.SETTLE_MS
     }

@@ -65,7 +65,7 @@ public partial class MainWindow : Window
             return;
         }
         RefreshRows();
-        _ = SyncNowAsync();
+        SyncSoon();
     }
     // Transcript editing: the text box is editable; changes are written to the .txt when focus leaves, when another note is chosen, on rename and on exit.
     string? shownNote;        // note whose transcript is in the box
@@ -911,7 +911,7 @@ public partial class MainWindow : Window
 
     void Window_Closed(object? sender, EventArgs e)
     {
-        closed = true; drivePoll?.Stop(); StopWatching(); notifyTimer?.Stop(); releaseTimer?.Stop(); StopPlayback(); tray?.Dispose();
+        closed = true; drivePoll?.Stop(); syncSoon?.Stop(); StopWatching(); notifyTimer?.Stop(); releaseTimer?.Stop(); StopPlayback(); tray?.Dispose();
         runCts?.Cancel();   // a run in progress stops instead of taking the ended helper for a crashed one
         updateCts?.Cancel();
         DisposeModels();
@@ -1111,6 +1111,23 @@ public partial class MainWindow : Window
         try { warning = await SyncRunAsync(); }
         finally { SetReady(); }
         if (warning != null) ShowDriveWarning(warning);
+    }
+
+    System.Windows.Threading.DispatcherTimer? syncSoon;
+
+    /// <summary>
+    /// Like <see cref="SyncNowAsync"/>, for a change that often comes several times in a row (stars): the sync waits a moment
+    /// for the next one, so that they go up together instead of with one sync each.
+    /// </summary>
+    void SyncSoon()
+    {
+        if (!settings.Drive.Usable) return;
+        if (syncSoon == null)
+        {
+            syncSoon = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            syncSoon.Tick += (_, _) => { syncSoon.Stop(); _ = SyncNowAsync(); };
+        }
+        syncSoon.Stop(); syncSoon.Start();   // every further change starts the wait again
     }
 
     /// <summary>
