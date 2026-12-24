@@ -77,6 +77,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.PI
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -132,7 +136,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.res.pluralStringResource
 import androidx.lifecycle.Lifecycle
@@ -1004,9 +1007,25 @@ private fun NotePage(note: WatchNote, player: NotePlayer, slide: TranscriptSlide
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize().padding(4.dp)) {
-            val stroke = Stroke(4.dp.toPx(), cap = StrokeCap.Round)
             val part = (ring.floatValue / note.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
-            if (part > 0f) drawArc(Gold, -90f, 360f * part, useCenter = false, style = stroke)
+            if (part > 0f) {
+                // A comet: bright at the tip, fading out towards where it started. The gradient begins at 3 o'clock, so the
+                // drawing is turned to begin at the top. The start is cut straight (a round end would reach back into the
+                // bright end of the gradient); the tip gets its round end as a dot.
+                val width = 4.dp.toPx()
+                val comet = Brush.sweepGradient(
+                    0f to Gold.copy(alpha = 0f),
+                    0.35f * part to Gold.copy(alpha = 0.3f),
+                    0.75f * part to Gold.copy(alpha = 0.85f),
+                    part to GoldHigh,
+                )
+                rotate(-90f) {
+                    drawArc(comet, 0f, 360f * part, useCenter = false, style = Stroke(width))
+                    val tip = 2.0 * PI * part
+                    val r = size.minDimension / 2
+                    drawCircle(GoldHigh, width / 2, center + Offset(r * cos(tip).toFloat(), r * sin(tip).toFloat()))
+                }
+            }
         }
         // Room for the transcript mark below.
         Column(Modifier.padding(bottom = if (hasTranscript) 12.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
