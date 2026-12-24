@@ -15,6 +15,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Fixed
 
+- Windows and Android: a list that is at the top stays there when new recordings arrive, so they are in view.
 - Android: after a change of the audio folder, the watch no longer gets title, transcript or audio from another recording with the same name.
 
 ## 1.1.4-Alpha1 (2026-12-23)
