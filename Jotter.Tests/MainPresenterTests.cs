@@ -107,7 +107,7 @@ public class MainPresenterTests : IDisposable
         Assert.Equal("Call the dentist tomorrow.", view.TranscriptText);
         Assert.Equal("2026-12-03  ·  05:05  ·  1:15", view.MetaText);
         Assert.Equal(TimeSpan.FromSeconds(75), view.Total);
-        Assert.True(view.CanPlay && view.CanSkip && view.CanDelete && view.CanInfo && view.CanRetranscribe);
+        Assert.True(view.CanPlay && view.CanSkip && view.CanInfo && view.CanRetranscribe);
         // The outline of the recording is measured in the background.
         await TestUi.Until(() => view.WavePeaks != null, "the waveform is shown");
         Assert.NotNull(view.AudioActions);
@@ -121,7 +121,7 @@ public class MainPresenterTests : IDisposable
         Assert.Equal("Only the text is left.", view.TranscriptText);
         Assert.Equal(Strings.Get("TranscriptOnly"), view.MetaText);
         Assert.False(view.CanPlay || view.CanSkip);
-        Assert.True(view.CanDelete && view.CanRetranscribe);
+        Assert.True(view.CanRetranscribe);
     });
 
     [Fact] public void An_edited_transcript_is_saved_by_Save_changes_and_not_by_itself() => ui.Run(async () =>
@@ -326,7 +326,7 @@ public class MainPresenterTests : IDisposable
         var p = await StartAsync();
         view.SelectedNote = Dentist;
         await p.DeleteRowAsync(Milk);
-        Assert.Single(view.Confirmed);   // the same question as the bin of the note page
+        Assert.Single(view.Confirmed);   // the usual question
         Assert.Equal([Dentist + ".m4a", Dentist + ".txt"], Files());
         Assert.Equal([Dentist], view.Notes);
         Assert.Equal(Dentist, view.SelectedNote);

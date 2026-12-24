@@ -152,7 +152,6 @@ sealed class FakeView : IMainView
     public bool CanPlay { get; set; }
     public bool CanSkip { get; set; }
     public bool CanRetranscribe { get; set; }
-    public bool CanDelete { get; set; }
     public bool CanInfo { get; set; }
     public float[]? WavePeaks { get; set; }
     public bool WaveWorking { get; set; }

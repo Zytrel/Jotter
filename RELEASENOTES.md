@@ -2,7 +2,11 @@
 
 Notable changes to Jotter for Windows, Android and Wear OS. Newest first. German: [RELEASENOTES.de.md](RELEASENOTES.de.md).
 
-Both files are built into the apps and shown under Settings > Release Notes. Keep them in step: same headings ("## 1.2.0-Alpha1 (2026-12-24)
+Both files are built into the apps and shown under Settings > Release Notes. Keep them in step: same headings ("## Unreleased" or "## Version (date)") and the same number of entries.
+
+Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
+
+## 1.2.0-Alpha1 (2026-12-24)
 
 ### New
 
@@ -13,7 +17,7 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 ### Changed
 
 - Windows: the program behind the window is now separate from the window itself, as preparation for Linux. Nothing looks or works differently.
-- Windows: every entry of the note list has its own delete button while the mouse is over it. Starred notes show none.
+- Windows: every entry of the note list has its own delete button after the star while the mouse is over it. Starred notes show none. The delete button above the note is gone.
 - Windows: the Auto-transcribe switch no longer shows a long text when the mouse rests on it.
 - Windows: an edited transcript or title is saved with "Save changes" (or Ctrl+S), as on Android, and no longer by itself. Jotter asks before unsaved edits are lost.
 - Android: while the app is open it looks at Google Drive every 2 minutes, like Windows, so changes from other devices show without leaving the app. With nothing new on Drive this is one small request.
