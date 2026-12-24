@@ -233,7 +233,7 @@ class ListWidgetRows(
     private val dayAndYear = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "dMMMyy"), locale)
 
     val rows: List<WidgetList.Row> =
-        WidgetList.rows(notes, zone, LocalDate.now(), WeekFields.of(locale).firstDayOfWeek, headings = layout == WidgetLayout.App)
+        WidgetList.rows(notes, zone, LocalDate.now(), WeekFields.of(locale).firstDayOfWeek, headings = layout != WidgetLayout.Compact)
 
     fun view(row: WidgetList.Row): RemoteViews = when (row) {
         is WidgetList.Row.Heading -> heading(row.group)
