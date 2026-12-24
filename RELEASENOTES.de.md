@@ -15,6 +15,8 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: die lokale KI korrigiert unklare Wörter in langen Transkripten schneller.
 - Windows: mit "Automatisch" lädt die lokale KI für Titel schon auf dem Prozessor, während die Karte noch transkribiert.
 - Windows: die lokale KI macht Titel und Korrekturen für kurze Notizen deutlich schneller: sie liest ihre Anweisungen nur noch einmal.
+- Windows: "Nur Grafikkarte" hält jetzt auch Titel und Korrekturen auf der Karte. Auf einer Karte, die für beide lokalen Modelle zu klein ist, wechseln sie sich ab, und ein Durchlauf macht erst alle Transkripte, dann alle Titel.
+- Windows: mit "Automatisch" macht Jotter das auf so einer Karte genauso, wenn so viele Aufnahmen warten, dass es schneller ist als Titel auf dem Prozessor.
 - Android: das Handy meldet sich nur noch bei der Uhr, wenn sich Titel, Transkript oder Audio wirklich geändert haben.
 - Uhr: der Fortschrittskreis im Player läuft hinter der Spitze weich aus.
 - Uhr: Wischen nach unten im Menü führt zurück zum Startbildschirm.

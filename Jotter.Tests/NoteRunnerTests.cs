@@ -62,6 +62,63 @@ public class NoteRunnerTests : IDisposable
         Assert.Empty(NoteProcessor.FindNew(dir));
     }
 
+    sealed class LoggingTitles(List<string> log) : ITitleGenerator
+    {
+        public string Generate(string transcript) { lock (log) log.Add("title"); return new HeuristicTitleGenerator().Generate(transcript); }
+    }
+
+    [Fact] public async Task Collected_all_transcripts_come_before_the_first_title_and_the_result_is_the_same()
+    {
+        Make("Neue Aufnahme.m4a", 1); Make("Neue Aufnahme (2).m4a", 2); Make("Neue Aufnahme (3).m4a", 3);
+        File.WriteAllText(Path.Combine(dir, "Recording 2026-12-06 06-21.txt"), "Ein Text ohne Aufnahme dazu.");   // gets its title with the others
+        var log = new List<string>();
+        var noSpeech = new NoSpeechMemory();
+        var plan = ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech);
+        Assert.Equal(4, plan.Todo.Count);
+        var t = new FakeTranscriber(n => { lock (log) log.Add("speech"); return n == 2 ? "" : $"Text Nummer {n} zum Testen."; });
+        var processed = 0; var finishing = new List<int>();
+        var r = await NoteRunner.RunAsync(plan, new NoteProcessor(new FakeAudio(), t, new LoggingTitles(log)), noSpeech, new NoSpeechMemory(), () => false, default,
+            onNewProcessed: _ => processed++, collect: true, onFinishStart: (i, _, _) => finishing.Add(i));
+        Assert.Equal(0, r.Errors);
+        Assert.Equal(["speech", "speech", "speech", "title", "title", "title"], log);
+        Assert.Equal(3, processed);            // the silent one counts as processed too, as without collecting
+        Assert.Equal([1, 3], finishing);
+        Assert.Empty(NoteProcessor.FindNew(dir));
+        Assert.Empty(NoteProcessor.FindUnnamedOrphanTranscripts(dir));
+        Assert.Equal(2, Directory.GetFiles(dir, "*.m4a").Length);
+        Assert.Equal(3, Directory.GetFiles(dir, "*.txt").Length);
+    }
+
+    [Fact] public async Task A_collected_run_that_is_stopped_before_the_titles_leaves_the_recordings_for_the_next_run()
+    {
+        var a = Make("Neue Aufnahme.m4a", 1); var b = Make("Neue Aufnahme (2).m4a", 2);
+        var noSpeech = new NoSpeechMemory();
+        var plan = ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech);
+        var t = new FakeTranscriber(_ => "Ein Text zum Testen.");
+        var r = await NoteRunner.RunAsync(plan, Proc(t), noSpeech, new NoSpeechMemory(), () => t.Calls == 2, default, collect: true);
+        Assert.Equal(0, r.Errors);
+        Assert.True(File.Exists(a) && File.Exists(b));
+        Assert.Empty(Directory.GetFiles(dir, "*.txt"));
+        Assert.Equal(2, NoteProcessor.FindNew(dir).Count());
+
+        await NoteRunner.RunAsync(ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech), Proc(t), noSpeech, new NoSpeechMemory(), () => false, default, collect: true);
+        Assert.Empty(NoteProcessor.FindNew(dir));
+        Assert.Equal(2, Directory.GetFiles(dir, "*.txt").Length);
+    }
+
+    [Fact] public async Task In_a_collected_run_a_failed_transcript_gets_no_title_and_the_others_do()
+    {
+        Make("a.m4a", 1); Make("b.m4a", 2);
+        var noSpeech = new NoSpeechMemory(); var failed = new NoSpeechMemory();
+        var plan = ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech);
+        var t = new FakeTranscriber(n => n == 1 ? throw new InvalidOperationException("boom") : "Zweiter Text hier.");
+        var r = await NoteRunner.RunAsync(plan, Proc(t), noSpeech, failed, () => false, default, collect: true);
+        Assert.Equal(1, r.Errors);
+        Assert.Single(plan.Todo.Where(failed.Contains));
+        Assert.Single(NoteProcessor.FindNew(dir));
+        Assert.Single(Directory.GetFiles(dir, "*.txt"));
+    }
+
     [Fact] public async Task A_failing_file_counts_and_the_run_continues()
     {
         Make("a.m4a", 1); Make("b.m4a", 2);

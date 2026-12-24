@@ -138,6 +138,23 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     /// </summary>
     public async Task<ProcessResult> ProcessAsync(string path, CancellationToken ct = default)
     {
+        var heard = await HearAsync(path, ct);
+        return heard.Done ?? await FinishAsync(heard, ct);
+    }
+
+    /// <summary>
+    /// A recording after <see cref="HearAsync"/>: its transcript, held in memory until <see cref="FinishAsync"/> writes it.
+    /// <see cref="Done"/> is set when there is nothing left to do (no speech: the recording is gone).
+    /// </summary>
+    public sealed record Heard(string Path, string Text, (long, DateTime) Before, string? BackupPath, ProcessResult? Done);
+
+    /// <summary>
+    /// The first half of <see cref="ProcessAsync"/>, all the speech model has to do: the audio edits and the transcript.
+    /// Apart from the audio edits nothing changes on disk, so a run that ends before <see cref="FinishAsync"/> leaves a
+    /// recording that the next scan takes up again.
+    /// </summary>
+    public async Task<Heard> HearAsync(string path, CancellationToken ct = default)
+    {
         Log.Info($"Processing {path}");
         // The audio edits (de-click, normalize, trim) come first, so the transcript is made from the final audio. The edit
         // keeps a receipt of what was done, so a run that is stopped later does not edit the same recording twice.
@@ -170,9 +187,15 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
             Trash.Remove(path);
             var silentTxt = Path.ChangeExtension(path, ".txt");   // unless another recording of the same name still uses it
             if (File.Exists(silentTxt) && !Extensions.Any(x => File.Exists(Path.ChangeExtension(path, x)))) Trash.Remove(silentTxt);
-            return new(path, null, text, true);
+            return new(path, text, before, backupPath, new(path, null, text, true));
         }
+        return new(path, text, before, backupPath, null);
+    }
 
+    /// <summary>The second half of <see cref="ProcessAsync"/>, all the text model has to do, and the commit: correction, title, new name, transcript.</summary>
+    public async Task<ProcessResult> FinishAsync(Heard heard, CancellationToken ct = default)
+    {
+        var (path, text, before, backupPath, _) = heard;
         if (corrector != null) report?.Invoke(new ProgressInfo(ProgressKind.Correcting));
         if (corrector != null) text = await corrector.CorrectAsync(text, ct);
 
