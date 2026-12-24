@@ -80,6 +80,7 @@ public partial class MainWindow : Window, IMainView
     /// <summary>Applies the current UI language to all static texts.</summary>
     void IMainView.ApplyLanguage()
     {
+        rebuildRows = true;
         header = null;   // the next header is drawn in any case: it carries texts of its own (settings button, "no folder")
         UpdatePlayButton();
         RetranscribeText.Text = Strings.Get("Retranscribe");
@@ -420,7 +421,33 @@ public partial class MainWindow : Window, IMainView
         return null;
     }
 
-    void IMainView.RefreshRows() => NotesList.Items.Refresh();
+    /// <summary>
+    /// Redraws the list entries that are on screen, in place. Items.Refresh() would build every entry anew: the list jerks, a
+    /// star that is only there while the mouse is over its entry goes away, and the scroll position can move.
+    /// Entries outside the screen are built with the current values when they scroll into view.
+    /// </summary>
+    void IMainView.RefreshRows()
+    {
+        if (rebuildRows) { rebuildRows = false; NotesList.Items.Refresh(); return; }
+        foreach (var row in RowsOf(NotesList))
+        {
+            // The entry is its name (a string), drawn through converters: handing the name over again makes them all ask again.
+            var name = row.Content;
+            row.Content = null;
+            row.Content = name;
+        }
+    }
+    bool rebuildRows;   // the language changed: the group headings change too, so the next redraw builds the list anew
+
+    static IEnumerable<ListBoxItem> RowsOf(DependencyObject parent)
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is ListBoxItem row) yield return row;
+            else foreach (var inner in RowsOf(child)) yield return inner;
+        }
+    }
 
     void IMainView.ShowListHeader(int unread, bool nothingFound)
     {
