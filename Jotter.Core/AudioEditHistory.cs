@@ -39,8 +39,6 @@ public sealed class AudioEditHistory(string directory)
 
     // The only data shared with Drive: the operations, the digest of the *edited* file and the digest
     // of the original. The backup's name and path never leave this device.
-    public string? Export(string path) => ExportMark(path)?.Mark;
-
     /// <summary>The values of <see cref="Property"/> and <see cref="OriginProperty"/> for a file; null when Jotter did not edit it.</summary>
     public (string Mark, string? Origin)? ExportMark(string path)
     {

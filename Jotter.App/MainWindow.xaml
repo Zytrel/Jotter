@@ -419,7 +419,7 @@
 
         <!-- Player: back 5 s, play / pause, forward 5 s, position, waveform (click or drag to jump, also while stopped), length, speed -->
         <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="20,12">
-          <Grid x:Name="SeekRow">
+          <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
               <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>

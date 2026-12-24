@@ -978,7 +978,7 @@ public class DriveClientTests
             File.WriteAllText(path, "original");
             File.WriteAllText(encoded, "edited");
             history.Commit(path, encoded, true, true, new OriginalBackup(Path.Combine(dir.FullName, "backup")).Backup(path));
-            var mark = history.Export(path);
+            var mark = history.ExportMark(path)?.Mark;
             var properties = new List<string?>();
             var origins = new List<string?>();
             var h = new Handler(req =>
