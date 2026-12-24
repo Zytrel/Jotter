@@ -15,9 +15,9 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
 /**
- * Mirrors the app: idle shows the gold mic and "Ready to start" (one tap starts, through [MainActivity], because
- * only a visible app may open the microphone); while recording it shows discard, pause/resume and save around the
- * elapsed time, all handled on the tile itself.
+ * Mirrors the app: idle shows the gold mic and "Ready to start"; while recording it shows discard, pause/resume and
+ * save around the elapsed time. One tap starts and the tile stays on screen: the tap goes through the invisible
+ * [TileStartActivity], because only a visible app may open the microphone. The rest is handled on the tile itself.
  */
 class RecordTileService : TileService() {
     override fun onTileRequest(request: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
@@ -203,12 +203,11 @@ class RecordTileService : TileService() {
         .setOnClick(ActionBuilders.LoadAction.Builder().build())
         .build()
 
-    /** Idle tile: starting needs the visible app, so the tap launches it with the record flag. */
+    /** Idle tile: starting needs a visible activity, so the tap launches the invisible one. */
     private fun clickable(@Suppress("UNUSED_PARAMETER") state: RecordingState): ModifiersBuilders.Clickable {
         val activity = ActionBuilders.AndroidActivity.Builder()
             .setPackageName(packageName)
-            .setClassName(MainActivity::class.java.name)
-            .addKeyToExtraMapping(MainActivity.EXTRA_RECORD, ActionBuilders.booleanExtra(true))
+            .setClassName(TileStartActivity::class.java.name)
             .build()
         return ModifiersBuilders.Clickable.Builder()
             .setId("record")

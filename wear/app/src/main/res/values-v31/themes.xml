@@ -5,8 +5,4 @@
         <item name="android:windowSplashScreenBackground">@color/jotter_background</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
     </style>
-    <!-- A start from the tile: the system always draws a splash, so it shows only the background, no icon. -->
-    <style name="Theme.Jotter.Tile">
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_tile</item>
-    </style>
 </resources>
