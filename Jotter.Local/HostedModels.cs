@@ -236,6 +236,12 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
 
     public bool Failed { get; private set; }
     public bool UsesGpu { get; }
+    /// <summary>
+    /// Where the model works, for the status lights: what was asked for until the helper has answered once, then what it reports
+    /// (the CPU when the card was too full, or after the helper died on the card).
+    /// </summary>
+    public bool OnGpu => onGpu;
+    volatile bool onGpu;
     volatile bool disposed;
 
     public HostedLlm(HostLauncher launch, string modelDir, Action<ProgressInfo>? report = null, ModelRepairPrompt? askRepair = null, bool useGpu = true)
@@ -244,7 +250,7 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
         this.modelDir = modelDir;
         this.report = report;
         this.askRepair = askRepair;
-        UsesGpu = useGpu;
+        UsesGpu = onGpu = useGpu;
         host = new(launch, cpuOnly: !useGpu);   // on the CPU the graphics card runtime and driver are not loaded at all
         tasks = new(AskAsync, fallback, wordByWord: true);
     }
@@ -261,10 +267,12 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
             catch (Exception ex) when (ex is HostDiedException or TimeoutException && !disposed)   // not when Jotter itself ended it
             {
                 Log.Error("The AI model helper failed, trying once without the graphics card", ex);
+                onGpu = false;   // the light follows the second try while it runs
                 using var cpu = new HostConnection(launch, cpuOnly: true);
                 result = await cpu.RequestAsync(request with { Flag = false }, null, Silence, OnEvent, askRepair, Download, ct);
             }
             Failed = result.Flag;
+            onGpu = result.UsingGpu;
             return result.Text;
         }
         catch (OperationCanceledException) { throw; }

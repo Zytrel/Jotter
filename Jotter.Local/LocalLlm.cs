@@ -35,6 +35,11 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
     int loadedLayers;   // 0 also when the card was too full at loading time
     /// <summary>False: the model was asked to stay on the CPU, because the card is needed for the speech model.</summary>
     public bool UsesGpu => gpuLayers > 0;
+    /// <summary>
+    /// The loaded model was given to the graphics card: false before loading, when the card was too full, and when the loaded
+    /// native library is the CPU one (it is the fallback when the graphics card runtime cannot be loaded).
+    /// </summary>
+    public bool OnGpu => weights != null && loadedLayers > 0 && LLama.Native.NativeApi.llama_supports_gpu_offload();
 
     public LocalLlm(string modelDir, Action<ProgressInfo>? report = null, ModelRepairPrompt? askRepair = null, IGpuBackend? gpuBackend = null, bool useGpu = true, ModelDownload? download = null)
     {

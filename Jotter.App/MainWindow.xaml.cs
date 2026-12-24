@@ -297,7 +297,7 @@ public partial class MainWindow : Window
     bool plannedGpu;   // set when the services are created: the device the local speech model will use
     readonly StatusLights lights = new();
 
-    LightInputs LightState() => new(settings.Api.TranscribeEnabled, settings.Api.TextEnabled, settings.UseLlm, Gpu != null, LocalOnGpu());
+    LightInputs LightState() => new(settings.Api.TranscribeEnabled, settings.Api.TextEnabled, settings.UseLlm, llmCache is { OnGpu: true }, LocalOnGpu());
     void MarkFailed() { lights.MarkFailed(LightState()); UpdateLights(); }
     bool LocalOnGpu() => whisperCache is { } w && (w.Loaded ? w.UsingGpu : plannedGpu);
 
@@ -312,8 +312,11 @@ public partial class MainWindow : Window
         bool gpu = current == Backend.Gpu, cpu = current == Backend.Cpu, cloud = current == Backend.Cloud;
         void Set(System.Windows.Shapes.Ellipse dot, System.Windows.Shapes.Ellipse glow, FrameworkElement x, FrameworkElement host, bool on, bool ready, bool failed, string name, string key, bool off = false)
         {
-            host.Opacity = off ? 0.4 : 1;   // switched off in the settings ("CPU only" / "GPU only")
-            if (off) { on = ready = failed = false; }
+            // Switched off for the speech model in the settings ("CPU only" / "GPU only"). The AI model for titles and corrections
+            // can still work there (e.g. on the CPU while the speech model has a small card): then the light shows it.
+            if (on || failed) off = false;
+            host.Opacity = off ? 0.4 : 1;
+            if (off) ready = false;
             // Idle (ready or not available) = plain gray dot; working = gold and pulsing. Not available is just fainter.
             if (!ready && !off) host.Opacity = 0.55;
             dot.Visibility = glow.Visibility = failed ? Visibility.Collapsed : Visibility.Visible;
