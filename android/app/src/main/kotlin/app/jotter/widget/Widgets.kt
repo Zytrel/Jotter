@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
+import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import app.jotter.MainActivity
@@ -38,7 +39,8 @@ object Widgets {
     fun followRecorder(context: Context) {
         val app = context.applicationContext
         scope.launch {
-            Recorder.state.map { it.active to it.paused }.distinctUntilChanged().collect {
+            // Also when the time gets a digit more (after an hour, after ten): it then needs more room or smaller digits.
+            Recorder.state.map { Triple(it.active, it.paused, timeChars(it.elapsedMs)) }.distinctUntilChanged().collect {
                 runCatching {
                     RecordWidgetProvider.updateAll(app)
                     ListWidgetProvider.updateHeaders(app)
@@ -103,9 +105,28 @@ object Widgets {
         views.setContentDescription(id, context.getString(R.string.start_recording))
     }
 
-    /** The time of the running recording: the home screen counts it on by itself, nothing is redrawn every second. */
+    /**
+     * The time of the running recording: the home screen counts it on by itself, nothing is redrawn every second. In the
+     * layouts it has digits of one width (a monospace font), so that it does not twitch while it counts.
+     */
     fun runningTime(views: RemoteViews, id: Int, state: RecorderState) {
         views.setChronometer(id, SystemClock.elapsedRealtime() - state.elapsedMs, null, state.active && !state.paused)
+    }
+
+    /** How many characters the running time has: 00:00, from an hour on 0:00:00, from ten hours on 00:00:00. */
+    fun timeChars(elapsedMs: Long) = when {
+        elapsedMs < 3_600_000L -> 5
+        elapsedMs < 36_000_000L -> 7
+        else -> 8
+    }
+
+    /**
+     * The size of a running time that has little room (the 1x1 widget), in dp: [short] while it reads 00:00, [long] and
+     * [longest] once it shows hours. The widgets are drawn again when the time gets longer.
+     */
+    fun timeSize(views: RemoteViews, id: Int, state: RecorderState, short: Float, long: Float, longest: Float) {
+        val size = when (timeChars(state.elapsedMs)) { 5 -> short; 7 -> long; else -> longest }
+        views.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, size)
     }
 
     /** 0 (nothing left of the background) to 255 (solid) for a transparency in percent. */

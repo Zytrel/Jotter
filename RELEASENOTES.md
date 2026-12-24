@@ -2,19 +2,13 @@
 
 Notable changes to Jotter for Windows, Android and Wear OS. Newest first. German: [RELEASENOTES.de.md](RELEASENOTES.de.md).
 
-Both files are built into the apps and shown under Settings > Release Notes. Keep them in step: same headings ("## Unreleased" or "## Version (date)") and the same number of entries.
-
-Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
-
-## Unreleased
+Both files are built into the apps and shown under Settings > Release Notes. Keep them in step: same headings ("## 1.2.0-Alpha1 (2026-12-24)
 
 ### New
 
 - Android: a home screen widget that records. A tap starts a recording without opening the app, the next tap stops and saves it.
 - Android: a home screen widget with your recordings as a list that scrolls. A tap opens a recording in Jotter.
 - Android: each widget has its own settings with a preview: tile or button, feather, gold or red button, list layout, light or dark colors and how see-through the background is.
-
-## 1.2.0-Alpha1 (2026-12-24)
 
 ### Changed
 
