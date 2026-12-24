@@ -56,7 +56,10 @@ class RecordTileService : TileService() {
             ICON_MIC to R.drawable.ic_mic,
             ICON_PAUSE to R.drawable.ic_pause,
             ICON_PLAY to R.drawable.ic_play,
+            SIDE_DISC to R.drawable.side_disc,
+            SIDE_DISC_DISCARD to R.drawable.side_disc_discard,
             ICON_CLOSE to R.drawable.ic_close,
+            ICON_BIN to R.drawable.ic_delete_outline,
             ICON_CHECK to R.drawable.ic_check,
             TEXT_READY to R.drawable.tile_ready,
             TEXT_FAILED to R.drawable.tile_failed,
@@ -163,13 +166,13 @@ class RecordTileService : TileService() {
             .setFontStyle(LayoutElementBuilders.FontStyle.Builder().setSize(sp(16f)).setColor(argb(INK)).build())
             .build()
 
-    /** Under the question: X keeps the recording, the check discards it. */
+    /** Under the question: X keeps the recording, the bin discards it. */
     private fun answers(state: RecordingState): LayoutElementBuilders.LayoutElement =
         LayoutElementBuilders.Row.Builder()
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
             .addContent(side(ICON_CLOSE, android.R.string.cancel, id("keep", state)))
-            .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(16f)).build())
-            .addContent(side(ICON_CHECK, R.string.discard, id("confirm", state)))
+            .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(8f)).build())
+            .addContent(side(ICON_BIN, R.string.discard, id("confirm", state), discard = true))
             .build()
 
     private fun sized(id: String, drawable: Int): LayoutElementBuilders.LayoutElement {
@@ -189,8 +192,8 @@ class RecordTileService : TileService() {
     private fun controls(state: RecordingState): LayoutElementBuilders.LayoutElement =
         LayoutElementBuilders.Row.Builder()
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-            .addContent(side(ICON_CLOSE, R.string.discard, id("discard", state)))
-            .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(6f)).build())
+            .addContent(side(ICON_BIN, R.string.discard, id("discard", state), discard = true))
+            .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(2f)).build())
             .addContent(
                 disc(
                     if (state.paused) ICON_PLAY else ICON_PAUSE,
@@ -198,7 +201,7 @@ class RecordTileService : TileService() {
                     loadClickable(id("pause", state)),
                 ),
             )
-            .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(6f)).build())
+            .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(2f)).build())
             .addContent(side(ICON_CHECK, R.string.save, id("save", state)))
             .build()
 
@@ -223,21 +226,32 @@ class RecordTileService : TileService() {
             .addContent(icon(icon, 40f, GRAPHITE))
             .build()
 
-    private fun side(icon: String, description: Int, clickId: String): LayoutElementBuilders.LayoutElement =
+    /**
+     * A small side button as in the app: the dark disc with its rim and shadow and the icon on top; for discarding in a
+     * quiet red. The picture is 44 dp for a 36 dp disc (room for the shadow), so the gaps beside it are 4 dp narrower each.
+     */
+    private fun side(icon: String, description: Int, clickId: String, discard: Boolean = false): LayoutElementBuilders.LayoutElement =
         LayoutElementBuilders.Box.Builder()
-            .setWidth(dp(36f))
-            .setHeight(dp(36f))
+            .setWidth(dp(44f))
+            .setHeight(dp(44f))
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
             .setModifiers(
-                modifiers(36f, SIDE)
+                ModifiersBuilders.Modifiers.Builder()
                     .setClickable(loadClickable(clickId))
                     .setSemantics(
                         ModifiersBuilders.Semantics.Builder().setContentDescription(getString(description)).build(),
                     )
                     .build(),
             )
-            .addContent(icon(icon, 22f, INK))
+            .addContent(
+                LayoutElementBuilders.Image.Builder()
+                    .setResourceId(if (discard) SIDE_DISC_DISCARD else SIDE_DISC)
+                    .setWidth(dp(44f))
+                    .setHeight(dp(44f))
+                    .build(),
+            )
+            .addContent(if (discard) icon(icon, 20f, DISCARD) else icon(icon, 22f, GOLD_TEXT))
             .build()
 
     private fun icon(id: String, size: Float, color: Int) = LayoutElementBuilders.Image.Builder()
@@ -246,14 +260,6 @@ class RecordTileService : TileService() {
         .setHeight(dp(size))
         .setColorFilter(LayoutElementBuilders.ColorFilter.Builder().setTint(argb(color)).build())
         .build()
-
-    private fun modifiers(size: Float, color: Int) = ModifiersBuilders.Modifiers.Builder()
-        .setBackground(
-            ModifiersBuilders.Background.Builder()
-                .setColor(argb(color))
-                .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(size / 2)).build())
-                .build(),
-        )
 
     private fun loadClickable(clickId: String) = ModifiersBuilders.Clickable.Builder()
         .setId(clickId)
@@ -282,7 +288,7 @@ class RecordTileService : TileService() {
     }
 
     private companion object {
-        const val RESOURCES_VERSION = "5"
+        const val RESOURCES_VERSION = "6"
         const val BACKGROUND = "background"
         const val TEXT_READY = "ready"
         const val TEXT_FAILED = "failed"
@@ -292,9 +298,12 @@ class RecordTileService : TileService() {
         const val ICON_PLAY = "play"
         const val ICON_CLOSE = "close"
         const val ICON_CHECK = "check"
+        const val ICON_BIN = "bin"
+        const val SIDE_DISC = "side"
+        const val SIDE_DISC_DISCARD = "side-discard"
         // Jotter's graphite and gold, as in the app.
         const val GRAPHITE = 0xFF1B1D20.toInt()
-        const val SIDE = 0xFF2B2E32.toInt()
+        const val DISCARD = 0xFFE0867C.toInt()
         const val INK = 0xFFECEAE4.toInt()
         const val GOLD_TEXT = 0xFFE6BC66.toInt()
 

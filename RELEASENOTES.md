@@ -16,6 +16,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: the phone only contacts the watch when a title, transcript or audio really changed.
 - Watch: the progress ring in the player fades out softly behind its tip.
 - Watch: swiping down in the menu goes back to the main screen.
+- Watch: the small buttons beside the record button look like the ones in the player, in the app and on the tile; discarding is a red bin.
 
 ### Fixed
 
