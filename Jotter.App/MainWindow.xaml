@@ -66,6 +66,39 @@
       </Style.Triggers>
     </Style>
 
+    <!-- The bin of a list entry: only while the mouse is over the entry, and never on a starred note (a star protects from deleting).
+         Hidden keeps its room, so the title does not move when it shows up. -->
+    <Style x:Key="RowDeleteButton" TargetType="Button">
+      <Setter Property="Width" Value="24"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="Margin" Value="8,0,-8,0"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Visibility" Value="Hidden"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border Background="Transparent">
+              <Path x:Name="Bin" Width="13" Height="15" Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                    Data="M1,3.5 H13 M4.8,3.5 V1 H9.2 V3.5 M2.6,3.5 L3.4,14 H10.6 L11.4,3.5 M5.6,6.5 V11 M8.4,6.5 V11"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bin" Property="Stroke" Value="{DynamicResource Danger}"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <MultiDataTrigger>
+          <MultiDataTrigger.Conditions>
+            <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
+            <Condition Binding="{Binding Converter={x:Static local:NoteRow.Starred}}" Value="False"/>
+          </MultiDataTrigger.Conditions>
+          <Setter Property="Visibility" Value="Visible"/>
+        </MultiDataTrigger>
+      </Style.Triggers>
+    </Style>
+
     <!-- Quiet text button in a pill (re-transcribe, back/forward 5 s, retry). -->
     <Style x:Key="GhostButton" TargetType="Button">
       <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
@@ -367,7 +400,7 @@
             <ListBox.ItemTemplate>
               <DataTemplate>
                 <Grid>
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <!-- Gold dot: new note that was not opened yet. -->
                   <Ellipse Width="7" Height="7" Margin="0,0,10,0" VerticalAlignment="Center" Fill="{DynamicResource Gold}"
                            Visibility="{Binding Converter={x:Static local:NoteRow.Dot}}"
@@ -379,12 +412,16 @@
                     <TextBlock Text="{Binding Converter={x:Static local:NoteRow.Sub}}" Margin="0,3,0,0" FontSize="12" Foreground="{DynamicResource Muted}"
                                Visibility="{Binding Converter={x:Static local:NoteRow.SubVisibility}}"/>
                   </StackPanel>
+                  <!-- Delete, left of the star so the star keeps its place. Asks like the bin of the note page. -->
+                  <Button Grid.Column="2" Style="{StaticResource RowDeleteButton}" Click="RowDelete_Click"
+                          ToolTip="{Binding Converter={x:Static local:NoteRow.DeleteTip}}"
+                          AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.DeleteTip}}"/>
                   <!-- Star: protects the note from deleting. Set: always there; not set: an outline while the mouse is over the entry. -->
-                  <Button Grid.Column="2" Style="{StaticResource StarButton}" Click="Star_Click"
+                  <Button Grid.Column="3" Style="{StaticResource StarButton}" Click="Star_Click"
                           ToolTip="{Binding Converter={x:Static local:NoteRow.StarTip}}"
                           AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.StarTip}}"/>
                   <!-- Only what needs attention: a clock while waiting, a warning sign after a failure. After the star. -->
-                  <Grid Grid.Column="3" Width="16" Height="16" Margin="10,0,0,0" VerticalAlignment="Center" Background="Transparent"
+                  <Grid Grid.Column="4" Width="16" Height="16" Margin="10,0,0,0" VerticalAlignment="Center" Background="Transparent"
                         Visibility="{Binding Converter={x:Static local:NoteRow.StatusVisibility}}"
                         ToolTip="{Binding Converter={x:Static local:NoteRow.StatusTip}}">
                     <Path Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"

@@ -96,7 +96,6 @@ public static class Strings
         ["AutoTranscribe"] = ("Auto-transcribe", "Auto-Transkription"),
         ["ProcessingOff"] = ("off", "aus"),
         ["Pausing"] = ("stopping…", "wird gestoppt…"),
-        ["Tip.PauseAuto"] = ("Switch on to process new recordings automatically. Switching off aborts the file that is being processed right now; nothing is left half-done (the recording and its name stay as they were) and it is processed again when you switch back on. Re-transcribe keeps working. The setting is saved.", "Einschalten, um neue Aufnahmen automatisch zu verarbeiten. Beim Ausschalten wird die Datei abgebrochen, die gerade verarbeitet wird; es bleibt nichts halb fertig (Aufnahme und Name bleiben unverändert) und sie wird beim erneuten Einschalten verarbeitet. Retranskribieren funktioniert weiterhin. Die Einstellung wird gespeichert."),
         ["Retry"] = ("↻ Retry", "↻ Erneut versuchen"),
         ["VersionLabel"] = ("Jotter version {0}", "Jotter-Version {0}"),
         ["FallbackQuestion"] = ("The online service for {0} failed:\n\n{1}\n\nUse the local model instead?\n\nYes = use the local model (it may have to be downloaded first)\nNo = do not use it; the recording stays queued and can be retried", "Der Online-Dienst für {0} ist fehlgeschlagen:\n\n{1}\n\nStattdessen das lokale Modell verwenden?\n\nJa = lokales Modell verwenden (es muss evtl. erst heruntergeladen werden)\nNein = nicht verwenden; die Aufnahme bleibt in der Warteschlange und kann erneut versucht werden"),
