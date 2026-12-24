@@ -156,11 +156,14 @@ class DriveSync(
 
     fun run(): DriveSyncReport = runWithListing().first
 
-    /** Reuse the listing for the following read-mark pass if this run left Drive names and membership intact. */
-    fun runWithListing(): Pair<DriveSyncReport, List<RemoteFile>?> {
+    /**
+     * Reuse the listing for the following read-mark pass if this run left Drive names and membership intact.
+     * [known] is the folder's listing when the caller knows that it is current (see [DriveListingCache]); else Drive is asked.
+     */
+    fun runWithListing(known: List<RemoteFile>? = null): Pair<DriveSyncReport, List<RemoteFile>?> {
         unsaved = 0
         renamedOnDrive = false
-        val listing = remote.list(folderId)
+        val listing = known ?: remote.list(folderId)
         problems.clear()
         try {
             val report = sync(listing)

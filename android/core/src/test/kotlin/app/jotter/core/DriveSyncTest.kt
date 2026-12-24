@@ -143,6 +143,21 @@ class DriveSyncTest {
         assertEquals(setOf("2026-12-21 0503 - Other.m4a"), folder.data.keys)
     }
 
+    @Test fun aListingTheCallerKnowsToBeCurrentIsNotAskedForAgain() {
+        drive.put(old, "recorded")
+        assertEquals(1, sync().downloaded)
+        val listing = drive.list("F")   // as a sync that wrote nothing to Drive leaves it
+        val asked = drive.listings
+        val (second, used) = DriveSync(drive, folder, "F", state, {}).runWithListing(listing)
+        assertEquals(0, second.downloaded + second.uploaded)
+        assertEquals(listing, used)
+        assertEquals(asked, drive.listings)
+        // What changed here still goes up with it.
+        folder.put("2026-12-21 0600.m4a", "new")
+        assertEquals(1, DriveSync(drive, folder, "F", state, {}).runWithListing(listing).first.uploaded)
+        assertEquals(asked, drive.listings)
+    }
+
     // From the third review: Android must never trash a newer Drive version because a rename could not be settled.
     private fun assertDriveKept(id: String, content: String) {
         assertFalse(id in drive.trashed, "the Drive file was trashed")
