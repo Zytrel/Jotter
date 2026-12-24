@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The home screen widgets in light: the colors of the light theme of the desktop app (Jotter.App/Themes/Light.xaml). -->
+    <color name="widget_bg">#F6F6F7</color>
+    <color name="widget_ink">#1F2124</color>
+    <color name="widget_muted">#5A5D64</color>
+    <color name="widget_gold">#C8932B</color>
+    <!-- The same in both: what sits on the record button, and the red of the watch's button. -->
+    <color name="widget_on_gold">#1B1D20</color>
+    <color name="widget_on_red">#FFFFFF</color>
+    <color name="widget_red">#E5352B</color>
+    <color name="widget_on_dark">#ECEAE4</color>
+    <color name="widget_gold_on_dark">#E0B050</color>
+</resources>

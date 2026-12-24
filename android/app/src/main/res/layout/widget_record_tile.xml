@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Record widget as a tile. Only views a home screen can show (RemoteViews): layouts, ImageView, TextView, Chronometer. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- The square background, fitted into the cell whatever its shape. -->
+    <ImageView
+        android:id="@+id/widget_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter"
+        android:src="@drawable/widget_tile"
+        android:tint="@color/widget_bg" />
+
+    <FrameLayout
+        android:layout_width="64dp"
+        android:layout_height="64dp"
+        android:layout_gravity="center">
+
+        <ImageView
+            android:id="@+id/widget_feather"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_gravity="top|start"
+            android:layout_margin="3dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_stat_feather"
+            android:tint="@color/widget_gold" />
+
+        <ImageView
+            android:id="@+id/widget_button"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="center"
+            android:background="@drawable/widget_button_gold"
+            android:contentDescription="@string/start_recording"
+            android:padding="10dp"
+            android:src="@drawable/ic_widget_mic"
+            android:tint="@color/widget_on_gold" />
+
+        <LinearLayout
+            android:id="@+id/widget_running"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingTop="8dp"
+            android:visibility="gone">
+
+            <Chronometer
+                android:id="@+id/widget_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/newsreader_display"
+                android:includeFontPadding="false"
+                android:textColor="@color/widget_ink"
+                android:textSize="19sp" />
+
+            <ImageView
+                android:id="@+id/widget_stop"
+                android:layout_width="12dp"
+                android:layout_height="12dp"
+                android:layout_marginTop="4dp"
+                android:contentDescription="@string/stop_recording"
+                android:src="@drawable/widget_stop"
+                android:tint="@color/widget_gold" />
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

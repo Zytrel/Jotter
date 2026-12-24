@@ -1,0 +1,107 @@
+package app.jotter.widget
+
+import android.content.Context
+import app.jotter.core.WidgetLayout
+
+/** The record widget with a background, or the button alone. */
+enum class WidgetShape(val id: String) {
+    Tile("tile"), Button("button");
+
+    companion object {
+        fun fromId(id: String?) = entries.firstOrNull { it.id == id } ?: Tile
+    }
+}
+
+/** Gold as the record button of the phone app, or red as the one of the watch. */
+enum class ButtonColor(val id: String) {
+    Gold("gold"), Red("red");
+
+    companion object {
+        fun fromId(id: String?) = entries.firstOrNull { it.id == id } ?: Gold
+    }
+}
+
+/** Light or dark text and background; System follows the phone. */
+enum class WidgetTheme(val id: String) {
+    System("system"), Light("light"), Dark("dark");
+
+    companion object {
+        fun fromId(id: String?) = entries.firstOrNull { it.id == id } ?: System
+    }
+}
+
+/** How see-through a widget's background is when nothing else was chosen, in percent. */
+const val DEFAULT_TRANSPARENCY = 25
+
+data class RecordWidgetOptions(
+    val shape: WidgetShape = WidgetShape.Tile,
+    /** The Jotter feather in the corner of the tile. */
+    val feather: Boolean = true,
+    val color: ButtonColor = ButtonColor.Gold,
+    /** Of the tile's background, 0 (solid) to 100 (only the content is left). */
+    val transparency: Int = DEFAULT_TRANSPARENCY,
+    val theme: WidgetTheme = WidgetTheme.System,
+)
+
+data class ListWidgetOptions(
+    val layout: WidgetLayout = WidgetLayout.App,
+    val color: ButtonColor = ButtonColor.Gold,
+    /** Of the background, 0 (solid) to 100 (only the content is left). */
+    val transparency: Int = DEFAULT_TRANSPARENCY,
+    val theme: WidgetTheme = WidgetTheme.System,
+)
+
+/** The settings of every widget on the home screen, each under the id the home screen gave it. */
+class WidgetStore(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("jotter_widgets", Context.MODE_PRIVATE)
+
+    /** Whether the widget was set up before: its settings screen then says Save, not Add. */
+    fun known(id: Int) = prefs.contains("$id.color")
+
+    fun record(id: Int) = RecordWidgetOptions(
+        shape = WidgetShape.fromId(prefs.getString("$id.shape", null)),
+        feather = prefs.getBoolean("$id.feather", true),
+        color = ButtonColor.fromId(prefs.getString("$id.color", null)),
+        transparency = prefs.getInt("$id.transparency", DEFAULT_TRANSPARENCY).coerceIn(0, 100),
+        theme = WidgetTheme.fromId(prefs.getString("$id.theme", null)),
+    )
+
+    fun save(id: Int, o: RecordWidgetOptions) = prefs.edit()
+        .putString("$id.shape", o.shape.id)
+        .putBoolean("$id.feather", o.feather)
+        .putString("$id.color", o.color.id)
+        .putInt("$id.transparency", o.transparency.coerceIn(0, 100))
+        .putString("$id.theme", o.theme.id)
+        .apply()
+
+    fun list(id: Int) = ListWidgetOptions(
+        layout = WidgetLayout.fromId(prefs.getString("$id.layout", null)),
+        color = ButtonColor.fromId(prefs.getString("$id.color", null)),
+        transparency = prefs.getInt("$id.transparency", DEFAULT_TRANSPARENCY).coerceIn(0, 100),
+        theme = WidgetTheme.fromId(prefs.getString("$id.theme", null)),
+    )
+
+    fun save(id: Int, o: ListWidgetOptions) = prefs.edit()
+        .putString("$id.layout", o.layout.id)
+        .putString("$id.color", o.color.id)
+        .putInt("$id.transparency", o.transparency.coerceIn(0, 100))
+        .putString("$id.theme", o.theme.id)
+        .apply()
+
+    /** The height the home screen gave a list widget, in dp; 0 until it said. A low widget shows compact rows. */
+    fun height(id: Int) = prefs.getInt("$id.height", 0)
+    fun width(id: Int) = prefs.getInt("$id.width", 0)
+
+    fun saveSize(id: Int, width: Int, height: Int) = prefs.edit().putInt("$id.width", width).putInt("$id.height", height).apply()
+
+    /** The day (ISO date) the rows of the list widgets were last drawn: their headings say Today and Yesterday. */
+    fun drawnOn(): String = prefs.getString("drawn", "").orEmpty()
+    fun drawnOn(day: String) = prefs.edit().putString("drawn", day).apply()
+
+    /** The widget was taken off the home screen. */
+    fun forget(id: Int) {
+        val editor = prefs.edit()
+        prefs.all.keys.filter { it.startsWith("$id.") }.forEach { editor.remove(it) }
+        editor.apply()
+    }
+}

@@ -23,6 +23,7 @@ import app.jotter.core.ApiProvider
 import app.jotter.core.CloudFailure
 import app.jotter.core.OutageWatch
 import app.jotter.cloud.DriveManager
+import app.jotter.widget.WidgetNotes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -54,7 +55,11 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
         }
         // The view model also lives while the app is minimized and reacts to [received] too: the lock keeps the two from
         // processing (and paying for) the same recording at once, and what is listed below is what the other one left.
-        return processLock.withLock { process() }.also { WatchReturn.request(applicationContext) }
+        return processLock.withLock { process() }.also {
+            WatchReturn.request(applicationContext)
+            // No view model listed the folder after this run: the list widgets get the new state from here.
+            runCatching { WidgetNotes.refresh(applicationContext) }
+        }
     }
 
     /** Started by [retryLater]: recordings wait because the cloud service was away. */
@@ -204,6 +209,14 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
         fun onReceived(context: Context) {
             _received.tryEmit(Unit)
             enqueue(context.applicationContext, needsNetwork = false)
+        }
+
+        /** View models that are alive (also with the app minimized): they list and process a recording made on this phone themselves. */
+        @Volatile var viewModels = 0
+
+        /** Call after a recording made on this phone is stored: without a view model (recorded from a widget) this worker processes it. */
+        fun onRecorded(context: Context) {
+            if (viewModels == 0) enqueue(context.applicationContext, needsNetwork = false)
         }
 
         /** One at a time between this worker and the view model. */

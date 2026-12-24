@@ -25,6 +25,8 @@ import app.jotter.data.JotterSettings
 import app.jotter.data.MicPreset
 import app.jotter.data.SettingsStore
 import app.jotter.data.WearInbox
+import app.jotter.data.WearProcessWorker
+import app.jotter.widget.Widgets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -59,6 +61,7 @@ class RecordingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> start()
+            ACTION_TOGGLE -> toggle()
             ACTION_PAUSE -> togglePause()
             ACTION_STOP -> finish(keep = true)
             ACTION_DISCARD -> finish(keep = false)
@@ -67,11 +70,40 @@ class RecordingService : Service() {
         return START_NOT_STICKY
     }
 
+    /**
+     * The tap on a home screen widget: starts a recording, or stops and saves the one that runs. The widget only sends this
+     * while the microphone is allowed; should that have been taken away since it was drawn, the app opens and asks again.
+     */
+    private fun toggle() {
+        if (recorder != null) { finish(keep = true); return }
+        if (!Widgets.micAllowed(this)) {
+            showWithoutMicrophone()
+            runCatching { startActivity(Widgets.recordInApp(this)) }
+            Widgets.updateAll(this)   // from now on the widgets open the app
+            return
+        }
+        Recorder.failed.value = false
+        start()
+    }
+
+    /**
+     * The widget starts this service as a foreground service, and Android ends the app when such a service stops without ever
+     * having shown its notification. When it cannot be shown as a microphone service (permission taken away, or the system
+     * refuses the microphone to this start), it is shown for a moment as a short service, which needs no permission.
+     */
+    private fun showWithoutMicrophone() {
+        if (Build.VERSION.SDK_INT >= 34 && saving == 0) {
+            runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE) }
+        }
+    }
+
     private fun start() {
         if (recorder != null) return
+        var shown = false
         try {
             val type = if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), type)
+            shown = true
             settings = SettingsStore(this).load()
             val opus = useOpus(settings)
             val dir = File(filesDir, "recording").apply { mkdirs() }
@@ -105,6 +137,7 @@ class RecordingService : Service() {
         } catch (e: Exception) {
             Log.w(TAG, "Cannot start recording: ${e.message}")
             Recorder.failed.value = true
+            if (!shown) showWithoutMicrophone()
             recorder?.release()
             recorder = null
             file?.let { it.delete(); Recorder.inUse -= it.name }
@@ -238,6 +271,8 @@ class RecordingService : Service() {
             }
             Recorder.inUse -= recorded.name   // should saving have failed, the file is still there and is picked up later
             Recorder.saved.update { it + 1 }
+            // Recorded from a widget while the app is not running: nothing else would transcribe and sync the recording.
+            WearProcessWorker.onRecorded(applicationContext)
             saving--
             stopIfIdle()
         }
@@ -290,6 +325,8 @@ class RecordingService : Service() {
 
     companion object {
         const val ACTION_START = "app.jotter.record.START"
+        /** From a home screen widget: start, or stop and save when a recording runs. */
+        const val ACTION_TOGGLE = "app.jotter.record.TOGGLE"
         const val ACTION_PAUSE = "app.jotter.record.PAUSE"
         const val ACTION_STOP = "app.jotter.record.STOP"
         const val ACTION_DISCARD = "app.jotter.record.DISCARD"

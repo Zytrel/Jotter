@@ -259,4 +259,39 @@
     <string name="star_add">Stern setzen (schützt vor dem Löschen)</string>
     <string name="star_remove">Stern entfernen</string>
     <string name="starred_delete">Zum Löschen zuerst den Stern entfernen.</string>
+
+    <!-- Widgets für den Startbildschirm -->
+    <string name="widget_record_name">Aufnehmen</string>
+    <string name="widget_record_description">Startet und stoppt eine Aufnahme direkt auf dem Startbildschirm.</string>
+    <string name="widget_list_name">Aufnahmen</string>
+    <string name="widget_list_description">Deine Aufnahmen als Liste zum Scrollen. Tippen öffnet eine.</string>
+    <string name="widget_record_settings">Aufnahme-Widget</string>
+    <string name="widget_list_settings">Listen-Widget</string>
+    <string name="widget_shape">Form</string>
+    <string name="widget_shape_tile">Kachel</string>
+    <string name="widget_shape_button">Knopf</string>
+    <string name="widget_shape_hint">Kachel mit Hintergrund oder nur der Knopf.</string>
+    <string name="widget_feather">Feder</string>
+    <string name="widget_feather_hint">Zeigt die Jotter-Feder auf der Kachel.</string>
+    <string name="widget_button_color">Knopffarbe</string>
+    <string name="widget_color_gold">Gold</string>
+    <string name="widget_color_red">Rot</string>
+    <string name="widget_layout">Layout</string>
+    <string name="widget_layout_compact">Kompakt</string>
+    <string name="widget_layout_app">Wie die App</string>
+    <string name="widget_layout_transcript">Mit Transkript</string>
+    <string name="widget_layout_hint">Je eine Zeile, wie in der App mit Zeit und Dauer, oder mit dem Anfang des Transkripts. Ein flaches Widget zeigt statt „Wie die App“ die kompakten Zeilen.</string>
+    <string name="widget_colors">Widget-Farben</string>
+    <string name="widget_colors_system">System</string>
+    <string name="widget_colors_light">Hell</string>
+    <string name="widget_colors_dark">Dunkel</string>
+    <string name="widget_colors_hint">System folgt dem Handy. Nimm, was auf deinem Hintergrundbild gut lesbar ist.</string>
+    <string name="widget_transparency">Transparenz des Hintergrunds</string>
+    <string name="widget_transparency_value">%1$d %%</string>
+    <string name="widget_add">Widget hinzufügen</string>
+    <string name="widget_preview">Vorschau</string>
+    <string name="widget_empty">Noch keine Aufnahmen.</string>
+    <string name="widget_sample_1">Blumen für den Balkon</string>
+    <string name="widget_sample_2">Fahrrad zur Inspektion bringen</string>
+    <string name="widget_sample_3">Geschenkidee für Oma</string>
 </resources>

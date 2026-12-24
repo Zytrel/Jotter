@@ -148,6 +148,30 @@ fun JotterApp(vm: MainViewModel) {
     // Both the toolbar and system Back leave the same editor. Keep its draft across settings visits. The draft belongs to the
     // note that is open, not to its name: a rename (by hand, or to the title found for it) must not throw the typed text away.
     var draft by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // A tap on a home screen widget: start a recording, or open a note as soon as the list knows it.
+    val launch by vm.launch.collectAsState()
+    LaunchedEffect(launch, state.notes, listLoading) {
+        when (val wanted = launch) {
+            null -> { }
+            Launch.Record -> {
+                vm.launch.value = null
+                if (!recording.active) recorder.start()
+            }
+            is Launch.Open -> when {
+                // Typed text that is not saved yet stays on screen: the tap only brought the app forward.
+                screen == Screen.Detail && draft != null -> vm.launch.value = null
+                state.notes.any { it.key == wanted.key } -> {
+                    vm.launch.value = null
+                    vm.select(wanted.key)
+                    screen = Screen.Detail
+                }
+                // Renamed or deleted since the widget was drawn: the list is what there is to show.
+                !listLoading -> vm.launch.value = null
+                else -> { }   // the list is still being read
+            }
+        }
+    }
     var confirmDiscard by remember { mutableStateOf(false) }
     LaunchedEffect(state.selectedKey) { if (state.selectedKey == null) { draft = null; confirmDiscard = false } }
     LaunchedEffect(state.transcript) { if (draft == state.transcript) draft = null }

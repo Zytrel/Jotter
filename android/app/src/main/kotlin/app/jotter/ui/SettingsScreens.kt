@@ -528,7 +528,7 @@ private fun NumberPill(value: Int, range: IntRange, label: String, onChange: (In
  * pill on the right that opens the list. Without a [label] it is the pill alone.
  */
 @Composable
-private fun Choice(
+fun Choice(
     label: String?,
     selected: String,
     options: List<Pair<String, String>>,

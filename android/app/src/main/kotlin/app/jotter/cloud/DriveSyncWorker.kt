@@ -7,6 +7,7 @@ import androidx.work.WorkerParameters
 import app.jotter.data.NoteStore
 import app.jotter.data.SettingsStore
 import app.jotter.data.WearProcessWorker
+import app.jotter.widget.WidgetNotes
 import kotlinx.coroutines.sync.withLock
 
 /** Periodic background run of the Drive sync (only with a network connection, see [DriveManager.schedule]). */
@@ -23,6 +24,8 @@ class DriveSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         WearProcessWorker.processLock.withLock {
             drive.sync(store, settings.trash, settings.keepsOriginalsInDrive)   // problems are shown in the Drive settings; the next period tries again
         }
+        // What the sync brought shows in the list widgets too (they never sync themselves). With the app open its view model does this.
+        if (WearProcessWorker.viewModels == 0) runCatching { WidgetNotes.refresh(app) }
         return Result.success()
     }
 }
