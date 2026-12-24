@@ -32,6 +32,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Watch: the time no longer flashes when going back to a scrolled recordings list; it fades in and out softly.
 - Watch: the title in the player no longer flickers after going back from the transcript.
 - Watch: starting a recording from the tile no longer shows a short fade.
+- Watch: the big button no longer shifts by a few pixels when a recording starts, in the app and on the tile.
 
 ## 1.1.4-Alpha1 (2026-12-23)
 
