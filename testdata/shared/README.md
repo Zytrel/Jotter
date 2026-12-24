@@ -71,13 +71,17 @@ floats, as the apps measure them. Expected values compare to 1e-9 (gains of the 
 
 Each scenario starts from an empty Drive folder and empty devices (`devices`, default `["A"]`) and plays its `steps` in order.
 One clock runs through the scenario: every step, and every change a sync makes on Drive or in a folder, is one tick later.
-So a later step is always the newer change, which decides conflicts.
+So a later step is always the newer change, which decides conflicts: when a file was changed on a device and on Drive since
+the last sync, the later edit wins. An upload by a sync carries the time of the edit on its device (the file's time there),
+so the order of the edits decides, not the order of the uploads. A Drive change made by a step carries no edit time and
+counts with the moment of the step.
 
 Steps:
 
 - `{"drive": "put", "name": n, "content": c, "as": alias, "noteId": id, "created": t}`: a file another device put on Drive.
   `as` names it for later steps, `noteId` sets its note id, `created` (a clock value, 1 is older than everything) its creation time.
-- `{"drive": "change", "file": alias, "name": n, "content": c}`: another device renamed and/or changed it.
+- `{"drive": "change", "file": alias, "name": n, "content": c}`: another device renamed and/or changed it. With neither
+  `name` nor `content`, only a mark was set: Drive's modified time moves, the content and its edit time stay.
 - `"origin": c` on a `put` or `change`: the Drive file is an edit of content `c`, which Drive keeps as a version (not with
   `"keptOriginal": false`).
 - `{"drive": "trash", "file": alias}`: moved to the Drive trash elsewhere.

@@ -23,6 +23,23 @@ public record DriveFile(string Id, string Name, string MimeType, long Size, stri
     public string? OriginRevision { get; init; }
     /// <summary>The digest of the original that <see cref="OriginRevision"/> holds (<see cref="OriginShaProperty"/>); null when not recorded (older version).</summary>
     public string? OriginRevisionFor { get; init; }
+    /// <summary>
+    /// When this content was last changed on the device that uploaded it (see <see cref="EditedProperty"/>); null when the uploader did not record it.
+    /// <see cref="Modified"/> is the time of the upload and also moves with every mark set on the file, so it says little about the age of the content.
+    /// </summary>
+    public DateTime? Edited { get; init; }
+    /// <summary>Drive property written with every upload: "&lt;edit time, Unix ms&gt;|&lt;size&gt;". The size ties it to this content: an upload by an older version leaves the property behind, and it no longer counts.</summary>
+    public const string EditedProperty = "jotterEdited";
+    public static string EditedValue(DateTime editedUtc, long size) => $"{new DateTimeOffset(DateTime.SpecifyKind(editedUtc, DateTimeKind.Utc)).ToUnixTimeMilliseconds()}|{size}";
+    /// <summary>Reads <see cref="EditedProperty"/>; null when it is missing, malformed or belongs to other content. Never later than the upload: a device clock that runs ahead cannot claim the future.</summary>
+    public static DateTime? ParseEdited(string? value, long size, DateTime modified)
+    {
+        if (value == null) return null;
+        var p = value.Split('|');
+        if (p.Length != 2 || !long.TryParse(p[0], out var ms) || !long.TryParse(p[1], out var n) || n != size || ms <= 0 || ms > 253402300799999) return null;
+        var at = DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime;
+        return at > modified ? modified : at;
+    }
     /// <summary>Drive property with the SHA-256 of the original in <see cref="OriginRevisionProperty"/>: a kept version only counts for that original.</summary>
     public const string OriginShaProperty = "jotterOriginSha";
     /// <summary>Drive property naming the version (kept forever) with the untouched original of an edited recording, so every device can restore it.</summary>
@@ -173,7 +190,11 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
         OriginRevision = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(DriveFile.OriginRevisionProperty, out var rev)
             && rev.ValueKind == JsonValueKind.String && IsRevisionId(rev.GetString()) ? rev.GetString() : null,
         OriginRevisionFor = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(DriveFile.OriginShaProperty, out var revSha)
-            && revSha.ValueKind == JsonValueKind.String && revSha.GetString() is { Length: 64 } h && h.All(char.IsAsciiHexDigit) ? h.ToUpperInvariant() : null
+            && revSha.ValueKind == JsonValueKind.String && revSha.GetString() is { Length: 64 } h && h.All(char.IsAsciiHexDigit) ? h.ToUpperInvariant() : null,
+        Edited = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(DriveFile.EditedProperty, out var edited) && edited.ValueKind == JsonValueKind.String
+            ? DriveFile.ParseEdited(edited.GetString(), f.TryGetProperty("size", out var es) && long.TryParse(es.GetString(), out var en) ? en : 0,
+                f.TryGetProperty("modifiedTime", out var em) ? em.GetDateTime().ToUniversalTime() : DateTime.UtcNow)
+            : null
     };
 
     /// <summary>Drive's version ids are plain tokens; anything else in the property is ignored (it goes into a URL).</summary>
@@ -285,6 +306,7 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
             properties[AudioEditHistory.Property] = mark.Mark;
             if (mark.Origin != null) properties[AudioEditHistory.OriginProperty] = mark.Origin;
         }
+        if (EditedOf(localPath) is { } edited) properties[DriveFile.EditedProperty] = edited;
         if (properties.Count > 0) metadata["properties"] = properties;
         return UploadAsync(HttpMethod.Post, $"{baseUrl}/upload/drive/v3/files?uploadType=resumable&fields={Q(Fields)}&supportsAllDrives=true",
             JsonSerializer.Serialize(metadata), localPath, ct);
@@ -293,13 +315,23 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
     public Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default)
     {
         // A null property removes the mark on restore. Do not touch the read mark.
-        var metadata = "{}";
+        var properties = new Dictionary<string, string?>();
         if (AudioHistory != null && Loudness.CanNormalize(localPath))
         {
             var mark = AudioHistory.ExportMark(localPath);
-            metadata = JsonSerializer.Serialize(new { properties = new Dictionary<string, string?> { [AudioEditHistory.Property] = mark?.Mark, [AudioEditHistory.OriginProperty] = mark?.Origin } });
+            properties[AudioEditHistory.Property] = mark?.Mark;
+            properties[AudioEditHistory.OriginProperty] = mark?.Origin;
         }
+        if (EditedOf(localPath) is { } edited) properties[DriveFile.EditedProperty] = edited;
+        var metadata = properties.Count > 0 ? JsonSerializer.Serialize(new { properties }) : "{}";
         return UploadAsync(HttpMethod.Patch, $"{baseUrl}/upload/drive/v3/files/{Q(fileId)}?uploadType=resumable&fields={Q(Fields)}&supportsAllDrives=true", metadata, localPath, ct);
+    }
+
+    /// <summary>The edit time of the file about to go up, for <see cref="DriveFile.EditedProperty"/>; null when it cannot be read (the upload then fails by itself).</summary>
+    static string? EditedOf(string localPath)
+    {
+        try { var info = new FileInfo(localPath); return info.Exists ? DriveFile.EditedValue(info.LastWriteTimeUtc, info.Length) : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>Resumable upload in two steps (start, then send the whole content); works for any file size.</summary>

@@ -22,6 +22,11 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Watch: swiping down in the menu goes back to the main screen.
 - Watch: the small buttons beside the record button look like the ones in the player, in the app and on the tile; discarding is a red bin.
 - Watch: a small sign at the bottom of the main screen shows that swiping up opens the menu; tapping it opens it too.
+- Windows and Android: when a note was changed on two devices, the later edit wins, not the one that reached Google Drive last. The other version is kept aside as before.
+- Android: fewer rounds with Google Drive: a refresh or several quick changes are synced once, not several times in a row.
+- Android: a new recording goes to Google Drive once, when it is finished, also when it arrives while another one is processed.
+- Windows: changes made while a sync with Google Drive is running go up together right after it, not minutes later.
+- Windows: when a run that first makes all transcripts is stopped or the app closes before the titles, the next run continues with those transcripts instead of making them again.
 
 ### Fixed
 
@@ -37,6 +42,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Watch: the title in the player no longer flickers after going back from the transcript.
 - Watch: starting a recording from the tile no longer shows a short fade.
 - Watch: the big button no longer shifts by a few pixels when a recording starts, in the app and on the tile.
+- Windows and Android: a recording just over the length limit of an online service no longer leaves a tiny last piece, which could fail or add invented words.
 
 ## 1.1.4-Alpha1 (2026-12-23)
 

@@ -46,6 +46,11 @@ data class RemoteFile(
     val source: String = "",
     /** The star of the note (property [Star.PROPERTY]). */
     val star: String = "",
+    /**
+     * When this content was last changed on the device that uploaded it (property [EditTime.PROPERTY]); 0 when the uploader did not record it.
+     * [modified] is the time of the upload and also moves with every mark set on the file, so it says little about the age of the content.
+     */
+    val edited: Long = 0,
 ) {
     val isFolder get() = mimeType == DriveApi.FOLDER_MIME
     val isGoogleDoc get() = mimeType.startsWith("application/vnd.google-apps.") && !isFolder
@@ -59,14 +64,34 @@ data class RemoteFile(
 data class AudioProps(val mark: String, val origin: String? = null)
 
 /** What the sync needs from Google Drive; a fake in the tests. */
+/**
+ * The Drive property written with every upload: "<edit time, Unix ms>|<size>". The size ties it to that content: an upload by an older
+ * version leaves the property behind, and it no longer counts. Same format as the Windows app.
+ */
+object EditTime {
+    const val PROPERTY = "jotterEdited"
+
+    /** The property value for [f] as it goes up; null when the folder gives no time for it. */
+    fun value(f: LocalFile): String? = if (f.modified > 0) "${f.modified}|${f.size}" else null
+
+    /** Reads the property; 0 when it is missing, malformed or belongs to other content. Never later than the upload: a device clock that runs ahead cannot claim the future. */
+    fun parse(value: String?, size: Long, modified: Long): Long {
+        val p = value?.split('|') ?: return 0
+        if (p.size != 2) return 0
+        val at = p[0].toLongOrNull() ?: return 0
+        if (p[1].toLongOrNull() != size || at <= 0) return 0
+        return if (modified in 1 until at) modified else at
+    }
+}
+
 interface RemoteDrive {
     /** All non-trashed items directly inside the folder. */
     fun list(folderId: String): List<RemoteFile>
     fun download(id: String, sink: OutputStream)
-    /** Uploads a new file; [noteId] goes into its [NoteIds.PROPERTY]. */
-    fun create(folderId: String, name: String, mime: String, audio: AudioProps? = null, noteId: String? = null, content: () -> InputStream): RemoteFile
-    /** [audio] describes the new content; null leaves the file's properties as they are. */
-    fun updateContent(id: String, mime: String, audio: AudioProps? = null, content: () -> InputStream): RemoteFile
+    /** Uploads a new file; [noteId] goes into its [NoteIds.PROPERTY], [edited] (see [EditTime.value]) into [EditTime.PROPERTY]. */
+    fun create(folderId: String, name: String, mime: String, audio: AudioProps? = null, noteId: String? = null, edited: String? = null, content: () -> InputStream): RemoteFile
+    /** [audio] describes the new content; null leaves the file's audio properties as they are. [edited] as for [create]. */
+    fun updateContent(id: String, mime: String, audio: AudioProps? = null, edited: String? = null, content: () -> InputStream): RemoteFile
     /** Gives the file another name (same id, same content), so devices that know it follow the rename instead of getting a second file. */
     fun rename(id: String, name: String): RemoteFile
     /** Moves the file to the Drive trash (recoverable); a file that is already gone counts as done. */
@@ -156,13 +181,14 @@ class DriveApi(
     }
 
     /** Uploads a new file into [folderId]. */
-    override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, content: () -> InputStream): RemoteFile {
+    override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, edited: String?, content: () -> InputStream): RemoteFile {
         val meta = buildJsonObject {
             put("name", name)
             put("parents", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(folderId)) })
-            if (audio != null || noteId != null) put("properties", buildJsonObject {
+            if (audio != null || noteId != null || edited != null) put("properties", buildJsonObject {
                 if (noteId != null) put(NoteIds.PROPERTY, noteId)
                 if (audio != null) properties(audio, replacing = false).forEach { (k, v) -> put(k, v) }
+                if (edited != null) put(EditTime.PROPERTY, edited)
             })
         }
         val body = MultipartBody.Builder().setType("multipart/related".toMediaType())
@@ -173,10 +199,15 @@ class DriveApi(
     }
 
     /** Replaces the content of an uploaded file. */
-    override fun updateContent(id: String, mime: String, audio: AudioProps?, content: () -> InputStream): RemoteFile {
-        if (audio == null)
+    override fun updateContent(id: String, mime: String, audio: AudioProps?, edited: String?, content: () -> InputStream): RemoteFile {
+        if (audio == null && edited == null)
             return upload(Request.Builder().url("$baseUrl/upload/drive/v3/files/$id?uploadType=media&fields=$FILE_FIELDS").patch(streaming(mime, content)))
-        val meta = buildJsonObject { put("properties", properties(audio, replacing = true)) }
+        val meta = buildJsonObject {
+            put("properties", buildJsonObject {
+                if (audio != null) properties(audio, replacing = true).forEach { (k, v) -> put(k, v) }
+                if (edited != null) put(EditTime.PROPERTY, edited)
+            })
+        }
         val body = MultipartBody.Builder().setType("multipart/related".toMediaType())
             .addPart(meta.toString().toRequestBody(JSON_MEDIA))
             .addPart(streaming(mime, content))
@@ -276,6 +307,7 @@ class DriveApi(
             source = o["properties"]?.jsonObject?.get(TranscriptSource.PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
             originRevision = o["properties"]?.jsonObject?.get(ORIGIN_REVISION_PROPERTY)?.jsonPrimitive?.contentOrNull?.takeIf { REVISION.matches(it) }.orEmpty(),
             star = o["properties"]?.jsonObject?.get(Star.PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
+            edited = EditTime.parse(o["properties"]?.jsonObject?.get(EditTime.PROPERTY)?.jsonPrimitive?.contentOrNull, str("size").toLongOrNull() ?: 0L, time("modifiedTime")),
             originRevisionFor = o["properties"]?.jsonObject?.get(ORIGIN_SHA_PROPERTY)?.jsonPrimitive?.contentOrNull?.takeIf { DIGEST.matches(it) }?.uppercase().orEmpty())
     }
 

@@ -61,6 +61,17 @@ public class LongAudioTests
         Assert.Equal([1000, 2000], LongAudio.Cuts(levels, 1000, 250));
     }
 
+    [Fact] public void ARecordingJustOverTheLimitKeepsALastPieceWorthSending()
+    {
+        // 0.1 s over: a cut at the limit would leave a scrap that a service refuses or answers with an invented phrase.
+        Assert.Equal([955], LongAudio.Cuts(Enumerable.Repeat(0.5f, 1005).ToList(), 1000, 250));
+        // Also when the end of the recording is its quietest moment.
+        var levels = Enumerable.Repeat(0.5f, 1010).ToArray();
+        for (int i = 990; i < 1010; i++) levels[i] = 0f;
+        var cut = Assert.Single(LongAudio.Cuts(levels, 1000, 250));
+        Assert.InRange(cut, 750, 960);
+    }
+
     [Fact] public void TakesTheQuietestMomentInReach()
     {
         var levels = Enumerable.Repeat(0.5f, 1500).ToArray();

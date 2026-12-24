@@ -951,6 +951,22 @@ public class DriveSyncTests : IDisposable
 
 public class DriveClientTests
 {
+    [Fact] public void The_edit_time_counts_only_for_the_content_it_was_uploaded_with()
+    {
+        static DriveFile File(string properties, string size = "4", string modified = "2026-12-24T12:00:00.000Z") => DriveClient.Parse(System.Text.Json.JsonDocument.Parse(
+            "{\"id\":\"x\",\"name\":\"a.txt\",\"size\":\"" + size + "\",\"modifiedTime\":\"" + modified + "\",\"properties\":{" + properties + "}}").RootElement);
+        var edited = new DateTime(2026, 12, 24, 10, 0, 0, DateTimeKind.Utc);
+        Assert.Equal("1798106400000|4", DriveFile.EditedValue(edited, 4));
+        Assert.Equal(edited, File("\"jotterEdited\":\"1798106400000|4\"").Edited);
+        Assert.Null(File("\"jotterRead\":\"1\"").Edited);                                   // an upload by a version that does not record it
+        Assert.Null(File("\"jotterEdited\":\"1798106400000|4\"", size: "5").Edited);         // the content was replaced since, the property was left behind
+        Assert.Null(File("\"jotterEdited\":\"yesterday|4\"").Edited);
+        Assert.Null(File("\"jotterEdited\":\"1798106400000\"").Edited);
+        Assert.Null(File("\"jotterEdited\":\"-5|4\"").Edited);
+        // A device clock that runs ahead cannot claim an edit after the upload itself.
+        Assert.Equal(new DateTime(2026, 12, 24, 9, 0, 0, DateTimeKind.Utc), File("\"jotterEdited\":\"1798106400000|4\"", modified: "2026-12-24T09:00:00.000Z").Edited);
+    }
+
     [Fact] public async Task Audio_upload_and_restore_only_patch_the_audio_properties()
     {
         var dir = Directory.CreateTempSubdirectory("jotter-upload-");
@@ -970,7 +986,7 @@ public class DriveClientTests
                 if (req.Method == HttpMethod.Put) return Json("""{"id":"f","name":"note.wav","properties":{"jotterRead":"1"}}""");
                 var json = System.Text.Json.JsonDocument.Parse(req.Content!.ReadAsStream());
                 var sent = json.RootElement.GetProperty("properties");
-                Assert.Equal(new[] { "jotterAudio", "jotterOrigin" }, sent.EnumerateObject().Select(p => p.Name).Order());   // never the read mark
+                Assert.Equal(new[] { "jotterAudio", "jotterEdited", "jotterOrigin" }, sent.EnumerateObject().Select(p => p.Name).Order());   // never the read mark
                 properties.Add(sent.GetProperty("jotterAudio").GetString());
                 origins.Add(sent.GetProperty("jotterOrigin").GetString());
                 var response = Json("{}");
@@ -1007,8 +1023,13 @@ public class DriveClientTests
             var path = Path.Combine(dir.FullName, "note.txt");
             File.WriteAllText(path, "text");
             var client = new DriveClient(_ => Task.FromResult("token"), new HttpClient(h));
+            File.SetLastWriteTimeUtc(path, new DateTime(2026, 12, 24, 10, 0, 0, DateTimeKind.Utc));
             Assert.Equal("N-1", (await client.CreateAsync("folder", "note.txt", path, "N-1")).NoteId);
-            Assert.Contains("\"properties\":{\"jotterNote\":\"N-1\"}", bodies[0]);
+            // Every upload says when the file was changed here and how large it is (see DriveFile.EditedProperty).
+            Assert.Contains("\"properties\":{\"jotterNote\":\"N-1\",\"jotterEdited\":\"1798106400000|4\"}", bodies[0]);
+            await client.UpdateContentAsync("f", path);
+            Assert.Equal("{\"properties\":{\"jotterEdited\":\"1798106400000|4\"}}", bodies[1]);
+            bodies.RemoveAt(1);
             await client.SetNoteIdAsync("f", "N-2");
             Assert.Equal("""{"properties":{"jotterNote":"N-2"}}""", bodies[1]);   // only the id, never the other properties
         }

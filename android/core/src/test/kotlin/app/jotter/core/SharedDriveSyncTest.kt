@@ -63,9 +63,12 @@ class SharedDriveSyncTest {
 
         fun change(item: Item, name: String?, data: String?) {
             var f = item.file.copy(name = name ?: item.file.name, modified = clock.tick())
-            if (data != null) { f = content(f, data); item.data = data }
+            if (data != null) { f = content(f, data).copy(edited = 0); item.data = data }   // changed from outside: no edit time is recorded
             item.file = f
         }
+
+        /** An upload by the sync records when the file was changed on the device, like [DriveApi]. */
+        private fun uploaded(item: Item, edited: String?) { item.file = item.file.copy(edited = EditTime.parse(edited, item.file.size, item.file.modified)) }
 
         private fun once(which: () -> JsonArray?, clear: () -> Unit) { val s = which() ?: return; clear(); play(s) }
 
@@ -75,16 +78,18 @@ class SharedDriveSyncTest {
             once({ duringDownload }) { duringDownload = null }
             sink.write(data.toByteArray())
         }
-        override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, content: () -> InputStream): RemoteFile {
+        override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, edited: String?, content: () -> InputStream): RemoteFile {
             val item = put(name, content().readBytes().decodeToString(), noteId)
+            uploaded(item, edited)
             loseAnswer?.let { lost -> loseAnswer = null; lost(item); throw java.io.IOException("answer lost") }
             once({ afterUpload }) { afterUpload = null }
             return item.file
         }
-        override fun updateContent(id: String, mime: String, audio: AudioProps?, content: () -> InputStream): RemoteFile {
+        override fun updateContent(id: String, mime: String, audio: AudioProps?, edited: String?, content: () -> InputStream): RemoteFile {
             if (++updates == failUpdateAt) throw java.io.IOException("connection lost")
             val item = get(id)
             change(item, null, content().readBytes().decodeToString())
+            uploaded(item, edited)
             once({ afterUpload }) { afterUpload = null }
             return item.file
         }

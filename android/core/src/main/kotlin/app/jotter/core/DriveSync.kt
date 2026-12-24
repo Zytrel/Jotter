@@ -399,8 +399,11 @@ class DriveSync(
             } else if (entry.remoteChanged(r)) {
                 val sameStamp = file != null && !entry.localChanged(file)
                 if (file != null && !sameStamp) {
-                    // Changed on both sides: the newer one wins. A local winner stays marked as changed and is uploaded below.
-                    if (r.modified <= file.modified) { log("Drive: ${r.name} changed on both sides; the local version is newer"); update(r.id, entry); continue }
+                    // Changed on both sides: the later edit wins, not the later upload. Drive counts with the time its content was changed on
+                    // the uploading device when that is recorded, so a device that was offline longer does not win with the older text, and a
+                    // mark set on Drive afterwards does not make old content look new. A local winner stays marked as changed and is uploaded below.
+                    // (Only for linked files: the time of an unlinked local file may be the time of its download.)
+                    if ((if (r.edited > 0) r.edited else r.modified) <= file.modified) { log("Drive: ${r.name} changed on both sides; the local version is newer"); update(r.id, entry); continue }
                 }
                 download(r, file, if (sameStamp) entry else null)
                 continue
@@ -477,9 +480,9 @@ class DriveSync(
                 created = remote.create(folderId, f.name, mime, null, note) { original() }
                 state[created.id] = SyncEntry(f.name, noteId = note, uploadingOriginal = origin).withRemote(created); saveNow()
                 val kept = keep(created, origin)
-                created = remote.updateContent(created.id, mime, props) { local.open(f.name) }.let { if (kept != null) it.copy(originRevision = kept) else it }
+                created = remote.updateContent(created.id, mime, props, EditTime.value(f)) { local.open(f.name) }.let { if (kept != null) it.copy(originRevision = kept) else it }
             } else {
-                created = remote.create(folderId, f.name, mime, props, note) { local.open(f.name) }
+                created = remote.create(folderId, f.name, mime, props, note, EditTime.value(f)) { local.open(f.name) }
                 if (origin != null) keep(created, origin)?.let { created = created.copy(originRevision = it) }
             }
             // Use the pre-upload stamp so a later edit stays pending.
@@ -510,7 +513,7 @@ class DriveSync(
                     kept = keep(first, origin)
                 }
             }
-            val updated = remote.updateContent(id, mime, props) { local.open(e.name) }
+            val updated = remote.updateContent(id, mime, props, EditTime.value(f)) { local.open(e.name) }
             if (origin != null && kept == null) keep(updated, origin)   // only states were recorded: the audio is the original
             state[id] = e.copy(uploadingOriginal = "").withRemote(updated).withLocal(f); up++
             log("Drive: updated ${e.name}"); saveNow()

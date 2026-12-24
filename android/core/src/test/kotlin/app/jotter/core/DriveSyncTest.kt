@@ -50,7 +50,7 @@ private class FakeDrive : RemoteDrive {
         duringDownload?.invoke()
         sink.write(items.getValue(id).data.toByteArray())
     }
-    override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, content: () -> InputStream): RemoteFile {
+    override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, edited: String?, content: () -> InputStream): RemoteFile {
         calls += "create $name"
         val id = put(name, content().readBytes().decodeToString())
         val item = items.getValue(id)
@@ -60,7 +60,7 @@ private class FakeDrive : RemoteDrive {
     /** The upload with this number (1 = the first) fails, as when the connection drops. */
     var failUpdateAt = 0
     private var updates = 0
-    override fun updateContent(id: String, mime: String, audio: AudioProps?, content: () -> InputStream): RemoteFile {
+    override fun updateContent(id: String, mime: String, audio: AudioProps?, edited: String?, content: () -> InputStream): RemoteFile {
         if (++updates == failUpdateAt) throw java.io.IOException("connection lost")
         calls += "update $id"
         change(id, content().readBytes().decodeToString())

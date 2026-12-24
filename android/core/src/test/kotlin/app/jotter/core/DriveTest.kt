@@ -100,6 +100,27 @@ class DriveTest {
         }
     }
 
+    @Test fun everyUploadCanSayWhenTheFileWasEditedAndTheTimeOnlyCountsForThatContent() {
+        fun file(properties: String, size: String = "5", modified: String = "2026-12-24T12:00:00.000Z") =
+            """{"id":"F1","name":"a.txt","mimeType":"text/plain","size":"$size","modifiedTime":"$modified","properties":{$properties}}"""
+        val edited = """"jotterEdited":"1798106400000|5""""
+        MockWebServer().use { s ->
+            s.enqueue(MockResponse().setBody(file(edited))); s.enqueue(MockResponse().setBody(file(edited)))
+            s.enqueue(MockResponse().setBody("""{"files":[${file(edited, size = "6")},${file(""""jotterEdited":"soon|5"""")},${file(""""jotterRead":"1"""")},${file(edited, modified = "2026-12-24T09:00:00.000Z")}]}"""))
+            val api = DriveApi({ "t" }, s.url("/").toString().trimEnd('/'))
+            val value = EditTime.value(LocalFile("a.txt", 5, 1798106400000))
+            assertEquals("1798106400000|5", value)
+            assertEquals(null, EditTime.value(LocalFile("a.txt", 5, 0)))   // the folder gave no time
+            assertEquals(1798106400000, api.create("FOLDER", "a.txt", "text/plain", noteId = "N-1", edited = value) { "hello".byteInputStream() }.edited)
+            assertTrue(s.takeRequest().body.readUtf8().contains(""""properties":{"jotterNote":"N-1","jotterEdited":"1798106400000|5"}"""))
+            api.updateContent("F1", "text/plain", edited = value) { "hello".byteInputStream() }
+            assertTrue(s.takeRequest().body.readUtf8().contains("""{"properties":{"jotterEdited":"1798106400000|5"}}"""))
+            // Replaced since by a version that does not record it (the property was left behind), malformed, missing: no edit time.
+            // A device clock that runs ahead cannot claim an edit after the upload itself.
+            assertEquals(listOf(0L, 0L, 0L, 1798102800000), api.list("FOLD").map { it.edited })
+        }
+    }
+
     @Test fun theNoteIdIsUploadedSetAndRead() {
         val file = """{"id":"F1","name":"a.m4a","mimeType":"audio/mp4","size":"5","properties":{"jotterNote":"N-1"}}"""
         MockWebServer().use { s ->
