@@ -39,8 +39,7 @@ public partial class MainWindow : Window
     {
         NoteRow.IsUnread = unread.IsUnread;
         NoteRow.IsStarred = IsStarred;
-        refreshingDots = true;
-        try { NotesList.Items.Refresh(); } finally { refreshingDots = false; }
+        RefreshRows();
         UpdateListHeader();
     }
     bool refreshingDots;
@@ -164,7 +163,7 @@ public partial class MainWindow : Window
         UpdateHeader();
         UpdatePauseUi();
         NotesList_SelectionChanged(null!, null!);
-        RefreshDots();
+        RebuildRows();
     }
 
     /// <summary>Auto-transcribe is switched off (saved setting; off on a fresh install). Manual re-transcribe still works.</summary>
@@ -2032,11 +2031,45 @@ public partial class MainWindow : Window
         });
     }
 
-    /// <summary>Redraws the list entries without counting as a new selection.</summary>
+    /// <summary>
+    /// Redraws the list entries that are on screen, in place. Items.Refresh() would build every entry anew: the list jerks, a
+    /// star that is only there while the mouse is over its entry goes away, and the scroll position can move.
+    /// Entries outside the screen are built with the current values when they scroll into view.
+    /// </summary>
     void RefreshRows()
     {
         refreshingDots = true;
+        try
+        {
+            foreach (var row in RowsOf(NotesList))
+            {
+                // The entry is its name (a string), drawn through converters: handing the name over again makes them all ask again.
+                var name = row.Content;
+                row.Content = null;
+                row.Content = name;
+            }
+        }
+        finally { refreshingDots = false; }
+    }
+
+    /// <summary>Builds every list entry and the group headings anew (their language changed).</summary>
+    void RebuildRows()
+    {
+        NoteRow.IsUnread = unread.IsUnread;
+        NoteRow.IsStarred = IsStarred;
+        refreshingDots = true;
         try { NotesList.Items.Refresh(); } finally { refreshingDots = false; }
+        UpdateListHeader();
+    }
+
+    static IEnumerable<ListBoxItem> RowsOf(DependencyObject parent)
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is ListBoxItem row) yield return row;
+            else foreach (var inner in RowsOf(child)) yield return inner;
+        }
     }
 
     // Keep the visible analysis separate from the probe in flight. Sync can cancel a
