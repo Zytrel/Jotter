@@ -920,10 +920,9 @@ private fun NoteRow(note: WatchNote, today: LocalDate, canDelete: Boolean, onOpe
 }
 
 /**
- * How far the transcript covers the player: 0 = out of sight below it, 1 = in place. It follows the finger ([moveBy]) and
- * glides the rest of the way ([settle]). Main thread only.
+ * How much of a sheet that is pulled by the finger is in view: 0 = gone below the screen, 1 = in place. It follows the finger
+ * ([moveBy]) and glides the rest of the way ([settle]). Main thread only.
  */
-/** How much of a sheet that is pulled by the finger is in view: 1 = all of it. */
 private class SheetSlide(private val scope: CoroutineScope) {
     var value by mutableFloatStateOf(0f)
         private set
