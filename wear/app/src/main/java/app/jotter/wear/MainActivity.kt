@@ -77,6 +77,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.PI
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -132,7 +136,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.res.pluralStringResource
 import androidx.lifecycle.Lifecycle
@@ -151,10 +154,9 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
-import java.lang.ref.WeakReference
 
-open class MainActivity : ComponentActivity() {
-    /** Set by the tile; consumed once the activity is visible and may use the microphone. */
+class MainActivity : ComponentActivity() {
+    /** Set by a tile start without microphone permission; consumed once the activity is visible and may use the microphone. */
     private var recordRequested = false
     private var hasPermission by mutableStateOf(false)
 
@@ -163,10 +165,6 @@ open class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Tile and app list open two classes of this screen; only the newest stays. A destroyed one is left alone: after a
-        // recreation it shares its window token with this instance.
-        current?.get()?.takeIf { it !== this && !it.isDestroyed }?.finish()
-        current = WeakReference(this)
         // The screen stays on only while a recording runs. It used to stay on for as long as the app was open, also in the
         // menu and in the list, until the battery was empty.
         lifecycleScope.launch {
@@ -240,20 +238,6 @@ open class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_RECORD = "app.jotter.wear.RECORD"
-        private var current: WeakReference<MainActivity>? = null
-    }
-}
-
-/** [MainActivity] as the tile opens it: no splash icon, and the splash fades out. */
-class TileStartActivity : MainActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= 31) {
-            // Only what is on top fades; the recording starts underneath without waiting.
-            splashScreen.setOnExitAnimationListener { splash ->
-                splash.animate().alpha(0f).setDuration(150).withEndAction { splash.remove() }
-            }
-        }
     }
 }
 
@@ -1036,9 +1020,25 @@ private fun NotePage(note: WatchNote, player: NotePlayer, slide: SheetSlide, act
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize().padding(4.dp)) {
-            val stroke = Stroke(4.dp.toPx(), cap = StrokeCap.Round)
             val part = (ring.floatValue / note.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
-            if (part > 0f) drawArc(Gold, -90f, 360f * part, useCenter = false, style = stroke)
+            if (part > 0f) {
+                // A comet: bright at the tip, fading out towards where it started. The gradient begins at 3 o'clock, so the
+                // drawing is turned to begin at the top. The start is cut straight (a round end would reach back into the
+                // bright end of the gradient); the tip gets its round end as a dot.
+                val width = 4.dp.toPx()
+                val comet = Brush.sweepGradient(
+                    0f to Gold.copy(alpha = 0f),
+                    0.35f * part to Gold.copy(alpha = 0.3f),
+                    0.75f * part to Gold.copy(alpha = 0.85f),
+                    part to GoldHigh,
+                )
+                rotate(-90f) {
+                    drawArc(comet, 0f, 360f * part, useCenter = false, style = Stroke(width))
+                    val tip = 2.0 * PI * part
+                    val r = size.minDimension / 2
+                    drawCircle(GoldHigh, width / 2, center + Offset(r * cos(tip).toFloat(), r * sin(tip).toFloat()))
+                }
+            }
         }
         // Room for the transcript mark below.
         Column(Modifier.padding(bottom = if (hasTranscript) 12.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {

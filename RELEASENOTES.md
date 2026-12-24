@@ -10,10 +10,13 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Changed
 
+- Watch: tapping the mic on the tile starts recording right there, without opening the app.
 - Windows: the local AI corrects unclear words in long transcripts faster.
+- Watch: the progress ring in the player fades out softly behind its tip.
 
 ### Fixed
 
+- Windows and Android: a list that is at the top stays there when new recordings arrive, so they are in view.
 - Android: after a change of the audio folder, the watch no longer gets title, transcript or audio from another recording with the same name.
 
 ## 1.1.4-Alpha1 (2026-12-23)

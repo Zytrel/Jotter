@@ -10,10 +10,13 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Geändert
 
+- Uhr: Antippen des Mikrofons auf der Kachel nimmt direkt auf, ohne die App zu öffnen.
 - Windows: die lokale KI korrigiert unklare Wörter in langen Transkripten schneller.
+- Uhr: der Fortschrittskreis im Player läuft hinter der Spitze weich aus.
 
 ### Behoben
 
+- Windows und Android: steht die Liste ganz oben, bleibt sie bei neuen Aufnahmen dort, sodass diese sofort zu sehen sind.
 - Android: nach einem Wechsel des Audio-Ordners bekommt die Uhr Titel, Transkript oder Audio nicht mehr von einer anderen Aufnahme mit gleichem Namen.
 
 ## 1.1.4-Alpha1 (2026-12-23)
