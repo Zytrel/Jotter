@@ -75,6 +75,10 @@ data class JotterSettings(
     val pauseOthersRecording: Boolean = false,
     /** Send an edited recording back to the watch when the watch kept it ([WatchReturn]). */
     val watchReturn: Boolean = false,
+    /** How often the app looks at Google Drive while it is on screen, in minutes; 0 = only when asked (see [app.jotter.core.DrivePolls]). */
+    val drivePollOpen: Int = app.jotter.core.DrivePolls.OPEN_DEFAULT,
+    /** How often it syncs with Google Drive in the background, in minutes; 0 = not at all. */
+    val drivePollBackground: Int = app.jotter.core.DrivePolls.BACKGROUND_DEFAULT,
 ) {
     val folderSet get() = folderUri.isNotEmpty()
 
@@ -155,6 +159,8 @@ class SettingsStore(context: Context) {
         pauseOthersPlaying = prefs.getBoolean("pauseOthersPlaying", true),
         pauseOthersRecording = prefs.getBoolean("pauseOthersRecording", false),
         watchReturn = prefs.getBoolean("watchReturn", false),
+        drivePollOpen = app.jotter.core.DrivePolls.open(prefs.getInt("drivePollOpen", app.jotter.core.DrivePolls.OPEN_DEFAULT)),
+        drivePollBackground = app.jotter.core.DrivePolls.background(prefs.getInt("drivePollBackground", app.jotter.core.DrivePolls.BACKGROUND_DEFAULT)),
     )
 
     /** Before the presets there were a source list and two effect switches: the nearest preset to what was set. */
@@ -197,6 +203,8 @@ class SettingsStore(context: Context) {
             .putBoolean("pauseOthersPlaying", s.pauseOthersPlaying)
             .putBoolean("pauseOthersRecording", s.pauseOthersRecording)
             .putBoolean("watchReturn", s.watchReturn)
+            .putInt("drivePollOpen", s.drivePollOpen)
+            .putInt("drivePollBackground", s.drivePollBackground)
             .apply()
     }
 }

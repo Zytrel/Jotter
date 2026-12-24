@@ -216,6 +216,13 @@ public sealed class DriveForm(DriveSettings current, string audioFolder, Action<
         : Strings.Get("DriveNotSignedIn");
     public string SignInText => Strings.Get(Result.SignedIn ? "DriveSignInAgain" : "DriveSignIn");
 
+    /// <summary>The times the two lists offer, each with its text, and which one is chosen.</summary>
+    public IReadOnlyList<(int Minutes, string Text)> PollOpenChoices { get; } = DriveSettings.PollOpenChoices.Select(m => (m, PollText(m, "DrivePollManual"))).ToList();
+    public IReadOnlyList<(int Minutes, string Text)> PollTrayChoices { get; } = DriveSettings.PollTrayChoices.Select(m => (m, PollText(m, "DrivePollOff"))).ToList();
+    public int PollOpen { get => DriveSettings.PollMinutes(Result.PollOpenMinutes, DriveSettings.PollOpenChoices); set => Result.PollOpenMinutes = DriveSettings.PollMinutes(value, DriveSettings.PollOpenChoices); }
+    public int PollTray { get => DriveSettings.PollMinutes(Result.PollTrayMinutes, DriveSettings.PollTrayChoices); set => Result.PollTrayMinutes = DriveSettings.PollMinutes(value, DriveSettings.PollTrayChoices); }
+    static string PollText(int minutes, string never) => minutes == 0 ? Strings.Get(never) : minutes == 60 ? Strings.Get("DrivePollHour") : Strings.Get("DrivePollMinutes", minutes);
+
     static bool IsNewSecret(string typed) => typed.Length > 0 && typed != SecretPlaceholder;
     /// <summary>Typed secret, else the stored one, else the built-in client's.</summary>
     string SecretOf(string typed) => typed == SecretPlaceholder ? Result.EffectiveClientSecret : typed.Length > 0 ? typed : GoogleClientConfig.Default.Secret;

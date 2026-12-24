@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.jotter.MainViewModel
 import app.jotter.R
+import app.jotter.core.DrivePolls
 
 /** Settings block "Cloud upload: Google Drive": account, status, sign in/out. Kept separate from the rest of the settings screen. */
 @Composable
@@ -48,11 +49,28 @@ fun DriveSection(vm: MainViewModel) {
                 }
                 OutlinedButton(onClick = { vm.driveSignOut() }) { Text(stringResource(R.string.drive_sign_out)) }
             }
+            // How often the app looks at Drive by the clock; what is changed here always goes up right away.
+            val s = vm.state.collectAsState().value.settings
+            Choice(stringResource(R.string.drive_poll_open), s.drivePollOpen.toString(), DrivePolls.OPEN.map { it.toString() to pollText(it, R.string.drive_poll_manual) }) { v ->
+                vm.updateSettings { it.copy(drivePollOpen = v.toInt()) }
+            }
+            Choice(stringResource(R.string.drive_poll_background), s.drivePollBackground.toString(), DrivePolls.BACKGROUND.map { it.toString() to pollText(it, R.string.drive_poll_off) }) { v ->
+                vm.updateSettings { it.copy(drivePollBackground = v.toInt()) }
+            }
+            Text(stringResource(R.string.drive_poll_background_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             Button(onClick = { vm.driveSignIn { sender -> consent.launch(IntentSenderRequest.Builder(sender).build()) } }) { Text(stringResource(R.string.drive_sign_in)) }
         }
         d.error?.let { Text(stringResource(R.string.drive_error, it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }
+}
+
+@Composable
+private fun pollText(minutes: Int, never: Int): String = when {
+    minutes == 0 -> stringResource(never)
+    minutes == 60 -> stringResource(R.string.drive_poll_1h)
+    minutes == 180 -> stringResource(R.string.drive_poll_3h)
+    else -> stringResource(R.string.drive_poll_minutes, minutes)
 }
 
 private fun formatDateTime(millis: Long): String =

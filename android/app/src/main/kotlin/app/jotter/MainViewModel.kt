@@ -738,22 +738,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var pollJob: Job? = null
+    private var shown = false
 
     /**
-     * The app came on screen or left it. While it is on screen it looks at Drive every 2 minutes, like the Windows app, so
-     * that what another device changed shows without leaving the app. Every sync is such a look: the next one by the clock
-     * is due 2 minutes after the last sync ended, whatever started that one. Off screen the background worker looks.
+     * The app came on screen or left it. While it is on screen it looks at Drive as often as the settings say (every 2 minutes
+     * unless changed, like the Windows app), so that what another device changed shows without leaving the app. Every sync is
+     * such a look: the next one by the clock is due that time after the last sync ended, whatever started that one. Off screen
+     * the background worker looks.
      */
     fun onScreen(visible: Boolean) {
         pollJob?.cancel()
         pollJob = null
+        shown = visible
         if (!visible) return
+        val every = _state.value.settings.drivePollOpen * 60_000L
+        if (every <= 0) return   // "Manual only"
         pollJob = viewModelScope.launch {
-            var wait = DRIVE_POLL_MS   // coming on screen syncs by itself (see MainActivity.onStart)
+            var wait = every   // coming on screen syncs by itself (see MainActivity.onStart)
             while (true) {
                 kotlinx.coroutines.delay(wait)
                 val since = android.os.SystemClock.elapsedRealtime() - drive.lastRun
-                wait = if (drive.lastRun != 0L && since in 0 until DRIVE_POLL_MS) DRIVE_POLL_MS - since else { drivePoll(); DRIVE_POLL_MS }
+                wait = if (drive.lastRun != 0L && since in 0 until every) every - since else { drivePoll(); every }
             }
         }
     }
@@ -826,6 +831,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val before = _state.value.settings
         val next = change(before)
         settingsStore.save(next)
+        if (next.drivePollOpen != before.drivePollOpen && shown) onScreen(true)
+        if (next.drivePollBackground != before.drivePollBackground) drive.schedule()
         // A new clean-up period takes effect with the next refresh, not an hour later.
         if (next.backupPrune != before.backupPrune || next.backupPruneValue != before.backupPruneValue || next.backupPruneUnit != before.backupPruneUnit) lastPrune = 0L
         if (next.hideFromMedia != before.hideFromMedia || (next.hideFromMedia && next.folderUri != before.folderUri)) {
@@ -879,8 +886,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val PURGE_EVERY_MS = 60L * 60 * 1000
         /** How long a sync after a star waits for the next star. */
         const val SYNC_SETTLE_MS = 2000L
-        /** How often the app looks at Drive while it is on screen; the Windows app uses the same time. */
-        const val DRIVE_POLL_MS = 2L * 60 * 1000
         /** How long a recording written by another app is left alone: it may still be growing. */
         const val SETTLE_MS = NoteStore.SETTLE_MS
     }

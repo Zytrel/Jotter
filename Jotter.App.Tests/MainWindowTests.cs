@@ -592,4 +592,79 @@ public class MainWindowTests(WpfApp app)
         await opened.Done();
         Assert.False(File.Exists(Path.Combine(s.Data, "settings.json")));   // nothing was changed, nothing is written
     });
+
+    // ---- Google Drive settings ----
+
+    static DriveSettings SignedInDrive() => new() { Enabled = true, RefreshTokenProtected = "token", TokenClientId = "my-client", FolderId = "folder", AccountHint = "jotter.user@gmail.com" };
+
+    [Fact] public void The_Drive_dialog_sets_how_often_Jotter_looks_at_Drive() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        await s.Start();
+        var dlg = new DriveSettingsWindow(SignedInDrive(), s.Folder);
+        var answered = Ui.Expect<DriveSettingsWindow>(x =>
+        {
+            var open = Ui.Field<ComboBox>(x, "pollOpen"); var tray = Ui.Field<ComboBox>(x, "pollTray");
+            Assert.Equal([1, 2, 5, 10, 0], open.Items.OfType<ComboBoxItem>().Select(i => (int)i.Tag));
+            Assert.Equal([2, 5, 15, 30, 60, 0], tray.Items.OfType<ComboBoxItem>().Select(i => (int)i.Tag));
+            Assert.Equal((2, 2), ((int)((ComboBoxItem)open.SelectedItem).Tag, (int)((ComboBoxItem)tray.SelectedItem).Tag));
+            open.SelectedItem = open.Items.OfType<ComboBoxItem>().First(i => (int)i.Tag == 0);
+            tray.SelectedItem = tray.Items.OfType<ComboBoxItem>().First(i => (int)i.Tag == 15);
+            Ui.Click(Ui.All<Button>(x).First(b => b.IsDefault), mustBeVisible: false);
+        });
+        Assert.True(dlg.ShowDialog());
+        answered.AssertAnswered();
+        Assert.Equal((0, 15), (dlg.Result.PollOpenMinutes, dlg.Result.PollTrayMinutes));
+    });
+
+    /// <summary>
+    /// Pictures of the Drive dialog as it is drawn, for looking at (dark, light, German), written to JOTTER_UITEST_SHOTS
+    /// (the CI keeps them as "window-screenshots") or below the folder of this test run.
+    /// </summary>
+    [Fact] public void The_Drive_dialog_is_drawn_in_both_themes() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        await s.Start();
+        var shots = Environment.GetEnvironmentVariable("JOTTER_UITEST_SHOTS") is { Length: > 0 } dir ? dir : Path.Combine(app.Root, "screenshots");
+        Directory.CreateDirectory(shots);
+        foreach (var (theme, language) in new[] { ("dark", "en"), ("light", "en"), ("dark", "de"), ("light", "de") })
+        {
+            Theme.Apply(theme); Strings.Language = language;
+            var dlg = new DriveSettingsWindow(SignedInDrive(), s.Folder);
+            dlg.Show();
+            await Ui.Until(() => dlg.IsLoaded, "the Drive dialog is shown");
+            await Ui.Settle();
+            var file = Path.Combine(shots, $"drive-settings-{theme}-{language}.png");
+            Shot(dlg, (FrameworkElement)dlg.Content, file);
+            Assert.True(new FileInfo(file).Length > 2000, "the picture of the dialog is empty");
+            // The open list is a window of its own: drawn into a second picture.
+            var tray = Ui.Field<ComboBox>(dlg, "pollTray");
+            tray.IsDropDownOpen = true;
+            await Ui.Settle();
+            if (tray.Template.FindName("PART_Popup", tray) is Popup { Child: FrameworkElement list } && list.ActualHeight > 0)
+                Shot(dlg, list, Path.Combine(shots, $"drive-settings-{theme}-{language}-tray-list.png"));
+            tray.IsDropDownOpen = false;
+            dlg.Close();
+        }
+    });
+
+    /// <summary>Draws a part of a window into a PNG at twice its size, on the window's background.</summary>
+    static void Shot(Window window, FrameworkElement part, string file)
+    {
+        part.UpdateLayout();
+        var margin = part.Margin;
+        var size = new Size(part.ActualWidth + margin.Left + margin.Right, part.ActualHeight + margin.Top + margin.Bottom);
+        var drawing = new System.Windows.Media.DrawingVisual();
+        using (var dc = drawing.RenderOpen())
+        {
+            dc.DrawRectangle(window.Background, null, new Rect(size));
+            dc.DrawRectangle(new System.Windows.Media.VisualBrush(part) { Stretch = System.Windows.Media.Stretch.None }, null, new Rect(margin.Left, margin.Top, part.ActualWidth, part.ActualHeight));
+        }
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(size.Width * 2), (int)Math.Ceiling(size.Height * 2), 192, 192, System.Windows.Media.PixelFormats.Pbgra32);
+        bitmap.Render(drawing);
+        var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        using var stream = File.Create(file);
+        png.Save(stream);
+    }
 }

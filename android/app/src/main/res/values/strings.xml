@@ -295,4 +295,12 @@
     <string name="widget_sample_1">Flowers for the balcony</string>
     <string name="widget_sample_2">Take the bike in for a check</string>
     <string name="widget_sample_3">Gift idea for grandma</string>
+    <string name="drive_poll_open">Sync while Jotter is open</string>
+    <string name="drive_poll_background">Sync in the background</string>
+    <string name="drive_poll_background_note">Only with a network connection. Android may run it later to save power.</string>
+    <string name="drive_poll_minutes">%1$d min</string>
+    <string name="drive_poll_manual">Manual only</string>
+    <string name="drive_poll_off">Off</string>
+    <string name="drive_poll_1h">1 hour</string>
+    <string name="drive_poll_3h">3 hours</string>
 </resources>
