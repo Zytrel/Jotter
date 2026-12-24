@@ -961,7 +961,7 @@ private fun NoteRow(note: WatchNote, today: LocalDate, canDelete: Boolean, onOpe
         ) {
             Box(Modifier.size(36.dp).background(Bin, CircleShape), contentAlignment = Alignment.Center) {
                 Icon(
-                    painterResource(R.drawable.ic_delete),
+                    painterResource(R.drawable.ic_delete_outline),
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                     tint = if (canDelete) Ink else Ink.copy(alpha = 0.38f),
