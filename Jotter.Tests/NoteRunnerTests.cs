@@ -106,6 +106,83 @@ public class NoteRunnerTests : IDisposable
         Assert.Equal(2, Directory.GetFiles(dir, "*.txt").Length);
     }
 
+    [Fact] public async Task A_stopped_collected_run_continues_with_the_kept_transcripts_instead_of_transcribing_again()
+    {
+        var a = Make("Neue Aufnahme.m4a", 1); var b = Make("Neue Aufnahme (2).m4a", 2); var c = Make("Neue Aufnahme (3).m4a", 3);
+        var file = Path.Combine(Directory.CreateTempSubdirectory("jotter-heard").FullName, "heard.json");
+        try
+        {
+            var noSpeech = new NoSpeechMemory();
+            var t = new FakeTranscriber(n => $"Text Nummer {n} zum Testen.");
+            // Stopped after the second transcript: nothing is in the audio folder yet, two transcripts wait outside of it.
+            await NoteRunner.RunAsync(ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech), Proc(t), noSpeech, new NoSpeechMemory(), () => t.Calls == 2, default, collect: true, kept: new HeardStore(file));
+            Assert.Empty(Directory.GetFiles(dir, "*.txt"));
+            Assert.True(File.Exists(file));
+            Assert.NotNull(new HeardStore(file).Find(a));
+            Assert.Null(new HeardStore(file).Find(c));
+
+            // The second recording changes meanwhile: its transcript no longer counts. The app starts again (a new store on the same file).
+            File.WriteAllText(b, "other audio");
+            var kept = new HeardStore(file);
+            var r = await NoteRunner.RunAsync(ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech), Proc(t), noSpeech, new NoSpeechMemory(), () => false, default, collect: true, kept: kept);
+            Assert.Equal(0, r.Errors);
+            Assert.Equal(4, t.Calls);   // only the changed one and the one never heard, not the first again
+            Assert.Empty(NoteProcessor.FindNew(dir));
+            Assert.Contains(Directory.GetFiles(dir, "*.txt"), p => File.ReadAllText(p) == "Text Nummer 1 zum Testen.");
+            Assert.DoesNotContain(Directory.GetFiles(dir, "*.txt"), p => File.ReadAllText(p) == "Text Nummer 2 zum Testen.");
+            Assert.False(File.Exists(file));   // nothing waits any more: no text is left lying outside the folder
+        }
+        finally { Directory.Delete(Path.GetDirectoryName(file)!, true); }
+    }
+
+    [Fact] public void Waiting_transcripts_are_forgotten_when_their_recording_is_gone_but_not_when_only_its_folder_is_away()
+    {
+        var here = Make("Neue Aufnahme.m4a", 1); var gone = Make("Neue Aufnahme (2).m4a", 2);
+        var away = Path.Combine(dir, "other drive", "Neue Aufnahme.m4a");
+        var kept = new HeardStore();
+        foreach (var p in new[] { here, gone }) kept.Add(new(p, "Text", (new FileInfo(p).Length, File.GetLastWriteTimeUtc(p)), null, null) { Source = "local|GPU|small" });
+        kept.Add(new(away, "Text", (1, DateTime.UtcNow), null, null));
+        File.Delete(gone);
+        kept.Prune();
+        Assert.Equal("local|GPU|small", kept.Find(here)?.Source);
+        Assert.Null(kept.Find(gone));
+        // The folder comes back with the same file: its transcript is still there.
+        Directory.CreateDirectory(Path.GetDirectoryName(away)!);
+        File.WriteAllText(away, "x");
+        File.SetLastWriteTimeUtc(away, File.GetLastWriteTimeUtc(away));
+        Assert.Null(kept.Find(away));   // another file by size and time: not the one that was heard
+    }
+
+    [Fact] public async Task A_kept_transcript_is_also_used_by_a_run_that_does_not_collect()
+    {
+        Make("Neue Aufnahme.m4a", 1); Make("Neue Aufnahme (2).m4a", 2);
+        var kept = new HeardStore();
+        var noSpeech = new NoSpeechMemory();
+        var t = new FakeTranscriber(n => $"Text Nummer {n} zum Testen.");
+        await NoteRunner.RunAsync(ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech), Proc(t), noSpeech, new NoSpeechMemory(), () => t.Calls == 2, default, collect: true, kept: kept);
+        var processed = 0;
+        await NoteRunner.RunAsync(ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech), Proc(t), noSpeech, new NoSpeechMemory(), () => false, default, onNewProcessed: _ => processed++, kept: kept);
+        Assert.Equal(2, t.Calls);
+        Assert.Equal(2, processed);
+        Assert.Equal(2, Directory.GetFiles(dir, "*.txt").Length);
+    }
+
+    [Fact] public async Task In_a_collected_run_every_transcript_is_noted_with_what_made_it()
+    {
+        Make("Neue Aufnahme.m4a", 1); Make("Neue Aufnahme (2).m4a", 2);
+        var noSpeech = new NoSpeechMemory();
+        var t = new FakeTranscriber(n => $"Text Nummer {n} zum Testen.");
+        string? current = null; var written = new List<string>();
+        var proc = new NoteProcessor(new FakeAudio(), t, new HeuristicTitleGenerator())
+        {
+            HeardWith = () => "model " + t.Calls,   // the second recording was heard by something else (the card was full, say)
+            FinishingWith = s => current = s,
+            TranscriptWritten = (txt, _) => written.Add(File.ReadAllText(txt) + " by " + current),
+        };
+        await NoteRunner.RunAsync(ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech), proc, noSpeech, new NoSpeechMemory(), () => false, default, collect: true);
+        Assert.Equal(["Text Nummer 1 zum Testen. by model 1", "Text Nummer 2 zum Testen. by model 2"], written);
+    }
+
     [Fact] public async Task In_a_collected_run_a_failed_transcript_gets_no_title_and_the_others_do()
     {
         Make("a.m4a", 1); Make("b.m4a", 2);

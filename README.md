@@ -94,7 +94,7 @@ Settings, "Google Drive": choose your local **audio folder** first, then tick "U
 
 - At the start of every run (and every 2 minutes while Jotter is open or processing in the background) new recordings are downloaded from the Drive folder and processed as usual.
 - Afterwards the renamed/normalized recordings and the transcripts are uploaded to the same folder. Renaming, deleting and re-transcribing in Jotter are synced as well.
-- Nothing is deleted for good: notes you remove (and recordings without speech) go to the Drive trash. A file deleted on Drive goes to the Recycle Bin on your PC (if you did not change it since the last sync; otherwise it stays and is uploaded again). If a file was changed on both sides (or a different local file with the same name exists), the **newer version wins**; the older local version is kept in `.replaced` inside the working copy (never synced). Sub-folders are not scanned.
+- Nothing is deleted for good: notes you remove (and recordings without speech) go to the Drive trash. A file deleted on Drive goes to the Recycle Bin on your PC (if you did not change it since the last sync; otherwise it stays and is uploaded again). If a file was changed on both sides (or a different local file with the same name exists), the **newer version wins** (the later edit, not the later upload); the older local version is kept in `.replaced` inside the working copy (never synced). Sub-folders are not scanned.
 - If the sync fails (offline, sign-in expired), local processing continues and a warning with a log link is shown.
 - Switching Drive off leaves the audio folder as it is; nothing is deleted. If you put the audio folder inside the "Google Drive for desktop" folder, Jotter warns, because both would sync it.
 

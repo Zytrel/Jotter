@@ -130,6 +130,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var job: Job? = null
     private var rerun = false
     private var rerunList = false
+    /** A refresh wants the Drive sync at its end. Kept while a processing run waits for its turn: the sync follows that one. */
+    private var syncOwed = false
+    /** A Drive sync waits for its turn: it takes along every change made until it starts. */
+    private var syncWaiting = false
     private var infoJob: Job? = null
     private var cloudJob: Job? = null
     private val info = AudioInfoCache(app)
@@ -161,7 +165,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // A recording made on the phone was saved: list and process it.
         viewModelScope.launch { Recorder.saved.drop(1).collect { refresh(process = true) } }
         // The Drive sync changed the folder (download, rename, removal): read it again.
-        viewModelScope.launch { drive.localChanges.collect { _state.update { it.copy(listStale = true) }; refresh() } }
+        // Only the list: what the sync brought needs no second sync right behind it.
+        viewModelScope.launch { drive.localChanges.collect { _state.update { it.copy(listStale = true) }; refresh(process = false, sync = false) } }
         // Back online after a failed Drive run: try again right away, so the cloud icon does not stay red until the next change.
         viewModelScope.launch { online.drop(1).collect { if (it && drive.enabled && drive.state.value.error != null) driveSync() } }
         // Another device changed what it did to the open recording (same audio, new state): show it.
@@ -186,14 +191,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return NoteStore(getApplication(), s.folderUri).takeIf { it.available }
     }
 
-    /** Lists the folder; with [process] also runs the cloud pipeline for notes that have no proper name yet. */
-    fun refresh(process: Boolean = false) {
+    /** Lists the folder; with [process] also runs the cloud pipeline for notes that have no proper name yet. Ends with a Drive sync. */
+    fun refresh(process: Boolean = false) = refresh(process, sync = true)
+
+    /**
+     * [sync] false leaves out the Drive sync at the end when the run changed nothing: for the list after a sync, and around a
+     * sync that the caller runs itself. Every sync asks Google for the whole folder, so one per occasion is enough.
+     */
+    private fun refresh(process: Boolean, sync: Boolean) {
         if (job?.isActive == true) {
             if (process) rerun = true else rerunList = true
+            if (sync) syncOwed = true
             return
         }
         job = viewModelScope.launch {
             var worked = false
+            var arrived = false
+            var looked = false
             lock.withLock {
                 val s = _state.value.settings
                 if (!s.folderSet) { allFolder = s.folderUri; publish(emptyList()); return@withLock }
@@ -204,7 +218,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     return@withLock
                 }
                 _state.update { it.copy(folderLost = false) }
-                withContext(Dispatchers.IO) { runCatching { app.jotter.data.WearInbox(getApplication()).run { recoverRecordings(); flush(store) } } }
+                // A recording that only now reaches the folder has to go to Drive, also when this refresh was asked to leave the sync out.
+                if (withContext(Dispatchers.IO) { runCatching { app.jotter.data.WearInbox(getApplication()).run { recoverRecordings(); flush(store) } } }.getOrDefault(false)) arrived = true
                 if (s.trash && System.currentTimeMillis() - lastPurge > PURGE_EVERY_MS) {
                     lastPurge = System.currentTimeMillis()
                     withContext(Dispatchers.IO) { runCatching { store.purgeTrash(s.trashDays, keep = stars::isStarred) } }
@@ -224,13 +239,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (process && autoProcess(store, waiting)) worked = true
                 if (process && _state.value.cloudReady) {
                     silent.keepOnly(all)
-                    if (runPipeline(store, all.filter { (!it.named || it.transcript == null) && it.baseName !in waiting && !knownSilent(it) })) worked = true
+                    fun pending() = all.filter { (!it.named || it.transcript == null) && it.baseName !in waiting && !knownSilent(it) }
+                    // A recording that went to Drive unfinished (the service was away then) may have got its title and transcript from
+                    // another device meanwhile: look there first, so it is neither transcribed a second time nor left with two names.
+                    if (drive.enabled && pending().isNotEmpty()) {
+                        val known = withContext(Dispatchers.IO) { drive.known() }
+                        if (pending().any { it.fileName in known }) {
+                            drive.sync(store, s.trash, s.keepsOriginalsInDrive)
+                            looked = true
+                            readNotes(store)
+                            publish(all)
+                        }
+                    }
+                    if (runPipeline(store, pending())) worked = true
                 }
                 if (waiting.isNotEmpty()) processLater()
             }
             // Not after a refresh that only read the list (the start of the app, a pull on the list).
             if (worked) watchSync()
-            driveSync()
+            // One sync for this run and for the refreshes asked for meanwhile. With a processing run waiting (a new recording came
+            // in), the sync follows that run: the recording goes up once, finished, not first as it was recorded.
+            if ((sync && !looked) || worked || arrived) syncOwed = true   // synced a moment ago: again only for what changed since
+            if (syncOwed && !rerun) { syncOwed = false; driveSync() }
             runPendingRefresh()
         }
     }
@@ -270,7 +300,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         rerun = false
         rerunList = false
         job = null
-        refresh(process = process)
+        refresh(process, sync = false)   // the sync they wanted has just started, or is still owed and follows this run
     }
 
     /**
@@ -646,7 +676,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val running = refreshRun?.takeIf { it.isActive } ?: viewModelScope.async {
             _refreshing.value = true
             try {
-                refresh()
+                refresh(process = false, sync = false)   // the sync follows right here
                 job?.join()
                 if (drive.enabled) {
                     lock.withLock {
@@ -657,7 +687,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 _refreshing.value = false
             }
-            refresh(process = true)
+            refresh(process = true, sync = false)   // synced a moment ago: again only when the processing changed something
         }.also { refreshRun = it }
         running.await()
     }
@@ -673,12 +703,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Mirrors the audio folder with Google Drive, if the user signed in to Google. Waits for a running refresh or processing run. */
     fun driveSync() {
-        if (!drive.enabled) return
+        // Several changes in a row (stars, a rename, a refresh) while a run or a sync is busy: one sync for all of them, not one each.
+        if (!drive.enabled || syncWaiting) return
+        syncWaiting = true
         viewModelScope.launch {
-            lock.withLock {
-                val store = withContext(Dispatchers.IO) { store() } ?: return@withLock
+            try { lock.lock() } catch (e: kotlinx.coroutines.CancellationException) { syncWaiting = false; throw e }
+            try {
+                syncWaiting = false   // a change from here on is not seen by this sync any more: it gets the next one
+                val store = withContext(Dispatchers.IO) { store() } ?: return@launch
                 drive.sync(store, _state.value.settings.trash, _state.value.settings.keepsOriginalsInDrive)
-            }
+            } finally { lock.unlock() }
         }
     }
 

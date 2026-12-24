@@ -47,6 +47,10 @@ public static class NoteRunner
     /// graphics card that holds only one of the two models at a time, each is then loaded once per run. The transcripts wait
     /// in memory; a run that ends in between leaves those recordings as they were, for the next scan.
     /// </param>
+    /// <param name="kept">
+    /// Where the waiting transcripts of a collected run are kept besides the memory, so the next run (after Stop, after the app
+    /// was closed or crashed) starts from them instead of transcribing again. Without it they are made again.
+    /// </param>
     public static async Task<RunResult> RunAsync(
         ScanPlan plan, NoteProcessor processor, NoSpeechMemory noSpeech, NoSpeechMemory failedFiles,
         Func<bool> shouldStop, CancellationToken ct,
@@ -55,7 +59,8 @@ public static class NoteRunner
         Action<Exception>? onError = null,
         Action? afterEach = null,
         bool collect = false,
-        Action<int, int, string>? onFinishStart = null)  // collect only: the text part of a recording begins
+        Action<int, int, string>? onFinishStart = null,  // collect only: the text part of a recording begins
+        HeardStore? kept = null)
     {
         int errors = 0; string lastError = ""; var blocked = false;
         var todo = plan.Todo;
@@ -101,11 +106,18 @@ public static class NoteRunner
             {
                 if (plan.Retitle.Contains(path)) await Task.Run(() => processor.RetitleTranscriptAsync(path, ct));
                 else if (plan.TranscribeOnly.Contains(path)) await Task.Run(() => processor.RetranscribeAsync(path, ct));
+                else if (kept?.Find(path) is { } waiting)
+                {
+                    // Heard in an earlier run that ended before the title: the speech model is not needed for it again.
+                    Log.Info("Using the transcript an earlier run made of " + path);
+                    if (collect) heard[path] = waiting;
+                    else { await Task.Run(() => processor.FinishAsync(waiting, ct)); kept.Remove(path); onNewProcessed?.Invoke(path); }
+                }
                 else if (!collect) { await Task.Run(() => processor.ProcessAsync(path, ct)); onNewProcessed?.Invoke(path); }
                 else
                 {
                     var h = await Task.Run(() => processor.HearAsync(path, ct));
-                    if (h.Done != null) onNewProcessed?.Invoke(path); else heard[path] = h;
+                    if (h.Done != null) onNewProcessed?.Invoke(path); else { heard[path] = h; kept?.Add(h); }
                 }
             });
             if (!go) { ended = true; break; }
@@ -123,13 +135,14 @@ public static class NoteRunner
                 if (retitle) { await Task.Run(() => processor.RetitleTranscriptAsync(path, ct)); return; }
                 await Task.Run(() => processor.FinishAsync(heard[path], ct));
                 heard.Remove(path);
+                kept?.Remove(path);
                 onNewProcessed?.Invoke(path);
             });
             if (!go) break;
         }
         // Failed ones are counted above; the rest was stopped before its title.
         var open = heard.Keys.Count(p => !failedFiles.Contains(p));
-        if (open > 0) Log.Info($"{open} recording(s) have a transcript but no title yet: nothing was written, the next run does them again");
+        if (open > 0) Log.Info($"{open} recording(s) have a transcript but no title yet: nothing was written, the next run " + (kept != null ? "continues with their titles" : "does them again"));
         return new RunResult(errors, lastError, blocked);
     }
 

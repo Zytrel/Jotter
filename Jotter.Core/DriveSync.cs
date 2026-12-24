@@ -501,7 +501,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 if (before.HasValue && !sameStamp)
                 {
                     // Changed on both sides: the newer version wins. A local winner stays marked as changed and is uploaded below.
-                    if (!RemoteIsNewer(r, path)) { Log.Info($"Drive: {r.Name} changed on both sides; the local version is newer and wins"); continue; }
+                    if (!RemoteEditIsNewer(r, path)) { Log.Info($"Drive: {r.Name} changed on both sides; the local version is newer and wins"); continue; }
                     Log.Info($"Drive: {r.Name} changed on both sides; the Drive version is newer and wins");
                 }
                 if (!await DownloadAsync(r, path, before, sameStamp ? e : null)) continue;
@@ -926,6 +926,14 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
 
     /// <summary>True when the Drive version was modified after the local file.</summary>
     static bool RemoteIsNewer(DriveFile r, string path) => r.Modified > File.GetLastWriteTimeUtc(path);
+
+    /// <summary>
+    /// For a file that was changed here and on Drive since the last sync: the later edit wins, not the later upload. The Drive side counts with the time
+    /// its content was changed on the uploading device when that is recorded (<see cref="DriveFile.Edited"/>), so a device that was offline longer does not
+    /// win with the older text, and a mark set on Drive afterwards does not make old content look new. The same time (or no clear order) keeps the local one.
+    /// Only for linked files: the time of an unlinked local file may be the stamp of a download, which is Drive's upload time.
+    /// </summary>
+    static bool RemoteEditIsNewer(DriveFile r, string path) => (r.Edited ?? r.Modified) > File.GetLastWriteTimeUtc(path);
 
     /// <summary>
     /// The older local version that loses is kept in ".replaced" (ignored by the sync), never just thrown away. When that copy cannot

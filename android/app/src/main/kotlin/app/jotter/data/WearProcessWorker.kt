@@ -85,14 +85,27 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                 notes = store.list()
             }
 
+            var looked = false   // Drive was synced a moment ago and nothing was changed since
             val secrets = SecretStore(app)
             val askable = if (settings.provider == ApiProvider.CUSTOM) settings.customUrl.isNotBlank() else secrets.hasKey(settings.provider)
             if (settings.useCloud && askable) {
                 val silent = SilentNotes(app).apply { keepOnly(notes) }
-                val pending = notes.filter { (!it.named || it.transcript == null) && it.baseName !in waiting && it !in silent }
-                if (pending.isNotEmpty() && !Connectivity.isOnline(app)) {
+                var pending = notes.filter { (!it.named || it.transcript == null) && it.baseName !in waiting && it !in silent }
+                val online = pending.isEmpty() || Connectivity.isOnline(app)
+                val cloud = DriveManager.get(app)
+                if (pending.isNotEmpty() && online && cloud.enabled && cloud.known().let { known -> pending.any { it.fileName in known } }) {
+                    // A recording that went to Drive unfinished (the service was away then) may have got its title and transcript from
+                    // another device meanwhile: look there first, so it is neither transcribed a second time nor left with two names.
+                    cloud.sync(store, settings.trash, settings.keepsOriginalsInDrive)
+                    looked = true
+                    notes = store.list()
+                    silent.keepOnly(notes)
+                    pending = notes.filter { (!it.named || it.transcript == null) && it.baseName !in waiting && it !in silent }
+                }
+                if (pending.isNotEmpty() && !online) {
                     enqueue(app, needsNetwork = true)   // try again as soon as there is a connection
                 } else if (pending.isNotEmpty()) {
+                    looked = false   // whatever the processing gets done goes up below
                     val pipeline = Pipeline(app, settings, secrets)
                     var failure: CloudFailure? = null
                     val outage = OutageWatch()
@@ -117,7 +130,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             }
 
             val drive = DriveManager.get(app)
-            if (drive.enabled) drive.sync(store, settings.trash, settings.keepsOriginalsInDrive)
+            if (drive.enabled && !looked) drive.sync(store, settings.trash, settings.keepsOriginalsInDrive)
             return Result.success()
         } catch (e: CancellationException) {
             throw e

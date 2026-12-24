@@ -36,7 +36,7 @@ public sealed class AudioEditHistoryTests : IDisposable
         Assert.Equal("original", File.ReadAllText(backup));
         // Back to the original: no edit recorded, so both actions are offered again, but the backup stays linked.
         Assert.Equal(new AudioEditHistory.Edit(false, false, backup, edit.OriginalHash), reopened.Read(renamed));
-        Assert.Null(reopened.Export(renamed));
+        Assert.Null(reopened.ExportMark(renamed)?.Mark);
         Assert.Empty(Directory.GetFiles(dir, "*.tmp*"));
     }
 
@@ -55,7 +55,7 @@ public sealed class AudioEditHistoryTests : IDisposable
         Assert.False(edit.Normalized);
         Assert.True(edit.Trimmed);
         Assert.Equal(backup, edit.Original);
-        Assert.Equal("T:", history.Export(path)![..2]);
+        Assert.Equal("T:", history.ExportMark(path)!.Value.Mark[..2]);
         Assert.Single(Directory.GetFiles(dir, "backup*"));
     }
 
@@ -74,7 +74,7 @@ public sealed class AudioEditHistoryTests : IDisposable
         Assert.Equal("original", File.ReadAllText(path));
         Assert.True(File.GetLastWriteTimeUtc(path) > before);   // Drive sync uploads it with the new mark
         Assert.Equal(new AudioEditHistory.Edit(true, false, backup, history.Read(path)!.OriginalHash), history.Read(path));
-        Assert.StartsWith("N:", history.Export(path));
+        Assert.StartsWith("N:", history.ExportMark(path)?.Mark);
 
         // A trim afterwards keeps "normalized".
         history.Commit(path, Write("b.wav", "trimmed"), false, true, null);
@@ -90,12 +90,12 @@ public sealed class AudioEditHistoryTests : IDisposable
         var backup = Write("backup.wav", "original");
         history.Commit(path, Write("b.wav", "declicked"), false, false, backup, declicked: true);
         Assert.Equal(new AudioEditHistory.Edit(false, false, backup, history.Read(path)!.OriginalHash, true), history.Read(path));
-        Assert.StartsWith("D:", history.Export(path));
+        Assert.StartsWith("D:", history.ExportMark(path)?.Mark);
 
         // Normalize and trim keep it; the mark lists all three in a fixed order.
         history.Commit(path, Write("b.wav", "trimmed"), false, true, null);
         history.Mark(path, normalized: true);
-        var mark = history.Export(path)!;
+        var mark = history.ExportMark(path)!.Value.Mark;
         Assert.StartsWith("NTD:", mark);
         other.Import(path, mark);
         Assert.True(other.Read(path) is { Normalized: true, Trimmed: true, Declicked: true, Original: null });
@@ -107,7 +107,7 @@ public sealed class AudioEditHistoryTests : IDisposable
 
         history.Restore(path, history.Read(path)!);
         Assert.False(history.Read(path)!.Declicked);
-        Assert.Null(history.Export(path));
+        Assert.Null(history.ExportMark(path)?.Mark);
     }
 
     [Fact]
@@ -208,7 +208,7 @@ public sealed class AudioEditHistoryTests : IDisposable
         var path = Write("a.wav", "original");
         var backup = Write("backup.wav", "original");
         history.Commit(path, Write("b.wav", "trimmed"), false, true, backup);
-        var digest = history.Export(path)!.Split(':')[1];
+        var digest = history.ExportMark(path)!.Value.Mark.Split(':')[1];
         Assert.True(history.Import(path, "NT:" + digest));    // the phone recorded "normalized" for the same audio
         Assert.False(history.Import(path, "NT:" + digest));   // nothing new the second time
         var edit = history.Read(path)!;
@@ -259,7 +259,7 @@ public sealed class AudioEditHistoryTests : IDisposable
         var other = new AudioEditHistory(Path.Combine(dir, "other"));
         var path = Write("a.wav", "before");
         history.Commit(path, Write("encoded.wav", "after"), true, false, Write("backup.wav", "before"));
-        var mark = history.Export(path);
+        var mark = history.ExportMark(path)!.Value.Mark;
         Assert.Matches("^N:[A-F0-9]{64}$", mark);
         other.Import(path, mark);
         var imported = other.Read(path)!;

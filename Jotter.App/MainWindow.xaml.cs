@@ -1013,7 +1013,10 @@ public partial class MainWindow : Window
             // 2 minutes for Drive): a second sync right after the first would only ask Drive for the same list again.
             // After "Cancel" (not after switching Auto-transcribe off or closing), what was finished still goes to Drive.
             if (runCts.IsCancellationRequested && !autoPaused && !quitting && !closed) { runCts.Dispose(); runCts = new CancellationTokenSource(); }
-            if (runWorked || syncWanted) driveWarning ??= await SyncDriveAsync();
+            // A change made by hand during that closing sync gets one more right after it, like in a run that only syncs.
+            if (runWorked || syncWanted)
+                do { syncWanted = false; driveWarning ??= await SyncDriveAsync(); }
+                while (syncWanted && driveWarning == null && !quitting && !runCts.IsCancellationRequested);
         }
         finally { scanning = false; runCts.Dispose(); runCts = null; }
         if (driveWarning != null) ShowDriveWarning(driveWarning);
@@ -1026,6 +1029,9 @@ public partial class MainWindow : Window
     {
         var d = settings.Drive;
         if (!d.Usable || !AudioFolder.IsUsable(folder)) return null;
+        // This sync is also the look at Drive: the next one by the clock is due 2 minutes from now, not a moment after a sync
+        // that a change made by hand or a run has just done.
+        if (drivePoll is { IsEnabled: true }) { drivePoll.Stop(); drivePoll.Start(); }
         var token = runCts?.Token ?? CancellationToken.None;
         var statusBefore = StatusKey;
         try
@@ -1101,11 +1107,28 @@ public partial class MainWindow : Window
     {
         if (!settings.Drive.Usable) return;
         if (scanning) { syncWanted = true; return; }
-        scanning = true; syncOnly = true; runCts = new CancellationTokenSource();
         string? warning;
-        try { warning = await SyncDriveAsync(); }
-        finally { scanning = false; runCts.Dispose(); runCts = null; SetReady(); }
+        try { warning = await SyncRunAsync(); }
+        finally { SetReady(); }
         if (warning != null) ShowDriveWarning(warning);
+    }
+
+    /// <summary>
+    /// A run that only syncs with Drive. Changes made by hand while it is on the way (<see cref="syncWanted"/>) get one sync together
+    /// right after it: they used to wait for the next look at Drive (up to 2 minutes) and stayed behind when the app was closed before.
+    /// Call only when no run is active.
+    /// </summary>
+    async Task<string?> SyncRunAsync()
+    {
+        scanning = true; syncOnly = true; runCts = new CancellationTokenSource();
+        try
+        {
+            string? warning;
+            do { syncWanted = false; warning = await SyncDriveAsync(); }
+            while (syncWanted && warning == null && !quitting && !runCts.IsCancellationRequested);
+            return warning;
+        }
+        finally { scanning = false; runCts.Dispose(); runCts = null; }
     }
 
     bool driveSyncing;
@@ -1172,12 +1195,7 @@ public partial class MainWindow : Window
     async Task SyncDriveOnlyAsync()
     {
         if (scanning || quitting || !settings.Drive.Usable) return;
-        scanning = true;
-        syncOnly = true;
-        runCts = new CancellationTokenSource();
-        string? warning;
-        try { warning = await SyncDriveAsync(); }   // a failure is logged there
-        finally { scanning = false; runCts.Dispose(); runCts = null; }
+        var warning = await SyncRunAsync();   // a failure is logged there
         if (warning != null) ShowDriveWarning(warning);   // the strip only shows after a manual sync (the refresh button)
     }
 
@@ -1472,6 +1490,9 @@ public partial class MainWindow : Window
         s.Proc = new NoteProcessor(PlatformServices.CreateAudioTools(settings.DeclickAudio), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder))
             {
                 Normalize = settings.NormalizeAudio, Trim = settings.TrimSilence, Stars = stars,
+                // A transcript that waits for its title (collected run) keeps its own source: "used" is the one of the recording heard last.
+                HeardWith = () => used?.Encode(),
+                FinishingWith = source => { if (TranscriptSource.Decode(source) is { } by) used = by; },
                 TranscriptWritten = (txt, titled) =>
                 {
                     if (used is not { } by || SourceKey(txt) is not { } key) return;
@@ -1526,6 +1547,7 @@ public partial class MainWindow : Window
 
     readonly NoSpeechMemory noSpeech = new(NoSpeechMemory.DefaultFile);   // recordings without speech that stay (named or starred): not transcribed again on every scan or start
     readonly NoSpeechMemory failedFiles = new();   // failed files: a folder change alone does not start a run for them
+    readonly HeardStore heardStore = new(HeardStore.DefaultFile);   // transcripts of a collected run that still wait for their title: not made again after Stop, a close or a crash
 
     async Task ScanCoreAsync()
     {
@@ -1546,6 +1568,7 @@ public partial class MainWindow : Window
         StatusKey = "Working"; SetStatus("");
 
         await using var svc = CreateServices(waiting: todo.Count - transcribeOnly.Count);
+        heardStore.Prune();
         curTotal = todo.Count;
         var token = runCts!.Token;
         var result = await NoteRunner.RunAsync(plan, svc.Proc, noSpeech, failedFiles, () => autoPaused || token.IsCancellationRequested || quitting || closed, token,
@@ -1554,7 +1577,8 @@ public partial class MainWindow : Window
             onError: _ => MarkFailed(),
             afterEach: RefreshList,
             collect: svc.Collect,
-            onFinishStart: (index, total, path) => { curIndex = index; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Titling)); });
+            onFinishStart: (index, total, path) => { curIndex = index; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Titling)); },
+            kept: heardStore);
         int errors = result.Errors; string lastError = result.LastError;
         if (timingsChanged) { timingsChanged = false; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } }
         if (result.ModelLoadBlocked) modelLoadBlocked = true;

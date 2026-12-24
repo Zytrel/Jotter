@@ -62,6 +62,12 @@ class DriveManager private constructor(private val app: Application) {
 
     val enabled get() = store.enabled
 
+    /**
+     * The names of the files that are on Drive already. A recording among them that still waits for its transcript went up
+     * unfinished (the cloud service was away then): another device may have finished it meanwhile.
+     */
+    fun known(): Set<String> = store.entries().values.mapTo(HashSet()) { it.name }
+
     private val _localChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     /** Emits when a run changed the audio folder (downloads, renames, removals): the note list has to be read again. */
     val localChanges: SharedFlow<Unit> = _localChanges.asSharedFlow()

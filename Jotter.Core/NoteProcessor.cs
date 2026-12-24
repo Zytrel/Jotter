@@ -33,6 +33,14 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     public Stars? Stars { get; init; }
     /// <summary>Called with the path of every transcript written from a recording, and whether the note got its title from it (false: the name was kept).</summary>
     public Action<string, bool>? TranscriptWritten { get; init; }
+    /// <summary>
+    /// What made the transcript that was heard a moment ago, as a note the app can read again (nothing this class looks into). It
+    /// stays with the transcript (<see cref="Heard.Source"/>) and comes back through <see cref="FinishingWith"/> right before the
+    /// note is written: a transcript that waited for its title is then noted with its own source, not with that of the recording heard last.
+    /// </summary>
+    public Func<string?>? HeardWith { get; init; }
+    /// <summary>See <see cref="HeardWith"/>.</summary>
+    public Action<string?>? FinishingWith { get; init; }
 
     public static readonly string[] Extensions = [".m4a", ".mp3", ".wav", ".aac", ".ogg", ".flac"];
 
@@ -146,7 +154,11 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     /// A recording after <see cref="HearAsync"/>: its transcript, held in memory until <see cref="FinishAsync"/> writes it.
     /// <see cref="Done"/> is set when there is nothing left to do (no speech: the recording is gone).
     /// </summary>
-    public sealed record Heard(string Path, string Text, (long, DateTime) Before, string? BackupPath, ProcessResult? Done);
+    public sealed record Heard(string Path, string Text, (long, DateTime) Before, string? BackupPath, ProcessResult? Done)
+    {
+        /// <summary>What made the transcript (see <see cref="HeardWith"/>).</summary>
+        public string? Source { get; init; }
+    }
 
     /// <summary>
     /// The first half of <see cref="ProcessAsync"/>, all the speech model has to do: the audio edits and the transcript.
@@ -189,13 +201,14 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
             if (File.Exists(silentTxt) && !Extensions.Any(x => File.Exists(Path.ChangeExtension(path, x)))) Trash.Remove(silentTxt);
             return new(path, text, before, backupPath, new(path, null, text, true));
         }
-        return new(path, text, before, backupPath, null);
+        return new(path, text, before, backupPath, null) { Source = HeardWith?.Invoke() };
     }
 
     /// <summary>The second half of <see cref="ProcessAsync"/>, all the text model has to do, and the commit: correction, title, new name, transcript.</summary>
     public async Task<ProcessResult> FinishAsync(Heard heard, CancellationToken ct = default)
     {
         var (path, text, before, backupPath, _) = heard;
+        FinishingWith?.Invoke(heard.Source);
         if (corrector != null) report?.Invoke(new ProgressInfo(ProgressKind.Correcting));
         if (corrector != null) text = await corrector.CorrectAsync(text, ct);
 

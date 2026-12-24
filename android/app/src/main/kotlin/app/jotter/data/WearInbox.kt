@@ -84,11 +84,12 @@ class WearInbox(private val context: Context) {
         }
     }
 
-    /** Moves inbox files into the audio folder. Call when the folder is known to work. */
-    fun flush(store: NoteStore): Unit = synchronized(FLUSH_LOCK) {
+    /** Moves inbox files into the audio folder; true when at least one arrived there. Call when the folder is known to work. */
+    fun flush(store: NoteStore): Boolean = synchronized(FLUSH_LOCK) {
         val files = dir.listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(".part") }
-        if (files.isEmpty()) return   // the usual case: no listing of the audio folder at all
+        if (files.isEmpty()) return false   // the usual case: no listing of the audio folder at all
         val existing = store.existingBaseNames().toMutableList()   // listed once, not once per file
+        var moved = false
         for (f in files) {
             val base = f.nameWithoutExtension
             val ext = f.extension
@@ -97,9 +98,11 @@ class WearInbox(private val context: Context) {
             runCatching { f.inputStream().use { store.createAudio(name, ext, it) } }.onSuccess {
                 f.delete()
                 existing.add(name)
+                moved = true
                 WatchCopies(context).flushed(store.treeUri, f.name, "$name.$ext")
             }
         }
+        moved
     }
 
     private fun pendingNames() = dir.listFiles().orEmpty().map { it.nameWithoutExtension }

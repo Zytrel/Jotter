@@ -14,6 +14,7 @@ public static class LongAudio
     /// <summary>How far before the end of a piece the pause to cut in is looked for, in seconds.</summary>
     public const int SearchSeconds = 60;
     const int PauseWindows = 15;   // 0.3 s: the quietest stretch of this length is the pause
+    const int MinTailWindows = 50; // 1 s: no cut leaves less than this as the last piece (a service refuses a scrap, or invents a phrase for it)
 
     /// <summary>
     /// The windows (of <see cref="SilenceTrim.Window"/> each) a recording is cut before, from its loudness per window; empty when
@@ -27,9 +28,11 @@ public static class LongAudio
         int start = 0, half = PauseWindows / 2;
         while (levels.Count - start > maxWindows)
         {
-            int best = start + maxWindows;
+            // A recording just over the limit is cut a little earlier, so the rest is still worth sending.
+            int earliest = start + maxWindows - searchWindows, latest = Math.Max(earliest, Math.Min(start + maxWindows, levels.Count - MinTailWindows));
+            int best = latest;
             double quietest = double.MaxValue;
-            for (int c = start + maxWindows; c >= start + maxWindows - searchWindows; c--)   // of equally quiet moments the latest
+            for (int c = latest; c >= earliest; c--)   // of equally quiet moments the latest
             {
                 double sum = 0;
                 for (int i = Math.Max(start, c - half); i < Math.Min(levels.Count, c - half + PauseWindows); i++) sum += levels[i];

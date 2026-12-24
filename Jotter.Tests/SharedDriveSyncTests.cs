@@ -57,9 +57,15 @@ public class SharedDriveSyncTests
         public void Change(Item item, string? name, string? data)
         {
             var meta = item.Meta with { Name = name ?? item.Meta.Name, Modified = clock.Tick() };
-            if (data != null) { meta = Content(meta, data); item.Data = data; }
+            if (data != null) { meta = Content(meta, data) with { Edited = null }; item.Data = data; }   // changed from outside: no edit time is recorded
             item.Meta = meta;
         }
+
+        /// <summary>An upload by the sync records when the file was changed on the device, like <see cref="DriveClient"/>.</summary>
+        static void Uploaded(Item item, string localPath) => item.Meta = item.Meta with
+        {
+            Edited = DriveFile.ParseEdited(DriveFile.EditedValue(File.GetLastWriteTimeUtc(localPath), new FileInfo(localPath).Length), item.Meta.Size, item.Meta.Modified),
+        };
 
         void Once(ref JsonArray? steps) { var s = steps; steps = null; if (s != null) Run!(s); }
 
@@ -75,6 +81,7 @@ public class SharedDriveSyncTests
         public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, CancellationToken ct = default)
         {
             var item = Put(name, File.ReadAllText(localPath), noteId);
+            Uploaded(item, localPath);
             if (LoseAnswer is { } lost) { LoseAnswer = null; lost(item); throw new IOException("answer lost"); }
             Once(ref AfterUpload);
             return Task.FromResult(item.Meta);
@@ -84,6 +91,7 @@ public class SharedDriveSyncTests
             if (++Updates == FailUpdateAt) throw new IOException("connection lost");
             var item = Get(fileId);
             Change(item, null, File.ReadAllText(localPath));
+            Uploaded(item, localPath);
             Once(ref AfterUpload);
             return Task.FromResult(item.Meta);
         }

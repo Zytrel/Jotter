@@ -11,6 +11,7 @@ object LongAudio {
     /** How far before the end of a piece the pause to cut in is looked for, in seconds. */
     const val SEARCH_SECONDS = 60
     private const val PAUSE_WINDOWS = 15   // 0.3 s: the quietest stretch of this length is the pause
+    private const val MIN_TAIL_WINDOWS = 50   // 1 s: no cut leaves less than this as the last piece (a service refuses a scrap, or invents a phrase for it)
 
     /**
      * The windows (of [SilenceTrim.WINDOW] each) a recording is cut before, from its loudness per window; empty when it fits
@@ -23,9 +24,12 @@ object LongAudio {
         val half = PAUSE_WINDOWS / 2
         var start = 0
         while (levels.size - start > maxWindows) {
-            var best = start + maxWindows
+            // A recording just over the limit is cut a little earlier, so the rest is still worth sending.
+            val earliest = start + maxWindows - search
+            val latest = maxOf(earliest, minOf(start + maxWindows, levels.size - MIN_TAIL_WINDOWS))
+            var best = latest
             var quietest = Double.MAX_VALUE
-            for (c in start + maxWindows downTo start + maxWindows - search) {   // of equally quiet moments the latest
+            for (c in latest downTo earliest) {   // of equally quiet moments the latest
                 var sum = 0.0
                 for (i in maxOf(start, c - half) until minOf(levels.size, c - half + PAUSE_WINDOWS)) sum += levels[i]
                 if (sum < quietest) { quietest = sum; best = c }

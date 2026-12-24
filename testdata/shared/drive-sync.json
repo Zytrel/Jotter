@@ -269,6 +269,63 @@
       }
     },
     {
+      "case": "changed on two devices: the later edit wins when it is uploaded first",
+      "devices": ["A", "B"],
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"sync": "B"},
+        {"local": "put", "device": "A", "name": "2026-12-21 0503 - Idee.m4a", "content": "edited first, on A"},
+        {"local": "put", "device": "B", "name": "2026-12-21 0503 - Idee.m4a", "content": "edited later, on B"},
+        {"sync": "B"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "edited later, on B"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "edited later, on B"}, "B": {"2026-12-21 0503 - Idee.m4a": "edited later, on B"}},
+        "keptAside": {"A": {"2026-12-21 0503 - Idee.m4a": "edited first, on A"}}
+      }
+    },
+    {
+      "case": "changed on two devices: the later edit wins when the earlier one is uploaded first",
+      "devices": ["A", "B"],
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"sync": "B"},
+        {"local": "put", "device": "A", "name": "2026-12-21 0503 - Idee.m4a", "content": "edited first, on A"},
+        {"local": "put", "device": "B", "name": "2026-12-21 0503 - Idee.m4a", "content": "edited later, on B"},
+        {"sync": "A"},
+        {"sync": "B"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "files": {"a": "2026-12-21 0503 - Idee.m4a"},
+        "drive": {"2026-12-21 0503 - Idee.m4a": "edited later, on B"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "edited later, on B"}, "B": {"2026-12-21 0503 - Idee.m4a": "edited later, on B"}}
+      }
+    },
+    {
+      "case": "changed on two devices: a mark set on Drive afterwards does not make the earlier edit the newer one",
+      "devices": ["A", "B"],
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded", "as": "a"},
+        {"sync": "A"},
+        {"sync": "B"},
+        {"local": "put", "device": "B", "name": "2026-12-21 0503 - Idee.m4a", "content": "edited first, on B"},
+        {"sync": "B"},
+        {"local": "put", "device": "A", "name": "2026-12-21 0503 - Idee.m4a", "content": "edited later, on A"},
+        {"drive": "change", "file": "a"},
+        {"sync": "A"},
+        {"sync": "B"}
+      ],
+      "expect": {
+        "files": {"a": "2026-12-21 0503 - Idee.m4a"},
+        "drive": {"2026-12-21 0503 - Idee.m4a": "edited later, on A"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "edited later, on A"}, "B": {"2026-12-21 0503 - Idee.m4a": "edited later, on A"}}
+      }
+    },
+    {
       "case": "a lost sync state links identical files instead of duplicating them",
       "steps": [
         {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "same", "as": "a"},

@@ -22,6 +22,11 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Uhr: Wischen nach unten im Menü führt zurück zum Startbildschirm.
 - Uhr: die kleinen Knöpfe neben dem Aufnahmeknopf sehen aus wie die im Player, in der App und auf der Kachel; Verwerfen ist ein roter Mülleimer.
 - Uhr: ein kleines Zeichen unten im Startbildschirm zeigt, dass Hochwischen das Menü öffnet; Antippen öffnet es auch.
+- Windows und Android: wurde eine Notiz auf zwei Geräten geändert, gewinnt die spätere Bearbeitung, nicht die, die zuletzt bei Google Drive ankam. Die andere Fassung wird wie bisher aufgehoben.
+- Android: weniger Abgleiche mit Google Drive: ein Aktualisieren oder mehrere schnelle Änderungen werden einmal abgeglichen, nicht mehrmals hintereinander.
+- Android: eine neue Aufnahme geht einmal zu Google Drive, wenn sie fertig ist, auch wenn sie ankommt, während eine andere verarbeitet wird.
+- Windows: Änderungen während eines laufenden Abgleichs mit Google Drive gehen direkt danach gemeinsam hoch, nicht erst Minuten später.
+- Windows: wird ein Durchlauf, der erst alle Transkripte macht, vor den Titeln gestoppt oder die App geschlossen, macht der nächste mit diesen Transkripten weiter, statt sie neu zu erstellen.
 
 ### Behoben
 
@@ -37,6 +42,8 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Uhr: der Titel im Player flackert nach dem Zurückwischen aus dem Transkript nicht mehr.
 - Uhr: der Start einer Aufnahme über die Kachel zeigt keine kurze Überblendung mehr.
 - Uhr: der große Knopf verschiebt sich beim Start einer Aufnahme nicht mehr um ein paar Pixel, in der App und auf der Kachel.
+- Windows und Android: eine Aufnahme knapp über der Längengrenze eines Online-Dienstes hinterlässt kein winziges letztes Teil mehr, das scheitern oder erfundene Wörter anhängen konnte.
+- Android: eine Aufnahme, die unfertig zu Google Drive ging, während der Online-Dienst ausfiel, wird nicht ein zweites Mal transkribiert, wenn ein anderes Gerät sie inzwischen fertig gemacht hat.
 
 ## 1.1.4-Alpha1 (2026-12-23)
 
