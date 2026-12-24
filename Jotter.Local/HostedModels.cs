@@ -134,13 +134,24 @@ sealed class HostConnection(HostLauncher launch, bool cpuOnly = false) : IDispos
     /// <summary>Ends the process; the next request starts a new one.</summary>
     public void Drop() => Interlocked.Exchange(ref link, null)?.Dispose();
 
+    /// <summary>
+    /// Ends the process once it has no request to work on, and comes back when it is gone: its model has left the (video)
+    /// memory then. A running request is waited for, never cut off.
+    /// </summary>
+    public async Task ReleaseAsync()
+    {
+        await gate.WaitAsync();
+        try { Drop(); }
+        finally { gate.Release(); }
+    }
+
     public void Dispose() => Drop();
 }
 
 /// <summary>Local Whisper in a helper process. When that dies on the graphics card, the recording is finished on the CPU.</summary>
 public sealed class HostedTranscriber(HostLauncher launch, string modelDir, string language, GgmlType type, Action<ProgressInfo>? report = null,
     ModelRepairPrompt? askRepair = null, WhisperDevice device = WhisperDevice.Auto, Action<string, bool>? onGpuFailed = null, GgmlType? cpuModel = null,
-    ModelDownload? download = null)
+    ModelDownload? download = null, Func<Task>? makeRoom = null, Action? onRun = null)
     : ITranscriber, IAsyncDisposable
 {
     // "CPU only" (chosen, or because the card is old or small): the helper never loads the graphics card runtime at all.
@@ -175,6 +186,9 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
         var silence = WhisperTranscriber.Limit(gpu: false, WhisperTranscriber.Seconds(bytes.Length), type) + TimeSpan.FromMinutes(5);
         // After a hang the card is left alone: the helper was ended with it, and a new one would only hang again.
         var now = cardHung ? WhisperDevice.Cpu : device;
+        // On a card too small for both models, the text model leaves it first (see MainWindow: "Graphics card only").
+        if (makeRoom != null && now != WhisperDevice.Cpu && !Loaded) await makeRoom();
+        onRun?.Invoke();
         var request = new HostMessage
         {
             Op = "transcribe", ModelDir = modelDir, Language = language, Model = type.ToString(), CpuModel = cpuModel?.ToString(), Device = now
@@ -217,6 +231,14 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
         else if (m.Op == "progress") report?.Invoke(new ProgressInfo(Enum.Parse<ProgressKind>(m.Kind!), m.Number));
     }
 
+    /// <summary>Takes the model out of memory; the next recording loads it again. Waits for a run that is going on.</summary>
+    public async Task UnloadAsync()
+    {
+        if (!Loaded) return;
+        await host.ReleaseAsync();
+        Loaded = UsingGpu = false;
+    }
+
     public ValueTask DisposeAsync() { disposed = true; host.Dispose(); Loaded = UsingGpu = false; return ValueTask.CompletedTask; }
 }
 
@@ -233,6 +255,8 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
     readonly ModelRepairPrompt? askRepair;
     readonly HeuristicTitleGenerator fallback = new();
     readonly TextTasks tasks;
+    readonly Func<Task>? makeRoom;
+    volatile bool loaded;
 
     public bool Failed { get; private set; }
     public bool UsesGpu { get; }
@@ -244,8 +268,11 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
     volatile bool onGpu;
     volatile bool disposed;
 
-    public HostedLlm(HostLauncher launch, string modelDir, Action<ProgressInfo>? report = null, ModelRepairPrompt? askRepair = null, bool useGpu = true)
+    /// <param name="makeRoom">Runs before the model is loaded onto the card: there the speech model can be asked to leave it.</param>
+    public HostedLlm(HostLauncher launch, string modelDir, Action<ProgressInfo>? report = null, ModelRepairPrompt? askRepair = null, bool useGpu = true,
+        Func<Task>? makeRoom = null)
     {
+        this.makeRoom = makeRoom;
         this.launch = launch;
         this.modelDir = modelDir;
         this.report = report;
@@ -262,10 +289,13 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
         void OnEvent(HostMessage m) { if (m.Op == "progress") report?.Invoke(new ProgressInfo(Enum.Parse<ProgressKind>(m.Kind!), m.Number)); }
         try
         {
+            if (makeRoom != null && UsesGpu && !loaded) await makeRoom();
             HostMessage result;
+            var stays = true;   // the helper that answered is kept, with the model in it
             try { result = await host.RequestAsync(request, null, Silence, OnEvent, askRepair, Download, ct); }
             catch (Exception ex) when (ex is HostDiedException or TimeoutException && !disposed)   // not when Jotter itself ended it
             {
+                stays = false;
                 Log.Error("The AI model helper failed, trying once without the graphics card", ex);
                 onGpu = false;   // the light follows the second try while it runs
                 using var cpu = new HostConnection(launch, cpuOnly: true);
@@ -273,6 +303,7 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
             }
             Failed = result.Flag;
             onGpu = result.UsingGpu;
+            loaded = stays;
             return result.Text;
         }
         catch (OperationCanceledException) { throw; }
@@ -284,6 +315,40 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
     public string Generate(string transcript) => tasks.Generate(transcript);
     public Task<string> GenerateAsync(string transcript, CancellationToken ct = default) => tasks.GenerateAsync(transcript, ct);
     public Task<string> CorrectAsync(string transcript, CancellationToken ct = default) => tasks.CorrectAsync(transcript, ct);
+
+    int warming;
+
+    /// <summary>
+    /// Loads the model in the background, so that it is ready when the transcript is: called while the speech model works.
+    /// Nothing is shown for it, and nothing is downloaded: a missing file is fetched when the first title is asked for.
+    /// </summary>
+    public void Preload()
+    {
+        if (loaded || Failed || disposed || !File.Exists(Path.Combine(modelDir, LocalLlm.ModelFile))) return;
+        if (Interlocked.Exchange(ref warming, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var request = new HostMessage { Op = "warm", ModelDir = modelDir, Flag = UsesGpu };
+                var result = await host.RequestAsync(request, null, Silence, _ => { }, askRepair, Download, CancellationToken.None);
+                Failed = result.Flag;
+                onGpu = result.UsingGpu;
+                loaded = true;
+            }
+            // The first title starts a new helper and loads the model itself, with everything that can go wrong handled there.
+            catch (Exception ex) { if (!disposed) Log.Error("Loading the AI model ahead failed", ex); }
+            finally { warming = 0; }
+        });
+    }
+
+    /// <summary>Takes the model out of memory; the next title loads it again. Waits for a request that is going on.</summary>
+    public async Task UnloadAsync()
+    {
+        if (!loaded) return;
+        await host.ReleaseAsync();
+        loaded = false;
+    }
 
     public void Dispose() { disposed = true; host.Dispose(); }
 }
