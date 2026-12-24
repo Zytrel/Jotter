@@ -10,6 +10,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### New
 
+- Windows: the feather in the tray fades to gold and back while recordings are processed in the background; its tooltip says which one is on.
 - Android: a home screen widget that records. A tap starts a recording without opening the app, the next tap stops and saves it.
 - Android: a home screen widget with your recordings as a list that scrolls. A tap opens a recording in Jotter.
 - Windows and Android: how often Jotter looks at Google Drive can be set in the Google Drive settings: while Jotter is open (1 to 10 minutes or only by hand) and in the tray or in the background (up to "Off"). Your own changes still go up right away.
@@ -29,6 +30,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: a transcript that another program holds open no longer ends Jotter when you choose the note. It shows as soon as it can be read.
 - Windows: the status line says "off" right away when Auto-transcribe is switched off during a run.
 - Windows: the note list no longer jerks when you click a star.
+- Windows: the waveform of a note now also shows while Jotter is transcribing. Until now it only appeared after the run.
 
 ## 1.1.4-Alpha2 (2026-12-24)
 

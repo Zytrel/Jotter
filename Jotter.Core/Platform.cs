@@ -40,8 +40,11 @@ public interface ITray : IDisposable
     event Action? Activated;
     bool IsVisible { get; }
     void SetMenu(IReadOnlyList<TrayMenuItem> items);
-    /// <summary>Shows or clears the "new notes" mark on the icon.</summary>
-    void SetBadge(bool on, string tooltip);
+    /// <summary>
+    /// What the icon shows: the "new notes" mark, and that recordings are processed right now (both can be on together).
+    /// The text appears when the pointer rests on the icon.
+    /// </summary>
+    void SetState(bool newNotes, bool working, string tooltip);
     /// <summary>A short notification next to the icon.</summary>
     void ShowHint(string title, string text);
 }
@@ -91,8 +94,10 @@ public interface IAudioLab
     /// Decodes the whole file (call off the UI thread). <paramref name="slices"/> sets the waveform resolution; returns null
     /// when <paramref name="cancelled"/> says so. <paramref name="findThumps"/> also counts the thumps; with
     /// <paramref name="declick"/> the gain and the part to keep are measured as they will be after the thumps are turned down.
+    /// With <paramref name="aside"/> the recording is measured from a copy: the file itself is only open for the moment the
+    /// copy takes, and a rename goes through even then. For reading while a run works on the folder.
     /// </summary>
-    AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false);
+    AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false, bool aside = false);
     /// <summary>Reads the stream as it is stored, not as it is decoded for playback. Blocks: call off the UI thread.</summary>
     AudioProperties ReadProperties(string path);
 }

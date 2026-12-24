@@ -617,6 +617,30 @@ public class MainPresenterTests : IDisposable
         Assert.EndsWith(Strings.Get("ProcessingOff"), view.Header.Status);
     });
 
+    [Fact] public void A_note_chosen_during_a_run_shows_its_waveform_read_from_a_copy() => ui.Run(async () =>
+    {
+        Note(Dentist, "Call the dentist tomorrow."); Note(Milk, "Buy milk.");
+        File.WriteAllText(Path.Combine(folder, "Recording 7.m4a"), "audio");
+        settings.AutoTranscribe = true;
+        platform.Helper = () => new HostedModelTests.FakeHost((_, _, _) => new TaskCompletionSource<HostMessage>().Task);   // the model never answers
+        var p = Create();
+        var run = p.LoadedAsync();
+        await TestUi.Until(() => view.Strip.Contains("progress"), "the run transcribes");
+        // The run may rename and rewrite recordings at any time, so the waveform must not hold the recording open: a copy is measured.
+        view.SelectedNote = Dentist;
+        await TestUi.Until(() => view.WavePeaks != null, "the waveform is shown during the run");
+        view.SelectedNote = Milk;
+        Assert.Null(view.WavePeaks);
+        await TestUi.Until(() => view.WavePeaks != null, "the waveform of the next note is shown during the run");
+        lock (platform.Lab.Measured) Assert.Equal([(Dentist, true), (Milk, true)], platform.Lab.Measured);
+        p.TogglePause();
+        await run;
+        // After the run, recordings are measured directly again.
+        view.SelectedNote = Dentist;
+        await TestUi.Until(() => view.WavePeaks != null, "the waveform is shown after the run");
+        lock (platform.Lab.Measured) Assert.Equal((Dentist, false), platform.Lab.Measured[^1]);
+    });
+
     // ---- Window, tray and settings ----
 
     [Fact] public void Closing_hides_in_the_tray_when_that_is_chosen_and_says_so_once() => ui.Run(async () =>
@@ -657,6 +681,54 @@ public class MainPresenterTests : IDisposable
         p.ShowFromTray();
         Assert.False(platform.Tray.Badge);
         Assert.Equal(1, view.Unread);   // still new until it is opened
+    });
+
+    [Fact] public void The_tray_icon_shows_work_and_its_count_until_the_run_is_stopped() => ui.Run(async () =>
+    {
+        File.WriteAllText(Path.Combine(folder, "Recording 7.m4a"), "audio");
+        File.WriteAllText(Path.Combine(folder, "Recording 8.m4a"), "audio");
+        settings.AutoTranscribe = true;
+        platform.Helper = () => new HostedModelTests.FakeHost((_, _, _) => new TaskCompletionSource<HostMessage>().Task);
+        var p = Create();
+        Assert.False(platform.Tray.Working);
+        Assert.Equal("Jotter", platform.Tray.Tooltip);
+        var run = p.LoadedAsync();
+        await TestUi.Until(() => platform.Tray.Tooltip == "Jotter - " + Strings.Get("TrayWorkingCount", 1, 2), "the tooltip counts the recordings");
+        Assert.True(platform.Tray.Working);
+        p.TogglePause();   // Auto-transcribe off
+        await run;
+        await TestUi.Until(() => !platform.Tray.Working, "the tray icon is back to normal");
+        Assert.Equal("Jotter", platform.Tray.Tooltip);
+        Assert.Equal([true, false], platform.Tray.WorkingLog);
+    });
+
+    [Fact] public void The_tray_icon_is_back_to_normal_after_a_failed_run_and_after_Cancel() => ui.Run(async () =>
+    {
+        File.WriteAllText(Path.Combine(folder, "Recording 7.m4a"), "audio");
+        settings.AutoTranscribe = true;
+        platform.Helper = () => new HostedModelTests.FakeHost((_, _, die) => { die(); return new TaskCompletionSource<HostMessage>().Task; });
+        var p = await StartAsync();
+        Assert.StartsWith("problem: ", view.Strip[^1]);
+        await TestUi.Until(() => platform.Tray.WorkingLog.Count == 2, "the tray icon showed the work and its end");
+        Assert.False(platform.Tray.Working);
+        Assert.Equal("Jotter", platform.Tray.Tooltip);
+
+        platform.Helper = () => new HostedModelTests.FakeHost((_, _, _) => new TaskCompletionSource<HostMessage>().Task);
+        p.Retry();
+        await TestUi.Until(() => platform.Tray.Working && view.StripCancellable, "the retried run works");
+        Assert.Equal("Jotter - " + Strings.Get("TrayWorking"), platform.Tray.Tooltip);   // one recording: no count
+        p.Cancel();
+        await TestUi.Until(() => !platform.Tray.Working, "the tray icon is back to normal after Cancel");
+    });
+
+    [Fact] public void A_run_that_finds_nothing_to_process_leaves_the_tray_icon_alone() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        settings.AutoTranscribe = true;
+        var p = await StartAsync();
+        await p.ScanAndProcessAsync();
+        await Task.Yield();
+        Assert.Empty(platform.Tray.WorkingLog);
     });
 
     [Fact] public void The_tray_menu_switches_Auto_transcribe() => ui.Run(async () =>

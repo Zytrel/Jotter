@@ -10,6 +10,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Neu
 
+- Windows: die Feder im Tray blendet golden auf und ab, solange im Hintergrund Aufnahmen verarbeitet werden; der Tooltip zeigt, welche gerade dran ist.
 - Android: ein Widget für den Startbildschirm, das aufnimmt. Ein Tipp startet eine Aufnahme, ohne die App zu öffnen, der nächste Tipp stoppt und speichert sie.
 - Android: ein Widget für den Startbildschirm mit deinen Aufnahmen als scrollbare Liste. Ein Tipp öffnet eine Aufnahme in Jotter.
 - Windows und Android: Wie oft Jotter in Google Drive nachsieht, lässt sich in den Google-Drive-Einstellungen wählen: solange Jotter offen ist (1 bis 10 Minuten oder nur manuell) und im Tray bzw. im Hintergrund (bis „Aus“). Eigene Änderungen gehen weiterhin sofort hoch.
@@ -29,6 +30,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: Ein Transkript, das ein anderes Programm geöffnet hält, beendet Jotter beim Auswählen der Notiz nicht mehr. Es erscheint, sobald es lesbar ist.
 - Windows: Die Statuszeile zeigt sofort „aus“, wenn Auto-Transkription während eines Laufs abgeschaltet wird.
 - Windows: Die Notizliste zuckt beim Klick auf einen Stern nicht mehr.
+- Windows: Die Wellenform einer Notiz erscheint jetzt auch, während Jotter transkribiert. Bisher kam sie erst nach dem Durchlauf.
 
 ## 1.1.4-Alpha2 (2026-12-24)
 

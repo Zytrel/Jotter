@@ -241,7 +241,13 @@ sealed class FakeLab(string dataDir) : IAudioLab
 {
     public AudioEditHistory History { get; } = new(Path.Combine(dataDir, "edits"));
     public AnalysisStore Store { get; } = new(Path.Combine(dataDir, "analysis"));
-    public AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false) => new([0.1f, 0.6f, 0.3f], 1, null);
+    /// <summary>The recordings measured so far, and whether from a copy (<c>aside</c>).</summary>
+    public readonly List<(string Name, bool Aside)> Measured = new();
+    public AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false, bool aside = false)
+    {
+        lock (Measured) Measured.Add((Path.GetFileNameWithoutExtension(path), aside));
+        return new([0.1f, 0.6f, 0.3f], 1, null);
+    }
     public AudioProperties ReadProperties(string path) => new("aac", 64000, 44100, 1);
 }
 
@@ -275,10 +281,17 @@ sealed class FakeTray : ITray
 #pragma warning restore CS0067
     public bool IsVisible { get; set; } = true;
     public IReadOnlyList<TrayMenuItem> Menu = [];
-    public bool Badge, Disposed;
+    public bool Badge, Working, Disposed;
+    public string Tooltip = "";
+    /// <summary>Every change of "working", in order.</summary>
+    public readonly List<bool> WorkingLog = new();
     public readonly List<string> Hints = new();
     public void SetMenu(IReadOnlyList<TrayMenuItem> items) => Menu = items;
-    public void SetBadge(bool on, string tooltip) => Badge = on;
+    public void SetState(bool newNotes, bool working, string tooltip)
+    {
+        if (working != Working) WorkingLog.Add(working);
+        Badge = newNotes; Working = working; Tooltip = tooltip;
+    }
     public void ShowHint(string title, string text) => Hints.Add(text);
     public void Dispose() => Disposed = true;
 }

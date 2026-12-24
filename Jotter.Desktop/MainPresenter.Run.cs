@@ -93,17 +93,19 @@ public sealed partial class MainPresenter
         get => scanningFlag;
         set
         {
-            if (value && !scanningFlag) lights.ResetFailures();   // a new run: forget the failures of the last one
+            if (value && !scanningFlag) { lights.ResetFailures(); curIndex = curTotal = 0; }   // a new run: forget the failures and the counts of the last one
             if (value) ReleaseAudioProbes();   // a run renames and rewrites recordings: nothing of ours may hold them open
-            var ended = scanningFlag && !value;
+            bool started = value && !scanningFlag, ended = scanningFlag && !value;
             if (value != scanningFlag) syncOnly = false;   // whoever starts a run says so if it only syncs
             scanningFlag = value;
             if (!value) lights.Activity = null;
             // The end of a run also changes the status text: "off" instead of "idle" when Auto-transcribe was switched off meanwhile.
             if (ended) UpdateHeader(); else UpdateLights();
-            if (ended) ui.Post(() => { if (listed is { } shown) StartDurationScan(shown); if (Selected is { } open && view.WavePeaks == null && HasAudio(open)) LoadPeaks(open); });
+            // The start of a run stopped a waveform that was still being read: read it again, now from a copy (see LoadPeaks).
+            if (ended || started) ui.Post(() => { if (ended && listed is { } shown) StartDurationScan(shown); if (Selected is { } open && view.WavePeaks == null && HasAudio(open)) LoadPeaks(open); });
             if (ended) WakeWaitingAction();
             if (ended) ScheduleModelRelease();
+            QueueTrayState();
         }
     }
 
@@ -111,7 +113,7 @@ public sealed partial class MainPresenter
     bool syncOnly
     {
         get => syncOnlyFlag;
-        set { syncOnlyFlag = value; if (!value) { runWorked = true; WakeWaitingAction(); } }   // real work starts: a waiting action is refused
+        set { syncOnlyFlag = value; if (!value) { runWorked = true; WakeWaitingAction(); } QueueTrayState(); }   // real work starts: a waiting action is refused
     }
     bool syncOnlyFlag;
     bool runWorked;    // the run did more than sync (transcribed, renamed, edited): its results go to Drive at its end
@@ -202,6 +204,7 @@ public sealed partial class MainPresenter
     void Report(ProgressInfo p) => ui.Post(() =>
     {
         if (scanning) { lights.Activity = p.Kind; }
+        ShowTrayState();   // "recording 2 of 5" in the tooltip
         if (cancelRequested) { UpdateLights(); return; }   // the strip says "Cancelling"
         stripPhase = p.Kind;
         var pct = p.Percent >= 0 ? $"{p.Percent}%" : "…";
