@@ -356,7 +356,7 @@ private fun Screen(
         }
     }
     val scope = rememberCoroutineScope()
-    val slide = remember(scope) { TranscriptSlide(scope) }
+    val slide = remember(scope) { SheetSlide(scope) }
     // Hidden again before the next recording is opened.
     LaunchedEffect(page) { if (page != Page.Note && page != Page.Transcript) slide.moveTo(0f) }
     // Read when the player opens (one small file, off the main thread) and laid out below the screen, so the slide neither waits
@@ -373,6 +373,12 @@ private fun Screen(
         // The player takes over at once; the transcript slides away above it.
         if (pages.last() == Page.Transcript) back()
         slide.settle(open = false)
+    }
+    // Settings can be pulled down to the main screen.
+    val settingsSlide = remember(scope) { SheetSlide(scope).apply { moveTo(1f) } }
+    LaunchedEffect(page) { if (page != Page.Settings && page != Page.KeepDays) settingsSlide.moveTo(1f) }
+    fun closeSettings() = settingsSlide.settle(open = false) {
+        if (pages.last() == Page.Settings || pages.last() == Page.KeepDays) pages = listOf(Page.Main)
     }
     // 1 = fully shown. The menu slides in from below after the swipe up; the main page follows the finger meanwhile.
     val menuEnter = remember { Animatable(1f) }
@@ -416,8 +422,15 @@ private fun Screen(
                 onRecordings = { go(Page.Recordings) },
                 onSettings = { go(Page.Settings) },
             )
-            Page.Settings -> SettingsPage(onKeepDays = { go(Page.KeepDays) })
-            Page.KeepDays -> KeepDaysPage()
+            Page.Settings, Page.KeepDays -> PullDownToClose(
+                slide = settingsSlide,
+                backdrop = fade,
+                active = !behind,
+                onClose = { closeSettings() },
+                underneath = { MainPage(state, hasPermission, onAllow, onRecord, onPause, onDiscard, onSave) },
+            ) { pulled ->
+                if (p == Page.Settings) SettingsPage(pulled, onKeepDays = { go(Page.KeepDays) }) else KeepDaysPage(pulled)
+            }
             Page.Recordings -> RecordingsPage(
                 notes = notes,
                 sending = sending,
@@ -910,7 +923,8 @@ private fun NoteRow(note: WatchNote, today: LocalDate, canDelete: Boolean, onOpe
  * How far the transcript covers the player: 0 = out of sight below it, 1 = in place. It follows the finger ([moveBy]) and
  * glides the rest of the way ([settle]). Main thread only.
  */
-private class TranscriptSlide(private val scope: CoroutineScope) {
+/** How much of a sheet that is pulled by the finger is in view: 1 = all of it. */
+private class SheetSlide(private val scope: CoroutineScope) {
     var value by mutableFloatStateOf(0f)
         private set
     private var gliding: Job? = null
@@ -942,7 +956,7 @@ private fun NoteWithTranscript(
     player: NotePlayer,
     transcript: String,
     scroll: ScrollState,
-    slide: TranscriptSlide,
+    slide: SheetSlide,
     backdrop: Brush,
     open: Boolean,
     withSheet: Boolean,
@@ -964,7 +978,7 @@ private fun NoteWithTranscript(
  */
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
-private fun NotePage(note: WatchNote, player: NotePlayer, slide: TranscriptSlide, active: Boolean, onTranscript: () -> Unit) {
+private fun NotePage(note: WatchNote, player: NotePlayer, slide: SheetSlide, active: Boolean, onTranscript: () -> Unit) {
     val context = LocalContext.current
     val volume = remember { WatchVolume(context) }
     val focus = if (active) rememberActiveFocusRequester() else null
@@ -1101,35 +1115,25 @@ private fun PlayerTitle(title: String) {
 private val FLICK = 300.dp
 
 /**
- * The transcript of the open recording, on a background of its own so that it covers the player while it slides. In front
- * ([active]) it scrolls by touch and crown; swiping right goes back to the player, and so does pulling down at the top, where
- * it follows the finger. Not [active], it is only looked at: it waits below the screen or glides.
+ * For a sheet with a scrolling list: pulling down at the top moves the sheet with the finger, and letting go either shuts it
+ * ([onClose]) or lets it glide back.
  */
-@OptIn(ExperimentalWearFoundationApi::class)
 @Composable
-private fun TranscriptSheet(
-    note: WatchNote,
-    transcript: String,
-    scroll: ScrollState,
-    slide: TranscriptSlide,
-    backdrop: Brush,
-    active: Boolean,
-    onClose: () -> Unit,
-) {
+private fun rememberPullDown(slide: SheetSlide, onClose: () -> Unit): NestedScrollConnection {
     val close by rememberUpdatedState(onClose)
     val density = LocalDensity.current
     val height = with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
     val flick = with(density) { FLICK.toPx() }
-    val pull = remember(slide, height, flick) {
+    return remember(slide, height, flick) {
         object : NestedScrollConnection {
-            // Pulled down a little and pushed up again: the sheet goes back into place before the text scrolls.
+            // Pulled down a little and pushed up again: the sheet goes back into place before the list scrolls.
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput || available.y >= 0f || slide.value >= 1f) return Offset.Zero
                 slide.moveBy(-available.y / height)
                 return Offset(0f, available.y)
             }
 
-            // What the text does not take of a downward drag: it is at its top, and the sheet follows the finger.
+            // What the list does not take of a downward drag: it is at its top, and the sheet follows the finger.
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
                 slide.moveBy(-available.y / height)
@@ -1140,10 +1144,57 @@ private fun TranscriptSheet(
                 if (slide.value >= 1f) return Velocity.Zero
                 val shut = if (abs(available.y) > flick) available.y > 0f else slide.value < 0.7f
                 if (shut) close() else slide.settle(open = true)
-                return available   // the text does not fly on from a pull on the sheet
+                return available   // the list does not fly on from a pull on the sheet
             }
         }
     }
+}
+
+/**
+ * A page that goes away downwards when its list is pulled at the top; [underneath] shows where it has made room. [content]
+ * puts the given modifier on its list. Not [active], it is only looked at.
+ */
+@Composable
+private fun PullDownToClose(
+    slide: SheetSlide,
+    backdrop: Brush,
+    active: Boolean,
+    onClose: () -> Unit,
+    underneath: @Composable () -> Unit,
+    content: @Composable (Modifier) -> Unit,
+) {
+    val pull = rememberPullDown(slide, onClose)
+    val pulled by remember(slide) { derivedStateOf { slide.value < 1f } }
+    Box(Modifier.fillMaxSize()) {
+        if (active && pulled) Box(Modifier.fillMaxSize().clearAndSetSemantics { }) { underneath() }
+        content(
+            if (!active) Modifier
+            else Modifier
+                .graphicsLayer { translationY = (1f - slide.value) * size.height }
+                // Its own background only while it covers something.
+                .then(if (pulled) Modifier.background(backdrop) else Modifier)
+                .nestedScroll(pull),
+        )
+    }
+}
+
+/**
+ * The transcript of the open recording, on a background of its own so that it covers the player while it slides. In front
+ * ([active]) it scrolls by touch and crown; swiping right goes back to the player, and so does pulling down at the top, where
+ * it follows the finger. Not [active], it is only looked at: it waits below the screen or glides.
+ */
+@OptIn(ExperimentalWearFoundationApi::class)
+@Composable
+private fun TranscriptSheet(
+    note: WatchNote,
+    transcript: String,
+    scroll: ScrollState,
+    slide: SheetSlide,
+    backdrop: Brush,
+    active: Boolean,
+    onClose: () -> Unit,
+) {
+    val pull = rememberPullDown(slide, onClose)
     val focus = if (active) rememberActiveFocusRequester() else null
     TimeScrollsAway(remember(scroll) { Modifier.scrollAway(scroll) })
     Box(
@@ -1309,13 +1360,13 @@ private fun DeletePage(sent: Boolean, onCancel: () -> Unit, onDelete: () -> Unit
 }
 
 @Composable
-private fun SettingsPage(onKeepDays: () -> Unit) {
+private fun SettingsPage(modifier: Modifier, onKeepDays: () -> Unit) {
     val context = LocalContext.current
     val settings = remember { WatchSettings.get(context) }
     val autoSync by settings.autoSync.collectAsStateWithLifecycle()
     val deleteAfterSync by settings.deleteAfterSync.collectAsStateWithLifecycle()
     val keepDays by settings.keepDays.collectAsStateWithLifecycle()
-    WatchList {
+    WatchList(modifier) {
         Text(stringResource(R.string.settings), style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center)
         ToggleChip(
             checked = autoSync,
@@ -1352,11 +1403,11 @@ private fun keepDaysLabel(days: Int): String =
 
 /** How long sent recordings stay on the watch. A new choice takes effect with the next housekeeping, not under the finger. */
 @Composable
-private fun KeepDaysPage() {
+private fun KeepDaysPage(modifier: Modifier) {
     val context = LocalContext.current
     val settings = remember { WatchSettings.get(context) }
     val keepDays by settings.keepDays.collectAsStateWithLifecycle()
-    WatchList {
+    WatchList(modifier) {
         Text(stringResource(R.string.delete_on_watch), style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center)
         Text(
             stringResource(R.string.delete_on_watch_hint),
