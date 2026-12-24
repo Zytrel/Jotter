@@ -21,6 +21,8 @@ data class Note(
     val modifiedAt: Long,
     /** Size of the recording in bytes as the folder listing gave it; 0 when it did not say. */
     val size: Long = 0,
+    /** Changes when the transcript file does (its time and size from the folder listing); empty without a transcript. */
+    val transcriptStamp: String = "",
 ) {
     val fileName get() = "$baseName.$extension"
     val named get() = NoteNaming.isAlreadyNamed(baseName)
@@ -111,13 +113,14 @@ class NoteStore(private val context: Context, val treeUri: String) {
     fun list(): List<Note> {
         val entries = rootEntries()
         val transcripts = entries.filter { it.isFile && it.name.endsWith(".txt", true) }
-            .associate { it.name.dropLast(4).lowercase() to it.file }
+            .associateBy { it.name.dropLast(4).lowercase() }
         return entries.mapNotNull { e ->
             val name = e.name
             val ext = name.substringAfterLast('.', "").lowercase()
             if (ext !in AUDIO_EXTENSIONS || !e.isFile) return@mapNotNull null
             val base = name.dropLast(ext.length + 1)
-            Note(base, ext, e.file, transcripts[base.lowercase()], e.modified, e.size)
+            val text = transcripts[base.lowercase()]
+            Note(base, ext, e.file, text?.file, e.modified, e.size, text?.let { "${it.modified}-${it.size}" }.orEmpty())
         }.sortedByDescending { it.modifiedAt }
     }
 

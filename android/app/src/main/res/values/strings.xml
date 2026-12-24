@@ -260,4 +260,39 @@
     <string name="star_add">Star (protects from deleting)</string>
     <string name="star_remove">Remove star</string>
     <string name="starred_delete">Remove the star to delete this note.</string>
+
+    <!-- Home screen widgets -->
+    <string name="widget_record_name">Record</string>
+    <string name="widget_record_description">Starts and stops a recording right on the home screen.</string>
+    <string name="widget_list_name">Recordings</string>
+    <string name="widget_list_description">Your recordings as a list that scrolls. A tap opens one.</string>
+    <string name="widget_record_settings">Record widget</string>
+    <string name="widget_list_settings">List widget</string>
+    <string name="widget_shape">Shape</string>
+    <string name="widget_shape_tile">Tile</string>
+    <string name="widget_shape_button">Button</string>
+    <string name="widget_shape_hint">Tile with a background, or the button alone.</string>
+    <string name="widget_feather">Feather</string>
+    <string name="widget_feather_hint">Shows the Jotter feather on the tile.</string>
+    <string name="widget_button_color">Button color</string>
+    <string name="widget_color_gold">Gold</string>
+    <string name="widget_color_red">Red</string>
+    <string name="widget_layout">Layout</string>
+    <string name="widget_layout_compact">Compact</string>
+    <string name="widget_layout_app">Like the app</string>
+    <string name="widget_layout_transcript">With transcript</string>
+    <string name="widget_layout_hint">One line each, as in the app with time and duration, or with the start of the transcript. A low widget shows the compact rows in place of “Like the app”.</string>
+    <string name="widget_colors">Widget colors</string>
+    <string name="widget_colors_system">System</string>
+    <string name="widget_colors_light">Light</string>
+    <string name="widget_colors_dark">Dark</string>
+    <string name="widget_colors_hint">System follows the phone. Pick the one that reads well on your wallpaper.</string>
+    <string name="widget_transparency">Background transparency</string>
+    <string name="widget_transparency_value">%1$d %%</string>
+    <string name="widget_add">Add widget</string>
+    <string name="widget_preview">Preview</string>
+    <string name="widget_empty">No recordings yet.</string>
+    <string name="widget_sample_1">Flowers for the balcony</string>
+    <string name="widget_sample_2">Take the bike in for a check</string>
+    <string name="widget_sample_3">Gift idea for grandma</string>
 </resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The gold record button of the app (ui/GoldButton.kt). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <gradient android:angle="270" android:startColor="#F0CB7A" android:centerColor="#E0B050" android:endColor="#C4903A" />
+</shape>

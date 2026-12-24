@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The home screen widgets in dark: the colors of the app (ui/Theme.kt). -->
+    <color name="widget_bg">#1B1D20</color>
+    <color name="widget_ink">#ECEAE4</color>
+    <color name="widget_muted">#A3A6AC</color>
+    <color name="widget_gold">#E0B050</color>
+</resources>

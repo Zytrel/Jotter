@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Record widget as the button alone, without a background. Same ids as widget_record_tile. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_button"
+        android:layout_width="54dp"
+        android:layout_height="54dp"
+        android:layout_gravity="center"
+        android:background="@drawable/widget_button_gold"
+        android:contentDescription="@string/start_recording"
+        android:padding="14dp"
+        android:src="@drawable/ic_widget_mic"
+        android:tint="@color/widget_on_gold" />
+
+    <!-- While recording: dark, with a ring in the button's color, the stop square and the running time. -->
+    <LinearLayout
+        android:id="@+id/widget_running"
+        android:layout_width="54dp"
+        android:layout_height="54dp"
+        android:layout_gravity="center"
+        android:background="@drawable/widget_ring_gold"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/widget_stop"
+            android:layout_width="12dp"
+            android:layout_height="12dp"
+            android:contentDescription="@string/stop_recording"
+            android:src="@drawable/widget_stop"
+            android:tint="@color/widget_gold" />
+
+        <Chronometer
+            android:id="@+id/widget_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:includeFontPadding="false"
+            android:textColor="@color/widget_on_dark"
+            android:textSize="11sp" />
+    </LinearLayout>
+</FrameLayout>

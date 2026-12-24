@@ -35,6 +35,7 @@ import app.jotter.data.SilentNotes
 import app.jotter.data.TrashItem
 import app.jotter.data.endpoint
 import app.jotter.data.UnreadTracker
+import app.jotter.widget.WidgetNotes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
@@ -67,6 +68,14 @@ data class NoteItem(val key: String, val title: String, val named: Boolean, val 
     /** Starred notes cannot be deleted. */
     val starred: Boolean = false,
 )
+
+/** What a tap on a home screen widget wants from the app. */
+sealed interface Launch {
+    /** Show this note (its key). */
+    data class Open(val key: String) : Launch
+    /** Start a recording; the app asks for the microphone first when it has to. */
+    data object Record : Launch
+}
 
 /** What the provider said about the stored API key the last time it was asked. */
 enum class KeyState { Unchecked, Valid, Rejected }
@@ -156,7 +165,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** True while a refresh started from the list (refresh button or pull) is scanning and syncing. */
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
+    /** What a tap on a home screen widget asked for; the UI carries it out and clears it. */
+    val launch = MutableStateFlow<Launch?>(null)
+
     init {
+        WearProcessWorker.viewModels++
         reloadSettings()
         checkCloud()
         refresh(process = true)
@@ -439,6 +452,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (allFolder != it.settings.folderUri) it.copy(notes = emptyList(), listedFolder = "")
             else it.copy(notes = items, listedFolder = allFolder, listStale = false)
         }
+        // The list widgets on the home screen show the same list (written only when something they show changed).
+        if (allFolder == _state.value.settings.folderUri) WidgetNotes.publish(getApplication(), notes)
     }
 
     /** Puts a note into the player; with [start] it plays right away and counts as read. */
@@ -832,6 +847,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        WearProcessWorker.viewModels--
         player.release()
     }
 }
