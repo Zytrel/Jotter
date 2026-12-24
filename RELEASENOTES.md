@@ -5,7 +5,6 @@ Notable changes to Jotter for Windows, Android and Wear OS. Newest first. German
 Both files are built into the apps and shown under Settings > Release Notes. Keep them in step: same headings ("## Unreleased" or "## Version (date)") and the same number of entries.
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
-- Windows: the waveform of a note now also shows while Jotter is transcribing. Until now it only appeared after the run.
 
 ## 1.2.0-Alpha1 (2026-12-24)
 
@@ -29,6 +28,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: a transcript that another program holds open no longer ends Jotter when you choose the note. It shows as soon as it can be read.
 - Windows: the status line says "off" right away when Auto-transcribe is switched off during a run.
 - Windows: the note list no longer jerks when you click a star.
+- Windows: the waveform of a note now also shows while Jotter is transcribing. Until now it only appeared after the run.
 
 ## 1.1.4-Alpha2 (2026-12-24)
 
