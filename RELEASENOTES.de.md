@@ -16,6 +16,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: das Handy meldet sich nur noch bei der Uhr, wenn sich Titel, Transkript oder Audio wirklich geändert haben.
 - Uhr: der Fortschrittskreis im Player läuft hinter der Spitze weich aus.
 - Uhr: Wischen nach unten im Menü führt zurück zum Startbildschirm.
+- Uhr: ein kleines Zeichen unten im Startbildschirm zeigt, dass Hochwischen das Menü öffnet; Antippen öffnet es auch.
 
 ### Behoben
 
