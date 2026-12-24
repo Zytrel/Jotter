@@ -2609,8 +2609,20 @@ public partial class MainWindow : Window
 
     void Delete_Click(object sender, RoutedEventArgs e)
     {
-        var name = Selected;   // kept: the list can be refreshed while the question is open
-        if (name == null) return;
+        if (Selected is { } name) DeleteNote(name);
+    }
+
+    /// <summary>The bin of a list entry: deletes that note, which need not be the open one.</summary>
+    void RowDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: string name }) return;
+        if (name == Selected && !DeleteBtn.IsEnabled) return;   // the open note is being re-transcribed or replaced right now
+        DeleteNote(name);
+    }
+
+    /// <summary>Deletes a note after the usual question. The name is kept: the list can be refreshed while the question is open.</summary>
+    void DeleteNote(string name)
+    {
         try
         {
             if (stars.IsStarred(name)) { JotterMessage.Show(this, Strings.Get("StarredDelete")); return; }
@@ -2631,7 +2643,7 @@ public partial class MainWindow : Window
                 try { settings.Save(); } catch (Exception ex) { Log.Error("Settings could not be saved", ex); }
             }
         }
-        StopPlayback(); ReleaseAudioProbes();
+        StopPlayback(); ReleaseAudioProbes();   // the list is set anew below, which ends playback of any note
         try
         {
             NoteFiles.Delete(folder, name, stars);
