@@ -721,6 +721,19 @@ public class MainPresenterTests : IDisposable
         await TestUi.Until(() => !platform.Tray.Working, "the tray icon is back to normal after Cancel");
     });
 
+    [Fact] public void Work_started_by_a_click_shows_in_the_tray_with_its_own_text() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        platform.Helper = () => new HostedModelTests.FakeHost((_, _, _) => new TaskCompletionSource<HostMessage>().Task);
+        var p = await StartAsync();   // Auto-transcribe is off: only the click works
+        view.SelectedNote = Dentist;
+        var run = p.RetranscribeSelectedAsync();
+        await TestUi.Until(() => platform.Tray.Working && platform.Tray.Tooltip == "Jotter - " + Strings.Get("TrayRetranscribe"), "the tray shows the clicked work");
+        p.Cancel();
+        await TestUi.Until(() => !platform.Tray.Working, "the tray icon is back to normal");
+        Assert.Equal("Jotter", platform.Tray.Tooltip);
+    });
+
     [Fact] public void A_run_that_finds_nothing_to_process_leaves_the_tray_icon_alone() => ui.Run(async () =>
     {
         Note(Dentist);
