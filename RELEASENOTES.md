@@ -10,6 +10,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### New
 
+- Windows: the feather in the tray fades to gold and back while recordings are processed in the background; its tooltip says which one is on.
 - Android: a home screen widget that records. A tap starts a recording without opening the app, the next tap stops and saves it.
 - Android: a home screen widget with your recordings as a list that scrolls. A tap opens a recording in Jotter.
 - Android: each widget has its own settings with a preview: tile or button, feather, gold or red button, list layout, light or dark colors and how see-through the background is.

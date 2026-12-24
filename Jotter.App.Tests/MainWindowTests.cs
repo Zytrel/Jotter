@@ -448,6 +448,21 @@ public class MainWindowTests(WpfApp app)
         Assert.True(tray.Disposed);
     });
 
+    [Fact] public void The_real_tray_icon_turns_gold_while_working_with_and_without_the_dot() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        await s.Start();
+        var tray = s.Platform.Tray!;
+        // More than one round of the fade (2 s) without and then with the "new notes" dot: every gold icon is made and shown.
+        tray.SetState(false, true, "Jotter - " + Strings.Get("TrayWorkingCount", 1, 2));
+        await Task.Delay(2500);
+        tray.SetState(true, true, Strings.Get("TrayNewNotes") + ", " + Strings.Get("TrayWorking"));
+        await Task.Delay(2500);
+        tray.SetState(false, false, "Jotter");
+        Assert.True(tray.IsVisible);
+        Assert.DoesNotContain("Tray activity icons could not be created", File.ReadAllText(Path.Combine(app.Root, "jotter.log")));
+    }, 60);
+
     [Fact] public void Closing_ends_the_app_when_the_tray_is_not_chosen() => app.Run(async () =>
     {
         using var s = new Session(app);

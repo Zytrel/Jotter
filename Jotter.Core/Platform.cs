@@ -40,8 +40,11 @@ public interface ITray : IDisposable
     event Action? Activated;
     bool IsVisible { get; }
     void SetMenu(IReadOnlyList<TrayMenuItem> items);
-    /// <summary>Shows or clears the "new notes" mark on the icon.</summary>
-    void SetBadge(bool on, string tooltip);
+    /// <summary>
+    /// What the icon shows: the "new notes" mark, and that recordings are processed right now (both can be on together).
+    /// The text appears when the pointer rests on the icon.
+    /// </summary>
+    void SetState(bool newNotes, bool working, string tooltip);
     /// <summary>A short notification next to the icon.</summary>
     void ShowHint(string title, string text);
 }

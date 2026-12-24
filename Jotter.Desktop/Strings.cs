@@ -195,6 +195,8 @@ public static class Strings
         ["Cancelling"] = ("Cancelling…", "Wird abgebrochen…"),
         ["TrayOpen"] = ("Open", "Öffnen"),
         ["TrayNewNotes"] = ("Jotter - new notes", "Jotter - neue Notizen"),
+        ["TrayWorking"] = ("processing recordings", "verarbeitet Aufnahmen"),
+        ["TrayWorkingCount"] = ("processing recording {0} of {1}", "verarbeitet Aufnahme {0} von {1}"),
         ["TrayExit"] = ("Exit", "Beenden"),
         ["Theme"] = ("Design", "Design"),
         ["ThemeDark"] = ("Dark", "Dunkel"),

@@ -261,6 +261,7 @@ public sealed partial class MainPresenter
                 .. update == null ? Array.Empty<TrayMenuItem>() : [new TrayMenuItem(Strings.Get("TrayUpdate", update.Version), () => ui.Invoke(() => _ = OfferUpdateAsync(update)))],
                 new(Strings.Get("TrayExit"), () => ui.Invoke(ExitNow)),
             ]);
+            ShowTrayState();   // a new icon, or the tooltip in another language
             Log.Info($"Tray: icon visible={tray.IsVisible}, closeAction={settings.CloseAction}");
         }
         catch (Exception ex)
@@ -271,7 +272,36 @@ public sealed partial class MainPresenter
     }
 
     /// <summary>Shows or clears the "new notes" dot on the tray icon.</summary>
-    void SetBadge(bool on) => tray?.SetBadge(on, on ? Strings.Get("TrayNewNotes") : "Jotter");
+    void SetBadge(bool on) { trayNewNotes = on; ShowTrayState(); }
+    bool trayNewNotes, trayCheckQueued;
+
+    /// <summary>
+    /// Tells the tray icon what to show: the "new notes" dot and whether recordings are processed right now (transcribing,
+    /// titles, edits of the audio). A run that only syncs with Google Drive does not count: that happens every 2 minutes.
+    /// The state comes from the run itself, so it ends with it, whatever ended it (error, Cancel, Auto-transcribe off).
+    /// </summary>
+    void ShowTrayState()
+    {
+        if (tray == null || closed) return;
+        var working = scanning && !syncOnly;
+        var tip = trayNewNotes ? Strings.Get("TrayNewNotes") : "Jotter";
+        if (working)
+            tip += (trayNewNotes ? ", " : " - ") + (curTotal > 1 && curIndex >= 1 && curIndex <= curTotal
+                ? Strings.Get("TrayWorkingCount", curIndex, curTotal) : Strings.Get("TrayWorking"));
+        try { tray.SetState(trayNewNotes, working, tip); }
+        catch (Exception ex) { Log.Error("Tray icon could not be updated", ex); }
+    }
+
+    /// <summary>
+    /// Looks at the tray state after what runs right now: the start of a run says "work" for a moment before it says
+    /// "only a sync", and the icon must not flash gold for that.
+    /// </summary>
+    void QueueTrayState()
+    {
+        if (trayCheckQueued) return;
+        trayCheckQueued = true;
+        ui.Post(() => { trayCheckQueued = false; ShowTrayState(); });
+    }
 
 
     /// <summary>While the window is hidden: look for new recordings every few minutes (also when nothing else runs) and show the dot.</summary>

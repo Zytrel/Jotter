@@ -275,10 +275,17 @@ sealed class FakeTray : ITray
 #pragma warning restore CS0067
     public bool IsVisible { get; set; } = true;
     public IReadOnlyList<TrayMenuItem> Menu = [];
-    public bool Badge, Disposed;
+    public bool Badge, Working, Disposed;
+    public string Tooltip = "";
+    /// <summary>Every change of "working", in order.</summary>
+    public readonly List<bool> WorkingLog = new();
     public readonly List<string> Hints = new();
     public void SetMenu(IReadOnlyList<TrayMenuItem> items) => Menu = items;
-    public void SetBadge(bool on, string tooltip) => Badge = on;
+    public void SetState(bool newNotes, bool working, string tooltip)
+    {
+        if (working != Working) WorkingLog.Add(working);
+        Badge = newNotes; Working = working; Tooltip = tooltip;
+    }
     public void ShowHint(string title, string text) => Hints.Add(text);
     public void Dispose() => Disposed = true;
 }
