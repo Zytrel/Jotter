@@ -58,6 +58,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -289,6 +290,13 @@ fun NotesList(state: UiState, vm: MainViewModel, loading: Boolean, query: String
         // Every word must be in the name (which holds the title); case and accents do not matter, as in the Windows app.
         val terms = NoteSearch.terms(query)
         state.notes.filter { NoteSearch.matches(it.fileName, terms) }.sortedWith(sort.comparator)
+    }
+    // A list that is at the top stays there when recordings are added: the LazyColumn would otherwise keep the old first item
+    // in view and leave the new ones above it. Also covers recordings added while another screen was open.
+    remember(notes) {
+        Snapshot.withoutReadObservation {
+            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) listState.requestScrollToItem(0)
+        }
     }
     val grouped = sort == SortOrder.Newest || sort == SortOrder.Oldest
     val today = remember(state.notes) { LocalDate.now() }

@@ -1771,7 +1771,21 @@ public partial class MainWindow : Window
         if (!SaveTranscript()) return; // replacing ItemsSource clears the selection
         var view = System.Windows.Data.CollectionViewSource.GetDefaultView(names);
         if (view.GroupDescriptions.Count == 0) view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription(null, NoteRow.Group));
+        // A list that is at the top stays there, so new recordings are in view; a list scrolled further down is left alone.
+        var scroller = ScrollerOf(NotesList);
+        var atTop = scroller is { VerticalOffset: < 1 };
         NotesList.ItemsSource = names;
+        if (atTop) scroller!.ScrollToTop();
+    }
+
+    static ScrollViewer? ScrollerOf(DependencyObject parent)
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+            if ((child as ScrollViewer ?? ScrollerOf(child)) is { } found) return found;
+        }
+        return null;
     }
 
     /// <summary>
