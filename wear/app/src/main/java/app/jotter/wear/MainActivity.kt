@@ -358,12 +358,10 @@ private fun Screen(
         if (pages.last() == Page.Transcript) back()
         slide.settle(open = false)
     }
-    // Settings can be pulled down to the main screen.
-    val settingsSlide = remember(scope) { SheetSlide(scope).apply { moveTo(1f) } }
-    LaunchedEffect(page) { if (page != Page.Settings && page != Page.KeepDays) settingsSlide.moveTo(1f) }
-    fun closeSettings() = settingsSlide.settle(open = false) {
-        if (pages.last() == Page.Settings || pages.last() == Page.KeepDays) pages = listOf(Page.Main)
-    }
+    // The menu can be pulled down to the main screen again.
+    val menuSlide = remember(scope) { SheetSlide(scope).apply { moveTo(1f) } }
+    LaunchedEffect(page) { if (page != Page.Menu) menuSlide.moveTo(1f) }
+    fun closeMenu() = menuSlide.settle(open = false) { if (pages.last() == Page.Menu) pages = listOf(Page.Main) }
     // 1 = fully shown. The menu slides in from below after the swipe up; the main page follows the finger meanwhile.
     val menuEnter = remember { Animatable(1f) }
     val drag = remember { Animatable(0f) }
@@ -394,27 +392,28 @@ private fun Screen(
         // [behind]: the page only shows through under the one being swiped away.
         @Composable
         fun Render(p: Page, behind: Boolean) = when (p) {
-            Page.Menu -> MenuPage(
-                modifier = Modifier.graphicsLayer {
-                    alpha = menuEnter.value
-                    translationY = (1f - menuEnter.value) * 56.dp.toPx()
-                },
-                pending = pending,
-                problem = sendProblem(sendState.status, notConfirmed),
-                hasRecordings = listAvailable,
-                onOpenOnPhone = onOpenOnPhone,
-                onRecordings = { go(Page.Recordings) },
-                onSettings = { go(Page.Settings) },
-            )
-            Page.Settings, Page.KeepDays -> PullDownToClose(
-                slide = settingsSlide,
+            Page.Menu -> PullDownToClose(
+                slide = menuSlide,
                 backdrop = fade,
                 active = !behind,
-                onClose = { closeSettings() },
+                onClose = { closeMenu() },
                 underneath = { MainPage(state, hasPermission, onAllow, onRecord, onPause, onDiscard, onSave) },
             ) { pulled ->
-                if (p == Page.Settings) SettingsPage(pulled, onKeepDays = { go(Page.KeepDays) }) else KeepDaysPage(pulled)
+                MenuPage(
+                    modifier = pulled.graphicsLayer {
+                        alpha = menuEnter.value
+                        translationY = (1f - menuEnter.value) * 56.dp.toPx()
+                    },
+                    pending = pending,
+                    problem = sendProblem(sendState.status, notConfirmed),
+                    hasRecordings = listAvailable,
+                    onOpenOnPhone = onOpenOnPhone,
+                    onRecordings = { go(Page.Recordings) },
+                    onSettings = { go(Page.Settings) },
+                )
             }
+            Page.Settings -> SettingsPage(onKeepDays = { go(Page.KeepDays) })
+            Page.KeepDays -> KeepDaysPage()
             Page.Recordings -> RecordingsPage(
                 notes = notes,
                 sending = sending,
@@ -1359,13 +1358,13 @@ private fun DeletePage(sent: Boolean, onCancel: () -> Unit, onDelete: () -> Unit
 }
 
 @Composable
-private fun SettingsPage(modifier: Modifier, onKeepDays: () -> Unit) {
+private fun SettingsPage(onKeepDays: () -> Unit) {
     val context = LocalContext.current
     val settings = remember { WatchSettings.get(context) }
     val autoSync by settings.autoSync.collectAsStateWithLifecycle()
     val deleteAfterSync by settings.deleteAfterSync.collectAsStateWithLifecycle()
     val keepDays by settings.keepDays.collectAsStateWithLifecycle()
-    WatchList(modifier) {
+    WatchList {
         Text(stringResource(R.string.settings), style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center)
         ToggleChip(
             checked = autoSync,
@@ -1402,11 +1401,11 @@ private fun keepDaysLabel(days: Int): String =
 
 /** How long sent recordings stay on the watch. A new choice takes effect with the next housekeeping, not under the finger. */
 @Composable
-private fun KeepDaysPage(modifier: Modifier) {
+private fun KeepDaysPage() {
     val context = LocalContext.current
     val settings = remember { WatchSettings.get(context) }
     val keepDays by settings.keepDays.collectAsStateWithLifecycle()
-    WatchList(modifier) {
+    WatchList {
         Text(stringResource(R.string.delete_on_watch), style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center)
         Text(
             stringResource(R.string.delete_on_watch_hint),
