@@ -11,7 +11,13 @@ public sealed class NotifyIconTray : ITray
     readonly Forms.NotifyIcon icon;
     System.Drawing.Icon plain = null!;
     System.Drawing.Icon? badge;
-    bool taskbarLight, badgeOn;
+    // The feather on its way to gold and back, shown one after the other while recordings are processed. Made when first
+    // needed, one set without and one with the "new notes" dot.
+    System.Drawing.Icon[]? goldPlain, goldBadge;
+    const int GoldSteps = 5;
+    readonly System.Windows.Threading.DispatcherTimer pulse;   // runs only while recordings are processed
+    int pulseStep;
+    bool taskbarLight, badgeOn, working, disposed;
 
     public event Action? Activated;
 
@@ -21,6 +27,8 @@ public sealed class NotifyIconTray : ITray
         Theme.Changed += RefreshTheme;
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;   // the taskbar colour changes independently of the app theme
         icon = new Forms.NotifyIcon { Icon = plain, Text = "Jotter", Visible = true };
+        pulse = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        pulse.Tick += (_, _) => { pulseStep = (pulseStep + 1) % (2 * GoldSteps); ShowIcon(); };
         icon.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) Activated?.Invoke(); };   // single left click opens; right click keeps the menu
         Log.Info($"Tray icon created ({plain.Width}x{plain.Height})");
     }
@@ -36,13 +44,40 @@ public sealed class NotifyIconTray : ITray
         icon.Visible = true;
     }
 
-    public void SetBadge(bool on, string tooltip)
+    public void SetState(bool newNotes, bool working, string tooltip)
     {
-        if (badgeOn == on || (on && badge == null)) return;
-        badgeOn = on;
-        icon.Icon = on ? badge : plain;
-        icon.Text = tooltip;
-        Log.Info("Tray badge " + (on ? "on" : "off"));
+        if (disposed) return;
+        if (icon.Text != tooltip) icon.Text = tooltip;
+        if (badgeOn == newNotes && this.working == working) return;
+        if (badgeOn != newNotes) Log.Info("Tray badge " + (newNotes ? "on" : "off"));
+        if (this.working != working)
+        {
+            Log.Info("Tray activity " + (working ? "on" : "off"));
+            pulseStep = 0;
+            if (working) pulse.Start(); else pulse.Stop();
+        }
+        badgeOn = newNotes; this.working = working;
+        ShowIcon();
+    }
+
+    /// <summary>Puts the icon of the current state into the tray: plain or with the dot, and while working the current step towards gold.</summary>
+    void ShowIcon()
+    {
+        var still = badgeOn && badge != null ? badge : plain;
+        if (!working) { icon.Icon = still; return; }
+        try
+        {
+            ref var frames = ref badgeOn ? ref goldBadge : ref goldPlain;
+            frames ??= Enumerable.Range(1, GoldSteps).Select(i => MakeIcon(plain, (double)i / GoldSteps, badgeOn, taskbarLight)).ToArray();
+            var level = pulseStep <= GoldSteps ? pulseStep : 2 * GoldSteps - pulseStep;   // 0..5..1: to gold and back
+            icon.Icon = level == 0 ? still : frames[level - 1];
+        }
+        catch (Exception ex)
+        {
+            // Without the gold icons the tray keeps its usual one; no new attempt five times a second.
+            Log.Error("Tray activity icons could not be created", ex);
+            pulse.Stop(); icon.Icon = still;
+        }
     }
 
     // ToolTipIcon.None: the Info icon is a blue "i"; the notification then shows the (gray) app icon only.
@@ -50,10 +85,13 @@ public sealed class NotifyIconTray : ITray
 
     public void Dispose()
     {
+        disposed = true;
+        pulse.Stop();
         Theme.Changed -= RefreshTheme;
         Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         icon.Dispose();
         badge?.Dispose();
+        DisposeGold();
         if (plain != System.Drawing.SystemIcons.Application) plain.Dispose();
     }
 
@@ -68,7 +106,7 @@ public sealed class NotifyIconTray : ITray
         }
         catch (Exception ex) { Log.Error("Tray icon resource missing, using the default icon", ex); plain = System.Drawing.SystemIcons.Application; }
         badge = null;
-        try { badge = MakeBadgedIcon(plain); } catch (Exception ex) { Log.Error("Tray badge icon could not be created", ex); }
+        try { badge = MakeIcon(plain, 0, true, taskbarLight); } catch (Exception ex) { Log.Error("Tray badge icon could not be created", ex); }
     }
 
     void OnUserPreferenceChanged(object? sender, Microsoft.Win32.UserPreferenceChangedEventArgs e) => Application.Current?.Dispatcher.BeginInvoke(RefreshTheme);
@@ -76,29 +114,54 @@ public sealed class NotifyIconTray : ITray
     void RefreshTheme()
     {
         if (Theme.TaskbarIsLight == taskbarLight) return;
-        var (oldPlain, oldBadge) = (plain, badge);
+        var (oldPlain, oldBadge, oldGold) = (plain, badge, (goldPlain ?? []).Concat(goldBadge ?? []).ToArray());
+        goldPlain = goldBadge = null;
         BuildIcons();
-        icon.Icon = badgeOn && badge != null ? badge : plain;
+        ShowIcon();
         // The icons of the other theme hold GDI handles: release them once the tray shows the new ones.
+        foreach (var i in oldGold) i.Dispose();
         oldBadge?.Dispose();
         if (oldPlain != System.Drawing.SystemIcons.Application) oldPlain.Dispose();
     }
 
-    /// <summary>The tray icon with a small green dot in its lower right corner ("new notes").</summary>
-    static System.Drawing.Icon MakeBadgedIcon(System.Drawing.Icon plain)
+    void DisposeGold()
+    {
+        foreach (var i in (goldPlain ?? []).Concat(goldBadge ?? [])) i.Dispose();
+        goldPlain = goldBadge = null;
+    }
+
+    /// <summary>
+    /// A variant of the tray icon: the feather blended towards gold (0 = as it is, 1 = gold; "recordings are processed") and,
+    /// if wanted, a small green dot in its lower right corner ("new notes").
+    /// </summary>
+    static System.Drawing.Icon MakeIcon(System.Drawing.Icon plain, double gold, bool dot, bool taskbarLight)
     {
         var size = Forms.SystemInformation.SmallIconSize;
         using var small = new System.Drawing.Icon(plain, size);
         using var bmp = small.ToBitmap();
-        using (var g = System.Drawing.Graphics.FromImage(bmp))
+        if (gold > 0)
         {
+            // A darker gold on a light taskbar, where the bright one is too pale.
+            var (gr, gg, gb) = taskbarLight ? (200, 140, 30) : (224, 176, 80);
+            for (var y = 0; y < bmp.Height; y++)
+                for (var x = 0; x < bmp.Width; x++)
+                {
+                    var c = bmp.GetPixel(x, y);
+                    if (c.A == 0) continue;
+                    bmp.SetPixel(x, y, System.Drawing.Color.FromArgb(c.A, Mix(c.R, gr), Mix(c.G, gg), Mix(c.B, gb)));
+                }
+            int Mix(int from, int to) => (int)Math.Round(from + (to - from) * gold);
+        }
+        if (dot)
+        {
+            using var g = System.Drawing.Graphics.FromImage(bmp);
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             var d = Math.Max(6, size.Width * 5 / 11);
             var r = new System.Drawing.Rectangle(size.Width - d, size.Height - d, d - 1, d - 1);
             using var ring = new System.Drawing.SolidBrush(System.Drawing.Color.White);
-            using var dot = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(34, 197, 94));
+            using var fill = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(34, 197, 94));
             g.FillEllipse(ring, r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2);
-            g.FillEllipse(dot, r);
+            g.FillEllipse(fill, r);
         }
         var h = bmp.GetHicon();
         try { using var tmp = System.Drawing.Icon.FromHandle(h); return (System.Drawing.Icon)tmp.Clone(); }

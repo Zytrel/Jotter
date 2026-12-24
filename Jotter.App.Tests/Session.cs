@@ -138,13 +138,14 @@ sealed class TestPlatform : IDesktopPlatform
 sealed class SpyTray(ITray real) : ITray
 {
     public IReadOnlyList<TrayMenuItem> Menu = [];
-    public bool Badge, Disposed;
+    public bool Badge, Working, Disposed;
+    public string Tooltip = "";
     public readonly List<string> Hints = new();
 
     public event Action? Activated { add => real.Activated += value; remove => real.Activated -= value; }
     public bool IsVisible => real.IsVisible;
     public void SetMenu(IReadOnlyList<TrayMenuItem> items) { Menu = items; real.SetMenu(items); }
-    public void SetBadge(bool on, string tooltip) { Badge = on; real.SetBadge(on, tooltip); }
+    public void SetState(bool newNotes, bool working, string tooltip) { Badge = newNotes; Working = working; Tooltip = tooltip; real.SetState(newNotes, working, tooltip); }
     public void ShowHint(string title, string text) => Hints.Add(text);
     public void Dispose() { Disposed = true; real.Dispose(); }
 }
