@@ -7,5 +7,8 @@
     <!-- A start from the tile: nothing to see, the tile stays visible behind. Translucent windows get no splash. -->
     <style name="Theme.Jotter.Tile" parent="@android:style/Theme.Translucent.NoTitleBar">
         <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowSwipeToDismiss">false</item>
     </style>
 </resources>

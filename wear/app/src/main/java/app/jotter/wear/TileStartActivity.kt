@@ -3,6 +3,7 @@ package app.jotter.wear
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
@@ -21,6 +22,14 @@ class TileStartActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // No animation when it opens or closes: the tile must not seem to change to another screen.
+        if (Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
         // A recreated activity must not start recording again.
         if (savedInstanceState != null) finish()
     }
@@ -44,6 +53,14 @@ class TileStartActivity : ComponentActivity() {
             // Stay until the service has the microphone. A failed start shows on the tile, so give up after a moment.
             withTimeoutOrNull(START_TIMEOUT_MS) { Recording.state.first { it.recording } }
             finish()
+        }
+    }
+
+    override fun finish() {
+        super.finish()
+        if (Build.VERSION.SDK_INT < 34) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
         }
     }
 
