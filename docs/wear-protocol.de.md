@@ -37,7 +37,7 @@ Beide Apps müssen dieselbe **Application-ID** nutzen (`app.jotter` auf dem Hand
 ### Header (eine JSON-Zeile)
 
 ```json
-{"v":1,"id":"3f2b7c0e-6c1f-4f2e-9a43-1f0f7d3b5a10","startedAt":"2026-12-07T06:15:30+01:00","durationMs":48210,"ext":"m4a","size":412345,"source":"wear"}
+{"v":1,"id":"3f2b7c0e-6c1f-4f2e-9a43-1f0f7d3b5a10","startedAt":"2026-12-07T06:15:30+01:00","durationMs":48210,"ext":"m4a","size":412345,"source":"wear","keeps":true}
 ```
 
 | Feld | Typ | Bedeutung |
@@ -49,6 +49,7 @@ Beide Apps müssen dieselbe **Application-ID** nutzen (`app.jotter` auf dem Hand
 | `ext` | string | Dateiendung ohne Punkt. Version 1: `m4a`. |
 | `size` | int | Bytelänge des Audios, das auf die Header-Zeile folgt. |
 | `source` | string | Immer `wear`. |
+| `keeps` | bool | Optional. `false`: Die Uhr löscht die Aufnahme, sobald sie bestätigt ist ("Nach Sync löschen"), das Handy schickt für sie also nichts zurück. Fehlt das Feld (ältere Uhr-App), gilt `true`. |
 
 ## Was das Handy tut
 
@@ -75,6 +76,8 @@ Die Zuordnung gilt für den Ordner, in dem das Handy die Aufnahme speichert. Das
 
 Alles aus diesem und dem nächsten Abschnitt geht nur an eine Uhr, die erreichbar ist und die Capability `jotter_watch_copies` deklariert (`CapabilityClient.getCapability("jotter_watch_copies", FILTER_REACHABLE)`). Eine ältere Uhr-App beantwortet diese Nachrichten nicht, eine Uhr außer Reichweite kann es nicht: Ohne die Prüfung würde das Handy bei jedem Nachsehen alles neu lesen und senden. Das Handy merkt sich außerdem, was es zu einer Datei ermittelt hat (SHA-256 des Audios, Inhalt der Textnachricht), zusammen mit Größe und Zeit der Datei, und liest beim Nachsehen nur Dateien, die sich geändert haben.
 
+Das Handy meldet sich nur bei einem echten Unterschied bei der Uhr. Es sieht nach, wenn sich am Handy Titel, Transkript oder Audio geändert haben (eine Uhr-Aufnahme wurde verarbeitet, eine Bearbeitung in der App, ein Drive-Abgleich, der eine Aufnahme, einen Namen oder ein Transkript gebracht hat), wenn die Option oben eingeschaltet wird und wenn die Uhr mit `check` darum bittet; nicht beim Start der App, beim Aktualisieren der Liste oder nach einem Drive-Abgleich ohne solche Änderung. Beim Nachsehen vergleicht es zuerst eine Auflistung des Audioordners mit dem, was die Uhren bestätigt haben. Zeigt die keinen Unterschied, endet es dort: keine Suche nach der Uhr, keine Nachricht.
+
 | Pfad | Richtung | Art | Inhalt |
 |---|---|---|---|
 | `/jotter/offer/v1` | Handy an Uhr | Nachricht | `id` |
@@ -84,7 +87,7 @@ Alles aus diesem und dem nächsten Abschnitt geht nur an eine Uhr, die erreichba
 | `/jotter/replaced/v1` | Uhr an Handy | Nachricht | `id sha256` |
 | `/jotter/check/v1` | Uhr an Handy | Nachricht | leer: jetzt nach Änderungen sehen |
 
-Solange die Aufnahme noch in der Warteschlange oder im Player offen ist, antwortet die Uhr nicht; das Handy bietet sie nach der nächsten Änderung, Synchronisierung oder beim Start erneut an, und wenn die Uhr mit `check` darum bittet. Die Uhr bittet darum, wenn ihre App geöffnet wird (höchstens einmal pro Minute und nur, solange sie eine gesendete Aufnahme behält). Das Handy sieht dann nach wie nach einer eigenen Änderung und schickt nur, was abweicht, auch Titel und Transkripte; eine ältere Handy-App ignoriert die Nachricht. Das neue Audio wird neben die alte Datei geschrieben und erst darüber umbenannt, wenn Größe und SHA-256 stimmen und die Aufnahme noch behalten ist: Eine abgebrochene Übertragung lässt die alte stehen, eine gelöschte Aufnahme kommt nicht zurück. Ein `durationMs` von 0 (das Handy konnte die Länge nicht lesen) lässt die Länge stehen, die die Uhr kennt. Aufnahmen, die vor diesem Stand der Handy-App ankamen, kennt sie nicht und ersetzt sie nicht.
+Solange die Aufnahme noch in der Warteschlange oder im Player offen ist, antwortet die Uhr nicht; das Handy bietet sie beim nächsten Nachsehen erneut an (siehe oben). Die Uhr bittet darum, wenn ihre App geöffnet wird (höchstens einmal pro Minute und nur, solange sie eine gesendete Aufnahme behält). Das Handy sieht dann nach wie nach einer eigenen Änderung und schickt nur, was abweicht, auch Titel und Transkripte; eine ältere Handy-App ignoriert die Nachricht. Das neue Audio wird neben die alte Datei geschrieben und erst darüber umbenannt, wenn Größe und SHA-256 stimmen und die Aufnahme noch behalten ist: Eine abgebrochene Übertragung lässt die alte stehen, eine gelöschte Aufnahme kommt nicht zurück. Ein `durationMs` von 0 (das Handy konnte die Länge nicht lesen) lässt die Länge stehen, die die Uhr kennt. Aufnahmen, die vor diesem Stand der Handy-App ankamen, kennt sie nicht und ersetzt sie nicht.
 
 ## Titel und Transkripte
 

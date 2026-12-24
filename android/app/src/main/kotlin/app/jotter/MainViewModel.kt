@@ -193,6 +193,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         job = viewModelScope.launch {
+            var worked = false
             lock.withLock {
                 val s = _state.value.settings
                 if (!s.folderSet) { allFolder = s.folderUri; publish(emptyList()); return@withLock }
@@ -220,13 +221,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // A recording that something else wrote a moment ago may still be growing: it waits, for the processing and
                 // for the cloud alike (a note that got its title first would never be processed, and half a file is no note).
                 val waiting = if (process) stillWritten(all) else emptySet()
-                if (process) autoProcess(store, waiting)
+                if (process && autoProcess(store, waiting)) worked = true
                 if (process && _state.value.cloudReady) {
                     silent.keepOnly(all)
-                    runPipeline(store, all.filter { (!it.named || it.transcript == null) && it.baseName !in waiting && !knownSilent(it) })
+                    if (runPipeline(store, all.filter { (!it.named || it.transcript == null) && it.baseName !in waiting && !knownSilent(it) })) worked = true
                 }
                 if (waiting.isNotEmpty()) processLater()
             }
+            // Not after a refresh that only read the list (the start of the app, a pull on the list).
+            if (worked) watchSync()
             driveSync()
             runPendingRefresh()
         }
@@ -274,11 +277,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * De-click, normalize and trim new recordings (not yet titled) as the Processing settings say, before they are transcribed.
      * Each content is looked at once; a failure leaves the recording as it is.
      */
-    private suspend fun autoProcess(store: NoteStore, waiting: Set<String>) {
+    private suspend fun autoProcess(store: NoteStore, waiting: Set<String>): Boolean {
         val s = _state.value.settings
-        if (!(s.declickAudio || s.normalizeAudio || s.trimSilence)) return
+        if (!(s.declickAudio || s.normalizeAudio || s.trimSilence)) return false
         val pending = all.filter { !it.named && AudioEditor.editable(it) && it.baseName !in waiting }
-        if (pending.isEmpty()) return
+        if (pending.isEmpty()) return false
         val editor = AudioEditor(getApplication(), store)
         var changed = false
         pending.forEachIndexed { i, note ->
@@ -293,6 +296,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             readNotes(store)
             publish(all)
         }
+        return changed
     }
 
     /**
@@ -305,8 +309,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    private suspend fun runPipeline(store: NoteStore, pending: List<Note>) {
-        if (pending.isEmpty()) return
+    /** False when there was nothing to transcribe or name. */
+    private suspend fun runPipeline(store: NoteStore, pending: List<Note>): Boolean {
+        if (pending.isEmpty()) return false
         val pipeline = Pipeline(getApplication(), _state.value.settings, secrets)
         var failure: CloudFailure? = null
         val outage = OutageWatch()
@@ -321,6 +326,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         readNotes(store)
         withContext(Dispatchers.IO) { unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
         publish(all)
+        return true
     }
 
     /** Returns why the cloud service could not be used, or null. */
@@ -523,6 +529,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     analyzeAudio(key)
                 }
             }
+            watchSync()
             driveSync()
         }
     }
@@ -549,6 +556,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     all = all.map { if (it.baseName == key) it.copy(transcript = file) else it }
                     // The saved text is the shown transcript now (the Save button compares against it).
                     _state.update { if (it.selectedKey == key) it.copy(transcript = text) else it }
+                    watchSync()
                     driveSync()
                 }.onFailure { m -> _state.update { it.copy(message = text(R.string.error_save_transcript, m.message)) } }
             }
@@ -571,6 +579,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 publish(all)
                 _state.value.selectedKey?.let { select(it) }
             }
+            watchSync()
             driveSync()
             runPendingRefresh()
         }
@@ -591,6 +600,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             publish(all)
             if (ok) player.renamed(key, newBase, NoteNaming.titleOf(newBase))
             if (_state.value.selectedKey == key) select(if (ok) newBase else key)
+            if (ok && newBase != note.baseName) watchSync()
             driveSync()
         }
     }
@@ -657,10 +667,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { refreshNow() }
     }
 
+    /** The title, transcript or audio of a recording changed here: a watch that kept the recording gets it ([WatchReturn]). */
+    private fun watchSync() = WatchReturn.request(getApplication())
+
     /** Mirrors the audio folder with Google Drive, if the user signed in to Google. Waits for a running refresh or processing run. */
     fun driveSync() {
-        // Every change of the recordings ends here, with Drive on or off.
-        WatchReturn.request(getApplication())
         if (!drive.enabled) return
         viewModelScope.launch {
             lock.withLock {

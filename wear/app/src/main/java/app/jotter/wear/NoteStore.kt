@@ -138,6 +138,9 @@ class NoteStore internal constructor(
         stampSent(note.meta, metaJson(note.header, clock()).toString())
     }
 
+    /** A confirmed note stays on the watch. The phone is told with the recording, so that it sends nothing back for one that is gone. */
+    val keepsSent: Boolean get() = !deleteAfterSync()
+
     /** Called when the phone confirmed the note. */
     fun acknowledge(id: String) {
         synchronized(QUEUE) {

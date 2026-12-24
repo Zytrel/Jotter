@@ -11,6 +11,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 ### Changed
 
 - Windows: the local AI corrects unclear words in long transcripts faster.
+- Android: the phone only contacts the watch when a title, transcript or audio really changed.
 
 ### Fixed
 

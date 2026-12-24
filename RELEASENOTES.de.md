@@ -11,6 +11,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 ### Geändert
 
 - Windows: die lokale KI korrigiert unklare Wörter in langen Transkripten schneller.
+- Android: das Handy meldet sich nur noch bei der Uhr, wenn sich Titel, Transkript oder Audio wirklich geändert haben.
 
 ### Behoben
 

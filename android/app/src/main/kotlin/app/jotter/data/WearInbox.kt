@@ -34,7 +34,8 @@ class WearInbox(private val context: Context) {
         }
         // Stored: noted first, so that nothing after it can make the watch's next attempt store the recording a second time.
         prefs.edit().putLong(header.id, System.currentTimeMillis()).apply()
-        runCatching { WatchCopies(context).add(header.id, node, "$placeholder.${header.ext}", sha, store?.treeUri) }
+        // Only what the watch keeps is followed: title and transcript for a recording it deleted would be sent for nothing.
+        if (header.keeps) runCatching { WatchCopies(context).add(header.id, node, "$placeholder.${header.ext}", sha, store?.treeUri) }
         prune()
     }
 

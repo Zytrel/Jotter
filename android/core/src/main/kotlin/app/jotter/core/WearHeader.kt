@@ -1,6 +1,7 @@
 package app.jotter.core
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.int
@@ -9,7 +10,11 @@ import java.time.LocalDateTime
 import java.time.OffsetDateTime
 
 /** Header line of the Wear OS hand-off (docs/wear-protocol.md, version 1). */
-data class WearHeader(val id: String, val startedAt: OffsetDateTime, val durationMs: Long, val ext: String, val size: Long) {
+data class WearHeader(
+    val id: String, val startedAt: OffsetDateTime, val durationMs: Long, val ext: String, val size: Long,
+    /** False: the watch deletes the recording once it is confirmed, so nothing is sent back for it. Older watch apps do not say. */
+    val keeps: Boolean = true,
+) {
     /** Recording start as the watch's local time. */
     val localStart: LocalDateTime get() = startedAt.toLocalDateTime()
 
@@ -31,7 +36,8 @@ data class WearHeader(val id: String, val startedAt: OffsetDateTime, val duratio
             require(size in 1..MAX_SIZE) { "Size out of range" }
             val started = try { OffsetDateTime.parse(str("startedAt")) } catch (e: Exception) { throw IllegalArgumentException("Bad startedAt", e) }
             val duration = o["durationMs"]?.jsonPrimitive?.long ?: 0L
-            return WearHeader(id, started, duration, ext, size)
+            val keeps = o["keeps"]?.jsonPrimitive?.booleanOrNull ?: true
+            return WearHeader(id, started, duration, ext, size, keeps)
         }
 
         /** Placeholder name "YYYY-MM-DD HHmm" (+ " (2)" ...) that the pipeline later replaces by a title name. */

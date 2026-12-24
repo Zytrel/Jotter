@@ -127,7 +127,7 @@ class DriveManager private constructor(private val app: Application) {
                 val marks = withContext(Dispatchers.IO) { audio() }
                 _state.update { it.copy(syncing = false, error = null, needsSignIn = false, lastSync = this.store.lastSync, audio = marks) }
                 if (report.localChanged) _localChanges.tryEmit(Unit)
-                WatchReturn.request(app)
+                if (report.notesChanged) WatchReturn.request(app)
                 report
             } catch (e: Exception) { fail(e); null }
             finally { _state.update { it.copy(syncing = false) } }   // also when cancelled: "syncing" must not stay on

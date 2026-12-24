@@ -59,4 +59,37 @@ class WatchCopyTest {
         assertNull(saved.cachedAudio(10, 6))
         assertNull(saved.copy(stamp = "10|0").cachedAudio(10, 0))
     }
+
+    @Test fun aLookHasNothingWhileTheWatchHasWhatIsHere() {
+        // The watch confirmed the text, and the audio here is the audio there.
+        val same = saved.copy(sha = "CD", textWant = "t1", textSha = "T1")
+        fun news(c: WatchCopy, audio: Boolean = true) = c.mayHaveNews("folder-a", 10, 5, 12, 5, audio)
+        assertFalse(news(same))
+        assertFalse(same.mayHaveNews("folder-b", 10, 5, 12, 5, true))
+        assertFalse(same.copy(pending = true).mayHaveNews("folder-a", 10, 5, 12, 5, true))
+        // The transcript changed, went away, or its provider gives no time.
+        assertTrue(same.mayHaveNews("folder-a", 10, 5, 13, 5, true))
+        assertTrue(same.mayHaveNews("folder-a", 10, 5, null, null, true))
+        assertTrue(same.copy(textStamp = "a.m4a|12|0").mayHaveNews("folder-a", 10, 5, 12, 0, true))
+        // A rename carries the new title.
+        assertTrue(same.copy(name = "b.m4a").mayHaveNews("folder-a", 10, 5, 12, 5, true))
+        // Sent before, not confirmed yet.
+        assertTrue(news(same.copy(textSha = "")))
+    }
+
+    @Test fun editedAudioIsNewsOnlyWhenItGoesBack() {
+        val edited = saved.copy(textWant = "t1", textSha = "t1")   // the watch holds AB, the file here is CD
+        assertTrue(edited.mayHaveNews("folder-a", 10, 5, 12, 5, audio = true))
+        assertFalse(edited.mayHaveNews("folder-a", 10, 5, 12, 5, audio = false))
+        // A file that changed since it was read may be different audio.
+        assertTrue(edited.copy(sha = "CD").mayHaveNews("folder-a", 11, 5, 12, 5, audio = true))
+        assertFalse(edited.copy(sha = "CD").mayHaveNews("folder-a", 11, 5, 12, 5, audio = false))
+    }
+
+    @Test fun anOlderCopyIsLookedAtUntilItsFileFailed() {
+        val old = saved.copy(folder = "")
+        assertTrue(old.mayHaveNews("folder-a", 10, 5, 12, 5, audio = false))
+        assertFalse(old.copy(miss = "folder-a|a.m4a|10|5").mayHaveNews("folder-a", 10, 5, 12, 5, audio = false))
+        assertTrue(old.copy(miss = "folder-a|a.m4a|10|5").mayHaveNews("folder-a", 10, 6, 12, 5, audio = false))
+    }
 }

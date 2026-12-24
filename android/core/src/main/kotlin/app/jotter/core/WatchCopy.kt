@@ -29,6 +29,24 @@ data class WatchCopy(
         return copy(folder = uri, stamp = "", textStamp = "")
     }
 
+    /** What a look compares title and transcript with: the name carries the title, the transcript file (null: none) its size and time. */
+    fun textStampOf(transcriptSize: Long?, transcriptModified: Long?) = "$name|$transcriptSize|$transcriptModified"
+
+    /**
+     * Whether a look can have anything for the watch, told from the folder listing alone: the audio file ([size], [modified]),
+     * its transcript, and with [audio] the edited audio that goes back. False: the watch has what is here, so the phone does not
+     * get in touch with it.
+     */
+    fun mayHaveNews(uri: String, size: Long, modified: Long, transcriptSize: Long?, transcriptModified: Long?, audio: Boolean): Boolean {
+        if (!mayBeIn(uri)) return false
+        // An older entry is matched to its file first, unless this very file failed that before.
+        if (folder.isEmpty()) return missKey(uri, size, modified).let { it.isEmpty() || it != miss }
+        // A provider that gives no time for the transcript cannot say that it is unchanged.
+        if (textStampOf(transcriptSize, transcriptModified) != textStamp || transcriptModified == 0L) return true
+        if (!textWant.equals(textSha, ignoreCase = true)) return true
+        return audio && cachedAudio(size, modified)?.equals(sha, ignoreCase = true) != true
+    }
+
     /** A provider without a modification time cannot identify a same-size edit. */
     fun cachedAudio(size: Long, modified: Long): String? =
         fileSha.takeIf { modified > 0 && stamp == "$size|$modified" && it.isNotEmpty() }
