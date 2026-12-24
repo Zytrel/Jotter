@@ -37,7 +37,7 @@ Both apps must use the same **application id** (`app.jotter` on the phone, `app.
 ### Header (one JSON line)
 
 ```json
-{"v":1,"id":"3f2b7c0e-6c1f-4f2e-9a43-1f0f7d3b5a10","startedAt":"2026-12-07T06:15:30+01:00","durationMs":48210,"ext":"m4a","size":412345,"source":"wear"}
+{"v":1,"id":"3f2b7c0e-6c1f-4f2e-9a43-1f0f7d3b5a10","startedAt":"2026-12-07T06:15:30+01:00","durationMs":48210,"ext":"m4a","size":412345,"source":"wear","keeps":true}
 ```
 
 | Field | Type | Meaning |
@@ -49,6 +49,7 @@ Both apps must use the same **application id** (`app.jotter` on the phone, `app.
 | `ext` | string | File extension without dot. Version 1: `m4a`. |
 | `size` | int | Byte length of the audio that follows the header line. |
 | `source` | string | Always `wear`. |
+| `keeps` | bool | Optional. `false`: the watch deletes the recording once it is confirmed ("Delete after sync"), so the phone sends nothing back for it. Missing (older watch app) counts as `true`. |
 
 ## What the phone does
 
@@ -75,6 +76,8 @@ The link follows the folder where the recording was saved, including recordings 
 
 Everything in this section and the next goes only to a watch that is in reach and declares the capability `jotter_watch_copies` (`CapabilityClient.getCapability("jotter_watch_copies", FILTER_REACHABLE)`). An older watch app does not answer these messages, and a watch out of reach cannot: without the check the phone would read and send everything again each time it looks. The phone also remembers what it worked out for a file (the audio's SHA-256, the text's payload) with the file's size and time, so a look reads only files that changed.
 
+The phone gets in touch with the watch only for a real difference. It looks after a title, transcript or audio changed on the phone (a watch recording was processed, an edit in the app, a Drive sync that brought a recording, name or transcript), when the option above is switched on, and when the watch asks with `check`; not at the start of the app, on a refresh of the list or after a Drive sync without such a change. A look first compares one listing of the audio folder with what the watches confirmed. While that shows no difference, it ends there: no search for the watch, no message.
+
 | Path | Direction | Kind | Payload |
 |---|---|---|---|
 | `/jotter/offer/v1` | phone to watch | message | `id` |
@@ -84,7 +87,7 @@ Everything in this section and the next goes only to a watch that is in reach an
 | `/jotter/replaced/v1` | watch to phone | message | `id sha256` |
 | `/jotter/check/v1` | watch to phone | message | empty: look for changes now |
 
-The watch does not answer an offer while the recording is still queued or open in the player; the phone offers it again after its next change, sync or start, and when the watch asks with `check`. The watch asks when its app is opened (at most once a minute, and only while it keeps a sent recording). The phone then looks as after a change of its own and sends only what differs, titles and transcripts included; an older phone app ignores the message. The new audio is written beside the old file and renamed over it only when size and SHA-256 match and the recording is still kept, so a broken transfer leaves the old one and a deleted recording does not come back. A `durationMs` of 0 (the phone could not read the length) leaves the length the watch knows. Recordings received before the phone app had this are not known to it and are not replaced.
+The watch does not answer an offer while the recording is still queued or open in the player; the phone offers it again at its next look (see above). The watch asks when its app is opened (at most once a minute, and only while it keeps a sent recording). The phone then looks as after a change of its own and sends only what differs, titles and transcripts included; an older phone app ignores the message. The new audio is written beside the old file and renamed over it only when size and SHA-256 match and the recording is still kept, so a broken transfer leaves the old one and a deleted recording does not come back. A `durationMs` of 0 (the phone could not read the length) leaves the length the watch knows. Recordings received before the phone app had this are not known to it and are not replaced.
 
 ## Titles and transcripts
 

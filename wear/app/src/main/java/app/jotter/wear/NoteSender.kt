@@ -96,7 +96,7 @@ class NoteSender(private val context: Context) {
         val channel = channels.openChannel(node.id, Protocol.NOTE_PATH).await()
         try {
             channels.getOutputStream(channel).await().use { out ->
-                out.write(note.header.encode(note.audio.length()))
+                out.write(note.header.encode(note.audio.length(), store.keepsSent))
                 note.audio.inputStream().use { it.copyTo(out) }
                 out.flush()
             }

@@ -80,6 +80,9 @@ data class DriveSyncReport(
     /** Untouched originals of recordings edited elsewhere, fetched from Drive into the Backup folder (Restore works here then). */
     val originals: Int = 0,
 ) {
+    /** A recording, its name or its transcript changed here: what a watch that kept the recording shows. */
+    val notesChanged get() = downloaded + renamed + paired > 0
+
     /** The audio folder's content changed (the note list has to be read again). */
     val localChanged get() = downloaded + renamed + removedLocally + paired + originals > 0 || dotsCleared
 }

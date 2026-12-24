@@ -35,7 +35,10 @@ object WatchReturn {
 
     private fun settings(context: Context) = SettingsStore(context).load()
 
-    /** Call after recordings may have changed, and when the watch asks. Waits a moment, so that a run of changes leads to one look. */
+    /**
+     * Call after the title, transcript or audio of recordings changed, and when the watch asks. Waits a moment, so that a run of
+     * changes leads to one look. The look itself gets in touch with a watch only when it has something for it ([Worker]).
+     */
     fun request(context: Context) {
         val app = context.applicationContext
         if (WatchCopies(app).isEmpty() || !settings(app).folderSet) return
@@ -51,12 +54,16 @@ object WatchReturn {
             val settings = settings(app)
             if (!settings.folderSet) return Result.success()
             val copies = WatchCopies(app)
-            // Only for watches that are in reach and answer: one out of reach, or an older watch app, would otherwise have every
-            // transcript read and sent again with each look. They are asked at the next change, sync or start of the app, or
-            // when the watch app is opened ([WearReplace.CHECK_PATH]).
-            val inReach = runCatching { watches(app) }.getOrElse { Log.i(TAG, "Cannot look for the watch: ${it.message}"); return Result.success() }
-            if (inReach.isEmpty()) return Result.success()
             val store = NoteStore(app, settings.folderUri).takeIf { it.available } ?: return Result.success()
+            // First what one folder listing tells, without reading a file: while the watches have what is here, they are not
+            // looked for and nothing is sent.
+            val due = runCatching { withNews(copies, store, settings.watchReturn) }.getOrElse { return Result.success() }
+            if (due.isEmpty()) return Result.success()
+            // Only for watches that are in reach and answer: one out of reach, or an older watch app, would otherwise have every
+            // transcript read and sent again with each look. They are asked at the next change, or when the watch app is opened
+            // ([WearReplace.CHECK_PATH]).
+            val inReach = runCatching { watches(app) }.getOrElse { Log.i(TAG, "Cannot look for the watch: ${it.message}"); return Result.success() }
+            if (inReach.none { it in due }) return Result.success()
             val messages = mutableListOf<Message>()
             // Not while a recording is being rewritten.
             WearProcessWorker.processLock.withLock {
@@ -91,12 +98,24 @@ object WatchReturn {
             return Result.success()
         }
 
+        /** The watches that may not have what is here now ([WatchCopy.mayHaveNews]). */
+        private fun withNews(copies: WatchCopies, store: NoteStore, audio: Boolean): Set<String> {
+            val known = copies.all().filter { it.mayBeIn(store.treeUri) }
+            if (known.isEmpty()) return emptySet()
+            val files = store.watchFiles()
+            return known.filter { copy ->
+                val file = files[copy.name] ?: return@filter false
+                val transcript = files[copy.name.substringBeforeLast('.') + ".txt"]
+                copy.mayHaveNews(store.treeUri, file.size, file.modified, transcript?.size, transcript?.modified, audio)
+            }.mapTo(HashSet()) { it.node }
+        }
+
         /** The title and transcript for the watch when it does not have them as they are now. */
         private fun textMessage(store: NoteStore, copies: WatchCopies, copy: WatchCopy, transcript: NoteStore.Entry?): Message? {
             val base = copy.name.substringBeforeLast('.')
             // The title is part of the name, the text is the transcript file: while neither changed, the payload is the one
             // worked out before. (A provider that gives no time for a file cannot say so.)
-            val stamp = "${copy.name}|${transcript?.size}|${transcript?.modified}"
+            val stamp = copy.textStampOf(transcript?.size, transcript?.modified)
             val unchanged = stamp == copy.textStamp && transcript?.modified != 0L
             if (unchanged && copy.textWant.equals(copy.textSha, ignoreCase = true)) return null
             val title = if (NoteNaming.isAlreadyNamed(base)) NoteNaming.titleOf(base) else ""
