@@ -187,6 +187,29 @@
       </Setter>
     </Style>
 
+    <!-- "Save changes" under an edited transcript and behind an edited title: gold, so an open edit is hard to miss. -->
+    <Style x:Key="SaveButton" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource OnGold}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="Padding" Value="16,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Visibility" Value="Collapsed"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="B" Background="{DynamicResource Gold}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.88"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <!-- Filter pill in the list header ("Unread 3"): outlined, gold outline while on. -->
     <Style x:Key="PillToggle" TargetType="ToggleButton">
       <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
@@ -419,7 +442,7 @@
       <Grid x:Name="NotePage" Grid.Column="2">
         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <Grid MaxWidth="760" Margin="48,26,48,14">
-          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <DockPanel>
             <Button x:Name="DeleteBtn" DockPanel.Dock="Right" Style="{StaticResource DangerIconButton}" Width="32" Height="32" Margin="6,0,0,0" Click="Delete_Click">
               <Path Stroke="{Binding Foreground, ElementName=DeleteBtn}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
@@ -445,13 +468,17 @@
               </WrapPanel>
             </WrapPanel>
           </DockPanel>
-          <!-- The title is edited in place: Enter or leaving the box renames the note, Esc cancels. -->
-          <TextBox x:Name="TitleBox" Grid.Row="1" Style="{StaticResource PageText}" Margin="0,12,0,0" FontFamily="{StaticResource SerifDisplay}" FontSize="32"
-                   TextWrapping="Wrap" MaxLines="3" PreviewKeyDown="TitleBox_KeyDown" LostKeyboardFocus="TitleBox_LostFocus"/>
+          <!-- The title is edited in place: Enter or the button behind it renames the note, Esc cancels. The box is only as wide as its text (see FitTitle). -->
+          <DockPanel x:Name="TitleRow" Grid.Row="1" Margin="0,12,0,0" LastChildFill="False" SizeChanged="TitleRow_SizeChanged">
+            <TextBox x:Name="TitleBox" DockPanel.Dock="Left" Style="{StaticResource PageText}" MinWidth="120" FontFamily="{StaticResource SerifDisplay}" FontSize="32"
+                     TextWrapping="Wrap" MaxLines="3" PreviewKeyDown="TitleBox_KeyDown" LostKeyboardFocus="TitleBox_LostFocus" TextChanged="Title_Changed"/>
+            <Button x:Name="TitleSaveBtn" DockPanel.Dock="Left" Style="{StaticResource SaveButton}" Height="24" Padding="10,0" FontSize="12" Margin="16,0,0,9" VerticalAlignment="Bottom" Click="TitleSave_Click"/>
+          </DockPanel>
           <Border Grid.Row="2" Width="44" Height="2" CornerRadius="1" Background="{DynamicResource Gold}" HorizontalAlignment="Left" Margin="0,12,0,16"/>
           <TextBox x:Name="TranscriptBox" Grid.Row="3" Style="{StaticResource PageText}" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                    FontFamily="{StaticResource Serif}" FontSize="18" Block.LineHeight="29" VerticalContentAlignment="Top"
-                   TextChanged="Transcript_Changed" LostKeyboardFocus="Transcript_LostFocus"/>
+                   TextChanged="Transcript_Changed"/>
+          <Button x:Name="TranscriptSaveBtn" Grid.Row="4" Style="{StaticResource SaveButton}" HorizontalAlignment="Right" Margin="0,8,0,0" Click="TranscriptSave_Click"/>
         </Grid>
 
         <!-- Player: back 5 s, play / pause, forward 5 s, position, waveform (click or drag to jump, also while stopped), length, speed -->

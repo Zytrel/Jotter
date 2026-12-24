@@ -15,6 +15,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 ### Changed
 
 - Windows: the Auto-transcribe switch no longer shows a long text when the mouse rests on it.
+- Windows: an edited transcript or title is saved with "Save changes" (or Ctrl+S), as on Android, and no longer by itself. Jotter asks before unsaved edits are lost.
 
 ### Fixed
 
