@@ -93,9 +93,10 @@ public class AudioTools : IAudioTools
     /// Decodes the whole file (call off the UI thread). <paramref name="slices"/> sets the waveform resolution; returns null
     /// when <paramref name="cancelled"/> says so. <paramref name="findThumps"/> also counts the thumps (<see cref="AudioAnalysis.Thumps"/>);
     /// with <paramref name="declick"/> the gain and the part to keep are measured as they will be after the thumps are
-    /// turned down. The waveform always shows the file as it is.
+    /// turned down. The waveform always shows the file as it is. With <paramref name="aside"/> a copy is decoded instead of the
+    /// recording (see <see cref="CopyAside"/>): for reading while a run may rename or replace the recording.
     /// </summary>
-    public static AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false)
+    public static AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false, bool aside = false)
     {
         var file = new FileInfo(path);
         var key = $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|{slices}|{declick}|{findThumps}";
@@ -107,12 +108,18 @@ public class AudioTools : IAudioTools
             return Measured[key] = new AudioAnalysis(saved.Peaks, saved.Gain, saved.Keep, saved.Thumps) { GainTrimmed = saved.GainTrimmed };
         }
         ThumpGains? thumps = null;
-        if (declick || findThumps)
+        AudioAnalysis? a;
+        var source = aside ? CopyAside(path) : path;
+        try
         {
-            thumps = FindThumps(path, cancelled);
-            if (cancelled()) return null;
+            if (declick || findThumps)
+            {
+                thumps = FindThumps(source, cancelled);
+                if (cancelled()) return null;
+            }
+            a = Analyze(source, slices, cancelled, declick ? thumps : null);
         }
-        var a = Analyze(path, slices, cancelled, declick ? thumps : null);
+        finally { if (aside) try { File.Delete(source); } catch { /* a leftover in the temp folder harms nothing */ } }
         if (a == null) return null;
         a = a with { Thumps = thumps?.Count ?? 0 };
         if (Measured.Count > 200) Measured.Clear();
@@ -123,6 +130,23 @@ public class AudioTools : IAudioTools
             Store.Write(stamp, question, new AnalysisStore.Entry(a.Peaks, a.Gain, a.GainTrimmed, a.Keep, a.Thumps));
         }
         return a;
+    }
+
+    /// <summary>
+    /// Copies a recording into the temp folder, so that decoding it (seconds for a long one) does not hold the recording open.
+    /// The recording is open only while the bytes are copied, and shared so that a rename goes through even then.
+    /// </summary>
+    static string CopyAside(string path)
+    {
+        var copy = Path.Combine(Path.GetTempPath(), $"jotter-wave-{Guid.NewGuid():N}{Path.GetExtension(path)}");
+        try
+        {
+            using var from = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan);
+            using var to = new FileStream(copy, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16);
+            from.CopyTo(to);
+        }
+        catch { try { File.Delete(copy); } catch { } throw; }
+        return copy;
     }
 
     static AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, ThumpGains? thumps)

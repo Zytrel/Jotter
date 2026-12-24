@@ -617,6 +617,30 @@ public class MainPresenterTests : IDisposable
         Assert.EndsWith(Strings.Get("ProcessingOff"), view.Header.Status);
     });
 
+    [Fact] public void A_note_chosen_during_a_run_shows_its_waveform_read_from_a_copy() => ui.Run(async () =>
+    {
+        Note(Dentist, "Call the dentist tomorrow."); Note(Milk, "Buy milk.");
+        File.WriteAllText(Path.Combine(folder, "Recording 7.m4a"), "audio");
+        settings.AutoTranscribe = true;
+        platform.Helper = () => new HostedModelTests.FakeHost((_, _, _) => new TaskCompletionSource<HostMessage>().Task);   // the model never answers
+        var p = Create();
+        var run = p.LoadedAsync();
+        await TestUi.Until(() => view.Strip.Contains("progress"), "the run transcribes");
+        // The run may rename and rewrite recordings at any time, so the waveform must not hold the recording open: a copy is measured.
+        view.SelectedNote = Dentist;
+        await TestUi.Until(() => view.WavePeaks != null, "the waveform is shown during the run");
+        view.SelectedNote = Milk;
+        Assert.Null(view.WavePeaks);
+        await TestUi.Until(() => view.WavePeaks != null, "the waveform of the next note is shown during the run");
+        lock (platform.Lab.Measured) Assert.Equal([(Dentist, true), (Milk, true)], platform.Lab.Measured);
+        p.TogglePause();
+        await run;
+        // After the run, recordings are measured directly again.
+        view.SelectedNote = Dentist;
+        await TestUi.Until(() => view.WavePeaks != null, "the waveform is shown after the run");
+        lock (platform.Lab.Measured) Assert.Equal((Dentist, false), platform.Lab.Measured[^1]);
+    });
+
     // ---- Window, tray and settings ----
 
     [Fact] public void Closing_hides_in_the_tray_when_that_is_chosen_and_says_so_once() => ui.Run(async () =>

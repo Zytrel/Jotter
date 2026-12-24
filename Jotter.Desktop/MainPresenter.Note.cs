@@ -133,17 +133,20 @@ public sealed partial class MainPresenter
             view.WavePeaks = null;
             view.HideAudioActions();
         }
-        if (name == null || scanning) return;
+        if (name == null) return;
         string path;
         try { path = AudioPath(name); } catch { return; }
         peaksNote = name;
         var token = probes.Token;
         var declick = settings.DeclickAudio;   // the offers must match what an edit will do
+        // A run renames and rewrites recordings and must never find one held open by us. So during a run the waveform is
+        // measured from a copy. (It used to wait for the end of the run: no waveform for minutes while a local model worked.)
+        var aside = scanning;
         peaksTask = Task.Run(() =>
         {
             try
             {
-                var a = lab.Analyze(path, 400, () => token.IsCancellationRequested || peaksNote != name, declick, findThumps: true);
+                var a = lab.Analyze(path, 400, () => token.IsCancellationRequested || peaksNote != name, declick, findThumps: true, aside: aside);
                 if (a == null || token.IsCancellationRequested) return;
                 var edit = ReadAudioEdit(path);
                 ui.Post(() =>
@@ -152,7 +155,13 @@ public sealed partial class MainPresenter
                     ShowAnalysis(name, a, edit);
                 });
             }
-            catch (Exception ex) { Log.Error("Reading the waveform failed for " + name, ex); }
+            catch (Exception ex)
+            {
+                // During a run the recording may just have been renamed or replaced: the end of the run reads it again.
+                if (aside && ex is IOException or UnauthorizedAccessException) Log.Info($"Waveform of {name} not read during the run: {ex.Message}");
+                else Log.Error("Reading the waveform failed for " + name, ex);
+                ui.Post(() => { if (peaksNote == name && !token.IsCancellationRequested) peaksNote = null; });   // may be tried again
+            }
         });
     }
 
