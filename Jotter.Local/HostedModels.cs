@@ -304,7 +304,7 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
         {
             try
             {
-                var request = new HostMessage { Op = "warm", ModelDir = modelDir, Flag = UsesGpu };
+                var request = new HostMessage { Op = "warm", ModelDir = modelDir, Flag = UsesGpu, System = TextTasks.LocalTitlePrompt };   // a title comes next
                 var result = await host.RequestAsync(request, null, Silence, _ => { }, askRepair, Download, CancellationToken.None);
                 Failed = result.Flag;
                 onGpu = result.UsingGpu;

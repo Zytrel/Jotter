@@ -125,7 +125,7 @@ public static class ModelHost
             llm ??= new LocalLlm(r.ModelDir!, p => calls.Report(p), (p, why) => calls.AskRepair(p, why), gpu, r.Flag, (url, path, kind, c) => calls.Download(url, path, kind, c));
             if (r.Op == "warm")   // load only: Jotter sends it while the speech model is still at work
             {
-                await llm.LoadAsync(ct);
+                await llm.LoadAsync(ct, r.System);
                 return new() { Op = "result", Flag = llm.Failed, UsingGpu = llm.OnGpu };
             }
             var answer = await llm.AskAsync(r.System!, r.Text!, r.Number, ct);
