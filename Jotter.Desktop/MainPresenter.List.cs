@@ -1,0 +1,201 @@
+using Jotter.Core;
+
+namespace Jotter.Desktop;
+
+// The list of notes: what is in the folder, what the search and the "Unread" filter leave of it, and the marks of the entries.
+public sealed partial class MainPresenter
+{
+    /// <summary>Redraws the list entries (gold "new" dots, tooltip language) without touching the selection.</summary>
+    void RefreshDots()
+    {
+        NoteRows.IsUnread = unread.IsUnread;
+        NoteRows.IsStarred = IsStarred;
+        RefreshRows();
+        UpdateListHeader();
+    }
+    bool refreshingDots;
+
+    /// <summary>Starred notes: protected from deleting; shared through Drive.</summary>
+    readonly Stars stars = new();
+
+    bool IsStarred(string name)
+    {
+        try { return stars.IsStarred(name); }
+        catch (Exception ex) { Log.Error("Reading the stars failed", ex); return false; }   // deleting reads them again and fails there
+    }
+
+    public async Task ToggleStarAsync(string name)
+    {
+        try { stars.Set(name, !stars.IsStarred(name)); }
+        catch (Exception ex)
+        {
+            Log.Error("Saving the star failed for " + name, ex);
+            await view.AskAsync(ex.Message);
+            return;
+        }
+        RefreshRows();
+        SyncSoon();
+    }
+
+    string? Selected => view.SelectedNote;
+
+    bool HasAudio(string name) => NoteFiles.FindAudio(folder, name) != null;
+
+    string AudioPath(string name) => NoteFiles.FindAudio(folder, name) ?? throw new FileNotFoundException("No recording for " + name);
+
+    // The list shows the notes that pass the search box and the "Unread" filter; allNames is everything in the folder.
+    List<string> allNames = new();
+    string listedFolder = "";
+    readonly Dictionary<string, (DateTime Written, string Text)> searchTexts = new();   // transcripts read for the search, by note name
+    List<string>? listed;   // the notes the list shows
+
+    void RefreshList()
+    {
+        var sel = Selected;
+        if (!AudioFolder.IsUsable(folder))
+        {
+            recordingCount = null; allNames = new();
+            if (listed is { Count: > 0 }) SetNotes(new List<string>());
+            UpdateListHeader();
+            return;
+        }
+        if (listedFolder != folder) { listedFolder = folder; NoteRows.Durations.Clear(); searchTexts.Clear(); }   // same names in another folder are other notes
+        // (the unread state is synced below, once the names are known)
+        var files = NoteProcessor.ListFiles(folder);
+        recordingCount = files.Count(NoteFiles.IsAudio);
+        allNames = NoteFiles.Names(files);
+        var unreadBefore = unread.Count;
+        var dotsChanged = unread.Sync(folder, allNames);
+        if (!IsVisible && unread.Count > unreadBefore) SetBadge(true);   // new notes while hidden in the tray
+        if (sel != null && IsVisible && unread.MarkRead(sel)) dotsChanged = true;   // the note on screen is not "new" any more
+        var statuses = ScanPlan.Build(files, noSpeech).Statuses(failedFiles);
+        if (statuses.Count != NoteRows.Statuses.Count || statuses.Except(NoteRows.Statuses).Any()) dotsChanged = true;   // the rows are redrawn
+        NoteRows.Statuses = statuses;
+        var names = Filtered(allNames, keep: sel);
+        if (listed is { } current && current.SequenceEqual(names))
+        {
+            if (dotsChanged) RefreshDots();
+            // Same notes as shown: re-setting the list would stop playback and reload the transcript (caret jumps) after every
+            // processed file. Only pick up a transcript that was written meanwhile for the shown note.
+            if (sel != null && shownNote == sel && !transcriptDirty)
+            {
+                var txt = Path.Combine(folder, sel + ".txt");
+                var text = File.Exists(txt) ? File.ReadAllText(txt) : "";
+                if (text != view.TranscriptText) SetTranscript(sel, text);
+            }
+            UpdateHeader();
+            UpdateListHeader();
+            StartDurationScan(names);
+            return;
+        }
+        NoteRows.IsUnread = unread.IsUnread;
+        NoteRows.IsStarred = IsStarred;
+        SetNotes(names);
+        if (sel != null && names.Contains(sel)) view.SelectedNote = sel;
+        UpdateHeader();
+        UpdateListHeader();
+        StartDurationScan(names);
+    }
+
+    /// <summary>Shows these notes, grouped by day (today, yesterday, earlier).</summary>
+    void SetNotes(List<string> names)
+    {
+        if (!SaveTranscript()) return; // replacing the list clears the selection
+        listed = names;
+        view.SetNotes(names);
+    }
+
+    /// <summary>
+    /// The notes that match the search text (in the title or in the transcript) and, with the filter on, are unread. The note
+    /// that is open stays listed even when it was just read, so it does not vanish under the cursor.
+    /// </summary>
+    List<string> Filtered(List<string> names, string? keep)
+    {
+        // Every word must be found (in the title or the transcript); case and accents do not matter (see NoteSearch). The
+        // redesign had replaced this with one plain substring, so "kleingeld automat" or "munze" found nothing.
+        var terms = NoteSearch.Terms(view.SearchText);
+        var unreadOnly = view.UnreadOnly;
+        if (terms.Length == 0 && !unreadOnly) return names;
+        return names.Where(n => (!unreadOnly || unread.IsUnread(n) || n == keep) && NoteSearch.Matches(n, () => TranscriptOf(n), terms)).ToList();
+    }
+
+    /// <summary>The transcript of a note for the search: the text box for the shown note (it may hold unsaved edits), otherwise the .txt, read again only when it changed.</summary>
+    string TranscriptOf(string name)
+    {
+        if (name == shownNote) return view.TranscriptText;
+        try
+        {
+            var txt = new FileInfo(Path.Combine(folder, name + ".txt"));
+            if (!txt.Exists) return "";
+            if (searchTexts.TryGetValue(name, out var cached) && cached.Written == txt.LastWriteTimeUtc) return cached.Text;
+            var text = File.ReadAllText(txt.FullName);
+            searchTexts[name] = (txt.LastWriteTimeUtc, text);
+            return text;
+        }
+        catch { return ""; }
+    }
+
+    /// <summary>Applies the search box and the "Unread" filter to the notes that are already known (no new look at the folder).</summary>
+    /// <param name="keepOpen">false when the user switches the filter: it then shows the unread notes only, also when the open note is not one of them.</param>
+    public void ApplyFilter(bool keepOpen = true)
+    {
+        var sel = Selected;
+        var names = Filtered(allNames, keep: keepOpen ? sel : null);
+        if (listed is not { } current || !current.SequenceEqual(names))
+        {
+            SetNotes(names);
+            if (sel != null && names.Contains(sel)) view.SelectedNote = sel;
+        }
+        UpdateListHeader();
+    }
+
+    /// <summary>"Unread 3" on the filter, and the "nothing found" text when a search or the filter leaves the list empty.</summary>
+    void UpdateListHeader()
+    {
+        var filtering = view.SearchText.Trim().Length > 0 || view.UnreadOnly;
+        view.ShowListHeader(allNames.Count(unread.IsUnread), filtering && (listed?.Count ?? 0) == 0);
+    }
+
+    // ---- Lengths for the list and the waveform of the open note: read in the background ----
+    // Both open recordings for a moment. Renaming, deleting and processing must never find a file held open by them, so
+    // ReleaseAudioProbes stops both and waits until the files are closed.
+    CancellationTokenSource probes = new();
+    Task? durationTask, peaksTask;
+    string? peaksNote;
+
+    void ReleaseAudioProbes()
+    {
+        probes.Cancel();
+        try { Task.WaitAll(new[] { durationTask, peaksTask }.Where(t => t != null).Cast<Task>().ToArray(), 3000); } catch { /* the tasks report nothing */ }
+        durationTask = peaksTask = null; peaksNote = null;
+        probes = new CancellationTokenSource();
+    }
+
+    /// <summary>Reads the length of the recordings that have none yet, for the second line of the list entries.</summary>
+    void StartDurationScan(List<string> names)
+    {
+        if (scanning || driveSyncing || durationTask is { IsCompleted: false }) return;
+        var todo = names.Where(n => NoteNaming.IsAlreadyNamed(n) && !NoteRows.Durations.ContainsKey(n)).ToList();
+        if (todo.Count == 0) return;
+        var dir = folder; var token = probes.Token;
+        durationTask = Task.Run(() =>
+        {
+            int done = 0;
+            foreach (var n in todo)
+            {
+                if (token.IsCancellationRequested) return;
+                try { NoteRows.Durations[n] = NoteFiles.FindAudio(dir, n) is { } path ? platform.AudioPlayer.Duration(path) : TimeSpan.Zero; }
+                catch { NoteRows.Durations[n] = TimeSpan.Zero; }   // unreadable: the entry simply shows no length
+                if (++done % 40 == 0) ui.Post(RefreshRows);
+            }
+            ui.Post(RefreshRows);
+        });
+    }
+
+    /// <summary>Redraws the list entries without counting as a new selection.</summary>
+    void RefreshRows()
+    {
+        refreshingDots = true;
+        try { view.RefreshRows(); } finally { refreshingDots = false; }
+    }
+}

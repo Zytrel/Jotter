@@ -1,4 +1,4 @@
-namespace Jotter.App;
+namespace Jotter.Desktop;
 
 /// <summary>Minimal English/German UI localization. English is the default.</summary>
 public static class Strings

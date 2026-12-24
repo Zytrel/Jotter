@@ -1,0 +1,486 @@
+using Jotter.Core;
+using Jotter.Local;
+
+namespace Jotter.Desktop;
+
+// The runs: what transcribes and names recordings, by itself or on a click, and the strip that shows their progress.
+public sealed partial class MainPresenter
+{
+    /// <summary>Token of the run in progress (scan or manual re-transcribe); switching Auto-transcribe off or "Cancel" cancels it.</summary>
+    CancellationTokenSource? runCts;
+
+    // ---- "Cancel" in the progress strip ----
+    CancellationTokenSource? updateCts;   // the download of a model update, which is no processing run
+    bool cancelRequested;   // "Cancel" was clicked; stays set until the strip is used again
+    /// <summary>
+    /// Recordings that were waiting when the user cancelled: they do not start again by themselves. "Re-transcribe", the
+    /// Auto-transcribe switch or the next start take them up again; recordings that arrive later are processed as usual.
+    /// </summary>
+    NoSpeechMemory cancelledFiles = new();
+    bool manualRun;         // the run in progress was started by "Re-transcribe"
+    ProgressKind stripPhase;
+    string phaseText = "";   // what the strip says
+    bool stripOpen;
+
+    /// <summary>"Cancel" in the progress strip.</summary>
+    public void Cancel()
+    {
+        if ((updateCts ?? runCts) is not { } cts || cancelRequested) return;
+        cancelRequested = true;
+        // A cancelled download must not start again for the recordings that wait for that model. (A cancelled run over the
+        // folder notes its own recordings.)
+        if (manualRun && stripPhase is ProgressKind.DownloadingWhisper or ProgressKind.DownloadingLlm) SkipWaiting();
+        Log.Info("Cancelled by the user: " + phaseText);
+        phaseText = Strings.Get("Cancelling");
+        view.StripCancelling(phaseText);   // the model helper can take a few seconds to stop
+        cts.Cancel();
+    }
+
+    void SkipWaiting()
+    {
+        try { foreach (var f in ScanPlan.Build(NoteProcessor.ListFiles(folder), noSpeech).Todo) cancelledFiles.Add(f); }
+        catch (Exception ex) { Log.Error("Looking for waiting recordings failed", ex); }
+    }
+
+    void CloseStrip() { stripOpen = false; view.StripClose(); }
+
+    /// <summary>Once a day: asks the server (HEAD only) whether the chosen models changed and asks before downloading anything.</summary>
+    async Task CheckModelUpdatesAsync()
+    {
+        var want = ModelUpdates.Wanted(settings.CheckModelUpdates, settings.Api.TranscribeEnabled, settings.Api.TextEnabled, settings.UseLlm);
+        if ((!want.Whisper && !want.Llm) || scanning || DateTime.Now - settings.LastModelCheck < TimeSpan.FromHours(24)) return;
+        settings.LastModelCheck = DateTime.Now;
+        try { settings.Save(); } catch { }
+        var modelId = PlannedWhisper().Model;
+        var type = WhisperModels.Get(modelId).Type;
+        var candidates = new List<(string Name, string Url, string Path, ProgressKind Kind)>();
+        if (want.Whisper) candidates.Add(($"Whisper {modelId}", WhisperTranscriber.ModelUrlBase + $"ggml-{WhisperTranscriber.Slug(type)}.bin", Path.Combine(ModelsDir, $"ggml-{type}.bin"), ProgressKind.DownloadingWhisper));
+        if (want.Llm) candidates.Add(("Qwen2.5 3B", LocalLlm.ModelUrl, Path.Combine(ModelsDir, LocalLlm.ModelFile), ProgressKind.DownloadingLlm));
+        foreach (var c in candidates)
+        {
+            var u = await Task.Run(() => ModelUpdates.CheckAsync(c.Name, c.Url, c.Path, CancellationToken.None));
+            if (Ending) return;
+            if (u == null) continue;
+            var key = Path.GetFileName(c.Path) + "|" + (u.RemoteTag != "" ? u.RemoteTag : u.RemoteBytes.ToString());
+            if (settings.IgnoredModelUpdates.Contains(key)) continue;
+            Log.Info($"Model update available: {c.Name} ({u.RemoteBytes} bytes)");
+            var answer = await view.AskAsync(Strings.Get("ModelUpdateQuestion", c.Name, (u.RemoteBytes / 1_000_000).ToString()), Ask.YesNoCancel);
+            if (Ending) return;
+            if (answer == Answer.No) { settings.IgnoredModelUpdates.Add(key); try { settings.Save(); } catch { } continue; }
+            if (answer != Answer.Yes) continue;
+            if (scanning) return;
+            scanning = true; var errors = 0; var last = "";
+            try
+            {
+                curIndex = 1; curTotal = 1; curFile = c.Name; ShowStrip(true); StatusKey = "Working"; SetStatus("");
+                DisposeModels();   // a loaded model keeps its file open, and the new one could not take its place
+                var cancel = (updateCts = new CancellationTokenSource()).Token;
+                await Task.Run(() => ModelUpdates.ApplyAsync(u, c.Kind, Report, cancel));
+                Log.Info($"Model updated: {c.Name}");
+            }
+            catch (OperationCanceledException) when (updateCts?.IsCancellationRequested == true) { Log.Info("Model update cancelled: " + c.Name); }
+            catch (Exception ex) { errors = 1; last = ex.Message; Log.Error("Model update failed for " + c.Name, ex); }
+            finally { scanning = false; updateCts?.Dispose(); updateCts = null; }
+            FinishStrip(errors, last, new List<string>());
+        }
+    }
+
+    /// <summary>Processes all recordings that are not named yet (runs when the app opens or the folder changes).</summary>
+    bool scanningFlag;
+    /// <summary>True while a run is in progress. Changing it refreshes the status lights (they show activity only).</summary>
+    bool scanning
+    {
+        get => scanningFlag;
+        set
+        {
+            if (value && !scanningFlag) lights.ResetFailures();   // a new run: forget the failures of the last one
+            if (value) ReleaseAudioProbes();   // a run renames and rewrites recordings: nothing of ours may hold them open
+            var ended = scanningFlag && !value;
+            if (value != scanningFlag) syncOnly = false;   // whoever starts a run says so if it only syncs
+            scanningFlag = value;
+            if (!value) lights.Activity = null;
+            UpdateLights();
+            if (ended) ui.Post(() => { if (listed is { } shown) StartDurationScan(shown); if (Selected is { } open && view.WavePeaks == null && HasAudio(open)) LoadPeaks(open); });
+            if (ended) WakeWaitingAction();
+            if (ended) ScheduleModelRelease();
+        }
+    }
+
+    /// <summary>True while the run only syncs with Drive (after every edit, every 2 minutes, at the start and end of a scan).</summary>
+    bool syncOnly
+    {
+        get => syncOnlyFlag;
+        set { syncOnlyFlag = value; if (!value) { runWorked = true; WakeWaitingAction(); } }   // real work starts: a waiting action is refused
+    }
+    bool syncOnlyFlag;
+    bool runWorked;    // the run did more than sync (transcribed, renamed, edited): its results go to Drive at its end
+    bool syncWanted;   // a change made by hand during a run asked for a sync: the run's closing sync does it
+    bool uploadsHeld;  // the sync at the start of a run left new recordings for the closing sync, which has to come then
+    TaskCompletionSource? idle;
+    void WakeWaitingAction() { if (idle is { } done) { idle = null; done.TrySetResult(); } }
+    bool actionWaiting;
+
+    /// <summary>
+    /// For an action the user clicked (trim, normalize, restore, re-transcribe). A Drive sync takes a few
+    /// seconds and starts after every edit, so a click in that time used to be dropped with "busy" and
+    /// needed a second one. Now the action waits for the sync and then runs. Real work (transcribing,
+    /// another edit) still refuses it. False when it must not run; a second click while one waits is ignored.
+    /// </summary>
+    async Task<bool> ReadyForActionAsync()
+    {
+        if (actionWaiting) return false;
+        while (scanning)
+        {
+            if (!syncOnly) { SetStatus(Strings.Get("Busy")); return false; }
+            actionWaiting = true;
+            view.AudioActionsEnabled = view.CanRetranscribe = false;   // shows that the click was taken
+            try
+            {
+                idle ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                await idle.Task;
+            }
+            finally
+            {
+                actionWaiting = false;
+                view.AudioActionsEnabled = true;
+                view.CanRetranscribe = Selected != null;
+            }
+        }
+        return !quitting;
+    }
+
+    /// <summary>One run: sync with Google Drive, process what waits (unless Auto-transcribe is off), sync the results. Does nothing while a run is on the way.</summary>
+    public async Task ScanAndProcessAsync()
+    {
+        if (scanning || quitting) return; // a run is already in progress
+        if (autoPaused)
+        {
+            // Nothing is processed, but Google Drive still syncs: new recordings show up, renames and deletions go up. This used
+            // to skip the sync as well, so with "Auto-transcribe" off (the default) Drive was only synced after a manual change.
+            await SyncDriveOnlyAsync();
+            RefreshList(); UpdateHeader();
+            return;
+        }
+        if (modelLoadBlocked) return;   // the model could not be loaded: no new attempt for every folder change, only after Retry or a settings change
+        scanning = true;
+        syncOnly = true;   // until ScanCoreAsync finds recordings to process
+        runWorked = syncWanted = uploadsHeld = false;
+        runCts = new CancellationTokenSource();
+        string? driveWarning = null;
+        try
+        {
+            driveWarning = await SyncDriveAsync(HoldForRun());   // new recordings from Drive first
+            try { await RedoOnlineAsync(); if (!runCts.IsCancellationRequested) await ScanCoreAsync(); syncOnly = true; }   // the scan comes last: its errors stay visible
+            catch (Exception ex)
+            {
+                // E.g. the folder vanished during the run: show it like any other failed run instead of crashing or staying on "working".
+                Log.Error("Scan failed", ex);
+                ShowStrip(false);
+                retryAction = () => _ = ScanAndProcessAsync();
+                FinishStrip(1, ex.Message, Array.Empty<string>());
+            }
+            // Then the results (renamed audio, transcripts, removals) back. Most runs find nothing to do (this also runs every
+            // 2 minutes for Drive): a second sync right after the first would only ask Drive for the same list again.
+            // After "Cancel" (not after switching Auto-transcribe off or closing), what was finished still goes to Drive.
+            if (runCts.IsCancellationRequested && !autoPaused && !quitting && !closed) { runCts.Dispose(); runCts = new CancellationTokenSource(); }
+            // A change made by hand during that closing sync gets one more right after it, like in a run that only syncs.
+            if (runWorked || syncWanted || uploadsHeld)
+                do { syncWanted = false; driveWarning ??= await SyncDriveAsync(); }
+                while (syncWanted && driveWarning == null && !quitting && !runCts.IsCancellationRequested);
+        }
+        finally { scanning = false; runCts.Dispose(); runCts = null; }
+        if (driveWarning != null) ShowDriveWarning(driveWarning);
+    }
+
+    int curIndex, curTotal;
+    string curFile = "";
+
+    /// <summary>Shows the current phase (and percent) in the progress strip. Safe to call from any thread.</summary>
+    readonly PhaseLogFilter phaseLog = new();
+
+    void Report(ProgressInfo p) => ui.Post(() =>
+    {
+        if (scanning) { lights.Activity = p.Kind; }
+        if (cancelRequested) { UpdateLights(); return; }   // the strip says "Cancelling"
+        stripPhase = p.Kind;
+        var pct = p.Percent >= 0 ? $"{p.Percent}%" : "…";
+        phaseText = p.Kind switch
+        {
+            ProgressKind.DownloadingWhisper => Strings.Get("PhaseDownloadWhisper", pct),
+            ProgressKind.DownloadingLlm => Strings.Get("PhaseDownloadLlm", pct),
+            ProgressKind.LoadingModel or ProgressKind.LoadingLlm => Strings.Get("PhaseLoading"),
+            ProgressKind.Transcribing => Strings.Get("PhaseTranscribing", curIndex, curTotal, curFile),
+            ProgressKind.Normalizing => Strings.Get("PhaseNormalizing", curIndex, curTotal),
+            ProgressKind.Correcting => Strings.Get("PhaseCorrecting", curIndex, curTotal),
+            _ => Strings.Get("PhaseTitling", curIndex, curTotal),
+        };
+        UpdateLights();
+        // Cancel is offered for downloads and for work of the local models, not while the online service transcribes.
+        var cancellable = scanning && (updateCts ?? runCts) != null
+            && (p.Kind is ProgressKind.DownloadingWhisper or ProgressKind.DownloadingLlm
+                || !settings.Api.TranscribeEnabled || lights.TranscribeFellBack || lights.Current(LightState()) is Backend.Cpu or Backend.Gpu);
+        view.StripProgress(phaseText, p.Percent, cancellable);
+        if (phaseLog.ShouldLog(p, phaseText)) Log.Info("Phase: " + phaseText);
+    });
+
+    /// <summary>What the Retry button does for the error currently shown (null: no retry offered).</summary>
+    Action? retryAction;
+
+    public void Retry()
+    {
+        modelLoadBlocked = false;
+        var a = retryAction; retryAction = null; view.StripRetryTaken();
+        Log.Info("Retry requested by the user");
+        a?.Invoke();
+    }
+
+    void ShowStrip(bool firstStartHint)
+    {
+        retryAction = null;
+        cancelRequested = false;
+        stripOpen = true;
+        view.StripOpen(firstStartHint ? Strings.Get("FirstStartHint") : null);
+    }
+
+    /// <summary>Ends a run: errors and API warnings stay visible instead of silently returning to "ready".</summary>
+    void FinishStrip(int errors, string lastError, IReadOnlyList<string> warnings)
+    {
+        if (errors > 0 || warnings.Count > 0)
+        {
+            phaseText = errors > 0 ? Strings.Get("DoneWithErrors", errors, lastError) : Strings.Get("DoneWithWarnings", warnings[^1]);
+            view.StripDone(phaseText, errors > 0 && retryAction != null);
+        }
+        else { stripOpen = false; view.StripDone(null, false); }
+        SetReady();
+    }
+
+    readonly NoSpeechMemory noSpeech = new(NoSpeechMemory.DefaultFile);   // recordings without speech that stay (named or starred): not transcribed again on every scan or start
+    readonly NoSpeechMemory failedFiles = new();   // failed files: a folder change alone does not start a run for them
+    readonly HeardStore heardStore = new(HeardStore.DefaultFile);   // transcripts of a collected run that still wait for their title: not made again after Stop, a close or a crash
+
+    async Task ScanCoreAsync()
+    {
+        UpdateHeader();
+        if (!AudioFolder.IsSet(folder)) { SetStatus(Strings.Get("FolderNotSet")); return; }
+        if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); return; }
+        RefreshList();
+        var files = NoteProcessor.ListFiles(folder);   // one listing for all three kinds of work
+        var plan = ScanPlan.Build(files, noSpeech, cancelledFiles);
+        var todo = plan.Todo; var transcribeOnly = plan.TranscribeOnly;
+        if (todo.Count == 0) { SetReady(); CloseStrip(); return; }
+        syncOnly = false;   // real work from here on: a clicked action is refused, not queued
+
+        var api = settings.Api;
+        var firstStart = (!api.TranscribeEnabled && !File.Exists(Path.Combine(ModelsDir, "ggml-" + WhisperModels.Get(PlannedWhisper().Model).Type + ".bin")))
+                         || (settings.UseLlm && !api.TextEnabled && !File.Exists(Path.Combine(ModelsDir, LocalLlm.ModelFile)));
+        ShowStrip(firstStart);
+        StatusKey = "Working"; SetStatus("");
+
+        await using var svc = CreateServices(waiting: todo.Count - transcribeOnly.Count);
+        heardStore.Prune();
+        curTotal = todo.Count;
+        var token = runCts!.Token;
+        var result = await NoteRunner.RunAsync(plan, svc.Proc, noSpeech, failedFiles, () => autoPaused || token.IsCancellationRequested || quitting || closed, token,
+            onStart: (index, total, path) => { curIndex = index; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Transcribing)); },
+            onNewProcessed: _ => { if (!IsVisible) { hiddenProcessed++; SetBadge(true); } },
+            onError: _ => MarkFailed(),
+            afterEach: RefreshList,
+            collect: svc.Collect,
+            onFinishStart: (index, total, path) => { curIndex = index; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Titling)); },
+            kept: heardStore);
+        int errors = result.Errors; string lastError = result.LastError;
+        if (timingsChanged) { timingsChanged = false; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } }
+        if (result.ModelLoadBlocked) modelLoadBlocked = true;
+        // The card did its work: an earlier hang was a single one.
+        if (settings.GpuHangs > 0 && whisperCache is { UsingGpu: true }) { settings.GpuHangs = 0; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } }
+        RefreshList();   // a run that stopped early has not redrawn its last file
+        if (autoPaused || token.IsCancellationRequested)
+        {
+            if (!autoPaused) foreach (var path in todo.Where(File.Exists)) cancelledFiles.Add(path);   // the finished ones are renamed or have their text
+            CloseStrip(); SetReady(); return;
+        }
+        // Failed recordings keep their old name, so a new scan picks up exactly those (plus anything new).
+        if (errors > 0) retryAction = () => _ = ScanAndProcessAsync();
+        FinishStrip(errors, lastError, svc.Warnings);
+    }
+
+    /// <summary>
+    /// Transcribes the notes again that the local model did only because the online service was away. Part of an automatic run, so
+    /// it never happens with Auto-transcribe off. Failures only go to the log: the note has its local transcript.
+    /// </summary>
+    async Task RedoOnlineAsync()
+    {
+        if (autoPaused || quitting || !ProcessingActive || !settings.Api.TranscribeEnabled || !AudioFolder.IsUsable(folder)
+            || playback != null || view.HasOpenDialog || !redo.IsDue(folder)) return;
+        var dir = folder;
+        var todo = (await Task.Run(() => redo.Take(dir, sources))).Where(w => !InUse(w, starting: true) && !cancelledFiles.Contains(w.AudioPath)).ToList();
+        if (todo.Count == 0 || autoPaused || quitting) return;
+        Services svc;
+        try { svc = CreateServices(onlineOnly: true); }
+        catch (Exception ex)
+        {
+            Log.Error("The online service is not usable, notes keep their local transcript", ex);
+            foreach (var w in todo) redo.Failed(w.Entry, CloudFailure.Account);   // until the settings change
+            return;
+        }
+        syncOnly = false;
+        ShowStrip(false); StatusKey = "Working"; SetStatus("");
+        Log.Info($"The online service may be back: transcribing {todo.Count} note(s) again");
+        // An edit another device made since the sync at the start of this run would lose against the new transcript ("the newer
+        // one wins"), so Drive is asked once more right before a note is replaced. Runs on the worker thread.
+        var d = settings.Drive; var token = runCts!.Token;
+        var drive = d.Usable ? new DriveSync(new DriveClient(GoogleAuth.For(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)), d.FolderId, dir) : null;
+        bool ChangedElsewhere(CloudRedoQueue.Work w)
+        {
+            if (drive == null) return false;
+            try { if (!drive.ChangedOnDriveAsync(w.TranscriptPath, token).GetAwaiter().GetResult()) return false; }
+            catch (Exception ex) when (!token.IsCancellationRequested) { Log.Info("Drive could not be asked before transcribing again; going on: " + ex.Message); return false; }
+            Log.Info("Left for the next sync, the note was changed on another device: " + w.TranscriptPath);
+            return true;
+        }
+        string? locked = null;   // the open note, while it is being replaced
+        void Unlock() { if (locked != null && Selected == locked) SelectionChanged(); locked = null; }
+        await using (svc)
+        {
+            try
+            {
+                await CloudRedo.RunAsync(redo, todo, svc.Proc, () => autoPaused || token.IsCancellationRequested || quitting || closed, token,
+                    mayReplace: w => !ChangedElsewhere(w) && ui.Invoke(() =>
+                    {
+                        if (InUse(w, starting: false)) return false;
+                        var name = Path.GetFileNameWithoutExtension(w.AudioPath);
+                        if (Selected == name)
+                        {
+                            locked = name;
+                            view.TranscriptReadOnly = view.TitleReadOnly = true;
+                            view.CanPlay = view.CanRetranscribe = view.CanDelete = false;
+                        }
+                        return true;
+                    }),
+                    onStart: (index, total, path) =>
+                    {
+                        Unlock();
+                        curIndex = index; curTotal = total; curFile = Path.GetFileName(path);
+                        Report(new ProgressInfo(ProgressKind.Transcribing));
+                    },
+                    onDone: (path, result) =>
+                    {
+                        var name = Path.GetFileNameWithoutExtension(path);
+                        var newName = Path.GetFileNameWithoutExtension(result.AudioPath);
+                        var open = Selected == name;
+                        if (open) SetTranscript(newName, result.Text);
+                        editedNotes.Remove(name);
+                        if (newName != name)
+                        {
+                            unread.Rename(name, newName); RefreshList();
+                            if (open) view.SelectedNote = newName;
+                        }
+                        locked = open ? newName : null;
+                        Unlock();
+                    });
+            }
+            finally
+            {
+                if (token.IsCancellationRequested && !autoPaused) foreach (var w in todo.Where(w => File.Exists(w.AudioPath))) cancelledFiles.Add(w.AudioPath);
+                Unlock(); CloseStrip(); SetReady();
+            }
+        }
+    }
+
+    /// <summary>Is the user working on this note? Then it must not be replaced. Before the start, a cursor in one of its boxes counts too.</summary>
+    bool InUse(CloudRedoQueue.Work w, bool starting)
+    {
+        var name = Path.GetFileNameWithoutExtension(w.AudioPath);
+        if (Selected != name && shownNote != name) return false;
+        return transcriptDirty || playback != null || (titleNote == name && view.TitleText.Trim() != TitleFor(name))
+            || (starting && view.EditingText);
+    }
+
+    /// <summary>Creates the transcript of the selected note again, with a new title: the recording and its transcript are renamed to match.</summary>
+    public async Task RetranscribeSelectedAsync()
+    {
+        if (Selected is not { } name) return;
+        if (editedNotes.Contains(name) && await view.AskAsync(Strings.Get("EditedRetranscribe"), Ask.YesNo) != Answer.Yes) return;
+        if (!await ReadyForActionAsync() || Selected != name) return;
+        transcriptDirty = false;   // the user agreed to replace the edits
+        _ = HasAudio(name) ? RetranscribeAsync(name) : RetitleOrphanAsync(name);
+    }
+
+    /// <summary>Transcript-only note: new title (and date) from its text, the .txt is renamed.</summary>
+    async Task RetitleOrphanAsync(string name)
+    {
+        if (scanning) { SetStatus(Strings.Get("Busy")); return; }
+        if (!SaveTranscript()) return;
+        scanning = true;
+        runCts = new CancellationTokenSource();
+        StatusKey = "Working"; SetStatus("");
+        string? renamedTo = null; string error = "";
+        try
+        {
+            await using var svc = CreateServices();
+            var token = runCts.Token;
+            var path = Path.Combine(folder, name + ".txt");
+            var result = await Task.Run(() => svc.Proc.RetitleTranscriptAsync(path, token));
+            var newName = Path.GetFileNameWithoutExtension(result);
+            if (newName != name) renamedTo = newName;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { error = ex.Message; Log.Error("Titling failed for " + name, ex); }
+        finally
+        {
+            scanning = false; runCts?.Dispose(); runCts = null;
+            StatusKey = "Ready"; UpdateHeader();
+            if (renamedTo != null) { if (editedNotes.Remove(name)) editedNotes.Add(renamedTo); unread.Rename(name, renamedTo); RefreshList(); view.SelectedNote = renamedTo; }
+            SelectionChanged();
+        }
+        if (error != "") SetStatus(error);
+    }
+
+    async Task RetranscribeAsync(string name)
+    {
+        if (scanning) { SetStatus(Strings.Get("Busy")); return; }
+        scanning = true;
+        string audio;
+        try { audio = AudioPath(name); } catch { scanning = false; return; }
+        runCts = new CancellationTokenSource();
+        manualRun = true;
+        StopPlayback();
+        view.CanPlay = view.CanRetranscribe = view.CanDelete = false; view.TitleReadOnly = true;
+        curIndex = 1; curTotal = 1; curFile = Path.GetFileName(audio);
+        ShowStrip(false); StatusKey = "Working"; SetStatus("");
+        int errors = 0; string lastError = ""; var warnings = new List<string>(); string? renamedTo = null;
+        try
+        {
+            await using var svc = CreateServices();
+            var token = runCts!.Token;
+            var result = await Task.Run(() => svc.Proc.RetranscribeAndRenameAsync(audio, token));
+            var newName = Path.GetFileNameWithoutExtension(result.AudioPath);
+            editedNotes.Remove(name);
+            warnings.AddRange(svc.Warnings);
+            if (newName != name) renamedTo = newName;   // also when another note was chosen meanwhile: the read state moves with the note
+            if (Selected == name) SetTranscript(renamedTo ?? name, result.Text);
+        }
+        catch (OperationCanceledException) when (cancelRequested || autoPaused || quitting || closed) { Log.Info("Re-transcribe stopped: " + audio); }
+        catch (Exception ex)
+        {
+            errors = 1; lastError = Strings.Get("RetranscribeFailed", ex.Message); MarkFailed();
+            Log.Error("Re-transcribe failed for " + audio, ex);
+        }
+        finally
+        {
+            scanning = false; runCts?.Dispose(); runCts = null;
+            manualRun = false;
+            if (renamedTo != null)
+            {
+                var wasSelected = Selected == name;
+                unread.Rename(name, renamedTo); RefreshList();
+                if (wasSelected) view.SelectedNote = renamedTo;   // the note has a new name now
+            }
+            SelectionChanged();
+        }
+        if (cancelRequested) warnings.Clear();   // nothing to report about work the user stopped
+        if (errors > 0) retryAction = () => _ = RetranscribeAsync(name);
+        FinishStrip(errors, lastError, warnings);
+        _ = SyncNowAsync();
+    }
+}

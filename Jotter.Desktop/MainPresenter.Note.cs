@@ -1,0 +1,449 @@
+using Jotter.Core;
+
+namespace Jotter.Desktop;
+
+// The open note: its transcript and title (both can be edited), its recording (waveform, edits, info) and deleting it.
+public sealed partial class MainPresenter
+{
+    // Transcript editing: the text box is editable; changes are written to the .txt when focus leaves, when another note is chosen, on rename and on exit.
+    string? shownNote;        // note whose transcript is in the box
+    bool transcriptDirty, settingTranscript;
+    readonly HashSet<string> editedNotes = new();   // edited by hand in this session: Re-transcribe asks first
+
+    void SetTranscript(string? note, string text)
+    {
+        settingTranscript = true; view.TranscriptText = text; settingTranscript = false;
+        shownNote = note; transcriptDirty = false;
+    }
+
+    /// <summary>The user changed the text of the transcript.</summary>
+    public void TranscriptChanged() { if (!settingTranscript && shownNote != null) { transcriptDirty = true; editedNotes.Add(shownNote); } }
+
+    /// <summary>What made each transcript (info window); shared through Drive.</summary>
+    readonly TranscriptSources sources = new();
+    /// <summary>Notes the local model transcribed while the online service was away; they are done again when it is back.</summary>
+    readonly CloudRedoQueue redo = new();
+
+    /// <summary>The key of a transcript file as it is now; null when there is none.</summary>
+    static string? SourceKey(string txt)
+    {
+        try { return File.Exists(txt) ? TranscriptSource.Key(Path.GetFileNameWithoutExtension(txt), TranscriptSources.Md5Of(txt)) : null; }
+        catch (IOException) { return null; }
+    }
+
+    /// <summary>Writes an edited transcript to its file. False when that failed (the status line says why).</summary>
+    public bool SaveTranscript()
+    {
+        if (!transcriptDirty || shownNote == null) return true;
+        try
+        {
+            var txt = Path.Combine(folder, shownNote + ".txt");
+            // Note deleted or renamed meanwhile: nothing to write to. A transcript-only note has no recording but its .txt exists.
+            if (!File.Exists(txt) && !HasAudio(shownNote)) throw new FileNotFoundException(txt);
+            var before = SourceKey(txt);
+            AtomicFile.WriteAllText(txt, view.TranscriptText);
+            if (before != null && SourceKey(txt) is { } after) sources.Move(before, after);
+            transcriptDirty = false;
+            Log.Info("Transcript edited and saved: " + shownNote);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Saving the edited transcript failed", ex);
+            SetStatus(Strings.Get("TranscriptSaveFailed", ex.Message));
+            return false;
+        }
+    }
+
+    // Keep the visible analysis separate from the probe in flight. Sync can cancel a
+    // probe without invalidating the controls for the recording already on screen.
+    string? titleNote;
+    string? analyzedNote;
+    AudioAnalysis? analysis;
+    AudioEditHistory.Edit? audioEdit;
+
+    void LoadPeaks(string? name)
+    {
+        if (name == peaksNote && name != null) return;
+        peaksNote = null;
+        if (name == null || analyzedNote != name)
+        {
+            analyzedNote = null;
+            analysis = null;
+            audioEdit = null;
+            view.WavePeaks = null;
+            view.HideAudioActions();
+        }
+        if (name == null || scanning) return;
+        string path;
+        try { path = AudioPath(name); } catch { return; }
+        peaksNote = name;
+        var token = probes.Token;
+        var declick = settings.DeclickAudio;   // the offers must match what an edit will do
+        peaksTask = Task.Run(() =>
+        {
+            try
+            {
+                var a = lab.Analyze(path, 400, () => token.IsCancellationRequested || peaksNote != name, declick, findThumps: true);
+                if (a == null || token.IsCancellationRequested) return;
+                var edit = ReadAudioEdit(path);
+                ui.Post(() =>
+                {
+                    if (token.IsCancellationRequested || peaksNote != name || Selected != name) return;
+                    ShowAnalysis(name, a, edit);
+                });
+            }
+            catch (Exception ex) { Log.Error("Reading the waveform failed for " + name, ex); }
+        });
+    }
+
+    AudioEditHistory.Edit? ReadAudioEdit(string path)
+    {
+        try { return Loudness.CanNormalize(path) ? lab.History.Read(path) : null; }
+        catch (Exception ex) { Log.Error("Reading audio history failed for " + path, ex); return null; }
+    }
+
+    void ShowAnalysis(string name, AudioAnalysis a, AudioEditHistory.Edit? edit)
+    {
+        analyzedNote = name;
+        view.WavePeaks = a.Peaks;
+        analysis = a;
+        audioEdit = edit;
+        RenderAudioActions();
+    }
+
+    void RenderAudioActions()
+    {
+        if (analysis is not { } a || analyzedNote is not { } name || name != Selected) return;
+        if (NoteFiles.FindAudio(folder, name) is not { } path || !Loudness.CanNormalize(path))
+        {
+            view.HideAudioActions();
+            return;
+        }
+        var items = new List<AudioActionItem>();
+        void ActionText(string key, bool done, AudioAction action) =>
+            items.Add(new(Strings.Get(key), done ? null : () => _ = EditAudioAsync(name, action)));
+        if (audioEdit?.Declicked == true) ActionText("Declicked", true, AudioAction.Declick);
+        else if (a.Thumps > 0) ActionText("DeclickNow", false, AudioAction.Declick);
+        var normalized = IsNormalized(audioEdit, a);
+        ActionText(normalized ? "Normalized" : "NormalizeNow", normalized, AudioAction.Normalize);
+        if (audioEdit?.Trimmed == true) ActionText("Trimmed", true, AudioAction.Trim);
+        else if (a.Keep != null) ActionText("TrimNow", false, AudioAction.Trim);
+        view.ShowAudioActions(items, canRestore: audioEdit is { Original: not null, Any: true });
+    }
+
+    /// <summary>Back to the recording as it was before the edits.</summary>
+    public void RestoreAudio()
+    {
+        if (analyzedNote is { } name) _ = EditAudioAsync(name, AudioAction.Restore);
+    }
+
+    enum AudioAction { Declick, Normalize, Trim, Restore }
+
+    /// <summary>Once Jotter keeps a receipt for the file (after an edit or a restore), only the receipt counts:
+    /// a trim changes the loudness the analysis measures, and a restored original must offer both actions.
+    /// Without one, a recording already at the target loudness counts as normalized.</summary>
+    static bool IsNormalized(AudioEditHistory.Edit? edit, AudioAnalysis a) =>
+        edit?.Normalized ?? a.Gain == 1;
+
+    async Task EditAudioAsync(string name, AudioAction action)
+    {
+        if (!await ReadyForActionAsync()) return;
+        if (name != Selected || NoteFiles.FindAudio(folder, name) is not { } path) return;
+        var edit = audioEdit;
+        if (action == AudioAction.Restore && edit?.Original == null) return;
+        var a = analysis;
+        if (action != AudioAction.Restore && (a == null || analyzedNote != name)) return;
+        // After waiting for a sync: only what the line still offers.
+        if (action == AudioAction.Normalize && IsNormalized(edit, a!) ||
+            action == AudioAction.Trim && (edit?.Trimmed == true || a!.Keep == null) ||
+            action == AudioAction.Declick && (edit?.Declicked == true || a!.Thumps == 0)) return;
+        // With the switch on, Normalize and Trim turn the thumps down first; De-click does only that.
+        var declick = action == AudioAction.Declick || action != AudioAction.Restore && settings.DeclickAudio && edit?.Declicked != true;
+        // Already at the target loudness and no thumps to turn down: nothing to encode, the click only records the state.
+        var markOnly = action == AudioAction.Normalize && a!.Gain == 1 && (!declick || a.Thumps == 0);
+        // Each action changes only its own state: a trim keeps "normalized" even when it shifts the loudness.
+        var markNormalized = action == AudioAction.Normalize || action == AudioAction.Trim && IsNormalized(edit, a!);
+        var dir = folder;
+        var declickSetting = settings.DeclickAudio;
+        var backup = OriginalBackup.FromSettings(true, settings.BackupFolder, dir);
+        // No receipt, or one that only records states: the audio is still as it was recorded and no copy of it is kept.
+        var unsaved = edit == null || edit.Unsaved;
+        if (action != AudioAction.Restore && !markOnly && unsaved && !settings.BackupOriginals &&
+            await view.AskAsync(Strings.Get("EditBackup", backup?.Folder ?? ""), Ask.OkCancel) != Answer.Ok) return;
+        if (scanning && !await ReadyForActionAsync() || name != Selected || dir != folder || audioEdit != edit) return;
+        scanning = true;
+        StopPlayback();
+        view.AudioActionsEnabled = false;
+        view.CanPlay = false;
+        view.WaveWorking = true;   // the bars move like a wave until the edit is done
+        StatusKey = "Working"; SetStatus("");   // the status line used to say "idle" during a clicked edit
+        try
+        {
+            var updated = await Task.Run(() =>
+            {
+                if (action == AudioAction.Restore) lab.History.Restore(path, edit!);
+                else
+                {
+                    if (lab.History.Read(path) != edit) throw new IOException(Strings.Get("AudioChanged"));
+                    if (!markOnly)
+                    {
+                        var copy = unsaved ? backup?.Backup(path) : null;
+                        platform.CreateAudioTools(declick).EditInPlace(path, action == AudioAction.Normalize, action == AudioAction.Trim, copy);
+                    }
+                    // Also when the audio stayed the same (nothing to change): the action is done.
+                    lab.History.Mark(path, normalized: markNormalized, declicked: declick, touch: markOnly);
+                }
+                return (Analysis: lab.Analyze(path, 400, () => false, declickSetting, findThumps: true)!, Edit: ReadAudioEdit(path));
+            });
+            if (dir == folder)
+            {
+                NoteRows.Durations.TryRemove(name, out _);
+                if (Selected == name)
+                {
+                    // Refresh audio only. Re-selecting the note would also replace the
+                    // editable transcript and hide both actions during re-analysis.
+                    UpdateAudioLength(name);
+                    ShowAnalysis(name, updated.Analysis, updated.Edit);
+                    RefreshRows();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Audio edit failed for " + path, ex);
+            SetStatus(ex.Message);
+            if (dir == folder && Selected == name) view.WavePeaks = null;
+            return;
+        }
+        finally
+        {
+            view.AudioActionsEnabled = true;
+            view.CanPlay = Selected is { } selected && HasAudio(selected);
+            scanning = false;
+            view.WaveWorking = false;
+            StatusKey = "Ready"; UpdateHeader();   // an error text set in the catch above stays
+        }
+        if (dir == folder) await SyncNowAsync();
+    }
+
+    /// <summary>The info window of the open note. What is not known (no recording, unreadable stream) is left out.</summary>
+    public async Task ShowInfoAsync()
+    {
+        if (Selected is not { } name) return;
+        var dir = folder;
+        view.CanInfo = false;
+        try
+        {
+            var processing = ProcessingLine(name);
+            var drive = settings.Drive.Usable ? settings.Drive.FolderId : null;
+            var rows = await Task.Run(() => InfoRows(dir, name, processing, drive));
+            if (Selected == name && dir == folder) await view.ShowNoteInfoAsync(rows);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Reading note info failed for " + name, ex);
+            await view.AskAsync(ex.Message);
+        }
+        finally { view.CanInfo = Selected != null; }
+    }
+
+    /// <summary>Same rows in the same order as the Android app's info dialog.</summary>
+    List<(string, string)> InfoRows(string dir, string name, string? processing, string? driveFolder)
+    {
+        var culture = System.Globalization.CultureInfo.CurrentUICulture;
+        var audio = NoteFiles.FindAudio(dir, name);
+        var file = new FileInfo(audio ?? Path.Combine(dir, name + ".txt"));
+        AudioProperties? stream = null;
+        TimeSpan duration = TimeSpan.Zero;
+        if (audio != null)
+        {
+            try { duration = platform.AudioPlayer.Duration(audio); } catch (Exception ex) { Log.Error("Reading the length failed for " + audio, ex); }
+            try { stream = lab.ReadProperties(audio); } catch (Exception ex) { Log.Error("Reading the audio format failed for " + audio, ex); }
+        }
+
+        var rows = new List<(string, string)>();
+        void Add(string key, string? value) { if (value != null) rows.Add((Strings.Get(key), value)); }
+        Add("InfoFileName", file.Name);
+        if (audio != null)
+        {
+            Add("InfoFormat", NoteInfo.FormatName(file.Extension, stream?.Codec));
+            var bitrate = stream?.BitsPerSecond ?? NoteInfo.AverageBitrate(file.Length, (long)duration.TotalMilliseconds);
+            Add("InfoBitrate", bitrate is { } b ? NoteInfo.Bitrate(b) : null);
+            Add("InfoSampleRate", stream?.SampleRate is { } hz ? NoteInfo.SampleRate(hz, culture) : null);
+            Add("InfoChannels", stream?.Channels is { } n ? NoteInfo.Channels(n) : null);
+            Add("InfoDuration", duration > TimeSpan.Zero ? AudioTime.Format(duration) : null);
+        }
+        Add("InfoSize", file.Exists ? NoteInfo.Size(file.Length, culture) : null);
+        Add("InfoRecorded", NoteNaming.Parts(name) is { } p ? $"{p.Date} {p.Time[..2]}:{p.Time[2..]}" : null);
+        var txt = Path.Combine(dir, name + ".txt");
+        if (SourceKey(txt) is { } key && sources.Get(key).Source is { } by)
+            Add("InfoTranscription", $"{Strings.Get(by.Cloud ? "InfoCloud" : by.Fallback ? "InfoFallback" : "InfoLocal")} · {by.Details}");
+        Add("InfoProcessing", processing ?? HistoryLine(audio));
+        if (driveFolder != null)
+        {
+            var sync = new DriveSync(null!, driveFolder, dir);
+            var files = new[] { audio, File.Exists(txt) ? txt : null }.OfType<string>().ToList();
+            Add("InfoSync", files.Select(sync.ProblemOf).FirstOrDefault(p => p != null) is { } problem
+                ? $"{Strings.Get("InfoSyncFailed")} · {Strings.Get(problem == DriveSync.NameProblem ? "InfoSyncName" : "InfoSyncFile")}"
+                : Strings.Get(files.All(sync.IsSynced) ? "InfoSynced" : "InfoNotSynced"));
+        }
+        return rows;
+    }
+
+    /// <summary>What was done to the open note's audio, as its status line says it; null while it is not measured.</summary>
+    string? ProcessingLine(string name) => analyzedNote == name && analysis is { } a
+        ? DoneLine(audioEdit?.Declicked == true, IsNormalized(audioEdit, a), audioEdit?.Trimmed == true) : null;
+
+    string? HistoryLine(string? audio) => audio != null && ReadAudioEdit(audio) is { } e ? DoneLine(e.Declicked, e.Normalized, e.Trimmed) : null;
+
+    static string? DoneLine(bool declicked, bool normalized, bool trimmed)
+    {
+        var done = new[] { declicked ? "Declicked" : null, normalized ? "Normalized" : null, trimmed ? "Trimmed" : null }.OfType<string>().Select(k => Strings.Get(k));
+        var line = string.Join("  ·  ", done);
+        return line.Length > 0 ? line : null;
+    }
+
+    void UpdateAudioLength(string name)
+    {
+        var parts = NoteNaming.Parts(name);
+        var meta = new List<string>();
+        if (parts is { } p) { meta.Add(p.Date); meta.Add($"{p.Time[..2]}:{p.Time[2..]}"); }
+        total = TimeSpan.Zero;
+        try
+        {
+            total = platform.AudioPlayer.Duration(AudioPath(name));
+            NoteRows.Durations[name] = total;
+            meta.Add(AudioTime.Format(total));
+        }
+        catch { /* duration is optional */ }
+        UpdateSeekUi();
+        view.MetaText = string.Join("  ·  ", meta);
+    }
+
+    /// <summary>Another note was chosen in the list (or none): saves the one before and shows this one.</summary>
+    public void SelectionChanged()
+    {
+        if (refreshingDots) return;
+        var name = Selected;
+        if (!SaveTranscript())
+        {
+            refreshingDots = true;
+            try { view.SelectedNote = shownNote; }
+            finally { refreshingDots = false; }
+            view.FocusTranscript();
+            return;
+        }
+        if (name != null && IsVisible && unread.MarkRead(name)) RefreshDots();   // opening a note clears its dot
+        StopPlayback();   // position and length belong to the selected note
+        var orphan = name != null && !HasAudio(name);   // transcript without a recording: read-only, can only be deleted
+        view.CanPlay = view.CanSkip = name != null && !orphan;
+        view.CanRetranscribe = name != null;   // for transcript-only notes: title from the text
+        view.CanDelete = view.CanInfo = name != null;
+        view.TranscriptReadOnly = false;
+        view.TitleReadOnly = false;
+        view.NoteOpen = name != null;
+        titleNote = name;
+        if (name == null) { view.TitleText = view.MetaText = ""; SetTranscript(null, ""); total = TimeSpan.Zero; LoadPeaks(null); UpdateSeekUi(); return; }
+        var txt = Path.Combine(folder, name + ".txt");
+        SetTranscript(name, File.Exists(txt) ? File.ReadAllText(txt) : "");
+
+        // "2026-12-03 0505 (2) - Title": show the title, then date · time · duration · normalized.
+        view.TitleText = TitleFor(name);
+        total = TimeSpan.Zero;
+        if (orphan) { LoadPeaks(null); UpdateSeekUi(); view.MetaText = Strings.Get("TranscriptOnly"); return; }
+        UpdateAudioLength(name);
+        LoadPeaks(name);
+        RenderAudioActions();
+    }
+
+    // ---- Renaming: the title above the transcript is a text box. Enter or leaving it renames the note, Esc cancels. ----
+
+    /// <summary>What the title box shows for a note: its title, or the whole name when it has no date part (see NoteFiles.RenameTarget).</summary>
+    static string TitleFor(string name) => NoteNaming.IsAlreadyNamed(name) ? NoteNaming.TitleOf(name) : name;
+
+    /// <summary>Esc in the title: back to the name the note has.</summary>
+    public void ResetTitle() { if (titleNote != null) view.TitleText = TitleFor(titleNote); }
+
+    bool renaming;
+
+    /// <summary>Renames the open note to what the title box says.</summary>
+    public async Task CommitRenameAsync()
+    {
+        var old = titleNote;
+        if (old == null || renaming || view.TitleReadOnly) return;
+        var input = view.TitleText.Trim();
+        if (input.Length == 0 || input == TitleFor(old)) { view.TitleText = TitleFor(old); return; }   // nothing changed, or emptied: keep the name
+        renaming = true;   // the list refresh below moves the focus; that must not commit a second time
+        var name = old;
+        try
+        {
+            if (!SaveTranscript()) return;
+            var target = NoteFiles.RenameTarget(folder, old, input);
+            if (target != old)
+            {
+                StopPlayback(); ReleaseAudioProbes();
+                if (!NoteFiles.Rename(folder, old, target)) await view.AskAsync(Strings.Get("NameExists"));
+                else
+                {
+                    name = target;
+                    stars.Move(old, name);
+                    if (editedNotes.Remove(old)) editedNotes.Add(name);   // keep asking before Re-transcribe replaces hand edits
+                    unread.Rename(old, name);
+                    if (NoteRows.Durations.TryRemove(old, out var length)) NoteRows.Durations[name] = length;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Renaming failed for " + old, ex);
+            await view.AskAsync(ex.Message);
+        }
+        finally { renaming = false; }
+        var wasSelected = Selected == old;
+        RefreshList();
+        if (wasSelected) view.SelectedNote = name;   // otherwise the user already went on to another note
+        if (titleNote == old || titleNote == name) view.TitleText = TitleFor(name);
+        _ = SyncNowAsync();
+    }
+
+    public async Task DeleteSelectedAsync()
+    {
+        var name = Selected;   // kept: the list can be refreshed while the question is open
+        if (name == null) return;
+        try
+        {
+            if (stars.IsStarred(name)) { await view.AskAsync(Strings.Get("StarredDelete")); return; }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Reading the stars failed", ex);
+            await view.AskAsync(ex.Message);
+            return;
+        }
+        if (settings.ConfirmDelete)
+        {
+            var (yes, dontAskAgain) = await view.ConfirmAsync(Strings.Get("Delete"), Strings.Get("DeleteConfirm", name), Strings.Get("DeleteYes"), Strings.Get("Cancel"));
+            if (!yes) return;
+            if (dontAskAgain)   // only a confirmed delete is remembered; "Cancel" never turns deleting into a no-op
+            {
+                settings.ConfirmDelete = false;
+                try { settings.Save(); } catch (Exception ex) { Log.Error("Settings could not be saved", ex); }
+            }
+        }
+        StopPlayback(); ReleaseAudioProbes();
+        try
+        {
+            NoteFiles.Delete(folder, name, stars);
+            if (shownNote == name) transcriptDirty = false;   // only now: if deleting fails, the edits are still saved
+        }
+        catch (Exception ex)
+        {
+            // E.g. the file is open in another program.
+            Log.Error("Deleting failed for " + name, ex);
+            await view.AskAsync(ex.Message);
+        }
+        RefreshList();
+        _ = SyncNowAsync();
+    }
+}

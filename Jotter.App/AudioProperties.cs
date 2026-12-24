@@ -1,10 +1,11 @@
 using System.Runtime.InteropServices;
+using Jotter.Core;
 using NAudio.MediaFoundation;
 
 namespace Jotter.App;
 
-/// <summary>What the audio stream of a recording says about itself; null for what it does not tell.</summary>
-public sealed record AudioProperties(string? Codec, long? BitsPerSecond, int? SampleRate, int? Channels)
+/// <summary>Reads what the audio stream of a recording says about itself, with Media Foundation.</summary>
+static class WindowsAudioProperties
 {
     /// <summary>Reads the stream as it is stored, not as it is decoded for playback. Blocks: call off the UI thread.</summary>
     public static AudioProperties Read(string path)

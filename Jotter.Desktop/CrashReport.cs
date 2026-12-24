@@ -1,4 +1,4 @@
-namespace Jotter.App;
+namespace Jotter.Desktop;
 
 /// <summary>Text shown when an unexpected error ends the app.</summary>
 public static class CrashReport

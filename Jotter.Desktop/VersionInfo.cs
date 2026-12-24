@@ -1,6 +1,6 @@
 using System.Reflection;
 
-namespace Jotter.App;
+namespace Jotter.Desktop;
 
 /// <summary>Version, commit and build type of the running app, for the settings window and the log.</summary>
 public static class VersionInfo
