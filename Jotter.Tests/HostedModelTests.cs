@@ -8,7 +8,7 @@ namespace Jotter.Tests;
 public class HostedModelTests
 {
     /// <summary>A "helper" in this process; dying closes its ends, which is what Jotter sees of a dead process.</summary>
-    sealed class FakeHost : IHostLink
+    internal sealed class FakeHost : IHostLink
     {
         readonly MemoryPipe to = new(), from = new();
         public bool Killed;

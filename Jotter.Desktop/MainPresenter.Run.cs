@@ -50,7 +50,7 @@ public sealed partial class MainPresenter
         var want = ModelUpdates.Wanted(settings.CheckModelUpdates, settings.Api.TranscribeEnabled, settings.Api.TextEnabled, settings.UseLlm);
         if ((!want.Whisper && !want.Llm) || scanning || DateTime.Now - settings.LastModelCheck < TimeSpan.FromHours(24)) return;
         settings.LastModelCheck = DateTime.Now;
-        try { settings.Save(); } catch { }
+        try { SaveSettings(); } catch { }
         var modelId = PlannedWhisper().Model;
         var type = WhisperModels.Get(modelId).Type;
         var candidates = new List<(string Name, string Url, string Path, ProgressKind Kind)>();
@@ -66,7 +66,7 @@ public sealed partial class MainPresenter
             Log.Info($"Model update available: {c.Name} ({u.RemoteBytes} bytes)");
             var answer = await view.AskAsync(Strings.Get("ModelUpdateQuestion", c.Name, (u.RemoteBytes / 1_000_000).ToString()), Ask.YesNoCancel);
             if (Ending) return;
-            if (answer == Answer.No) { settings.IgnoredModelUpdates.Add(key); try { settings.Save(); } catch { } continue; }
+            if (answer == Answer.No) { settings.IgnoredModelUpdates.Add(key); try { SaveSettings(); } catch { } continue; }
             if (answer != Answer.Yes) continue;
             if (scanning) return;
             scanning = true; var errors = 0; var last = "";
@@ -99,7 +99,8 @@ public sealed partial class MainPresenter
             if (value != scanningFlag) syncOnly = false;   // whoever starts a run says so if it only syncs
             scanningFlag = value;
             if (!value) lights.Activity = null;
-            UpdateLights();
+            // The end of a run also changes the status text: "off" instead of "idle" when Auto-transcribe was switched off meanwhile.
+            if (ended) UpdateHeader(); else UpdateLights();
             if (ended) ui.Post(() => { if (listed is { } shown) StartDurationScan(shown); if (Selected is { } open && view.WavePeaks == null && HasAudio(open)) LoadPeaks(open); });
             if (ended) WakeWaitingAction();
             if (ended) ScheduleModelRelease();
@@ -254,9 +255,9 @@ public sealed partial class MainPresenter
         SetReady();
     }
 
-    readonly NoSpeechMemory noSpeech = new(NoSpeechMemory.DefaultFile);   // recordings without speech that stay (named or starred): not transcribed again on every scan or start
+    readonly NoSpeechMemory noSpeech;   // recordings without speech that stay (named or starred): not transcribed again on every scan or start
     readonly NoSpeechMemory failedFiles = new();   // failed files: a folder change alone does not start a run for them
-    readonly HeardStore heardStore = new(HeardStore.DefaultFile);   // transcripts of a collected run that still wait for their title: not made again after Stop, a close or a crash
+    readonly HeardStore heardStore;   // transcripts of a collected run that still wait for their title: not made again after Stop, a close or a crash
 
     async Task ScanCoreAsync()
     {
@@ -289,10 +290,10 @@ public sealed partial class MainPresenter
             onFinishStart: (index, total, path) => { curIndex = index; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Titling)); },
             kept: heardStore);
         int errors = result.Errors; string lastError = result.LastError;
-        if (timingsChanged) { timingsChanged = false; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } }
+        if (timingsChanged) { timingsChanged = false; try { SaveSettings(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } }
         if (result.ModelLoadBlocked) modelLoadBlocked = true;
         // The card did its work: an earlier hang was a single one.
-        if (settings.GpuHangs > 0 && whisperCache is { UsingGpu: true }) { settings.GpuHangs = 0; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } }
+        if (settings.GpuHangs > 0 && whisperCache is { UsingGpu: true }) { settings.GpuHangs = 0; try { SaveSettings(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } }
         RefreshList();   // a run that stopped early has not redrawn its last file
         if (autoPaused || token.IsCancellationRequested)
         {

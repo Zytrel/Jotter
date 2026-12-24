@@ -16,7 +16,7 @@ public sealed partial class MainPresenter
     bool refreshingDots;
 
     /// <summary>Starred notes: protected from deleting; shared through Drive.</summary>
-    readonly Stars stars = new();
+    readonly Stars stars;
 
     bool IsStarred(string name)
     {

@@ -16,8 +16,10 @@ public sealed partial class MainPresenter
     /// <param name="keepPosition">true for the Pause button: Play continues from there; otherwise the position goes back to 0.</param>
     void StopPlayback(bool keepPosition = false)
     {
-        var pos = playback?.Position ?? TimeSpan.Zero;
-        playback?.Stop(); playback?.Dispose(); playback = null;
+        // Taken out first: a player may raise Stopped from inside Stop, and that must find no playback to stop a second time.
+        var p = playback; playback = null;
+        var pos = p?.Position ?? TimeSpan.Zero;
+        p?.Stop(); p?.Dispose();
         posTimer?.Stop();
         startAt = keepPosition && pos < total ? pos : TimeSpan.Zero;
         view.ShowPlaying(false);

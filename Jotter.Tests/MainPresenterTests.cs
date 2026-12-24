@@ -1,0 +1,547 @@
+using System.Text.RegularExpressions;
+using Jotter.Core;
+using Jotter.Desktop;
+using Jotter.Local;
+using Whisper.net.Ggml;
+
+namespace Jotter.Tests;
+
+/// <summary>
+/// What the main window does, without a window: the presenter with a view that only keeps what it is told, a computer without
+/// sound or tray, and an audio folder and a data folder of the test's own. Runs on Windows and Linux alike.
+/// </summary>
+public class MainPresenterTests : IDisposable
+{
+    readonly string root = Directory.CreateTempSubdirectory("jotter-presenter").FullName;
+    readonly string folder, data;
+    readonly TestUi ui = new();
+    readonly FakeView view = new();
+    readonly FakePlatform platform;
+    readonly Settings settings;
+    MainPresenter? started;
+
+    const string Dentist = "2026-12-03 0505 - Dentist call";
+    const string Milk = "2026-12-04 1830 - Buy milk";
+
+    public MainPresenterTests()
+    {
+        folder = Directory.CreateDirectory(Path.Combine(root, "notes")).FullName;
+        data = Directory.CreateDirectory(Path.Combine(root, "data")).FullName;
+        platform = new FakePlatform(data);
+        // An installation that is in use: folder chosen, first-start notice seen. Nothing here may ask the internet.
+        settings = new Settings
+        {
+            Folder = folder, AlphaNoticeShown = true, CheckForUpdates = false, CheckModelUpdates = false, UseLlm = false,
+            NormalizeAudio = false, TrimSilence = false, DeclickAudio = false, BackupOriginals = false, CloseAction = "exit",
+        };
+    }
+
+    public void Dispose()
+    {
+        if (started is { } p) ui.Run(() => { p.Closed(); return Task.CompletedTask; });
+        try { Directory.Delete(root, true); }
+        catch (IOException) { /* something in the background still looks at the folder: the temp folder is cleaned up by the system */ }
+    }
+
+    MainPresenter Create()
+    {
+        var p = started = new MainPresenter(view, platform, ui, settings, data);
+        view.Presenter = p;
+        p.Init();
+        return p;
+    }
+
+    /// <summary>The app as it is after its start: window shown, folder listed, first run over.</summary>
+    async Task<MainPresenter> StartAsync()
+    {
+        var p = Create();
+        await p.LoadedAsync();
+        return p;
+    }
+
+    string Note(string name, string? transcript = "Some words.", bool audio = true)
+    {
+        if (audio) File.WriteAllText(Path.Combine(folder, name + ".m4a"), "audio of " + name);
+        if (transcript != null) File.WriteAllText(Path.Combine(folder, name + ".txt"), transcript);
+        return name;
+    }
+
+    string Text(string name) => File.ReadAllText(Path.Combine(folder, name + ".txt"));
+    string[] Files() => Directory.GetFiles(folder).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal).ToArray();
+    Settings Saved() => System.Text.Json.JsonSerializer.Deserialize<Settings>(File.ReadAllText(Path.Combine(data, "settings.json")))!;
+
+    /// <summary>A model helper in this process that "hears" this text in every recording.</summary>
+    static IHostLink Hears(string text) => new HostedModelTests.FakeHost((_, _, _) =>
+        Task.FromResult(new HostMessage { Op = "result", Text = text, Model = nameof(GgmlType.Small) }));
+
+    // ---- The list and the open note ----
+
+    [Fact] public void The_notes_of_the_folder_are_listed_newest_first() => ui.Run(async () =>
+    {
+        Note(Dentist); Note(Milk);
+        await StartAsync();
+        Assert.Equal([Milk, Dentist], view.Notes);
+        Assert.Equal(2, view.Header.Count);
+        Assert.Equal(folder, view.Header.Folder);
+        Assert.Null(view.SelectedNote);
+        Assert.False(view.NoteOpen);
+    });
+
+    [Fact] public void Without_a_folder_nothing_is_listed_and_the_status_says_so() => ui.Run(async () =>
+    {
+        settings.Folder = "";
+        await StartAsync();
+        Assert.Empty(view.Notes);
+        Assert.Null(view.Header.Folder);
+        Assert.Equal(Strings.Get("FolderNotSet"), view.Header.Status);
+    });
+
+    [Fact] public void Choosing_a_note_shows_its_title_transcript_and_length() => ui.Run(async () =>
+    {
+        Note(Dentist, "Call the dentist tomorrow.");
+        platform.Player.Length = TimeSpan.FromSeconds(75);
+        await StartAsync();
+        view.SelectedNote = Dentist;
+        Assert.True(view.NoteOpen);
+        Assert.Equal("Dentist call", view.TitleText);
+        Assert.Equal("Call the dentist tomorrow.", view.TranscriptText);
+        Assert.Equal("2026-12-03  ·  05:05  ·  1:15", view.MetaText);
+        Assert.Equal(TimeSpan.FromSeconds(75), view.Total);
+        Assert.True(view.CanPlay && view.CanSkip && view.CanDelete && view.CanInfo && view.CanRetranscribe);
+        // The outline of the recording is measured in the background.
+        await TestUi.Until(() => view.WavePeaks != null, "the waveform is shown");
+        Assert.NotNull(view.AudioActions);
+    });
+
+    [Fact] public void A_transcript_without_a_recording_can_be_read_but_not_played() => ui.Run(async () =>
+    {
+        Note(Dentist, "Only the text is left.", audio: false);
+        await StartAsync();
+        view.SelectedNote = Dentist;
+        Assert.Equal("Only the text is left.", view.TranscriptText);
+        Assert.Equal(Strings.Get("TranscriptOnly"), view.MetaText);
+        Assert.False(view.CanPlay || view.CanSkip);
+        Assert.True(view.CanDelete && view.CanRetranscribe);
+    });
+
+    [Fact] public void An_edited_transcript_is_saved_when_another_note_is_chosen() => ui.Run(async () =>
+    {
+        Note(Dentist, "Call the dentis."); Note(Milk, "Buy milk.");
+        await StartAsync();
+        view.SelectedNote = Dentist;
+        view.Type("Call the dentist.");
+        Assert.Equal("Call the dentis.", Text(Dentist));   // not with every key
+        view.SelectedNote = Milk;
+        Assert.Equal("Call the dentist.", Text(Dentist));
+        Assert.Equal("Buy milk.", view.TranscriptText);
+        Assert.Equal("Buy milk.", Text(Milk));   // showing a transcript is no edit
+    });
+
+    [Fact] public void An_edit_that_cannot_be_saved_keeps_its_note_open() => ui.Run(async () =>
+    {
+        Note(Dentist); Note(Milk);
+        await StartAsync();
+        view.SelectedNote = Dentist;
+        view.Type("Typed, then the note vanished.");
+        foreach (var f in Directory.GetFiles(folder, Dentist + ".*")) File.Delete(f);   // deleted by another program
+        view.SelectedNote = Milk;
+        Assert.Equal(Dentist, view.SelectedNote);
+        Assert.Equal("Typed, then the note vanished.", view.TranscriptText);
+        Assert.Equal(1, view.TranscriptFocused);
+        Assert.False(await started!.ClosingAsync());   // closing asks, "keep editing" is the answer here
+        view.Discard = true;
+        Assert.True(await started.ClosingAsync());
+    });
+
+    [Fact] public void The_search_looks_in_titles_and_transcripts() => ui.Run(async () =>
+    {
+        Note(Dentist, "Ask about the appointment."); Note(Milk, "And bread.");
+        var p = await StartAsync();
+        view.SearchText = "BREAD"; p.ApplyFilter();
+        Assert.Equal([Milk], view.Notes);
+        view.SearchText = "dentist appointment"; p.ApplyFilter();   // one word from the title, one from the text
+        Assert.Equal([Dentist], view.Notes);
+        Assert.False(view.NothingFound);
+        view.SearchText = "nothing like it"; p.ApplyFilter();
+        Assert.Empty(view.Notes);
+        Assert.True(view.NothingFound);
+        view.SearchText = ""; p.ApplyFilter();
+        Assert.Equal([Milk, Dentist], view.Notes);
+    });
+
+    [Fact] public void A_note_that_arrives_later_is_unread_until_it_is_opened() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        var p = await StartAsync();
+        Assert.Equal(0, view.Unread);   // what is there at the first look is not new
+        Note(Milk);
+        ui.Timer(TimeSpan.FromSeconds(15)).Fire();   // the folder was quiet for a while after the change
+        Assert.Equal([Milk, Dentist], view.Notes);
+        Assert.Equal(1, view.Unread);
+        view.UnreadOnly = true; p.ApplyFilter(keepOpen: false);
+        Assert.Equal([Milk], view.Notes);
+        view.SelectedNote = Milk;
+        Assert.Equal(0, view.Unread);
+        p.ApplyFilter();
+        Assert.Equal([Milk], view.Notes);   // the open note does not vanish under the cursor
+    });
+
+    [Fact] public void A_star_is_kept_and_protects_from_deleting() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        var p = await StartAsync();
+        await p.ToggleStarAsync(Dentist);
+        Assert.True(NoteRows.IsStarred(Dentist));
+        view.SelectedNote = Dentist;
+        await p.DeleteSelectedAsync();
+        Assert.Equal([Strings.Get("StarredDelete")], view.Asked);
+        Assert.Empty(view.Confirmed);
+        Assert.Equal(2, Files().Length);
+        await p.ToggleStarAsync(Dentist);
+        await p.DeleteSelectedAsync();
+        Assert.Empty(Files());
+    });
+
+    [Fact] public void Deleting_asks_first_and_No_keeps_the_note() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        view.Confirm = (false, true);   // "Cancel" with "Don't ask again" ticked: neither deleted nor remembered
+        await p.DeleteSelectedAsync();
+        Assert.Single(view.Confirmed);
+        Assert.Equal(2, Files().Length);
+        Assert.True(settings.ConfirmDelete);
+    });
+
+    [Fact] public void Deleting_with_Dont_ask_again_removes_the_note_and_remembers_the_answer() => ui.Run(async () =>
+    {
+        Note(Dentist); Note(Milk);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        view.Confirm = (true, true);
+        await p.DeleteSelectedAsync();
+        Assert.Equal([Milk + ".m4a", Milk + ".txt"], Files());
+        Assert.Equal([Milk], view.Notes);
+        Assert.Null(view.SelectedNote);
+        Assert.False(view.NoteOpen);
+        Assert.False(Saved().ConfirmDelete);
+        view.SelectedNote = Milk;
+        await p.DeleteSelectedAsync();
+        Assert.Single(view.Confirmed);   // not asked a second time
+        Assert.Empty(Files());
+    });
+
+    [Fact] public void Renaming_changes_only_the_title_and_takes_star_and_edits_along() => ui.Run(async () =>
+    {
+        Note(Dentist, "Call the dentis.");
+        var p = await StartAsync();
+        await p.ToggleStarAsync(Dentist);
+        view.SelectedNote = Dentist;
+        view.Type("Call the dentist.");
+        view.TitleText = "  Dentist on Monday ";
+        await p.CommitRenameAsync();
+        const string renamed = "2026-12-03 0505 - Dentist on Monday";
+        Assert.Equal([renamed + ".m4a", renamed + ".txt"], Files());
+        Assert.Equal("Call the dentist.", Text(renamed));
+        Assert.Equal([renamed], view.Notes);
+        Assert.Equal(renamed, view.SelectedNote);
+        Assert.Equal("Dentist on Monday", view.TitleText);
+        Assert.True(NoteRows.IsStarred(renamed));
+    });
+
+    [Fact] public void An_emptied_title_or_Esc_keeps_the_name() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        view.TitleText = "   ";
+        await p.CommitRenameAsync();
+        Assert.Equal("Dentist call", view.TitleText);
+        view.TitleText = "Half typed";
+        p.ResetTitle();
+        Assert.Equal("Dentist call", view.TitleText);
+        Assert.Equal([Dentist + ".m4a", Dentist + ".txt"], Files());
+    });
+
+    [Fact] public void The_info_window_gets_the_rows_of_the_open_note() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        platform.Player.Length = TimeSpan.FromSeconds(75);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        await p.ShowInfoAsync();
+        var rows = view.Info!.ToDictionary(r => r.Label, r => r.Value);
+        Assert.Equal(Dentist + ".m4a", rows[Strings.Get("InfoFileName")]);
+        Assert.Equal("1:15", rows[Strings.Get("InfoDuration")]);
+        Assert.Equal("2026-12-03 05:05", rows[Strings.Get("InfoRecorded")]);
+        Assert.True(view.CanInfo);
+    });
+
+    // ---- Playback ----
+
+    [Fact] public void Pause_keeps_the_place_and_the_end_goes_back_to_the_start() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        p.PlayPause();
+        var first = platform.Player.Opened.Single();
+        Assert.True(first.Playing && view.Playing);
+        first.Position = TimeSpan.FromSeconds(20);
+        p.PlayPause();
+        Assert.True(first.Disposed);
+        Assert.False(view.Playing);
+        Assert.Equal(TimeSpan.FromSeconds(20), view.Position);
+        p.PlayPause();
+        var second = platform.Player.Opened[1];
+        Assert.Equal(TimeSpan.FromSeconds(20), second.Position);
+        second.Finish();
+        Assert.False(view.Playing);
+        Assert.Equal(TimeSpan.Zero, view.Position);
+        Assert.Null(p.PlayingFraction);
+    });
+
+    [Fact] public void Another_speed_continues_at_the_same_place() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        p.PlayPause();
+        platform.Player.Opened[0].Position = TimeSpan.FromSeconds(30);
+        p.NextSpeed();
+        Assert.Equal(1.25, view.Speed);
+        var faster = platform.Player.Opened[1];
+        Assert.Equal(1.25, faster.Speed);
+        Assert.Equal(TimeSpan.FromSeconds(30), faster.Position);
+        Assert.True(faster.Playing && view.Playing);
+        Assert.Equal(0.5, p.PlayingFraction);
+    });
+
+    [Fact] public void Skipping_stays_inside_the_recording_and_works_while_stopped() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        p.Skip(-5);
+        Assert.Equal(TimeSpan.Zero, view.Position);
+        p.Skip(5); p.Skip(5);
+        Assert.Equal(TimeSpan.FromSeconds(10), view.Position);
+        p.Skip(500);
+        Assert.Equal(TimeSpan.FromSeconds(59.7), view.Position);
+        p.SeekDrag(TimeSpan.FromSeconds(12));   // held: only a preview
+        Assert.True(p.Dragging);
+        p.SeekDrop(TimeSpan.FromSeconds(15));
+        p.PlayPause();
+        Assert.Equal(TimeSpan.FromSeconds(15), platform.Player.Opened.Single().Position);
+    });
+
+    [Fact] public void Choosing_another_note_stops_playback() => ui.Run(async () =>
+    {
+        Note(Dentist); Note(Milk);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        p.PlayPause();
+        view.SelectedNote = Milk;
+        Assert.True(platform.Player.Opened.Single().Disposed);
+        Assert.False(view.Playing);
+        Assert.Equal(TimeSpan.Zero, view.Position);
+    });
+
+    // ---- Runs ----
+
+    [Fact] public void With_Auto_transcribe_off_a_new_recording_is_listed_but_not_touched() => ui.Run(async () =>
+    {
+        File.WriteAllText(Path.Combine(folder, "Recording 7.m4a"), "audio");
+        await StartAsync();
+        Assert.False(view.AutoTranscribe);
+        Assert.Equal(["Recording 7"], view.Notes);
+        Assert.Equal(["Recording 7.m4a"], Files());
+        Assert.Equal(0, platform.HelperStarts);
+        Assert.Empty(view.Strip);
+        Assert.EndsWith(Strings.Get("ProcessingOff"), view.Header.Status);
+    });
+
+    [Fact] public void A_new_recording_is_transcribed_named_and_shown() => ui.Run(async () =>
+    {
+        var recording = Path.Combine(folder, "Recording 7.m4a");
+        File.WriteAllText(recording, "audio");
+        File.SetLastWriteTime(recording, new DateTime(2026, 12, 3, 5, 5, 0));
+        settings.AutoTranscribe = true;
+        platform.Helper = () => Hears("Call the dentist tomorrow morning.");
+        await StartAsync();
+        var name = Assert.Single(view.Notes);
+        Assert.Matches(new Regex(@"^\d{4}-\d\d-\d\d \d{4} - Call the dentist"), name);
+        Assert.Equal([name + ".m4a", name + ".txt"], Files());
+        Assert.Equal("Call the dentist tomorrow morning.", Text(name));
+        Assert.Equal(1, platform.HelperStarts);
+        Assert.Equal("open", view.Strip[0]);
+        Assert.Equal("done", view.Strip[^1]);
+        Assert.EndsWith(Strings.Get("Ready"), view.Header.Status);
+        // What made the transcript is in the info window.
+        view.SelectedNote = name;
+        await started!.ShowInfoAsync();
+        Assert.Contains(view.Info!, r => r.Label == Strings.Get("InfoTranscription") && r.Value.StartsWith(Strings.Get("InfoLocal")));
+    });
+
+    [Fact] public void A_failed_run_stays_visible_and_Retry_runs_it_again() => ui.Run(async () =>
+    {
+        File.WriteAllText(Path.Combine(folder, "Recording 7.m4a"), "audio");
+        settings.AutoTranscribe = true;
+        platform.Helper = () => new HostedModelTests.FakeHost((_, _, die) => { die(); return new TaskCompletionSource<HostMessage>().Task; });
+        var p = await StartAsync();
+        Assert.StartsWith("problem: ", view.Strip[^1]);
+        Assert.True(view.StripRetry);
+        Assert.True(view.Lights.Cpu.Failed);
+        Assert.Equal(["Recording 7.m4a"], Files());   // kept as it was
+
+        platform.Helper = () => Hears("Now it works fine.");
+        p.Retry();
+        await TestUi.Until(() => Files().Length == 2 && view.Strip[^1] == "done", "the retried run finishes");
+        Assert.False(view.StripRetry);
+        Assert.False(view.Lights.Cpu.Failed);
+    });
+
+    [Fact] public void Cancel_stops_the_run_and_the_recording_waits_for_a_fresh_start() => ui.Run(async () =>
+    {
+        File.WriteAllText(Path.Combine(folder, "Recording 7.m4a"), "audio");
+        settings.AutoTranscribe = true;
+        // The helper stays after a cancelled request: the first one never ends, later ones answer.
+        var requests = 0;
+        platform.Helper = () => new HostedModelTests.FakeHost((_, _, _) => Interlocked.Increment(ref requests) == 1
+            ? new TaskCompletionSource<HostMessage>().Task
+            : Task.FromResult(new HostMessage { Op = "result", Text = "Taken up again.", Model = nameof(GgmlType.Small) }));
+        var p = Create();
+        var run = p.LoadedAsync();
+        await TestUi.Until(() => view.Strip.Contains("progress") && view.StripCancellable, "the run transcribes and can be cancelled");
+        p.Cancel();
+        Assert.Equal("cancelling", view.Strip[^1]);
+        Assert.Equal(Strings.Get("Cancelling"), view.StripText);
+        await run;
+        Assert.Equal("close", view.Strip[^1]);
+        Assert.Equal(["Recording 7.m4a"], Files());
+
+        // Not started again by itself (folder change, the 2-minute look) ...
+        await p.ScanAndProcessAsync();
+        Assert.Equal(1, requests);
+        // ... but by the Auto-transcribe switch.
+        p.TogglePause();
+        p.TogglePause();
+        await TestUi.Until(() => Files().Length == 2, "the recording is processed after the switch");
+        Assert.Equal(2, requests);
+    });
+
+    [Fact] public void Switching_Auto_transcribe_off_stops_a_run_at_once() => ui.Run(async () =>
+    {
+        File.WriteAllText(Path.Combine(folder, "Recording 7.m4a"), "audio");
+        settings.AutoTranscribe = true;
+        platform.Helper = () => new HostedModelTests.FakeHost((_, _, _) => new TaskCompletionSource<HostMessage>().Task);
+        var p = Create();
+        var run = p.LoadedAsync();
+        await TestUi.Until(() => view.Strip.Contains("progress"), "the run transcribes");
+        p.TogglePause();
+        await run;
+        Assert.False(view.AutoTranscribe);
+        Assert.False(Saved().AutoTranscribe);
+        Assert.Equal("close", view.Strip[^1]);
+        Assert.Equal(["Recording 7.m4a"], Files());
+        Assert.EndsWith(Strings.Get("ProcessingOff"), view.Header.Status);
+    });
+
+    // ---- Window, tray and settings ----
+
+    [Fact] public void Closing_hides_in_the_tray_when_that_is_chosen_and_says_so_once() => ui.Run(async () =>
+    {
+        settings.CloseAction = "tray";
+        var p = await StartAsync();
+        Assert.False(await p.ClosingAsync());
+        Assert.False(view.IsVisible);
+        Assert.Equal([Strings.Get("TrayHint")], platform.Tray.Hints);
+        p.ShowFromTray();
+        Assert.True(view.IsVisible);
+        Assert.False(await p.ClosingAsync());
+        Assert.Single(platform.Tray.Hints);
+        // "Exit" in the tray menu closes for good.
+        platform.Tray.Menu[^1].Click();
+        Assert.True(view.Closed);
+        Assert.True(await p.ClosingAsync());
+    });
+
+    [Fact] public void Without_a_tray_icon_the_window_never_hides() => ui.Run(async () =>
+    {
+        settings.CloseAction = "tray";
+        platform.Tray.IsVisible = false;
+        var p = await StartAsync();
+        Assert.True(await p.ClosingAsync());
+        Assert.True(view.IsVisible);
+    });
+
+    [Fact] public void A_note_that_arrives_while_hidden_lights_the_tray_dot() => ui.Run(async () =>
+    {
+        settings.CloseAction = "tray";
+        Note(Dentist);
+        var p = await StartAsync();
+        await p.ClosingAsync();
+        Note(Milk);
+        ui.Timer(TimeSpan.FromSeconds(15)).Fire();
+        Assert.True(platform.Tray.Badge);
+        p.ShowFromTray();
+        Assert.False(platform.Tray.Badge);
+        Assert.Equal(1, view.Unread);   // still new until it is opened
+    });
+
+    [Fact] public void The_tray_menu_switches_Auto_transcribe() => ui.Run(async () =>
+    {
+        await StartAsync();
+        var item = platform.Tray.Menu.Single(i => i.Text == Strings.Get("AutoTranscribe"));
+        Assert.False(item.Checked);
+        item.Click();
+        Assert.True(view.AutoTranscribe);
+        Assert.True(platform.Tray.Menu.Single(i => i.Text == Strings.Get("AutoTranscribe")).Checked);
+        Assert.True(Saved().AutoTranscribe);
+    });
+
+    [Fact] public void Another_folder_in_the_settings_shows_its_notes() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        var other = Directory.CreateDirectory(Path.Combine(root, "other")).FullName;
+        File.WriteAllText(Path.Combine(other, Milk + ".m4a"), "audio");
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        view.EditSettings = request =>
+        {
+            var changed = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(request.Current))!;
+            changed.Folder = other; changed.Theme = "light";
+            return changed;
+        };
+        await p.OpenSettingsAsync(false);
+        await TestUi.Until(() => view.Notes.SequenceEqual([Milk]), "the other folder is listed");
+        Assert.Null(view.SelectedNote);
+        Assert.Equal("", view.TranscriptText);
+        Assert.Equal(other, view.Header.Folder);
+        Assert.Equal("light", view.Theme);
+        Assert.Equal(other, Saved().Folder);
+    });
+
+    [Fact] public void Cancelled_settings_change_nothing() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        var p = await StartAsync();
+        await p.OpenSettingsAsync(false);
+        Assert.Equal([Dentist], view.Notes);
+        Assert.False(File.Exists(Path.Combine(data, "settings.json")));
+    });
+
+    [Fact] public void The_folder_symbol_opens_the_folder_or_asks_for_one() => ui.Run(async () =>
+    {
+        settings.Folder = "";
+        var p = await StartAsync();
+        Note(Dentist);
+        view.PickedFolder = folder;
+        p.OpenFolder();   // no folder yet: the dialog to choose one
+        await TestUi.Until(() => view.Notes.SequenceEqual([Dentist]), "the chosen folder is listed");
+        Assert.Equal(folder, Saved().Folder);
+        p.OpenFolder();
+        Assert.Equal([folder], platform.Opened);
+    });
+}

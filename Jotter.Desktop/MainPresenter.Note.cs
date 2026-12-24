@@ -20,9 +20,9 @@ public sealed partial class MainPresenter
     public void TranscriptChanged() { if (!settingTranscript && shownNote != null) { transcriptDirty = true; editedNotes.Add(shownNote); } }
 
     /// <summary>What made each transcript (info window); shared through Drive.</summary>
-    readonly TranscriptSources sources = new();
+    readonly TranscriptSources sources;
     /// <summary>Notes the local model transcribed while the online service was away; they are done again when it is back.</summary>
-    readonly CloudRedoQueue redo = new();
+    readonly CloudRedoQueue redo;
 
     /// <summary>The key of a transcript file as it is now; null when there is none.</summary>
     static string? SourceKey(string txt)
@@ -428,7 +428,7 @@ public sealed partial class MainPresenter
             if (dontAskAgain)   // only a confirmed delete is remembered; "Cancel" never turns deleting into a no-op
             {
                 settings.ConfirmDelete = false;
-                try { settings.Save(); } catch (Exception ex) { Log.Error("Settings could not be saved", ex); }
+                try { SaveSettings(); } catch (Exception ex) { Log.Error("Settings could not be saved", ex); }
             }
         }
         StopPlayback(); ReleaseAudioProbes();

@@ -18,13 +18,28 @@ public sealed partial class MainPresenter
     readonly IAudioLab lab;
     readonly Settings settings;
 
-    public MainPresenter(IMainView view, IDesktopPlatform platform, IUiThread ui, Settings? settings = null)
+    /// <param name="settings">Tests pass their own; the app loads the saved ones.</param>
+    /// <param name="dataDir">Tests keep everything that is remembered between starts (settings, marks, models) in a folder of their own; the app uses the user's.</param>
+    public MainPresenter(IMainView view, IDesktopPlatform platform, IUiThread ui, Settings? settings = null, string? dataDir = null)
     {
         this.view = view; this.platform = platform; this.ui = ui;
         lab = platform.AudioLab;
         Gpu = platform.Gpu;
         this.settings = settings ?? Settings.Load(platform.Autostart.IsEnabled);
+        string? In(string file) => dataDir == null ? null : Path.Combine(dataDir, file);
+        settingsFile = In("settings.json");
+        ModelsDir = In("models") ?? Settings.ModelsDir;
+        unread = new(In("unread.json") ?? UnreadTracker.DefaultPath);
+        stars = new(In("stars.json"));
+        sources = new(In("transcript-sources.json"));
+        redo = new(In("cloud-redo.json"));
+        noSpeech = new(In("no-speech.json") ?? NoSpeechMemory.DefaultFile);
+        heardStore = new(In("heard.json") ?? HeardStore.DefaultFile);
     }
+
+    readonly string? settingsFile;   // null: where the app keeps its settings
+
+    void SaveSettings() { if (settingsFile == null) settings.Save(); else settings.SaveTo(settingsFile); }
 
     /// <summary>Call once, when the window has its controls: sets the language, the texts and the tray icon.</summary>
     public void Init()
@@ -40,14 +55,14 @@ public sealed partial class MainPresenter
     public void SaveListWidth(double width)
     {
         settings.ListWidth = Math.Round(width);
-        try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
+        try { SaveSettings(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
     }
 
     bool IsVisible => view.IsVisible;
 
     /// <summary>The folder the app works on: the chosen audio folder. With Google Drive on, it is also the local copy of the Drive folder.</summary>
     string folder => settings.Folder;
-    readonly UnreadTracker unread = new(UnreadTracker.DefaultPath);
+    readonly UnreadTracker unread;
 
     string status = "";
     string StatusKey = "Ready";
@@ -75,7 +90,7 @@ public sealed partial class MainPresenter
     public void TogglePause()
     {
         settings.AutoTranscribe = !settings.AutoTranscribe;
-        try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
+        try { SaveSettings(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
         Log.Info(autoPaused ? "Auto-transcribe switched off by the user" : "Auto-transcribe switched on by the user");
         if (autoPaused && scanning) { StatusKey = "Pausing"; SetStatus(""); runCts?.Cancel(); }   // abort at once; nothing half-done is left behind
         cancelledFiles = new();   // the switch is a fresh start either way
@@ -152,7 +167,7 @@ public sealed partial class MainPresenter
     void SaveDriveNow(DriveSettings drive)
     {
         settings.Drive = drive;
-        try { settings.Save(); Log.Info($"Google Drive settings saved: enabled={drive.Enabled}, signed in={drive.SignedIn}, folder={drive.FolderPath}"); }
+        try { SaveSettings(); Log.Info($"Google Drive settings saved: enabled={drive.Enabled}, signed in={drive.SignedIn}, folder={drive.FolderPath}"); }
         catch (Exception ex) { Log.Error("Google Drive settings could not be saved", ex); _ = view.AskAsync(ex.Message); }
     }
 
@@ -160,7 +175,7 @@ public sealed partial class MainPresenter
     public void SetTheme(string theme)
     {
         settings.Theme = theme;
-        try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
+        try { SaveSettings(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
         view.ApplyTheme(settings.Theme);
         UpdateLights();
     }
@@ -207,7 +222,7 @@ public sealed partial class MainPresenter
         var channelChanged = settings.UpdateChannel != r.UpdateChannel;
         settings.CheckForUpdates = r.CheckForUpdates; settings.AutoUpdate = r.AutoUpdate; settings.UpdateChannel = r.UpdateChannel; settings.UpdatePopup = r.UpdatePopup;
         if (channelChanged) { settings.LastUpdateCheck = DateTime.MinValue; update = null; settings.PendingUpdate = null; }   // another channel: look again
-        try { settings.Save(); Log.Info("Settings saved. " + settings.Api.KeySummary()); }
+        try { SaveSettings(); Log.Info("Settings saved. " + settings.Api.KeySummary()); }
         catch (Exception ex) { Log.Error("Settings could not be saved", ex); await view.AskAsync(ex.Message); }
         Strings.Language = settings.UiLanguage;
         PruneTick(null, EventArgs.Empty);   // enabling the option takes effect right away
@@ -361,7 +376,7 @@ public sealed partial class MainPresenter
         if (dontAskAgain)
         {
             settings.CloseWhileBusy = toTray ? "tray" : "stay";
-            try { settings.Save(); } catch (Exception ex) { Log.Error("Settings could not be saved", ex); }
+            try { SaveSettings(); } catch (Exception ex) { Log.Error("Settings could not be saved", ex); }
         }
         return toTray;
     }
@@ -411,13 +426,13 @@ public sealed partial class MainPresenter
             // Alpha: recordings are renamed, normalized (overwritten) and deleted automatically, so ask for a backup once.
             await view.AskAsync(Strings.Get("AlphaNotice"), owned: false);
             settings.AlphaNoticeShown = true;
-            try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
+            try { SaveSettings(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
         }
         if (settings.Drive.Enabled && settings.Drive.ReauthNeeded && !settings.Drive.ReauthNoticed)
         {
             // The stored Google sign-in no longer works (after an update to a new Google client, or it was revoked): ask once for a new one.
             settings.Drive.ReauthNoticed = true;
-            try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
+            try { SaveSettings(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
             var signIn = await view.AskAsync(Strings.Get("DriveReauthNotice"), Ask.YesNo, owned: false) == Answer.Yes;
             if (Ending) return;
             if (signIn)
@@ -454,7 +469,7 @@ public sealed partial class MainPresenter
         if (chosen == null) return;
         if (!SaveTranscript()) return;
         settings.Folder = chosen;
-        try { settings.Save(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }   // the folder is used all the same; it is asked for again at the next start
+        try { SaveSettings(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }   // the folder is used all the same; it is asked for again at the next start
         recordingCount = null;
         StopPlayback();
         SetTranscript(null, "");

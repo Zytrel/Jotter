@@ -80,7 +80,7 @@ public sealed partial class MainPresenter
             {
                 // Google rejected the stored sign-in: do not keep showing "signed in"; the cloud turns red until the user signs in again.
                 settings.Drive.MarkExpired(); driveError = null;
-                try { settings.Save(); } catch (Exception se) { Log.Error("Saving the settings failed", se); }
+                try { SaveSettings(); } catch (Exception se) { Log.Error("Saving the settings failed", se); }
                 UpdateHeader();
             }
             return Strings.Get("DriveSyncFailed", ex.Message);

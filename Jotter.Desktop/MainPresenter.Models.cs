@@ -6,7 +6,7 @@ namespace Jotter.Desktop;
 // The backends of a run: the local models (kept loaded across runs, released when idle) and the online services in front of them.
 public sealed partial class MainPresenter
 {
-    static string ModelsDir => Settings.ModelsDir;
+    readonly string ModelsDir;
 
     /// <summary>Everything a run needs. Local models load lazily; API backends (if enabled) wrap them and fall back to them with a warning.</summary>
     sealed class Services : IAsyncDisposable
@@ -175,7 +175,7 @@ public sealed partial class MainPresenter
                     // again). A card that hangs twice in a row would make every start wait, so then the CPU is remembered.
                     if (autoDevice && settings.GpuHangs == 0)
                     {
-                        ui.Post(() => { settings.GpuHangs = 1; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } });
+                        ui.Post(() => { settings.GpuHangs = 1; try { SaveSettings(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } });
                         return;
                     }
                     currentWarn?.Invoke(Strings.Get("GpuFellBack"));
@@ -183,7 +183,7 @@ public sealed partial class MainPresenter
                     whisperKey = $"{next}|{WhisperDevice.Cpu}|{settings.SpeechLanguage}|";   // it runs on the CPU now: no reload because of the changed setting
                     // Called on the transcription thread: the settings are changed and saved on the UI thread, which saves them too
                     // (two writers of the same file would collide).
-                    ui.Post(() => { settings.WhisperDevice = "cpu"; settings.GpuHangs = 0; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } });
+                    ui.Post(() => { settings.WhisperDevice = "cpu"; settings.GpuHangs = 0; try { SaveSettings(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } });
                 });
         }
         s.Whisper = whisperCache;

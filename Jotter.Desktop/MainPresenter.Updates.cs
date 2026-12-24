@@ -16,7 +16,7 @@ public sealed partial class MainPresenter
         // A kept offer counts only while it is still newer than this version (the user may have updated by hand) and fits the channel.
         var kept = settings.PendingUpdate;
         update = kept != null && IsNewer(kept.Tag) && ReleaseChannels.Offers(settings.UpdateChannel, kept) ? kept : null;
-        if (update == null && settings.PendingUpdate != null) { settings.PendingUpdate = null; try { settings.Save(); } catch { } }
+        if (update == null && settings.PendingUpdate != null) { settings.PendingUpdate = null; try { SaveSettings(); } catch { } }
         UpdateTray();
         updateTimer ??= ui.CreateTimer(TimeSpan.FromHours(3));
         updateTimer.Tick += async (_, _) => await UpdateTickAsync();
@@ -44,7 +44,7 @@ public sealed partial class MainPresenter
         var isNew = r.Update != null && r.Update.Tag != update?.Tag;
         update = r.Update;
         settings.PendingUpdate = r.Update;
-        try { settings.Save(); } catch { }
+        try { SaveSettings(); } catch { }
         Log.Info(r.Update == null ? "Update check: up to date" : $"Update check: {r.Update.Tag} is available");
         UpdateTray();
         if (!manual && isNew) await AnnounceUpdateAsync(r.Update!);
@@ -72,7 +72,7 @@ public sealed partial class MainPresenter
         var canInstall = !VersionInfo.IsDebug && UpdateChecker.CanInstall(u);
         var note = VersionInfo.IsDebug ? Strings.Get("UpdateDebugNote") : canInstall ? null : Strings.Get("UpdateNoInstaller");
         var (choice, dontShowAgain) = await view.OfferUpdateAsync(u, canInstall, note);
-        if (dontShowAgain) { settings.DismissedUpdate = u.Tag; try { settings.Save(); } catch { } }   // no more popup for this version; the hint in the settings and the tray stays
+        if (dontShowAgain) { settings.DismissedUpdate = u.Tag; try { SaveSettings(); } catch { } }   // no more popup for this version; the hint in the settings and the tray stays
         if (choice == UpdateChoice.OpenPage)
         {
             try { platform.OpenUrl(u.PageUrl); }
