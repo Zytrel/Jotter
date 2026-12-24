@@ -212,7 +212,6 @@ public partial class MainWindow : Window
     {
         AutoSwitch.Content = Strings.Get("AutoTranscribe");
         AutoSwitch.IsChecked = !autoPaused;
-        AutoSwitch.ToolTip = Strings.Get("Tip.PauseAuto");
         UpdateHeader();
         if (tray != null) UpdateTray();   // the tray menu has the same toggle
     }

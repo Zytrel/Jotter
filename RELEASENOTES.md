@@ -8,6 +8,10 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ## Unreleased
 
+### Changed
+
+- Windows: the Auto-transcribe switch no longer shows a long text when the mouse rests on it.
+
 ### Fixed
 
 - Windows: a transcript that another program holds open no longer ends Jotter when you choose the note. It shows as soon as it can be read.
