@@ -1029,6 +1029,9 @@ public partial class MainWindow : Window
     {
         var d = settings.Drive;
         if (!d.Usable || !AudioFolder.IsUsable(folder)) return null;
+        // This sync is also the look at Drive: the next one by the clock is due 2 minutes from now, not a moment after a sync
+        // that a change made by hand or a run has just done.
+        if (drivePoll is { IsEnabled: true }) { drivePoll.Stop(); drivePoll.Start(); }
         var token = runCts?.Token ?? CancellationToken.None;
         var statusBefore = StatusKey;
         try
