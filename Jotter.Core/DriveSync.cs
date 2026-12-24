@@ -7,6 +7,9 @@ namespace Jotter.Core;
 /// <param name="Originals">Untouched originals of recordings edited elsewhere, fetched from Drive into the backup folder (Restore works here then).</param>
 public record DriveSyncReport(int Downloaded, int Uploaded, int Trashed, int Skipped, int RemovedLocally = 0, int Marked = 0, int Paired = 0, int Originals = 0)
 {
+    /// <summary>New local files that were left for the next sync (see <see cref="DriveSync.HoldNew"/>).</summary>
+    public int Held { get; init; }
+
     public bool Changed => Downloaded + Uploaded + Trashed + RemovedLocally + Paired + Originals > 0;
 }
 
@@ -45,6 +48,13 @@ public class DriveSyncState
 /// </summary>
 public class DriveSync(IDriveApi api, string folderId, string localDir, string? stateDir = null, AudioEditHistory? audioHistory = null, OriginalBackup? backup = null, ITrash? trash = null, Stars? stars = null)
 {
+    /// <summary>
+    /// New local files (by name) that this sync leaves alone: recordings that the run asking for the sync is about to transcribe
+    /// and name. They go up once, finished, with the sync after that run, instead of first as they were recorded and then again
+    /// under their new name. The caller has to sync again without this (the report says how many were left).
+    /// </summary>
+    public Func<string, bool>? HoldNew { get; init; }
+
     bool Starred(string file) => stars?.IsStarred(Path.GetFileNameWithoutExtension(file)) == true;
 
     /// <summary>
@@ -228,7 +238,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
 
     async Task<DriveSyncReport> SyncAsync(DriveSyncState state, List<DriveFile> listing, CancellationToken ct)
     {
-        int down = 0, up = 0, trashed = 0, skipped = 0, removed = 0, marked = 0, paired = 0, originals = 0;
+        int down = 0, up = 0, trashed = 0, skipped = 0, removed = 0, marked = 0, paired = 0, originals = 0, heldBack = 0;
 
         var listed = listing
             .Where(f => !f.IsFolder && !f.IsGoogleDoc && SafeName(f.Name) && IsSupported(f.Name)).ToList();
@@ -605,6 +615,8 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                     continue;
                 }
             }
+            // Waiting counts like a file that could not go up: nothing is moved to the Drive trash in its place meanwhile.
+            if (HoldNew?.Invoke(name) == true) { heldBack++; waiting = true; continue; }
             var uploading = Stamp(path);
             var note = noteOfName.GetValueOrDefault(Path.GetFileNameWithoutExtension(name)) ?? NoteIds.New();
             var keep = OriginToKeep(path);
@@ -684,7 +696,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         }
 
         Log.Info($"Drive sync: {down} downloaded, {up} uploaded, {trashed} moved to trash, {removed} removed here, {skipped} skipped");
-        return new DriveSyncReport(down, up, trashed, skipped, removed, marked, paired, originals);
+        return new DriveSyncReport(down, up, trashed, skipped, removed, marked, paired, originals) { Held = heldBack };
     }
 
     /// <summary>

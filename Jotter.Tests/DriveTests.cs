@@ -290,6 +290,48 @@ public class DriveSyncTests : IDisposable
         Assert.False((await Sync(d).SyncAsync()).Changed);
     }
 
+    [Fact] public async Task A_new_recording_that_a_run_is_about_to_finish_goes_up_once_under_its_final_name()
+    {
+        var d = new FakeDrive(); d.Add("old.m4a", "x");
+        await Sync(d).SyncAsync();
+        File.WriteAllText(Path.Combine(dir, "Recording.m4a"), "raw");
+        File.WriteAllText(Path.Combine(dir, "other.m4a"), "o");
+        File.Delete(Path.Combine(dir, "old.m4a"));
+        // The sync at the start of the run: the recording waits, everything else goes up. Nothing is trashed meanwhile.
+        var first = await new DriveSync(d, "folder", dir, stateDir) { HoldNew = n => n == "Recording.m4a" }.SyncAsync();
+        Assert.Equal(1, first.Held); Assert.Equal(1, first.Uploaded); Assert.Equal(0, first.Trashed);
+        Assert.Equal(["old.m4a", "other.m4a"], d.LiveNames);
+        // what the processor does
+        File.Move(Path.Combine(dir, "Recording.m4a"), Path.Combine(dir, "2026-12-03 0505 - Title.m4a"));
+        File.WriteAllText(Path.Combine(dir, "2026-12-03 0505 - Title.txt"), "text");
+        var last = await Sync(d).SyncAsync();
+        Assert.Equal(0, last.Held); Assert.Equal(2, last.Uploaded); Assert.Equal(1, last.Trashed);
+        Assert.Equal(["2026-12-03 0505 - Title.m4a", "2026-12-03 0505 - Title.txt", "other.m4a"], d.LiveNames);
+        Assert.DoesNotContain(d.Items.Values, i => i.Meta.Name == "Recording.m4a");   // never went up under its first name
+        Assert.False((await Sync(d).SyncAsync()).Changed);
+    }
+
+    [Fact] public async Task A_recording_that_was_held_back_goes_up_as_it_is_when_the_run_did_not_finish_it()
+    {
+        var d = new FakeDrive();
+        File.WriteAllText(Path.Combine(dir, "Recording.m4a"), "raw");
+        Assert.Equal(1, (await new DriveSync(d, "folder", dir, stateDir) { HoldNew = _ => true }.SyncAsync()).Held);
+        Assert.Empty(d.LiveNames);
+        var r = await Sync(d).SyncAsync();
+        Assert.Equal(1, r.Uploaded);
+        Assert.Equal(["Recording.m4a"], d.LiveNames);
+    }
+
+    [Fact] public async Task Only_new_files_can_be_held_back_not_changes_to_synced_ones()
+    {
+        var d = new FakeDrive(); var id = d.Add("Recording.m4a", "raw");
+        await Sync(d).SyncAsync();
+        File.WriteAllText(Path.Combine(dir, "Recording.m4a"), "edited here");
+        var r = await new DriveSync(d, "folder", dir, stateDir) { HoldNew = _ => true }.SyncAsync();
+        Assert.Equal(0, r.Held); Assert.Equal(1, r.Uploaded);
+        Assert.Equal("edited here", Encoding.UTF8.GetString(d.Items[id].Data));
+    }
+
     [Fact] public async Task Local_delete_trashes_the_drive_file()
     {
         var d = new FakeDrive(); d.Add("a.m4a", "x"); d.Add("a.txt", "t", "text/plain"); d.Add("other.txt", "o", "text/plain");
