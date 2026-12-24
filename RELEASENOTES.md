@@ -4,6 +4,8 @@ Notable changes to Jotter for Windows, Android and Wear OS. Newest first. German
 
 Both files are built into the apps and shown under Settings > Release Notes. Keep them in step: same headings ("## 1.2.0-Alpha1 (2026-12-24)
 
+## 1.2.0-Alpha1 (2026-12-24)
+
 ### New
 
 - Android: a home screen widget that records. A tap starts a recording without opening the app, the next tap stops and saves it.

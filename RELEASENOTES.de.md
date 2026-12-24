@@ -4,6 +4,8 @@ Wichtige Änderungen an Jotter für Windows, Android und Wear OS. Neueste zuerst
 
 Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Notes. Bitte synchron halten: gleiche Überschriften ("## 1.2.0-Alpha1 (2026-12-24)
 
+## 1.2.0-Alpha1 (2026-12-24)
+
 ### Neu
 
 - Android: ein Widget für den Startbildschirm, das aufnimmt. Ein Tipp startet eine Aufnahme, ohne die App zu öffnen, der nächste Tipp stoppt und speichert sie.
