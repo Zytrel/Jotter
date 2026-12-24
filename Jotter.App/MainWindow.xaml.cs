@@ -1013,7 +1013,10 @@ public partial class MainWindow : Window
             // 2 minutes for Drive): a second sync right after the first would only ask Drive for the same list again.
             // After "Cancel" (not after switching Auto-transcribe off or closing), what was finished still goes to Drive.
             if (runCts.IsCancellationRequested && !autoPaused && !quitting && !closed) { runCts.Dispose(); runCts = new CancellationTokenSource(); }
-            if (runWorked || syncWanted) driveWarning ??= await SyncDriveAsync();
+            // A change made by hand during that closing sync gets one more right after it, like in a run that only syncs.
+            if (runWorked || syncWanted)
+                do { syncWanted = false; driveWarning ??= await SyncDriveAsync(); }
+                while (syncWanted && driveWarning == null && !quitting && !runCts.IsCancellationRequested);
         }
         finally { scanning = false; runCts.Dispose(); runCts = null; }
         if (driveWarning != null) ShowDriveWarning(driveWarning);
