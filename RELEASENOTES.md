@@ -27,6 +27,8 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Watch: the tile asks before it discards a recording, like the app.
 - Android and Watch: a recording deleted on the phone or on Windows also disappears from the watch.
 - Watch: the recordings list stays where it was after going back from the player.
+- Watch: the time no longer flashes when going back to a scrolled recordings list; it fades in and out softly.
+- Watch: the title in the player no longer flickers after going back from the transcript.
 - Watch: starting a recording from the tile no longer shows a short fade.
 
 ## 1.1.4-Alpha1 (2026-12-23)

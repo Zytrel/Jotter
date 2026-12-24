@@ -15,6 +15,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.wear.compose.material.LocalTextStyle
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.ZoneId
@@ -384,12 +387,34 @@ private fun Screen(
     // The time makes room: it scrolls away with a list, and the pages of a single recording need the space.
     val timeScroll = remember { mutableStateOf<Modifier>(Modifier) }
     val screenHeight = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    // The list and the transcript keep their place while they are off screen, so how far they have pushed the time away is
+    // read from them here: a page coming back never shows the time for a frame before it knows that it is scrolled.
+    val listTime = remember(recordingsList) { Modifier.scrollsAwayWith(recordingsList) }
+    val sheetTime = remember(transcriptScroll) { Modifier.graphicsLayer { translationY = -transcriptScroll.value.toFloat() } }
+    // The player and the delete question have no time: it fades instead of jumping, both ways.
+    val pageTimeAlpha by animateFloatAsState(
+        if (page == Page.Delete || page == Page.Note || page == Page.Transcript) 0f else 1f,
+        tween(TIME_FADE_MS),
+        label = "time",
+    )
+    // The transcript's time after the transcript was swiped away sideways: it fades where it stood.
+    val sheetTimeLeave = remember { Animatable(1f) }
+    var sheetTimeLeaving by remember { mutableStateOf(false) }
     val timeText: @Composable () -> Unit = {
-        when (page) {
-            Page.Delete -> {}
-            // The player has no time; the transcript brings it along as it slides in.
-            Page.Note, Page.Transcript -> TimeText(timeScroll.value.graphicsLayer { translationY = (1f - slide.value) * screenHeight })
-            else -> TimeText(timeScroll.value)
+        val pageTime = when (page) {
+            // The pages over the list fade out the time the list had.
+            Page.Recordings, Page.Note, Page.Transcript, Page.Delete -> listTime
+            else -> timeScroll.value
+        }
+        TimeText(pageTime.graphicsLayer { alpha = pageTimeAlpha })
+        // The transcript brings its own along as it slides in.
+        if (page == Page.Note || page == Page.Transcript || sheetTimeLeaving) {
+            TimeText(
+                sheetTime.graphicsLayer {
+                    translationY = if (sheetTimeLeaving) 0f else (1f - slide.value) * screenHeight
+                    alpha = sheetTimeLeave.value
+                },
+            )
         }
     }
     Scaffold(modifier = Modifier.background(fade), timeText = timeText) {
@@ -492,7 +517,16 @@ private fun Screen(
             SwipeToDismissBox(
                 onDismissed = {
                     // Swiped away sideways: the player it uncovered is not covered again.
-                    if (page == Page.Transcript) slide.moveTo(0f)
+                    if (page == Page.Transcript) {
+                        sheetTimeLeaving = true
+                        slide.moveTo(0f)
+                        scope.launch {
+                            sheetTimeLeave.snapTo(1f)
+                            sheetTimeLeave.animateTo(0f, tween(TIME_FADE_MS))
+                            sheetTimeLeaving = false
+                            sheetTimeLeave.snapTo(1f)
+                        }
+                    }
                     back()
                 },
                 backgroundKey = previous,
@@ -657,6 +691,21 @@ private fun SideButton(
 /** The visible area of the surrounding [WatchList], for [shrinkAtRim]. */
 private val LocalViewport = compositionLocalOf<() -> LayoutCoordinates?> { { null } }
 
+/** How long the time at the top takes to fade in or out. */
+private const val TIME_FADE_MS = 180
+
+/**
+ * Lets the time at the top scroll away with the first row of [list] and keeps it away below that. Unlike `scrollAway`, a list
+ * that has not been laid out yet counts as being at its top, so the time does not blink when the list opens.
+ */
+private fun Modifier.scrollsAwayWith(list: LazyListState): Modifier = graphicsLayer {
+    val first = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }
+    when {
+        first != null -> translationY = minOf(first.offset, 0).toFloat()
+        list.firstVisibleItemIndex > 0 -> alpha = 0f
+    }
+}
+
 /** Where the page in front puts how the time scrolls away; null for a page that only shows through behind it. */
 private val LocalTimeScroll = compositionLocalOf<MutableState<Modifier>?> { null }
 
@@ -787,7 +836,6 @@ private fun RecordingsPage(
 ) {
     val focus = rememberActiveFocusRequester()
     val viewport = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    TimeScrollsAway(remember(list) { Modifier.scrollAway(list) })
     CompositionLocalProvider(LocalViewport provides { viewport[0] }) {
         LazyColumn(
             state = list,
@@ -1097,11 +1145,20 @@ private fun NotePage(note: WatchNote, player: NotePlayer, slide: SheetSlide, act
     }
 }
 
-/** The title over the player: up to two lines, in smaller type when it does not fit in one. */
+/**
+ * The title over the player: up to two lines, in smaller type when it does not fit in one. Measured before it is shown: the
+ * player is put on screen anew each time it comes out from under the transcript, and a title that only then found out that it
+ * is too long would show large for a frame.
+ */
 @Composable
 private fun PlayerTitle(title: String) {
-    var small by remember(title) { mutableStateOf(false) }
     val style = MaterialTheme.typography.title3
+    val measurer = rememberTextMeasurer()
+    val measured = LocalTextStyle.current.merge(style)
+    val width = with(LocalDensity.current) { (LocalConfiguration.current.screenWidthDp.dp - 72.dp).roundToPx() }
+    var small by remember(title, width, measured) {
+        mutableStateOf(measurer.measure(title, measured, constraints = Constraints(maxWidth = width.coerceAtLeast(0))).lineCount > 1)
+    }
     Text(
         title,
         modifier = Modifier.padding(horizontal = 36.dp),
@@ -1199,7 +1256,6 @@ private fun TranscriptSheet(
 ) {
     val pull = rememberPullDown(slide, onClose)
     val focus = if (active) rememberActiveFocusRequester() else null
-    TimeScrollsAway(remember(scroll) { Modifier.scrollAway(scroll) })
     Box(
         modifier = Modifier
             .fillMaxSize()

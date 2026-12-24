@@ -27,6 +27,8 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Uhr: die Kachel fragt vor dem Verwerfen einer Aufnahme nach, wie die App.
 - Android und Uhr: eine am Handy oder unter Windows gelöschte Aufnahme verschwindet auch von der Uhr.
 - Uhr: die Aufnahmenliste steht nach dem Zurückwischen aus dem Player wieder an derselben Stelle.
+- Uhr: die Uhrzeit blitzt beim Zurückwischen in eine gescrollte Aufnahmenliste nicht mehr auf; sie blendet weich ein und aus.
+- Uhr: der Titel im Player flackert nach dem Zurückwischen aus dem Transkript nicht mehr.
 - Uhr: der Start einer Aufnahme über die Kachel zeigt keine kurze Überblendung mehr.
 
 ## 1.1.4-Alpha1 (2026-12-23)
