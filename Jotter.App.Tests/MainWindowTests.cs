@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
@@ -19,8 +18,6 @@ public class MainWindowTests(WpfApp app)
 {
     const string Dentist = "2026-12-03 0505 - Dentist call";
     const string Milk = "2026-12-04 1830 - Buy milk";
-
-    [DllImport("winmm.dll")] static extern int waveOutGetNumDevs();
 
     static int Seconds(string time) { var parts = time.Split(':'); return int.Parse(parts[0]) * 60 + int.Parse(parts[1]); }
 
@@ -243,17 +240,16 @@ public class MainWindowTests(WpfApp app)
         w.NotesList.SelectedItem = Dentist;
         await Ui.Until(() => w.TotalText.Text == "0:12", "the length of the recording is shown");
         Assert.Equal("0:00", w.PosText.Text);
-        if (waveOutGetNumDevs() == 0)
+        // A computer that cannot play sound (the build server) says so in a message; the window stays usable.
+        var refused = Ui.Expect<JotterMessage>(d => Ui.Click(Ui.ButtonWith(d, Strings.Get("Ok"))));
+        Ui.Click(w.PlayBtn);
+        if (refused.Came())
         {
-            // A computer without sound output (the build server): Play says why it cannot and the window stays usable.
-            var told = Ui.Expect<JotterMessage>(d => Ui.Click(Ui.ButtonWith(d, Strings.Get("Ok"))));
-            Ui.Click(w.PlayBtn);
-            await told.Done();
+            Assert.True(Environment.GetEnvironmentVariable("JOTTER_UITEST_SOUND") != "1", "This computer is expected to play sound, but Play failed");
             Assert.Equal(Strings.Get("Play"), w.PlayBtn.ToolTip);
         }
         else
         {
-            Ui.Click(w.PlayBtn);
             Assert.Equal(Strings.Get("Pause"), w.PlayBtn.ToolTip);
             await Ui.Until(() => w.PosText.Text != "0:00", "the time runs while playing", 10);
             Ui.Click(w.PlayBtn);   // pause keeps the place

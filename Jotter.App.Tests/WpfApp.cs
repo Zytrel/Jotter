@@ -15,9 +15,11 @@ namespace Jotter.App.Tests;
 public sealed class WpfCollection : ICollectionFixture<WpfApp> { public const string Name = "WPF"; }
 
 /// <summary>
-/// The WPF application of the test run, on its own thread like in the real program. What the app registers at its start is
-/// registered here too, with stand-ins wherever the real thing would reach into the user's own Jotter: autostart, the recycle
-/// bin, what was measured about recordings.
+/// The WPF application of the test run, on its own thread like in the real program. It is a plain <see cref="Application"/>
+/// with the resources of App.xaml, never Jotter's own <see cref="App"/>: WPF runs the start of an application object by
+/// itself, and Jotter's start reads the user's settings, opens their folder in a window and talks to a Jotter that already runs.
+/// What that start registers is registered here instead, with stand-ins wherever the real thing would reach into the user's
+/// own Jotter: autostart, the recycle bin, the log, what was measured about recordings.
 /// </summary>
 public sealed class WpfApp : IDisposable
 {
@@ -40,8 +42,12 @@ public sealed class WpfApp : IDisposable
             try
             {
                 UseResourcesOf(typeof(App).Assembly);
-                var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };   // the tests close many main windows
-                app.InitializeComponent();
+                var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };   // the tests close many main windows
+                // The same as App.xaml holds (keep the two in step).
+                app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/ScrollBar.xaml") });
+                app.Resources["Serif"] = new FontFamily("pack://application:,,,/Fonts/#Newsreader Text, Georgia");
+                app.Resources["SerifDisplay"] = new FontFamily("pack://application:,,,/Fonts/#Newsreader Display, Georgia");
+                Log.Init(Path.Combine(Root, "jotter.log"));
                 SecretStores.Current = new DpapiSecretStore();
                 Core.Trash.Current = Trash;
                 PlatformServices.Autostart = new NoAutostart();
@@ -89,7 +95,14 @@ public sealed class WpfApp : IDisposable
     public void Run(Func<Task> test, int seconds = 90)
     {
         lock (unhandled) unhandled.Clear();
-        var task = dispatcher.InvokeAsync(test).Task.Unwrap();
+        var task = dispatcher.InvokeAsync(async () =>
+        {
+            // Every test opens its own window and closes it; one that is there already was left behind or opened by the app itself.
+            var left = Application.Current.Windows.Cast<Window>().Select(w => $"{w.GetType().Name} \"{w.Title}\"").ToList();
+            foreach (var w in Application.Current.Windows.Cast<Window>().ToList()) try { w.Close(); } catch { }
+            Assert.True(left.Count == 0, "A window is open before the test starts: " + string.Join(", ", left));
+            await test();
+        }).Task.Unwrap();
         bool done;
         try { done = task.Wait(TimeSpan.FromSeconds(seconds)); } catch (AggregateException) { done = true; }
         if (!done)
@@ -268,6 +281,14 @@ sealed class Expected<T> where T : Window
         timer.Stop();
         if (error != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
         Assert.True(answered, $"No {typeof(T).Name} opened");
+    }
+
+    /// <summary>For a dialog that only opens in some cases: stops waiting and says whether it came. Call it after the action that may open it.</summary>
+    public bool Came()
+    {
+        timer.Stop();
+        if (error != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+        return answered;
     }
 
     /// <summary>Waits until the dialog was answered; fails when it never opened or the answer failed.</summary>
