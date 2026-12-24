@@ -26,6 +26,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Watch: the time on the tile counts on during a recording.
 - Watch: the tile asks before it discards a recording, like the app.
 - Android and Watch: a recording deleted on the phone or on Windows also disappears from the watch.
+- Watch: the recordings list stays where it was after going back from the player.
 
 ## 1.1.4-Alpha1 (2026-12-23)
 
