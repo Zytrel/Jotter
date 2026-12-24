@@ -947,6 +947,7 @@ public partial class MainWindow : Window
     bool syncOnlyFlag;
     bool runWorked;    // the run did more than sync (transcribed, renamed, edited): its results go to Drive at its end
     bool syncWanted;   // a change made by hand during a run asked for a sync: the run's closing sync does it
+    bool uploadsHeld;  // the sync at the start of a run left new recordings for the closing sync, which has to come then
     TaskCompletionSource? idle;
     void WakeWaitingAction() { if (idle is { } done) { idle = null; done.TrySetResult(); } }
     bool actionWaiting;
@@ -994,12 +995,12 @@ public partial class MainWindow : Window
         if (modelLoadBlocked) return;   // the model could not be loaded: no new attempt for every folder change, only after Retry or a settings change
         scanning = true;
         syncOnly = true;   // until ScanCoreAsync finds recordings to process
-        runWorked = syncWanted = false;
+        runWorked = syncWanted = uploadsHeld = false;
         runCts = new CancellationTokenSource();
         string? driveWarning = null;
         try
         {
-            driveWarning = await SyncDriveAsync();   // new recordings from Drive first
+            driveWarning = await SyncDriveAsync(HoldForRun());   // new recordings from Drive first
             try { await RedoOnlineAsync(); if (!runCts.IsCancellationRequested) await ScanCoreAsync(); syncOnly = true; }   // the scan comes last: its errors stay visible
             catch (Exception ex)
             {
@@ -1014,7 +1015,7 @@ public partial class MainWindow : Window
             // After "Cancel" (not after switching Auto-transcribe off or closing), what was finished still goes to Drive.
             if (runCts.IsCancellationRequested && !autoPaused && !quitting && !closed) { runCts.Dispose(); runCts = new CancellationTokenSource(); }
             // A change made by hand during that closing sync gets one more right after it, like in a run that only syncs.
-            if (runWorked || syncWanted)
+            if (runWorked || syncWanted || uploadsHeld)
                 do { syncWanted = false; driveWarning ??= await SyncDriveAsync(); }
                 while (syncWanted && driveWarning == null && !quitting && !runCts.IsCancellationRequested);
         }
@@ -1024,8 +1025,28 @@ public partial class MainWindow : Window
 
     // ---- Google Drive ----
 
+    /// <summary>
+    /// The new recordings that the run starting now will transcribe and name: the sync at its start leaves them here, so that they
+    /// go to Drive once, finished, with the closing sync (which then always comes), not first as recorded and then again.
+    /// Null when nothing may wait: with audio edits and no backup of the originals, the upload as recorded is what keeps the original.
+    /// </summary>
+    Func<string, bool>? HoldForRun()
+    {
+        if (!settings.Drive.Usable || !AudioFolder.IsUsable(folder)) return null;
+        var edits = settings.NormalizeAudio || settings.TrimSilence || settings.DeclickAudio;
+        if (edits && OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, folder) == null) return null;
+        try
+        {
+            var names = NoteProcessor.FindNew(NoteProcessor.ListFiles(folder))
+                .Where(f => !noSpeech.Contains(f) && !failedFiles.Contains(f) && !cancelledFiles.Contains(f))
+                .Select(f => Path.GetFileName(f)).ToHashSet(FileNames.Comparer);
+            return names.Count == 0 ? null : names.Contains;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }   // the sync says what is wrong with the folder
+    }
+
     /// <summary>Syncs the local working copy with the Drive folder. Returns a warning text when it failed (local work is never blocked by it), else null. Call only while holding <see cref="scanning"/>.</summary>
-    async Task<string?> SyncDriveAsync()
+    async Task<string?> SyncDriveAsync(Func<string, bool>? holdNew = null)
     {
         var d = settings.Drive;
         if (!d.Usable || !AudioFolder.IsUsable(folder)) return null;
@@ -1050,8 +1071,10 @@ public partial class MainWindow : Window
             StatusKey = "SyncingDrive"; SetStatus("");
             var api = new DriveClient(GoogleAuth.For(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)) { AudioHistory = AudioTools.History };
             var sync = new DriveSync(api, d.FolderId, folder, audioHistory: AudioTools.History, stars: stars,
-                backup: settings.OriginalsInDrive ? OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, folder) : null);   // without it, originals stay on this PC only
+                backup: settings.OriginalsInDrive ? OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, folder) : null)   // without it, originals stay on this PC only
+                { HoldNew = holdNew };
             var (report, listing) = await Task.Run(() => sync.SyncWithListingAsync(token));
+            uploadsHeld = report.Held > 0;
             // Another device recorded a new edit status for the open recording (same audio), or its original arrived: show it.
             if (report.Marked + report.Originals > 0 && analyzedNote is { } marked && marked == Selected && NoteFiles.FindAudio(folder, marked) is { } markedPath)
             {

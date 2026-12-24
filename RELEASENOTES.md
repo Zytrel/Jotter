@@ -27,6 +27,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: a new recording goes to Google Drive once, when it is finished, also when it arrives while another one is processed.
 - Windows: changes made while a sync with Google Drive is running go up together right after it, not minutes later.
 - Windows and Android: several stars set in a row go to Google Drive with one sync.
+- Windows: a new recording in the audio folder goes to Google Drive once, when it has its title and transcript, not first as it was recorded.
 - Windows: when a run that first makes all transcripts is stopped or the app closes before the titles, the next run continues with those transcripts instead of making them again.
 
 ### Fixed
