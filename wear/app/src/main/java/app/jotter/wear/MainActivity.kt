@@ -130,7 +130,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
@@ -306,6 +306,10 @@ private fun Screen(
     // The recording that is open in the player or in the delete question.
     var selected by remember { mutableStateOf<WatchNote?>(null) }
     val openNote = selected?.takeIf { Page.Note in pages || Page.Delete in pages }
+    // Kept here, not in the list page, which leaves the screen under the player and the delete question: coming back from them
+    // finds the list where it was. It follows its first row by key, so a title or a deletion from the phone meanwhile does not
+    // move it. Opening the list from the menu starts at the top again.
+    var recordingsList by remember { mutableStateOf(LazyListState()) }
     // The phone may confirm it while it is open, so the state on screen follows the store.
     val shownNote = openNote?.let { note -> notes.find { it.id == note.id } ?: note }
     val player = remember(openNote?.id) { openNote?.let { NotePlayer(context, it.audio) } }
@@ -408,13 +412,14 @@ private fun Screen(
                     problem = sendProblem(sendState.status, notConfirmed),
                     hasRecordings = listAvailable,
                     onOpenOnPhone = onOpenOnPhone,
-                    onRecordings = { go(Page.Recordings) },
+                    onRecordings = { recordingsList = LazyListState(); go(Page.Recordings) },
                     onSettings = { go(Page.Settings) },
                 )
             }
             Page.Settings -> SettingsPage(onKeepDays = { go(Page.KeepDays) })
             Page.KeepDays -> KeepDaysPage()
             Page.Recordings -> RecordingsPage(
+                list = recordingsList,
                 notes = notes,
                 sending = sending,
                 pending = pending,
@@ -770,6 +775,7 @@ private fun MenuPage(
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
 private fun RecordingsPage(
+    list: LazyListState,
     notes: List<WatchNote>,
     sending: String?,
     pending: Int,
@@ -779,7 +785,6 @@ private fun RecordingsPage(
     onOpen: (WatchNote) -> Unit,
     onDelete: (WatchNote) -> Unit,
 ) {
-    val list = rememberLazyListState()
     val focus = rememberActiveFocusRequester()
     val viewport = remember { arrayOfNulls<LayoutCoordinates>(1) }
     TimeScrollsAway(remember(list) { Modifier.scrollAway(list) })
