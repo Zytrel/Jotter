@@ -36,6 +36,12 @@ object WearReplace {
      */
     const val CHECK_PATH = "/jotter/check/v1"
 
+    /**
+     * Phone to watch, payload the id: this recording was deleted on the phone or another device, so the copy the watch kept goes
+     * too. The watch answers [GONE_PATH] once it does not have it (any more); a recording it has not handed over yet stays.
+     */
+    const val DELETE_PATH = "/jotter/delete/v1"
+
     /** Payload of [REPLACED_PATH] and [TEXTED_PATH], "id sha256"; null when it is something else. */
     fun parseReplaced(payload: String): Pair<String, String>? {
         val parts = payload.trim().split(' ')

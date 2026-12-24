@@ -7,11 +7,24 @@ data class WatchCopy(
     val folder: String = "",
     /** The file that last failed the check of an entry without a folder ([missKey]). */
     val miss: String = "",
+    /**
+     * When the recording was deleted here (0: it is there). All that is left to do for it is to tell the watch, so that its
+     * copy goes too; it belongs to no file any more.
+     */
+    val deleted: Long = 0,
 ) {
-    fun inFolder(uri: String) = !pending && folder.isNotEmpty() && folder == uri
+    val isDeleted get() = deleted != 0L
+
+    fun inFolder(uri: String) = !pending && !isDeleted && folder.isNotEmpty() && folder == uri
 
     /** Linked to [uri], or an older entry that may still turn out to belong to it. */
-    fun mayBeIn(uri: String) = !pending && (folder.isEmpty() || inFolder(uri))
+    fun mayBeIn(uri: String) = !pending && !isDeleted && (folder.isEmpty() || inFolder(uri))
+
+    /** A watch that never answers (an older watch app) is not told for ever. */
+    fun deletionExpired(now: Long) = isDeleted && now - deleted > DELETION_KEPT_MS
+
+    /** The deleted file of [uri] is back under its name [file]. */
+    fun wasDeletedAs(uri: String, file: String) = isDeleted && folder == uri && name == file
 
     /** After a rename in [uri]. An entry without a folder keeps its last known phone audio: it still has to prove itself. */
     fun renamedTo(uri: String, to: String) =
@@ -50,4 +63,8 @@ data class WatchCopy(
     /** A provider without a modification time cannot identify a same-size edit. */
     fun cachedAudio(size: Long, modified: Long): String? =
         fileSha.takeIf { modified > 0 && stamp == "$size|$modified" && it.isNotEmpty() }
+
+    companion object {
+        const val DELETION_KEPT_MS = 30L * 24 * 60 * 60 * 1000
+    }
 }

@@ -626,6 +626,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             readNotes(store)
             withContext(Dispatchers.IO) { unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
             publish(all)
+            if (failure == null) watchSync()   // the copy a watch kept goes too
             driveSync()
         }
     }
@@ -667,7 +668,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { refreshNow() }
     }
 
-    /** The title, transcript or audio of a recording changed here: a watch that kept the recording gets it ([WatchReturn]). */
+    /** The title, transcript or audio of a recording changed here, or it was deleted: a watch that kept the recording follows ([WatchReturn]). */
     private fun watchSync() = WatchReturn.request(getApplication())
 
     /** Mirrors the audio folder with Google Drive, if the user signed in to Google. Waits for a running refresh or processing run. */

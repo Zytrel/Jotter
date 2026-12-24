@@ -23,6 +23,9 @@ object Protocol {
     const val TEXT_PATH = "/jotter/text/v1"
     const val TEXTED_PATH = "/jotter/texted/v1"
 
+    /** Phone to watch: the recording was deleted there, so the copy kept here goes too. Answered with [GONE_PATH]. */
+    const val DELETE_PATH = "/jotter/delete/v1"
+
     /** Watch to phone: look whether anything changed for the recordings kept here ([PhoneCheck]). */
     const val CHECK_PATH = "/jotter/check/v1"
 }

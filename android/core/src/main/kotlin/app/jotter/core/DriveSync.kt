@@ -57,6 +57,9 @@ interface LocalFolder {
     fun rename(from: String, to: String): LocalFile?
     /** Takes the file away: into "Recently deleted" when that is on, otherwise for good. Throw on failure so sync can retry. */
     fun remove(name: String)
+
+    /** Like [remove], for a file whose recording is still here under another name: nobody deleted the recording. */
+    fun removeDuplicate(name: String) = remove(name)
     /** Keeps the local version before a newer one replaces it. Throw on failure so the download stops. */
     fun keepReplaced(name: String)
     /** The Drive properties of a recording this app edited (see [AudioProps]), or null. */
@@ -80,8 +83,8 @@ data class DriveSyncReport(
     /** Untouched originals of recordings edited elsewhere, fetched from Drive into the Backup folder (Restore works here then). */
     val originals: Int = 0,
 ) {
-    /** A recording, its name or its transcript changed here: what a watch that kept the recording shows. */
-    val notesChanged get() = downloaded + renamed + paired > 0
+    /** A recording, its name or its transcript changed here or was removed: what a watch that kept the recording shows. */
+    val notesChanged get() = downloaded + renamed + paired + removedLocally > 0
 
     /** The audio folder's content changed (the note list has to be read again). */
     val localChanged get() = downloaded + renamed + removedLocally + paired + originals > 0 || dotsCleared
@@ -438,7 +441,7 @@ class DriveSync(
                 if (same != null) {
                     // Handed over again by a watch or phone after it got its title: what is here already holds it.
                     try {
-                        local.remove(f.name); removed++
+                        local.removeDuplicate(f.name); removed++
                         log("Drive: ${f.name} is ${same.name} a second time; removed here")
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e

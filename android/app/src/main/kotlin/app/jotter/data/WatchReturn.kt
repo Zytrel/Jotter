@@ -24,9 +24,9 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
- * Keeps the recordings the watch kept up to date: their title and transcript, and with "Send edited audio back to the watch" the
- * edited audio. Text is small and goes out as a message. Audio is only offered: it goes out when the watch says it still has the
- * recording, so nothing large is transferred to a watch that deleted it or is too old for this.
+ * Keeps the recordings the watch kept up to date: their title and transcript, with "Send edited audio back to the watch" the
+ * edited audio, and that a recording was deleted. Text is small and goes out as a message. Audio is only offered: it goes out when
+ * the watch says it still has the recording, so nothing large is transferred to a watch that deleted it or is too old for this.
  */
 object WatchReturn {
     private const val TAG = "JotterWear"
@@ -36,8 +36,8 @@ object WatchReturn {
     private fun settings(context: Context) = SettingsStore(context).load()
 
     /**
-     * Call after the title, transcript or audio of recordings changed, and when the watch asks. Waits a moment, so that a run of
-     * changes leads to one look. The look itself gets in touch with a watch only when it has something for it ([Worker]).
+     * Call after the title, transcript or audio of recordings changed or one was deleted, and when the watch asks. Waits a moment,
+     * so that a run of changes leads to one look. The look itself gets in touch with a watch only when it has something for it ([Worker]).
      */
     fun request(context: Context) {
         val app = context.applicationContext
@@ -53,7 +53,7 @@ object WatchReturn {
             val app = applicationContext
             val settings = settings(app)
             if (!settings.folderSet) return Result.success()
-            val copies = WatchCopies(app)
+            val copies = WatchCopies(app).apply { expire() }
             val store = NoteStore(app, settings.folderUri).takeIf { it.available } ?: return Result.success()
             // First what one folder listing tells, without reading a file: while the watches have what is here, they are not
             // looked for and nothing is sent.
@@ -68,9 +68,17 @@ object WatchReturn {
             // Not while a recording is being rewritten.
             WearProcessWorker.processLock.withLock {
                 // One listing tells which files changed; only those are read.
-                val known = copies.all().filter { !it.pending && it.node in inReach && it.mayBeIn(store.treeUri) }
-                if (known.isEmpty()) return@withLock
+                val all = copies.all().filter { it.node in inReach }
+                val deleted = all.filter { it.isDeleted }
+                val known = all.filter { it.mayBeIn(store.treeUri) }
+                if (deleted.isEmpty() && known.isEmpty()) return@withLock
                 val files = runCatching { store.watchFiles() }.getOrElse { return@withLock }
+                for (gone in deleted) {
+                    // A file of that name is here again, brought back on another device. Whether it is the same recording nothing
+                    // says, so nothing is deleted on the watch and nothing more is sent for its copy.
+                    if (gone.folder == store.treeUri && files.containsKey(gone.name)) copies.forget(gone.id)
+                    else messages += Message(gone.node, WearReplace.DELETE_PATH, gone.id)
+                }
                 for (entry in known) {
                     currentCoroutineContext().ensureActive()
                     val file = files[entry.name] ?: continue
@@ -100,14 +108,17 @@ object WatchReturn {
 
         /** The watches that may not have what is here now ([WatchCopy.mayHaveNews]). */
         private fun withNews(copies: WatchCopies, store: NoteStore, audio: Boolean): Set<String> {
-            val known = copies.all().filter { it.mayBeIn(store.treeUri) }
-            if (known.isEmpty()) return emptySet()
+            val all = copies.all()
+            // A deletion the watch has not confirmed yet.
+            val nodes = all.filter { it.isDeleted }.mapTo(HashSet()) { it.node }
+            val known = all.filter { it.mayBeIn(store.treeUri) }
+            if (known.isEmpty()) return nodes
             val files = store.watchFiles()
             return known.filter { copy ->
                 val file = files[copy.name] ?: return@filter false
                 val transcript = files[copy.name.substringBeforeLast('.') + ".txt"]
                 copy.mayHaveNews(store.treeUri, file.size, file.modified, transcript?.size, transcript?.modified, audio)
-            }.mapTo(HashSet()) { it.node }
+            }.mapTo(nodes) { it.node }
         }
 
         /** The title and transcript for the watch when it does not have them as they are now. */

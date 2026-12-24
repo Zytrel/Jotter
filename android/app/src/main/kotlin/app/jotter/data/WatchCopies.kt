@@ -26,6 +26,7 @@ class WatchCopies(context: Context) {
             WatchCopy(
                 id, o.getString("node"), o.getString("name"), o.getString("sha"), o.optString("stamp"), o.getLong("at"), o.optBoolean("pending"),
                 o.optString("text"), o.optString("file"), o.optString("textStamp"), o.optString("textWant"), o.optString("folder"), o.optString("miss"),
+                o.optLong("deleted"),
             )
         }.getOrNull()
     }
@@ -41,7 +42,21 @@ class WatchCopies(context: Context) {
     /** A file left the inbox for the audio folder. */
     fun flushed(folder: String, from: String, to: String) = change({ it.pending && it.name == from }) { it.copy(name = to, pending = false, folder = folder) }
 
-    /** The file is deleted here: the watch keeps what it has, and another file of this name is not taken for it. */
+    /**
+     * The recording was deleted in Jotter, here or on another device, by a person or because no speech was found in it: the copy
+     * on the watch goes too. The entry stays until the watch
+     * was told ([WatchReturn]), which may be later when the watch is out of reach. An older entry that was never matched to its
+     * file is not proof enough and stays as it is.
+     */
+    fun deleted(folder: String, name: String) = change({ it.inFolder(folder) && it.name == name }) { it.copy(deleted = System.currentTimeMillis()) }
+
+    /** The recording came back from "Recently deleted" before the watch was told: nothing is deleted there. */
+    fun restored(folder: String, name: String) = change({ it.wasDeletedAs(folder, name) }) { it.copy(deleted = 0, stamp = "", textStamp = "") }
+
+    /** Deletions that no watch answered for a long time (an older watch app does not) are given up. */
+    fun expire(now: Long = System.currentTimeMillis()) = synchronized(LOCK) { all().filter { it.deletionExpired(now) }.forEach { forget(it.id) } }
+
+    /** The file is gone here without anyone deleting the recording: the watch keeps what it has, and another file of this name is not taken for it. */
     fun removed(folder: String, name: String) = synchronized(LOCK) { all().filter { it.inFolder(folder) && it.name == name }.forEach { forget(it.id) } }
 
     /** Preserve any acknowledgement received while checking the audio of a legacy entry. */
@@ -80,7 +95,7 @@ class WatchCopies(context: Context) {
 
     private fun put(c: WatchCopy) {
         val o = JSONObject().put("node", c.node).put("name", c.name).put("sha", c.sha).put("stamp", c.stamp).put("at", c.at).put("pending", c.pending)
-            .put("text", c.textSha).put("file", c.fileSha).put("textStamp", c.textStamp).put("textWant", c.textWant).put("folder", c.folder).put("miss", c.miss)
+            .put("text", c.textSha).put("file", c.fileSha).put("textStamp", c.textStamp).put("textWant", c.textWant).put("folder", c.folder).put("miss", c.miss).put("deleted", c.deleted)
         prefs.edit().putString(c.id, o.toString()).apply()
     }
 

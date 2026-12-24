@@ -12,6 +12,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 - Uhr: die Zeit auf der Kachel läuft während der Aufnahme mit.
 - Uhr: die Kachel fragt vor dem Verwerfen einer Aufnahme nach, wie die App.
+- Android und Uhr: eine am Handy oder unter Windows gelöschte Aufnahme verschwindet auch von der Uhr.
 
 ## 1.1.4-Alpha2 (2026-12-24)
 

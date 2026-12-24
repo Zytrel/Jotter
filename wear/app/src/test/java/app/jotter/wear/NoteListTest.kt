@@ -245,4 +245,38 @@ class NoteListTest {
         assertTrue(PhoneCheck.wanted(askedAt = 1_000_000, time = 1_060_000))
         assertTrue(PhoneCheck.wanted(askedAt = 1_000_000, time = 900_000))   // the clock was set back
     }
+
+    @Test
+    fun aRecordingDeletedOnThePhoneGoesHereToo() {
+        record("a")
+        record("b")
+        store.acknowledge("a")
+        store.acknowledge("b")
+        store.setText(TextUpdate("a", "Title", "Text"))
+        assertTrue(store.deletedOnPhone("a"))
+        assertEquals(listOf("b"), ids())
+        assertTrue(dir.list()!!.none { it.startsWith("a.") })
+        assertTrue(store.deletedOnPhone("a"))         // told again: still gone
+        assertTrue(store.deletedOnPhone("unknown"))
+        assertEquals(listOf("b"), ids())
+    }
+
+    @Test
+    fun aRecordingThatWaitsToBeSentIsNeverDeletedByThePhone() {
+        record("a")
+        assertFalse(store.deletedOnPhone("a"))
+        assertEquals(listOf("a"), ids())
+        assertTrue(File(dir, "a.m4a").exists())
+    }
+
+    @Test
+    fun aRecordingDeletedOnThePhoneWhileOpenGoesWhenThePlayerCloses() {
+        record("a")
+        store.acknowledge("a")
+        store.hold("a")
+        assertTrue(store.deletedOnPhone("a"))
+        assertTrue(File(dir, "a.m4a").exists())
+        store.release("a")
+        assertTrue(dir.list()!!.isEmpty())
+    }
 }

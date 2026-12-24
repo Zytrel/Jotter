@@ -86,8 +86,15 @@ Das Handy meldet sich nur bei einem echten Unterschied bei der Uhr. Es sieht nac
 | `/jotter/replace/v1` | Handy an Uhr | Kanal | eine JSON-Zeile `{"v":1,"id":…,"size":…,"sha256":…,"durationMs":…}` und `\n`, dann `size` Bytes |
 | `/jotter/replaced/v1` | Uhr an Handy | Nachricht | `id sha256` |
 | `/jotter/check/v1` | Uhr an Handy | Nachricht | leer: jetzt nach Änderungen sehen |
+| `/jotter/delete/v1` | Handy an Uhr | Nachricht | `id`: die Aufnahme wurde gelöscht, die behaltene Kopie entfernen |
 
 Solange die Aufnahme noch in der Warteschlange oder im Player offen ist, antwortet die Uhr nicht; das Handy bietet sie beim nächsten Nachsehen erneut an (siehe oben). Die Uhr bittet darum, wenn ihre App geöffnet wird (höchstens einmal pro Minute und nur, solange sie eine gesendete Aufnahme behält). Das Handy sieht dann nach wie nach einer eigenen Änderung und schickt nur, was abweicht, auch Titel und Transkripte; eine ältere Handy-App ignoriert die Nachricht. Das neue Audio wird neben die alte Datei geschrieben und erst darüber umbenannt, wenn Größe und SHA-256 stimmen und die Aufnahme noch behalten ist: Eine abgebrochene Übertragung lässt die alte stehen, eine gelöschte Aufnahme kommt nicht zurück. Ein `durationMs` von 0 (das Handy konnte die Länge nicht lesen) lässt die Länge stehen, die die Uhr kennt. Aufnahmen, die vor diesem Stand der Handy-App ankamen, kennt sie nicht und ersetzt sie nicht.
+
+## Gelöschte Aufnahmen
+
+Wird eine Aufnahme in der Handy-App gelöscht, von Hand oder weil keine Sprache in ihr gefunden wurde, oder auf einem anderen Gerät und der Drive-Abgleich entfernt sie am Handy, verschwindet auch die Kopie, die die Uhr behalten hat. Das Handy behält den Eintrag der Aufnahme als gelöscht markiert und schickt beim nächsten Nachsehen `delete`; das folgt direkt auf das Löschen. Eine Uhr außer Reichweite erfährt es bei einem späteren Nachsehen, spätestens wenn ihre App geöffnet wird (`check`). Die Uhr entfernt die Kopie und antwortet mit `gone`, auch wenn sie die Aufnahme nicht mehr hat; das Handy vergisst den Eintrag dann. Eine Aufnahme, die im Player offen ist, verschwindet, wenn der Player geschlossen wird. Eine Aufnahme, die die Uhr noch nicht übergeben hat, wird so nie entfernt: Die Uhr antwortet nicht, und das Handy meldet es später erneut.
+
+Nur ein solches Löschen zählt. Fehlt eine Datei aus einem anderen Grund (Ordner nicht lesbar oder gewechselt, Datei außerhalb von Jotter entfernt, ein Duplikat, das der Abgleich weggeräumt hat), bleibt die Kopie auf der Uhr. Kommt die Aufnahme aus "Zuletzt gelöscht" zurück, bevor die Uhr es erfahren hat, wird nichts gelöscht. Ein Löschen, das binnen 30 Tagen keine Uhr bestätigt hat (eine ältere Uhr-App kennt die Nachricht nicht), wird aufgegeben.
 
 ## Titel und Transkripte
 
