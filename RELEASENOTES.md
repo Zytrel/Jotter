@@ -10,6 +10,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Changed
 
+- Watch: tapping the mic on the tile starts recording right there, without opening the app.
 - Windows: the local AI corrects unclear words in long transcripts faster.
 
 ### Fixed
