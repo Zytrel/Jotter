@@ -151,10 +151,9 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
-import java.lang.ref.WeakReference
 
-open class MainActivity : ComponentActivity() {
-    /** Set by the tile; consumed once the activity is visible and may use the microphone. */
+class MainActivity : ComponentActivity() {
+    /** Set by a tile start without microphone permission; consumed once the activity is visible and may use the microphone. */
     private var recordRequested = false
     private var hasPermission by mutableStateOf(false)
 
@@ -163,10 +162,6 @@ open class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Tile and app list open two classes of this screen; only the newest stays. A destroyed one is left alone: after a
-        // recreation it shares its window token with this instance.
-        current?.get()?.takeIf { it !== this && !it.isDestroyed }?.finish()
-        current = WeakReference(this)
         // The screen stays on only while a recording runs. It used to stay on for as long as the app was open, also in the
         // menu and in the list, until the battery was empty.
         lifecycleScope.launch {
@@ -240,20 +235,6 @@ open class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_RECORD = "app.jotter.wear.RECORD"
-        private var current: WeakReference<MainActivity>? = null
-    }
-}
-
-/** [MainActivity] as the tile opens it: no splash icon, and the splash fades out. */
-class TileStartActivity : MainActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= 31) {
-            // Only what is on top fades; the recording starts underneath without waiting.
-            splashScreen.setOnExitAnimationListener { splash ->
-                splash.animate().alpha(0f).setDuration(150).withEndAction { splash.remove() }
-            }
-        }
     }
 }
 
