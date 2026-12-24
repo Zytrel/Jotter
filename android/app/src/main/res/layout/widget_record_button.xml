@@ -7,22 +7,21 @@
 
     <ImageView
         android:id="@+id/widget_button"
-        android:layout_width="54dp"
-        android:layout_height="54dp"
+        android:layout_width="62dp"
+        android:layout_height="62dp"
         android:layout_gravity="center"
-        android:background="@drawable/widget_button_gold"
+        android:background="@drawable/widget_disc_gold"
         android:contentDescription="@string/start_recording"
-        android:padding="14dp"
-        android:src="@drawable/ic_widget_mic"
-        android:tint="@color/widget_on_gold" />
+        android:padding="18dp"
+        android:src="@drawable/ic_widget_mic_gold" />
 
-    <!-- While recording: dark, with a ring in the button's color, the stop square and the running time. -->
+    <!-- While recording: the stop button in its own look, with the stop square and the running time on it. -->
     <LinearLayout
         android:id="@+id/widget_running"
-        android:layout_width="54dp"
-        android:layout_height="54dp"
+        android:layout_width="62dp"
+        android:layout_height="62dp"
         android:layout_gravity="center"
-        android:background="@drawable/widget_ring_gold"
+        android:background="@drawable/widget_disc_gold"
         android:gravity="center"
         android:orientation="vertical"
         android:visibility="gone">
@@ -32,8 +31,7 @@
             android:layout_width="12dp"
             android:layout_height="12dp"
             android:contentDescription="@string/stop_recording"
-            android:src="@drawable/widget_stop"
-            android:tint="@color/widget_gold" />
+            android:src="@drawable/ic_widget_stop_gold" />
 
         <Chronometer
             android:id="@+id/widget_time"
@@ -44,7 +42,22 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:includeFontPadding="false"
-            android:textColor="@color/widget_on_dark"
-            android:textSize="11sp" />
+            android:textColor="@color/widget_gold_on_dark"
+            android:textSize="11sp"
+            android:visibility="gone" />
+
+        <!-- The same time in bold, for the gold and the red disc. Only one of the two is shown and counts. -->
+        <Chronometer
+            android:id="@+id/widget_time_bold"
+            android:fontFamily="monospace"
+            android:fontFeatureSettings="tnum"
+            android:maxLines="1"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:includeFontPadding="false"
+            android:textColor="@color/widget_on_gold"
+            android:textSize="11sp"
+            android:textStyle="bold" />
     </LinearLayout>
 </FrameLayout>

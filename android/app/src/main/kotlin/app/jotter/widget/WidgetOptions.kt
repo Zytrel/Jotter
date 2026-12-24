@@ -12,9 +12,14 @@ enum class WidgetShape(val id: String) {
     }
 }
 
-/** Gold as the record button of the phone app, or red as the one of the watch. */
+/**
+ * How a round button looks: the gold disc of the phone app, the red one of the watch, or a dark disc with a fine rim and
+ * its symbol in gold or red. The record button and the stop button each have their own.
+ */
 enum class ButtonColor(val id: String) {
-    Gold("gold"), Red("red");
+    Gold("gold"), Red("red"), DarkGold("dark_gold"), DarkRed("dark_red");
+
+    val dark get() = this == DarkGold || this == DarkRed
 
     companion object {
         fun fromId(id: String?) = entries.firstOrNull { it.id == id } ?: Gold
@@ -37,7 +42,10 @@ data class RecordWidgetOptions(
     val shape: WidgetShape = WidgetShape.Tile,
     /** The Jotter feather in the corner of the tile. */
     val feather: Boolean = true,
+    /** The record button. */
     val color: ButtonColor = ButtonColor.Gold,
+    /** The stop button, shown while a recording runs. */
+    val stop: ButtonColor = ButtonColor.Gold,
     /** Of the tile's background, 0 (solid) to 100 (only the content is left). */
     val transparency: Int = DEFAULT_TRANSPARENCY,
     val theme: WidgetTheme = WidgetTheme.System,
@@ -45,7 +53,10 @@ data class RecordWidgetOptions(
 
 data class ListWidgetOptions(
     val layout: WidgetLayout = WidgetLayout.App,
+    /** The record button. */
     val color: ButtonColor = ButtonColor.Gold,
+    /** The stop button, shown while a recording runs. */
+    val stop: ButtonColor = ButtonColor.Gold,
     /** Of the background, 0 (solid) to 100 (only the content is left). */
     val transparency: Int = DEFAULT_TRANSPARENCY,
     val theme: WidgetTheme = WidgetTheme.System,
@@ -62,6 +73,7 @@ class WidgetStore(context: Context) {
         shape = WidgetShape.fromId(prefs.getString("$id.shape", null)),
         feather = prefs.getBoolean("$id.feather", true),
         color = ButtonColor.fromId(prefs.getString("$id.color", null)),
+        stop = stop(id),
         transparency = prefs.getInt("$id.transparency", DEFAULT_TRANSPARENCY).coerceIn(0, 100),
         theme = WidgetTheme.fromId(prefs.getString("$id.theme", null)),
     )
@@ -70,6 +82,7 @@ class WidgetStore(context: Context) {
         .putString("$id.shape", o.shape.id)
         .putBoolean("$id.feather", o.feather)
         .putString("$id.color", o.color.id)
+        .putString("$id.stop", o.stop.id)
         .putInt("$id.transparency", o.transparency.coerceIn(0, 100))
         .putString("$id.theme", o.theme.id)
         .apply()
@@ -77,6 +90,7 @@ class WidgetStore(context: Context) {
     fun list(id: Int) = ListWidgetOptions(
         layout = WidgetLayout.fromId(prefs.getString("$id.layout", null)),
         color = ButtonColor.fromId(prefs.getString("$id.color", null)),
+        stop = stop(id),
         transparency = prefs.getInt("$id.transparency", DEFAULT_TRANSPARENCY).coerceIn(0, 100),
         theme = WidgetTheme.fromId(prefs.getString("$id.theme", null)),
     )
@@ -84,9 +98,13 @@ class WidgetStore(context: Context) {
     fun save(id: Int, o: ListWidgetOptions) = prefs.edit()
         .putString("$id.layout", o.layout.id)
         .putString("$id.color", o.color.id)
+        .putString("$id.stop", o.stop.id)
         .putInt("$id.transparency", o.transparency.coerceIn(0, 100))
         .putString("$id.theme", o.theme.id)
         .apply()
+
+    /** A widget set up before the stop button had a look of its own keeps the one of its record button. */
+    private fun stop(id: Int) = ButtonColor.fromId(prefs.getString("$id.stop", null) ?: prefs.getString("$id.color", null))
 
     /** The height the home screen gave a list widget, in dp; 0 until it said. A low widget shows compact rows. */
     fun height(id: Int) = prefs.getInt("$id.height", 0)
