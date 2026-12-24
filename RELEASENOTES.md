@@ -14,7 +14,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: a home screen widget that records. A tap starts a recording without opening the app, the next tap stops and saves it.
 - Android: a home screen widget with your recordings as a list that scrolls. A tap opens a recording in Jotter.
 - Windows and Android: how often Jotter looks at Google Drive can be set in the Google Drive settings: while Jotter is open (1 to 10 minutes or only by hand) and in the tray or in the background (up to "Off"). Your own changes still go up right away.
-- Android: each widget has its own settings with a preview: tile or button, feather, gold or red button, list layout, light or dark colors and how see-through the background is.
+- Android: each widget has its own settings with a preview: tile or button, feather, record and stop button each in gold, red or dark, list layout, light or dark colors and how see-through the background is.
 
 ### Changed
 

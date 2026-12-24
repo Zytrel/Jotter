@@ -20,26 +20,25 @@
         android:layout_height="64dp"
         android:layout_gravity="center">
 
+        <!-- In the very corner, clear of the fine ring around the button. -->
         <ImageView
             android:id="@+id/widget_feather"
             android:layout_width="16dp"
             android:layout_height="16dp"
             android:layout_gravity="top|start"
-            android:layout_margin="3dp"
             android:importantForAccessibility="no"
             android:src="@drawable/ic_stat_feather"
             android:tint="@color/widget_gold" />
 
         <ImageView
             android:id="@+id/widget_button"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:layout_gravity="center"
-            android:background="@drawable/widget_button_gold"
+            android:background="@drawable/widget_disc_gold"
             android:contentDescription="@string/start_recording"
-            android:padding="10dp"
-            android:src="@drawable/ic_widget_mic"
-            android:tint="@color/widget_on_gold" />
+            android:padding="14dp"
+            android:src="@drawable/ic_widget_mic_gold" />
 
         <LinearLayout
             android:id="@+id/widget_running"
@@ -48,7 +47,6 @@
             android:layout_gravity="center"
             android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:paddingTop="8dp"
             android:visibility="gone">
 
             <Chronometer
@@ -62,14 +60,16 @@
                 android:textColor="@color/widget_ink"
                 android:textSize="19sp" />
 
+            <!-- The small stop button under the time; the feather makes room for it while a recording runs. -->
             <ImageView
                 android:id="@+id/widget_stop"
-                android:layout_width="12dp"
-                android:layout_height="12dp"
-                android:layout_marginTop="4dp"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:layout_marginTop="2dp"
+                android:background="@drawable/widget_disc_gold"
                 android:contentDescription="@string/stop_recording"
-                android:src="@drawable/widget_stop"
-                android:tint="@color/widget_gold" />
+                android:padding="12dp"
+                android:src="@drawable/ic_widget_stop_gold" />
         </LinearLayout>
     </FrameLayout>
 </FrameLayout>

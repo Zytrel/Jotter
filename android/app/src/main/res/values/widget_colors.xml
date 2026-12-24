@@ -5,10 +5,9 @@
     <color name="widget_ink">#1F2124</color>
     <color name="widget_muted">#5A5D64</color>
     <color name="widget_gold">#C8932B</color>
-    <!-- The same in both: what sits on the record button, and the red of the watch's button. -->
+    <!-- The same in both: what sits on the four kinds of buttons (symbol, and the time in the 1x1 button). -->
     <color name="widget_on_gold">#1B1D20</color>
     <color name="widget_on_red">#FFFFFF</color>
-    <color name="widget_red">#E5352B</color>
-    <color name="widget_on_dark">#ECEAE4</color>
     <color name="widget_gold_on_dark">#E0B050</color>
+    <color name="widget_red_on_dark">#F0564C</color>
 </resources>

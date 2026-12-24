@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Build
 import android.os.SystemClock
 import android.util.TypedValue
@@ -96,14 +97,66 @@ object Widgets {
 
     fun noteFillIn(key: String): Intent = Intent().putExtra(EXTRA_NOTE, key)
 
-    /** The round record button with the microphone, gold or red. */
+    /** The round record button with the microphone. */
     fun micButton(context: Context, views: RemoteViews, id: Int, color: ButtonColor) {
-        val gold = color == ButtonColor.Gold
-        views.setInt(id, "setBackgroundResource", if (gold) R.drawable.widget_button_gold else R.drawable.widget_button_red)
-        views.setImageViewResource(id, R.drawable.ic_widget_mic)
-        views.setInt(id, "setColorFilter", context.getColor(if (gold) R.color.widget_on_gold else R.color.widget_on_red))
+        views.setInt(id, "setBackgroundResource", disc(color))
+        symbol(views, id, mic(color))
         views.setContentDescription(id, context.getString(R.string.start_recording))
     }
+
+    /** The round stop button with the square. */
+    fun stopButton(context: Context, views: RemoteViews, id: Int, color: ButtonColor) {
+        views.setInt(id, "setBackgroundResource", disc(color))
+        symbol(views, id, stopSquare(color))
+        views.setContentDescription(id, context.getString(R.string.stop_recording))
+    }
+
+    /**
+     * A symbol on a round button. The pictures carry their own colors (a gradient and an edge below). The color filter is
+     * taken off: the first widgets had white pictures that the widget colored, and one that is only updated in part would
+     * keep that color.
+     */
+    fun symbol(views: RemoteViews, id: Int, picture: Int) {
+        views.setImageViewResource(id, picture)
+        views.setInt(id, "setColorFilter", Color.TRANSPARENT)
+    }
+
+    fun mic(color: ButtonColor) = when (color) {
+        ButtonColor.Gold -> R.drawable.ic_widget_mic_gold
+        ButtonColor.Red -> R.drawable.ic_widget_mic_red
+        ButtonColor.DarkGold -> R.drawable.ic_widget_mic_dark_gold
+        ButtonColor.DarkRed -> R.drawable.ic_widget_mic_dark_red
+    }
+
+    fun stopSquare(color: ButtonColor) = when (color) {
+        ButtonColor.Gold -> R.drawable.ic_widget_stop_gold
+        ButtonColor.Red -> R.drawable.ic_widget_stop_red
+        ButtonColor.DarkGold -> R.drawable.ic_widget_stop_dark_gold
+        ButtonColor.DarkRed -> R.drawable.ic_widget_stop_dark_red
+    }
+
+    /**
+     * The picture of a round button. Its disc is [DISC_MARGIN_DP] smaller on every side than the view that shows it: around
+     * it lie a hairline ring and a shadow.
+     */
+    fun disc(color: ButtonColor) = when (color) {
+        ButtonColor.Gold -> R.drawable.widget_disc_gold
+        ButtonColor.Red -> R.drawable.widget_disc_red
+        ButtonColor.DarkGold -> R.drawable.widget_disc_dark_gold
+        ButtonColor.DarkRed -> R.drawable.widget_disc_dark_red
+    }
+
+    /** The color of the time on the stop button of the 1x1 widget: that of the symbols, without their gradient. */
+    fun onButton(context: Context, color: ButtonColor) = context.getColor(
+        when (color) {
+            ButtonColor.Gold -> R.color.widget_on_gold
+            ButtonColor.Red -> R.color.widget_on_red
+            ButtonColor.DarkGold -> R.color.widget_gold_on_dark
+            ButtonColor.DarkRed -> R.color.widget_red_on_dark
+        },
+    )
+
+    const val DISC_MARGIN_DP = 4
 
     /**
      * The time of the running recording: the home screen counts it on by itself, nothing is redrawn every second. In the

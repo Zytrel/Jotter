@@ -274,9 +274,13 @@
     <string name="widget_shape_hint">Tile with a background, or the button alone.</string>
     <string name="widget_feather">Feather</string>
     <string name="widget_feather_hint">Shows the Jotter feather on the tile.</string>
-    <string name="widget_button_color">Button color</string>
+    <string name="widget_record_button">Record button</string>
+    <string name="widget_stop_button">Stop button</string>
+    <string name="widget_stop_button_hint">Replaces the record button while a recording runs.</string>
     <string name="widget_color_gold">Gold</string>
     <string name="widget_color_red">Red</string>
+    <string name="widget_color_dark_gold">Dark (gold)</string>
+    <string name="widget_color_dark_red">Dark (red)</string>
     <string name="widget_layout">Layout</string>
     <string name="widget_layout_compact">Compact</string>
     <string name="widget_layout_app">Like the app</string>
