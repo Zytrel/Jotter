@@ -131,6 +131,9 @@ sealed class HostConnection(HostLauncher launch, bool cpuOnly = false) : IDispos
         catch (Exception ex) when (ex is IOException or ObjectDisposedException) { Drop(); throw new HostDiedException(); }
     }
 
+    /// <summary>A helper process is there (with whatever it has loaded).</summary>
+    public bool Alive => link != null;
+
     /// <summary>Ends the process; the next request starts a new one.</summary>
     public void Drop() => Interlocked.Exchange(ref link, null)?.Dispose();
 
@@ -168,8 +171,10 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
     bool cardHung;    // the card did not answer in time: this transcriber stays on the CPU (a new one tries the card again)
     volatile bool disposed;
 
-    public bool Loaded { get; private set; }
-    public bool UsingGpu { get; private set; }
+    // "Loaded" ends with the helper: an unload that came in while a run was finishing must not be undone by that run's result.
+    bool loadedFlag, usingGpuFlag;
+    public bool Loaded { get => loadedFlag && host.Alive; private set => loadedFlag = value; }
+    public bool UsingGpu { get => usingGpuFlag && host.Alive; private set => usingGpuFlag = value; }
     public GgmlType ActiveModel { get; private set; } = device == WhisperDevice.Cpu ? cpuModel ?? type : type;
     public bool Failed => setupFailure != null;
 
@@ -193,6 +198,7 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
         var silence = WhisperTranscriber.Limit(gpu: false, WhisperTranscriber.Seconds(bytes.Length), type) + TimeSpan.FromMinutes(5);
         // After a hang the card is left alone: the helper was ended with it, and a new one would only hang again.
         var now = cardHung ? WhisperDevice.Cpu : device;
+        if (!host.Alive) Loaded = UsingGpu = false;   // a new helper starts with nothing loaded
         // On a card too small for both models, the text model leaves it first.
         if (makeRoom != null && now != WhisperDevice.Cpu && !Loaded) await makeRoom();
         onRun?.Invoke();   // e.g. the text model starts loading on the CPU while this one works
@@ -265,7 +271,8 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
     readonly Func<Task>? makeRoom;
     readonly Action<string>? onNoCard;
     readonly Action<bool, bool, double>? onTimed;
-    volatile bool loaded;
+    volatile bool loadedFlag;
+    bool loaded { get => loadedFlag && host.Alive; set => loadedFlag = value; }   // ends with the helper, whatever a finishing request says
 
     /// <summary>"Graphics card only": the model never runs on the CPU. Without the card there is the simple title, and no correction.</summary>
     public bool GpuOnly { get; }
@@ -306,6 +313,7 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
         void OnEvent(HostMessage m) { if (m.Op == "progress") report?.Invoke(new ProgressInfo(Enum.Parse<ProgressKind>(m.Kind!), m.Number)); }
         try
         {
+            if (!host.Alive) loaded = false;   // a new helper starts with nothing loaded
             var withLoading = !loaded;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             if (makeRoom != null && UsesGpu && !loaded) await makeRoom();
