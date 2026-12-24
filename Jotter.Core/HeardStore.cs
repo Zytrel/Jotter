@@ -95,7 +95,14 @@ public sealed class HeardStore(string? file = null)
     public void Prune()
     {
         List<string> paths;
-        lock (gate) paths = Known.Keys.ToList();
+        lock (gate)
+        {
+            // Too old counts wherever the recording is, so nothing stays here for good.
+            var old = Known.Values.Where(s => DateTime.UtcNow.Ticks - s.HeardTicks >= KeepFor.Ticks).Select(s => s.Path).ToList();
+            foreach (var p in old) Known.Remove(p);
+            if (old.Count > 0) Save();
+            paths = Known.Keys.ToList();
+        }
         foreach (var p in paths)
         {
             try { if (!Directory.Exists(Path.GetDirectoryName(p))) continue; } catch (Exception ex) when (ex is IOException or ArgumentException) { continue; }

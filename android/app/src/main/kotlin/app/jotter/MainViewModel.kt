@@ -241,7 +241,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     silent.keepOnly(all)
                     fun pending() = all.filter { (!it.named || it.transcript == null) && it.baseName !in waiting && !knownSilent(it) }
                     // A recording that went to Drive unfinished (the service was away then) may have got its title and transcript from
-                    // another device meanwhile: look there first, so it is not transcribed a second time and ends up with two names.
+                    // another device meanwhile: look there first, so it is neither transcribed a second time nor left with two names.
                     if (drive.enabled && pending().isNotEmpty()) {
                         val known = withContext(Dispatchers.IO) { drive.known() }
                         if (pending().any { it.fileName in known }) {

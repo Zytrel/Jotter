@@ -94,7 +94,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                 val cloud = DriveManager.get(app)
                 if (pending.isNotEmpty() && online && cloud.enabled && cloud.known().let { known -> pending.any { it.fileName in known } }) {
                     // A recording that went to Drive unfinished (the service was away then) may have got its title and transcript from
-                    // another device meanwhile: look there first, so it is not transcribed a second time and ends up with two names.
+                    // another device meanwhile: look there first, so it is neither transcribed a second time nor left with two names.
                     cloud.sync(store, settings.trash, settings.keepsOriginalsInDrive)
                     notes = store.list()
                     silent.keepOnly(notes)

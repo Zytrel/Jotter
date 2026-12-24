@@ -135,6 +135,24 @@ public class NoteRunnerTests : IDisposable
         finally { Directory.Delete(Path.GetDirectoryName(file)!, true); }
     }
 
+    [Fact] public void Waiting_transcripts_are_forgotten_when_their_recording_is_gone_but_not_when_only_its_folder_is_away()
+    {
+        var here = Make("Neue Aufnahme.m4a", 1); var gone = Make("Neue Aufnahme (2).m4a", 2);
+        var away = Path.Combine(dir, "other drive", "Neue Aufnahme.m4a");
+        var kept = new HeardStore();
+        foreach (var p in new[] { here, gone }) kept.Add(new(p, "Text", (new FileInfo(p).Length, File.GetLastWriteTimeUtc(p)), null, null) { Source = "local|GPU|small" });
+        kept.Add(new(away, "Text", (1, DateTime.UtcNow), null, null));
+        File.Delete(gone);
+        kept.Prune();
+        Assert.Equal("local|GPU|small", kept.Find(here)?.Source);
+        Assert.Null(kept.Find(gone));
+        // The folder comes back with the same file: its transcript is still there.
+        Directory.CreateDirectory(Path.GetDirectoryName(away)!);
+        File.WriteAllText(away, "x");
+        File.SetLastWriteTimeUtc(away, File.GetLastWriteTimeUtc(away));
+        Assert.Null(kept.Find(away));   // another file by size and time: not the one that was heard
+    }
+
     [Fact] public async Task A_kept_transcript_is_also_used_by_a_run_that_does_not_collect()
     {
         Make("Neue Aufnahme.m4a", 1); Make("Neue Aufnahme (2).m4a", 2);
