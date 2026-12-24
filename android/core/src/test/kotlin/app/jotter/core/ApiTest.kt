@@ -22,6 +22,22 @@ class ApiTest {
         assertEquals("bad *** key", ApiEndpoint("https://a.b", "secret", "m", "t").safe("bad secret key"))
     }
 
+    @Test fun lowercaseTranscriptsAreDetected() {
+        assertTrue(TextTasks.isUncased("nach einer neuen aufnahme auf android direkt nach oben in der liste springen"))
+        assertTrue(TextTasks.isUncased("morgen die reifen wechseln"))
+        assertFalse(TextTasks.isUncased("Morgen die Reifen wechseln"))
+        assertFalse(TextTasks.isUncased("morgen die reifen wechseln."))
+        assertTrue(TextTasks.isUncased("milch"))
+        assertFalse(TextTasks.isUncased("Milch"))
+        assertFalse(TextTasks.isUncased("1234"))
+    }
+
+    @Test fun restorationMayNotChangeWords() {
+        assertTrue(TextTasks.isSafeRestoration("morgen die reifen wechseln", "Morgen die Reifen wechseln."))
+        assertFalse(TextTasks.isSafeRestoration("morgen die reifen wechseln", "Morgen die Räder wechseln."))
+        assertFalse(TextTasks.isSafeRestoration("morgen die reifen wechseln", null))
+    }
+
     @Test fun chatBodyUsesTheFieldsTheModelAccepts() {
         val luna = OpenAiCompatClient.chatBody("gpt-6-luna", "s", "u", 24)
         assertEquals("24", luna["max_completion_tokens"].toString())

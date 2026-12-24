@@ -5,6 +5,49 @@ object TextTasks {
     const val TITLE_PROMPT =
         "You write short titles for voice notes. Answer with the title only: 3 to 7 words separated by spaces, in the same language as the note, normal spelling and capitalisation, no quotes, no hyphens between the words, no trailing period."
 
+    const val RESTORE_PROMPT =
+        "You restore capitalization and punctuation in speech-to-text transcripts that are written in lowercase without punctuation. " +
+            "Add capital letters (sentence starts, nouns where the language requires it, names), commas, periods and question marks. " +
+            "Do not add, remove, replace or reorder any word. Keep passages like (\"word\"?) unchanged. Answer with the transcript only."
+
+    /** A short, properly written sample that steers Whisper's style; null when the language is unknown ("auto"). */
+    fun stylePrompt(language: String): String? = when (language.lowercase()) {
+        "de" -> "Das ist eine Sprachnotiz. Ich habe heute mit Anna telefoniert, und wir haben den Termin auf Montag verschoben."
+        "en" -> "This is a voice note. I spoke with Anna on the phone today, and we moved the appointment to Monday."
+        else -> null
+    }
+
+    /**
+     * True for a style failure of the recognizer: a longer text with (almost) no capital letters and no sentence punctuation,
+     * or a short one with none at all. Same rule as the desktop app (TextTasks.IsUncased).
+     */
+    fun isUncased(text: String): Boolean {
+        val letters = text.count { it.isLetter() }
+        val upper = text.count { it.isUpperCase() }
+        val punct = text.count { it in ".!?,;:" }
+        if (text.length >= 80 && letters >= 60) return upper * 100 < letters && punct * 100 < letters
+        return upper == 0 && punct == 0 && text.any { it.isLowerCase() }   // scripts without case have nothing to restore
+    }
+
+    private fun skeleton(s: String) = s.filter { it.isLetterOrDigit() }.lowercase()
+
+    /** Accepts a restored text only if it has exactly the same letters and digits (ignoring case), so no content can change. */
+    fun isSafeRestoration(original: String, restored: String?): Boolean =
+        !restored.isNullOrBlank() && skeleton(original) == skeleton(restored)
+
+    /** Splits at word boundaries into pieces of about [size] characters. */
+    fun chunk(text: String, size: Int = 1200): List<String> {
+        val parts = mutableListOf<String>()
+        val cur = StringBuilder()
+        for (w in text.split(' ', '\n').filter { it.isNotEmpty() }) {
+            if (cur.isNotEmpty() && cur.length + w.length + 1 > size) { parts.add(cur.toString()); cur.clear() }
+            if (cur.isNotEmpty()) cur.append(' ')
+            cur.append(w)
+        }
+        if (cur.isNotEmpty()) parts.add(cur.toString())
+        return parts
+    }
+
     private val word = Regex("""[\p{L}\p{M}\p{N}]+""")
 
     /**

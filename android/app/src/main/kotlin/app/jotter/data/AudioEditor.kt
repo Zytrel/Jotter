@@ -9,7 +9,9 @@ import app.jotter.core.AudioAnalyzer
 import app.jotter.core.AudioEditFilter
 import app.jotter.core.AudioFlags
 import app.jotter.core.AudioProps
+import app.jotter.core.LongAudio
 import app.jotter.core.PhantomText
+import app.jotter.core.SilenceTrim
 import app.jotter.core.ThumpGains
 import java.io.File
 import java.security.MessageDigest
@@ -229,6 +231,29 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
             PhantomText.hasSound(AudioAnalyzer.levels(AudioCodec.decode(w.source, w.pcm)))
         }
     }.getOrDefault(true)
+
+    /**
+     * Hands a long recording to [send] in pieces that an online service takes in one upload of [maxBytes], in order, and returns
+     * what [send] answered. The pieces are cut in pauses ([LongAudio]) and encoded as .m4a in the app's cache; the recording
+     * itself is only read.
+     */
+    fun <T> inPieces(note: Note, maxBytes: Long, send: (File) -> T): List<T> = work().use { w ->
+        store.copyOut(note.audio, w.source)
+        val pcm = AudioCodec.decode(w.source, w.pcm)
+        val windowFrames = maxOf(1, (pcm.sampleRate * SilenceTrim.WINDOW).toInt())
+        val window = windowFrames.toDouble() / pcm.sampleRate
+        // The encoder does not hold its bitrate exactly: a piece is planned at 60 % of the limit.
+        val seconds = minOf(LongAudio.MAX_SECONDS.toLong(), maxBytes * 6 / 10 * 8 / AudioCodec.bitRateFor(pcm)).toInt()
+        val cuts = LongAudio.cuts(AudioAnalyzer.levels(pcm), (seconds / window).toInt(), (LongAudio.SEARCH_SECONDS / window).toInt())
+        val ends = cuts.map { it * window } + 1e9   // the last piece runs to the end
+        var from = 0.0
+        ends.map { to ->
+            w.encoded.delete()
+            AudioCodec.encodeM4a(pcm, AudioEditFilter(pcm.channels, pcm.sampleRate, null, 1.0, from to to), w.encoded)
+            from = to
+            send(w.encoded)
+        }
+    }
 
     /**
      * Runs one action of the note view, as in the Windows app: with [declickSetting] on, Normalize and Trim turn the thumps down

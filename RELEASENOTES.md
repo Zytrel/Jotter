@@ -10,13 +10,16 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Changed
 
+- Windows and Android: long recordings are transcribed online in full; they go to the service in pieces, cut in pauses.
 - Watch: tapping the mic on the tile starts recording right there, without opening the app.
 - Windows: the local AI corrects unclear words in long transcripts faster.
 - Android: the phone only contacts the watch when a title, transcript or audio really changed.
 - Watch: the progress ring in the player fades out softly behind its tip.
+- Watch: swiping down in the settings goes back to the main screen.
 
 ### Fixed
 
+- Windows and Android: transcripts the online service returns all in lowercase get capitals and punctuation, short ones too.
 - Windows and Android: a list that is at the top stays there when new recordings arrive, so they are in view.
 - Android: after a change of the audio folder, the watch no longer gets title, transcript or audio from another recording with the same name.
 

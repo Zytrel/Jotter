@@ -35,17 +35,20 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
         _ => null,
     };
 
-    /// <summary>True for a longer text with (almost) no capital letters and no sentence punctuation, i.e. a style failure of the recognizer.</summary>
+    /// <summary>
+    /// True for a style failure of the recognizer: a longer text with (almost) no capital letters and no sentence punctuation,
+    /// or a short one with none at all. Same rule as the Android app.
+    /// </summary>
     public static bool IsUncased(string text)
     {
-        if (text.Length < 80) return false;
         int letters = 0, upper = 0, punct = 0;
         foreach (var c in text)
         {
             if (char.IsLetter(c)) { letters++; if (char.IsUpper(c)) upper++; }
             else if (c is '.' or '!' or '?' or ',' or ';' or ':') punct++;
         }
-        return letters >= 60 && upper * 100 < letters && punct * 100 < letters;
+        if (text.Length >= 80 && letters >= 60) return upper * 100 < letters && punct * 100 < letters;
+        return upper == 0 && punct == 0 && text.Any(char.IsLower);   // scripts without case have nothing to restore
     }
 
     static string Skeleton(string s) => new(s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());

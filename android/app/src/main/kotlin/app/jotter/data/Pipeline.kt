@@ -4,6 +4,7 @@ import app.jotter.R
 import app.jotter.core.TranscriptSource
 import app.jotter.core.Annotations
 import app.jotter.core.HeuristicTitle
+import app.jotter.core.LongAudio
 import app.jotter.core.NoteNaming
 import app.jotter.core.OpenAiCompatClient
 import app.jotter.core.PhantomText
@@ -23,8 +24,13 @@ class Pipeline(private val context: android.content.Context, private val setting
 
     fun process(store: NoteStore, note: Note, allowDeleteWithoutSpeech: Boolean, renameToTitle: Boolean = true): Outcome {
         if (endpoint.key.isBlank() && !endpoint.baseUrl.contains("localhost")) throw MissingKeyException()
-        if (store.sizeOf(note) > MAX_BYTES) throw IllegalStateException(context.getString(R.string.pipeline_too_large, note.fileName))
-        val text = Annotations.strip(client.transcribe(store.readAudio(note), note.fileName, store.mimeOf(note), settings.language))
+        // A recording the service does not take in one upload goes to it in pieces; the recording itself stays as it is.
+        var text = Annotations.strip(
+            if (store.sizeOf(note) <= MAX_BYTES) client.transcribe(store.readAudio(note), note.fileName, store.mimeOf(note), settings.language)
+            else LongAudio.join(AudioEditor(context, store).inPieces(note, MAX_BYTES) { piece ->
+                client.transcribe(piece.readBytes(), "part.m4a", "audio/mp4", settings.language)
+            })
+        )
 
         // A stock phrase the speech model invents for noise is no speech either, if the audio agrees.
         if (isNoSpeech(text) || (PhantomText.isStockPhrase(text) && !AudioEditor(context, store).hasSound(note))) {
@@ -36,6 +42,8 @@ class Pipeline(private val context: android.content.Context, private val setting
             store.delete(note)
             return Outcome.DeletedNoSpeech
         }
+
+        text = client.restore(text)   // Whisper sometimes answers all lowercase without punctuation
 
         // What made the transcript, noted under the name the note ends up with.
         fun remember(name: String) = TranscriptSources(context).set(TranscriptSources.key(name, text.toByteArray(Charsets.UTF_8)),
@@ -62,7 +70,8 @@ class Pipeline(private val context: android.content.Context, private val setting
     }
 
     companion object {
-        const val MAX_BYTES = 25L * 1024 * 1024
+        /** The largest recording sent in one upload: Groq and OpenAI take 25 MB, the rest of the request needs room too. */
+        const val MAX_BYTES = 24_000_000L
 
         fun isNoSpeech(text: String) = Annotations.isNoSpeech(text)
     }

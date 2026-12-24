@@ -10,13 +10,16 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Geändert
 
+- Windows und Android: lange Aufnahmen werden online vollständig transkribiert; sie gehen in Teilen an den Dienst, geschnitten in Sprechpausen.
 - Uhr: Antippen des Mikrofons auf der Kachel nimmt direkt auf, ohne die App zu öffnen.
 - Windows: die lokale KI korrigiert unklare Wörter in langen Transkripten schneller.
 - Android: das Handy meldet sich nur noch bei der Uhr, wenn sich Titel, Transkript oder Audio wirklich geändert haben.
 - Uhr: der Fortschrittskreis im Player läuft hinter der Spitze weich aus.
+- Uhr: Wischen nach unten in den Einstellungen führt zurück zum Startbildschirm.
 
 ### Behoben
 
+- Windows und Android: Transkripte, die der Online-Dienst komplett klein liefert, bekommen Großschreibung und Satzzeichen, auch kurze.
 - Windows und Android: steht die Liste ganz oben, bleibt sie bei neuen Aufnahmen dort, sodass diese sofort zu sehen sind.
 - Android: nach einem Wechsel des Audio-Ordners bekommt die Uhr Titel, Transkript oder Audio nicht mehr von einer anderen Aufnahme mit gleichem Namen.
 

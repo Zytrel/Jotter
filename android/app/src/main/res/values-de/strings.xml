@@ -232,7 +232,6 @@
     <string name="error_trash_restore">Die Aufnahme konnte nicht wiederhergestellt werden: %1$s</string>
     <string name="error_trash_delete">Die Aufnahme konnte nicht endgültig gelöscht werden: %1$s</string>
     <string name="error_trash_empty">Der Ordner konnte nicht geleert werden: %1$s</string>
-    <string name="pipeline_too_large">%1$s ist größer als 25 MB; das nehmen die Anbieter nicht an.</string>
     <string name="pipeline_no_speech">In %1$s wurde keine Sprache gefunden.</string>
     <string name="pipeline_rename_refused">Der Speicheranbieter hat das Umbenennen von %1$s abgelehnt.</string>
     <string name="info">Info</string>
