@@ -5,14 +5,14 @@ using Jotter.Core;
 
 namespace Jotter.App;
 
-/// <summary>Google Drive: switch on and sign in with Google; Jotter uses its own folder "Jotter" in My Drive. Optional advanced: an own Google Cloud client. Works on a copy until OK.</summary>
+/// <summary>
+/// Google Drive: switch on and sign in with Google; Jotter uses its own folder "Jotter" in My Drive. Optional advanced: an own
+/// Google Cloud client. Works on a copy until OK. The window lays out the controls; what they do is in <see cref="DriveForm"/>.
+/// </summary>
 public partial class DriveSettingsWindow : Window
 {
-    public DriveSettings Result { get; }
-    readonly DriveSettings original;
-    readonly string audioFolder;
-    const string SecretPlaceholder = "******";
-    const string HelpUrl = "https://github.com/Zytrel/Jotter#google-drive-optional";
+    readonly DriveForm form;
+    public DriveSettings Result => form.Result;
 
     CheckBox enabled = null!;
     TextBox clientId = null!;
@@ -20,14 +20,11 @@ public partial class DriveSettingsWindow : Window
     TextBlock signState = null!, error = null!;
     Button signInBtn = null!, signOutBtn = null!;
     CancellationTokenSource? signInCts;
-    bool signedInHere;
 
     public DriveSettingsWindow(DriveSettings current, string audioFolder)
     {
-        this.audioFolder = audioFolder;
+        form = new DriveForm(current, audioFolder, url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }));
         InitializeComponent();
-        original = current;
-        Result = current.Clone();
         Title = Strings.Get("DriveTitle");
         Build();
         Closed += (_, _) => signInCts?.Cancel();
@@ -45,7 +42,7 @@ public partial class DriveSettingsWindow : Window
         Root.Children.Add(enabled);
 
         var help = new TextBlock { Margin = new Thickness(0, 6, 0, 16) };
-        var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(Strings.Get("DriveHelpLink"))) { NavigateUri = new Uri(HelpUrl) };
+        var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(Strings.Get("DriveHelpLink"))) { NavigateUri = new Uri(DriveForm.HelpUrl) };
         link.RequestNavigate += (_, e) => { try { Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true }); } catch (Exception ex) { Log.Error("Opening the help link failed", ex); } };
         help.Inlines.Add(link);
         Root.Children.Add(help);
@@ -79,10 +76,9 @@ public partial class DriveSettingsWindow : Window
         clientId = new TextBox { Text = Result.ClientId, Padding = Pad, Margin = new Thickness(0, 2, 0, 8) };
         advanced.Children.Add(clientId);
         advanced.Children.Add(UiHelp.Label(Strings.Get("DriveClientSecret"), Strings.Get("Tip.DriveClient")));
-        secret = new PasswordBox { Padding = Pad, Margin = new Thickness(0, 2, 0, 4) };
-        if (Result.ClientSecretProtected.Length > 0) secret.Password = SecretPlaceholder;   // the stored secret is never shown
+        secret = new PasswordBox { Padding = Pad, Margin = new Thickness(0, 2, 0, 4), Password = form.SecretFieldAtStart };   // the stored secret is never shown
         advanced.Children.Add(secret);
-        Root.Children.Add(new Expander { Header = Strings.Get("DriveAdvanced"), Content = advanced, IsExpanded = !builtIn || Result.ClientId.Length > 0, Foreground = Res("Text"), Margin = new Thickness(0, 0, 0, 16) });
+        Root.Children.Add(new Expander { Header = Strings.Get("DriveAdvanced"), Content = advanced, IsExpanded = form.AdvancedOpen, Foreground = Res("Text"), Margin = new Thickness(0, 0, 0, 16) });
 
         error = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Res("Danger"), Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 8) };
         Root.Children.Add(error);
@@ -96,51 +92,27 @@ public partial class DriveSettingsWindow : Window
 
     void Refresh()
     {
-        var expired = !Result.SignedIn && Result.ReauthNeeded;
-        signState.Text = expired ? Strings.Get("DriveExpired") : Result.SignedIn
-            ? Strings.Get("DriveSignedIn", Result.AccountHint.Length > 0 ? Result.AccountHint : "Google")
-            : Strings.Get("DriveNotSignedIn");
-        signState.Foreground = expired ? Res("Danger") : Result.SignedIn ? Res("Text") : Res("Muted");
-        signInBtn.Content = Strings.Get(Result.SignedIn ? "DriveSignInAgain" : "DriveSignIn");
+        signState.Text = form.StateText;
+        signState.Foreground = form.Expired ? Res("Danger") : Result.SignedIn ? Res("Text") : Res("Muted");
+        signInBtn.Content = form.SignInText;
         signOutBtn.IsEnabled = Result.SignedIn;
     }
 
-    /// <summary>Typed secret, else the stored one, else the built-in client's.</summary>
-    string CurrentSecret => secret.Password == SecretPlaceholder ? Result.EffectiveClientSecret : secret.Password.Length > 0 ? secret.Password : GoogleClientConfig.Default.Secret;
-    string CurrentClientId => clientId.Text.Trim().Length > 0 ? clientId.Text.Trim() : GoogleClientConfig.Default.Id;
-
     void ShowError(string? text) { error.Text = text ?? ""; error.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible; }
-
-    GoogleAuth MakeAuth() => new(CurrentClientId, CurrentSecret, Result.RefreshToken);
 
     async void SignIn_Click(object sender, RoutedEventArgs e)
     {
         ShowError(null);
-        if (CurrentClientId.Length == 0 || CurrentSecret.Length == 0) { ShowError(Strings.Get("DriveNeedClient")); return; }
-        var auth = new GoogleAuth(CurrentClientId, CurrentSecret);
         signInCts = new CancellationTokenSource();
         signInBtn.IsEnabled = signOutBtn.IsEnabled = false;
         signState.Text = Strings.Get("DriveWaitingBrowser");
-        try
-        {
-            var token = await auth.SignInAsync(url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }), signInCts.Token);
-            Result.ClientId = clientId.Text.Trim(); if (secret.Password.Length > 0 && secret.Password != SecretPlaceholder) Result.ClientSecret = secret.Password; Result.RefreshToken = token; Result.MarkSignedIn(CurrentClientId);
-            signedInHere = true;
-            var drive = new DriveClient(auth);
-            try { Result.AccountHint = await drive.AccountEmailAsync(); } catch (Exception ex) { Log.Info("Reading the Drive account failed: " + ex.Message); }
-            await ResolveFolderAsync(drive, signInCts.Token);
-            Log.Info("Signed in to Google Drive");
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) { Log.Error("Google sign-in failed", ex); ShowError(ex.Message); }
+        try { ShowError(await form.SignInAsync(clientId.Text, secret.Password, signInCts.Token)); }
         finally { signInCts = null; signInBtn.IsEnabled = true; Refresh(); }
     }
 
     async void SignOut_Click(object sender, RoutedEventArgs e)
     {
-        try { await MakeAuth().SignOutAsync(); } catch (Exception ex) { Log.Info("Sign-out: " + ex.Message); }
-        Result.RefreshTokenProtected = ""; Result.AccountHint = ""; Result.FolderId = ""; Result.FolderPath = ""; Result.TokenClientId = ""; Result.ReauthNeeded = false;
-        Log.Info("Signed out of Google Drive");
+        await form.SignOutAsync(clientId.Text, secret.Password);
         Refresh();
     }
 
@@ -152,38 +124,19 @@ public partial class DriveSettingsWindow : Window
         if (dlg.ShowDialog(this) != true) return;
         try
         {
-            var (id, sec) = GoogleClientConfig.Parse(System.IO.File.ReadAllText(dlg.FileName));
-            if (id.Length == 0 || sec.Length == 0) { ShowError(Strings.Get("DriveBadJson")); return; }
+            var (id, sec, problem) = DriveForm.ReadClientFile(System.IO.File.ReadAllText(dlg.FileName));
+            if (problem != null) { ShowError(problem); return; }
             clientId.Text = id; secret.Password = sec;
         }
         catch (Exception ex) { Log.Error("Reading the client file failed", ex); ShowError(ex.Message); }
     }
 
-    /// <summary>Finds (or creates) the folder "Jotter" in My Drive and remembers it.</summary>
-    async Task ResolveFolderAsync(DriveClient drive, CancellationToken ct)
-    {
-        var folder = await drive.FindOrCreateRootFolderAsync(DriveSettings.FolderName, ct);
-        Result.FolderId = folder.Id; Result.FolderPath = Strings.Get("DriveMyDrive") + " / " + folder.Name;
-    }
-
     async void Ok_Click(object sender, RoutedEventArgs e)
     {
         ShowError(null);
-        var id = clientId.Text.Trim();
-        // A sign-in belongs to the client it was made with: a changed id invalidates it.
-        if (!signedInHere && id != original.ClientId) Result.RefreshTokenProtected = "";
-        Result.ClientId = id;
-        if (secret.Password.Length > 0 && secret.Password != SecretPlaceholder) Result.ClientSecret = secret.Password;
-        else if (secret.Password.Length == 0) Result.ClientSecretProtected = "";   // emptied: use the built-in client again
-        Result.Enabled = enabled.IsChecked == true;
-        if (Result.Enabled && !Result.SignedIn) { ShowError(Strings.Get("DriveIncomplete")); return; }
-        if (Result.Enabled && !AudioFolder.IsUsable(audioFolder)) { ShowError(Strings.Get("DriveNeedFolder")); return; }
-        if (Result.Enabled && !original.Enabled && DriveMirror.IsInside(audioFolder)) JotterMessage.Show(this, Strings.Get("DriveMirrorWarning"), "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
-        if (Result.SignedIn && Result.FolderId.Length == 0)
-        {
-            try { await ResolveFolderAsync(new DriveClient(MakeAuth()), CancellationToken.None); }
-            catch (Exception ex) { Log.Error("Choosing the Drive folder failed", ex); ShowError(ex.Message); return; }
-        }
+        if (form.Accept(clientId.Text, secret.Password, enabled.IsChecked == true, out var mirrorWarning) is { } missing) { ShowError(missing); return; }
+        if (mirrorWarning) JotterMessage.Show(this, Strings.Get("DriveMirrorWarning"), "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning);
+        if (await form.FinishAsync() is { } failed) { ShowError(failed); return; }
         if (!IsVisible) return;   // cancelled while the folder was looked up: a closed dialog takes no result
         DialogResult = true;
     }

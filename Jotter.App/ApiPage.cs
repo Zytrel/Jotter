@@ -8,13 +8,13 @@ namespace Jotter.App;
 /// <summary>
 /// The "online services" settings page (which provider does transcription and titles/corrections, what happens when it fails)
 /// with its sub-page <see cref="Access"/> (endpoint, models and key of one provider at a time). Works on a copy until
-/// <see cref="TryApply"/>.
+/// <see cref="TryApply"/>. The rules (keys, what OK checks) are in <see cref="ApiForm"/>.
 /// </summary>
 sealed class ApiPage : StackPanel
 {
-    public ApiSettings Result { get; }
+    readonly ApiForm form;
+    public ApiSettings Result => form.Result;
     public StackPanel Access { get; } = new();
-    readonly ApiSettings original;
 
     // Controls of one provider, read back on OK.
     sealed record Block(ProviderInfo Info, StackPanel Panel, TextBox Endpoint, ComboBox? TModel, ComboBox? XModel, PasswordBox Key);
@@ -28,21 +28,17 @@ sealed class ApiPage : StackPanel
     public string FallbackMode => Pick(fallback);
     public event Action? TranscribeChanged;
 
-    /// <summary>Shown in the key field while a key is stored; leaving it unchanged keeps the stored key.</summary>
-    const string KeyPlaceholder = "******";
-
     public ApiPage(ApiSettings current, string fallbackMode)
     {
-        original = current;
-        Result = current.Clone();
+        form = new ApiForm(current);
 
         this.Group(Strings.Get("GroupUse"));
         this.Note(Strings.Get("ApiNotice"), "Danger");
         TaskRow(tEnabled, tProvider, "ApiSecTranscribe", Result.TranscribeEnabled, Result.TranscribeProvider, p => p.Transcribes);
         TaskRow(xEnabled, xProvider, "ApiSecText", Result.TextEnabled, Result.TextProvider, p => p.Texts);
-        foreach (var (mode, label) in new[] { ("ask", "FallbackAsk"), ("always", "FallbackAlways"), ("never", "FallbackNever") })
+        foreach (var (mode, label) in ApiForm.FallbackModes)
         {
-            var item = new ComboBoxItem { Content = Strings.Get(label), Tag = mode };
+            var item = new ComboBoxItem { Content = label, Tag = mode };
             fallback.Items.Add(item);
             if (mode == fallbackMode) fallback.SelectedItem = item;
         }
@@ -54,8 +50,7 @@ sealed class ApiPage : StackPanel
         Access.Group(Strings.Get("ApiSecProviders"));
         foreach (var info in ApiProviders.All)
         {
-            var abilities = (info.Transcribes ? Strings.Get("AbilityTranscribe") : "") + (info.Transcribes && info.Texts ? " + " : "") + (info.Texts ? Strings.Get("AbilityText") : "");
-            edit.Items.Add(new ComboBoxItem { Content = $"{info.Name}   ·   {abilities}", Tag = info.Id, ToolTip = UiHelp.Tip(Strings.Get("ProvTip." + info.Id)) });
+            edit.Items.Add(new ComboBoxItem { Content = $"{info.Name}   ·   {ApiForm.Abilities(info)}", Tag = info.Id, ToolTip = UiHelp.Tip(Strings.Get("ProvTip." + info.Id)) });
         }
         Access.Row(Strings.Get("ApiProvider"), edit, icon: UiHelp.Icon(ProviderList(_ => true)));
         foreach (var info in ApiProviders.All) Access.Children.Add(BuildBlock(info).Panel);
@@ -72,7 +67,7 @@ sealed class ApiPage : StackPanel
         xProvider.SelectionChanged += (_, _) => Edit(Pick(xProvider));
         tEnabled.Click += (_, _) => { if (tEnabled.IsChecked == true) Edit(Pick(tProvider)); TranscribeChanged?.Invoke(); };
         xEnabled.Click += (_, _) => { if (xEnabled.IsChecked == true) Edit(Pick(xProvider)); };
-        Edit(Result.TextEnabled && !Result.TranscribeEnabled ? Pick(xProvider) : Pick(tProvider));
+        Edit(form.FirstShown(Pick(tProvider), Pick(xProvider)));
     }
 
     static IEnumerable<(string, string)> ProviderList(Func<ProviderInfo, bool> filter) =>
@@ -140,15 +135,14 @@ sealed class ApiPage : StackPanel
         if (info.Texts)
             xModel = ModelBox(false, cfg.TextModel.Length > 0 ? cfg.TextModel : info.TextModel, Strings.Get("ApiModelText"));
 
-        var key = new PasswordBox { ToolTip = UiHelp.Tip(Strings.Get("Tip.Key")) };
-        if (cfg.KeyProtected.Length > 0) key.Password = KeyPlaceholder;   // the real key is never shown, only that one is stored
+        var key = new PasswordBox { ToolTip = UiHelp.Tip(Strings.Get("Tip.Key")), Password = form.KeyFieldAtStart(info.Id) };   // the real key is never shown, only that one is stored
         var remove = new Button { Content = Strings.Get("ApiRemoveKey") };
         panel.Row(Strings.Get("ApiKey"), SettingsLayout.WithButton(key, remove), Strings.Get("Tip.Key"));
         var state = panel.Note("", indent: SettingsLayout.LabelWidth);
-        void RefreshState() => state.Text = Strings.Get(cfg.KeyProtected.Length > 0 ? "ApiKeySaved" : "ApiKeyNone");
+        void RefreshState() => state.Text = form.KeyState(info.Id, key.Password);
         RefreshState();
-        key.PasswordChanged += (_, _) => { if (key.Password.Length > 0 && key.Password != KeyPlaceholder) state.Text = Strings.Get("ApiKeyPending"); else RefreshState(); };
-        remove.Click += (_, _) => { cfg.KeyProtected = ""; key.Clear(); RefreshState(); };
+        key.PasswordChanged += (_, _) => RefreshState();
+        remove.Click += (_, _) => { form.RemoveKey(info.Id); key.Clear(); RefreshState(); };
 
         // Ask the provider for its current models the first time a dropdown is opened (again after another key or endpoint).
         var loadedFor = "";
@@ -156,7 +150,7 @@ sealed class ApiPage : StackPanel
         {
             if (!ModelCatalog.CanList(info.Provider)) return;
             void Say(string text) { if (panel.Visibility == Visibility.Visible) modelStatus.Text = text; }   // not for a provider no longer shown
-            var secret = key.Password.Length > 0 && key.Password != KeyPlaceholder ? key.Password : cfg.Key;
+            var secret = form.KeyFor(info.Id, key.Password);
             if (secret.Length == 0 && info.Provider != ApiProvider.Custom) { Say(Strings.Get("ModelsNeedKey")); return; }
             var ep = new ApiEndpoint(info.Provider, endpoint.Text.Trim(), secret, "");
             var wanted = ep.BaseUrl + "\n" + secret;
@@ -198,35 +192,14 @@ sealed class ApiPage : StackPanel
     /// </summary>
     public bool TryApply(Window owner, Action show)
     {
-        Result.TranscribeEnabled = tEnabled.IsChecked == true;
-        Result.TranscribeProvider = Pick(tProvider);
-        Result.TextEnabled = xEnabled.IsChecked == true;
-        Result.TextProvider = Pick(xProvider);
-
-        foreach (var b in blocks)
+        var missing = form.Apply(tEnabled.IsChecked == true, Pick(tProvider), xEnabled.IsChecked == true, Pick(xProvider),
+            blocks.Select(b => new ApiForm.Access(b.Info, b.Endpoint.Text, b.TModel?.Text, b.XModel?.Text, b.Key.Password)));
+        if (missing != null)
         {
-            var c = Result.For(b.Info.Id);
-            // Values equal to the default are stored as "" so that later default updates apply.
-            c.Endpoint = b.Endpoint.Text.Trim() == b.Info.DefaultUrl ? "" : b.Endpoint.Text.Trim();
-            if (b.TModel != null) c.TranscribeModel = b.TModel.Text.Trim() == b.Info.TranscribeModel ? "" : b.TModel.Text.Trim();
-            if (b.XModel != null) c.TextModel = b.XModel.Text.Trim() == b.Info.TextModel ? "" : b.XModel.Text.Trim();
-            if (b.Key.Password.Length > 0 && b.Key.Password != KeyPlaceholder) c.Key = b.Key.Password;   // placeholder or blank = keep the saved key
+            show(); Edit(missing);
+            JotterMessage.Show(owner, Strings.Get("ApiNeedKey", ApiProviders.Get(missing).Name), Strings.Get("PageOnline"), MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
         }
-
-        // A selected provider needs a key (except a custom/local server, which may not use one).
-        foreach (var (on, id) in new[] { (Result.TranscribeEnabled, Result.TranscribeProvider), (Result.TextEnabled, Result.TextProvider) })
-        {
-            if (on && id != "custom" && Result.For(id).KeyProtected.Length == 0)
-            {
-                show(); Edit(id);
-                JotterMessage.Show(owner, Strings.Get("ApiNeedKey", ApiProviders.Get(id).Name), Strings.Get("PageOnline"), MessageBoxButton.OK, MessageBoxImage.Information);
-                return false;
-            }
-        }
-
-        // Sending data to a provider needs an explicit yes whenever an API backend gets switched on (or its provider changes).
-        var newlyOn = (Result.TranscribeEnabled && (!original.TranscribeEnabled || original.TranscribeProvider != Result.TranscribeProvider))
-                      || (Result.TextEnabled && (!original.TextEnabled || original.TextProvider != Result.TextProvider));
-        return !newlyOn || JotterMessage.Show(owner, Strings.Get("ApiConfirm"), Strings.Get("PageOnline"), MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+        return !form.NeedsConsent || JotterMessage.Show(owner, Strings.Get("ApiConfirm"), Strings.Get("PageOnline"), MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
     }
 }

@@ -8,11 +8,13 @@ namespace Jotter.App;
 
 /// <summary>
 /// Settings dialog with a menu on the left (general, recordings, transcription, online services with the
-/// provider access below it). Works on a copy until OK is pressed.
+/// provider access below it). Works on a copy until OK is pressed. The window only lays out the controls; what they offer and
+/// how they become settings is in <see cref="SettingsForm"/>.
 /// </summary>
 public partial class SettingsWindow : Window
 {
-    public Settings Result { get; }
+    readonly SettingsForm form;
+    public Settings Result => form.Result;
 
     readonly string modelsDir;
     readonly Func<(ISet<string> Used, bool Busy)> modelUse;
@@ -39,6 +41,7 @@ public partial class SettingsWindow : Window
 
     public SettingsWindow(Settings current, string modelsDir = "", Func<(ISet<string> Used, bool Busy)>? modelUse = null, UpdateInfo? available = null, Func<string, Task<UpdateResult>>? checkNow = null, Action<DriveSettings>? driveSaved = null, bool openDrive = false)
     {
+        form = new SettingsForm(current);
         this.driveSaved = driveSaved;
         this.available = available; this.checkNow = checkNow;
         this.modelsDir = modelsDir;
@@ -46,12 +49,6 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         NoWhiteFlash.Apply(this);
         Loaded += (_, _) => DockToOwner();
-        Result = new Settings
-        {
-            Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
-            Api = current.Api.Clone(), Drive = current.Drive.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates, FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(), WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction, CloseWhileBusy = current.CloseWhileBusy, ConfirmDelete = current.ConfirmDelete, NormalizeAudio = current.NormalizeAudio, TrimSilence = current.TrimSilence, DeclickAudio = current.DeclickAudio,StartInTray = current.StartInTray, BackupOriginals = current.BackupOriginals, OriginalsInDrive = current.OriginalsInDrive, BackupFolder = current.BackupFolder, BackupPrune = current.BackupPrune, BackupPruneValue = current.BackupPruneValue, BackupPruneUnit = current.BackupPruneUnit,
-            CheckForUpdates = current.CheckForUpdates, AutoUpdate = current.AutoUpdate, UpdateChannel = current.UpdateChannel, UpdatePopup = current.UpdatePopup
-        };
         Title = Strings.Get("Settings");
         HeadText.Text = Title;
         CloseBtn.ToolTip = Strings.Get("SettingsClose");
@@ -142,16 +139,16 @@ public partial class SettingsWindow : Window
     {
         var page = new StackPanel();
         page.Group(Strings.Get("GroupAppearance"));
-        Fill(UiBox, [("en", "English"), ("de", "Deutsch")], Result.UiLanguage);
+        Fill(UiBox, SettingsForm.UiLanguages, Result.UiLanguage);
         page.Row(Strings.Get("UiLanguage"), UiBox);
-        Fill(ThemeBox, [("dark", Strings.Get("ThemeDark")), ("light", Strings.Get("ThemeLight")), ("system", Strings.Get("ThemeSystem"))], Result.Theme);
+        Fill(ThemeBox, SettingsForm.Themes, Result.Theme);
         page.Row(Strings.Get("Theme"), ThemeBox);
 
         page.Group(Strings.Get("GroupStartTray"));
         page.Check(AutoBox, Strings.Get("RunAtStartup"));
         page.Check(CloseBox, Strings.Get("CloseToTray"));
         page.Check(ActiveBox, Strings.Get("TrayActive"), indent: SettingsLayout.Indent);
-        Fill(CloseBusyBox, [("ask", Strings.Get("CloseBusyAsk")), ("tray", Strings.Get("CloseBusyTray")), ("stay", Strings.Get("CloseBusyStay"))], Result.CloseWhileBusy);
+        Fill(CloseBusyBox, SettingsForm.CloseWhileBusyChoices, Result.CloseWhileBusy);
         closeBusyRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(SettingsLayout.Indent, 4, 0, 4) };
         closeBusyLabel = new TextBlock { Text = Strings.Get("CloseBusySetting"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
         closeBusyRow.Children.Add(closeBusyLabel);
@@ -159,8 +156,8 @@ public partial class SettingsWindow : Window
         page.Children.Add(closeBusyRow);
         page.Check(TrayStartBox, Strings.Get("StartInTray"), indent: SettingsLayout.Indent);
         AutoBox.IsChecked = PlatformServices.Autostart.IsEnabled();
-        CloseBox.IsChecked = Result.CloseAction != "exit";
-        ActiveBox.IsChecked = Result.CloseAction == "background";
+        CloseBox.IsChecked = form.CloseToTray;
+        ActiveBox.IsChecked = form.TrayActive;
         TrayStartBox.IsChecked = Result.StartInTray;
         CloseBox.Click += (_, _) => UpdateEnabled();
         ActiveBox.Click += (_, _) => UpdateEnabled();
@@ -173,13 +170,13 @@ public partial class SettingsWindow : Window
         var page = new StackPanel();
         page.Group(Strings.Get("PageUpdates"));
         page.Check(UpdateCheckBox, Strings.Get("CheckForUpdates"));
-        Fill(ChannelBox, [(ReleaseChannels.Release, "Release"), (ReleaseChannels.Beta, "Beta"), (ReleaseChannels.Alpha, "Alpha")], Result.UpdateChannel);
+        Fill(ChannelBox, SettingsForm.Channels, Result.UpdateChannel);
         var channelHelp = UiHelp.Icon([("Release", Strings.Get("ChannelReleaseTip")), ("Beta", Strings.Get("ChannelBetaTip")), ("Alpha", Strings.Get("ChannelAlphaTip"))]);
         page.Choice(ChannelBox, Strings.Get("UpdateChannel"), channelHelp, SettingsLayout.Indent);
         page.Check(AutoUpdateBox, Strings.Get("AutoUpdate"), indent: SettingsLayout.Indent);
         page.Check(PopupBox, Strings.Get("UpdatePopup"), indent: SettingsLayout.Indent);
         UpdateCheckBox.IsChecked = Result.CheckForUpdates;
-        AutoUpdateBox.IsChecked = Result.AutoUpdate && !VersionInfo.IsDebug;
+        AutoUpdateBox.IsChecked = form.AutoUpdate;
         PopupBox.IsChecked = Result.UpdatePopup;
         UpdateCheckBox.Click += (_, _) => UpdateEnabled();
         var now = new Button { Content = Strings.Get("CheckNow"), MinWidth = 90, Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(8, 2, 8, 2) };
@@ -205,7 +202,7 @@ public partial class SettingsWindow : Window
     void OpenUpdatePage()
     {
         if (updatePageUrl == null) return;
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(updatePageUrl) { UseShellExecute = true }); }
+        try { PlatformServices.Windows.OpenUrl(updatePageUrl); }
         catch (Exception ex) { Log.Error("Could not open the release page", ex); }
     }
 
@@ -215,10 +212,10 @@ public partial class SettingsWindow : Window
         updateStatus.Text = Strings.Get("UpdateChecking");
         try
         {
-            var r = await checkNow!(Pick(ChannelBox));
-            if (r.Error != null) { ShowUpdate(null); updateStatus.Foreground = SettingsLayout.Res("Danger"); updateStatus.Text = Strings.Get("UpdateCheckFailed", r.Error); }   // errors in red
-            else if (r.Update == null) { ShowUpdate(null); updateStatus.Text = Strings.Get("UpdateUpToDate"); }
-            else ShowUpdate(r.Update);
+            var (text, failed, update) = SettingsForm.UpdateStatus(await checkNow!(Pick(ChannelBox)));
+            ShowUpdate(update);
+            if (failed) updateStatus.Foreground = SettingsLayout.Res("Danger");   // errors in red
+            updateStatus.Text = text;
         }
         finally { b.IsEnabled = true; }
     }
@@ -259,7 +256,7 @@ public partial class SettingsWindow : Window
         PruneBox.Content = Strings.Get("PruneBackups");
         PruneBox.VerticalAlignment = VerticalAlignment.Center;
         PruneValueBox.Text = Result.BackupPruneValue.ToString();
-        Fill(PruneUnitBox, BackupPruner.Units.Select(u => (u, Strings.Get("Unit." + u))).ToArray(), Result.BackupPruneUnit);
+        Fill(PruneUnitBox, SettingsForm.PruneUnits, Result.BackupPruneUnit);
         page.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(SettingsLayout.Indent, 4, 0, 2), Children = { PruneBox, PruneValueBox, PruneUnitBox } });
         pruneWarning = page.Note(Strings.Get("PruneWarning"), "Danger", SettingsLayout.Indent);
 
@@ -268,24 +265,22 @@ public partial class SettingsWindow : Window
         PruneBox.IsChecked = Result.BackupPrune;
         BackupBox.Click += (_, _) => UpdateEnabled();
         PruneBox.Click += (_, _) => UpdateEnabled();
-        BackupFolderBox.Text = BackupFolderText();
+        BackupFolderBox.Text = form.BackupFolderText;
         return page;
     }
 
     StackPanel TranscriptionPage()
     {
         var page = new StackPanel();
-        var de = Strings.Language == "de";
         var gpu = PlatformServices.Gpu.Detect();
-        var rec = WhisperModels.Recommend(gpu?.Name, gpu?.VramMb);
 
         page.Group(Strings.Get("GroupSpeech"));
-        Fill(SpeechBox, Settings.SpeechLanguages.Select(l => (l.Code, de ? l.De : l.En)).ToArray(), Result.SpeechLanguage);
+        Fill(SpeechBox, SettingsForm.SpeechLanguages, Result.SpeechLanguage);
         page.Row(Strings.Get("SpeechLanguage"), SpeechBox);
-        Fill(ModelBox, new[] { ("auto", Strings.Get("ModelAuto")) }.Concat(WhisperModels.All.Select(m => (m.Id, Strings.Get("Model." + m.Id)))).ToArray(), Result.WhisperModel);
+        Fill(ModelBox, SettingsForm.SpeechModels, Result.WhisperModel);
         page.Row(Strings.Get("WhisperModel"), ModelBox, Strings.Get("Tip.WhisperModel"));
-        page.Note(gpu == null ? Strings.Get("HwUnknown", Strings.Get("Model." + rec)) : Strings.Get("HwDetected", gpu.Name, (gpu.VramMb / 1024.0).ToString("0.#"), Strings.Get("Model." + rec)), indent: SettingsLayout.LabelWidth);
-        Fill(DeviceBox, [("auto", Strings.Get("DeviceAuto")), ("gpu", Strings.Get("DeviceGpu")), ("cpu", Strings.Get("DeviceCpu"))], Result.WhisperDevice);
+        page.Note(SettingsForm.HardwareNote(gpu), indent: SettingsLayout.LabelWidth);
+        Fill(DeviceBox, SettingsForm.Devices, Result.WhisperDevice);
         page.Row(Strings.Get("WhisperDevice"), DeviceBox, Strings.Get("Tip.WhisperDevice"));
         apiHint = page.Note("", "Accent");
 
@@ -313,30 +308,29 @@ public partial class SettingsWindow : Window
 
     static string Pick(ComboBox box) => (string)((ComboBoxItem)box.SelectedItem).Tag;
 
-    string BackupFolderText() => Result.BackupFolder.Length > 0 ? Result.BackupFolder : Strings.Get("BackupDefaultFolder");
-
     /// <summary>Greys out what depends on a switched-off option.</summary>
     void UpdateEnabled()
     {
-        ActiveBox.IsEnabled = TrayStartBox.IsEnabled = CloseBox.IsChecked == true;
+        var on = SettingsForm.Enabled(CloseBox.IsChecked == true, ActiveBox.IsChecked == true, UpdateCheckBox.IsChecked == true, BackupBox.IsChecked == true, PruneBox.IsChecked == true);
+        ActiveBox.IsEnabled = TrayStartBox.IsEnabled = on.TrayOptions;
         if (closeBusyRow != null)
         {
-            closeBusyRow.IsEnabled = CloseBox.IsChecked == true && ActiveBox.IsChecked != true;   // only asked when the tray is inactive
+            closeBusyRow.IsEnabled = on.CloseWhileBusy;
             closeBusyLabel!.Opacity = closeBusyRow.IsEnabled ? 1 : 0.4;   // greyed like the check boxes (their theme style dims to 0.4)
         }
-        ChannelBox.IsEnabled = PopupBox.IsEnabled = UpdateCheckBox.IsChecked == true;
-        AutoUpdateBox.IsEnabled = UpdateCheckBox.IsChecked == true && !VersionInfo.IsDebug;
+        ChannelBox.IsEnabled = PopupBox.IsEnabled = on.UpdateOptions;
+        AutoUpdateBox.IsEnabled = on.AutoUpdate;
         if (backupFolderRow == null) return;
-        backupFolderRow.IsEnabled = OriginalsInDriveBox.IsEnabled = BackupBox.IsChecked == true;
-        PruneValueBox.IsEnabled = PruneUnitBox.IsEnabled = PruneBox.IsChecked == true;
-        pruneWarning.Visibility = PruneBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        backupFolderRow.IsEnabled = OriginalsInDriveBox.IsEnabled = on.BackupOptions;
+        PruneValueBox.IsEnabled = PruneUnitBox.IsEnabled = on.PruneOptions;
+        pruneWarning.Visibility = on.PruneOptions ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void BackupBrowse_Click(object sender, RoutedEventArgs e)
     {
         var start = OriginalBackup.ResolveFolder(Result.BackupFolder, Result.Folder);
         var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = start != null && Directory.Exists(start) ? start : null };
-        if (dlg.ShowDialog(this) == true) { Result.BackupFolder = dlg.FolderName; BackupFolderBox.Text = BackupFolderText(); }
+        if (dlg.ShowDialog(this) == true) { Result.BackupFolder = dlg.FolderName; BackupFolderBox.Text = form.BackupFolderText; }
     }
 
     void Browse_Click(object sender, RoutedEventArgs e)
@@ -353,25 +347,15 @@ public partial class SettingsWindow : Window
         if (provider != null) apiHint.Text = Strings.Get("ApiOverridesLocal", ApiProviders.Get(provider).Name);
     }
 
-    /// <summary>A small "Cache only" mark inside the audio folder field while Google Drive is on.</summary>
     /// <summary>A long path is shortened in the middle ("C:\Users\…\Audio Notes") so its end stays readable; the tooltip has all of it.</summary>
     void ShowFolder()
     {
         var path = Result.Folder;
-        FolderBox.Text = Shorten(path);
+        FolderBox.Text = SettingsForm.ShortPath(path);
         FolderBox.ToolTip = path.Length > 0 ? path : null;
     }
 
-    /// <summary>Drive and the last two folders ("C:\…\Documents\Jotter") once the path is too long for the field next to "Cache only".</summary>
-    static string Shorten(string path)
-    {
-        if (path.Length <= 32) return path;
-        var parts = path.TrimEnd('\\').Split('\\');
-        if (parts.Length <= 3) return path;
-        var tail = string.Join("\\", parts[^2..]);
-        return tail.Length > 26 ? "…\\" + parts[^1] : parts[0] + "\\…\\" + tail;
-    }
-
+    /// <summary>A small "Cache only" mark inside the audio folder field while Google Drive is on.</summary>
     void UpdateCacheBadge()
     {
         cacheBadge.Visibility = Result.Drive.Usable ? Visibility.Visible : Visibility.Collapsed;
@@ -395,29 +379,17 @@ public partial class SettingsWindow : Window
         if (!api.TryApply(this, () => ShowPage(accessPageIndex))) return;
         Result.Api = api.Result;
         Result.FallbackMode = api.FallbackMode;
-        Result.UiLanguage = Pick(UiBox);
-        Result.SpeechLanguage = Pick(SpeechBox);
-        Result.WhisperModel = Pick(ModelBox);
-        Result.WhisperDevice = Pick(DeviceBox);
-        Result.Theme = Pick(ThemeBox);
-        Result.UseLlm = LlmBox.IsChecked == true;
-        Result.CloseAction = CloseBox.IsChecked != true ? "exit" : ActiveBox.IsChecked == true ? "background" : "tray";
-        Result.BackupOriginals = BackupBox.IsChecked == true;
-        Result.OriginalsInDrive = OriginalsInDriveBox.IsChecked == true;
-        Result.BackupPrune = PruneBox.IsChecked == true && int.TryParse(PruneValueBox.Text.Trim(), out var pv) && pv >= 1;   // an invalid number never enables deleting
-        if (int.TryParse(PruneValueBox.Text.Trim(), out var pv2) && pv2 >= 1) Result.BackupPruneValue = pv2;
-        Result.BackupPruneUnit = Pick(PruneUnitBox);
-        Result.StartInTray = TrayStartBox.IsChecked == true;
-        Result.CloseWhileBusy = Pick(CloseBusyBox);
-        Result.ConfirmDelete = ConfirmDeleteBox.IsChecked == true;
-        Result.NormalizeAudio = NormalizeBox.IsChecked == true;
-        Result.TrimSilence = TrimBox.IsChecked == true;
-        Result.DeclickAudio = DeclickBox.IsChecked == true;
-        Result.CheckModelUpdates = UpdateBox.IsChecked == true;
-        Result.CheckForUpdates = UpdateCheckBox.IsChecked == true;
-        Result.UpdateChannel = Pick(ChannelBox);
-        Result.AutoUpdate = AutoUpdateBox.IsChecked == true && !VersionInfo.IsDebug;
-        Result.UpdatePopup = PopupBox.IsChecked == true;
+        form.Apply(new SettingsChoices(
+            UiLanguage: Pick(UiBox), Theme: Pick(ThemeBox),
+            CloseToTray: CloseBox.IsChecked == true, TrayActive: ActiveBox.IsChecked == true, StartInTray: TrayStartBox.IsChecked == true, CloseWhileBusy: Pick(CloseBusyBox),
+            ConfirmDelete: ConfirmDeleteBox.IsChecked == true,
+            NormalizeAudio: NormalizeBox.IsChecked == true, TrimSilence: TrimBox.IsChecked == true, DeclickAudio: DeclickBox.IsChecked == true,
+            BackupOriginals: BackupBox.IsChecked == true, OriginalsInDrive: OriginalsInDriveBox.IsChecked == true,
+            BackupPrune: PruneBox.IsChecked == true, BackupPruneValue: PruneValueBox.Text, BackupPruneUnit: Pick(PruneUnitBox),
+            SpeechLanguage: Pick(SpeechBox), WhisperModel: Pick(ModelBox), WhisperDevice: Pick(DeviceBox),
+            UseLlm: LlmBox.IsChecked == true, CheckModelUpdates: UpdateBox.IsChecked == true,
+            CheckForUpdates: UpdateCheckBox.IsChecked == true, UpdateChannel: Pick(ChannelBox),
+            AutoUpdate: AutoUpdateBox.IsChecked == true, UpdatePopup: PopupBox.IsChecked == true));
         try { PlatformServices.Autostart.Set(AutoBox.IsChecked == true); }
         catch (Exception ex) { Log.Error("Run at startup could not be changed", ex); JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK, MessageBoxImage.Warning); }
         DialogResult = true;
