@@ -296,7 +296,6 @@ public partial class MainWindow : Window
 
     bool plannedGpu;   // set when the services are created: the device the local speech model will use
     volatile bool loadTextAhead;   // set there too: the local text model is on the CPU and has a title to make after each transcript
-    volatile bool cardInTurns;   // set there too: the card is too small for both local models, and both are to use it
     readonly StatusLights lights = new();
 
     LightInputs LightState() => new(settings.Api.TranscribeEnabled, settings.Api.TextEnabled, settings.UseLlm, llmCache is { OnGpu: true }, LocalOnGpu());
@@ -1370,7 +1369,6 @@ public partial class MainWindow : Window
             whisperKey = key;
             whisperCache = new HostedTranscriber(Helper, ModelsDir, settings.SpeechLanguage, WhisperModels.Get(modelId).Type, Report, AskRepair, device,
                 cpuModel: cpuModel == null ? null : WhisperModels.Get(cpuModel).Type,
-                makeRoom: () => cardInTurns && llmCache is { UsesGpu: true } l ? l.UnloadAsync() : Task.CompletedTask,
                 onRun: () => { if (loadTextAhead) llmCache?.Preload(); },
                 onGpuFailed: (_, hung) =>
                 {
@@ -1394,15 +1392,12 @@ public partial class MainWindow : Window
                 });
         }
         s.Whisper = whisperCache;
-        // Speech and title model do not fit into a small card together (turbo plus title model ran several times slower on 4 GB).
-        // "Automatic": the title model runs on the CPU there whenever the speech model uses the card, and both stay loaded.
-        // "Graphics card only": both use the card, one after the other, and each leaves it before the other one is loaded.
-        var smallCard = Gpu?.VramMb < 6000;
-        cardInTurns = smallCard && device == WhisperDevice.Gpu;
-        var llmOnGpu = device == WhisperDevice.Cpu || cardInTurns || !smallCard;
+        // Speech and title model do not fit into a small card together (turbo plus title model ran several times slower on 4 GB):
+        // there the title model runs on the CPU whenever the speech model uses the card. Taking turns on the card is no way
+        // out: measured on a GTX 970, loading the title model onto it takes 35 s each time, against 10 s for a title on the CPU.
+        var llmOnGpu = device == WhisperDevice.Cpu || !(Gpu?.VramMb < 6000);
         if (llmCache != null && (!settings.UseLlm || llmCache.Failed || llmCache.UsesGpu != llmOnGpu)) { llmCache.Dispose(); llmCache = null; }
-        if (settings.UseLlm) llmCache ??= new HostedLlm(Helper, ModelsDir, Report, AskRepair, llmOnGpu,
-            makeRoom: () => cardInTurns && whisperCache is { } w ? w.UnloadAsync() : Task.CompletedTask);
+        if (settings.UseLlm) llmCache ??= new HostedLlm(Helper, ModelsDir, Report, AskRepair, llmOnGpu);
         // The title model on the CPU is loaded while the card still transcribes. Not when an online service makes the titles
         // (the local model only stands in for it then), and not on the card, where the two would load at the same time.
         loadTextAhead = settings.UseLlm && !llmOnGpu && !settings.Api.TextEnabled;

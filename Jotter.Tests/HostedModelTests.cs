@@ -247,42 +247,6 @@ public class HostedModelTests
     }
 
     const string Note = "Morgen den Zahnarzt anrufen und den Termin verschieben.";
-    static HostMessage Titled => new() { Op = "result", Text = "Zahnarzt anrufen", UsingGpu = true };
-
-    [Fact] public async Task On_a_small_card_each_model_leaves_before_the_other_one_is_loaded()
-    {
-        var log = new List<string>();
-        FakeHost? speechHost = null, textHost = null;
-        HostedTranscriber? speech = null; HostedLlm? text = null;
-        speech = new HostedTranscriber(_ => { Assert.NotEqual(false, textHost?.Killed); log.Add("speech starts"); return speechHost = new FakeHost((_, _, _) => Task.FromResult(Heard("x") with { UsingGpu = true })); },
-            "models", "de", GgmlType.LargeV3Turbo, device: WhisperDevice.Gpu, makeRoom: () => text!.UnloadAsync());
-        text = new HostedLlm(_ => { Assert.NotEqual(false, speechHost?.Killed); log.Add("text starts"); return textHost = new FakeHost((_, _, _) => Task.FromResult(Titled)); },
-            "models", makeRoom: () => speech.UnloadAsync());
-
-        await speech.TranscribeAsync(Audio);
-        await speech.TranscribeAsync(Audio);   // still loaded: nothing is moved
-        Assert.Equal("Zahnarzt anrufen", await text.GenerateAsync(Note));
-        Assert.False(speech.Loaded);
-        await text.GenerateAsync(Note);        // still loaded
-        await speech.TranscribeAsync(Audio);
-        Assert.True(speech.Loaded && speech.UsingGpu);
-        await text.GenerateAsync(Note);
-        Assert.Equal(["speech starts", "text starts", "speech starts", "text starts"], log);
-        await speech.DisposeAsync(); text.Dispose();
-    }
-
-    [Fact] public async Task Models_that_do_not_use_the_card_ask_nobody_to_leave_it()
-    {
-        var asked = 0;
-        await using var speech = new HostedTranscriber(_ => new FakeHost((_, _, _) => Task.FromResult(Heard("x"))), "models", "de", GgmlType.Small,
-            device: WhisperDevice.Cpu, makeRoom: () => { asked++; return Task.CompletedTask; });
-        using var text = new HostedLlm(_ => new FakeHost((_, _, _) => Task.FromResult(new HostMessage { Op = "result", Text = "x" })), "models", useGpu: false,
-            makeRoom: () => { asked++; return Task.CompletedTask; });
-        await speech.TranscribeAsync(Audio);
-        await text.GenerateAsync(Note);
-        Assert.Equal(0, asked);
-    }
-
     [Fact] public async Task The_title_model_is_loaded_ahead_once_and_the_title_uses_that_helper()
     {
         var dir = Path.Combine(Path.GetTempPath(), "jotter-preload-" + Guid.NewGuid());
@@ -326,26 +290,6 @@ public class HostedModelTests
         await speech.TranscribeAsync(Audio);
         await speech.TranscribeAsync(Audio);
         Assert.Equal(2, runs);
-    }
-
-    [Fact] public async Task Unloading_waits_for_the_run_that_is_going_on()
-    {
-        var second = new TaskCompletionSource<HostMessage>();
-        var runs = 0;
-        FakeHost? host = null;
-        await using var speech = Transcriber(_ => host = new FakeHost((_, _, _) => ++runs == 1 ? Task.FromResult(Heard("one")) : second.Task));
-        await speech.TranscribeAsync(Audio);
-        var running = speech.TranscribeAsync(Audio);
-        while (runs < 2) await Task.Delay(10);
-        var unload = speech.UnloadAsync();
-        await Task.Delay(200);
-        Assert.False(unload.IsCompleted);
-        Assert.False(host!.Killed);
-        second.SetResult(Heard("two"));
-        Assert.Equal("two", await running);
-        await unload;
-        Assert.True(host.Killed);
-        Assert.False(speech.Loaded);
     }
 }
 
