@@ -100,6 +100,14 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
         catch (Exception ex) { failed = true; Log.Error("Local AI model unavailable, using fallbacks", ex); return false; }
     }
 
+    /// <summary>Loads the model ahead of the first question. False when it cannot be loaded (<see cref="Failed"/>).</summary>
+    public async Task<bool> LoadAsync(CancellationToken ct)
+    {
+        await gate.WaitAsync(ct);
+        try { return await EnsureAsync(ct); }
+        finally { gate.Release(); }
+    }
+
     /// <summary>Runs one instruction through the chat template and returns the answer text.</summary>
     public async Task<string?> AskAsync(string system, string user, int maxTokens, CancellationToken ct)
     {

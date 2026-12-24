@@ -245,6 +245,52 @@ public class HostedModelTests
         using var cpu = new HostedLlm(_ => new FakeHost((_, _, _) => Task.FromResult(new HostMessage { Op = "result", Text = "x" })), "models", useGpu: false);
         Assert.False(cpu.OnGpu);
     }
+
+    const string Note = "Morgen den Zahnarzt anrufen und den Termin verschieben.";
+    [Fact] public async Task The_title_model_is_loaded_ahead_once_and_the_title_uses_that_helper()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "jotter-preload-" + Guid.NewGuid());
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var ops = new List<string>();
+            var starts = 0;
+            var warmed = new TaskCompletionSource();
+            using var text = new HostedLlm(_ =>
+            {
+                starts++;
+                return new FakeHost((r, _, _) =>
+                {
+                    lock (ops) ops.Add(r.Op);
+                    if (r.Op == "warm") warmed.TrySetResult();
+                    return Task.FromResult(r.Op == "warm" ? new HostMessage { Op = "result" } : new HostMessage { Op = "result", Text = "Zahnarzt anrufen" });
+                });
+            }, dir, useGpu: false);
+
+            text.Preload();   // the file is not there: nothing happens, the first title fetches it
+            await Task.Delay(100);
+            Assert.Equal(0, starts);
+
+            File.WriteAllText(Path.Combine(dir, LocalLlm.ModelFile), "");
+            text.Preload(); text.Preload();
+            await warmed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal("Zahnarzt anrufen", await text.GenerateAsync(Note));
+            text.Preload();   // loaded: nothing to do
+            await text.GenerateAsync(Note);
+            Assert.Equal(["warm", "ask", "ask"], ops);
+            Assert.Equal(1, starts);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact] public async Task The_speech_model_says_when_a_run_starts()
+    {
+        var runs = 0;
+        await using var speech = new HostedTranscriber(_ => new FakeHost((_, _, _) => Task.FromResult(Heard("x"))), "models", "de", GgmlType.Small, onRun: () => runs++);
+        await speech.TranscribeAsync(Audio);
+        await speech.TranscribeAsync(Audio);
+        Assert.Equal(2, runs);
+    }
 }
 
 /// <summary>

@@ -13,6 +13,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows und Android: lange Aufnahmen werden online vollständig transkribiert; sie gehen in Teilen an den Dienst, geschnitten in Sprechpausen.
 - Uhr: Antippen des Mikrofons auf der Kachel nimmt direkt auf, ohne die App zu öffnen.
 - Windows: die lokale KI korrigiert unklare Wörter in langen Transkripten schneller.
+- Windows: mit "Automatisch" lädt die lokale KI für Titel schon auf dem Prozessor, während die Karte noch transkribiert.
 - Android: das Handy meldet sich nur noch bei der Uhr, wenn sich Titel, Transkript oder Audio wirklich geändert haben.
 - Uhr: der Fortschrittskreis im Player läuft hinter der Spitze weich aus.
 - Uhr: Wischen nach unten im Menü führt zurück zum Startbildschirm.
