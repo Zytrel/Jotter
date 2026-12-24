@@ -155,6 +155,23 @@ public class MainWindowTests(WpfApp app)
 
     // ---- Stars, deleting, renaming ----
 
+    [Fact] public void A_star_click_redraws_the_entries_in_place() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist); s.Note(Milk);
+        await s.Start();
+        var rows = (s.Row(Dentist), s.Row(Milk));
+        var star = Ui.All<ButtonBase>(s.Row(Dentist)).First();
+        Assert.NotEqual(Visibility.Visible, star.Visibility);   // no star, no mouse over the entry
+        Ui.Click(star, mustBeVisible: false);
+        await Ui.Until(() => NoteRows.IsStarred(Dentist), "the star is set");
+        await Ui.Until(() => star.Visibility == Visibility.Visible, "the star shows");
+        // The same entries as before: building the list anew made it jerk.
+        Assert.Same(rows.Item1, s.Row(Dentist));
+        Assert.Same(rows.Item2, s.Row(Milk));
+        Assert.Same(star, Ui.All<ButtonBase>(s.Row(Dentist)).First());
+    });
+
     [Fact] public void A_star_protects_a_note_from_deleting() => app.Run(async () =>
     {
         using var s = new Session(app);

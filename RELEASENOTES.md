@@ -17,6 +17,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 - Windows: a transcript that another program holds open no longer ends Jotter when you choose the note. It shows as soon as it can be read.
 - Windows: the status line says "off" right away when Auto-transcribe is switched off during a run.
+- Windows: the note list no longer jerks when you click a star.
 
 ## 1.1.4-Alpha2 (2026-12-24)
 

@@ -17,6 +17,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 - Windows: Ein Transkript, das ein anderes Programm geöffnet hält, beendet Jotter beim Auswählen der Notiz nicht mehr. Es erscheint, sobald es lesbar ist.
 - Windows: Die Statuszeile zeigt sofort „aus“, wenn Auto-Transkription während eines Laufs abgeschaltet wird.
+- Windows: Die Notizliste zuckt beim Klick auf einen Stern nicht mehr.
 
 ## 1.1.4-Alpha2 (2026-12-24)
 
