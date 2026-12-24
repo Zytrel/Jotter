@@ -31,11 +31,13 @@
             </intent-filter>
         </activity>
 
-        <!-- The same screen for a start from the tile, with its own splash theme. -->
+        <!-- Invisible: starts a recording for the tile and closes again. Its own task, so that an app screen left open
+             does not come to the front with it. -->
         <activity
             android:name=".TileStartActivity"
+            android:excludeFromRecents="true"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:taskAffinity=""
             android:theme="@style/Theme.Jotter.Tile" />
 
         <service
