@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- "0" in Newsreader as in the app, for the tile, which cannot use the app's font. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="11.93dp"
-    android:height="24dp"
-    android:viewportWidth="11.93"
-    android:viewportHeight="24">
-    <path android:fillColor="#FFE6BC66" android:pathData="M5.9 16.12Q6.79 16.12 7.43 15.44Q8.06 14.76 8.39 13.43Q8.73 12.1 8.73 10.19Q8.73 8.59 8.54 7.36Q8.35 6.12 7.97 5.28Q7.59 4.44 7.05 4.01Q6.52 3.58 5.83 3.58Q4.94 3.58 4.3 4.26Q3.67 4.94 3.33 6.27Q3 7.59 3 9.51Q3 11.11 3.2 12.35Q3.39 13.58 3.76 14.42Q4.14 15.26 4.68 15.69Q5.22 16.12 5.9 16.12ZM5.89 2.78Q7.44 2.78 8.59 3.66Q9.74 4.54 10.38 6.12Q11.01 7.7 11.01 9.83Q11.01 11.96 10.37 13.56Q9.72 15.15 8.56 16.04Q7.4 16.92 5.85 16.92Q4.3 16.92 3.15 16.04Q2 15.16 1.36 13.58Q0.73 11.99 0.73 9.87Q0.73 7.74 1.38 6.15Q2.02 4.55 3.18 3.67Q4.34 2.78 5.89 2.78Z" />
-</vector>

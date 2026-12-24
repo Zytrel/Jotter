@@ -4,19 +4,25 @@ import androidx.wear.protolayout.ActionBuilders
 import androidx.wear.protolayout.ColorBuilders.argb
 import androidx.wear.protolayout.DimensionBuilders.dp
 import androidx.wear.protolayout.DimensionBuilders.expand
+import androidx.wear.protolayout.DimensionBuilders.sp
 import androidx.wear.protolayout.LayoutElementBuilders
 import androidx.wear.protolayout.ModifiersBuilders
 import androidx.wear.protolayout.ResourceBuilders
 import androidx.wear.protolayout.TimelineBuilders
+import androidx.wear.protolayout.TypeBuilders
+import androidx.wear.protolayout.expression.DynamicBuilders.DynamicInstant
+import androidx.wear.protolayout.expression.DynamicBuilders.DynamicInt32
+import androidx.wear.protolayout.expression.DynamicBuilders.DynamicString
 import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import java.time.Instant
 
 /**
  * Mirrors the app: idle shows the gold mic and "Ready to start"; while recording it shows discard, pause/resume and
- * save around the elapsed time. One tap starts and the tile stays on screen: the tap goes through the invisible
+ * save around the elapsed time, and discarding asks first. One tap starts and the tile stays on screen: the tap goes through the invisible
  * [TileStartActivity], because only a visible app may open the microphone. The rest is handled on the tile itself.
  */
 class RecordTileService : TileService() {
@@ -25,17 +31,18 @@ class RecordTileService : TileService() {
         // toggle the pause twice.
         val before = Recording.state.value
         when (request.currentState.lastClickableId) {
-            id("discard", before) -> Recording.discard(this)
+            id("discard", before) -> confirmDiscardOf = before.startedAt
+            id("keep", before) -> confirmDiscardOf = 0L
+            id("confirm", before) -> Recording.discard(this)
             id("save", before) -> Recording.stop(this)
             id("pause", before) -> Recording.togglePause(this)
         }
         val state = Recording.state.value
+        if (!state.recording) confirmDiscardOf = 0L
 
         val tile = TileBuilders.Tile.Builder()
             .setResourcesVersion(resourcesVersion())
             .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(state)))
-        // Keeps the timer moving while recording.
-        if (state.recording && !state.paused) tile.setFreshnessIntervalMillis(1000)
         return Futures.immediateFuture(tile.build())
     }
 
@@ -53,7 +60,7 @@ class RecordTileService : TileService() {
             ICON_CHECK to R.drawable.ic_check,
             TEXT_READY to R.drawable.tile_ready,
             TEXT_FAILED to R.drawable.tile_failed,
-        ) + GLYPHS.values.associate { (id, drawable) -> id to drawable }
+        )
         ids.forEach { (id, drawable) -> resources.addIdToImageMapping(id, image(drawable)) }
         return Futures.immediateFuture(resources.build())
     }
@@ -70,11 +77,16 @@ class RecordTileService : TileService() {
     private fun layout(state: RecordingState): LayoutElementBuilders.LayoutElement {
         val column = LayoutElementBuilders.Column.Builder()
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-        if (state.recording) {
+        if (state.recording && confirmDiscardOf == state.startedAt) {
+            column
+                .addContent(question())
+                .addContent(spacer(8f))
+                .addContent(answers(state))
+        } else if (state.recording) {
             column
                 .addContent(controls(state))
                 .addContent(spacer(8f))
-                .addContent(time(formatElapsed(Recording.elapsedMs())))
+                .addContent(time(state))
         } else {
             column
                 .addContent(disc(ICON_MIC, R.string.record, clickable(state)))
@@ -108,12 +120,57 @@ class RecordTileService : TileService() {
             .addContent(sized(id, drawable))
             .build()
 
-    /** The elapsed time, one image per character. */
-    private fun time(value: String): LayoutElementBuilders.LayoutElement {
-        val row = LayoutElementBuilders.Row.Builder().setModifiers(described(value))
-        value.forEach { c -> GLYPHS[c]?.let { (id, drawable) -> row.addContent(sized(id, drawable)) } }
-        return row.build()
+    /**
+     * The elapsed time. The watch counts it on by itself every second: it shows the time since [Recording.elapsedMs] ago.
+     * Text in the system's font, because a tile cannot change images on its own, nor use the app's font.
+     */
+    private fun time(state: RecordingState): LayoutElementBuilders.LayoutElement {
+        val elapsed = Recording.elapsedMs()
+        val now = formatElapsed(elapsed)
+        val text = TypeBuilders.StringProp.Builder(now)
+        if (!state.paused) {
+            val running = DynamicInstant.withSecondsPrecision(Instant.now().minusMillis(elapsed))
+                .durationUntil(DynamicInstant.platformTimeWithSecondsPrecision())
+            val twoDigits = DynamicInt32.IntFormatter.Builder().setMinIntegerDigits(2).build()
+            // A recording ends after an hour at the latest, so minutes and seconds are enough.
+            text.setDynamicValue(
+                running.toIntMinutes().format(twoDigits)
+                    .concat(DynamicString.constant(":"))
+                    .concat(running.secondsPart.format(twoDigits)),
+            )
+        }
+        val builder = LayoutElementBuilders.Text.Builder()
+            .setText(text.build())
+            .setFontStyle(
+                LayoutElementBuilders.FontStyle.Builder()
+                    .setSize(sp(20f))
+                    .setWeight(LayoutElementBuilders.FONT_WEIGHT_MEDIUM)
+                    .setColor(argb(GOLD_TEXT))
+                    .build(),
+            )
+        if (!state.paused) {
+            builder.setLayoutConstraintsForDynamicText(TypeBuilders.StringLayoutConstraint.Builder("00:00").build())
+        }
+        return builder.build()
     }
+
+    /** "Discard recording?", as the app asks. */
+    private fun question(): LayoutElementBuilders.LayoutElement =
+        LayoutElementBuilders.Text.Builder()
+            .setText(getString(R.string.discard_question))
+            .setMaxLines(2)
+            .setMultilineAlignment(LayoutElementBuilders.TEXT_ALIGN_CENTER)
+            .setFontStyle(LayoutElementBuilders.FontStyle.Builder().setSize(sp(16f)).setColor(argb(INK)).build())
+            .build()
+
+    /** Under the question: X keeps the recording, the check discards it. */
+    private fun answers(state: RecordingState): LayoutElementBuilders.LayoutElement =
+        LayoutElementBuilders.Row.Builder()
+            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+            .addContent(side(ICON_CLOSE, android.R.string.cancel, id("keep", state)))
+            .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(16f)).build())
+            .addContent(side(ICON_CHECK, R.string.discard, id("confirm", state)))
+            .build()
 
     private fun sized(id: String, drawable: Int): LayoutElementBuilders.LayoutElement {
         val picture = checkNotNull(getDrawable(drawable))
@@ -225,7 +282,7 @@ class RecordTileService : TileService() {
     }
 
     private companion object {
-        const val RESOURCES_VERSION = "4"
+        const val RESOURCES_VERSION = "5"
         const val BACKGROUND = "background"
         const val TEXT_READY = "ready"
         const val TEXT_FAILED = "failed"
@@ -235,22 +292,13 @@ class RecordTileService : TileService() {
         const val ICON_PLAY = "play"
         const val ICON_CLOSE = "close"
         const val ICON_CHECK = "check"
-        /** Character of the elapsed time to resource id and drawable. */
-        val GLYPHS: Map<Char, Pair<String, Int>> = listOf(
-            R.drawable.tile_digit_0,
-            R.drawable.tile_digit_1,
-            R.drawable.tile_digit_2,
-            R.drawable.tile_digit_3,
-            R.drawable.tile_digit_4,
-            R.drawable.tile_digit_5,
-            R.drawable.tile_digit_6,
-            R.drawable.tile_digit_7,
-            R.drawable.tile_digit_8,
-            R.drawable.tile_digit_9,
-        ).withIndex().associate { (i, drawable) -> '0' + i to ("digit$i" to drawable) } + (':' to ("colon" to R.drawable.tile_colon))
         // Jotter's graphite and gold, as in the app.
         const val GRAPHITE = 0xFF1B1D20.toInt()
         const val SIDE = 0xFF2B2E32.toInt()
         const val INK = 0xFFECEAE4.toInt()
+        const val GOLD_TEXT = 0xFFE6BC66.toInt()
+
+        /** Start time of the recording whose discarding waits for the answer; 0 when nothing is asked. */
+        private var confirmDiscardOf = 0L
     }
 }
