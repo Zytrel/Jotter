@@ -2,7 +2,11 @@
 
 Wichtige Änderungen an Jotter für Windows, Android und Wear OS. Neueste zuerst. Englisch: [RELEASENOTES.md](RELEASENOTES.md).
 
-Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Notes. Bitte synchron halten: gleiche Überschriften ("## 1.2.0-Alpha1 (2026-12-24)
+Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Notes. Bitte synchron halten: gleiche Überschriften ("## Unreleased" bzw. "## Version (Datum)") und gleich viele Einträge.
+
+Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
+
+## 1.2.0-Alpha1 (2026-12-24)
 
 ### Neu
 
@@ -13,7 +17,7 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 ### Geändert
 
 - Windows: Das Programm hinter dem Fenster ist jetzt vom Fenster selbst getrennt, als Vorbereitung für Linux. Aussehen und Bedienung bleiben gleich.
-- Windows: Jeder Eintrag der Notizliste hat einen eigenen Löschen-Knopf, solange die Maus darüber ist. Notizen mit Stern zeigen keinen.
+- Windows: Jeder Eintrag der Notizliste hat hinter dem Stern einen eigenen Löschen-Knopf, solange die Maus darüber ist. Notizen mit Stern zeigen keinen. Der Löschen-Knopf über der Notiz entfällt.
 - Windows: Der Schalter Auto-Transkription zeigt keinen langen Text mehr, wenn die Maus darauf steht.
 - Windows: Ein bearbeitetes Transkript oder ein bearbeiteter Titel wird wie in Android mit „Änderungen speichern“ (oder Strg+S) gespeichert, nicht mehr von selbst. Jotter fragt nach, bevor ungespeicherte Änderungen verloren gehen.
 

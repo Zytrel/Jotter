@@ -68,7 +68,7 @@ public class MainWindowTests(WpfApp app)
         Assert.False(w.TranscriptBox.IsReadOnly);
         Assert.StartsWith("2026-12-03  ·  05:05", w.MetaText.Text);
         Assert.True(w.PlayBtn.IsEnabled && w.BackBtn.IsEnabled && w.ForwardBtn.IsEnabled && w.SpeedBtn.IsEnabled);
-        Assert.True(w.DeleteBtn.IsEnabled && w.InfoBtn.IsEnabled && w.RetranscribeBtn.IsEnabled);
+        Assert.True(w.InfoBtn.IsEnabled && w.RetranscribeBtn.IsEnabled);
         await Ui.Until(() => w.TotalText.Text == "0:12", "the length of the recording is shown");
         Assert.EndsWith("0:12", w.MetaText.Text);
         await Ui.Until(() => w.Wave.Peaks != null, "the waveform is measured");
@@ -78,7 +78,7 @@ public class MainWindowTests(WpfApp app)
         Assert.Equal("Only the text is left.", w.TranscriptBox.Text);
         Assert.Equal(Strings.Get("TranscriptOnly"), w.MetaText.Text);
         Assert.False(w.PlayBtn.IsEnabled || w.BackBtn.IsEnabled || w.SpeedBtn.IsEnabled);
-        Assert.True(w.DeleteBtn.IsEnabled && w.RetranscribeBtn.IsEnabled);
+        Assert.True(w.RetranscribeBtn.IsEnabled);
     });
 
     [Fact] public void Save_changes_saves_an_edited_transcript_and_another_note_asks_first() => app.Run(async () =>
@@ -208,7 +208,7 @@ public class MainWindowTests(WpfApp app)
         w.NotesList.SelectedItem = Dentist;
         var said = "";
         var told = Ui.Expect<JotterMessage>(d => { said = string.Join(" ", Ui.Texts(d)); Ui.Click(Ui.ButtonWith(d, Strings.Get("Ok"))); });
-        Ui.Click(w.DeleteBtn);
+        Ui.Click(s.Bin(Dentist), mustBeVisible: false);
         await told.Done();
         Assert.Contains(Strings.Get("StarredDelete"), said);
         Assert.Equal(2, s.Files().Length);
@@ -216,7 +216,7 @@ public class MainWindowTests(WpfApp app)
         Ui.Click(s.Star(Dentist), mustBeVisible: false);
         await Ui.Until(() => !NoteRows.IsStarred(Dentist), "the star is gone");
         var asked = Ui.Expect<ConfirmWindow>(d => Ui.Click(Ui.All<Button>(d).First(b => b.IsDefault)));
-        Ui.Click(w.DeleteBtn);
+        Ui.Click(s.Bin(Dentist), mustBeVisible: false);
         await asked.Done();
         await Ui.Until(() => s.Files().Length == 0, "the note is removed");
         Assert.Contains(Dentist + ".wav", app.Trash.Removed);   // into the recycle bin, not deleted for good
@@ -234,6 +234,8 @@ public class MainWindowTests(WpfApp app)
         // Without the mouse over the entry it is not drawn, but it keeps its room: the title must not move when it shows up.
         Assert.Equal(Visibility.Hidden, bin.Visibility);
         Assert.Equal(Strings.Get("Delete"), bin.ToolTip);
+        // The star comes first, the bin after it.
+        Assert.True(s.Star(Milk).TranslatePoint(new Point(), w).X < bin.TranslatePoint(new Point(), w).X);
         var asked = "";
         var question = Ui.Expect<ConfirmWindow>(d => { asked = string.Join(" ", Ui.Texts(d)); Ui.Click(Ui.All<Button>(d).First(b => b.IsDefault)); });
         Ui.Click(bin, mustBeVisible: false);
@@ -245,7 +247,7 @@ public class MainWindowTests(WpfApp app)
         Assert.Equal(Dentist, w.NotesList.SelectedItem);
         Assert.Equal(Visibility.Collapsed, w.EmptyPage.Visibility);
 
-        // A star keeps the bin away, and a click that still arrives is answered like the bin of the note page.
+        // A star keeps the bin away, and a click that still arrives is answered with a hint.
         Ui.Click(s.Star(Dentist), mustBeVisible: false);
         await Ui.Until(() => NoteRows.IsStarred(Dentist), "the star is set");
         var told = Ui.Expect<JotterMessage>(d => Ui.Click(Ui.ButtonWith(d, Strings.Get("Ok"))));
@@ -262,7 +264,7 @@ public class MainWindowTests(WpfApp app)
         w.NotesList.SelectedItem = Dentist;
         // "No" keeps the note.
         var no = Ui.Expect<ConfirmWindow>(d => Ui.Click(Ui.All<Button>(d).First(b => b.IsCancel)));
-        Ui.Click(w.DeleteBtn);
+        Ui.Click(s.Bin(Dentist), mustBeVisible: false);
         await no.Done();
         Assert.Equal(4, s.Files().Length);
         // "Yes" with the box ticked removes it and does not ask again.
@@ -271,13 +273,13 @@ public class MainWindowTests(WpfApp app)
             Ui.All<CheckBox>(d).Single().IsChecked = true;
             Ui.Click(Ui.All<Button>(d).First(b => b.IsDefault));
         });
-        Ui.Click(w.DeleteBtn);
+        Ui.Click(s.Bin(Dentist), mustBeVisible: false);
         await yes.Done();
         await Ui.Until(() => s.Files().Length == 2, "the first note is removed");
         Assert.Equal([Milk], s.Listed());
         Assert.False(s.Saved().ConfirmDelete);
         w.NotesList.SelectedItem = Milk;
-        Ui.Click(w.DeleteBtn);   // a question here would hold the test until it times out
+        Ui.Click(s.Bin(Milk), mustBeVisible: false);   // a question here would hold the test until it times out
         await Ui.Until(() => s.Files().Length == 0, "the second note is removed without a question");
     });
 
