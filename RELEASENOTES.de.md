@@ -11,6 +11,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 ### Geändert
 
 - Windows: die lokale KI korrigiert unklare Wörter in langen Transkripten schneller.
+- Uhr: der Fortschrittskreis im Player läuft hinter der Spitze weich aus.
 
 ### Behoben
 
