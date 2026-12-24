@@ -19,6 +19,7 @@ import app.jotter.data.WatchReturn
 import app.jotter.data.Stars
 import app.jotter.data.TranscriptSources
 import app.jotter.data.NoteStore
+import app.jotter.data.SettingsStore
 import app.jotter.data.SyncedAudio
 import app.jotter.data.UnreadTracker
 import java.util.concurrent.TimeUnit
@@ -194,7 +195,7 @@ class DriveManager private constructor(private val app: Application) {
      * started over each time the app starts.
      */
     fun schedule() {
-        val minutes = app.jotter.data.SettingsStore(app).load().drivePollBackground
+        val minutes = SettingsStore(app).load().drivePollBackground
         if (!store.enabled || minutes <= 0) { unschedule(); return }
         val request = PeriodicWorkRequestBuilder<DriveSyncWorker>(minutes.toLong(), TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())

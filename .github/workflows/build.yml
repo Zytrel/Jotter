@@ -57,6 +57,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # TEMPORARY (removed again before this branch is merged): the pictures as text in the log.
+      - name: Print the window pictures (temporary)
+        if: runner.os == 'Windows' && always()
+        shell: pwsh
+        run: |
+          Get-ChildItem "${{ runner.temp }}/jotter-window-screenshots" -Filter *.png | ForEach-Object {
+            Write-Output "=====BEGIN $($_.Name)"
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName), 'InsertLineBreaks')
+            Write-Output "=====END $($_.Name)"
+          }
+
       # The shared Avalonia UI must compile on Windows and Linux.
       - name: Build Avalonia UI
         run: dotnet build Jotter.Avalonia -c Release
