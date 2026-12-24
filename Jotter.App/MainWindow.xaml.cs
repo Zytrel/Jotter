@@ -279,7 +279,6 @@ public partial class MainWindow : Window, IMainView
     {
         AutoSwitch.Content = Strings.Get("AutoTranscribe");
         AutoSwitch.IsChecked = on;
-        AutoSwitch.ToolTip = Strings.Get("Tip.PauseAuto");
     }
 
     void Pause_Click(object sender, RoutedEventArgs e) => presenter.TogglePause();

@@ -11,6 +11,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 ### Changed
 
 - Windows: the program behind the window is now separate from the window itself, as preparation for Linux. Nothing looks or works differently.
+- Windows: the Auto-transcribe switch no longer shows a long text when the mouse rests on it.
 
 ### Fixed
 
