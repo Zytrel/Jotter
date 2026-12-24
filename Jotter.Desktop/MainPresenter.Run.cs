@@ -95,13 +95,14 @@ public sealed partial class MainPresenter
         {
             if (value && !scanningFlag) lights.ResetFailures();   // a new run: forget the failures of the last one
             if (value) ReleaseAudioProbes();   // a run renames and rewrites recordings: nothing of ours may hold them open
-            var ended = scanningFlag && !value;
+            bool started = value && !scanningFlag, ended = scanningFlag && !value;
             if (value != scanningFlag) syncOnly = false;   // whoever starts a run says so if it only syncs
             scanningFlag = value;
             if (!value) lights.Activity = null;
             // The end of a run also changes the status text: "off" instead of "idle" when Auto-transcribe was switched off meanwhile.
             if (ended) UpdateHeader(); else UpdateLights();
-            if (ended) ui.Post(() => { if (listed is { } shown) StartDurationScan(shown); if (Selected is { } open && view.WavePeaks == null && HasAudio(open)) LoadPeaks(open); });
+            // The start of a run stopped a waveform that was still being read: read it again, now from a copy (see LoadPeaks).
+            if (ended || started) ui.Post(() => { if (ended && listed is { } shown) StartDurationScan(shown); if (Selected is { } open && view.WavePeaks == null && HasAudio(open)) LoadPeaks(open); });
             if (ended) WakeWaitingAction();
             if (ended) ScheduleModelRelease();
         }

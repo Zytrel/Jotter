@@ -14,6 +14,10 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: ein Widget für den Startbildschirm mit deinen Aufnahmen als scrollbare Liste. Ein Tipp öffnet eine Aufnahme in Jotter.
 - Android: Jedes Widget hat eigene Einstellungen mit Vorschau: Kachel oder Knopf, Feder, goldener oder roter Knopf, Listen-Layout, helle oder dunkle Farben und wie durchsichtig der Hintergrund ist.
 
+### Behoben
+
+- Windows: Die Wellenform einer Notiz erscheint jetzt auch, während Jotter transkribiert. Bisher kam sie erst nach dem Durchlauf.
+
 ## 1.2.0-Alpha1 (2026-12-24)
 
 ### Geändert

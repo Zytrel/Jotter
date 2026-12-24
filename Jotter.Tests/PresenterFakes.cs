@@ -242,7 +242,13 @@ sealed class FakeLab(string dataDir) : IAudioLab
 {
     public AudioEditHistory History { get; } = new(Path.Combine(dataDir, "edits"));
     public AnalysisStore Store { get; } = new(Path.Combine(dataDir, "analysis"));
-    public AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false) => new([0.1f, 0.6f, 0.3f], 1, null);
+    /// <summary>The recordings measured so far, and whether from a copy (<c>aside</c>).</summary>
+    public readonly List<(string Name, bool Aside)> Measured = new();
+    public AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false, bool aside = false)
+    {
+        lock (Measured) Measured.Add((Path.GetFileNameWithoutExtension(path), aside));
+        return new([0.1f, 0.6f, 0.3f], 1, null);
+    }
     public AudioProperties ReadProperties(string path) => new("aac", 64000, 44100, 1);
 }
 

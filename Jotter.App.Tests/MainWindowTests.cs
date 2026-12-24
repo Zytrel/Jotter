@@ -281,6 +281,26 @@ public class MainWindowTests(WpfApp app)
         await Ui.Until(() => s.Files().Length == 0, "the second note is removed without a question");
     });
 
+    [Fact] public void A_recording_is_measured_from_a_copy_without_being_held_open() => app.Run(() =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist, "Call the dentist.");
+        var path = Path.Combine(s.Folder, Dentist + ".wav");
+        // The way the waveform is read during a run. 37 slices: a question nothing else asks, so no earlier answer is reused.
+        var copied = AudioTools.Analyze(path, 37, () => false, findThumps: true, aside: true);
+        Assert.NotNull(copied);
+        Assert.Equal(37, copied.Peaks.Length);
+        Assert.Empty(Directory.GetFiles(Path.GetTempPath(), "jotter-wave-*"));   // the copy is gone
+        // The copy says the same as the recording itself.
+        var direct = AudioTools.Analyze(path, 38, () => false, findThumps: true)!;
+        Assert.Equal(direct.Gain, copied.Gain, 6);
+        Assert.Equal(direct.Keep, copied.Keep);
+        // A recording that is gone is an error for the caller, and leaves no copy behind.
+        Assert.ThrowsAny<IOException>(() => AudioTools.Analyze(Path.Combine(s.Folder, "gone.wav"), 37, () => false, aside: true));
+        Assert.Empty(Directory.GetFiles(Path.GetTempPath(), "jotter-wave-*"));
+        return Task.CompletedTask;
+    });
+
     [Fact] public void The_title_box_renames_the_note_with_Save_changes_or_Enter() => app.Run(async () =>
     {
         using var s = new Session(app);

@@ -14,6 +14,10 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: a home screen widget with your recordings as a list that scrolls. A tap opens a recording in Jotter.
 - Android: each widget has its own settings with a preview: tile or button, feather, gold or red button, list layout, light or dark colors and how see-through the background is.
 
+### Fixed
+
+- Windows: the waveform of a note now also shows while Jotter is transcribing. Until now it only appeared after the run.
+
 ## 1.2.0-Alpha1 (2026-12-24)
 
 ### Changed
