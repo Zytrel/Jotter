@@ -229,6 +229,22 @@ public class HostedModelTests
         Assert.Equal(new HeuristicTitleGenerator().Generate(text), await llm.GenerateAsync(text));
         Assert.Equal(2, starts);
     }
+
+    [Fact] public async Task The_title_model_reports_where_it_really_runs()
+    {
+        // Asked for the card, but the helper says it loaded on the CPU (the card was too full).
+        using var llm = new HostedLlm(_ => new FakeHost((_, _, _) => Task.FromResult(new HostMessage { Op = "result", Text = "Zahnarzt anrufen", UsingGpu = false })), "models");
+        Assert.True(llm.OnGpu);
+        await llm.GenerateAsync("Morgen den Zahnarzt anrufen und den Termin verschieben.");
+        Assert.False(llm.OnGpu);
+
+        using var onCard = new HostedLlm(_ => new FakeHost((_, _, _) => Task.FromResult(new HostMessage { Op = "result", Text = "Zahnarzt anrufen", UsingGpu = true })), "models");
+        await onCard.GenerateAsync("Morgen den Zahnarzt anrufen und den Termin verschieben.");
+        Assert.True(onCard.OnGpu);
+
+        using var cpu = new HostedLlm(_ => new FakeHost((_, _, _) => Task.FromResult(new HostMessage { Op = "result", Text = "x" })), "models", useGpu: false);
+        Assert.False(cpu.OnGpu);
+    }
 }
 
 /// <summary>

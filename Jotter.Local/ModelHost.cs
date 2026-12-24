@@ -124,7 +124,7 @@ public static class ModelHost
             calls = now;
             llm ??= new LocalLlm(r.ModelDir!, p => calls.Report(p), (p, why) => calls.AskRepair(p, why), gpu, r.Flag, (url, path, kind, c) => calls.Download(url, path, kind, c));
             var answer = await llm.AskAsync(r.System!, r.Text!, r.Number, ct);
-            return new() { Op = "result", Text = answer, Flag = llm.Failed };
+            return new() { Op = "result", Text = answer, Flag = llm.Failed, UsingGpu = llm.OnGpu };
         }
 
         public void Dispose() => llm?.Dispose();

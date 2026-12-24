@@ -20,6 +20,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows and Android: transcripts the online service returns all in lowercase get capitals and punctuation, short ones too.
 - Windows and Android: a list that is at the top stays there when new recordings arrive, so they are in view.
 - Android: after a change of the audio folder, the watch no longer gets title, transcript or audio from another recording with the same name.
+- Windows: the CPU light now shows when the local AI makes titles and corrections on the processor (the GPU light was on instead).
 
 ## 1.1.4-Alpha1 (2026-12-23)
 
