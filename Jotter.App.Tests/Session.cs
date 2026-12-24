@@ -43,7 +43,10 @@ sealed class Session : IDisposable
 
     public void Dispose()
     {
+        // A test that ends with an edit that was not saved: the window asks before it closes.
+        var edits = Ui.Expect<JotterMessage>(d => Ui.Click(Ui.ButtonWith(d, Strings.Get("DiscardChanges"))));
         try { W?.ExitNow(); } catch (InvalidOperationException) { /* closed already */ }
+        finally { edits.Came(); }
         Strings.Language = "en";
         Theme.Apply("dark");
     }

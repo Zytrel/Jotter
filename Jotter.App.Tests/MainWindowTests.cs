@@ -81,18 +81,44 @@ public class MainWindowTests(WpfApp app)
         Assert.True(w.DeleteBtn.IsEnabled && w.RetranscribeBtn.IsEnabled);
     });
 
-    [Fact] public void An_edited_transcript_is_saved_when_another_note_is_chosen() => app.Run(async () =>
+    [Fact] public void Save_changes_saves_an_edited_transcript_and_another_note_asks_first() => app.Run(async () =>
     {
         using var s = new Session(app);
         s.Note(Dentist, "Call the dentis."); s.Note(Milk, "Buy milk.");
         var w = await s.Start();
         w.NotesList.SelectedItem = Dentist;
+        Assert.Equal(Visibility.Collapsed, w.TranscriptSaveBtn.Visibility);   // showing a transcript is no edit
         w.TranscriptBox.Text = "Call the dentist.";
-        Assert.Equal("Call the dentis.", s.Text(Dentist));   // not with every key
+        Assert.Equal(Visibility.Visible, w.TranscriptSaveBtn.Visibility);
+        Assert.Equal(Strings.Get("SaveChanges"), w.TranscriptSaveBtn.Content);
+        Assert.Equal(Visibility.Collapsed, w.TitleSaveBtn.Visibility);
+        Assert.Equal("Call the dentis.", s.Text(Dentist));   // not with every key, and not by itself
+
+        // Another note: the question comes first, and "Keep editing" stays on this one.
+        var asked = "";
+        var keep = Ui.Expect<JotterMessage>(d => { asked = string.Join(" ", Ui.Texts(d)); Ui.Click(Ui.ButtonWith(d, Strings.Get("KeepEditing"))); });
         w.NotesList.SelectedItem = Milk;
+        await keep.Done();
+        Assert.Contains(Strings.Get("DiscardTranscript"), asked);
+        Assert.Equal(Dentist, w.NotesList.SelectedItem);
+        Assert.Equal("Call the dentist.", w.TranscriptBox.Text);
+        Assert.Equal("Call the dentis.", s.Text(Dentist));
+
+        Ui.Click(w.TranscriptSaveBtn);
         Assert.Equal("Call the dentist.", s.Text(Dentist));
-        Assert.Equal("Buy milk.", w.TranscriptBox.Text);
-        Assert.Equal("Buy milk.", s.Text(Milk));   // showing a transcript is no edit
+        Assert.Equal(Visibility.Collapsed, w.TranscriptSaveBtn.Visibility);
+        w.NotesList.SelectedItem = Milk;   // nothing open any more: no question
+        await Ui.Until(() => w.TranscriptBox.Text == "Buy milk.", "the other note shows");
+        Assert.Equal("Buy milk.", s.Text(Milk));
+
+        // "Discard" goes on to the other note and leaves the file as it was.
+        w.TranscriptBox.Text = "Buy oat milk.";
+        var discard = Ui.Expect<JotterMessage>(d => Ui.Click(Ui.ButtonWith(d, Strings.Get("DiscardChanges"))));
+        w.NotesList.SelectedItem = Dentist;
+        await discard.Done();
+        await Ui.Until(() => Equals(w.NotesList.SelectedItem, Dentist) && w.TranscriptBox.Text == "Call the dentist.", "the note chosen before the question shows");
+        Assert.Equal("Buy milk.", s.Text(Milk));
+        Assert.Equal(Visibility.Collapsed, w.TranscriptSaveBtn.Visibility);
     });
 
     [Fact] public void A_transcript_held_by_another_program_does_not_end_the_app() => app.Run(async () =>
@@ -255,26 +281,37 @@ public class MainWindowTests(WpfApp app)
         await Ui.Until(() => s.Files().Length == 0, "the second note is removed without a question");
     });
 
-    [Fact] public void The_title_box_renames_the_note() => app.Run(async () =>
+    [Fact] public void The_title_box_renames_the_note_with_Save_changes_or_Enter() => app.Run(async () =>
     {
         using var s = new Session(app);
         s.Note(Dentist, "Call the dentist.");
         var w = await s.Start();
         w.NotesList.SelectedItem = Dentist;
         await Ui.Until(() => w.Wave.Peaks != null, "the waveform is measured");
+        Assert.Equal(Visibility.Collapsed, w.TitleSaveBtn.Visibility);
         w.TitleBox.Text = "  Dentist on Monday ";
-        Ui.Press(w.TitleBox, Key.Enter);
+        Assert.Equal(Visibility.Visible, w.TitleSaveBtn.Visibility);
+        Assert.Equal([Dentist + ".txt", Dentist + ".wav"], s.Files());   // typing alone renames nothing
+        Ui.Click(w.TitleSaveBtn);
         const string renamed = "2026-12-03 0505 - Dentist on Monday";
         await Ui.Until(() => s.Files().SequenceEqual([renamed + ".txt", renamed + ".wav"]), "the files carry the new title");
         Assert.Equal([renamed], s.Listed());
         Assert.Equal(renamed, w.NotesList.SelectedItem);
         Assert.Equal("Dentist on Monday", w.TitleBox.Text);
         Assert.Equal("Call the dentist.", w.TranscriptBox.Text);
+        Assert.Equal(Visibility.Collapsed, w.TitleSaveBtn.Visibility);
         // Esc takes back what was typed.
         w.TitleBox.Text = "Half typed";
         Ui.Press(w.TitleBox, Key.Escape);
         Assert.Equal("Dentist on Monday", w.TitleBox.Text);
+        Assert.Equal(Visibility.Collapsed, w.TitleSaveBtn.Visibility);
         Assert.Equal([renamed + ".txt", renamed + ".wav"], s.Files());
+        // Enter saves the title like the button.
+        w.TitleBox.Text = "Dentist on Tuesday";
+        Ui.Press(w.TitleBox, Key.Enter);
+        const string again = "2026-12-03 0505 - Dentist on Tuesday";
+        await Ui.Until(() => s.Files().SequenceEqual([again + ".txt", again + ".wav"]), "Enter renames as well");
+        Assert.Equal(again, w.NotesList.SelectedItem);
     });
 
     // ---- Playback ----
@@ -416,11 +453,24 @@ public class MainWindowTests(WpfApp app)
         var w = await s.Start();
         w.NotesList.SelectedItem = Dentist;
         w.TranscriptBox.Text = "Call the dentist.";
+        w.TitleBox.Text = "Dentist on Monday";
         var closed = false;
         w.Closed += (_, _) => closed = true;
+        // Closing asks before the edits are lost; "Keep editing" leaves the window open.
+        var asked = "";
+        var keep = Ui.Expect<JotterMessage>(d => { asked = string.Join(" ", Ui.Texts(d)); Ui.Click(Ui.ButtonWith(d, Strings.Get("KeepEditing"))); });
         w.Close();
+        keep.AssertAnswered();
+        Assert.Contains(Strings.Get("DiscardEdits"), asked);
+        Assert.False(closed);
+        Assert.True(w.IsVisible);
+        Assert.Equal("Call the dentist.", w.TranscriptBox.Text);
+        var discard = Ui.Expect<JotterMessage>(d => Ui.Click(Ui.ButtonWith(d, Strings.Get("DiscardChanges"))));
+        w.Close();
+        discard.AssertAnswered();
         Assert.True(closed);
-        Assert.Equal("Call the dentist.", s.Text(Dentist));   // an open edit is saved on the way out
+        Assert.Equal("Call the dentis.", s.Text(Dentist));
+        Assert.Equal([Dentist + ".txt", Dentist + ".wav"], s.Files());
         Assert.True(s.Platform.Tray!.Disposed);
     });
 

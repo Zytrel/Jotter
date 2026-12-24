@@ -13,6 +13,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: Das Programm hinter dem Fenster ist jetzt vom Fenster selbst getrennt, als Vorbereitung für Linux. Aussehen und Bedienung bleiben gleich.
 - Windows: Jeder Eintrag der Notizliste hat einen eigenen Löschen-Knopf, solange die Maus darüber ist. Notizen mit Stern zeigen keinen.
 - Windows: Der Schalter Auto-Transkription zeigt keinen langen Text mehr, wenn die Maus darauf steht.
+- Windows: Ein bearbeitetes Transkript oder ein bearbeiteter Titel wird wie in Android mit „Änderungen speichern“ (oder Strg+S) gespeichert, nicht mehr von selbst. Jotter fragt nach, bevor ungespeicherte Änderungen verloren gehen.
 
 ### Behoben
 

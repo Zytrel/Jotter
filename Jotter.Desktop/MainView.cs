@@ -95,11 +95,16 @@ public interface IMainView
     bool NoteOpen { set; }
     string TitleText { get; set; }
     bool TitleReadOnly { get; set; }
+    /// <summary>"Save changes" behind the title: there only while the title box holds an edit that was not saved.</summary>
+    bool TitleSaveVisible { set; }
     string TranscriptText { get; set; }
     bool TranscriptReadOnly { set; }
+    /// <summary>"Save changes" below the transcript: there only while the transcript holds an edit that was not saved.</summary>
+    bool TranscriptSaveVisible { set; }
     /// <summary>The cursor is in the title or the transcript.</summary>
     bool EditingText { get; }
     void FocusTranscript();
+    void FocusTitle();
     string MetaText { set; }
     bool CanPlay { set; }
     /// <summary>The ±5 s buttons and the speed button.</summary>
@@ -125,8 +130,8 @@ public interface IMainView
 
     /// <param name="owned">False: the question does not belong to the window (it may be hidden in the tray).</param>
     Task<Answer> AskAsync(string text, Ask buttons = Ask.Ok, string title = "Jotter", bool owned = true);
-    /// <summary>Saving the transcript failed with <paramref name="error"/>: true = discard the changes.</summary>
-    Task<bool> ConfirmDiscardAsync(string error);
+    /// <summary>The question before edits are lost ("Discard" / "Keep editing"): true = discard them.</summary>
+    Task<bool> ConfirmDiscardAsync(string question);
     /// <summary>A question with "Don't ask again". Yes = the first button.</summary>
     Task<(bool Yes, bool DontAskAgain)> ConfirmAsync(string title, string text, string yes, string no);
     Task<(UpdateChoice Choice, bool DontShowAgain)> OfferUpdateAsync(UpdateInfo update, bool canInstall, string? note);

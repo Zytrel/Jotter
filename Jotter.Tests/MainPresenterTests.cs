@@ -124,33 +124,133 @@ public class MainPresenterTests : IDisposable
         Assert.True(view.CanDelete && view.CanRetranscribe);
     });
 
-    [Fact] public void An_edited_transcript_is_saved_when_another_note_is_chosen() => ui.Run(async () =>
+    [Fact] public void An_edited_transcript_is_saved_by_Save_changes_and_not_by_itself() => ui.Run(async () =>
+    {
+        Note(Dentist, "Call the dentis."); Note(Milk, "Buy milk.");
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        Assert.False(view.TranscriptSaveVisible);   // showing a transcript is no edit
+        view.Type("Call the dentist.");
+        Assert.True(view.TranscriptSaveVisible);
+        Assert.False(view.TitleSaveVisible);
+        Assert.Equal("Call the dentis.", Text(Dentist));
+        Assert.True(p.SaveTranscript());
+        Assert.Equal("Call the dentist.", Text(Dentist));
+        Assert.False(view.TranscriptSaveVisible);
+        view.SelectedNote = Milk;   // nothing open any more: no question
+        await Task.Yield();
+        Assert.Empty(view.DiscardAsked);
+        Assert.Equal("Buy milk.", view.TranscriptText);
+        Assert.Equal("Buy milk.", Text(Milk));
+    });
+
+    [Fact] public void Choosing_another_note_asks_before_unsaved_edits_are_lost() => ui.Run(async () =>
     {
         Note(Dentist, "Call the dentis."); Note(Milk, "Buy milk.");
         await StartAsync();
         view.SelectedNote = Dentist;
         view.Type("Call the dentist.");
-        Assert.Equal("Call the dentis.", Text(Dentist));   // not with every key
         view.SelectedNote = Milk;
-        Assert.Equal("Call the dentist.", Text(Dentist));
+        Assert.Equal(Dentist, view.SelectedNote);   // stays until the question is answered
+        await Task.Yield();   // the question comes after the click
+        Assert.Equal([Strings.Get("DiscardTranscript")], view.DiscardAsked);
+        Assert.Equal(Dentist, view.SelectedNote);   // "Keep editing"
+        Assert.Equal("Call the dentist.", view.TranscriptText);
+        Assert.Equal(1, view.TranscriptFocused);
+
+        view.TitleText = "Dentist on Monday";
+        view.Discard = true;
+        view.SelectedNote = Milk;
+        await Task.Yield();
+        Assert.Equal(Strings.Get("DiscardEdits"), view.DiscardAsked[^1]);   // title and transcript
+        Assert.Equal(Milk, view.SelectedNote);
         Assert.Equal("Buy milk.", view.TranscriptText);
-        Assert.Equal("Buy milk.", Text(Milk));   // showing a transcript is no edit
+        Assert.Equal("Call the dentis.", Text(Dentist));   // discarded, not saved
+        Assert.Equal(4, Files().Length);                   // and not renamed
+        Assert.False(view.TranscriptSaveVisible || view.TitleSaveVisible);
+
+        view.TitleText = "Milk and bread";   // only the title
+        view.Discard = false;
+        view.SelectedNote = Dentist;
+        await Task.Yield();
+        Assert.Equal(Strings.Get("DiscardTitle"), view.DiscardAsked[^1]);
+        Assert.Equal(Milk, view.SelectedNote);
+        Assert.Equal(1, view.TitleFocused);
+    });
+
+    [Fact] public void A_look_at_the_folder_leaves_unsaved_edits_alone() => ui.Run(async () =>
+    {
+        Note(Dentist, "Call the dentis.");
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        view.Type("Call the dentist.");
+        view.TitleText = "Dentist on Monday";
+        Note(Milk);   // arrives from outside: the list is built anew
+        await p.ScanAndProcessAsync();
+        Assert.Equal(2, view.Notes.Count);
+        Assert.Empty(view.DiscardAsked);
+        Assert.Equal(Dentist, view.SelectedNote);
+        Assert.Equal("Call the dentist.", view.TranscriptText);
+        Assert.Equal("Dentist on Monday", view.TitleText);
+        Assert.True(view.TranscriptSaveVisible && view.TitleSaveVisible);
+    });
+
+    [Fact] public void Ctrl_S_saves_title_and_transcript() => ui.Run(async () =>
+    {
+        Note(Dentist, "Call the dentis.");
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        view.Type("Call the dentist.");
+        view.TitleText = "Dentist on Monday";
+        Assert.True(view.TitleSaveVisible);
+        await p.SaveEditsAsync();
+        const string renamed = "2026-12-03 0505 - Dentist on Monday";
+        Assert.Equal([renamed + ".m4a", renamed + ".txt"], Files());
+        Assert.Equal("Call the dentist.", Text(renamed));
+        Assert.Equal("Call the dentist.", view.TranscriptText);
+        Assert.False(view.TranscriptSaveVisible || view.TitleSaveVisible);
+    });
+
+    [Fact] public void Closing_deleting_and_the_settings_ask_before_unsaved_edits_are_lost() => ui.Run(async () =>
+    {
+        Note(Dentist, "Call the dentis."); Note(Milk);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        view.Type("Call the dentist.");
+        Assert.False(await p.ClosingAsync());   // "Keep editing"
+        await p.DeleteSelectedAsync();
+        Assert.Empty(view.Confirmed);            // the question about deleting never came
+        await p.OpenSettingsAsync(false);
+        await p.RetranscribeSelectedAsync();
+        Assert.Equal(4, view.DiscardAsked.Count);
+        Assert.Equal(4, Files().Length);
+        Assert.Equal("Call the dentist.", view.TranscriptText);
+        await p.DeleteRowAsync(Milk);            // another note has no edits to lose
+        Assert.Equal(4, view.DiscardAsked.Count);
+        Assert.Single(view.Confirmed);
+        view.Discard = true;
+        Assert.True(await p.ClosingAsync());
+        Assert.Equal("Call the dentis.", view.TranscriptText);
+        Assert.Equal("Call the dentis.", Text(Dentist));
     });
 
     [Fact] public void An_edit_that_cannot_be_saved_keeps_its_note_open() => ui.Run(async () =>
     {
         Note(Dentist); Note(Milk);
-        await StartAsync();
+        var p = await StartAsync();
         view.SelectedNote = Dentist;
         view.Type("Typed, then the note vanished.");
         foreach (var f in Directory.GetFiles(folder, Dentist + ".*")) File.Delete(f);   // deleted by another program
+        Assert.False(p.SaveTranscript());
+        Assert.True(view.TranscriptSaveVisible);   // still an open edit
         view.SelectedNote = Milk;
+        await Task.Yield();
         Assert.Equal(Dentist, view.SelectedNote);
         Assert.Equal("Typed, then the note vanished.", view.TranscriptText);
         Assert.Equal(1, view.TranscriptFocused);
-        Assert.False(await started!.ClosingAsync());   // closing asks, "keep editing" is the answer here
+        Assert.False(await p.ClosingAsync());   // closing asks, "keep editing" is the answer here
         view.Discard = true;
-        Assert.True(await started.ClosingAsync());
+        Assert.True(await p.ClosingAsync());
     });
 
     [Fact] public void A_transcript_held_by_another_program_is_shown_as_soon_as_it_can_be_read() => ui.Run(async () =>
@@ -285,14 +385,38 @@ public class MainPresenterTests : IDisposable
         view.SelectedNote = Dentist;
         view.Type("Call the dentist.");
         view.TitleText = "  Dentist on Monday ";
+        Assert.True(view.TitleSaveVisible);
         await p.CommitRenameAsync();
         const string renamed = "2026-12-03 0505 - Dentist on Monday";
         Assert.Equal([renamed + ".m4a", renamed + ".txt"], Files());
-        Assert.Equal("Call the dentist.", Text(renamed));
         Assert.Equal([renamed], view.Notes);
         Assert.Equal(renamed, view.SelectedNote);
         Assert.Equal("Dentist on Monday", view.TitleText);
+        Assert.False(view.TitleSaveVisible);
         Assert.True(NoteRows.IsStarred(renamed));
+        // The transcript edit is still open in its box and is saved under the new name.
+        Assert.Equal("Call the dentis.", Text(renamed));
+        Assert.Equal("Call the dentist.", view.TranscriptText);
+        Assert.True(view.TranscriptSaveVisible);
+        Assert.True(p.SaveTranscript());
+        Assert.Equal("Call the dentist.", Text(renamed));
+        Assert.Equal([renamed + ".m4a", renamed + ".txt"], Files());
+    });
+
+    [Fact] public void Leaving_the_title_box_saves_nothing_and_an_emptied_title_gets_its_text_back() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        view.TitleText = "Dentist on Monday";
+        p.TitleLostFocus();
+        Assert.Equal("Dentist on Monday", view.TitleText);
+        Assert.True(view.TitleSaveVisible);
+        Assert.Equal([Dentist + ".m4a", Dentist + ".txt"], Files());
+        view.TitleText = "  ";
+        Assert.False(view.TitleSaveVisible);   // a note cannot lose its title: nothing to save
+        p.TitleLostFocus();
+        Assert.Equal("Dentist call", view.TitleText);
     });
 
     [Fact] public void An_emptied_title_or_Esc_keeps_the_name() => ui.Run(async () =>

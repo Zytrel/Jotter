@@ -135,7 +135,12 @@ sealed class FakeView : IMainView
     // ---- The open note ----
     string transcript = "";
     public bool NoteOpen { get; set; }
-    public string TitleText { get; set; } = "";
+    string title = "";
+    public string TitleText { get => title; set { title = value; Presenter?.TitleChanged(); } }
+    public bool TitleSaveVisible { get; set; }
+    public bool TranscriptSaveVisible { get; set; }
+    public int TitleFocused;
+    public void FocusTitle() => TitleFocused++;
     public bool TitleReadOnly { get; set; }
     /// <summary>Like a text box: every change of the text is reported, also the ones the presenter makes.</summary>
     public string TranscriptText { get => transcript; set { transcript = value; Presenter.TranscriptChanged(); } }
@@ -176,7 +181,8 @@ sealed class FakeView : IMainView
     public string? PickedFolder;
 
     public Task<Answer> AskAsync(string text, Ask buttons = Ask.Ok, string title = "Jotter", bool owned = true) { Asked.Add(text); return Task.FromResult(Answer(text)); }
-    public Task<bool> ConfirmDiscardAsync(string error) => Task.FromResult(Discard);
+    public readonly List<string> DiscardAsked = new();
+    public Task<bool> ConfirmDiscardAsync(string question) { DiscardAsked.Add(question); return Task.FromResult(Discard); }
     public Task<(bool Yes, bool DontAskAgain)> ConfirmAsync(string title, string text, string yes, string no) { Confirmed.Add(text); return Task.FromResult(Confirm); }
     public Task<(UpdateChoice Choice, bool DontShowAgain)> OfferUpdateAsync(UpdateInfo update, bool canInstall, string? note) => Task.FromResult((UpdateChoice.Later, false));
     public Task ShowNoteInfoAsync(IReadOnlyList<(string Label, string Value)> rows) { Info = rows; return Task.CompletedTask; }

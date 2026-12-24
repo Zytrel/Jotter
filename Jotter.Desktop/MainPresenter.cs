@@ -193,7 +193,7 @@ public sealed partial class MainPresenter
     public async Task OpenSettingsAsync(bool openDrive)
     {
         if (settingsOpen || Ending) return;   // one sheet only, however the request arrives (automation, a queued click)
-        if (!SaveTranscript()) return;
+        if (!await LeaveEditsAsync()) return;   // the settings can change the folder under the open note
         var folderBefore = folder;
         var driveBefore = settings.Drive.Usable ? settings.Drive.FolderId : "";   // the Drive dialog saves its settings at once, so the old folder has to be noted before
         var request = new SettingsRequest(settings, ModelsDir, ModelUse, update, channel => CheckUpdatesAsync(manual: true, channel), SaveDriveNow, openDrive);
@@ -327,7 +327,7 @@ public sealed partial class MainPresenter
     /// <summary>Asked to end from outside (the installer): cancels a run, waits for it to finish cleanly and closes.</summary>
     public async Task QuitAsync()
     {
-        if (quitting || !SaveTranscript()) return;
+        if (quitting || !SaveTranscript()) return;   // nobody can be asked here: an edited transcript is saved rather than lost
         Log.Info("Closing on request (installer)");
         quitting = exiting = true;
         StopWatching();
@@ -344,16 +344,11 @@ public sealed partial class MainPresenter
     /// </summary>
     public async Task<bool> ClosingAsync()
     {
-        if (!SaveTranscript())
+        if (!await LeaveEditsAsync())
         {
-            if (!await view.ConfirmDiscardAsync(status))
-            {
-                exiting = quitting = false;
-                UpdateWatching();
-                return false;
-            }
-            transcriptDirty = false;
-            if (shownNote != null) SetTranscript(shownNote, ReadTranscript(shownNote) ?? "");
+            exiting = quitting = false;
+            UpdateWatching();
+            return false;
         }
         if (exiting || settings.CloseAction == "exit") return true;
         if (settings.CloseAction == "tray" && scanning && !await ConfirmCloseWhileBusyAsync())
@@ -461,7 +456,7 @@ public sealed partial class MainPresenter
         if (scanning) { SetStatus(Strings.Get("Busy")); return; }
         var chosen = await view.PickFolderAsync(Directory.Exists(folder) ? folder : null);
         if (chosen == null) return;
-        if (!SaveTranscript()) return;
+        if (!await LeaveEditsAsync()) return;
         settings.Folder = chosen;
         try { SaveSettings(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }   // the folder is used all the same; it is asked for again at the next start
         recordingCount = null;

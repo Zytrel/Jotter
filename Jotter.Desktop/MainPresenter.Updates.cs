@@ -97,7 +97,7 @@ public sealed partial class MainPresenter
                 lastPercent = p;
                 ui.Post(() => SetStatus(Strings.Get("UpdateDownloading", p)));
             }, CancellationToken.None));
-            if (!SaveTranscript()) { installingUpdate = false; return; }
+            if (!await LeaveEditsAsync()) { installingUpdate = false; return; }
             Log.Info("Starting the installer of " + u.Tag);
             UpdateChecker.Installer.Start(path);
             await QuitAsync();

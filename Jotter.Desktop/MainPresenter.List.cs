@@ -99,9 +99,13 @@ public sealed partial class MainPresenter
     /// <summary>Shows these notes, grouped by day (today, yesterday, earlier).</summary>
     void SetNotes(List<string> names)
     {
-        if (!SaveTranscript()) return; // replacing the list clears the selection
         listed = names;
-        view.SetNotes(names);
+        // Replacing the list clears the selection. With edits that were not saved the page stays as it is meanwhile:
+        // a look at the folder must neither ask about them nor take them away (RefreshList selects the note again).
+        var keepPage = EditsPending;
+        if (keepPage) refreshingDots = true;
+        try { view.SetNotes(names); }
+        finally { if (keepPage) refreshingDots = false; }
     }
 
     /// <summary>

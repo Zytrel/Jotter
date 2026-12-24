@@ -84,6 +84,7 @@ public partial class MainWindow : Window, IMainView
         header = null;   // the next header is drawn in any case: it carries texts of its own (settings button, "no folder")
         UpdatePlayButton();
         RetranscribeText.Text = Strings.Get("Retranscribe");
+        TranscriptSaveBtn.Content = TitleSaveBtn.Content = Strings.Get("SaveChanges");
         RestoreAudio.ToolTip = Strings.Get("RestoreAudio");
         System.Windows.Automation.AutomationProperties.SetName(RestoreAudio, Strings.Get("RestoreAudio"));
         DeleteBtn.ToolTip = Strings.Get("Delete");
@@ -133,10 +134,12 @@ public partial class MainWindow : Window, IMainView
     /// <summary>The cloud icon: Settings, straight to the Google Drive dialog.</summary>
     async void DriveCloud_Click(object sender, System.Windows.Input.MouseButtonEventArgs e) => await presenter.OpenSettingsAsync(true);
 
-    /// <summary>Ctrl+F: to the search box.</summary>
-    void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    /// <summary>Ctrl+S: what the two "Save changes" buttons do. Ctrl+F: to the search box.</summary>
+    async void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key != System.Windows.Input.Key.F || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
+        if (System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
+        if (e.Key == System.Windows.Input.Key.S) { e.Handled = true; await presenter.SaveEditsAsync(); return; }
+        if (e.Key != System.Windows.Input.Key.F) return;
         e.Handled = true;
         SearchBox.Focus(); SearchBox.SelectAll();
     }
@@ -512,6 +515,7 @@ public partial class MainWindow : Window, IMainView
     bool IMainView.TranscriptReadOnly { set => TranscriptBox.IsReadOnly = value; }
     bool IMainView.EditingText => TranscriptBox.IsKeyboardFocusWithin || TitleBox.IsKeyboardFocusWithin;
     void IMainView.FocusTranscript() => TranscriptBox.Focus();
+    void IMainView.FocusTitle() => TitleBox.Focus();
     string IMainView.MetaText { set => MetaText.Text = value; }
     bool IMainView.CanPlay { set => PlayBtn.IsEnabled = value; }
     bool IMainView.CanSkip { set => BackBtn.IsEnabled = ForwardBtn.IsEnabled = SpeedBtn.IsEnabled = value; }
@@ -543,7 +547,7 @@ public partial class MainWindow : Window, IMainView
 
     void RestoreAudio_Click(object sender, RoutedEventArgs e) => presenter.RestoreAudio();
     void Transcript_Changed(object sender, TextChangedEventArgs e) => presenter.TranscriptChanged();
-    void Transcript_LostFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => presenter.SaveTranscript();
+    void TranscriptSave_Click(object sender, RoutedEventArgs e) => presenter.SaveTranscript();
     async void Retranscribe_Click(object sender, RoutedEventArgs e) => await presenter.RetranscribeSelectedAsync();
     async void Info_Click(object sender, RoutedEventArgs e) => await presenter.ShowInfoAsync();
     async void Delete_Click(object sender, RoutedEventArgs e) => await presenter.DeleteSelectedAsync();
@@ -554,7 +558,7 @@ public partial class MainWindow : Window, IMainView
         if (sender is FrameworkElement { DataContext: string name }) await presenter.DeleteRowAsync(name);
     }
 
-    // ---- Renaming: the title above the transcript is a text box. Enter or leaving it renames the note, Esc cancels. ----
+    // ---- Renaming: the title above the transcript is a text box. Enter or "Save changes" behind it renames the note, Esc cancels. ----
 
     async void TitleBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
@@ -562,7 +566,35 @@ public partial class MainWindow : Window, IMainView
         else if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; presenter.ResetTitle(); NotesList.Focus(); }
     }
 
-    async void TitleBox_LostFocus(object sender, RoutedEventArgs e) => await presenter.CommitRenameAsync();
+    void TitleBox_LostFocus(object sender, RoutedEventArgs e) => presenter.TitleLostFocus();
+    void Title_Changed(object sender, TextChangedEventArgs e) => presenter.TitleChanged();
+    async void TitleSave_Click(object sender, RoutedEventArgs e) => await presenter.CommitRenameAsync();
+
+    bool IMainView.TranscriptSaveVisible { set => TranscriptSaveBtn.Visibility = value ? Visibility.Visible : Visibility.Collapsed; }
+    bool IMainView.TitleSaveVisible
+    {
+        set
+        {
+            var shown = value ? Visibility.Visible : Visibility.Collapsed;
+            if (TitleSaveBtn.Visibility == shown) return;
+            TitleSaveBtn.Visibility = shown;
+            FitTitle();
+        }
+    }
+
+    /// <summary>The button stands right behind the title: the title box is as wide as its text and leaves the button its room.</summary>
+    void FitTitle()
+    {
+        var room = 0.0;
+        if (TitleSaveBtn.Visibility == Visibility.Visible)
+        {
+            TitleSaveBtn.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            room = TitleSaveBtn.DesiredSize.Width;
+        }
+        TitleBox.MaxWidth = Math.Max(120, TitleRow.ActualWidth - room);
+    }
+
+    void TitleRow_SizeChanged(object sender, SizeChangedEventArgs e) => FitTitle();
 
     /// <summary>F2 in the list: straight to the title.</summary>
     void NotesList_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)

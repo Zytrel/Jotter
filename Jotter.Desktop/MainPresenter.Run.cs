@@ -400,10 +400,11 @@ public sealed partial class MainPresenter
     /// <summary>Creates the transcript of the selected note again, with a new title: the recording and its transcript are renamed to match.</summary>
     public async Task RetranscribeSelectedAsync()
     {
-        if (Selected is not { } name) return;
+        if (Selected is not { } name || !await LeaveEditsAsync()) return;
         if (editedNotes.Contains(name) && await view.AskAsync(Strings.Get("EditedRetranscribe"), Ask.YesNo) != Answer.Yes) return;
         if (!await ReadyForActionAsync() || Selected != name) return;
         transcriptDirty = false;   // the user agreed to replace the edits
+        UpdateSaveButtons();
         _ = HasAudio(name) ? RetranscribeAsync(name) : RetitleOrphanAsync(name);
     }
 

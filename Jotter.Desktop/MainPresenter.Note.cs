@@ -5,7 +5,8 @@ namespace Jotter.Desktop;
 // The open note: its transcript and title (both can be edited), its recording (waveform, edits, info) and deleting it.
 public sealed partial class MainPresenter
 {
-    // Transcript editing: the text box is editable; changes are written to the .txt when focus leaves, when another note is chosen, on rename and on exit.
+    // Transcript and title editing, as in the Android app: an edit is written only by its "Save changes" button (Ctrl+S; Enter in the title).
+    // Leaving the note with edits that were not saved asks first (another note, closing, Re-transcribe, Delete, the settings).
     string? shownNote;        // note whose transcript is in the box
     bool transcriptDirty, settingTranscript;
     readonly HashSet<string> editedNotes = new();   // edited by hand in this session: Re-transcribe asks first
@@ -14,6 +15,7 @@ public sealed partial class MainPresenter
     {
         settingTranscript = true; view.TranscriptText = text; settingTranscript = false;
         shownNote = note; transcriptDirty = false;
+        UpdateSaveButtons();
     }
 
     string? unreadableNote;   // the open note, while its transcript could not be read (see SelectionChanged)
@@ -30,7 +32,49 @@ public sealed partial class MainPresenter
     }
 
     /// <summary>The user changed the text of the transcript.</summary>
-    public void TranscriptChanged() { if (!settingTranscript && shownNote != null) { transcriptDirty = true; editedNotes.Add(shownNote); } }
+    public void TranscriptChanged() { if (!settingTranscript && shownNote != null) { transcriptDirty = true; UpdateSaveButtons(); } }
+
+    /// <summary>The user changed the text of the title box.</summary>
+    public void TitleChanged() => UpdateSaveButtons();
+
+    /// <summary>The title box holds another title than the note has. An emptied box does not count: a note cannot lose its title.</summary>
+    bool TitleDirty => titleNote != null && view.TitleText.Trim() is { Length: > 0 } typed && typed != TitleFor(titleNote);
+
+    /// <summary>Title or transcript hold edits that were not saved.</summary>
+    bool EditsPending => transcriptDirty || TitleDirty;
+
+    /// <summary>Each "Save changes" button is there only while its box holds an edit that was not saved.</summary>
+    void UpdateSaveButtons()
+    {
+        view.TranscriptSaveVisible = transcriptDirty;
+        view.TitleSaveVisible = TitleDirty;
+    }
+
+    /// <summary>Ctrl+S: what the two "Save changes" buttons do.</summary>
+    public async Task SaveEditsAsync()
+    {
+        if (TitleDirty) await CommitRenameAsync();
+        SaveTranscript();
+    }
+
+    /// <summary>
+    /// Before the open note is left or replaced: asks whether edits that were not saved may go. True when there are none
+    /// or the user gave them up (the boxes then show the saved state again); false to stay and keep editing.
+    /// </summary>
+    async Task<bool> LeaveEditsAsync()
+    {
+        if (!EditsPending) return true;
+        var question = transcriptDirty && TitleDirty ? "DiscardEdits" : transcriptDirty ? "DiscardTranscript" : "DiscardTitle";
+        if (!await view.ConfirmDiscardAsync(Strings.Get(question)))
+        {
+            if (transcriptDirty) view.FocusTranscript(); else view.FocusTitle();
+            return false;
+        }
+        if (titleNote != null) view.TitleText = TitleFor(titleNote);
+        if (transcriptDirty && shownNote != null) SetTranscript(shownNote, ReadTranscript(shownNote) ?? "");
+        UpdateSaveButtons();
+        return true;
+    }
 
     /// <summary>What made each transcript (info window); shared through Drive.</summary>
     readonly TranscriptSources sources;
@@ -57,6 +101,8 @@ public sealed partial class MainPresenter
             AtomicFile.WriteAllText(txt, view.TranscriptText);
             if (before != null && SourceKey(txt) is { } after) sources.Move(before, after);
             transcriptDirty = false;
+            editedNotes.Add(shownNote);
+            UpdateSaveButtons();
             Log.Info("Transcript edited and saved: " + shownNote);
             return true;
         }
@@ -334,17 +380,31 @@ public sealed partial class MainPresenter
         view.MetaText = string.Join("  ·  ", meta);
     }
 
-    /// <summary>Another note was chosen in the list (or none): saves the one before and shows this one.</summary>
+    bool askingToLeave;
+
+    /// <summary>Another note was chosen in the list (or none): shows it, after asking about edits of the one before that were not saved.</summary>
     public void SelectionChanged()
     {
         if (refreshingDots) return;
         var name = Selected;
-        if (!SaveTranscript())
+        // The same note again (the list was rebuilt, or it was renamed) keeps what is typed in its boxes.
+        var keepEdits = name != null && name == shownNote && EditsPending;
+        if (!keepEdits && EditsPending)
         {
+            // Another note with edits that were not saved: stay on this one and ask. The question comes after this
+            // click is over; a window opened inside it leaves the list selecting whatever the mouse moves over.
             refreshingDots = true;
             try { view.SelectedNote = shownNote; }
             finally { refreshingDots = false; }
-            view.FocusTranscript();
+            if (askingToLeave) return;
+            askingToLeave = true;
+            ui.Post(async () =>
+            {
+                bool leave;
+                try { leave = await LeaveEditsAsync(); }
+                finally { askingToLeave = false; }
+                if (leave && (name == null || listed?.Contains(name) == true)) view.SelectedNote = name;
+            });
             return;
         }
         if (name != null && IsVisible && unread.MarkRead(name)) RefreshDots();   // opening a note clears its dot
@@ -358,14 +418,18 @@ public sealed partial class MainPresenter
         view.NoteOpen = name != null;
         titleNote = name;
         if (name == null) { view.TitleText = view.MetaText = ""; SetTranscript(null, ""); unreadableNote = null; total = TimeSpan.Zero; LoadPeaks(null); UpdateSeekUi(); return; }
-        var text = ReadTranscript(name);
-        SetTranscript(name, text ?? "");
-        unreadableNote = text == null ? name : null;
-        // A transcript that cannot be read right now stays closed for typing: an edit would replace the text that is in the file.
-        if (text == null) { view.TranscriptReadOnly = true; SetStatus(Strings.Get("TranscriptReadFailed")); }
+        if (!keepEdits)
+        {
+            var text = ReadTranscript(name);
+            SetTranscript(name, text ?? "");
+            unreadableNote = text == null ? name : null;
+            // A transcript that cannot be read right now stays closed for typing: an edit would replace the text that is in the file.
+            if (text == null) { view.TranscriptReadOnly = true; SetStatus(Strings.Get("TranscriptReadFailed")); }
 
-        // "2026-12-03 0505 (2) - Title": show the title, then date · time · duration · normalized.
-        view.TitleText = TitleFor(name);
+            // "2026-12-03 0505 (2) - Title": show the title, then date · time · duration · normalized.
+            view.TitleText = TitleFor(name);
+            UpdateSaveButtons();
+        }
         total = TimeSpan.Zero;
         if (orphan) { LoadPeaks(null); UpdateSeekUi(); view.MetaText = Strings.Get("TranscriptOnly"); return; }
         UpdateAudioLength(name);
@@ -379,7 +443,10 @@ public sealed partial class MainPresenter
     static string TitleFor(string name) => NoteNaming.IsAlreadyNamed(name) ? NoteNaming.TitleOf(name) : name;
 
     /// <summary>Esc in the title: back to the name the note has.</summary>
-    public void ResetTitle() { if (titleNote != null) view.TitleText = TitleFor(titleNote); }
+    public void ResetTitle() { if (titleNote != null) view.TitleText = TitleFor(titleNote); UpdateSaveButtons(); }
+
+    /// <summary>Leaving the title box saves nothing. Only an emptied title gets its text back.</summary>
+    public void TitleLostFocus() { if (titleNote != null && view.TitleText.Trim().Length == 0) view.TitleText = TitleFor(titleNote); }
 
     bool renaming;
 
@@ -389,12 +456,11 @@ public sealed partial class MainPresenter
         var old = titleNote;
         if (old == null || renaming || view.TitleReadOnly) return;
         var input = view.TitleText.Trim();
-        if (input.Length == 0 || input == TitleFor(old)) { view.TitleText = TitleFor(old); return; }   // nothing changed, or emptied: keep the name
+        if (input.Length == 0 || input == TitleFor(old)) { view.TitleText = TitleFor(old); UpdateSaveButtons(); return; }   // nothing changed, or emptied: keep the name
         renaming = true;   // the list refresh below moves the focus; that must not commit a second time
         var name = old;
         try
         {
-            if (!SaveTranscript()) return;
             var target = NoteFiles.RenameTarget(folder, old, input);
             if (target != old)
             {
@@ -403,6 +469,8 @@ public sealed partial class MainPresenter
                 else
                 {
                     name = target;
+                    if (shownNote == old) shownNote = name;   // an edited transcript stays in its box and is saved under the new name
+                    if (titleNote == old) titleNote = name;
                     stars.Move(old, name);
                     if (editedNotes.Remove(old)) editedNotes.Add(name);   // keep asking before Re-transcribe replaces hand edits
                     unread.Rename(old, name);
@@ -416,10 +484,11 @@ public sealed partial class MainPresenter
             await view.AskAsync(ex.Message);
         }
         finally { renaming = false; }
+        if (titleNote == old || titleNote == name) { view.TitleText = TitleFor(name); UpdateSaveButtons(); }   // before the list is rebuilt: the title is not an open edit any more
         var wasSelected = Selected == old;
         RefreshList();
         if (wasSelected) view.SelectedNote = name;   // otherwise the user already went on to another note
-        if (titleNote == old || titleNote == name) view.TitleText = TitleFor(name);
+        if (titleNote == old || titleNote == name) { view.TitleText = TitleFor(name); UpdateSaveButtons(); }
         _ = SyncNowAsync();
     }
 
@@ -445,6 +514,7 @@ public sealed partial class MainPresenter
             await view.AskAsync(ex.Message);
             return;
         }
+        if (name == shownNote && !await LeaveEditsAsync()) return;   // only the open note has edits to lose
         if (settings.ConfirmDelete)
         {
             var (yes, dontAskAgain) = await view.ConfirmAsync(Strings.Get("Delete"), Strings.Get("DeleteConfirm", name), Strings.Get("DeleteYes"), Strings.Get("Cancel"));
