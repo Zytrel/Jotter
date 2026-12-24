@@ -28,6 +28,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: changes made while a sync with Google Drive is running go up together right after it, not minutes later.
 - Windows and Android: several stars set in a row go to Google Drive with one sync.
 - Windows: a new recording in the audio folder goes to Google Drive once, when it has its title and transcript, not first as it was recorded.
+- Windows: the look at Google Drive every 2 minutes only asks whether anything changed; the whole list is fetched when something did, and every 30 minutes.
 - Windows: when a run that first makes all transcripts is stopped or the app closes before the titles, the next run continues with those transcripts instead of making them again.
 
 ### Fixed

@@ -218,14 +218,15 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     public async Task<DriveSyncReport> SyncAsync(CancellationToken ct = default) => (await SyncWithListingAsync(ct)).Report;
 
     /// <summary>Also returns the listing for the following read-mark pass when this run left Drive names and membership intact.</summary>
-    public async Task<(DriveSyncReport Report, List<DriveFile>? Listing)> SyncWithListingAsync(CancellationToken ct = default)
+    /// <param name="known">The folder's listing when the caller knows that it is current (<see cref="DriveListingCache"/>); else Drive is asked.</param>
+    public async Task<(DriveSyncReport Report, List<DriveFile>? Listing)> SyncWithListingAsync(CancellationToken ct = default, List<DriveFile>? known = null)
     {
         Directory.CreateDirectory(localDir);
         var state = LoadState();
         unsaved = 0;
         renamedOnDrive = false;
         RemoveStaleDownloads();
-        var listing = await api.ListAsync(folderId, ct);
+        var listing = known ?? await api.ListAsync(folderId, ct);
         problems = state.Problems;
         if (problems.Count > 0) { problems.Clear(); unsaved++; }
         try
