@@ -15,7 +15,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: the local AI corrects unclear words in long transcripts faster.
 - Android: the phone only contacts the watch when a title, transcript or audio really changed.
 - Watch: the progress ring in the player fades out softly behind its tip.
-- Watch: swiping down in the settings goes back to the main screen.
+- Watch: swiping down in the menu goes back to the main screen.
 
 ### Fixed
 
