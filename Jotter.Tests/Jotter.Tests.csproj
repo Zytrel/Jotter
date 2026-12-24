@@ -19,14 +19,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The window tests (Windows only) use the fake model helper of these tests. -->
+    <InternalsVisibleTo Include="Jotter.App.Tests" />
     <ProjectReference Include="..\Jotter.Core\Jotter.Core.csproj" />
     <ProjectReference Include="..\Jotter.Local\Jotter.Local.csproj" />
+    <ProjectReference Include="..\Jotter.Desktop\Jotter.Desktop.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <!-- Pure helper from the WPF project, compiled into the tests so it can be checked on any platform. -->
-    <Compile Include="..\Jotter.App\VersionInfo.cs" Link="VersionInfo.cs" />
-    <Compile Include="..\Jotter.App\Strings.cs" Link="Strings.cs" />
-    <Compile Include="..\Jotter.App\CrashReport.cs" Link="CrashReport.cs" />
-  </ItemGroup>
 </Project>

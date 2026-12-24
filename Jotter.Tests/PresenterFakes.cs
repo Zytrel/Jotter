@@ -1,0 +1,285 @@
+using System.Collections.Concurrent;
+using Jotter.Core;
+using Jotter.Desktop;
+using Jotter.Local;
+
+namespace Jotter.Tests;
+
+/// <summary>
+/// A UI thread for tests: what is posted runs one after the other on the thread that called <see cref="Run"/>, like a
+/// dispatcher does. Awaits inside the test body come back to that thread too.
+/// </summary>
+sealed class TestUi : SynchronizationContext, IUiThread
+{
+    readonly BlockingCollection<Action> queue = new();
+    Thread? loop;
+    public readonly List<TestTimer> Timers = new();
+
+    public override void Post(SendOrPostCallback d, object? state) => queue.Add(() => d(state));
+    public override void Send(SendOrPostCallback d, object? state) => Invoke(() => d(state));
+    public void Post(Action action) => queue.Add(action);
+
+    public void Invoke(Action action)
+    {
+        if (Thread.CurrentThread == loop) { action(); return; }
+        using var done = new ManualResetEventSlim();
+        Exception? error = null;
+        queue.Add(() => { try { action(); } catch (Exception ex) { error = ex; } finally { done.Set(); } });
+        if (!done.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("The test's UI thread does not run any more.");
+        if (error != null) throw new InvalidOperationException("Failed on the UI thread", error);
+    }
+
+    public T Invoke<T>(Func<T> function) { T result = default!; Invoke(() => { result = function(); }); return result; }
+
+    public IUiTimer CreateTimer(TimeSpan interval) { var t = new TestTimer(interval); Timers.Add(t); return t; }
+
+    /// <summary>The one timer with this interval.</summary>
+    public TestTimer Timer(TimeSpan interval) => Timers.Single(t => t.Interval == interval);
+
+    /// <summary>Runs the test body on this thread and everything that is posted meanwhile, until the body has ended.</summary>
+    public void Run(Func<Task> body)
+    {
+        var before = Current;
+        loop = Thread.CurrentThread;
+        SetSynchronizationContext(this);
+        try
+        {
+            var task = body();
+            while (!task.IsCompleted) if (queue.TryTake(out var next, 20)) next();
+            task.GetAwaiter().GetResult();
+        }
+        finally { SetSynchronizationContext(before); }
+    }
+
+    /// <summary>Waits, with the UI thread running, until something that happens in the background has happened.</summary>
+    public static async Task Until(Func<bool> done, string what)
+    {
+        for (var i = 0; i < 1000 && !done(); i++) await Task.Delay(10);
+        Assert.True(done(), "Did not happen: " + what);
+    }
+}
+
+sealed class TestTimer(TimeSpan interval) : IUiTimer
+{
+    public TimeSpan Interval => interval;
+    public event EventHandler? Tick;
+    public bool IsEnabled { get; private set; }
+    public void Start() => IsEnabled = true;
+    public void Stop() => IsEnabled = false;
+    public void Fire() => Tick?.Invoke(this, EventArgs.Empty);
+}
+
+/// <summary>A window without a screen: it keeps what it was told to show and answers questions as the test says.</summary>
+sealed class FakeView : IMainView
+{
+    public MainPresenter Presenter = null!;
+
+    // ---- The window ----
+    public bool IsVisible { get; set; } = true;
+    public bool HasOpenDialog { get; set; }
+    public bool Closed, ShutDown;
+    public string Theme = "";
+    public void ShowWindow(bool activate) => IsVisible = true;
+    public void HideWindow() => IsVisible = false;
+    public void CloseWindow() => Closed = true;
+    public void ShutdownApp() => ShutDown = true;
+    public void ApplyLanguage() { }
+    public void ApplyTheme(string theme) => Theme = theme;
+
+    // ---- Header ----
+    public HeaderState Header = null!;
+    public (LightView Cpu, LightView Gpu, LightView Cloud) Lights;
+    public bool AutoTranscribe;
+    public void ShowHeader(HeaderState header) => Header = header;
+    public void ShowLights(LightView cpu, LightView gpu, LightView cloud) => Lights = (cpu, gpu, cloud);
+    public void ShowAutoTranscribe(bool on) => AutoTranscribe = on;
+    public void ShowDriveSyncing(bool syncing, bool failed) { }
+
+    // ---- The progress strip ----
+    /// <summary>What the strip was told, in order: "open", "progress", "cancelling", "done", "problem: …", "close".</summary>
+    public readonly List<string> Strip = new();
+    public bool StripCancellable, StripRetry;
+    public string StripText = "";
+    public void StripOpen(string? hint) => Strip.Add("open");
+    public void StripProgress(string text, int percent, bool cancellable) { if (Strip[^1] != "progress") Strip.Add("progress"); StripText = text; StripCancellable = cancellable; }
+    public void StripCancelling(string text) { Strip.Add("cancelling"); StripText = text; }
+    public void StripDone(string? problem, bool retry) { Strip.Add(problem == null ? "done" : "problem: " + problem); StripRetry = retry; }
+    public void StripClose() => Strip.Add("close");
+    public void StripRetryTaken() => StripRetry = false;
+
+    // ---- The list ----
+    string? selected;
+    public List<string> Notes = new();
+    public int RowsRedrawn;
+    public string SearchText { get; set; } = "";
+    public bool UnreadOnly { get; set; }
+    public int Unread;
+    public bool NothingFound;
+
+    /// <summary>Like a list box: another selection tells the presenter, the same one does not.</summary>
+    public string? SelectedNote
+    {
+        get => selected;
+        set
+        {
+            if (value != null && !Notes.Contains(value)) value = null;
+            if (value == selected) return;
+            selected = value;
+            Presenter.SelectionChanged();
+        }
+    }
+    public void SetNotes(List<string> names) { Notes = names; SelectedNote = null; }
+    public void RefreshRows() => RowsRedrawn++;
+    public void ShowListHeader(int unread, bool nothingFound) { Unread = unread; NothingFound = nothingFound; }
+
+    // ---- The open note ----
+    string transcript = "";
+    public bool NoteOpen { get; set; }
+    string title = "";
+    public string TitleText { get => title; set { title = value; Presenter?.TitleChanged(); } }
+    public bool TitleSaveVisible { get; set; }
+    public bool TranscriptSaveVisible { get; set; }
+    public int TitleFocused;
+    public void FocusTitle() => TitleFocused++;
+    public bool TitleReadOnly { get; set; }
+    /// <summary>Like a text box: every change of the text is reported, also the ones the presenter makes.</summary>
+    public string TranscriptText { get => transcript; set { transcript = value; Presenter.TranscriptChanged(); } }
+    public bool TranscriptReadOnly { get; set; }
+    public bool EditingText { get; set; }
+    public int TranscriptFocused;
+    public void FocusTranscript() => TranscriptFocused++;
+    public string MetaText { get; set; } = "";
+    public bool CanPlay { get; set; }
+    public bool CanSkip { get; set; }
+    public bool CanRetranscribe { get; set; }
+    public bool CanDelete { get; set; }
+    public bool CanInfo { get; set; }
+    public float[]? WavePeaks { get; set; }
+    public bool WaveWorking { get; set; }
+    public IReadOnlyList<AudioActionItem>? AudioActions;
+    public bool CanRestore;
+    public void ShowAudioActions(IReadOnlyList<AudioActionItem> items, bool canRestore) { AudioActions = items; CanRestore = canRestore; }
+    public void HideAudioActions() { AudioActions = null; CanRestore = false; }
+    public bool AudioActionsEnabled { get; set; } = true;
+
+    // ---- Playback ----
+    public bool Playing;
+    public TimeSpan Position, Total;
+    public double Speed = 1;
+    public void ShowPlaying(bool playing) => Playing = playing;
+    public void ShowSeek(TimeSpan position, TimeSpan total) { Position = position; Total = total; }
+    public void ShowSpeed(double speed) => Speed = speed;
+
+    // ---- Questions and dialogs ----
+    public readonly List<string> Asked = new();
+    public Func<string, Answer> Answer = _ => Desktop.Answer.Ok;
+    public (bool Yes, bool DontAskAgain) Confirm = (true, false);
+    public readonly List<string> Confirmed = new();
+    public bool Discard;
+    public IReadOnlyList<(string Label, string Value)>? Info;
+    public Func<SettingsRequest, Settings?> EditSettings = _ => null;
+    public string? PickedFolder;
+
+    public Task<Answer> AskAsync(string text, Ask buttons = Ask.Ok, string title = "Jotter", bool owned = true) { Asked.Add(text); return Task.FromResult(Answer(text)); }
+    public readonly List<string> DiscardAsked = new();
+    public Task<bool> ConfirmDiscardAsync(string question) { DiscardAsked.Add(question); return Task.FromResult(Discard); }
+    public Task<(bool Yes, bool DontAskAgain)> ConfirmAsync(string title, string text, string yes, string no) { Confirmed.Add(text); return Task.FromResult(Confirm); }
+    public Task<(UpdateChoice Choice, bool DontShowAgain)> OfferUpdateAsync(UpdateInfo update, bool canInstall, string? note) => Task.FromResult((UpdateChoice.Later, false));
+    public Task ShowNoteInfoAsync(IReadOnlyList<(string Label, string Value)> rows) { Info = rows; return Task.CompletedTask; }
+    public Task<Settings?> EditSettingsAsync(SettingsRequest request) => Task.FromResult(EditSettings(request));
+    public Task<string?> PickFolderAsync(string? startIn) => Task.FromResult(PickedFolder);
+
+    /// <summary>The user types in the transcript.</summary>
+    public void Type(string text) => TranscriptText = text;
+}
+
+/// <summary>A computer without sound, tray or graphics card; the model helper is whatever the test puts there.</summary>
+sealed class FakePlatform(string dataDir) : IDesktopPlatform
+{
+    public readonly FakePlayer Player = new();
+    public readonly FakeTray Tray = new();
+    public readonly FakeLab Lab = new(dataDir);
+    public readonly List<string> Opened = new();
+    public int HelperStarts;
+    /// <summary>The model helper of the next start; without one, starting it fails the test.</summary>
+    public Func<IHostLink>? Helper;
+
+    public IAutostart Autostart { get; } = new NoAutostart();
+    public IAudioPlayer AudioPlayer => Player;
+    public GpuInfo? Gpu => null;
+    public IGpuBackend GpuBackend { get; } = new NoCard();
+    public IAudioLab AudioLab => Lab;
+    public HostLauncher ModelHelper => _ =>
+    {
+        HelperStarts++;
+        return Helper?.Invoke() ?? throw new InvalidOperationException("This test does not expect a model helper.");
+    };
+    public IAudioTools CreateAudioTools(bool declick = false) => new Tools();
+    public ITray CreateTray() => Tray;
+    public void OpenFolder(string path) => Opened.Add(path);
+    public void OpenUrl(string url) => Opened.Add(url);
+
+    sealed class NoAutostart : IAutostart { public bool IsEnabled() => false; public void Set(bool on) { } }
+
+    sealed class NoCard : IGpuBackend
+    {
+        public string Name => "none";
+        public string? FindProblem() => null;
+        public bool IsLoadedRuntime(string loadedLibrary) => false;
+        public bool PreferCpu(GpuInfo? gpu) => true;
+        public bool HasRoom(long neededMb) => true;
+        public void PrepareTextModel() { }
+    }
+
+    sealed class Tools : IAudioTools
+    {
+        public Stream DecodeTo16kWav(string path) => new MemoryStream([1, 2, 3]);
+        public void NormalizeInPlace(string path) { }
+    }
+}
+
+sealed class FakeLab(string dataDir) : IAudioLab
+{
+    public AudioEditHistory History { get; } = new(Path.Combine(dataDir, "edits"));
+    public AnalysisStore Store { get; } = new(Path.Combine(dataDir, "analysis"));
+    public AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false) => new([0.1f, 0.6f, 0.3f], 1, null);
+    public AudioProperties ReadProperties(string path) => new("aac", 64000, 44100, 1);
+}
+
+sealed class FakePlayer : IAudioPlayer
+{
+    public TimeSpan Length = TimeSpan.FromSeconds(60);
+    public readonly List<FakePlayback> Opened = new();
+    public TimeSpan Duration(string path) => File.Exists(path) ? Length : throw new FileNotFoundException(path);
+    public IAudioPlayback Open(string path) => Open(path, 1);
+    public IAudioPlayback Open(string path, double speed) { var p = new FakePlayback(Length, speed); Opened.Add(p); return p; }
+}
+
+sealed class FakePlayback(TimeSpan length, double speed) : IAudioPlayback
+{
+    public double Speed => speed;
+    public bool Playing, Disposed;
+    public TimeSpan Duration => length;
+    public TimeSpan Position { get; set; }
+    public void Play() => Playing = true;
+    public void Stop() { Playing = false; Stopped?.Invoke(); }
+    public event Action? Stopped;
+    public void Dispose() => Disposed = true;
+    /// <summary>The recording played to its end.</summary>
+    public void Finish() { Playing = false; Position = length; Stopped?.Invoke(); }
+}
+
+sealed class FakeTray : ITray
+{
+#pragma warning disable CS0067   // the tests click the menu instead of the icon
+    public event Action? Activated;
+#pragma warning restore CS0067
+    public bool IsVisible { get; set; } = true;
+    public IReadOnlyList<TrayMenuItem> Menu = [];
+    public bool Badge, Disposed;
+    public readonly List<string> Hints = new();
+    public void SetMenu(IReadOnlyList<TrayMenuItem> items) => Menu = items;
+    public void SetBadge(bool on, string tooltip) => Badge = on;
+    public void ShowHint(string title, string text) => Hints.Add(text);
+    public void Dispose() => Disposed = true;
+}

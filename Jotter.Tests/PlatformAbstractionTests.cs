@@ -49,6 +49,7 @@ public class LoudnessTests
     public void Only_m4a_and_wav_are_normalized(string name, bool expected) => Assert.Equal(expected, Loudness.CanNormalize(name));
 }
 
+[Collection(SecretStoreCollection.Name)]
 public class SecretStoreTests
 {
     sealed class Reverse : ISecretStore

@@ -9,7 +9,7 @@ namespace Jotter.App;
 
 public class AudioTools : IAudioTools
 {
-    public static AudioEditHistory History { get; } = new(Path.Combine(
+    public static AudioEditHistory History { get; internal set; } = new(Path.Combine(   // set by the window tests only
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "audio-edits"));
     static AudioTools() => MediaFoundationApi.Startup();
 
@@ -31,16 +31,6 @@ public class AudioTools : IAudioTools
 
     /// <summary>Turn down short thumps (record button, knocks) before normalizing and trimming (setting "Filter clicks").</summary>
     public bool Declick { get; init; }
-
-    /// <summary>
-    /// What a recording would need: its loudness outline for the waveform, the normalizing gain (1 = already even) and the part
-    /// to keep after trimming (null = nothing to cut). <see cref="GainTrimmed"/> is the gain when the silence is cut off in the
-    /// same edit: then only the peaks of the part that stays limit it.
-    /// </summary>
-    public sealed record Analysis(float[] Peaks, double Gain, (double Start, double End)? Keep, int Thumps = 0)
-    {
-        public double GainTrimmed { get; init; } = Gain;
-    }
 
     /// <summary>Gain per <see cref="ClickFilter.Window"/> for the thumps of a recording; null when it has none.</summary>
     sealed record ThumpGains(float[] Gains, int WindowFrames, int Count);
@@ -89,23 +79,23 @@ public class AudioTools : IAudioTools
 
     // What the note view measured, by file (path, size, time) and question: opening a note again, or coming back to it after a
     // sync, does not decode the whole recording once more. An edit changes the file's time, so it is measured anew.
-    static readonly ConcurrentDictionary<string, Analysis> Measured = new();
+    static readonly ConcurrentDictionary<string, AudioAnalysis> Measured = new();
 
     /// <summary>
     /// The same memory on disk, so it outlasts the app: without it every note was decoded again after each start. Entries are
     /// tied to this build (both assemblies that measure), so a build that measures differently never shows old numbers.
     /// An edit never relies on it: <see cref="EditInPlace"/> measures the file itself.
     /// </summary>
-    public static AnalysisStore Store { get; } = new(AnalysisStore.DefaultDir,
+    public static AnalysisStore Store { get; internal set; } = new(AnalysisStore.DefaultDir,   // set by the window tests only
         $"{typeof(AudioTools).Module.ModuleVersionId:N}{typeof(Loudness).Module.ModuleVersionId:N}");
 
     /// <summary>
     /// Decodes the whole file (call off the UI thread). <paramref name="slices"/> sets the waveform resolution; returns null
-    /// when <paramref name="cancelled"/> says so. <paramref name="findThumps"/> also counts the thumps (<see cref="Analysis.Thumps"/>);
+    /// when <paramref name="cancelled"/> says so. <paramref name="findThumps"/> also counts the thumps (<see cref="AudioAnalysis.Thumps"/>);
     /// with <paramref name="declick"/> the gain and the part to keep are measured as they will be after the thumps are
     /// turned down. The waveform always shows the file as it is.
     /// </summary>
-    public static Analysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false)
+    public static AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false)
     {
         var file = new FileInfo(path);
         var key = $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|{slices}|{declick}|{findThumps}";
@@ -114,7 +104,7 @@ public class AudioTools : IAudioTools
         if (Store.Read(stamp, question) is { } saved)
         {
             if (Measured.Count > 200) Measured.Clear();
-            return Measured[key] = new Analysis(saved.Peaks, saved.Gain, saved.Keep, saved.Thumps) { GainTrimmed = saved.GainTrimmed };
+            return Measured[key] = new AudioAnalysis(saved.Peaks, saved.Gain, saved.Keep, saved.Thumps) { GainTrimmed = saved.GainTrimmed };
         }
         ThumpGains? thumps = null;
         if (declick || findThumps)
@@ -135,7 +125,7 @@ public class AudioTools : IAudioTools
         return a;
     }
 
-    static Analysis? Analyze(string path, int slices, Func<bool> cancelled, ThumpGains? thumps)
+    static AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, ThumpGains? thumps)
     {
         using var reader = new MediaFoundationReader(path);
         var sp = reader.ToSampleProvider();
@@ -175,7 +165,7 @@ public class AudioTools : IAudioTools
         float max = peaks.Length > 0 ? peaks.Max() : 0;
         if (max > 0) for (int i = 0; i < slices; i++) peaks[i] = MathF.Sqrt(peaks[i] / max);   // square root: quiet passages stay visible
         var keep = SilenceTrim.Range(windows);
-        return new Analysis(peaks, Loudness.SpeechGain(squares, samples, windowPeaks, keep, trimmed: false), keep)
+        return new AudioAnalysis(peaks, Loudness.SpeechGain(squares, samples, windowPeaks, keep, trimmed: false), keep)
         {
             GainTrimmed = Loudness.SpeechGain(squares, samples, windowPeaks, keep, trimmed: true),
         };

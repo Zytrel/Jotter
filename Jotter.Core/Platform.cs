@@ -66,3 +66,33 @@ public interface IUpdateInstaller
     /// <summary>Starts the verified installer; the caller closes the app afterwards.</summary>
     void Start(string path);
 }
+
+/// <summary>
+/// What a recording would need: its loudness outline for the waveform, the normalizing gain (1 = already even) and the part
+/// to keep after trimming (null = nothing to cut). <see cref="GainTrimmed"/> is the gain when the silence is cut off in the
+/// same edit: then only the peaks of the part that stays limit it.
+/// </summary>
+public sealed record AudioAnalysis(float[] Peaks, double Gain, (double Start, double End)? Keep, int Thumps = 0)
+{
+    public double GainTrimmed { get; init; } = Gain;
+}
+
+/// <summary>What the audio stream of a recording says about itself; null for what it does not tell.</summary>
+public sealed record AudioProperties(string? Codec, long? BitsPerSecond, int? SampleRate, int? Channels);
+
+/// <summary>What the view of a note measures on its recording, and the record of the edits made to it.</summary>
+public interface IAudioLab
+{
+    /// <summary>The receipts of the edits (normalized, trimmed, de-clicked) and the kept originals.</summary>
+    AudioEditHistory History { get; }
+    /// <summary>The measurements kept on disk, so a note is not decoded again after every start.</summary>
+    AnalysisStore Store { get; }
+    /// <summary>
+    /// Decodes the whole file (call off the UI thread). <paramref name="slices"/> sets the waveform resolution; returns null
+    /// when <paramref name="cancelled"/> says so. <paramref name="findThumps"/> also counts the thumps; with
+    /// <paramref name="declick"/> the gain and the part to keep are measured as they will be after the thumps are turned down.
+    /// </summary>
+    AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false);
+    /// <summary>Reads the stream as it is stored, not as it is decoded for playback. Blocks: call off the UI thread.</summary>
+    AudioProperties ReadProperties(string path);
+}

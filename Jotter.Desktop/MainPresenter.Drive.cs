@@ -1,0 +1,196 @@
+using Jotter.Core;
+
+namespace Jotter.Desktop;
+
+// Google Drive: the sync at the start and end of a run, after every change made by hand, and every 2 minutes.
+public sealed partial class MainPresenter
+{
+    /// <summary>
+    /// The new recordings that the run starting now will transcribe and name: the sync at its start leaves them here, so that they
+    /// go to Drive once, finished, with the closing sync (which then always comes), not first as recorded and then again.
+    /// Null when nothing may wait: with audio edits and no backup of the originals, the upload as recorded is what keeps the original.
+    /// </summary>
+    Func<string, bool>? HoldForRun()
+    {
+        if (!settings.Drive.Usable || !AudioFolder.IsUsable(folder)) return null;
+        var edits = settings.NormalizeAudio || settings.TrimSilence || settings.DeclickAudio;
+        if (edits && OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, folder) == null) return null;
+        try
+        {
+            var names = NoteProcessor.FindNew(NoteProcessor.ListFiles(folder))
+                .Where(f => !noSpeech.Contains(f) && !failedFiles.Contains(f) && !cancelledFiles.Contains(f))
+                .Select(f => Path.GetFileName(f)).ToHashSet(FileNames.Comparer);
+            return names.Count == 0 ? null : names.Contains;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }   // the sync says what is wrong with the folder
+    }
+
+    /// <summary>Syncs the local working copy with the Drive folder. Returns a warning text when it failed (local work is never blocked by it), else null. Call only while holding <see cref="scanning"/>.</summary>
+    async Task<string?> SyncDriveAsync(Func<string, bool>? holdNew = null)
+    {
+        var d = settings.Drive;
+        if (!d.Usable || !AudioFolder.IsUsable(folder)) return null;
+        // This sync is also the look at Drive: the next one by the clock is due 2 minutes from now, not a moment after a sync
+        // that a change made by hand or a run has just done.
+        if (drivePoll is { IsEnabled: true }) { drivePoll.Stop(); drivePoll.Start(); }
+        var token = runCts?.Token ?? CancellationToken.None;
+        var statusBefore = StatusKey;
+        try
+        {
+            driveSyncing = true;
+            view.ShowDriveSyncing(true, false);
+            StatusKey = "SyncingDrive"; SetStatus("");
+            var api = new DriveClient(GoogleAuth.For(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)) { AudioHistory = lab.History };
+            var sync = new DriveSync(api, d.FolderId, folder, audioHistory: lab.History, stars: stars,
+                backup: settings.OriginalsInDrive ? OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, folder) : null)   // without it, originals stay on this PC only
+                { HoldNew = holdNew };
+            // Nothing new on Drive since the last sync: that sync's listing is still right, and Drive is not asked for it again.
+            var look = await driveSeen.LookAsync(api, d.FolderId, token);
+            var (report, listing) = await Task.Run(() => sync.SyncWithListingAsync(token, look.Known));
+            uploadsHeld = report.Held > 0;
+            // Another device recorded a new edit status for the open recording (same audio), or its original arrived: show it.
+            if (report.Marked + report.Originals > 0 && analyzedNote is { } marked && marked == Selected && NoteFiles.FindAudio(folder, marked) is { } markedPath)
+            {
+                var edit = await Task.Run(() => ReadAudioEdit(markedPath));
+                if (analyzedNote == marked && Selected == marked) { audioEdit = edit; RenderAudioActions(); }
+            }
+            if (report.Downloaded > 0 && Selected is { } open && HasAudio(open))
+            {
+                view.WavePeaks = null;
+                UpdateAudioLength(open);
+            }
+            listing ??= await api.ListAsync(d.FolderId, token);   // the sync changed files on Drive: ask once for both steps below
+            // Opened-here notes are marked on Drive; notes opened on another device lose their dot here.
+            var readElsewhere = await ReadMarks.SyncAsync(api, d.FolderId, unread.Opened, token, listing);
+            if (unread.ApplyRead(readElsewhere)) RefreshDots();
+            // Off the UI thread: both write their file here for every note they take over (many on the first sync of a full folder).
+            await Task.Run(() => sources.SyncAsync(api, listing, token));
+            if (await Task.Run(() => stars.SyncAsync(api, listing, token))) RefreshRows();
+            if (api.Writes == 0) driveSeen.Keep(d.FolderId, look, listing);   // what this sync changed on Drive is not in its listing
+            driveError = null;
+            RefreshList();
+            return null;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return null; }   // Stop pressed; an HTTP timeout is also an OperationCanceledException and is a real failure
+        catch (Exception ex)
+        {
+            Log.Error("Google Drive sync failed", ex);
+            driveError = ex.Message;   // the warning strip only appears after a manual sync
+            if (ex is DriveAuthException { SignInExpired: true } || ex.InnerException is DriveAuthException { SignInExpired: true })
+            {
+                // Google rejected the stored sign-in: do not keep showing "signed in"; the cloud turns red until the user signs in again.
+                settings.Drive.MarkExpired(); driveError = null;
+                try { SaveSettings(); } catch (Exception se) { Log.Error("Saving the settings failed", se); }
+                UpdateHeader();
+            }
+            return Strings.Get("DriveSyncFailed", ex.Message);
+        }
+        finally
+        {
+            driveSyncing = false;
+            view.ShowDriveSyncing(false, driveError != null);
+            // Back to what the line said before: the sync at the end of a run used to leave "working" behind for good.
+            StatusKey = statusBefore == "SyncingDrive" ? "Ready" : statusBefore; SetStatus("");
+        }
+    }
+
+    /// <summary>Syncs right after a manual change (rename, delete, re-transcribe) so that Drive follows; during a run, that run is told to sync at its end.</summary>
+    async Task SyncNowAsync()
+    {
+        if (!settings.Drive.Usable) return;
+        if (scanning) { syncWanted = true; return; }
+        string? warning;
+        try { warning = await SyncRunAsync(); }
+        finally { SetReady(); }
+        if (warning != null) ShowDriveWarning(warning);
+    }
+
+    IUiTimer? syncSoon;
+
+    /// <summary>
+    /// Like <see cref="SyncNowAsync"/>, for a change that often comes several times in a row (stars): the sync waits a moment
+    /// for the next one, so that they go up together instead of with one sync each.
+    /// </summary>
+    void SyncSoon()
+    {
+        if (!settings.Drive.Usable) return;
+        if (syncSoon == null)
+        {
+            syncSoon = ui.CreateTimer(TimeSpan.FromSeconds(2));
+            syncSoon.Tick += (_, _) => { syncSoon.Stop(); _ = SyncNowAsync(); };
+        }
+        syncSoon.Stop(); syncSoon.Start();   // every further change starts the wait again
+    }
+
+    /// <summary>
+    /// A run that only syncs with Drive. Changes made by hand while it is on the way (<see cref="syncWanted"/>) get one sync together
+    /// right after it: they used to wait for the next look at Drive (up to 2 minutes) and stayed behind when the app was closed before.
+    /// Call only when no run is active.
+    /// </summary>
+    async Task<string?> SyncRunAsync()
+    {
+        scanning = true; syncOnly = true; runCts = new CancellationTokenSource();
+        try
+        {
+            string? warning;
+            do { syncWanted = false; warning = await SyncDriveAsync(); }
+            while (syncWanted && warning == null && !quitting && !runCts.IsCancellationRequested);
+            return warning;
+        }
+        finally { scanning = false; runCts.Dispose(); runCts = null; }
+    }
+
+    readonly DriveListingCache driveSeen = new();   // the Drive folder as the last sync saw it
+    bool driveSyncing;
+    string? driveError;        // the last Drive sync failed (offline, signed out, ...): the cloud icon shows it
+    bool driveManualSync;      // the user pressed the sync button: a failure is also shown in the strip once
+
+    /// <summary>The refresh button. False during a run: it syncs at its start and end.</summary>
+    public bool BeginManualRefresh()
+    {
+        if (scanning) return false;
+        driveManualSync = settings.Drive.Usable;
+        return true;
+    }
+
+    void ShowDriveWarning(string text)
+    {
+        var manual = driveManualSync; driveManualSync = false;
+        if (!manual) return;   // background polls every 2 minutes: the icon shows it, no repeated warning
+        if (stripOpen) return;   // an error of the processing run is shown there already; this one is in the log
+        ShowStrip(false);
+        FinishStrip(0, "", [text]);
+    }
+
+    IUiTimer? drivePoll;
+
+    /// <summary>With Drive on, looks for new recordings in the Drive folder every 2 minutes (window open, or hidden in "keep processing" mode).</summary>
+    void UpdateDrivePoll()
+    {
+        drivePoll?.Stop();
+        if (!settings.Drive.Usable) { drivePoll = null; return; }
+        drivePoll ??= ui.CreateTimer(TimeSpan.FromMinutes(2));
+        drivePoll.Tick -= DrivePoll_Tick; drivePoll.Tick += DrivePoll_Tick;
+        drivePoll.Start();
+    }
+
+    /// <summary>False while the window is hidden in the tray as "inactive": new recordings are only detected then, not processed.</summary>
+    bool ProcessingActive => IsVisible || settings.CloseAction == "background";
+
+    void DrivePoll_Tick(object? sender, EventArgs e)
+    {
+        if (!ProcessingActive) { _ = SyncDriveOnlyAsync(); return; }   // hidden as "inactive": fetch new recordings, no processing
+        _ = ScanAndProcessAsync();
+    }
+
+    /// <summary>
+    /// Only the Drive sync, without transcribing or editing audio (hidden in the tray as "inactive", or "Auto-transcribe" off).
+    /// Does nothing during a run.
+    /// </summary>
+    async Task SyncDriveOnlyAsync()
+    {
+        if (scanning || quitting || !settings.Drive.Usable) return;
+        var warning = await SyncRunAsync();   // a failure is logged there
+        if (warning != null) ShowDriveWarning(warning);   // the strip only shows after a manual sync (the refresh button)
+    }
+}

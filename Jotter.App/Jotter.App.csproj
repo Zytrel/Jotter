@@ -15,6 +15,10 @@
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
+    <!-- What the app does lives in Jotter.Desktop; this project is its Windows window. -->
+    <Using Include="Jotter.Desktop" />
+    <!-- The window tests reach the named controls of the windows. -->
+    <InternalsVisibleTo Include="Jotter.App.Tests" />
     <Resource Include="Assets\Jotter.ico" />
     <Resource Include="Assets\TrayDark.ico" />
     <Resource Include="Assets\TrayLight.ico" />
@@ -25,6 +29,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Jotter.Core\Jotter.Core.csproj" />
     <ProjectReference Include="..\Jotter.Local\Jotter.Local.csproj" />
+    <ProjectReference Include="..\Jotter.Desktop\Jotter.Desktop.csproj" />
     <!-- Built and published into the same folder: Jotter.LocalAI.exe, the process that runs the local models. -->
     <ProjectReference Include="..\Jotter.LocalAI\Jotter.LocalAI.csproj" />
     <!-- Native assets are published from the App project: exclude the colliding CPU variants (see Jotter.Core.csproj). -->

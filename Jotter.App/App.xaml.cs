@@ -43,12 +43,13 @@ public partial class App : Application
         }) { IsBackground = true };
         t.Start();
 
-        Theme.Apply(Settings.Load(PlatformServices.Autostart.IsEnabled).Theme);
+        var settings = Settings.Load(PlatformServices.Autostart.IsEnabled);
+        Theme.Apply(settings.Theme);
         Theme.WatchSystem();
         base.OnStartup(e);
         // Created here, not via StartupUri: WPF also builds that window for a second instance that is shutting down,
         // before any theme is loaded, and the missing brushes crashed it ('Danger' resource not found).
-        new MainWindow().Show();
+        new MainWindow(settings).Show();
     }
 
     int crashing;

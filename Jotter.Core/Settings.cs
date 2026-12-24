@@ -168,10 +168,13 @@ public class Settings
         return Version != old;
     }
 
-    public void Save()
+    public void Save() => SaveTo(PathOnDisk);
+
+    /// <summary>Writes the settings to another file than the app's own (tests).</summary>
+    public void SaveTo(string file)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(PathOnDisk)!);
-        AtomicFile.WriteAllText(PathOnDisk, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));   // a crash mid-write must not wipe the settings
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        AtomicFile.WriteAllText(file, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));   // a crash mid-write must not wipe the settings
     }
 }
 

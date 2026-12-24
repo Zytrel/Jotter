@@ -1,0 +1,558 @@
+using System.Globalization;
+using System.IO;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+
+namespace Jotter.App.Tests;
+
+/// <summary>
+/// The main window as a person uses it: the real window is opened on a folder of test notes and clicked, typed into and
+/// closed. What Jotter does behind the window has its own tests without a window (MainPresenterTests); these make sure the
+/// window, its controls and its dialogs are really connected to it.
+/// </summary>
+[Collection(WpfCollection.Name)]
+public class MainWindowTests(WpfApp app)
+{
+    const string Dentist = "2026-12-03 0505 - Dentist call";
+    const string Milk = "2026-12-04 1830 - Buy milk";
+
+    static int Seconds(string time) { var parts = time.Split(':'); return int.Parse(parts[0]) * 60 + int.Parse(parts[1]); }
+
+    // ---- Start, list and the open note ----
+
+    [Fact] public void The_window_opens_and_shows_the_notes_of_the_folder() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist, "Call the dentist tomorrow."); s.Note(Milk, "And bread.");
+        var w = await s.Start();
+        Assert.Equal([Milk, Dentist], s.Listed());
+        Assert.Equal("2", w.CountText.Text);
+        Assert.EndsWith("notes", w.FolderText.Text);
+        Assert.Equal(Strings.Get("Processing") + " " + Strings.Get("ProcessingOff"), w.StatusText.Text);
+        Assert.False(w.AutoSwitch.IsChecked);
+        Assert.Equal(Visibility.Visible, w.EmptyPage.Visibility);
+        Assert.Equal(Visibility.Collapsed, w.NotePage.Visibility);
+        Assert.Equal(Visibility.Collapsed, w.ProgressStrip.Visibility);
+        Assert.Equal(Visibility.Collapsed, w.DriveCloudHost.Visibility);   // no Google Drive: no cloud
+        Assert.Equal(Visibility.Collapsed, w.Scrim.Visibility);
+        // The rows are drawn with their titles, and the three lights say what they stand for.
+        Assert.Contains(Ui.Texts(s.Row(Milk)), t => t.Contains("Buy milk"));
+        Assert.Contains(Ui.Texts(s.Row(Dentist)), t => t.Contains("Dentist call"));
+        Assert.All(new[] { w.CpuLight, w.GpuLight, w.CloudLight }, light => Assert.False(string.IsNullOrEmpty(light.ToolTip as string)));
+        Assert.Equal(Strings.Get("UnreadCount", 0), w.UnreadFilter.Content);
+    });
+
+    [Fact] public void Without_a_folder_the_window_says_what_to_do() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Settings.Folder = "";
+        var w = await s.Start();
+        Assert.Empty(w.NotesList.Items);
+        Assert.Equal(Strings.Get("FolderNone"), w.FolderText.Text);
+        Assert.Equal(Strings.Get("FolderNotSet"), w.StatusText.Text);
+    });
+
+    [Fact] public void Choosing_a_note_shows_title_transcript_length_and_waveform() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist, "Call the dentist tomorrow."); s.Note(Milk, "Only the text is left.", audio: false);
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        Assert.Equal(Visibility.Visible, w.NotePage.Visibility);
+        Assert.Equal(Visibility.Collapsed, w.EmptyPage.Visibility);
+        Assert.Equal("Dentist call", w.TitleBox.Text);
+        Assert.Equal("Call the dentist tomorrow.", w.TranscriptBox.Text);
+        Assert.False(w.TranscriptBox.IsReadOnly);
+        Assert.StartsWith("2026-12-03  ·  05:05", w.MetaText.Text);
+        Assert.True(w.PlayBtn.IsEnabled && w.BackBtn.IsEnabled && w.ForwardBtn.IsEnabled && w.SpeedBtn.IsEnabled);
+        Assert.True(w.DeleteBtn.IsEnabled && w.InfoBtn.IsEnabled && w.RetranscribeBtn.IsEnabled);
+        await Ui.Until(() => w.TotalText.Text == "0:12", "the length of the recording is shown");
+        Assert.EndsWith("0:12", w.MetaText.Text);
+        await Ui.Until(() => w.Wave.Peaks != null, "the waveform is measured");
+
+        // A transcript without its recording can be read, not played.
+        w.NotesList.SelectedItem = Milk;
+        Assert.Equal("Only the text is left.", w.TranscriptBox.Text);
+        Assert.Equal(Strings.Get("TranscriptOnly"), w.MetaText.Text);
+        Assert.False(w.PlayBtn.IsEnabled || w.BackBtn.IsEnabled || w.SpeedBtn.IsEnabled);
+        Assert.True(w.DeleteBtn.IsEnabled && w.RetranscribeBtn.IsEnabled);
+    });
+
+    [Fact] public void Save_changes_saves_an_edited_transcript_and_another_note_asks_first() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist, "Call the dentis."); s.Note(Milk, "Buy milk.");
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        Assert.Equal(Visibility.Collapsed, w.TranscriptSaveBtn.Visibility);   // showing a transcript is no edit
+        w.TranscriptBox.Text = "Call the dentist.";
+        Assert.Equal(Visibility.Visible, w.TranscriptSaveBtn.Visibility);
+        Assert.Equal(Strings.Get("SaveChanges"), w.TranscriptSaveBtn.Content);
+        Assert.Equal(Visibility.Collapsed, w.TitleSaveBtn.Visibility);
+        Assert.Equal("Call the dentis.", s.Text(Dentist));   // not with every key, and not by itself
+
+        // Another note: the question comes first, and "Keep editing" stays on this one.
+        var asked = "";
+        var keep = Ui.Expect<JotterMessage>(d => { asked = string.Join(" ", Ui.Texts(d)); Ui.Click(Ui.ButtonWith(d, Strings.Get("KeepEditing"))); });
+        w.NotesList.SelectedItem = Milk;
+        await keep.Done();
+        Assert.Contains(Strings.Get("DiscardTranscript"), asked);
+        Assert.Equal(Dentist, w.NotesList.SelectedItem);
+        Assert.Equal("Call the dentist.", w.TranscriptBox.Text);
+        Assert.Equal("Call the dentis.", s.Text(Dentist));
+
+        Ui.Click(w.TranscriptSaveBtn);
+        Assert.Equal("Call the dentist.", s.Text(Dentist));
+        Assert.Equal(Visibility.Collapsed, w.TranscriptSaveBtn.Visibility);
+        w.NotesList.SelectedItem = Milk;   // nothing open any more: no question
+        await Ui.Until(() => w.TranscriptBox.Text == "Buy milk.", "the other note shows");
+        Assert.Equal("Buy milk.", s.Text(Milk));
+
+        // "Discard" goes on to the other note and leaves the file as it was.
+        w.TranscriptBox.Text = "Buy oat milk.";
+        var discard = Ui.Expect<JotterMessage>(d => Ui.Click(Ui.ButtonWith(d, Strings.Get("DiscardChanges"))));
+        w.NotesList.SelectedItem = Dentist;
+        await discard.Done();
+        await Ui.Until(() => Equals(w.NotesList.SelectedItem, Dentist) && w.TranscriptBox.Text == "Call the dentist.", "the note chosen before the question shows");
+        Assert.Equal("Buy milk.", s.Text(Milk));
+        Assert.Equal(Visibility.Collapsed, w.TranscriptSaveBtn.Visibility);
+    });
+
+    [Fact] public void A_transcript_held_by_another_program_does_not_end_the_app() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist, "Call the dentist.");
+        var w = await s.Start();
+        using (new FileStream(Path.Combine(s.Folder, Dentist + ".txt"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            w.NotesList.SelectedItem = Dentist;
+            Assert.Equal(Dentist, w.NotesList.SelectedItem);
+            Assert.Equal("", w.TranscriptBox.Text);
+            Assert.True(w.TranscriptBox.IsReadOnly);   // typing would replace the text that is in the file
+            Assert.Equal(Strings.Get("TranscriptReadFailed"), w.StatusText.Text);
+        }
+        Ui.Click(w.DriveRefresh);   // the next look at the folder
+        await Ui.Until(() => w.TranscriptBox.Text == "Call the dentist.", "the transcript shows once it can be read");
+        Assert.False(w.TranscriptBox.IsReadOnly);
+        Assert.Equal("Call the dentist.", s.Text(Dentist));
+    });
+
+    [Fact] public void The_search_box_filters_the_list() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist, "Ask about the appointment."); s.Note(Milk, "And bread.");
+        var w = await s.Start();
+        Assert.Equal(Visibility.Visible, w.SearchHint.Visibility);
+        w.SearchBox.Text = "BREAD";
+        Assert.Equal(Visibility.Collapsed, w.SearchHint.Visibility);
+        await Ui.Until(() => s.Listed().SequenceEqual([Milk]), "the list shows what the search finds");
+        w.SearchBox.Text = "nothing like it";
+        await Ui.Until(() => w.NoResults.Visibility == Visibility.Visible, "\"nothing found\" shows");
+        Assert.Empty(s.Listed());
+        Ui.Click(w.SearchClearBtn);
+        Assert.Equal("", w.SearchBox.Text);
+        await Ui.Until(() => s.Listed().SequenceEqual([Milk, Dentist]), "the whole list is back");
+        Assert.Equal(Visibility.Collapsed, w.NoResults.Visibility);
+        // Esc empties the box as well.
+        w.SearchBox.Text = "dentist";
+        Ui.Press(w.SearchBox, Key.Escape);
+        Assert.Equal("", w.SearchBox.Text);
+    });
+
+    [Fact] public void A_note_that_arrives_later_is_unread_until_it_is_opened() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist);
+        var w = await s.Start();
+        Assert.Equal(Strings.Get("UnreadCount", 0), w.UnreadFilter.Content);   // what is there at the first look is not new
+        s.Note(Milk);
+        Ui.Click(w.DriveRefresh);
+        await Ui.Until(() => s.Listed().SequenceEqual([Milk, Dentist]), "the new note is listed");
+        await Ui.Until(() => Equals(w.UnreadFilter.Content, Strings.Get("UnreadCount", 1)), "the new note counts as unread");
+        Ui.Click(w.UnreadFilter);
+        Assert.True(w.UnreadFilter.IsChecked);
+        Assert.Equal([Milk], s.Listed());
+        w.NotesList.SelectedItem = Milk;
+        Assert.Equal(Strings.Get("UnreadCount", 0), w.UnreadFilter.Content);
+    });
+
+    // ---- Stars, deleting, renaming ----
+
+    [Fact] public void A_star_click_redraws_the_entries_in_place() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist); s.Note(Milk);
+        await s.Start();
+        var rows = (s.Row(Dentist), s.Row(Milk));
+        var star = s.Star(Dentist);
+        Assert.NotEqual(Visibility.Visible, star.Visibility);   // no star, no mouse over the entry
+        Ui.Click(star, mustBeVisible: false);
+        await Ui.Until(() => NoteRows.IsStarred(Dentist), "the star is set");
+        await Ui.Until(() => star.Visibility == Visibility.Visible, "the star shows");
+        // The same entries as before: building the list anew made it jerk.
+        Assert.Same(rows.Item1, s.Row(Dentist));
+        Assert.Same(rows.Item2, s.Row(Milk));
+        Assert.Same(star, s.Star(Dentist));
+    });
+
+    [Fact] public void A_star_protects_a_note_from_deleting() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist);
+        var w = await s.Start();
+        Ui.Click(s.Star(Dentist), mustBeVisible: false);   // the star of the row
+        await Ui.Until(() => NoteRows.IsStarred(Dentist), "the star is set");
+        w.NotesList.SelectedItem = Dentist;
+        var said = "";
+        var told = Ui.Expect<JotterMessage>(d => { said = string.Join(" ", Ui.Texts(d)); Ui.Click(Ui.ButtonWith(d, Strings.Get("Ok"))); });
+        Ui.Click(w.DeleteBtn);
+        await told.Done();
+        Assert.Contains(Strings.Get("StarredDelete"), said);
+        Assert.Equal(2, s.Files().Length);
+
+        Ui.Click(s.Star(Dentist), mustBeVisible: false);
+        await Ui.Until(() => !NoteRows.IsStarred(Dentist), "the star is gone");
+        var asked = Ui.Expect<ConfirmWindow>(d => Ui.Click(Ui.All<Button>(d).First(b => b.IsDefault)));
+        Ui.Click(w.DeleteBtn);
+        await asked.Done();
+        await Ui.Until(() => s.Files().Length == 0, "the note is removed");
+        Assert.Contains(Dentist + ".wav", app.Trash.Removed);   // into the recycle bin, not deleted for good
+        Assert.Empty(s.Listed());
+        Assert.Equal(Visibility.Visible, w.EmptyPage.Visibility);
+    });
+
+    [Fact] public void The_bin_of_a_list_entry_deletes_that_note_and_leaves_the_open_one() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist); s.Note(Milk);
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        var bin = s.Bin(Milk);
+        // Without the mouse over the entry it is not drawn, but it keeps its room: the title must not move when it shows up.
+        Assert.Equal(Visibility.Hidden, bin.Visibility);
+        Assert.Equal(Strings.Get("Delete"), bin.ToolTip);
+        var asked = "";
+        var question = Ui.Expect<ConfirmWindow>(d => { asked = string.Join(" ", Ui.Texts(d)); Ui.Click(Ui.All<Button>(d).First(b => b.IsDefault)); });
+        Ui.Click(bin, mustBeVisible: false);
+        await question.Done();
+        Assert.Contains(Milk, asked);
+        await Ui.Until(() => s.Files().Length == 2, "the note of that entry is removed");
+        Assert.Contains(Milk + ".wav", app.Trash.Removed);
+        Assert.Equal([Dentist], s.Listed());
+        Assert.Equal(Dentist, w.NotesList.SelectedItem);
+        Assert.Equal(Visibility.Collapsed, w.EmptyPage.Visibility);
+
+        // A star keeps the bin away, and a click that still arrives is answered like the bin of the note page.
+        Ui.Click(s.Star(Dentist), mustBeVisible: false);
+        await Ui.Until(() => NoteRows.IsStarred(Dentist), "the star is set");
+        var told = Ui.Expect<JotterMessage>(d => Ui.Click(Ui.ButtonWith(d, Strings.Get("Ok"))));
+        Ui.Click(s.Bin(Dentist), mustBeVisible: false);
+        await told.Done();
+        Assert.Equal(2, s.Files().Length);
+    });
+
+    [Fact] public void Deleting_asks_first_and_remembers_Dont_ask_again() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist); s.Note(Milk);
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        // "No" keeps the note.
+        var no = Ui.Expect<ConfirmWindow>(d => Ui.Click(Ui.All<Button>(d).First(b => b.IsCancel)));
+        Ui.Click(w.DeleteBtn);
+        await no.Done();
+        Assert.Equal(4, s.Files().Length);
+        // "Yes" with the box ticked removes it and does not ask again.
+        var yes = Ui.Expect<ConfirmWindow>(d =>
+        {
+            Ui.All<CheckBox>(d).Single().IsChecked = true;
+            Ui.Click(Ui.All<Button>(d).First(b => b.IsDefault));
+        });
+        Ui.Click(w.DeleteBtn);
+        await yes.Done();
+        await Ui.Until(() => s.Files().Length == 2, "the first note is removed");
+        Assert.Equal([Milk], s.Listed());
+        Assert.False(s.Saved().ConfirmDelete);
+        w.NotesList.SelectedItem = Milk;
+        Ui.Click(w.DeleteBtn);   // a question here would hold the test until it times out
+        await Ui.Until(() => s.Files().Length == 0, "the second note is removed without a question");
+    });
+
+    [Fact] public void The_title_box_renames_the_note_with_Save_changes_or_Enter() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist, "Call the dentist.");
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        await Ui.Until(() => w.Wave.Peaks != null, "the waveform is measured");
+        Assert.Equal(Visibility.Collapsed, w.TitleSaveBtn.Visibility);
+        w.TitleBox.Text = "  Dentist on Monday ";
+        Assert.Equal(Visibility.Visible, w.TitleSaveBtn.Visibility);
+        Assert.Equal([Dentist + ".txt", Dentist + ".wav"], s.Files());   // typing alone renames nothing
+        Ui.Click(w.TitleSaveBtn);
+        const string renamed = "2026-12-03 0505 - Dentist on Monday";
+        await Ui.Until(() => s.Files().SequenceEqual([renamed + ".txt", renamed + ".wav"]), "the files carry the new title");
+        Assert.Equal([renamed], s.Listed());
+        Assert.Equal(renamed, w.NotesList.SelectedItem);
+        Assert.Equal("Dentist on Monday", w.TitleBox.Text);
+        Assert.Equal("Call the dentist.", w.TranscriptBox.Text);
+        Assert.Equal(Visibility.Collapsed, w.TitleSaveBtn.Visibility);
+        // Esc takes back what was typed.
+        w.TitleBox.Text = "Half typed";
+        Ui.Press(w.TitleBox, Key.Escape);
+        Assert.Equal("Dentist on Monday", w.TitleBox.Text);
+        Assert.Equal(Visibility.Collapsed, w.TitleSaveBtn.Visibility);
+        Assert.Equal([renamed + ".txt", renamed + ".wav"], s.Files());
+        // Enter saves the title like the button.
+        w.TitleBox.Text = "Dentist on Tuesday";
+        Ui.Press(w.TitleBox, Key.Enter);
+        const string again = "2026-12-03 0505 - Dentist on Tuesday";
+        await Ui.Until(() => s.Files().SequenceEqual([again + ".txt", again + ".wav"]), "Enter renames as well");
+        Assert.Equal(again, w.NotesList.SelectedItem);
+    });
+
+    // ---- Playback ----
+
+    [Fact] public void Play_pause_skip_and_speed() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist); s.Note(Milk);
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        await Ui.Until(() => w.TotalText.Text == "0:12", "the length of the recording is shown");
+        Assert.Equal("0:00", w.PosText.Text);
+        // A computer that cannot play sound (the build server) says so in a message; the window stays usable.
+        var refused = Ui.Expect<JotterMessage>(d => Ui.Click(Ui.ButtonWith(d, Strings.Get("Ok"))));
+        Ui.Click(w.PlayBtn);
+        if (refused.Came())
+        {
+            Assert.True(Environment.GetEnvironmentVariable("JOTTER_UITEST_SOUND") != "1", "This computer is expected to play sound, but Play failed");
+            Assert.Equal(Strings.Get("Play"), w.PlayBtn.ToolTip);
+        }
+        else
+        {
+            Assert.Equal(Strings.Get("Pause"), w.PlayBtn.ToolTip);
+            await Ui.Until(() => w.PosText.Text != "0:00", "the time runs while playing", 10);
+            Ui.Click(w.PlayBtn);   // pause keeps the place
+            Assert.Equal(Strings.Get("Play"), w.PlayBtn.ToolTip);
+            Assert.NotEqual("0:00", w.PosText.Text);
+        }
+        // Skipping and the speed also work while nothing plays.
+        var before = Seconds(w.PosText.Text);
+        Ui.Click(w.ForwardBtn);
+        Assert.Equal(before + 5, Seconds(w.PosText.Text));
+        Ui.Click(w.BackBtn);
+        Assert.Equal(before, Seconds(w.PosText.Text));
+        Assert.Equal("1×", w.SpeedBtn.Content);
+        Ui.Click(w.SpeedBtn);
+        Assert.Equal(1.25.ToString("0.##", CultureInfo.CurrentUICulture) + "×", w.SpeedBtn.Content);
+        // Another note starts at its beginning.
+        Ui.Click(w.ForwardBtn);
+        w.NotesList.SelectedItem = Milk;
+        Assert.Equal("0:00", w.PosText.Text);
+        Assert.Equal(Strings.Get("Play"), w.PlayBtn.ToolTip);
+    });
+
+    // ---- Runs ----
+
+    [Fact] public void A_new_recording_is_transcribed_named_and_shown() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        var recording = Path.Combine(s.Folder, "Recording 7.wav");
+        Wav.Write(recording, 3);
+        File.SetLastWriteTime(recording, new DateTime(2026, 12, 3, 5, 5, 0));
+        s.Settings.AutoTranscribe = true;
+        s.Platform.Helper = () => Session.Hears("Call the dentist tomorrow morning.");
+        var w = await s.Start();
+        await Ui.Until(() => s.Files().Length == 2 && w.ProgressStrip.Visibility == Visibility.Collapsed
+            && w.StatusText.Text == Strings.Get("Processing") + " " + Strings.Get("Ready"), "the recording is transcribed and the run is over", 60);
+        var name = Assert.Single(s.Listed());
+        Assert.Matches(new Regex(@"^\d{4}-\d\d-\d\d \d{4} - Call the dentist"), name);
+        Assert.Equal([name + ".txt", name + ".wav"], s.Files());
+        Assert.Equal("Call the dentist tomorrow morning.", s.Text(name));
+        Assert.Equal(1, s.Platform.HelperStarts);
+        Assert.True(w.AutoSwitch.IsChecked);
+        // The info window says what made the transcript.
+        w.NotesList.SelectedItem = name;
+        var rows = "";
+        var info = Ui.Expect<NoteInfoWindow>(d => { rows = string.Join(" | ", Ui.Texts(d)); d.Close(); });
+        Ui.Click(w.InfoBtn);
+        await info.Done();
+        Assert.Contains(name + ".wav", rows);
+        Assert.Contains(Strings.Get("InfoLocal"), rows);
+    }, 120);
+
+    [Fact] public void Cancel_stops_a_run_and_leaves_the_recording_as_it_was() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        Wav.Write(Path.Combine(s.Folder, "Recording 7.wav"), 3);
+        s.Settings.AutoTranscribe = true;
+        s.Platform.Helper = Session.NeverAnswers;
+        var w = await s.Start();
+        await Ui.Until(() => w.ProgressStrip.Visibility == Visibility.Visible && w.CancelBtn.Visibility == Visibility.Visible && w.CancelBtn.IsEnabled, "the run transcribes and can be cancelled", 60);
+        Assert.False(string.IsNullOrEmpty(w.PhaseText.Text));
+        Ui.Click(w.CancelBtn);
+        Assert.False(w.CancelBtn.IsEnabled);
+        Assert.Equal(Strings.Get("Cancelling"), w.PhaseText.Text);
+        await Ui.Until(() => w.ProgressStrip.Visibility == Visibility.Collapsed, "the strip closes after Cancel", 30);
+        Assert.Equal(["Recording 7.wav"], s.Files());
+        Assert.Equal(["Recording 7"], s.Listed());
+    }, 120);
+
+    [Fact] public void Switching_Auto_transcribe_off_stops_a_run_and_the_status_says_off() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        Wav.Write(Path.Combine(s.Folder, "Recording 7.wav"), 3);
+        s.Settings.AutoTranscribe = true;
+        s.Platform.Helper = Session.NeverAnswers;
+        var w = await s.Start();
+        await Ui.Until(() => w.ProgressStrip.Visibility == Visibility.Visible && w.CancelBtn.Visibility == Visibility.Visible, "the run transcribes", 60);
+        Ui.Click(w.AutoSwitch);
+        Assert.False(w.AutoSwitch.IsChecked);
+        await Ui.Until(() => w.ProgressStrip.Visibility == Visibility.Collapsed, "the run stops", 30);
+        Assert.Equal(Strings.Get("Processing") + " " + Strings.Get("ProcessingOff"), w.StatusText.Text);
+        Assert.False(s.Saved().AutoTranscribe);
+        Assert.Equal(["Recording 7.wav"], s.Files());
+    }, 120);
+
+    // ---- Tray and closing ----
+
+    [Fact] public void Closing_hides_in_the_tray_and_Exit_in_its_menu_closes() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Settings.CloseAction = "tray";
+        var w = await s.Start();
+        var tray = s.Platform.Tray;
+        Assert.NotNull(tray);
+        var closed = false;
+        w.Closed += (_, _) => closed = true;
+        w.Close();
+        Assert.False(closed);
+        Assert.False(w.IsVisible);
+        Assert.Equal([Strings.Get("TrayHint")], tray.Hints);
+        // The menu of the tray icon switches Auto-transcribe ...
+        tray.Menu.Single(i => i.Text == Strings.Get("AutoTranscribe")).Click();
+        Assert.True(w.AutoSwitch.IsChecked);
+        Assert.True(tray.Menu.Single(i => i.Text == Strings.Get("AutoTranscribe")).Checked);
+        // ... a second start of Jotter brings the window back ...
+        w.ShowFromTray();
+        Assert.True(w.IsVisible);
+        // ... and "Exit" closes for good.
+        tray.Menu[^1].Click();
+        await Ui.Until(() => closed, "the window closes");
+        Assert.True(tray.Disposed);
+    });
+
+    [Fact] public void Closing_ends_the_app_when_the_tray_is_not_chosen() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist, "Call the dentis.");
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        w.TranscriptBox.Text = "Call the dentist.";
+        w.TitleBox.Text = "Dentist on Monday";
+        var closed = false;
+        w.Closed += (_, _) => closed = true;
+        // Closing asks before the edits are lost; "Keep editing" leaves the window open.
+        var asked = "";
+        var keep = Ui.Expect<JotterMessage>(d => { asked = string.Join(" ", Ui.Texts(d)); Ui.Click(Ui.ButtonWith(d, Strings.Get("KeepEditing"))); });
+        w.Close();
+        keep.AssertAnswered();
+        Assert.Contains(Strings.Get("DiscardEdits"), asked);
+        Assert.False(closed);
+        Assert.True(w.IsVisible);
+        Assert.Equal("Call the dentist.", w.TranscriptBox.Text);
+        var discard = Ui.Expect<JotterMessage>(d => Ui.Click(Ui.ButtonWith(d, Strings.Get("DiscardChanges"))));
+        w.Close();
+        discard.AssertAnswered();
+        Assert.True(closed);
+        Assert.Equal("Call the dentis.", s.Text(Dentist));
+        Assert.Equal([Dentist + ".txt", Dentist + ".wav"], s.Files());
+        Assert.True(s.Platform.Tray!.Disposed);
+    });
+
+    // ---- Settings ----
+
+    [Fact] public void The_settings_change_theme_and_language_and_Cancel_changes_nothing() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist);
+        var w = await s.Start();
+        var pages = 0;
+        var opened = Ui.Expect<SettingsWindow>(d =>
+        {
+            Assert.Equal(Visibility.Visible, w.Scrim.Visibility);   // the rest of the window is dimmed meanwhile
+            for (pages = 0; pages < d.Nav.Items.Count; pages++) { d.ShowPage(pages); d.UpdateLayout(); }   // every page can be drawn
+            Ui.Choose(Ui.Field<ComboBox>(d, "ThemeBox"), "light");
+            Ui.Choose(Ui.Field<ComboBox>(d, "UiBox"), "de");
+            Ui.Field<CheckBox>(d, "ConfirmDeleteBox").IsChecked = false;
+            Ui.Click(d.OkBtn);
+        });
+        Ui.Click(w.SettingsBtn);
+        await opened.Done();
+        Assert.Equal(8, pages);
+        Assert.Equal(Visibility.Collapsed, w.Scrim.Visibility);
+        Assert.False(Theme.IsDark);
+        Assert.Equal("de", Strings.Language);
+        Assert.Equal("Verarbeitung: aus", w.StatusText.Text);
+        Assert.Equal(Strings.Get("Retranscribe"), w.RetranscribeText.Text);
+        var saved = s.Saved();
+        Assert.Equal(("light", "de", false), (saved.Theme, saved.UiLanguage, saved.ConfirmDelete));
+        Assert.Equal(s.Folder, saved.Folder);
+
+        var again = Ui.Expect<SettingsWindow>(d =>
+        {
+            Assert.Equal("Einstellungen", d.Title);
+            Ui.Choose(Ui.Field<ComboBox>(d, "ThemeBox"), "dark");
+            Ui.Click(d.CancelBtn);
+        });
+        Ui.Click(w.SettingsBtn);
+        await again.Done();
+        Assert.False(Theme.IsDark);
+        Assert.Equal("light", s.Saved().Theme);
+    });
+
+    [Fact] public void A_stored_key_is_never_shown_and_a_new_one_is_saved_protected() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Settings.Api.For("groq").Key = "gsk-old-key";
+        var w = await s.Start();
+        var opened = Ui.Expect<SettingsWindow>(d =>
+        {
+            var keys = Ui.All<PasswordBox>(d).ToList();
+            var stored = Assert.Single(keys, k => k.Password.Length > 0);
+            Assert.Equal(ApiForm.KeyPlaceholder, stored.Password);
+            stored.Password = "gsk-new-key";
+            Ui.Click(d.OkBtn);
+        });
+        Ui.Click(w.SettingsBtn);
+        await opened.Done();
+        Assert.Equal("gsk-new-key", s.Saved().Api.For("groq").Key);
+        Assert.DoesNotContain("gsk-new-key", File.ReadAllText(Path.Combine(s.Data, "settings.json")));
+    });
+
+    [Fact] public void The_Drive_dialog_and_the_model_list_open_from_the_settings() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        var w = await s.Start();
+        var opened = Ui.Expect<SettingsWindow>(d =>
+        {
+            var driveTexts = new List<string>();
+            var drive = Ui.Expect<DriveSettingsWindow>(x => { driveTexts = Ui.Texts(x).ToList(); Ui.Click(Ui.All<Button>(x).First(b => b.IsCancel), mustBeVisible: false); });
+            Ui.Click(Ui.ButtonWith(d, Strings.Get("DriveButton")), mustBeVisible: false);
+            drive.AssertAnswered();
+            Assert.Contains(Strings.Get("DriveSignIn"), driveTexts);   // not signed in: the dialog offers the sign-in
+
+            var models = Ui.Expect<ModelsWindow>(x => Ui.Click(x.CloseBtn));
+            Ui.Click(Ui.ButtonWith(d, Strings.Get("ModelsButton")), mustBeVisible: false);
+            models.AssertAnswered();
+            Ui.Click(d.CancelBtn);
+        });
+        Ui.Click(w.SettingsBtn);
+        await opened.Done();
+        Assert.False(File.Exists(Path.Combine(s.Data, "settings.json")));   // nothing was changed, nothing is written
+    });
+}

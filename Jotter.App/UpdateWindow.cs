@@ -4,8 +4,6 @@ using Jotter.Core;
 
 namespace Jotter.App;
 
-public enum UpdateChoice { Later, OpenPage, Install }
-
 /// <summary>Popup for a new version: release page, update now (when possible) or later, with "Don't show again".</summary>
 public sealed class UpdateWindow : Window
 {

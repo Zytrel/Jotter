@@ -1,4 +1,4 @@
-using Jotter.App;
+using Jotter.Desktop;
 
 public class VersionInfoTests
 {

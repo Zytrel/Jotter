@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    What a desktop Jotter does, without any UI framework: the runs, the sync with Google Drive, the list, the open note, playback,
+    updates and the tray. A window (WPF on Windows, another one on Linux) only shows what this project tells it and passes on what
+    the user does (see IMainView); what differs per system comes in through IDesktopPlatform.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Jotter.Core\Jotter.Core.csproj" />
+    <ProjectReference Include="..\Jotter.Local\Jotter.Local.csproj" />
+  </ItemGroup>
+</Project>
