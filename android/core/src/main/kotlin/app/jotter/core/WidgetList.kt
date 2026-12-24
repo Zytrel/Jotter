@@ -33,11 +33,11 @@ data class WidgetNote(
 
 /** How the list widget lays out a recording. */
 enum class WidgetLayout(val id: String) {
-    /** One line: title and time. */
+    /** One line: title and time, without headings. */
     Compact("compact"),
     /** As in the app: headings by day, title, time and duration below. */
     App("app"),
-    /** Title and the start of the transcript. */
+    /** Headings by day, title and the start of the transcript. */
     Transcript("transcript");
 
     companion object {
