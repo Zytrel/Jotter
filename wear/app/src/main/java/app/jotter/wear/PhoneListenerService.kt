@@ -8,7 +8,7 @@ import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 
 /**
- * Handles the phone's ack (delete the note), titles, transcripts and edited recordings coming back, and the phone becoming
+ * Handles the phone's ack (delete the note), titles, transcripts, edited recordings and deletions coming back, and the phone becoming
  * reachable (send queued notes).
  */
 class PhoneListenerService : WearableListenerService() {
@@ -24,6 +24,8 @@ class PhoneListenerService : WearableListenerService() {
                 Offer.GONE -> reply(event.sourceNodeId, Protocol.GONE_PATH, id)
                 Offer.LATER -> {}   // open in the player or not confirmed yet: the phone offers it again
             }
+            // Not answered while the recording still waits to be handed over: the phone says it again.
+            Protocol.DELETE_PATH -> if (NoteStore.get(this).deletedOnPhone(id)) reply(event.sourceNodeId, Protocol.GONE_PATH, id)
         }
     }
 

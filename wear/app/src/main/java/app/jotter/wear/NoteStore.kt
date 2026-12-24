@@ -209,6 +209,20 @@ class NoteStore internal constructor(
         return true
     }
 
+    /**
+     * The recording [id] was deleted on the phone: the copy kept here goes too. True when it is not here (any more). One that
+     * still waits to be handed over never goes this way (false), and one that is open in the player goes when the player closes.
+     */
+    fun deletedOnPhone(id: String): Boolean {
+        synchronized(QUEUE) {
+            if (queued(id).exists()) return false
+            if (held == id) runCatching { keep(JSONObject(kept(id).readText()).put("drop", true)) }
+            else remove(id)
+        }
+        refresh()
+        return true
+    }
+
     /** Takes the title and transcript the phone sent; false when the recording is not on the watch (any more). */
     fun setText(update: TextUpdate): Boolean {
         synchronized(QUEUE) {

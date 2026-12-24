@@ -92,4 +92,24 @@ class WatchCopyTest {
         assertFalse(old.copy(miss = "folder-a|a.m4a|10|5").mayHaveNews("folder-a", 10, 5, 12, 5, audio = false))
         assertTrue(old.copy(miss = "folder-a|a.m4a|10|5").mayHaveNews("folder-a", 10, 6, 12, 5, audio = false))
     }
+
+    @Test fun aDeletedRecordingOnlyWaitsToBeToldToTheWatch() {
+        val gone = saved.copy(deleted = 1_000)
+        assertTrue(gone.isDeleted)
+        assertFalse(saved.isDeleted)
+        // It belongs to no file any more: a new file of its name is not taken for it.
+        assertFalse(gone.inFolder("folder-a"))
+        assertFalse(gone.mayBeIn("folder-a"))
+        assertNull(gone.verifiedIn("folder-a") { error("must not read") })
+        assertFalse(gone.mayHaveNews("folder-a", 10, 5, 13, 6, audio = true))
+        // Brought back from "Recently deleted" before the watch was told.
+        assertTrue(gone.wasDeletedAs("folder-a", "a.m4a"))
+        assertFalse(gone.wasDeletedAs("folder-b", "a.m4a"))
+        assertFalse(gone.wasDeletedAs("folder-a", "b.m4a"))
+        assertFalse(saved.wasDeletedAs("folder-a", "a.m4a"))
+        // A watch that never answers is not told for ever.
+        assertFalse(gone.deletionExpired(1_000 + WatchCopy.DELETION_KEPT_MS))
+        assertTrue(gone.deletionExpired(1_001 + WatchCopy.DELETION_KEPT_MS))
+        assertFalse(saved.deletionExpired(Long.MAX_VALUE))
+    }
 }

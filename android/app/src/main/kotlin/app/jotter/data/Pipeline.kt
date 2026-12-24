@@ -39,7 +39,7 @@ class Pipeline(private val context: android.content.Context, private val setting
                 throw IllegalStateException(context.getString(R.string.pipeline_no_speech, note.fileName))
             }
             if (settings.backupOriginals) store.backup(note)   // throws on failure: the original then stays
-            store.delete(note)
+            store.delete(note, byUser = false)
             return Outcome.DeletedNoSpeech
         }
 

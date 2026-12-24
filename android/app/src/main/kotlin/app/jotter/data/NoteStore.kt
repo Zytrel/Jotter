@@ -161,10 +161,11 @@ class NoteStore(private val context: Context, val treeUri: String) {
         return true
     }
 
-    fun delete(note: Note) {
+    /** [byUser]: a person deleted it, so the copy a watch kept goes too. Otherwise (no speech found) the watch keeps what it has. */
+    fun delete(note: Note, byUser: Boolean = true) {
         note.audio.delete()
         note.transcript?.delete()
-        WatchCopies(context).removed(treeUri, note.fileName)
+        WatchCopies(context).run { if (byUser) deleted(treeUri, note.fileName) else removed(treeUri, note.fileName) }
     }
 
     // --- Recently deleted ---
@@ -220,14 +221,17 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     fun createFile(mime: String, name: String): DocumentFile? = root?.createFile(mime, name)
 
-    /** Takes one file away: into "Recently deleted" when [toTrash], otherwise for good. */
-    fun removeFile(file: DocumentFile, toTrash: Boolean) {
+    /**
+     * Takes one file away: into "Recently deleted" when [toTrash], otherwise for good. [deleted]: its recording was deleted (on
+     * another device), so the copy a watch kept goes too; false for a file whose recording is still here under another name.
+     */
+    fun removeFile(file: DocumentFile, toTrash: Boolean, deleted: Boolean = true) {
         val name = file.name.orEmpty()
         if (toTrash) {
             val trash = trashDir(create = true) ?: error("No audio folder")
             moveInto(file, trash, mimeOfName(name))
         } else check(file.delete()) { "Cannot remove $name" }
-        WatchCopies(context).removed(treeUri, name)
+        WatchCopies(context).run { if (deleted) deleted(treeUri, name) else removed(treeUri, name) }
     }
 
     /** Keeps a copy of a file in the "Replaced" folder (a version that lost against a newer one from Drive). */
@@ -243,7 +247,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
     fun moveToTrash(note: Note) {
         val trash = trashDir(create = true) ?: error("No audio folder")
         moveInto(note.audio, trash, mimeOf(note))
-        WatchCopies(context).removed(treeUri, note.fileName)
+        WatchCopies(context).deleted(treeUri, note.fileName)
         note.transcript?.let { moveInto(it, trash, "text/plain") }
     }
 
@@ -263,6 +267,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
     fun restore(item: TrashItem): Boolean {
         val dir = root ?: return false
         moveInto(item.audio, dir, mimeOfExtension(item.extension))
+        WatchCopies(context).restored(treeUri, "${item.baseName}.${item.extension}")
         item.transcript?.let { moveInto(it, dir, "text/plain") }
         return true
     }

@@ -86,8 +86,15 @@ The phone gets in touch with the watch only for a real difference. It looks afte
 | `/jotter/replace/v1` | phone to watch | channel | one JSON line `{"v":1,"id":…,"size":…,"sha256":…,"durationMs":…}` and `\n`, then `size` bytes |
 | `/jotter/replaced/v1` | watch to phone | message | `id sha256` |
 | `/jotter/check/v1` | watch to phone | message | empty: look for changes now |
+| `/jotter/delete/v1` | phone to watch | message | `id`: the recording was deleted, remove the kept copy |
 
 The watch does not answer an offer while the recording is still queued or open in the player; the phone offers it again at its next look (see above). The watch asks when its app is opened (at most once a minute, and only while it keeps a sent recording). The phone then looks as after a change of its own and sends only what differs, titles and transcripts included; an older phone app ignores the message. The new audio is written beside the old file and renamed over it only when size and SHA-256 match and the recording is still kept, so a broken transfer leaves the old one and a deleted recording does not come back. A `durationMs` of 0 (the phone could not read the length) leaves the length the watch knows. Recordings received before the phone app had this are not known to it and are not replaced.
+
+## Deleted recordings
+
+When a person deletes a recording in the phone app, or on another device and the Drive sync removes it on the phone, the copy the watch kept goes too. The phone keeps the recording's entry marked as deleted and sends `delete` at its next look, which follows the deletion at once; a watch out of reach is told at a later look, at the latest when its app is opened (`check`). The watch removes the copy and answers `gone`, also when it does not have the recording any more; the phone then forgets the entry. A recording that is open in the player goes when the player closes. A recording the watch has not handed over yet is never removed this way: the watch does not answer and the phone says it again later.
+
+Only such a deletion counts. A file that is missing for another reason (an unreadable or changed folder, a file removed outside Jotter, a duplicate the sync cleared away, a recording deleted because no speech was found) leaves the watch's copy alone. If the recording comes back from "Recently deleted" before the watch was told, nothing is deleted. A deletion no watch confirmed within 30 days (an older watch app does not know the message) is given up.
 
 ## Titles and transcripts
 
