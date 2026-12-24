@@ -390,7 +390,14 @@ private fun Screen(
     // The list and the transcript keep their place while they are off screen, so how far they have pushed the time away is
     // read from them here: a page coming back never shows the time for a frame before it knows that it is scrolled.
     val listTime = remember(recordingsList) { Modifier.scrollsAwayWith(recordingsList) }
-    val sheetTime = remember(transcriptScroll) { Modifier.graphicsLayer { translationY = -transcriptScroll.value.toFloat() } }
+    val sheetTime = remember(transcriptScroll, screenHeight) {
+        Modifier.graphicsLayer {
+            // Gone once it has left the screen at the top: the transcript keeps its place while it slides down or waits below
+            // the screen, and a time that only moved by the scrolled distance would come back into view over the player.
+            val scrolled = transcriptScroll.value.toFloat()
+            if (scrolled < screenHeight / 4f) translationY = -scrolled else alpha = 0f
+        }
+    }
     // The player and the delete question have no time: it fades instead of jumping, both ways.
     val pageTimeAlpha by animateFloatAsState(
         if (page == Page.Delete || page == Page.Note || page == Page.Transcript) 0f else 1f,
