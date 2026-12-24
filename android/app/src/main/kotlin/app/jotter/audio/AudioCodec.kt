@@ -115,12 +115,14 @@ object AudioCodec {
         }
     }
 
+    /** What [encodeM4a] encodes with: about the bitrate the recording had (the encoder rejects nothing in this range), otherwise 128 kbps. */
+    fun bitRateFor(pcm: PcmFile): Int = (pcm.bitRate ?: 128_000).coerceIn(32_000, 320_000)
+
     /** Encodes [pcm] through [filter] as AAC-LC into an MPEG-4 file ([target], an .m4a). */
     fun encodeM4a(pcm: PcmFile, filter: AudioEditFilter, target: File) {
         val channels = pcm.channels
         val rate = pcm.sampleRate
-        // Keep about the bitrate the recording had (the encoder rejects nothing in this range), otherwise 128 kbps.
-        val bitRate = (pcm.bitRate ?: 128_000).coerceIn(32_000, 320_000)
+        val bitRate = bitRateFor(pcm)
         val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, channels).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             setInteger(MediaFormat.KEY_BIT_RATE, bitRate)

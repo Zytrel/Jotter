@@ -53,7 +53,7 @@ class OpenAiCompatClient(
     private val endpoint: ApiEndpoint,
     private val http: OkHttpClient = defaultHttp(),
 ) {
-    /** [audio] is sent as it is (m4a/mp3/wav/ogg/flac are accepted by OpenAI and Groq, up to 25 MB). */
+    /** [audio] is sent as it is (m4a/mp3/wav/ogg/flac are accepted by OpenAI and Groq, up to 25 MB; a longer recording comes in pieces, see [LongAudio]). */
     fun transcribe(audio: ByteArray, fileName: String, mime: String, language: String = "auto"): String {
         val form = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file", fileName, audio.toRequestBody(mime.toMediaType()))

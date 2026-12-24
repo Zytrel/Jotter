@@ -103,10 +103,14 @@ public static class ApiHttp
 public static class ApiTranscriber
 {
     /// <summary>Creates the speech-to-text client for the endpoint's provider. All of them send the audio to the provider.</summary>
+    /// <remarks>
+    /// OpenAI and Groq take at most 25 MB in one upload, and Gemini takes the audio inside the request: a long recording goes
+    /// to them in pieces (<see cref="LongAudioTranscriber"/>). Deepgram and AssemblyAI take hours of audio in one piece.
+    /// </remarks>
     public static ITranscriber Create(ApiEndpoint ep, string language = "auto", HttpClient? http = null, Action<ProgressInfo>? report = null) => ep.Provider switch
     {
-        ApiProvider.OpenAi or ApiProvider.Groq or ApiProvider.Custom => new OpenAiTranscriber(ep, language, http, report),
-        ApiProvider.Gemini => new GeminiTranscriber(ep, language, http, report),
+        ApiProvider.OpenAi or ApiProvider.Groq or ApiProvider.Custom => new LongAudioTranscriber(new OpenAiTranscriber(ep, language, http, report)),
+        ApiProvider.Gemini => new LongAudioTranscriber(new GeminiTranscriber(ep, language, http, report)),
         ApiProvider.Deepgram => new DeepgramTranscriber(ep, language, http, report),
         ApiProvider.AssemblyAi => new AssemblyAiTranscriber(ep, language, http, report),
         _ => throw new NotSupportedException($"{ep.Provider} does not offer speech-to-text.")
