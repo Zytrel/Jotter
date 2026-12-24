@@ -195,7 +195,7 @@ private fun ListSettings(saved: ListWidgetOptions, heightDp: Int, known: Boolean
                         Untouchable(context).apply {
                             val views = RemoteViews(context.packageName, R.layout.widget_list)
                             ListWidgetProvider.frame(context, views, options)
-                            ListWidgetProvider.header(context, views, options, RecorderState())
+                            ListWidgetProvider.header(context, views, options, RecorderState(), widthDp = 0)
                             val widget = views.apply(context, this)
                             addView(widget)
                             widget.findViewById<ListView>(R.id.widget_list)?.let { rows ->

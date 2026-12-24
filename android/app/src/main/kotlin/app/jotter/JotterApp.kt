@@ -67,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.jotter.core.ApiProvider
+import app.jotter.core.NoteNaming
 import app.jotter.ui.DeleteDialog
 import app.jotter.ui.NotesList
 import app.jotter.ui.CloudIndicator
@@ -151,6 +152,11 @@ fun JotterApp(vm: MainViewModel) {
 
     // A tap on a home screen widget: start a recording, or open a note as soon as the list knows it.
     val launch by vm.launch.collectAsState()
+    // The note a widget asked for is on screen from the first frame, before the list is read and before it is selected below:
+    // the list (or the note that was open) must not flash up first. Typed text that is not saved yet stays instead.
+    val opening = (launch as? Launch.Open)?.takeUnless { screen == Screen.Detail && draft != null }
+    val shown = if (opening != null) Screen.Detail else screen
+    val detail = if (opening != null && state.selectedKey != opening.key) state.copy(selectedKey = opening.key, transcript = "", audio = null) else state
     LaunchedEffect(launch, state.notes, listLoading) {
         when (val wanted = launch) {
             null -> { }
@@ -162,9 +168,9 @@ fun JotterApp(vm: MainViewModel) {
                 // Typed text that is not saved yet stays on screen: the tap only brought the app forward.
                 screen == Screen.Detail && draft != null -> vm.launch.value = null
                 state.notes.any { it.key == wanted.key } -> {
-                    vm.launch.value = null
                     vm.select(wanted.key)
                     screen = Screen.Detail
+                    vm.launch.value = null
                 }
                 // Renamed or deleted since the widget was drawn: the list is what there is to show.
                 !listLoading -> vm.launch.value = null
@@ -176,6 +182,8 @@ fun JotterApp(vm: MainViewModel) {
     LaunchedEffect(state.selectedKey) { if (state.selectedKey == null) { draft = null; confirmDiscard = false } }
     LaunchedEffect(state.transcript) { if (draft == state.transcript) draft = null }
     fun back() {
+        // Back while a note from a widget still waits for the list: to where the app was (the list after a fresh start).
+        if (opening != null) { vm.launch.value = null; return }
         when (screen) {
             // The player lives on the note's screen: nothing keeps playing unseen.
             Screen.Detail -> {
@@ -192,7 +200,7 @@ fun JotterApp(vm: MainViewModel) {
             else -> screen = Screen.Main
         }
     }
-    BackHandler(enabled = screen != Screen.Main) { back() }
+    BackHandler(enabled = screen != Screen.Main || opening != null) { back() }
     BackHandler(enabled = screen == Screen.Main && query != null) { query = null }
 
     if (confirmDiscard) {
@@ -214,7 +222,7 @@ fun JotterApp(vm: MainViewModel) {
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             Column {
-                when (screen) {
+                when (shown) {
                     Screen.Record -> { }
                     Screen.Main -> NotesTopBar(
                         count = if (listLoading) null else state.notes.size,
@@ -230,11 +238,11 @@ fun JotterApp(vm: MainViewModel) {
                         onTrash = { trashReturn = Screen.Main; screen = Screen.Trash },
                         onSettings = { screen = Screen.Settings },
                     )
-                    Screen.Detail -> NoteTopBar(state, vm, audioMark = drive.audio[state.selected?.fileName]?.letters.orEmpty(), onBack = { back() })
+                    Screen.Detail -> NoteTopBar(detail, vm, audioMark = drive.audio[detail.selected?.fileName]?.letters.orEmpty(), onBack = { back() })
                     else -> TopAppBar(
                         title = {
                             Text(
-                                when (screen) {
+                                when (shown) {
                                     Screen.Settings -> stringResource(R.string.settings)
                                     Screen.SettingsPage -> SettingsTitle(page)
                                     else -> stringResource(R.string.recently_deleted)
@@ -246,13 +254,13 @@ fun JotterApp(vm: MainViewModel) {
                         },
                     )
                 }
-                if (screen == Screen.Main || screen == Screen.Detail) ProcessingBar(state.status)
+                if (shown == Screen.Main || shown == Screen.Detail) ProcessingBar(state.status)
             }
         },
-        bottomBar = { if (screen == Screen.Detail) PlayerBar(vm.player, working = state.audioBusy) },
+        bottomBar = { if (shown == Screen.Detail) PlayerBar(vm.player, working = state.audioBusy) },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
-            when (screen) {
+            when (shown) {
                 Screen.Main -> Box(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize()) {
                         FolderHints(state, onSettings = { page = SettingsPage.Files; screen = Screen.SettingsPage })
@@ -268,10 +276,13 @@ fun JotterApp(vm: MainViewModel) {
                 }
                 Screen.Record -> RecordScreen()
                 Screen.Detail -> NoteDetail(
-                    state, vm, draft ?: state.transcript,
-                    onEdit = { text -> draft = text.takeUnless { it == state.transcript } },
-                    audioMark = drive.audio[state.selected?.fileName]?.letters.orEmpty(),
+                    detail, vm, if (opening != null) detail.transcript else draft ?: state.transcript,
+                    // Nothing is typed into a note that is not there yet.
+                    onEdit = { text -> if (opening == null) draft = text.takeUnless { it == state.transcript } },
+                    audioMark = drive.audio[detail.selected?.fileName]?.letters.orEmpty(),
                     onCloudSettings = { page = SettingsPage.Cloud; pageReturn = Screen.Detail; screen = Screen.SettingsPage },
+                    // Until the list is read the note has only the name the widget gave.
+                    pendingTitle = opening?.key?.let { if (NoteNaming.isAlreadyNamed(it)) NoteNaming.titleOf(it) else it }.orEmpty(),
                 )
                 Screen.Settings -> SettingsHome(onOpen = { page = it; screen = Screen.SettingsPage })
                 Screen.SettingsPage -> when (page) {
@@ -450,6 +461,8 @@ private fun AudioLine(state: UiState, vm: MainViewModel, audioMark: String) {
 private fun NoteDetail(
     state: UiState, vm: MainViewModel, text: String, onEdit: (String) -> Unit,
     audioMark: String, onCloudSettings: () -> Unit,
+    /** Shown as the title while the note itself is not known yet. */
+    pendingTitle: String = "",
 ) {
     val note = state.selected
     var renameOpen by remember { mutableStateOf(false) }
@@ -470,7 +483,7 @@ private fun NoteDetail(
         Text(meta, style = MaterialTheme.typography.bodySmall, color = muted)
         AudioLine(state, vm, audioMark)
         Text(
-            note?.title.orEmpty(),
+            note?.title ?: pendingTitle,
             Modifier.fillMaxWidth().padding(top = 6.dp).clickable(enabled = note != null, onClickLabel = renameLabel) { renameOpen = true },
             style = MaterialTheme.typography.headlineSmall,
         )

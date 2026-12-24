@@ -50,7 +50,10 @@ class ListWidgetProvider : AppWidgetProvider() {
         val before = WidgetList.effectiveLayout(store.list(id).layout, store.height(id))
         // In portrait a widget is as wide as its smallest and as high as its largest size.
         store.saveSize(id, newOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), newOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT))
-        manager.partiallyUpdateAppWidget(id, RemoteViews(context.packageName, R.layout.widget_list).also { name(context, it, id) })
+        // What fits into the header depends on the width.
+        val views = RemoteViews(context.packageName, R.layout.widget_list)
+        header(context, views, store.list(id), Recorder.state.value, store.width(id))
+        manager.partiallyUpdateAppWidget(id, views)
         if (WidgetList.effectiveLayout(store.list(id).layout, store.height(id)) != before) {
             @Suppress("DEPRECATION")
             manager.notifyAppWidgetViewDataChanged(id, R.id.widget_list)
@@ -83,11 +86,11 @@ class ListWidgetProvider : AppWidgetProvider() {
 
         /** Draws the whole widget; the rows come from [ListWidgetService]. */
         fun update(context: Context, manager: AppWidgetManager, id: Int) {
-            val options = WidgetStore(context).list(id)
+            val store = WidgetStore(context)
+            val options = store.list(id)
             val views = RemoteViews(context.packageName, R.layout.widget_list)
             frame(context, views, options)
-            name(context, views, id)
-            header(context, views, options, Recorder.state.value)
+            header(context, views, options, Recorder.state.value, store.width(id))
             // The id is part of the intent's data, so that every widget gets rows of its own.
             val adapter = Intent(context, ListWidgetService::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             adapter.data = Uri.parse(adapter.toUri(Intent.URI_INTENT_SCHEME))
@@ -98,7 +101,7 @@ class ListWidgetProvider : AppWidgetProvider() {
             manager.updateAppWidget(id, views)
         }
 
-        /** Only the record button and the line of a running recording: the list keeps its place. */
+        /** Only the header with the record button and the time of a running recording: the list keeps its place. */
         fun updateHeaders(context: Context) {
             val ids = ids(context)
             if (ids.isEmpty()) return
@@ -107,7 +110,7 @@ class ListWidgetProvider : AppWidgetProvider() {
             val state = Recorder.state.value
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget_list)
-                header(context, views, store.list(id), state)
+                header(context, views, store.list(id), state, store.width(id))
                 manager.partiallyUpdateAppWidget(id, views)
             }
         }
@@ -134,25 +137,23 @@ class ListWidgetProvider : AppWidgetProvider() {
             skin.tint(views, R.id.widget_feather) { it.gold }
             skin.text(views, R.id.widget_name) { it.ink }
             skin.text(views, R.id.widget_empty) { it.muted }
-            skin.text(views, R.id.widget_running_label) { it.ink }
+            skin.text(views, R.id.widget_running_label) { it.muted }
             skin.text(views, R.id.widget_time) { it.ink }
             // Set here and not only in the layout: the home screen would read the texts in the phone's language, not the app's.
             views.setTextViewText(R.id.widget_empty, context.getString(R.string.widget_empty))
-            views.setTextViewText(R.id.widget_running_label, context.getString(R.string.recording))
             views.setOnClickPendingIntent(R.id.widget_header, Widgets.appIntent(context))
             views.setOnClickPendingIntent(R.id.widget_empty, Widgets.appIntent(context))
             views.setOnClickPendingIntent(R.id.widget_button, Widgets.recordIntent(context))
-            views.setOnClickPendingIntent(R.id.widget_running, Widgets.recordIntent(context))
         }
 
-        /** A narrow widget has no room for the name beside feather and button. */
-        private fun name(context: Context, views: RemoteViews, id: Int) {
-            val width = WidgetStore(context).width(id)
-            views.setTextViewText(R.id.widget_name, if (width in 1 until NAME_FROM_DP) "" else context.getString(R.string.app_name))
-        }
-
-        /** The record button, and while a recording runs the stop button and a line with the running time. */
-        fun header(context: Context, views: RemoteViews, options: ListWidgetOptions, state: RecorderState) {
+        /**
+         * The header: feather, name and record button. While a recording runs the button stops it, and to its left stand
+         * "Recording…" and the running time, in the same line, so that the list below never moves.
+         *
+         * What does not fit into a widget of [widthDp] is left out, in this order: the word, the name, the feather. The time
+         * has digits of one width and a place of one width, so nothing beside it moves while it counts.
+         */
+        fun header(context: Context, views: RemoteViews, options: ListWidgetOptions, state: RecorderState, widthDp: Int) {
             val gold = options.color == ButtonColor.Gold
             if (state.active) {
                 views.setInt(R.id.widget_button, "setBackgroundResource", if (gold) R.drawable.widget_ring_gold else R.drawable.widget_ring_red)
@@ -166,15 +167,47 @@ class ListWidgetProvider : AppWidgetProvider() {
                 val pad = Widgets.dp(context, 9)
                 views.setViewPadding(R.id.widget_button, pad, pad, pad, pad)
             }
-            views.setViewVisibility(R.id.widget_running, if (state.active) View.VISIBLE else View.GONE)
+
+            // All in dp, texts with the phone's font size. The widths of texts are estimates on the generous side.
+            val scale = context.resources.configuration.fontScale
+            val label = context.getString(if (state.paused) R.string.paused else R.string.recording)
+            val timeWidth = TIME_SP * scale * DIGIT_EM * Widgets.timeChars(state.elapsedMs)
+            val labelWidth = TIME_SP * scale * LETTER_EM * label.length + 6
+            var room = ((if (widthDp > 0) widthDp else UNKNOWN_WIDTH_DP) - HEADER_FIXED_DP).toFloat()
+            if (state.active) room -= timeWidth + TIME_MARGINS_DP
+            val feather = room >= FEATHER_DP
+            if (feather) room -= FEATHER_DP
+            val name = room >= NAME_DP * scale + TEXT_MARGIN_DP
+            if (name) room -= NAME_DP * scale + TEXT_MARGIN_DP
+            val word = state.active && room >= labelWidth + TEXT_MARGIN_DP
+
+            views.setViewVisibility(R.id.widget_feather, if (feather) View.VISIBLE else View.GONE)
+            // Without its text the name still fills the room between feather and button.
+            views.setTextViewText(R.id.widget_name, if (name) context.getString(R.string.app_name) else "")
+            views.setViewVisibility(R.id.widget_running_label, if (word) View.VISIBLE else View.GONE)
+            views.setTextViewText(R.id.widget_running_label, label)
+            // Should the word be wider than estimated, it is cut short: time and button keep their place.
+            views.setInt(R.id.widget_running_label, "setMaxWidth", Widgets.dp(context, labelWidth.toInt()))
+            views.setViewVisibility(R.id.widget_time, if (state.active) View.VISIBLE else View.GONE)
+            views.setInt(R.id.widget_time, "setMinWidth", Widgets.dp(context, timeWidth.toInt() + 1))
             Widgets.runningTime(views, R.id.widget_time, state)
-            val skin = WidgetSkin(context, options.theme)
-            if (gold) skin.tint(views, R.id.widget_stop) { it.gold }
-            else views.setInt(R.id.widget_stop, "setColorFilter", context.getColor(R.color.widget_red))
         }
 
-        /** Below this width (dp) the name "Jotter" is left out. */
-        private const val NAME_FROM_DP = 170
+        /** Padding of the header and the record button, dp. */
+        private const val HEADER_FIXED_DP = 60
+        private const val FEATHER_DP = 22
+        /** "Jotter" in the header with room to spare, dp at normal font size. Leaves the name out below a width of 170 dp. */
+        private const val NAME_DP = 80
+        private const val TEXT_MARGIN_DP = 8
+        /** The margins left and right of the running time, dp. */
+        private const val TIME_MARGINS_DP = 18
+        /** Text size of "Recording…" and the time, sp. */
+        private const val TIME_SP = 13
+        /** Width of a digit of the time (a font with digits of one width), and of an average letter, in text sizes. */
+        private const val DIGIT_EM = 0.62f
+        private const val LETTER_EM = 0.6f
+        /** The width assumed until the home screen has told the real one: the smallest the widget is added with. */
+        private const val UNKNOWN_WIDTH_DP = 250
     }
 }
 
