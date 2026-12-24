@@ -26,6 +26,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: fewer rounds with Google Drive: a refresh or several quick changes are synced once, not several times in a row.
 - Android: a new recording goes to Google Drive once, when it is finished, also when it arrives while another one is processed.
 - Windows: changes made while a sync with Google Drive is running go up together right after it, not minutes later.
+- Windows and Android: several stars set in a row go to Google Drive with one sync.
 - Windows: when a run that first makes all transcripts is stopped or the app closes before the titles, the next run continues with those transcripts instead of making them again.
 
 ### Fixed

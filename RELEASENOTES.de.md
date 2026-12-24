@@ -26,6 +26,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: weniger Abgleiche mit Google Drive: ein Aktualisieren oder mehrere schnelle Änderungen werden einmal abgeglichen, nicht mehrmals hintereinander.
 - Android: eine neue Aufnahme geht einmal zu Google Drive, wenn sie fertig ist, auch wenn sie ankommt, während eine andere verarbeitet wird.
 - Windows: Änderungen während eines laufenden Abgleichs mit Google Drive gehen direkt danach gemeinsam hoch, nicht erst Minuten später.
+- Windows und Android: mehrere Sterne hintereinander gehen mit einem Abgleich zu Google Drive.
 - Windows: wird ein Durchlauf, der erst alle Transkripte macht, vor den Titeln gestoppt oder die App geschlossen, macht der nächste mit diesen Transkripten weiter, statt sie neu zu erstellen.
 
 ### Behoben
