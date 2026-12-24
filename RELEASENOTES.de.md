@@ -28,6 +28,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: Änderungen während eines laufenden Abgleichs mit Google Drive gehen direkt danach gemeinsam hoch, nicht erst Minuten später.
 - Windows und Android: mehrere Sterne hintereinander gehen mit einem Abgleich zu Google Drive.
 - Windows: eine neue Aufnahme im Audio-Ordner geht einmal zu Google Drive, wenn sie Titel und Transkript hat, nicht vorher schon so, wie sie aufgenommen wurde.
+- Windows: der Blick nach Google Drive alle 2 Minuten fragt nur noch, ob sich etwas geändert hat; die ganze Liste wird geholt, wenn das so ist, und alle 30 Minuten.
 - Windows: wird ein Durchlauf, der erst alle Transkripte macht, vor den Titeln gestoppt oder die App geschlossen, macht der nächste mit diesen Transkripten weiter, statt sie neu zu erstellen.
 
 ### Behoben

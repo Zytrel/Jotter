@@ -1073,7 +1073,9 @@ public partial class MainWindow : Window
             var sync = new DriveSync(api, d.FolderId, folder, audioHistory: AudioTools.History, stars: stars,
                 backup: settings.OriginalsInDrive ? OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, folder) : null)   // without it, originals stay on this PC only
                 { HoldNew = holdNew };
-            var (report, listing) = await Task.Run(() => sync.SyncWithListingAsync(token));
+            // Nothing new on Drive since the last sync: that sync's listing is still right, and Drive is not asked for it again.
+            var look = await driveSeen.LookAsync(api, d.FolderId, token);
+            var (report, listing) = await Task.Run(() => sync.SyncWithListingAsync(token, look.Known));
             uploadsHeld = report.Held > 0;
             // Another device recorded a new edit status for the open recording (same audio), or its original arrived: show it.
             if (report.Marked + report.Originals > 0 && analyzedNote is { } marked && marked == Selected && NoteFiles.FindAudio(folder, marked) is { } markedPath)
@@ -1093,6 +1095,7 @@ public partial class MainWindow : Window
             // Off the UI thread: both write their file here for every note they take over (many on the first sync of a full folder).
             await Task.Run(() => sources.SyncAsync(api, listing, token));
             if (await Task.Run(() => stars.SyncAsync(api, listing, token))) RefreshRows();
+            if (api.Writes == 0) driveSeen.Keep(d.FolderId, look, listing);   // what this sync changed on Drive is not in its listing
             driveError = null;
             RefreshList();
             return null;
@@ -1171,6 +1174,7 @@ public partial class MainWindow : Window
         finally { scanning = false; runCts.Dispose(); runCts = null; }
     }
 
+    readonly DriveListingCache driveSeen = new();   // the Drive folder as the last sync saw it
     bool driveSyncing;
     string? driveError;        // the last Drive sync failed (offline, signed out, ...): the cloud icon shows it
     bool driveManualSync;      // the user pressed the sync button: a failure is also shown in the strip once

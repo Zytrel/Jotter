@@ -94,7 +94,7 @@ public interface IDriveApi
 }
 
 /// <summary>Google Drive REST API v3 over plain HttpClient (no extra packages).</summary>
-public class DriveClient(Func<CancellationToken, Task<string>> accessToken, HttpClient? http = null, string baseUrl = "https://www.googleapis.com") : IDriveApi
+public class DriveClient(Func<CancellationToken, Task<string>> accessToken, HttpClient? http = null, string baseUrl = "https://www.googleapis.com") : IDriveApi, IDriveChanges
 {
     public AudioEditHistory? AudioHistory { get; init; }
     const string Fields = "id,name,mimeType,size,md5Checksum,sha256Checksum,headRevisionId,createdTime,modifiedTime,properties";
@@ -122,8 +122,12 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
     /// <summary>Told the access token that Drive refused, so that the next request gets a new one (<see cref="GoogleAuth.Forget"/>).</summary>
     public Action<string>? TokenRejected { get; init; }
 
+    /// <summary>How many requests of this client changed something on Drive (or tried to); 0 means Drive is as it was listed.</summary>
+    public int Writes { get; private set; }
+
     async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, HttpContent? content, CancellationToken ct, HttpCompletionOption option = HttpCompletionOption.ResponseContentRead)
     {
+        if (method != HttpMethod.Get) Writes++;   // counted when it starts: a request that failed may have arrived all the same
         // Retries rate limits and short server hiccups a few times, with growing pauses.
         var renewed = false;
         for (var attempt = 0; ; attempt++)
@@ -218,6 +222,23 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
             page = j.TryGetProperty("nextPageToken", out var t) ? t.GetString() : null;
         } while (page != null);
         return result;
+    }
+
+    public async Task<string> StartPageTokenAsync(CancellationToken ct = default)
+    {
+        var j = await GetJsonAsync($"{baseUrl}/drive/v3/changes/startPageToken?supportsAllDrives=true", ct);
+        return j.TryGetProperty("startPageToken", out var t) && t.GetString() is { Length: > 0 } token ? token : throw new IOException("Google Drive did not return a marker for its changes.");
+    }
+
+    /// <summary>One small request: only whether there is a change, not which. More pages or a missing new marker count as "changed".</summary>
+    public async Task<(bool Changed, string? Next)> ChangedSinceAsync(string pageToken, CancellationToken ct = default)
+    {
+        var j = await GetJsonAsync($"{baseUrl}/drive/v3/changes?pageToken={Q(pageToken)}&pageSize=1&fields={Q("nextPageToken,newStartPageToken,changes(fileId)")}" +
+                                   "&includeRemoved=true&supportsAllDrives=true&includeItemsFromAllDrives=true", ct);
+        var any = j.TryGetProperty("changes", out var c) && c.ValueKind == JsonValueKind.Array && c.GetArrayLength() > 0;
+        var more = j.TryGetProperty("nextPageToken", out var n) && n.GetString() is { Length: > 0 };
+        var next = j.TryGetProperty("newStartPageToken", out var s) ? s.GetString() : null;
+        return any || more || string.IsNullOrEmpty(next) ? (true, null) : (false, next);
     }
 
     /// <summary>Name and type of one item ("root" is My Drive); used to check a pasted folder id/link.</summary>

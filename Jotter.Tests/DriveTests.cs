@@ -332,6 +332,18 @@ public class DriveSyncTests : IDisposable
         Assert.Equal("edited here", Encoding.UTF8.GetString(d.Items[id].Data));
     }
 
+    [Fact] public async Task A_sync_that_is_given_the_listing_does_not_ask_drive_for_it()
+    {
+        var d = new FakeDrive(); d.Add("a.m4a", "x");
+        var (first, listing) = await Sync(d).SyncWithListingAsync();
+        Assert.Equal(1, first.Downloaded); Assert.NotNull(listing); Assert.Equal(1, d.Listings);
+        File.WriteAllText(Path.Combine(dir, "new.m4a"), "n");   // what changed here still goes up
+        var (second, after) = await Sync(d).SyncWithListingAsync(known: listing);
+        Assert.Equal(1, second.Uploaded); Assert.Null(after);   // Drive changed: this listing is not right any more
+        Assert.Equal(1, d.Listings);
+        Assert.Equal(["a.m4a", "new.m4a"], d.LiveNames);
+    }
+
     [Fact] public async Task Local_delete_trashes_the_drive_file()
     {
         var d = new FakeDrive(); d.Add("a.m4a", "x"); d.Add("a.txt", "t", "text/plain"); d.Add("other.txt", "o", "text/plain");
@@ -1147,6 +1159,34 @@ public class DriveClientTests
         Assert.Equal(10, files[0].Size); Assert.Equal("abc", files[0].Md5);
         Assert.Equal(2, h.Urls.Count);
         Assert.Contains("in parents", h.Urls[0]);
+    }
+
+    [Fact] public async Task Asking_for_changes_is_one_small_request_and_only_no_change_at_all_counts_as_unchanged()
+    {
+        var answer = """{"changes":[],"newStartPageToken":"t2"}""";
+        var h = new Handler(r => r.RequestUri!.AbsolutePath.EndsWith("/startPageToken") ? Json("""{"startPageToken":"t1"}""") : Json(answer));
+        var c = new DriveClient(_ => Task.FromResult("tok"), new HttpClient(h));
+        Assert.Equal("t1", await c.StartPageTokenAsync());
+        Assert.Equal((false, "t2"), await c.ChangedSinceAsync("t1"));
+        Assert.Contains("/drive/v3/changes?pageToken=t1&pageSize=1&", h.Urls[1]);
+        Assert.Contains("includeRemoved=true", h.Urls[1]);
+        answer = """{"changes":[{"fileId":"x"}],"newStartPageToken":"t3"}""";
+        Assert.Equal((true, null), await c.ChangedSinceAsync("t2"));
+        answer = """{"changes":[],"nextPageToken":"more"}""";   // an empty page with more to come is a change
+        Assert.Equal((true, null), await c.ChangedSinceAsync("t2"));
+        answer = "{}";   // no marker for the next question: nothing to go on
+        Assert.Equal((true, null), await c.ChangedSinceAsync("t2"));
+        Assert.Equal(0, c.Writes);
+    }
+
+    [Fact] public async Task The_client_counts_what_it_changes_on_drive_not_what_it_reads()
+    {
+        var h = new Handler(r => r.Method == HttpMethod.Get ? Json("""{"files":[]}""") : Json("""{"id":"1","name":"n","mimeType":"text/plain","createdTime":"2026-12-03T05:05:00Z","modifiedTime":"2026-12-03T05:05:00Z"}"""));
+        var c = new DriveClient(_ => Task.FromResult("tok"), new HttpClient(h));
+        await c.ListAsync("F");
+        Assert.Equal(0, c.Writes);
+        await c.MarkReadAsync("1"); await c.TrashAsync("1");
+        Assert.Equal(2, c.Writes);
     }
 
     [Fact] public async Task Trash_sends_trashed_true_and_never_deletes()
