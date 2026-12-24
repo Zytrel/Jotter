@@ -117,14 +117,16 @@ public partial class DriveSettingsWindow : Window
     {
         ShowError(null);
         if (CurrentClientId.Length == 0 || CurrentSecret.Length == 0) { ShowError(Strings.Get("DriveNeedClient")); return; }
-        var auth = new GoogleAuth(CurrentClientId, CurrentSecret);
+        // Read before the browser opens: the token belongs to this client, whatever is typed into the fields meanwhile.
+        var (id, tokenClient, typedSecret) = (clientId.Text.Trim(), CurrentClientId, secret.Password);
+        var auth = new GoogleAuth(tokenClient, CurrentSecret);
         signInCts = new CancellationTokenSource();
         signInBtn.IsEnabled = signOutBtn.IsEnabled = false;
         signState.Text = Strings.Get("DriveWaitingBrowser");
         try
         {
             var token = await auth.SignInAsync(url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }), signInCts.Token);
-            Result.ClientId = clientId.Text.Trim(); if (secret.Password.Length > 0 && secret.Password != SecretPlaceholder) Result.ClientSecret = secret.Password; Result.RefreshToken = token; Result.MarkSignedIn(CurrentClientId);
+            Result.ClientId = id; if (typedSecret.Length > 0 && typedSecret != SecretPlaceholder) Result.ClientSecret = typedSecret; Result.RefreshToken = token; Result.MarkSignedIn(tokenClient);
             signedInHere = true;
             var drive = new DriveClient(auth);
             try { Result.AccountHint = await drive.AccountEmailAsync(); } catch (Exception ex) { Log.Info("Reading the Drive account failed: " + ex.Message); }

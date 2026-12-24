@@ -72,6 +72,19 @@ public partial class MainWindow : Window
     bool transcriptDirty, settingTranscript;
     readonly HashSet<string> editedNotes = new();   // edited by hand in this session: Re-transcribe asks first
 
+    string? unreadableNote;   // the open note, while its transcript could not be read (see NotesList_SelectionChanged)
+
+    /// <summary>
+    /// The transcript of a note; "" when it has none. Null when the file is there but cannot be read right now (another program
+    /// holds it): choosing a note or a look at the folder must not end Jotter for that.
+    /// </summary>
+    string? ReadTranscript(string name)
+    {
+        var txt = Path.Combine(folder, name + ".txt");
+        try { return File.Exists(txt) ? File.ReadAllText(txt) : ""; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("Reading the transcript failed for " + name, ex); return null; }
+    }
+
     void SetTranscript(string? note, string text)
     {
         settingTranscript = true; TranscriptBox.Text = text; settingTranscript = false;
@@ -662,13 +675,7 @@ public partial class MainWindow : Window
                 return;
             }
             transcriptDirty = false;
-            if (shownNote != null)
-            {
-                var txt = Path.Combine(folder, shownNote + ".txt");
-                try { SetTranscript(shownNote, File.Exists(txt) ? File.ReadAllText(txt) : ""); }
-                catch (IOException) { SetTranscript(shownNote, ""); }
-                catch (UnauthorizedAccessException) { SetTranscript(shownNote, ""); }
-            }
+            if (shownNote != null) SetTranscript(shownNote, ReadTranscript(shownNote) ?? "");
         }
         if (exiting || settings.CloseAction == "exit") return;
         if (settings.CloseAction == "tray" && scanning && !ConfirmCloseWhileBusy())
@@ -931,7 +938,8 @@ public partial class MainWindow : Window
             if (value != scanningFlag) syncOnly = false;   // whoever starts a run says so if it only syncs
             scanningFlag = value;
             if (!value) lights.Activity = null;
-            UpdateLights();
+            // The end of a run also changes the status text: "off" instead of "idle" when Auto-transcribe was switched off meanwhile.
+            if (ended) UpdateHeader(); else UpdateLights();
             if (ended) Dispatcher.BeginInvoke(() => { if (NotesList.ItemsSource is List<string> shown) StartDurationScan(shown); if (Selected is { } open && Wave.Peaks == null && HasAudio(open)) LoadPeaks(open); });
             if (ended) WakeWaitingAction();
             if (ended) ScheduleModelRelease();
@@ -1852,11 +1860,10 @@ public partial class MainWindow : Window
             if (dotsChanged) RefreshDots();
             // Same notes as shown: re-setting the list would stop playback and reload the transcript (caret jumps) after every
             // processed file. Only pick up a transcript that was written meanwhile for the shown note.
-            if (sel != null && shownNote == sel && !transcriptDirty)
+            if (sel != null && shownNote == sel && !transcriptDirty && ReadTranscript(sel) is { } text)
             {
-                var txt = Path.Combine(folder, sel + ".txt");
-                var text = File.Exists(txt) ? File.ReadAllText(txt) : "";
                 if (text != TranscriptBox.Text) SetTranscript(sel, text);
+                if (unreadableNote == sel) { unreadableNote = null; TranscriptBox.IsReadOnly = false; }   // it can be read now
             }
             UpdateHeader();
             UpdateListHeader();
@@ -2330,9 +2337,12 @@ public partial class MainWindow : Window
         NotePage.Visibility = name == null ? Visibility.Collapsed : Visibility.Visible;
         EmptyPage.Visibility = name == null ? Visibility.Visible : Visibility.Collapsed;
         titleNote = name;
-        if (name == null) { TitleBox.Text = MetaText.Text = ""; SetTranscript(null, ""); total = TimeSpan.Zero; LoadPeaks(null); UpdateSeekUi(); return; }
-        var txt = Path.Combine(folder, name + ".txt");
-        SetTranscript(name, File.Exists(txt) ? File.ReadAllText(txt) : "");
+        if (name == null) { TitleBox.Text = MetaText.Text = ""; SetTranscript(null, ""); unreadableNote = null; total = TimeSpan.Zero; LoadPeaks(null); UpdateSeekUi(); return; }
+        var text = ReadTranscript(name);
+        SetTranscript(name, text ?? "");
+        unreadableNote = text == null ? name : null;
+        // A transcript that cannot be read right now stays closed for typing: an edit would replace the text that is in the file.
+        if (text == null) { TranscriptBox.IsReadOnly = true; SetStatus(Strings.Get("TranscriptReadFailed")); }
 
         // "2026-12-03 0505 (2) - Title": show the title, then date · time · duration · normalized.
         TitleBox.Text = TitleFor(name);

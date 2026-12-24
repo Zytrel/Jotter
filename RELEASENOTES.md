@@ -6,6 +6,13 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
+## Unreleased
+
+### Fixed
+
+- Windows: a transcript that another program holds open no longer ends Jotter when you choose the note. It shows as soon as it can be read.
+- Windows: the status line says "off" right away when Auto-transcribe is switched off during a run.
+
 ## 1.1.4-Alpha2 (2026-12-24)
 
 ### Changed
