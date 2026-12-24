@@ -503,7 +503,7 @@ public sealed partial class MainPresenter
 
     /// <summary>Whether the open note can be deleted right now: not while it is being re-transcribed or replaced.</summary>
     bool canDelete;
-    bool CanDelete { set { canDelete = value; view.CanDelete = value; } }
+    bool CanDelete { set => canDelete = value; }   // nothing to show: the bin of the entry stays and ignores the click
 
     public Task DeleteSelectedAsync() => Selected is { } name ? DeleteAsync(name) : Task.CompletedTask;
 

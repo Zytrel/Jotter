@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- The line "Recording…" in the list widget: a soft grey that works on light and on dark. -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#30808080" />
-    <corners android:radius="14dp" />
-</shape>

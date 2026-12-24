@@ -47,6 +47,10 @@ class RecordWidgetProvider : AppWidgetProvider() {
             Widgets.micButton(context, views, R.id.widget_button, options.color)
             Widgets.runningTime(views, R.id.widget_time, state)
 
+            // Sized to fit into the tile (64 dp across) and into the ring, also once the time shows hours.
+            if (tile) Widgets.timeSize(views, R.id.widget_time, state, short = 18f, long = 14f, longest = 12f)
+            else Widgets.timeSize(views, R.id.widget_time, state, short = 11f, long = 9f, longest = 8f)
+
             if (tile) {
                 skin.tint(views, R.id.widget_bg) { it.bg }
                 views.setInt(R.id.widget_bg, "setImageAlpha", Widgets.alpha(options.transparency))

@@ -53,9 +53,11 @@
 
             <Chronometer
                 android:id="@+id/widget_time"
+                android:fontFamily="monospace"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="@font/newsreader_display"
                 android:includeFontPadding="false"
                 android:textColor="@color/widget_ink"
                 android:textSize="19sp" />

@@ -5,8 +5,9 @@ Notable changes to Jotter for Windows, Android and Wear OS. Newest first. German
 Both files are built into the apps and shown under Settings > Release Notes. Keep them in step: same headings ("## Unreleased" or "## Version (date)") and the same number of entries.
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
+- Windows: the waveform of a note now also shows while Jotter is transcribing. Until now it only appeared after the run.
 
-## Unreleased
+## 1.2.0-Alpha1 (2026-12-24)
 
 ### New
 
@@ -14,16 +15,10 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: a home screen widget with your recordings as a list that scrolls. A tap opens a recording in Jotter.
 - Android: each widget has its own settings with a preview: tile or button, feather, gold or red button, list layout, light or dark colors and how see-through the background is.
 
-### Fixed
-
-- Windows: the waveform of a note now also shows while Jotter is transcribing. Until now it only appeared after the run.
-
-## 1.2.0-Alpha1 (2026-12-24)
-
 ### Changed
 
 - Windows: the program behind the window is now separate from the window itself, as preparation for Linux. Nothing looks or works differently.
-- Windows: every entry of the note list has its own delete button while the mouse is over it. Starred notes show none.
+- Windows: every entry of the note list has its own delete button after the star while the mouse is over it. Starred notes show none. The delete button above the note is gone.
 - Windows: the Auto-transcribe switch no longer shows a long text when the mouse rests on it.
 - Windows: an edited transcript or title is saved with "Save changes" (or Ctrl+S), as on Android, and no longer by itself. Jotter asks before unsaved edits are lost.
 
