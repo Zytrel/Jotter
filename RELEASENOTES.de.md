@@ -10,6 +10,8 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Behoben
 
+- Uhr: die Zeit auf der Kachel läuft während der Aufnahme mit.
+- Uhr: die Kachel fragt vor dem Verwerfen einer Aufnahme nach, wie die App.
 - Android und Uhr: eine am Handy oder unter Windows gelöschte Aufnahme verschwindet auch von der Uhr.
 
 ## 1.1.4-Alpha2 (2026-12-24)
@@ -21,7 +23,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: die lokale KI korrigiert unklare Wörter in langen Transkripten schneller.
 - Android: das Handy meldet sich nur noch bei der Uhr, wenn sich Titel, Transkript oder Audio wirklich geändert haben.
 - Uhr: der Fortschrittskreis im Player läuft hinter der Spitze weich aus.
-- Uhr: Wischen nach unten in den Einstellungen führt zurück zum Startbildschirm.
+- Uhr: Wischen nach unten im Menü führt zurück zum Startbildschirm.
 
 ### Behoben
 

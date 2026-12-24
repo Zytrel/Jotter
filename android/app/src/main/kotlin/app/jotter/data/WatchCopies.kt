@@ -43,7 +43,8 @@ class WatchCopies(context: Context) {
     fun flushed(folder: String, from: String, to: String) = change({ it.pending && it.name == from }) { it.copy(name = to, pending = false, folder = folder) }
 
     /**
-     * A person deleted the recording, here or on another device: the copy on the watch goes too. The entry stays until the watch
+     * The recording was deleted in Jotter, here or on another device, by a person or because no speech was found in it: the copy
+     * on the watch goes too. The entry stays until the watch
      * was told ([WatchReturn]), which may be later when the watch is out of reach. An older entry that was never matched to its
      * file is not proof enough and stays as it is.
      */

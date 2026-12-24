@@ -161,11 +161,11 @@ class NoteStore(private val context: Context, val treeUri: String) {
         return true
     }
 
-    /** [byUser]: a person deleted it, so the copy a watch kept goes too. Otherwise (no speech found) the watch keeps what it has. */
-    fun delete(note: Note, byUser: Boolean = true) {
+    /** Deletes the recording for good; the copy a watch kept goes too. */
+    fun delete(note: Note) {
         note.audio.delete()
         note.transcript?.delete()
-        WatchCopies(context).run { if (byUser) deleted(treeUri, note.fileName) else removed(treeUri, note.fileName) }
+        WatchCopies(context).deleted(treeUri, note.fileName)
     }
 
     // --- Recently deleted ---

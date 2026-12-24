@@ -37,8 +37,8 @@ object WearReplace {
     const val CHECK_PATH = "/jotter/check/v1"
 
     /**
-     * Phone to watch, payload the id: a person deleted this recording on the phone or another device, so the copy the watch kept
-     * goes too. The watch answers [GONE_PATH] once it does not have it (any more); a recording it has not handed over yet stays.
+     * Phone to watch, payload the id: this recording was deleted on the phone or another device, so the copy the watch kept goes
+     * too. The watch answers [GONE_PATH] once it does not have it (any more); a recording it has not handed over yet stays.
      */
     const val DELETE_PATH = "/jotter/delete/v1"
 

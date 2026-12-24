@@ -8,7 +8,7 @@ data class WatchCopy(
     /** The file that last failed the check of an entry without a folder ([missKey]). */
     val miss: String = "",
     /**
-     * When a person deleted the recording here (0: it is there). All that is left to do for it is to tell the watch, so that its
+     * When the recording was deleted here (0: it is there). All that is left to do for it is to tell the watch, so that its
      * copy goes too; it belongs to no file any more.
      */
     val deleted: Long = 0,
