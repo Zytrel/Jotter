@@ -32,6 +32,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Uhr: die Uhrzeit blitzt beim Zurückwischen in eine gescrollte Aufnahmenliste nicht mehr auf; sie blendet weich ein und aus.
 - Uhr: der Titel im Player flackert nach dem Zurückwischen aus dem Transkript nicht mehr.
 - Uhr: der Start einer Aufnahme über die Kachel zeigt keine kurze Überblendung mehr.
+- Uhr: der große Knopf verschiebt sich beim Start einer Aufnahme nicht mehr um ein paar Pixel, in der App und auf der Kachel.
 
 ## 1.1.4-Alpha1 (2026-12-23)
 

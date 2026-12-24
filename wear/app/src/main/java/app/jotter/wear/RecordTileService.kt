@@ -88,15 +88,16 @@ class RecordTileService : TileService() {
         } else if (state.recording) {
             column
                 .addContent(controls(state))
-                .addContent(spacer(8f))
-                .addContent(time(state))
+                .addContent(under(8f, time(state)))
         } else {
             column
                 .addContent(disc(ICON_MIC, R.string.record, clickable(state)))
-                .addContent(spacer(10f))
                 .addContent(
-                    if (state.failed) label(TEXT_FAILED, R.drawable.tile_failed, R.string.recording_failed)
-                    else label(TEXT_READY, R.drawable.tile_ready, R.string.ready_to_start),
+                    under(
+                        10f,
+                        if (state.failed) label(TEXT_FAILED, R.drawable.tile_failed, R.string.recording_failed)
+                        else label(TEXT_READY, R.drawable.tile_ready, R.string.ready_to_start),
+                    ),
                 )
         }
         return LayoutElementBuilders.Box.Builder()
@@ -115,6 +116,23 @@ class RecordTileService : TileService() {
             .addContent(column.build())
             .build()
     }
+
+    /**
+     * What stands under the big button, in the same fixed room as in the app, so that the button does not move when a
+     * recording starts: the lettering and the time are not the same height.
+     */
+    private fun under(gap: Float, content: LayoutElementBuilders.LayoutElement): LayoutElementBuilders.LayoutElement =
+        LayoutElementBuilders.Box.Builder()
+            .setHeight(dp(UNDER_BUTTON_DP.toFloat()))
+            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_TOP)
+            .addContent(
+                LayoutElementBuilders.Column.Builder()
+                    .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+                    .addContent(spacer(gap))
+                    .addContent(content)
+                    .build(),
+            )
+            .build()
 
     /** A text image at its own size, read out as [description]. */
     private fun label(id: String, drawable: Int, description: Int): LayoutElementBuilders.LayoutElement =

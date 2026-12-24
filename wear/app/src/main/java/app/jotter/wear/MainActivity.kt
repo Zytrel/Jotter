@@ -129,6 +129,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
@@ -253,6 +255,9 @@ private val Graphite = Color(0xFF1B1D20)
 private val Ink = Color(0xFFECEAE4)
 private val Bin = Color(0xFF35383D)
 private val Discard = Color(0xFFE0867C)
+
+/** Room under the big button of the main screen, the same on the tile. */
+internal const val UNDER_BUTTON_DP = 32
 
 /** How far the crown turns for one step of volume. */
 private const val VOLUME_STEP_PX = 48f
@@ -618,12 +623,13 @@ private fun MainContent(
         }
         if (!state.recording) {
             RoundButton(R.drawable.ic_mic, R.string.record, 76, 40, onClick = onRecord)
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = stringResource(if (state.failed) R.string.recording_failed else R.string.ready_to_start),
-                style = MaterialTheme.typography.title3,
-                textAlign = TextAlign.Center,
-            )
+            UnderButton(gap = 10) {
+                Text(
+                    text = stringResource(if (state.failed) R.string.recording_failed else R.string.ready_to_start),
+                    style = MaterialTheme.typography.title3,
+                    textAlign = TextAlign.Center,
+                )
+            }
             return@Column
         }
         if (confirmDiscard) {
@@ -635,7 +641,12 @@ private fun MainContent(
             }
             return@Column
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Wider than the column on a small watch: unbounded, or the big button would be pushed off the middle.
+        Row(
+            modifier = Modifier.wrapContentWidth(unbounded = true),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             SideButton(R.drawable.ic_delete_outline, R.string.discard, danger = true) { confirmDiscard = true }
             RoundButton(
                 if (state.paused) R.drawable.ic_play else R.drawable.ic_pause,
@@ -647,8 +658,24 @@ private fun MainContent(
             )
             SideButton(R.drawable.ic_check, R.string.save, onClick = onSave)
         }
-        Spacer(Modifier.height(8.dp))
-        Text(formatElapsed(elapsed), style = MaterialTheme.typography.title2, color = GoldText, textAlign = TextAlign.Center)
+        UnderButton(gap = 8) {
+            Text(formatElapsed(elapsed), style = MaterialTheme.typography.title2, color = GoldText, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/**
+ * What stands under the big button. It always takes the same room, whatever is in it, so that the button stays exactly where
+ * it is when a recording starts: "Ready to start" and the elapsed time are not the same height.
+ */
+@Composable
+private fun UnderButton(gap: Int, content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier.height(UNDER_BUTTON_DP.dp).wrapContentHeight(Alignment.Top, unbounded = true),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.height(gap.dp))
+        content()
     }
 }
 
