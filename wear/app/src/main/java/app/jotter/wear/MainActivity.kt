@@ -100,8 +100,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.wear.compose.material.Button
-import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.Colors
 import androidx.wear.compose.material.ChipDefaults
@@ -252,9 +250,9 @@ private val GoldHigh = Color(0xFFF0CB7A)
 private val GoldLow = Color(0xFFC4903A)
 private val GoldText = Color(0xFFE6BC66)
 private val Graphite = Color(0xFF1B1D20)
-private val Raised = Color(0xFF2B2E32)
 private val Ink = Color(0xFFECEAE4)
 private val Bin = Color(0xFF35383D)
+private val Discard = Color(0xFFE0867C)
 
 /** How far the crown turns for one step of volume. */
 private const val VOLUME_STEP_PX = 48f
@@ -548,7 +546,7 @@ private fun Screen(
 }
 
 /**
- * Idle: big gold mic and "Ready to start". Recording: X, big pause/resume, check, and the elapsed time below. At the bottom a
+ * Idle: big gold mic and "Ready to start". Recording: bin, big pause/resume, check, and the elapsed time below. At the bottom a
  * small sign that swiping up brings the menu; a tap on it opens the menu too.
  */
 @Composable
@@ -633,12 +631,12 @@ private fun MainContent(
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 SideButton(R.drawable.ic_close, android.R.string.cancel) { confirmDiscard = false }
-                SideButton(R.drawable.ic_check, R.string.discard) { confirmDiscard = false; onDiscard() }
+                SideButton(R.drawable.ic_delete_outline, R.string.discard, danger = true) { confirmDiscard = false; onDiscard() }
             }
             return@Column
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            SideButton(R.drawable.ic_close, R.string.discard) { confirmDiscard = true }
+            SideButton(R.drawable.ic_delete_outline, R.string.discard, danger = true) { confirmDiscard = true }
             RoundButton(
                 if (state.paused) R.drawable.ic_play else R.drawable.ic_pause,
                 if (state.paused) R.string.resume else R.string.pause,
@@ -709,24 +707,42 @@ private fun RoundButton(icon: Int, description: Int, size: Int, iconSize: Int, p
     }
 }
 
+/**
+ * The small buttons beside the big one and under a question, made like the player's volume buttons: a dark disc with a fine
+ * rim and a soft shadow that sinks a little when pressed. [danger] is for throwing something away: rim and icon in a quiet red.
+ */
 @Composable
-private fun SideButton(
-    icon: Int,
-    description: Int,
-    background: Color = Raised,
-    tint: Color = Ink,
-    onClick: () -> Unit,
-) {
-    Button(
-        onClick = onClick,
-        modifier = Modifier.requiredSize(36.dp),
-        colors = ButtonDefaults.buttonColors(backgroundColor = background),
+private fun SideButton(icon: Int, description: Int, danger: Boolean = false, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val press by animateFloatAsState(if (pressed) 0.92f else 1f, tween(90), label = "press")
+    val label = stringResource(description)
+    val accent = if (danger) Discard else Gold
+    Box(
+        modifier = Modifier
+            .requiredSize(36.dp)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
     ) {
+        // The shadow reaches a little beyond the 36 dp; nothing clips it.
+        Canvas(Modifier.fillMaxSize()) {
+            val r = size.minDimension / 2 * press
+            drawCircle(Color(0x4D000000), r + 1.5.dp.toPx(), center + Offset(0f, 2.dp.toPx()))
+            val fill = when {
+                !pressed -> listOf(Color(0xFF3A3D43), Color(0xFF24272B))
+                danger -> listOf(Color(0xFF4A3838), Color(0xFF362828))
+                else -> listOf(Color(0xFF4A4538), Color(0xFF363226))
+            }
+            drawCircle(Brush.verticalGradient(fill, center.y - r, center.y + r), r)
+            val rim = if (pressed) 0.9f else if (danger) 0.5f else 0.4f
+            drawCircle(accent.copy(alpha = rim), r - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
+        }
         Icon(
             painter = painterResource(icon),
-            contentDescription = stringResource(description),
-            modifier = Modifier.size(22.dp),
-            tint = tint,
+            contentDescription = null,
+            modifier = Modifier.size(if (danger) 20.dp else 22.dp),
+            tint = if (danger) Discard else GoldText,
         )
     }
 }
@@ -988,7 +1004,7 @@ private fun NoteRow(note: WatchNote, today: LocalDate, canDelete: Boolean, onOpe
         ) {
             Box(Modifier.size(36.dp).background(Bin, CircleShape), contentAlignment = Alignment.Center) {
                 Icon(
-                    painterResource(R.drawable.ic_delete),
+                    painterResource(R.drawable.ic_delete_outline),
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                     tint = if (canDelete) Ink else Ink.copy(alpha = 0.38f),
@@ -1452,11 +1468,7 @@ private fun DeletePage(sent: Boolean, onCancel: () -> Unit, onDelete: () -> Unit
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             SideButton(R.drawable.ic_close, android.R.string.cancel, onClick = onCancel)
-            if (sent) {
-                SideButton(R.drawable.ic_check, R.string.delete, onClick = onDelete)
-            } else {
-                SideButton(R.drawable.ic_delete, R.string.delete, background = MaterialTheme.colors.error, tint = Graphite, onClick = onDelete)
-            }
+            SideButton(R.drawable.ic_delete_outline, R.string.delete, danger = true, onClick = onDelete)
         }
     }
 }

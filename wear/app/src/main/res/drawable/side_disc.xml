@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The small side button for the tile, without its icon (shadow, dark disc, fine rim). The app draws the same with Compose (SideButton). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="44dp" android:height="44dp" android:viewportWidth="44" android:viewportHeight="44">
+    <path android:pathData="M22,24m-19.5,0a19.5,19.5 0,1 1,39 0a19.5,19.5 0,1 1,-39 0" android:fillColor="#4D000000" />
+    <path android:pathData="M22,22m-18,0a18,18 0,1 1,36 0a18,18 0,1 1,-36 0">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="22" android:startY="4" android:endX="22" android:endY="40">
+                <item android:offset="0" android:color="#FF3A3D43" />
+                <item android:offset="1" android:color="#FF24272B" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M22,22m-17.5,0a17.5,17.5 0,1 1,35 0a17.5,17.5 0,1 1,-35 0" android:strokeColor="#66E0B050" android:strokeWidth="1" />
+</vector>
