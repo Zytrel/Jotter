@@ -696,7 +696,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (drive.enabled) {
                     lock.withLock {
                         val store = withContext(Dispatchers.IO) { store() } ?: return@withLock
-                        drive.sync(store, _state.value.settings.trash, _state.value.settings.keepsOriginalsInDrive)
+                        drive.sync(store, _state.value.settings.trash, _state.value.settings.keepsOriginalsInDrive, fresh = true)
                     }
                 }
             } finally {
@@ -735,6 +735,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 drive.sync(store, _state.value.settings.trash, _state.value.settings.keepsOriginalsInDrive)
             } finally { lock.unlock() }
         }
+    }
+
+    private var pollJob: Job? = null
+
+    /**
+     * The app came on screen or left it. While it is on screen it looks at Drive every 2 minutes, like the Windows app, so
+     * that what another device changed shows without leaving the app. Every sync is such a look: the next one by the clock
+     * is due 2 minutes after the last sync ended, whatever started that one. Off screen the background worker looks.
+     */
+    fun onScreen(visible: Boolean) {
+        pollJob?.cancel()
+        pollJob = null
+        if (!visible) return
+        pollJob = viewModelScope.launch {
+            var wait = DRIVE_POLL_MS   // coming on screen syncs by itself (see MainActivity.onStart)
+            while (true) {
+                kotlinx.coroutines.delay(wait)
+                val since = android.os.SystemClock.elapsedRealtime() - drive.lastRun
+                wait = if (drive.lastRun != 0L && since in 0 until DRIVE_POLL_MS) DRIVE_POLL_MS - since else { drivePoll(); DRIVE_POLL_MS }
+            }
+        }
+    }
+
+    /**
+     * The look at Drive by the clock. Left out while Drive is off, the phone is offline, or something that ends with a sync of
+     * its own is busy or waiting; also while a recording or an audio edit runs. With nothing new on Drive it costs one small
+     * request and changes nothing here. What it brings is listed (see [DriveManager.localChanges]), and new recordings among it are processed.
+     */
+    private suspend fun drivePoll() {
+        if (!drive.enabled || !online.value || syncWaiting || syncOwed || job?.isActive == true || refreshRun?.isActive == true) return
+        if (drive.state.value.syncing || drive.state.value.needsSignIn || _state.value.audioBusy || Recorder.state.value.active) return
+        if (!lock.tryLock()) return   // a processing run (here or in the background worker) is busy: it syncs when it is done
+        val report = try {
+            val store = withContext(Dispatchers.IO) { store() } ?: return
+            drive.sync(store, _state.value.settings.trash, _state.value.settings.keepsOriginalsInDrive)
+        } finally { lock.unlock() }
+        if ((report?.downloaded ?: 0) > 0) refresh(process = true, sync = false)   // a new recording may be among it; only what the processing changes goes up again
     }
 
     /** [launchConsent] opens Google's account and consent screen; it is not called when access was already granted. */
@@ -842,6 +879,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val PURGE_EVERY_MS = 60L * 60 * 1000
         /** How long a sync after a star waits for the next star. */
         const val SYNC_SETTLE_MS = 2000L
+        /** How often the app looks at Drive while it is on screen; the Windows app uses the same time. */
+        const val DRIVE_POLL_MS = 2L * 60 * 1000
         /** How long a recording written by another app is left alone: it may still be growing. */
         const val SETTLE_MS = NoteStore.SETTLE_MS
     }

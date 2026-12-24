@@ -16,6 +16,8 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 - Windows: every entry of the note list has its own delete button while the mouse is over it. Starred notes show none.
 - Windows: the Auto-transcribe switch no longer shows a long text when the mouse rests on it.
 - Windows: an edited transcript or title is saved with "Save changes" (or Ctrl+S), as on Android, and no longer by itself. Jotter asks before unsaved edits are lost.
+- Android: while the app is open it looks at Google Drive every 2 minutes, like Windows, so changes from other devices show without leaving the app. With nothing new on Drive this is one small request.
+- Android: in the background the app syncs with Google Drive about every 30 minutes instead of once an hour.
 
 ### Fixed
 

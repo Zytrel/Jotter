@@ -121,8 +121,36 @@ class DriveApi(
     private val token: () -> String,
     private val baseUrl: String = "https://www.googleapis.com",
     private val http: OkHttpClient = OkHttpClient.Builder().callTimeout(10, TimeUnit.MINUTES).readTimeout(2, TimeUnit.MINUTES).build(),
-) : RemoteDrive {
+) : RemoteDrive, DriveChanges {
     private val json = Json { ignoreUnknownKeys = true }
+
+    /**
+     * How many requests that change something on Drive this client started (counted at the start: one that failed may have
+     * arrived all the same). A sync that wrote nothing leaves the folder as its listing says (see [DriveListingCache]).
+     */
+    val writes: Int get() = written.get()
+    private val written = java.util.concurrent.atomic.AtomicInteger()
+
+    override fun startPageToken(): String =
+        getJson("$baseUrl/drive/v3/changes/startPageToken?supportsAllDrives=true")["startPageToken"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }
+            ?: throw DriveException("Google Drive did not return a marker for its changes.")
+
+    /** One small request: only whether there is a change, not which. More pages or a missing new marker count as "changed". */
+    override fun changedSince(pageToken: String): String? {
+        val url = "$baseUrl/drive/v3/changes".toHttpUrl().newBuilder()
+            .addQueryParameter("pageToken", pageToken)
+            .addQueryParameter("pageSize", "1")
+            .addQueryParameter("fields", "nextPageToken,newStartPageToken,changes(fileId)")
+            .addQueryParameter("includeRemoved", "true")
+            .addQueryParameter("supportsAllDrives", "true")
+            .addQueryParameter("includeItemsFromAllDrives", "true")
+            .build()
+        val o = getJson(url.toString())
+        val any = (o["changes"] as? kotlinx.serialization.json.JsonArray)?.isNotEmpty() == true
+        val more = !o["nextPageToken"]?.jsonPrimitive?.contentOrNull.isNullOrEmpty()
+        val next = o["newStartPageToken"]?.jsonPrimitive?.contentOrNull
+        return if (any || more || next.isNullOrEmpty()) null else next
+    }
 
     /**
      * For uploads and downloads: no limit for the whole call, because a long recording on a slow line takes longer than any
@@ -315,6 +343,7 @@ class DriveApi(
 
     private fun execute(b: Request.Builder, client: OkHttpClient = http): String {
         val req = b.header("Authorization", "Bearer " + token()).build()
+        if (req.method != "GET") written.incrementAndGet()
         client.newCall(req).execute().use { r ->
             val text = r.body?.string().orEmpty()
             if (!r.isSuccessful) throw DriveException(errorText(r.code, text), r.code)

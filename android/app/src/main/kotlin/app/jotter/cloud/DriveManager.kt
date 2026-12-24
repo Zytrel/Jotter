@@ -9,6 +9,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import app.jotter.core.DriveApi
+import app.jotter.core.DriveListingCache
 import app.jotter.core.DriveSync
 import app.jotter.core.DriveSyncReport
 import app.jotter.core.LocalFile
@@ -56,6 +57,12 @@ data class DriveUiState(
 class DriveManager private constructor(private val app: Application) {
     private val store = DriveStore(app)
     private val lock = Mutex()
+    /** The Drive folder as the last sync saw it: a look that finds nothing new on Drive does not read the folder again. */
+    private val seen = DriveListingCache(log = { android.util.Log.i("Jotter", it) })
+
+    /** When the last sync ended, whether it went through or not ([android.os.SystemClock.elapsedRealtime]); 0 = not since the app started. */
+    @Volatile var lastRun = 0L
+        private set
     private fun audio() = store.entries().values.filter { it.audioMark.isNotEmpty() }.associate { it.name to SyncedAudio(it.audioMark, it.audioOrigin, it.sha256) }
     private val _state = MutableStateFlow(DriveUiState(store.enabled, store.email, lastSync = store.lastSync, audio = audio()))
     val state: StateFlow<DriveUiState> = _state.asStateFlow()
@@ -90,6 +97,7 @@ class DriveManager private constructor(private val app: Application) {
     private suspend fun activate(token: String) {
         val email = withContext(Dispatchers.IO) { DriveApi({ token }).accountEmail() }
         store.clear()
+        seen.drop()
         store.enabled = true
         store.email = email
         _state.value = DriveUiState(signedIn = true, email = email)
@@ -99,6 +107,7 @@ class DriveManager private constructor(private val app: Application) {
     /** Forgets the account here. Nothing on Drive is touched; the app's access can also be removed in the Google account settings. */
     fun signOut() {
         store.clear()
+        seen.drop()
         unschedule()
         _state.value = DriveUiState()
     }
@@ -122,12 +131,14 @@ class DriveManager private constructor(private val app: Application) {
     /**
      * Mirrors the audio folder with the Drive folder in both directions (see [DriveSync]). Safe to call often: runs one at a time.
      * Returns null when Drive is off or the run failed (the error is in [state]).
+     * With [fresh] the Drive folder is read in any case (the user asked for the refresh), also when Drive reports no change.
      */
-    suspend fun sync(store: NoteStore, toTrash: Boolean, keepOriginals: Boolean): DriveSyncReport? {
+    suspend fun sync(store: NoteStore, toTrash: Boolean, keepOriginals: Boolean, fresh: Boolean = false): DriveSyncReport? {
         if (!this.store.enabled) return null
         return lock.withLock {
             _state.update { it.copy(syncing = true, error = null) }
             try {
+                if (fresh) seen.drop()
                 val report = withContext(Dispatchers.IO) { run(store, toTrash, keepOriginals) }
                 this.store.lastSync = System.currentTimeMillis()
                 val marks = withContext(Dispatchers.IO) { audio() }
@@ -136,7 +147,10 @@ class DriveManager private constructor(private val app: Application) {
                 if (report.notesChanged) WatchReturn.request(app)
                 report
             } catch (e: Exception) { fail(e); null }
-            finally { _state.update { it.copy(syncing = false) } }   // also when cancelled: "syncing" must not stay on
+            finally {
+                lastRun = android.os.SystemClock.elapsedRealtime()
+                _state.update { it.copy(syncing = false) }   // also when cancelled: "syncing" must not stay on
+            }
         }
     }
 
@@ -148,16 +162,20 @@ class DriveManager private constructor(private val app: Application) {
         val api = DriveApi({ token })
         val entries = store.entries()
         var folder = store.folderId
-        if (folder.isEmpty() || !api.folderUsable(folder)) {
+        // Nothing new on Drive since the last sync: that sync's listing is still right and Drive is not asked for it again.
+        // The folder is there then, too: its removal would be a change.
+        var look = if (folder.isEmpty()) null else seen.look(api, folder)
+        if (look?.known == null && (folder.isEmpty() || !api.folderUsable(folder))) {
             // First run, or the folder was deleted on Drive: use a fresh one; everything here is uploaded again, nothing is removed.
             folder = api.findOrCreateFolder(DriveApi.FOLDER_NAME)
             store.folderId = folder
             entries.clear()
             store.saveEntries(entries)
+            look = null
         }
         val problems = store.problems.toMutableMap()
         val (report, listed) = try {
-            DriveSync(api, SafLocalFolder(app, noteStore, toTrash, keepOriginals), folder, entries, { store.saveEntries(entries) }, problems = problems, stars = Stars(app)).runWithListing()
+            DriveSync(api, SafLocalFolder(app, noteStore, toTrash, keepOriginals), folder, entries, { store.saveEntries(entries) }, problems = problems, stars = Stars(app)).runWithListing(look?.known)
         } finally { if (problems != store.problems) store.problems = problems }
         val listing = listed ?: api.list(folder)   // the sync changed files on Drive: ask once for both steps below
         // Notes opened here are marked on Drive; notes opened on another device lose their dot here.
@@ -165,21 +183,27 @@ class DriveManager private constructor(private val app: Application) {
         val dotsCleared = unread.applyRead(ReadMarks.sync(api, folder, unread.opened(), listing))
         TranscriptSources(app).sync(api, listing)
         val starsChanged = Stars(app).sync(api, listing)
+        if (look != null && api.writes == 0) seen.keep(folder, look, listing)   // what this sync changed on Drive is not in its listing
         return if (dotsCleared || starsChanged) report.copy(dotsCleared = true) else report
     }
 
-    /** Background run about once an hour, only with a network connection. */
+    /**
+     * Background run about every 30 minutes, only with a network connection (Android may move it to save power).
+     * UPDATE, not KEEP: an installation that was scheduled with the earlier period of one hour gets the new one, and the
+     * time of the next run is not started over each time the app starts.
+     */
     fun schedule() {
-        val request = PeriodicWorkRequestBuilder<DriveSyncWorker>(1, TimeUnit.HOURS)
+        val request = PeriodicWorkRequestBuilder<DriveSyncWorker>(BACKGROUND_MINUTES, TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
-        WorkManager.getInstance(app).enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+        WorkManager.getInstance(app).enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
     private fun unschedule() { WorkManager.getInstance(app).cancelUniqueWork(WORK_NAME) }
 
     companion object {
         private const val WORK_NAME = "drive-sync"
+        private const val BACKGROUND_MINUTES = 30L
 
         @Volatile private var instance: DriveManager? = null
 
