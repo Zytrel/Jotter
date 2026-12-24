@@ -16,6 +16,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         app.jotter.data.WearProcessWorker.appOpen--
+        vm.onScreen(false)
         // The microphone may have been allowed meanwhile: the widgets then record without opening the app.
         Widgets.updateAll(this)
         super.onStop()
@@ -50,5 +51,6 @@ class MainActivity : ComponentActivity() {
         app.jotter.data.WearProcessWorker.appOpen++
         // While the app is on screen the view model processes; otherwise the background worker does.
         vm.refresh(process = true)
+        vm.onScreen(true)   // from here on a look at Drive every 2 minutes
     }
 }

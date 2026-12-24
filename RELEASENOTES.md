@@ -21,6 +21,8 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: every entry of the note list has its own delete button after the star while the mouse is over it. Starred notes show none. The delete button above the note is gone.
 - Windows: the Auto-transcribe switch no longer shows a long text when the mouse rests on it.
 - Windows: an edited transcript or title is saved with "Save changes" (or Ctrl+S), as on Android, and no longer by itself. Jotter asks before unsaved edits are lost.
+- Android: while the app is open it looks at Google Drive every 2 minutes, like Windows, so changes from other devices show without leaving the app. With nothing new on Drive this is one small request.
+- Android: in the background the app syncs with Google Drive about every 30 minutes instead of once an hour.
 
 ### Fixed
 

@@ -180,4 +180,46 @@ class DriveTest {
             assertFailsWith<java.io.IOException> { api.list("F") }
         }
     }
+
+    @Test fun theChangesAreAskedForWithOneSmallRequest() {
+        MockWebServer().use { s ->
+            val api = DriveApi({ "t" }, s.url("/").toString().trimEnd('/'))
+            s.enqueue(MockResponse().setBody("""{"startPageToken":"41"}"""))
+            assertEquals("41", api.startPageToken())
+            assertTrue(s.takeRequest().path!!.startsWith("/drive/v3/changes/startPageToken"))
+
+            s.enqueue(MockResponse().setBody("""{"newStartPageToken":"41","changes":[]}"""))
+            assertEquals("41", api.changedSince("41"))   // nothing changed: the marker for the next question
+            val asked = s.takeRequest().requestUrl!!
+            assertEquals("41", asked.queryParameter("pageToken"))
+            assertEquals("1", asked.queryParameter("pageSize"))
+            assertEquals("true", asked.queryParameter("includeRemoved"))
+
+            s.enqueue(MockResponse().setBody("""{"newStartPageToken":"42","changes":[{"fileId":"X"}]}"""))
+            assertEquals(null, api.changedSince("41"))
+            s.enqueue(MockResponse().setBody("""{"nextPageToken":"P2","changes":[]}"""))
+            assertEquals(null, api.changedSince("41"))   // more pages
+            s.enqueue(MockResponse().setBody("""{"changes":[]}"""))
+            assertEquals(null, api.changedSince("41"))   // no marker to go on with
+            s.enqueue(MockResponse().setBody("""{}"""))
+            assertFailsWith<DriveException> { api.startPageToken() }
+        }
+    }
+
+    @Test fun onlyRequestsThatChangeDriveCountAsWrites() {
+        MockWebServer().use { s ->
+            val api = DriveApi({ "t" }, s.url("/").toString().trimEnd('/'))
+            s.enqueue(MockResponse().setBody("""{"files":[]}"""))
+            s.enqueue(MockResponse().setBody("""{"newStartPageToken":"1"}"""))
+            s.enqueue(MockResponse().setBody("hello"))
+            api.list("F"); api.changedSince("1"); api.download("X", java.io.ByteArrayOutputStream())
+            assertEquals(0, api.writes)
+            s.enqueue(MockResponse().setBody("""{"id":"X"}"""))
+            api.markRead("X")
+            assertEquals(1, api.writes)
+            s.enqueue(MockResponse().setResponseCode(500).setBody("{}"))
+            assertFailsWith<DriveException> { api.setStar("X", "1") }   // it may have arrived all the same
+            assertEquals(2, api.writes)
+        }
+    }
 }
