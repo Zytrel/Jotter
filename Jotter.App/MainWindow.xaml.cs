@@ -295,6 +295,9 @@ public partial class MainWindow : Window
     }
 
     bool plannedGpu;   // set when the services are created: the device the local speech model will use
+    static bool SmallCard => Gpu?.VramMb < 6000;   // too small for the speech model and the text model together
+    volatile Task? cardFreed;      // a replaced text model letting go of the card
+    bool timingsChanged;           // measured text model times wait to be saved with the settings
     volatile bool loadTextAhead;   // set there too: the local text model is on the CPU and has a title to make after each transcript
     readonly StatusLights lights = new();
 
@@ -1220,6 +1223,8 @@ public partial class MainWindow : Window
         public NoteProcessor Proc = null!;
         public HostedTranscriber Whisper = null!;
         public HostedLlm? Llm;
+        /// <summary>The models take turns on the card: a run makes all transcripts first, then all titles.</summary>
+        public bool Collect;
         public readonly List<string> Warnings = [];
         // Whisper and the AI model are shared between runs (see CreateServices) and are not disposed with the run.
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -1343,11 +1348,12 @@ public partial class MainWindow : Window
     void CloudFailed(bool text) => Dispatcher.InvokeAsync(() => { lights.MarkCloudFailed(text); UpdateLights(); });
 
     /// <param name="onlineOnly">No local speech model in place of the online service, and no questions (<see cref="RedoOnlineAsync"/>).</param>
-    Services CreateServices(bool onlineOnly = false)
+    /// <param name="waiting">How many notes of this run get a title: with many, "Automatic" may put the text model on a small card.</param>
+    Services CreateServices(bool onlineOnly = false, int waiting = 1)
     {
         releaseTimer?.Stop();   // the models are about to be used: the idle time starts again after this run
         var s = new Services();
-        void Warn(string w) { lock (s.Warnings) s.Warnings.Add(w); }
+        void Warn(string w) { lock (s.Warnings) if (!s.Warnings.Contains(w)) s.Warnings.Add(w); }
         currentWarn = Warn;
         var (modelId, device, cpuModel) = PlannedWhisper();
         var autoDevice = settings.WhisperDevice == "auto";
@@ -1370,6 +1376,11 @@ public partial class MainWindow : Window
             whisperCache = new HostedTranscriber(Helper, ModelsDir, settings.SpeechLanguage, WhisperModels.Get(modelId).Type, Report, AskRepair, device,
                 cpuModel: cpuModel == null ? null : WhisperModels.Get(cpuModel).Type,
                 onRun: () => { if (loadTextAhead) llmCache?.Preload(); },
+                makeRoom: async () =>
+                {
+                    if (cardFreed is { } freed) await freed;
+                    if (SmallCard && llmCache is { UsesGpu: true } l) await l.UnloadAsync();
+                },
                 onGpuFailed: (_, hung) =>
                 {
                     Dispatcher.InvokeAsync(() => { lights.MarkGpuFailed(); UpdateLights(); });
@@ -1392,12 +1403,28 @@ public partial class MainWindow : Window
                 });
         }
         s.Whisper = whisperCache;
-        // Speech and title model do not fit into a small card together (turbo plus title model ran several times slower on 4 GB):
-        // there the title model runs on the CPU whenever the speech model uses the card. Taking turns on the card is no way
-        // out: measured on a GTX 970, loading the title model onto it takes 35 s each time, against 10 s for a title on the CPU.
-        var llmOnGpu = device == WhisperDevice.Cpu || !(Gpu?.VramMb < 6000);
-        if (llmCache != null && (!settings.UseLlm || llmCache.Failed || llmCache.UsesGpu != llmOnGpu)) { llmCache.Dispose(); llmCache = null; }
-        if (settings.UseLlm) llmCache ??= new HostedLlm(Helper, ModelsDir, Report, AskRepair, llmOnGpu);
+        // Speech and title model do not fit into a small card together (turbo plus title model ran several times slower on 4 GB).
+        // They can take turns on it, but loading the title model onto the card takes long (35 s on a GTX 970, each time):
+        // - "Graphics card only": turns, because nothing may run on the CPU; a run first makes all transcripts, then all titles.
+        // - "Automatic": the title model on the CPU next to the loaded speech model, unless so many notes wait that turns
+        //   are faster by the times measured on this PC.
+        var strict = settings.WhisperDevice == "gpu";
+        var bothLocal = settings.UseLlm && !settings.Api.TextEnabled && !settings.Api.TranscribeEnabled;   // both steps really run here
+        var turns = SmallCard && (device == WhisperDevice.Gpu || device == WhisperDevice.Auto && bothLocal && !onlineOnly && CardTimings.CardPays(settings, waiting));
+        var llmOnGpu = device == WhisperDevice.Cpu || !SmallCard || turns;
+        s.Collect = turns && bothLocal;
+        if (turns) Log.Info($"Small graphics card: the speech model and the AI model take turns on it ({waiting} note(s) in this run)");
+        if (llmCache != null && (!settings.UseLlm || llmCache.Failed || llmCache.UsesGpu != llmOnGpu || llmCache.GpuOnly != (strict && llmOnGpu)))
+        {
+            // The old one may hold the card: the speech model waits until it has let go (see makeRoom above).
+            var old = llmCache; llmCache = null;
+            cardFreed = Task.Run(async () => { try { await old.UnloadAsync(); } catch (Exception ex) { Log.Error("Releasing the AI model failed", ex); } finally { old.Dispose(); } });
+        }
+        if (settings.UseLlm) llmCache ??= new HostedLlm(Helper, ModelsDir, Report, AskRepair, llmOnGpu,
+            makeRoom: async () => { if (SmallCard && whisperCache is { UsingGpu: true } w) await w.UnloadAsync(); },
+            gpuOnly: strict,
+            onNoCard: why => { Log.Info("No AI title: " + why); currentWarn?.Invoke(Strings.Get("TitleNoCard")); },
+            onTimed: (onCard, withLoading, seconds) => Dispatcher.InvokeAsync(() => { CardTimings.Note(settings, onCard, withLoading, seconds); timingsChanged = true; }));
         // The title model on the CPU is loaded while the card still transcribes. Not when an online service makes the titles
         // (the local model only stands in for it then), and not on the card, where the two would load at the same time.
         loadTextAhead = settings.UseLlm && !llmOnGpu && !settings.Api.TextEnabled;
@@ -1518,15 +1545,18 @@ public partial class MainWindow : Window
         ShowStrip(firstStart);
         StatusKey = "Working"; SetStatus("");
 
-        await using var svc = CreateServices();
+        await using var svc = CreateServices(waiting: todo.Count - transcribeOnly.Count);
         curTotal = todo.Count;
         var token = runCts!.Token;
         var result = await NoteRunner.RunAsync(plan, svc.Proc, noSpeech, failedFiles, () => autoPaused || token.IsCancellationRequested || quitting || closed, token,
             onStart: (index, total, path) => { curIndex = index; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Transcribing)); },
             onNewProcessed: _ => { if (!IsVisible) { hiddenProcessed++; SetBadge(true); } },
             onError: _ => MarkFailed(),
-            afterEach: RefreshList);
+            afterEach: RefreshList,
+            collect: svc.Collect,
+            onFinishStart: (index, total, path) => { curIndex = index; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Titling)); });
         int errors = result.Errors; string lastError = result.LastError;
+        if (timingsChanged) { timingsChanged = false; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } }
         if (result.ModelLoadBlocked) modelLoadBlocked = true;
         // The card did its work: an earlier hang was a single one.
         if (settings.GpuHangs > 0 && whisperCache is { UsingGpu: true }) { settings.GpuHangs = 0; try { settings.Save(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } }

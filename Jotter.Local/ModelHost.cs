@@ -122,14 +122,15 @@ public static class ModelHost
         public async Task<HostMessage> RunAsync(HostMessage r, byte[] data, HostCallbacks now, CancellationToken ct)
         {
             calls = now;
-            llm ??= new LocalLlm(r.ModelDir!, p => calls.Report(p), (p, why) => calls.AskRepair(p, why), gpu, r.Flag, (url, path, kind, c) => calls.Download(url, path, kind, c));
+            llm ??= new LocalLlm(r.ModelDir!, p => calls.Report(p), (p, why) => calls.AskRepair(p, why), gpu, r.Flag, (url, path, kind, c) => calls.Download(url, path, kind, c),
+                gpuOnly: r.Device == WhisperDevice.Gpu);
             if (r.Op == "warm")   // load only: Jotter sends it while the speech model is still at work
             {
                 await llm.LoadAsync(ct, r.System);
-                return new() { Op = "result", Flag = llm.Failed, UsingGpu = llm.OnGpu };
+                return new() { Op = "result", Flag = llm.Failed, UsingGpu = llm.OnGpu, Kind = llm.NoRoom ? HostedLlm.NoRoom : null };
             }
             var answer = await llm.AskAsync(r.System!, r.Text!, r.Number, ct);
-            return new() { Op = "result", Text = answer, Flag = llm.Failed, UsingGpu = llm.OnGpu };
+            return new() { Op = "result", Text = answer, Flag = llm.Failed, UsingGpu = llm.OnGpu, Kind = llm.NoRoom ? HostedLlm.NoRoom : null };
         }
 
         public void Dispose() => llm?.Dispose();

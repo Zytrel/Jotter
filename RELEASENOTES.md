@@ -15,6 +15,8 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: the local AI corrects unclear words in long transcripts faster.
 - Windows: with "Automatic", the local AI for titles loads on the processor while the card still transcribes.
 - Windows: the local AI makes titles and corrections for short notes much faster: it reads its instructions only once.
+- Windows: "Graphics card only" now keeps titles and corrections on the card too. On a card too small for both local models they take turns, and a run first makes all transcripts, then all titles.
+- Windows: with "Automatic" on such a card, Jotter does the same when so many recordings wait that it is faster than titles on the processor.
 - Android: the phone only contacts the watch when a title, transcript or audio really changed.
 - Watch: the progress ring in the player fades out softly behind its tip.
 - Watch: swiping down in the menu goes back to the main screen.

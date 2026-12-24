@@ -42,38 +42,39 @@ public sealed record RunResult(int Errors, string LastError, bool ModelLoadBlock
 /// </summary>
 public static class NoteRunner
 {
+    /// <param name="collect">
+    /// First the transcripts of all recordings, then all corrections and titles, instead of recording by recording: for a
+    /// graphics card that holds only one of the two models at a time, each is then loaded once per run. The transcripts wait
+    /// in memory; a run that ends in between leaves those recordings as they were, for the next scan.
+    /// </param>
     public static async Task<RunResult> RunAsync(
         ScanPlan plan, NoteProcessor processor, NoSpeechMemory noSpeech, NoSpeechMemory failedFiles,
         Func<bool> shouldStop, CancellationToken ct,
         Action<int, int, string>? onStart = null,        // (1-based index, total, path)
         Action<string>? onNewProcessed = null,           // a new recording was processed completely
         Action<Exception>? onError = null,
-        Action? afterEach = null)
+        Action? afterEach = null,
+        bool collect = false,
+        Action<int, int, string>? onFinishStart = null)  // collect only: the text part of a recording begins
     {
         int errors = 0; string lastError = ""; var blocked = false;
         var todo = plan.Todo;
-        for (int i = 0; i < todo.Count; i++)
+        var heard = new Dictionary<string, NoteProcessor.Heard>();
+
+        // One file's step, with everything that can go wrong. False: the run ends here.
+        async Task<bool> StepAsync(int i, string path, Func<Task> work)
         {
-            if (shouldStop()) { Log.Info($"Paused: {todo.Count - i} recording(s) left for later"); break; }
-            var path = todo[i];
-            var curFile = Path.GetFileName(path);
-            onStart?.Invoke(i + 1, todo.Count, path);
-            try
-            {
-                if (plan.Retitle.Contains(path)) await Task.Run(() => processor.RetitleTranscriptAsync(path, ct));
-                else if (plan.TranscribeOnly.Contains(path)) await Task.Run(() => processor.RetranscribeAsync(path, ct));
-                else { await Task.Run(() => processor.ProcessAsync(path, ct)); onNewProcessed?.Invoke(path); }
-            }
+            try { await work(); }
             catch (NoSpeechException)
             {
                 Log.Info("No speech in " + path + ": no transcript written");
                 if (plan.TranscribeOnly.Contains(path) || plan.Retitle.Contains(path) ||
                     processor.Stars?.IsStarred(Path.GetFileNameWithoutExtension(path)) == true) noSpeech.Add(path);
             }
-            catch (OperationCanceledException) when (shouldStop()) { Log.Info("Stopped during " + path); break; }
+            catch (OperationCanceledException) when (shouldStop()) { Log.Info("Stopped during " + path); return false; }
             catch (Exception ex)
             {
-                errors++; lastError = $"{curFile}: {ex.Message}"; onError?.Invoke(ex);
+                errors++; lastError = $"{Path.GetFileName(path)}: {ex.Message}"; onError?.Invoke(ex);
                 if (ex is not IOException) failedFiles.Add(path);   // file errors (still syncing, locked) are tried again
                 Log.Error("Processing failed for " + path, ex);
                 if (FindModelLoadFailure(ex) is { } load)
@@ -82,11 +83,53 @@ public static class NoteRunner
                     lastError = load.Message;
                     blocked = true;
                     Log.Info($"Speech model unavailable: stopping this run, {todo.Count - i - 1} recording(s) left for Retry");
-                    break;
+                    return false;
                 }
             }
             afterEach?.Invoke();
+            return true;
         }
+
+        var ended = false;
+        for (int i = 0; i < todo.Count; i++)
+        {
+            if (shouldStop()) { Log.Info($"Paused: {todo.Count - i} recording(s) left for later"); ended = true; break; }
+            var path = todo[i];
+            if (collect && plan.Retitle.Contains(path)) continue;   // text only: with the other titles
+            onStart?.Invoke(i + 1, todo.Count, path);
+            var go = await StepAsync(i, path, async () =>
+            {
+                if (plan.Retitle.Contains(path)) await Task.Run(() => processor.RetitleTranscriptAsync(path, ct));
+                else if (plan.TranscribeOnly.Contains(path)) await Task.Run(() => processor.RetranscribeAsync(path, ct));
+                else if (!collect) { await Task.Run(() => processor.ProcessAsync(path, ct)); onNewProcessed?.Invoke(path); }
+                else
+                {
+                    var h = await Task.Run(() => processor.HearAsync(path, ct));
+                    if (h.Done != null) onNewProcessed?.Invoke(path); else heard[path] = h;
+                }
+            });
+            if (!go) { ended = true; break; }
+        }
+
+        for (int i = 0; collect && !ended && i < todo.Count; i++)
+        {
+            var path = todo[i];
+            var retitle = plan.Retitle.Contains(path);
+            if (!retitle && !heard.ContainsKey(path)) continue;
+            if (shouldStop()) break;
+            if (retitle) onStart?.Invoke(i + 1, todo.Count, path); else onFinishStart?.Invoke(i + 1, todo.Count, path);
+            var go = await StepAsync(i, path, async () =>
+            {
+                if (retitle) { await Task.Run(() => processor.RetitleTranscriptAsync(path, ct)); return; }
+                await Task.Run(() => processor.FinishAsync(heard[path], ct));
+                heard.Remove(path);
+                onNewProcessed?.Invoke(path);
+            });
+            if (!go) break;
+        }
+        // Failed ones are counted above; the rest was stopped before its title.
+        var open = heard.Keys.Count(p => !failedFiles.Contains(p));
+        if (open > 0) Log.Info($"{open} recording(s) have a transcript but no title yet: nothing was written, the next run does them again");
         return new RunResult(errors, lastError, blocked);
     }
 

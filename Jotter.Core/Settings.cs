@@ -20,6 +20,13 @@ public class Settings
     public string WhisperDevice { get; set; } = "auto";
     /// <summary>Graphics card hangs in a row while the device is "auto"; the second one sets it to "cpu".</summary>
     public int GpuHangs { get; set; }
+    /// <summary>
+    /// Measured on this PC, average seconds of one request to the local text model: on the CPU, on the graphics card, and the
+    /// first one on the card with loading. 0 = not measured yet. See <see cref="CardTimings"/>.
+    /// </summary>
+    public double TextCpuSeconds { get; set; }
+    public double TextCardSeconds { get; set; }
+    public double TextCardLoadSeconds { get; set; }
     /// <summary>When an online (API) backend fails: "ask" (default) before using the local model, "always" use it, "never" use it (the recording stays queued for Retry).</summary>
     public string FallbackMode { get; set; } = "ask";
     /// <summary>Ask at startup (at most once a day) whether newer versions of the downloaded models exist.</summary>

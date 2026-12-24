@@ -42,8 +42,18 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
     /// </summary>
     public bool OnGpu => weights != null && loadedLayers > 0 && NativeApi.llama_supports_gpu_offload();
 
-    public LocalLlm(string modelDir, Action<ProgressInfo>? report = null, ModelRepairPrompt? askRepair = null, IGpuBackend? gpuBackend = null, bool useGpu = true, ModelDownload? download = null)
+    readonly bool gpuOnly;
+    /// <summary>
+    /// With "graphics card only": the model is not loaded, because the card has too little free memory right now. Not
+    /// remembered as a failure: the next request looks again.
+    /// </summary>
+    public bool NoRoom { get; private set; }
+
+    /// <param name="gpuOnly">Never on the CPU: without room on the card (or without the card runtime) there is no answer.</param>
+    public LocalLlm(string modelDir, Action<ProgressInfo>? report = null, ModelRepairPrompt? askRepair = null, IGpuBackend? gpuBackend = null, bool useGpu = true, ModelDownload? download = null,
+        bool gpuOnly = false)
     {
+        this.gpuOnly = gpuOnly && useGpu;
         this.report = report;
         this.askRepair = askRepair;
         this.download = download ?? ((url, path, kind, ct) => ModelDownloader.EnsureAsync(url, path, kind, report, ct));
@@ -78,10 +88,27 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
                 try
                 {
                     gpuBackend.PrepareTextModel();   // must run before anything touches LLama.Native (ModelParams does)
-                    if (gpuLayers > 0 && !gpuBackend.HasRoom(MinBytes / 1_000_000 + 700)) loadedLayers = 0;
+                    NoRoom = false;
+                    if (gpuLayers > 0 && !gpuBackend.HasRoom(MinBytes / 1_000_000 + 700))
+                    {
+                        if (gpuOnly)
+                        {
+                            Log.Info("\"Graphics card only\" is selected and the card is full: the AI model is not loaded (simple titles, no corrections)");
+                            NoRoom = true;
+                            return false;
+                        }
+                        loadedLayers = 0;
+                    }
                     else loadedLayers = gpuLayers;
                     weights = LLamaWeights.LoadFromFile(new ModelParams(modelPath) { ContextSize = ContextTokens, GpuLayerCount = loadedLayers });
                     Log.Info($"AI model loaded (GPU layers requested: {loadedLayers}; the GPU build uses the graphics card when it can)");
+                    if (gpuOnly && !OnGpu)
+                    {
+                        // The card runtime could not be loaded and the CPU library stood in: that is not what was asked for.
+                        weights.Dispose(); weights = null; failed = true;
+                        Log.Error("\"Graphics card only\" is selected, but the AI model cannot use the card on this PC (simple titles, no corrections)");
+                        return false;
+                    }
                     return true;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException && round == 0)
