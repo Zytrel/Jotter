@@ -1,6 +1,7 @@
 using System.Text;
 using LLama;
 using LLama.Common;
+using LLama.Native;
 using LLama.Sampling;
 
 using Jotter.Core;
@@ -39,7 +40,7 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
     /// The loaded model was given to the graphics card: false before loading, when the card was too full, and when the loaded
     /// native library is the CPU one (it is the fallback when the graphics card runtime cannot be loaded).
     /// </summary>
-    public bool OnGpu => weights != null && loadedLayers > 0 && LLama.Native.NativeApi.llama_supports_gpu_offload();
+    public bool OnGpu => weights != null && loadedLayers > 0 && NativeApi.llama_supports_gpu_offload();
 
     public LocalLlm(string modelDir, Action<ProgressInfo>? report = null, ModelRepairPrompt? askRepair = null, IGpuBackend? gpuBackend = null, bool useGpu = true, ModelDownload? download = null)
     {
@@ -79,7 +80,7 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
                     gpuBackend.PrepareTextModel();   // must run before anything touches LLama.Native (ModelParams does)
                     if (gpuLayers > 0 && !gpuBackend.HasRoom(MinBytes / 1_000_000 + 700)) loadedLayers = 0;
                     else loadedLayers = gpuLayers;
-                    weights = LLamaWeights.LoadFromFile(new ModelParams(modelPath) { ContextSize = 2048, GpuLayerCount = loadedLayers });
+                    weights = LLamaWeights.LoadFromFile(new ModelParams(modelPath) { ContextSize = ContextTokens, GpuLayerCount = loadedLayers });
                     Log.Info($"AI model loaded (GPU layers requested: {loadedLayers}; the GPU build uses the graphics card when it can)");
                     return true;
                 }
@@ -100,11 +101,24 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
         catch (Exception ex) { failed = true; Log.Error("Local AI model unavailable, using fallbacks", ex); return false; }
     }
 
-    /// <summary>Loads the model ahead of the first question. False when it cannot be loaded (<see cref="Failed"/>).</summary>
-    public async Task<bool> LoadAsync(CancellationToken ct)
+    /// <summary>
+    /// Loads the model ahead of the first question, and has it read the instructions of the question to come, if given.
+    /// False when it cannot be loaded (<see cref="Failed"/>).
+    /// </summary>
+    public async Task<bool> LoadAsync(CancellationToken ct, string? system = null)
     {
         await gate.WaitAsync(ct);
-        try { return await EnsureAsync(ct); }
+        try
+        {
+            if (!await EnsureAsync(ct)) return false;
+            if (system != null)
+            {
+                // Only a head start: the question reads them itself when this did not work.
+                try { await Task.Run(() => Begin(system, new LLamaBatch(), 0, ct), ct); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { Log.Error("Reading the instructions ahead failed", ex); }
+            }
+            return true;
+        }
         finally { gate.Release(); }
     }
 
@@ -115,22 +129,162 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
         try
         {
             if (!await EnsureAsync(ct)) return null;
-            var prompt = $"<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n{user}<|im_end|>\n<|im_start|>assistant\n";
-            var ex = new StatelessExecutor(weights!, new ModelParams(modelPath) { ContextSize = 2048, GpuLayerCount = loadedLayers });
-            var inf = new InferenceParams
-            {
-                MaxTokens = maxTokens,
-                AntiPrompts = ["<|im_end|>"],
-                SamplingPipeline = new DefaultSamplingPipeline { Temperature = 0.2f }
-            };
-            var sb = new StringBuilder();
-            await foreach (var t in ex.InferAsync(prompt, inf, ct)) sb.Append(t);
-            return sb.ToString().Replace("<|im_end|>", "").Trim();
+            return await Task.Run(() => Infer(system, user, maxTokens, ct), ct);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { Log.Error("Local AI request failed", ex); return null; }
         finally { gate.Release(); }
     }
+
+    // One context for all requests, and what the model has read stays in it. The instructions (with their examples) are the
+    // same for every title and for every correction, and reading them is most of the time a short note takes on a CPU: they
+    // are read once per kind of request and kept (Instructions), and a request only has its own text read.
+    LLamaContext? context;
+    readonly List<LLamaToken> read = [];   // the tokens the context holds, in order
+    readonly Dictionary<string, Instructions> known = [];
+    bool keepStates = true;                // off after a state could not be saved or put back: then they are read again each time
+    static readonly LLamaSeqId Sequence = LLamaSeqId.Zero;
+
+    /// <summary>The instructions of one kind of request as the model reads them, and the model's memory after reading them.</summary>
+    sealed record Instructions(LLamaToken[] Tokens) { public LLamaContext.SequenceState? State; }
+
+    /// <summary>How many tokens of the last request were not read again, for the log and the tests.</summary>
+    public int LastReused { get; private set; }
+
+    string Infer(string system, string user, int maxTokens, CancellationToken ct)
+    {
+        var head = Head(system).Tokens;
+        LLamaToken[] tokens = [.. head, .. context!.Tokenize($"{user}{EndOfTurn}\n<|im_start|>assistant\n", addBos: false, special: true)];
+        if (tokens.Length >= ContextTokens) throw new InvalidOperationException($"The request is too long for the AI model ({tokens.Length} tokens).");
+        try
+        {
+            var batch = new LLamaBatch();
+            var same = 0;
+            while (same < read.Count && same < tokens.Length - 1 && read[same] == tokens[same]) same++;
+            if (same < head.Length) same = Begin(system, batch, same, ct);   // other instructions than last time
+            else LastReused = same;
+            Forget(same);
+            Read(batch, tokens, same, logitsLast: true, ct);
+
+            using var sampling = new DefaultSamplingPipeline { Temperature = 0.2f };
+            var decoder = new StreamingTokenDecoder(context);
+            var vocab = context.Vocab;
+            var answer = new StringBuilder();
+            for (var made = 0; made < maxTokens && read.Count < ContextTokens; made++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var token = sampling.Sample(context.NativeHandle, batch.TokenCount - 1);
+                if (token.IsEndOfGeneration(vocab)) break;
+                decoder.Add(token);
+                answer.Append(decoder.Read());
+                if (answer.ToString().Contains(EndOfTurn)) break;
+                batch.Clear();
+                batch.Add(token, read.Count, Sequence, true);
+                Decode(batch);
+                read.Add(token);
+            }
+            return answer.ToString().Replace(EndOfTurn, "").Trim();
+        }
+        catch
+        {
+            // Whatever went wrong, the context may hold something else than the list says: start from nothing next time.
+            try { context.NativeHandle.MemoryClear(true); } catch { }
+            read.Clear();
+            throw;
+        }
+    }
+
+    Instructions Head(string system)
+    {
+        context ??= weights!.CreateContext(new ModelParams(modelPath) { ContextSize = ContextTokens, GpuLayerCount = loadedLayers });
+        if (!known.TryGetValue(system, out var start))
+            known[system] = start = new(context.Tokenize($"<|im_start|>system\n{system}{EndOfTurn}\n<|im_start|>user\n", special: true));
+        return start;
+    }
+
+    /// <summary>
+    /// Leaves the context holding exactly these instructions: from the kept memory, or by reading them (from the first
+    /// <paramref name="same"/> tokens on, which the context already holds). Returns their length.
+    /// </summary>
+    int Begin(string system, LLamaBatch batch, int same, CancellationToken ct)
+    {
+        var start = Head(system);
+        if (Restore(start)) LastReused = start.Tokens.Length;
+        else
+        {
+            LastReused = same = Math.Min(same, read.Count);   // a failed restore leaves the context empty
+            Forget(same);
+            try { Read(batch, start.Tokens, same, logitsLast: false, ct); }
+            catch
+            {
+                try { context!.NativeHandle.MemoryClear(true); } catch { }
+                read.Clear();
+                throw;
+            }
+            Save(start);
+        }
+        return start.Tokens.Length;
+    }
+
+    /// <summary>Drops what the context holds after the first <paramref name="keep"/> tokens.</summary>
+    void Forget(int keep)
+    {
+        if (keep >= read.Count) return;
+        context!.NativeHandle.MemorySequenceRemove(Sequence, keep, -1);
+        read.RemoveRange(keep, read.Count - keep);
+    }
+
+    /// <summary>Has the model read <paramref name="tokens"/> from <paramref name="from"/> on, which is where the context ends.</summary>
+    void Read(LLamaBatch batch, LLamaToken[] tokens, int from, bool logitsLast, CancellationToken ct)
+    {
+        var size = (int)context!.BatchSize;
+        for (var at = from; at < tokens.Length; at += size)
+        {
+            ct.ThrowIfCancellationRequested();
+            var part = tokens.AsSpan(at, Math.Min(size, tokens.Length - at));
+            batch.Clear();
+            batch.AddRange(part, at, Sequence, logitsLast && at + part.Length == tokens.Length);
+            Decode(batch);
+            read.AddRange(part);
+        }
+    }
+
+    void Save(Instructions start)
+    {
+        if (!keepStates) return;
+        try { start.State = context!.GetState(Sequence); }
+        catch (Exception ex) { keepStates = false; Log.Error("The AI model's memory could not be saved; instructions are read again each time", ex); }
+    }
+
+    /// <summary>Puts the memory after these instructions back into the emptied context. False: they have to be read.</summary>
+    bool Restore(Instructions start)
+    {
+        if (!keepStates || start.State == null) return false;
+        Forget(0);
+        try
+        {
+            context!.LoadState(start.State, Sequence);
+            read.AddRange(start.Tokens);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            keepStates = false;
+            Log.Error("The AI model's memory could not be put back; instructions are read again each time", ex);
+            context!.NativeHandle.MemoryClear(true);
+            read.Clear();
+            return false;
+        }
+    }
+
+    void Decode(LLamaBatch batch)
+    {
+        var result = context!.Decode(batch);
+        if (result != DecodeResult.Ok) throw new InvalidOperationException($"The AI model could not read the request ({result}).");
+    }
+
+    const int ContextTokens = 2048;
+    const string EndOfTurn = "<|im_end|>";
 
     TextTasks Tasks => tasks ??= new TextTasks(AskAsync, fallback, wordByWord: true);
     TextTasks? tasks;
@@ -139,5 +293,9 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
     public Task<string> GenerateAsync(string transcript, CancellationToken ct = default) => Tasks.GenerateAsync(transcript, ct);
     public Task<string> CorrectAsync(string transcript, CancellationToken ct = default) => Tasks.CorrectAsync(transcript, ct);
 
-    public void Dispose() { weights?.Dispose(); gate.Dispose(); }
+    public void Dispose()
+    {
+        foreach (var start in known.Values) start.State?.Dispose();
+        context?.Dispose(); weights?.Dispose(); gate.Dispose();
+    }
 }
