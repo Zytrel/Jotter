@@ -233,7 +233,6 @@
     <string name="error_trash_restore">Could not restore the recording: %1$s</string>
     <string name="error_trash_delete">Could not delete the recording for good: %1$s</string>
     <string name="error_trash_empty">Could not empty the folder: %1$s</string>
-    <string name="pipeline_too_large">%1$s is larger than 25 MB, which providers do not accept.</string>
     <string name="pipeline_no_speech">No speech found in %1$s.</string>
     <string name="pipeline_rename_refused">The storage provider refused to rename %1$s.</string>
     <string name="info">Info</string>

@@ -10,6 +10,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Geändert
 
+- Windows und Android: lange Aufnahmen werden online vollständig transkribiert; sie gehen in Teilen an den Dienst, geschnitten in Sprechpausen.
 - Uhr: Antippen des Mikrofons auf der Kachel nimmt direkt auf, ohne die App zu öffnen.
 - Windows: die lokale KI korrigiert unklare Wörter in langen Transkripten schneller.
 - Uhr: der Fortschrittskreis im Player läuft hinter der Spitze weich aus.

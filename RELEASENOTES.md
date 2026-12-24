@@ -10,6 +10,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Changed
 
+- Windows and Android: long recordings are transcribed online in full; they go to the service in pieces, cut in pauses.
 - Watch: tapping the mic on the tile starts recording right there, without opening the app.
 - Windows: the local AI corrects unclear words in long transcripts faster.
 - Watch: the progress ring in the player fades out softly behind its tip.
