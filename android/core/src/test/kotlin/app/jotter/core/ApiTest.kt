@@ -27,7 +27,9 @@ class ApiTest {
         assertTrue(TextTasks.isUncased("morgen die reifen wechseln"))
         assertFalse(TextTasks.isUncased("Morgen die Reifen wechseln"))
         assertFalse(TextTasks.isUncased("morgen die reifen wechseln."))
-        assertFalse(TextTasks.isUncased("reifen wechseln morgen"))
+        assertTrue(TextTasks.isUncased("milch"))
+        assertFalse(TextTasks.isUncased("Milch"))
+        assertFalse(TextTasks.isUncased("1234"))
     }
 
     @Test fun restorationMayNotChangeWords() {

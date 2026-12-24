@@ -19,14 +19,14 @@ object TextTasks {
 
     /**
      * True for a style failure of the recognizer: a longer text with (almost) no capital letters and no sentence punctuation,
-     * or a short one of at least four words with none at all. Same rule as the desktop app (TextTasks.IsUncased).
+     * or a short one with none at all. Same rule as the desktop app (TextTasks.IsUncased).
      */
     fun isUncased(text: String): Boolean {
         val letters = text.count { it.isLetter() }
         val upper = text.count { it.isUpperCase() }
         val punct = text.count { it in ".!?,;:" }
         if (text.length >= 80 && letters >= 60) return upper * 100 < letters && punct * 100 < letters
-        return upper == 0 && punct == 0 && letters >= 15 && text.trim().split(Regex("""\s+""")).size >= 4
+        return upper == 0 && punct == 0 && text.any { it.isLowerCase() }   // scripts without case have nothing to restore
     }
 
     private fun skeleton(s: String) = s.filter { it.isLetterOrDigit() }.lowercase()
