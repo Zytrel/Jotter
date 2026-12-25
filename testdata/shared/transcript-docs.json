@@ -110,12 +110,15 @@
    ],
    "docs": [],
    "expect": [
+    "read option",
     "make folder Transcripts 1|5",
     "list folder",
     "list docs",
+    "check option",
     "write new 2026-12-03 0505 - Milk",
+    "check option",
     "write new 2026-12-04 0900 - Tax",
-    "list folder",
+    "check option",
     "list docs"
    ],
    "again": [],
@@ -192,6 +195,7 @@
    ],
    "expect": [
     "list docs",
+    "check option",
     "write D1 2026-12-03 0505 - Milk"
    ],
    "again": [],
@@ -219,6 +223,7 @@
    ],
    "expect": [
     "list docs",
+    "check option",
     "rename D1 2026-12-03 0505 - Milk"
    ],
    "again": [],
@@ -410,8 +415,9 @@
    ],
    "expect": [
     "list docs",
+    "check option",
     "write new 2026-12-03 0505 - Milk",
-    "list folder",
+    "check option",
     "list docs",
     "trash D100"
    ],
@@ -491,8 +497,9 @@
    "docs": [],
    "expect": [
     "list docs",
+    "check option",
     "write new 2026-12-03 0505 - Milk",
-    "list folder",
+    "check option",
     "list docs"
    ],
    "again": [],
@@ -571,6 +578,7 @@
    "expect": [
     "set 1|9",
     "list docs",
+    "check option",
     "write D1 2026-12-03 0505 - Milk"
    ],
    "again": [],
@@ -615,16 +623,18 @@
    "fail": "2026-12-03 0505 - Milk",
    "expect": [
     "list docs",
+    "check option",
     "write new 2026-12-03 0505 - Milk",
+    "check option",
     "write new 2026-12-04 0900 - Tax",
-    "list folder",
+    "check option",
     "list docs"
    ],
    "again": [],
    "option": "1|5"
   },
   {
-   "case": "switched off here with the wish to delete: only Jotter's docs go",
+   "case": "switched off here with the wish to delete: only Jotter's docs go, and the folder stays for the other file",
    "local": "0|7|trash",
    "folder": "1|5",
    "files": [
@@ -661,6 +671,7 @@
     "list docs",
     "trash D1",
     "trash D2",
+    "list docs",
     "trash mark 7|0"
    ],
    "again": [],
@@ -708,7 +719,9 @@
     "list folder",
     "list docs",
     "trash D1",
-    "trash mark 7|0"
+    "list docs",
+    "set main 0|7",
+    "trash DOCS"
    ],
    "again": [],
    "option": "0|7"
@@ -821,13 +834,14 @@
    ],
    "expect": [
     "list docs",
+    "check option",
     "write new 2026-12-03 0505 - Milk",
-    "list folder",
+    "check option",
+    "check trash mark",
     "trash D100"
    ],
    "again": [],
-   "option": "1|5",
-   "optionAgain": "0|7"
+   "option": "0|7"
   },
   {
    "case": "switched on again after deleting: every doc is written again",
@@ -846,12 +860,271 @@
    "expect": [
     "set 1|9",
     "list docs",
+    "check option",
     "write new 2026-12-03 0505 - Milk",
-    "list folder",
+    "check option",
     "list docs"
    ],
    "again": [],
    "option": "1|9"
+  },
+  {
+   "case": "switched off here with the wish to delete: the empty folder goes too",
+   "local": "0|7|trash",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [
+    [
+     "D1",
+     "2026-12-03 0505 - Milk",
+     "n1",
+     "aa"
+    ]
+   ],
+   "expect": [
+    "trash mark 7|1",
+    "set 0|7",
+    "list docs",
+    "trash D1",
+    "list docs",
+    "set main 0|7",
+    "trash DOCS"
+   ],
+   "again": [],
+   "option": "0|7"
+  },
+  {
+   "case": "another device deleted folder and docs: nothing is made again",
+   "local": "1|5",
+   "folder": null,
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [],
+   "main": "0|7",
+   "expect": [
+    "read option"
+   ],
+   "again": [],
+   "option": "0|7"
+  },
+  {
+   "case": "switched on again after the folder went: a new one",
+   "local": "1|9",
+   "folder": null,
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [],
+   "main": "0|7",
+   "expect": [
+    "read option",
+    "make folder Transcripts 1|9",
+    "list folder",
+    "list docs",
+    "check option",
+    "write new 2026-12-03 0505 - Milk",
+    "check option",
+    "list docs"
+   ],
+   "again": [],
+   "option": "1|9"
+  },
+  {
+   "case": "no folder, and an option of a newer version: left alone",
+   "local": "1|9",
+   "folder": null,
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [],
+   "main": "2|7|x",
+   "expect": [
+    "read option"
+   ],
+   "again": [
+    "read option"
+   ],
+   "option": "1|9"
+  },
+  {
+   "case": "another device deletes folder and docs while this one writes",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [],
+   "offMeanwhile": null,
+   "expect": [
+    "list docs",
+    "check option",
+    "write new 2026-12-03 0505 - Milk",
+    "check option",
+    "check trash mark",
+    "trash D100"
+   ],
+   "again": [],
+   "option": "0|7"
+  },
+  {
+   "case": "deleted on another device after this sync read the folder: nothing is written",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ],
+    [
+     "T2",
+     "2026-12-04 0900 - Tax.txt",
+     "n2",
+     "bb"
+    ]
+   ],
+   "docs": [],
+   "offMeanwhile": [
+    "0|7",
+    "7|0"
+   ],
+   "early": true,
+   "expect": [
+    "list docs",
+    "check option"
+   ],
+   "again": [],
+   "option": "0|7"
+  },
+  {
+   "case": "folder and docs deleted on another device after this sync read the folder: nothing is written",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ],
+    [
+     "T2",
+     "2026-12-04 0900 - Tax.txt",
+     "n2",
+     "bb"
+    ]
+   ],
+   "docs": [],
+   "offMeanwhile": null,
+   "early": true,
+   "expect": [
+    "list docs",
+    "check option"
+   ],
+   "again": [],
+   "option": "0|7"
+  },
+  {
+   "case": "another device deletes the docs after the first of two: the second is not written",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ],
+    [
+     "T2",
+     "2026-12-04 0900 - Tax.txt",
+     "n2",
+     "bb"
+    ]
+   ],
+   "docs": [],
+   "offMeanwhile": [
+    "0|7",
+    "7|1"
+   ],
+   "expect": [
+    "list docs",
+    "check option",
+    "write new 2026-12-03 0505 - Milk",
+    "check option",
+    "check trash mark",
+    "trash D100"
+   ],
+   "again": [
+    "list folder",
+    "list docs",
+    "list docs",
+    "set main 0|7",
+    "trash DOCS"
+   ],
+   "option": "0|7"
+  },
+  {
+   "case": "switched off but kept on another device while this one writes: what was written stays",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ],
+    [
+     "T2",
+     "2026-12-04 0900 - Tax.txt",
+     "n2",
+     "bb"
+    ]
+   ],
+   "docs": [],
+   "offMeanwhile": [
+    "0|7",
+    null
+   ],
+   "expect": [
+    "list docs",
+    "check option",
+    "write new 2026-12-03 0505 - Milk",
+    "check option",
+    "check trash mark"
+   ],
+   "again": [],
+   "option": "0|7"
   }
  ]
 }

@@ -43,7 +43,9 @@ interface DocsDrive : RemoteDrive {
  * - Two devices at the same moment can make two: the older one stays, the other goes to the Drive trash.
  * - The note is gone from Drive: the doc goes to the Drive trash.
  * - Switched off, the docs stay, unless the user asked to delete them. That wish is kept on Drive until it is done, so that any
- *   device can finish it, and only until then: a doc the user takes back out of the trash stays.
+ *   device can finish it, and only until then: a doc the user takes back out of the trash stays. The folder goes too when
+ *   nothing else is in it; the option then stands on the "Jotter" folder, where a device that still has it on looks before it
+ *   makes a new one.
  * - Files in the folder that carry no note id are not Jotter's and are never touched. A doc that was moved out of the folder is
  *   the user's own.
  *
@@ -65,7 +67,7 @@ class TranscriptDocs(private val log: (String) -> Unit = {}, private val now: ()
         val folder = folderIn(listing)
         val shared = DocsRule.decode(folder?.docsMark)
         if (folder != null && shared == null) return local   // written by a newer version
-        val rule = if (shared != null && shared.at > local.at) shared else local
+        var rule = if (shared != null && shared.at > local.at) shared else local
         if (now() < pausedUntil) return rule
         try {
             if (folder != null && rule.at > shared!!.at) {
@@ -73,28 +75,52 @@ class TranscriptDocs(private val log: (String) -> Unit = {}, private val now: ()
                 val trash = !rule.on && rule.trash
                 if (trash) api.setProperty(folder.id, TRASH_PROPERTY, trashMark(rule, true))
                 api.setProperty(folder.id, FOLDER_PROPERTY, rule.encode())
-                if (trash) trashAll(api, folder.id, rule)
+                if (trash) trashAll(api, folderId, folder.id, rule)
             } else if (folder != null && !rule.on && folder.docsTrash == trashMark(rule, true)) {
                 // Begun here or on another device. The option may have been switched on again after this sync read the folder.
                 val latest = folderIn(api.list(folderId))
-                if (latest?.id == folder.id && latest.docsMark == folder.docsMark && latest.docsTrash == folder.docsTrash) trashAll(api, folder.id, rule)
+                if (latest?.id == folder.id && latest.docsMark == folder.docsMark && latest.docsTrash == folder.docsTrash) trashAll(api, folderId, folder.id, rule)
             }
-            if (rule.on) write(api, folderId, folder, listing, rule)
+            if (rule.on) {
+                val wanted = wantedIn(listing)
+                if (folder == null) {
+                    if (wanted.isEmpty()) return rule
+                    // No folder: never made, or another device deleted it with the docs. Only this case costs the extra request.
+                    val text = api.property(folderId, FOLDER_PROPERTY)
+                    if (text != null) {
+                        val last = DocsRule.decode(text) ?: return local   // written by a newer version
+                        if (last.at > rule.at) rule = last
+                        if (!rule.on) return rule
+                    }
+                }
+                rule = write(api, folderId, folder, wanted, rule)
+            }
         } catch (e: Exception) { failed("the docs could not be brought up to date", e) }
         return rule
     }
 
-    /** Every doc of Jotter in the folder goes to the Drive trash. What does not work stays to do, for this or another device. */
-    private fun trashAll(api: DocsDrive, docsFolderId: String, rule: DocsRule) {
-        var trashed = 0; var failures = 0
+    /**
+     * Every doc of Jotter in the folder goes to the Drive trash, and then the folder, if nothing else is in it. What does not work
+     * stays to do, for this or another device. Drive shows an app only its own files (drive.file): one the user put there by hand
+     * is not seen and goes along with the folder, which the question before it says; the trash gives both back.
+     */
+    private fun trashAll(api: DocsDrive, folderId: String, docsFolderId: String, rule: DocsRule) {
+        val gone = HashSet<String>(); var failures = 0
         for (d in api.list(docsFolderId).filter(::isOurs)) {
-            try { api.trash(d.id); trashed++ } catch (e: Exception) {
+            try { api.trash(d.id); gone += d.id } catch (e: Exception) {
                 failed("${d.name} could not be moved to the Drive trash", e)
                 if (++failures == MAX_FAILURES) break
             }
         }
-        log("Google Docs: switched off, $trashed moved to the Drive trash" + if (failures == 0) "" else ", more to do")
-        if (failures == 0) api.setProperty(docsFolderId, TRASH_PROPERTY, trashMark(rule, false))
+        log("Google Docs: switched off, ${gone.size} moved to the Drive trash" + if (failures == 0) "" else ", more to do")
+        if (failures > 0) return
+        val rest = api.list(docsFolderId).filter { it.id !in gone }
+        if (rest.any(::isOurs)) return   // another device wrote one meanwhile: the next sync takes it
+        if (rest.isNotEmpty()) { api.setProperty(docsFolderId, TRASH_PROPERTY, trashMark(rule, false)); return }
+        // The option first: a device that still has it on finds it there, instead of making folder and docs again.
+        api.setProperty(folderId, FOLDER_PROPERTY, rule.encode())
+        api.trash(docsFolderId)
+        log("Google Docs: the empty folder went to the Drive trash too")
     }
 
     private fun failed(what: String, e: Exception) {
@@ -102,20 +128,26 @@ class TranscriptDocs(private val log: (String) -> Unit = {}, private val now: ()
         log("Google Docs: $what (${e.message})")
     }
 
-    private fun write(api: DocsDrive, folderId: String, known: RemoteFile?, listing: List<RemoteFile>, rule: DocsRule) {
-        val wanted = listing.filter { !it.isFolder && !it.isGoogleDoc && NoteIds.isTranscript(it.name) && it.noteId.isNotEmpty() && it.md5.isNotEmpty() }
+    /** The transcripts in the listing that get a doc, one per note. */
+    private fun wantedIn(listing: List<RemoteFile>): List<Wanted> =
+        listing.filter { !it.isFolder && !it.isGoogleDoc && NoteIds.isTranscript(it.name) && it.noteId.isNotEmpty() && it.md5.isNotEmpty() }
             .sortedWith(oldestFirst).distinctBy { it.noteId }
             .map { Wanted(it.id, it.noteId, it.name.substringBeforeLast('.'), it.md5) }.sortedBy { it.name }
+
+    /**
+     * Returns the option as it counts now. The listing of this sync can be minutes old, and another device may be deleting the docs
+     * right now: Drive is asked for the option itself before every write (also when the folder is in the trash already).
+     */
+    private fun write(api: DocsDrive, folderId: String, known: RemoteFile?, wanted: List<Wanted>, rule: DocsRule): DocsRule {
         var folder = known
         if (folder == null) {
-            if (wanted.isEmpty()) return
             val made = api.createMarkedFolder(folderId, FOLDER_NAME, FOLDER_PROPERTY, rule.encode())
             // Another device may have made one at the same moment: both look again, and the older one counts for both.
             folder = folderIn(api.list(folderId)) ?: made
             if (folder.id != made.id) api.trash(made.id)
         }
         val state = "${folder.id}|${rule.at}\n" + wanted.joinToString("\n") { "${it.noteId}|${it.md5}|${it.name}" }
-        if (state == done) return
+        if (state == done) return rule
 
         val docs = oneEach(api, folder.id)
         trashOrphans(api, folderId, docs, wanted)
@@ -123,10 +155,16 @@ class TranscriptDocs(private val log: (String) -> Unit = {}, private val now: ()
         var writes = 0; var failures = 0
         val created = mutableListOf<String>()
         var complete = true
+        var current: DocsRule? = rule
+        fun stillOn(): Boolean {
+            current = DocsRule.decode(api.property(folder.id, FOLDER_PROPERTY))
+            return current?.on == true
+        }
         for (w in wanted) {
             val doc = docs[w.noteId]
             if (doc != null && doc.docOf == w.md5 && doc.name == w.name) continue
             if (writes == MAX_WRITES) { complete = false; break }
+            if (!stillOn()) break
             writes++
             try {
                 if (doc != null && doc.docOf == w.md5) { api.rename(doc.id, w.name); continue }
@@ -140,18 +178,21 @@ class TranscriptDocs(private val log: (String) -> Unit = {}, private val now: ()
                 if (++failures == MAX_FAILURES) break
             }
         }
-        if (created.isNotEmpty()) {
-            // Another device may have switched the option off and deleted the docs meanwhile: the new ones go as well.
-            val latest = folderIn(api.list(folderId))
-            val off = DocsRule.decode(latest?.docsMark)?.takeIf { !it.on }
-            if (latest?.id == folder.id && off != null && (latest.docsTrash == trashMark(off, true) || latest.docsTrash == trashMark(off, false))) {
-                for (id in created) api.trash(id)
-                return
+        if (current?.on == true && created.isNotEmpty()) stillOn()   // switched off during the last write
+        val latest = current
+        if (latest == null || !latest.on) {
+            // Where the other device deletes the docs, the ones made here a moment ago go as well.
+            if (latest != null && created.isNotEmpty()) {
+                val mark = api.property(folder.id, TRASH_PROPERTY)
+                if (mark == trashMark(latest, true) || mark == trashMark(latest, false)) for (id in created) api.trash(id)
             }
-            oneEach(api, folder.id)   // another device may have made the same ones meanwhile
+            log("Google Docs: switched off on another device meanwhile, stopped")
+            return if (latest != null && latest.at > rule.at) latest else rule
         }
+        if (created.isNotEmpty()) oneEach(api, folder.id)   // another device may have made the same ones meanwhile
         if (writes > 0) log("Google Docs: ${writes - failures} brought up to date" + if (complete) "" else ", more to do")
         if (complete) done = state
+        return rule
     }
 
     /** Jotter's docs in the folder by note id. A second doc of a note goes to the trash; every device keeps the same one, the oldest. */
@@ -179,7 +220,7 @@ class TranscriptDocs(private val log: (String) -> Unit = {}, private val now: ()
 
     companion object {
         const val FOLDER_NAME = "Transcripts"
-        /** On the folder of the docs: marks it (the user may rename it) and holds the [DocsRule]. */
+        /** On the folder of the docs: marks it (the user may rename it) and holds the [DocsRule]. On the "Jotter" folder: the rule that sent the folder of the docs to the trash. */
         const val FOLDER_PROPERTY = "jotterDocs"
         /** On the folder of the docs: the time of the [DocsRule] that switched the option off and wants the docs gone, then "|1" (to do) or "|0" (done). */
         const val TRASH_PROPERTY = "jotterDocsTrash"
