@@ -121,6 +121,15 @@ class DriveTest {
         }
     }
 
+    @Test fun theRecordingDateGoesUpWithANewFile() {
+        MockWebServer().use { s ->
+            s.enqueue(MockResponse().setBody("""{"id":"F1","name":"a.m4a","properties":{"jotterRecorded":"2026-12-21T05:03"}}"""))
+            val api = DriveApi({ "t" }, s.url("/").toString().trimEnd('/'))
+            assertEquals("2026-12-21T05:03", api.create("FOLDER", "a.m4a", "audio/mp4", noteId = "N-1", recorded = "2026-12-21T05:03") { "hello".byteInputStream() }.recorded)
+            assertTrue(s.takeRequest().body.readUtf8().contains(""""properties":{"jotterNote":"N-1","jotterRecorded":"2026-12-21T05:03"}"""))
+        }
+    }
+
     @Test fun theNoteIdIsUploadedSetAndRead() {
         val file = """{"id":"F1","name":"a.m4a","mimeType":"audio/mp4","size":"5","properties":{"jotterNote":"N-1"}}"""
         MockWebServer().use { s ->

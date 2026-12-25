@@ -45,7 +45,7 @@ public class DriveSyncTests : IDisposable
             File.WriteAllBytes(destPath, Items[fileId].Data);
             return Task.CompletedTask;
         }
-        public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, CancellationToken ct = default)
+        public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, string? recorded = null, CancellationToken ct = default)
         {
             var id = "id" + next++; Put(id, name, File.ReadAllText(localPath), DriveClient.MimeFor(localPath));
             Items[id] = Items[id] with { Meta = Items[id].Meta with { NoteId = noteId } };
@@ -1101,12 +1101,17 @@ public class DriveClientTests
             await client.UpdateContentAsync("f", path);
             Assert.Equal("{\"properties\":{\"jotterEdited\":\"1798106400000|4\"}}", bodies[1]);
             bodies.RemoveAt(1);
+            // The recording date goes up with a new file only; new content (above) never touches it.
+            await client.CreateAsync("folder", "note.txt", path, "N-1", "2026-12-21T05:03");
+            Assert.Contains("\"jotterNote\":\"N-1\",\"jotterRecorded\":\"2026-12-21T05:03\"", bodies[1]);
+            bodies.RemoveAt(1);
             await client.SetNoteIdAsync("f", "N-2");
             Assert.Equal("""{"properties":{"jotterNote":"N-2"}}""", bodies[1]);   // only the id, never the other properties
         }
         finally { dir.Delete(true); }
-        var parsed = DriveClient.Parse(System.Text.Json.JsonDocument.Parse("""{"id":"x","name":"a.m4a","properties":{"jotterNote":"bad id!"}}""").RootElement);
+        var parsed = DriveClient.Parse(System.Text.Json.JsonDocument.Parse("""{"id":"x","name":"a.m4a","properties":{"jotterNote":"bad id!","jotterRecorded":"later format"}}""").RootElement);
         Assert.Null(parsed.NoteId);   // an id that is not plain is ignored
+        Assert.Equal("later format", parsed.Recorded);   // kept as it is, so that nothing writes over it
     }
 
     [Fact] public async Task The_original_version_is_kept_forever_named_and_downloaded()
@@ -1448,7 +1453,7 @@ public class DriveImportTests
         public List<string> Created = [];
         public Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default) => Task.FromResult(Remote.ToList());
         public Task DownloadAsync(string fileId, string destPath, CancellationToken ct = default) { File.WriteAllText(destPath, "remote"); return Task.CompletedTask; }
-        public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, CancellationToken ct = default)
+        public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, string? recorded = null, CancellationToken ct = default)
         {
             Created.Add(name);
             var f = new DriveFile("id-" + name, name, "audio/mp4", new FileInfo(localPath).Length, "", DateTime.UtcNow, DateTime.UtcNow) { NoteId = noteId };

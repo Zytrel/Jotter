@@ -8,6 +8,10 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ## 1.2.1-Alpha1 (2026-12-25)
 
+### Geändert
+
+- Windows und Android: Mit Google Drive bleibt das Aufnahmedatum ab dem ersten Hochladen fest bei der Aufnahme. Das Info-Fenster und „Alte Aufnahmen löschen“ nutzen es, auch nach einem Umbenennen; Aufnahmen, die schon auf Drive liegen, bekommen es nach und nach.
+
 ## 1.2.0-Alpha2 (2026-12-25)
 
 ### Neu
