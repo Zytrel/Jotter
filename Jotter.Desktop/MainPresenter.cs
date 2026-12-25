@@ -16,12 +16,17 @@ public sealed partial class MainPresenter
     readonly IUiThread ui;
     readonly IAudioLab lab;
     readonly Settings settings;
+    readonly Func<DriveSettings, AudioEditHistory, DriveClient> driveClient;
 
     /// <param name="settings">Tests pass their own; the app loads the saved ones.</param>
     /// <param name="dataDir">Tests keep everything that is remembered between starts (settings, marks, models) in a folder of their own; the app uses the user's.</param>
-    public MainPresenter(IMainView view, IDesktopPlatform platform, IUiThread ui, Settings? settings = null, string? dataDir = null)
+    /// <param name="driveClient">Tests give a Drive of their own; the app talks to Google's with the stored sign-in.</param>
+    public MainPresenter(IMainView view, IDesktopPlatform platform, IUiThread ui, Settings? settings = null, string? dataDir = null,
+        Func<DriveSettings, AudioEditHistory, DriveClient>? driveClient = null)
     {
         this.view = view; this.platform = platform; this.ui = ui;
+        this.driveClient = driveClient ?? ((d, history) =>
+            new DriveClient(GoogleAuth.For(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)) { AudioHistory = history });
         lab = platform.AudioLab;
         Gpu = platform.Gpu;
         this.settings = settings ?? Settings.Load(platform.Autostart.IsEnabled);

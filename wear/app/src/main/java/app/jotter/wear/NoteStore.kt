@@ -82,6 +82,17 @@ class NoteStore internal constructor(
 
     private class ListedText(val title: String, val transcriptAt: Long, val starred: Boolean)
 
+    /**
+     * What the `.sent` sidecars say, read once like [texts]: the list is rebuilt and the kept recordings are gone through
+     * after every change, also on the main thread when the player closes, and with "Full sync" that meant reading hundreds of
+     * small files each time. Every such file is written by [keep] and removed by [remove], which keep this in step. One that
+     * cannot be read is not noted, it is tried again. Guarded by [QUEUE].
+     */
+    private val sents = HashMap<String, SentMeta>()
+
+    /** [header] and [startedAt] are null when the sidecar does not say them: such a recording is not listed. */
+    private class SentMeta(val header: NoteHeader?, val startedAt: OffsetDateTime?, val since: Long, val drop: Boolean)
+
     init {
         dir.mkdirs()
     }
@@ -394,16 +405,14 @@ class NoteStore internal constructor(
             // With "Delete after sync" on, the time limit is not shown and does not apply.
             val days = if (deleteAfterSync()) 0 else keepDays()
             val mirror = mirrors
-            for (meta in files(".sent")) {
-                val id = id(meta)
-                if (id == held || queued(id).exists()) continue
-                val json = runCatching { JSONObject(meta.readText()) }.getOrNull() ?: continue
-                // The time counts from the phone's confirmation, or from when the audio was last fetched or opened.
-                val since = maxOf(json.optLong("sentAt"), json.optLong("audioAt"))
+            val names = names()
+            for (id in ids(names, ".sent")) {
+                if (id == held || "$id.json" in names) continue
+                val meta = sentMeta(id) ?: continue
                 when {
-                    json.optBoolean("drop") -> remove(id)
-                    !audio(id).exists() -> if (!mirror) remove(id)
-                    isDue(since, days, clock()) -> if (mirror) audio(id).delete() else remove(id)
+                    meta.drop -> remove(id)
+                    "$id.m4a" !in names -> if (!mirror) remove(id)
+                    isDue(meta.since, days, clock()) -> if (mirror) audio(id).delete() else remove(id)
                 }
             }
         }
@@ -413,8 +422,13 @@ class NoteStore internal constructor(
     fun refresh() = synchronized(QUEUE) {
         val waiting = pending().map { watchNote(it.header, sent = false) }
         val mirror = mirrors
-        val sent = files(".sent").filter { !queued(id(it)).exists() && (mirror || audio(id(it)).exists()) }
-            .mapNotNull { meta -> runCatching { watchNote(header(JSONObject(meta.readText())), sent = true) }.getOrNull() }
+        val names = names()
+        val sent = ids(names, ".sent").mapNotNull { id ->
+            val hasAudio = "$id.m4a" in names
+            if ("$id.json" in names || !(mirror || hasAudio)) return@mapNotNull null
+            val meta = sentMeta(id) ?: return@mapNotNull null
+            watchNote(meta.header ?: return@mapNotNull null, sent = true, meta.startedAt ?: return@mapNotNull null, hasAudio)
+        }
         _pending.value = waiting.size
         _notes.value = (waiting + sent).sortedByDescending { it.startedAt.toInstant() }
     }
@@ -423,11 +437,28 @@ class NoteStore internal constructor(
 
     private fun id(file: File) = file.name.substringBeforeLast('.')
 
+    /** The names of all files, read once for a pass over many notes instead of asking for each file. */
+    private fun names(): Set<String> = dir.list()?.toCollection(LinkedHashSet()) ?: emptySet()
+
+    private fun ids(names: Set<String>, ending: String) = names.filter { it.endsWith(ending) }.map { it.substringBeforeLast('.') }
+
     private fun remove(id: String) {
         audio(id).delete()
         queued(id).delete()
         kept(id).delete()
+        sents.remove(id)
         dropText(id)
+    }
+
+    /** What the `.sent` sidecar of [id] says, from [sents] or read now; null when it cannot be read. Call under [QUEUE]. */
+    private fun sentMeta(id: String): SentMeta? =
+        sents[id] ?: runCatching { sentMeta(JSONObject(kept(id).readText())) }.getOrNull()?.also { sents[id] = it }
+
+    private fun sentMeta(json: JSONObject): SentMeta {
+        val header = runCatching { header(json) }.getOrNull()
+        val startedAt = header?.let { runCatching { OffsetDateTime.parse(it.startedAt) }.getOrNull() }
+        // The time counts from the phone's confirmation, or from when the audio was last fetched or opened.
+        return SentMeta(header, startedAt, maxOf(json.optLong("sentAt"), json.optLong("audioAt")), json.optBoolean("drop"))
     }
 
     private fun dropText(id: String) {
@@ -446,19 +477,31 @@ class NoteStore internal constructor(
         return text
     }
 
-    private fun keep(json: JSONObject) = write(kept(json.getString("id")), json)
-
-    private fun write(target: File, json: JSONObject) {
-        val next = File(dir, target.name + ".tmp")
-        next.writeText(json.toString())
-        if (!next.renameTo(target)) next.delete()
+    /** Writes the `.sent` sidecar of a recording. Call under [QUEUE]. */
+    private fun keep(json: JSONObject) {
+        val id = json.getString("id")
+        // Forgotten first: whatever happens to the file, it is read again rather than believed.
+        sents.remove(id)
+        if (write(kept(id), json)) sents[id] = sentMeta(json)
     }
 
-    private fun watchNote(header: NoteHeader, sent: Boolean): WatchNote {
+    /** Written beside [target] and renamed over it, so that it is never left half written. False: [target] is as it was. */
+    private fun write(target: File, json: JSONObject): Boolean {
+        val next = File(dir, target.name + ".tmp")
+        next.writeText(json.toString())
+        if (next.renameTo(target)) return true
+        next.delete()
+        return false
+    }
+
+    private fun watchNote(
+        header: NoteHeader, sent: Boolean,
+        startedAt: OffsetDateTime = OffsetDateTime.parse(header.startedAt), hasAudio: Boolean = audio(header.id).exists(),
+    ): WatchNote {
         val text = listedText(header.id)
         return WatchNote(
-            header.id, OffsetDateTime.parse(header.startedAt), header.durationMs, sent, audio(header.id),
-            text?.title.orEmpty(), text?.transcriptAt ?: 0L, audio(header.id).exists(), sent && text?.starred == true,
+            header.id, startedAt, header.durationMs, sent, audio(header.id),
+            text?.title.orEmpty(), text?.transcriptAt ?: 0L, hasAudio, sent && text?.starred == true,
         )
     }
 

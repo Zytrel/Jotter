@@ -50,11 +50,24 @@ public sealed partial class MainPresenter
         view.TitleSaveVisible = TitleDirty;
     }
 
-    /// <summary>Ctrl+S: what the two "Save changes" buttons do.</summary>
+    /// <summary>Ctrl+S: what the two "Save changes" buttons do. The transcript first, so that one sync takes both to Drive.</summary>
     public async Task SaveEditsAsync()
     {
-        if (TitleDirty) await CommitRenameAsync();
+        if (!TitleDirty) { SaveTranscriptEdit(); return; }
         SaveTranscript();
+        await CommitRenameAsync();   // ends with the sync
+    }
+
+    /// <summary>
+    /// "Save changes" under the transcript: saves the edit, and Drive follows right away as after a new title. It used to wait
+    /// for the next look at Drive by the clock, which never comes with "Manual only".
+    /// </summary>
+    public bool SaveTranscriptEdit()
+    {
+        if (!transcriptDirty) return true;
+        if (!SaveTranscript()) return false;
+        _ = SyncNowAsync();
+        return true;
     }
 
     /// <summary>
@@ -88,7 +101,7 @@ public sealed partial class MainPresenter
         catch (IOException) { return null; }
     }
 
-    /// <summary>Writes an edited transcript to its file. False when that failed (the status line says why).</summary>
+    /// <summary>Writes an edited transcript to its file, without a sync. False when that failed (the status line says why).</summary>
     public bool SaveTranscript()
     {
         if (!transcriptDirty || shownNote == null) return true;
@@ -505,8 +518,6 @@ public sealed partial class MainPresenter
     /// <summary>Whether the open note can be deleted right now: not while it is being re-transcribed or replaced.</summary>
     bool canDelete;
     bool CanDelete { set => canDelete = value; }   // nothing to show: the bin of the entry stays and ignores the click
-
-    public Task DeleteSelectedAsync() => Selected is { } name ? DeleteAsync(name) : Task.CompletedTask;
 
     /// <summary>The bin of a list entry: deletes that note, which need not be the open one.</summary>
     public Task DeleteRowAsync(string name) => name == Selected && !canDelete ? Task.CompletedTask : DeleteAsync(name);
