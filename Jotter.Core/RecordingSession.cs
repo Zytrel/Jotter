@@ -93,6 +93,8 @@ public sealed class RawSound : IDisposable
 
     public int SampleRate { get; }
     public int Channels { get; }
+    /// <summary>What was found out about the two channels, for the log; null for a recording with one.</summary>
+    public string? Report { get; }
 
     public RawSound(string path)
     {
@@ -106,6 +108,7 @@ public sealed class RawSound : IDisposable
                 check.Add(MemoryMarshal.Cast<byte, short>(buffer.AsSpan(0, n - n % 4)));
             file.Position = RawWav.HeaderSize;
             kept = check.Result;
+            Report = check.Report;
             if (kept != StereoSound.Stereo) Channels = 1;
         }
         catch { file.Dispose(); throw; }
