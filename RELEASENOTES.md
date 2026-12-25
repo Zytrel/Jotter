@@ -10,6 +10,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Changed
 
+- Android: the switch "Send edited audio back to the watch" is gone. A watch that keeps its recordings ("Delete after sync" off on the watch) now gets edited audio by itself, like title and transcript.
 - Android: recordings are always saved as .m4a; the Opus format is gone, because Jotter for Windows cannot process it. Opus recordings you already have can still be played.
 - Android: the sound quality "Low" uses 96 instead of 64 kbps.
 - Android: the buttons beside the pause button while recording have a thin gold rim, and an outlined bin discards the recording instead of an X.

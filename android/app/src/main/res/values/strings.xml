@@ -246,8 +246,6 @@
     <string name="pause_others_playing_note">Asks music and video apps to pause during playback.</string>
     <string name="pause_others_recording">Pause other apps while recording</string>
     <string name="pause_others_recording_note">Asks music and video apps to pause during a recording.</string>
-    <string name="watch_return">Send edited audio back to the watch</string>
-    <string name="watch_return_note">Replaces a recording that is still on the watch (“Delete after sync” off). Uses more battery.</string>
     <string name="warning_no_sound">No sound for 10 seconds. Is the microphone covered or in use by another app?</string>
     <string name="warning_too_short">The last recording is shorter than it ran. Part of the audio may be missing.</string>
     <string name="warning_call_paused">Paused because of a call. Resume when you are ready.</string>
