@@ -1,10 +1,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="240dp" android:height="240dp" android:viewportWidth="240" android:viewportHeight="240">
-    <group android:pivotX="120" android:pivotY="120" android:scaleX="1.27" android:scaleY="1.27">
-    <path android:pathData="M120,120m-62,0a62,62 0 1 1,124 0a62,62 0 1 1,-124 0">
+    <group android:pivotX="120" android:pivotY="120" android:scaleX="1.05" android:scaleY="1.05">
+    <path android:pathData="M72,64H168A8,8 0 0 1 176,72V168A8,8 0 0 1 168,176H72A8,8 0 0 1 64,168V72A8,8 0 0 1 72,64z">
         <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="120" android:startY="58" android:endX="120" android:endY="182">
+            <gradient android:type="linear" android:startX="120" android:startY="64" android:endX="120" android:endY="176">
                 <item android:offset="0" android:color="#3C3F45" />
                 <item android:offset="1" android:color="#25272B" />
             </gradient>

@@ -21,7 +21,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Changed
 
-- Android: the logo on the start screen is larger on tablets.
+- Android: the logo on the start screen is slightly larger on tablets.
 - Android: a new recording shows in the list right away, also while Jotter syncs or transcribes another one.
 - Windows: new recordings in the folder show in the list after about a second instead of 15.
 - Windows and Android: a note you open loses its green dot on your other devices sooner.
