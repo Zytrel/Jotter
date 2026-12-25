@@ -10,6 +10,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### New
 
+- Windows and Android: "Delete old recordings", off by default. Recordings older than the period you choose (1 day to 3 years) are removed with their transcripts the way a deletion by hand goes; starred recordings always stay. With Google Drive the setting is the same on all your devices.
 - Windows: the feather in the tray fades to gold and back while recordings are processed in the background; its tooltip says which one is on.
 - Android: a home screen widget that records. A tap starts a recording without opening the app, the next tap stops and saves it.
 - Android: a home screen widget with your recordings as a list that scrolls. A tap opens a recording in Jotter.

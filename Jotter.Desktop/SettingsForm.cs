@@ -8,6 +8,7 @@ public sealed record SettingsChoices(
     string UiLanguage, string Theme, bool CloseToTray, bool TrayActive, bool StartInTray, string CloseWhileBusy,
     bool ConfirmDelete, bool NormalizeAudio, bool TrimSilence, bool DeclickAudio,
     bool BackupOriginals, bool OriginalsInDrive, bool BackupPrune, string BackupPruneValue, string BackupPruneUnit,
+    bool DeleteOld, string DeleteOldValue, string DeleteOldUnit,
     string SpeechLanguage, string WhisperModel, string WhisperDevice, bool UseLlm, bool CheckModelUpdates,
     bool CheckForUpdates, string UpdateChannel, bool AutoUpdate, bool UpdatePopup);
 
@@ -34,6 +35,7 @@ public sealed class SettingsForm
         TrimSilence = current.TrimSilence, DeclickAudio = current.DeclickAudio, StartInTray = current.StartInTray,
         BackupOriginals = current.BackupOriginals, OriginalsInDrive = current.OriginalsInDrive, BackupFolder = current.BackupFolder,
         BackupPrune = current.BackupPrune, BackupPruneValue = current.BackupPruneValue, BackupPruneUnit = current.BackupPruneUnit,
+        DeleteOld = current.DeleteOld, DeleteOldValue = current.DeleteOldValue, DeleteOldUnit = current.DeleteOldUnit, DeleteOldAt = current.DeleteOldAt,
         CheckForUpdates = current.CheckForUpdates, AutoUpdate = current.AutoUpdate, UpdateChannel = current.UpdateChannel, UpdatePopup = current.UpdatePopup,
     };
 
@@ -44,6 +46,7 @@ public sealed class SettingsForm
     public static (string Code, string Label)[] CloseWhileBusyChoices => [("ask", Strings.Get("CloseBusyAsk")), ("tray", Strings.Get("CloseBusyTray")), ("stay", Strings.Get("CloseBusyStay"))];
     public static (string Code, string Label)[] Channels => [(ReleaseChannels.Release, "Release"), (ReleaseChannels.Beta, "Beta"), (ReleaseChannels.Alpha, "Alpha")];
     public static (string Code, string Label)[] PruneUnits => BackupPruner.Units.Select(u => (u, Strings.Get("Unit." + u))).ToArray();
+    public static (string Code, string Label)[] DeleteOldUnits => OldRecordings.Units.Select(u => (u, Strings.Get("Unit." + u))).ToArray();
     public static (string Code, string Label)[] SpeechLanguages => Settings.SpeechLanguages.Select(l => (l.Code, Strings.Language == "de" ? l.De : l.En)).ToArray();
     public static (string Code, string Label)[] SpeechModels => new[] { ("auto", Strings.Get("ModelAuto")) }.Concat(WhisperModels.All.Select(m => (m.Id, Strings.Get("Model." + m.Id)))).ToArray();
     public static (string Code, string Label)[] Devices => [("auto", Strings.Get("DeviceAuto")), ("gpu", Strings.Get("DeviceGpu")), ("cpu", Strings.Get("DeviceCpu"))];
@@ -55,6 +58,13 @@ public sealed class SettingsForm
     /// <summary>A build for development only reports updates and never installs them.</summary>
     public bool AutoUpdate => Result.AutoUpdate && !VersionInfo.IsDebug;
     public string BackupFolderText => Result.BackupFolder.Length > 0 ? Result.BackupFolder : Strings.Get("BackupDefaultFolder");
+
+    /// <summary>The period as typed, brought into 1 day to 3 years; null for anything that is not a number from 1 up.</summary>
+    public static int? DeleteOldPeriod(string typed, string unit) =>
+        int.TryParse(typed.Trim(), out var n) && n >= 1 ? OldRecordings.Clamp(n, unit) : null;
+
+    /// <summary>The red line under the period: what happens to old recordings with the options as they are right now.</summary>
+    public string DeleteOldNote => Strings.Get(Result.Drive.Usable ? "DeleteOldNoteDrive" : "DeleteOldNote");
 
     public static SettingsEnabled Enabled(bool closeToTray, bool trayActive, bool checkForUpdates, bool backup, bool prune) => new(
         TrayOptions: closeToTray,
@@ -108,6 +118,9 @@ public sealed class SettingsForm
         Result.BackupPrune = c.BackupPrune && period != null;   // an invalid number never enables deleting
         if (period is { } valid) Result.BackupPruneValue = valid;
         Result.BackupPruneUnit = c.BackupPruneUnit;
+        var old = DeleteOldPeriod(c.DeleteOldValue, c.DeleteOldUnit);
+        Result.DeleteOld = c.DeleteOld && old != null;   // an invalid number never enables deleting
+        if (old is { } oldValue) { Result.DeleteOldValue = oldValue; Result.DeleteOldUnit = c.DeleteOldUnit; }
         Result.StartInTray = c.StartInTray;
         Result.CloseWhileBusy = c.CloseWhileBusy;
         Result.ConfirmDelete = c.ConfirmDelete;

@@ -1,0 +1,121 @@
+using Jotter.Core;
+
+namespace Jotter.Desktop;
+
+// "Delete old recordings": the question when the setting gets stricter, sharing the setting through Drive, and the clean-up
+// itself (at the start, once a day, and right after the setting changed).
+public sealed partial class MainPresenter
+{
+    bool oldDue;           // a clean-up is waiting for its moment (with Drive: the next sync that went through)
+    bool oldRuleChecked;   // the shared setting was compared with Drive, and nothing changed here since
+    IUiTimer? oldRetry;
+
+    OldRule OldRuleHere => new(settings.DeleteOld, settings.DeleteOldValue, settings.DeleteOldUnit, settings.DeleteOldAt);
+
+    /// <summary>
+    /// The settings were confirmed with another "Delete old recordings" than before. When more would be deleted than before
+    /// (switched on, or a shorter period), asks first with the number of recordings that go now. False: keep the old setting.
+    /// </summary>
+    async Task<bool> ConfirmOldRuleAsync(Settings wanted, OldRule before)
+    {
+        var now = DateTime.Now;
+        var stricter = wanted.DeleteOld && (!before.On || OldRecordings.IsShorter(wanted.DeleteOldValue, wanted.DeleteOldUnit, before.Value, before.Unit, now));
+        if (!stricter || OldRecordings.Cutoff(wanted.DeleteOldValue, wanted.DeleteOldUnit, now) is not { } cutoff) return true;
+        OldRecordings.Found found;
+        try { found = await Task.Run(() => OldRecordings.Find(wanted.Folder, cutoff, stars.IsStarred)); }
+        catch (Exception ex)
+        {
+            // Without the stars nobody can say what would go: the setting stays as it was.
+            Log.Error("Counting the old recordings failed", ex);
+            await view.AskAsync(ex.Message);
+            return false;
+        }
+        if (found.Old.Count == 0) return true;   // nothing goes now; the note in the settings says what the option does
+        var (yes, _) = await view.ConfirmAsync(Strings.Get("DeleteOld"), OldQuestion(found, wanted), OldCount("DeleteOldYes", found.Old.Count), Strings.Get("Cancel"), remember: false);
+        return yes;
+    }
+
+    static string OldCount(string key, int n, string period = "") => Strings.Get(n == 1 ? key + "One" : key, n, period);
+
+    /// <summary>"37 recordings are older than 1 year. They move to the Recycle Bin now, …": what happens, as the options are right now.</summary>
+    static string OldQuestion(OldRecordings.Found found, Settings wanted)
+    {
+        var period = wanted.DeleteOldValue + " " + Strings.Get((wanted.DeleteOldValue == 1 ? "UnitOne." : "Unit.") + wanted.DeleteOldUnit);
+        var text = OldCount("DeleteOldAsk", found.Old.Count, period) + " " + Strings.Get(wanted.Drive.Usable ? "DeleteOldAskDrive" : "DeleteOldAskLocal");
+        return found.Starred == 0 ? text : text + "\n\n" + OldCount("DeleteOldAskStarred", found.Starred);
+    }
+
+    /// <summary>The user changed the setting: it counts as the newest for all devices and takes effect right away.</summary>
+    void OldRuleChanged()
+    {
+        settings.DeleteOldAt = Math.Max(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), settings.DeleteOldAt + 1);
+        oldRuleChecked = false;
+    }
+
+    /// <summary>A clean-up is due (start, once a day, the setting changed). With Drive it waits for the next sync, so that the stars and the shared setting are current.</summary>
+    void OldRecordingsDue()
+    {
+        oldDue = true;
+        if (!settings.Drive.Usable) _ = RemoveOldAsync();
+    }
+
+    /// <summary>
+    /// Brings the shared setting and this PC together: the newer change wins. False when Drive holds a value this version cannot
+    /// read (a newer app wrote it): then nothing is deleted and nothing is written over. Call after a sync that went through.
+    /// </summary>
+    async Task<bool> SyncOldRuleAsync(IDriveApi api, string folderId, bool driveChanged, CancellationToken ct)
+    {
+        if (oldRuleChecked && !driveChanged) return true;
+        var local = OldRuleHere;
+        if (await OldRule.SyncAsync(api, folderId, local, ct) is not { } rule) return false;
+        if (rule != local)
+        {
+            (settings.DeleteOld, settings.DeleteOldValue, settings.DeleteOldUnit, settings.DeleteOldAt) = (rule.On, rule.Value, rule.Unit, rule.At);
+            try { SaveSettings(); } catch (Exception ex) { Log.Error("Settings could not be saved", ex); }
+            Log.Info($"\"Delete old recordings\" taken over from another device: {(rule.On ? "on" : "off")}, {rule.Value} {rule.Unit}");
+            if (rule.On) oldDue = true;
+        }
+        oldRuleChecked = true;
+        return true;
+    }
+
+    /// <summary>
+    /// Moves the notes that are older than the period to the trash and returns how many went. Never touches starred notes, an
+    /// open note with work in progress or recordings that still wait for their transcript. With Drive, call only right after a sync that went through.
+    /// </summary>
+    async Task<int> RemoveOldAsync()
+    {
+        if (!oldDue || quitting || Ending) return 0;
+        if (!settings.DeleteOld) { oldDue = false; return 0; }
+        var dir = folder;
+        if (!AudioFolder.IsUsable(dir) || OldRecordings.Cutoff(settings.DeleteOldValue, settings.DeleteOldUnit, DateTime.Now) is not { } cutoff) return 0;
+        if (!settings.Drive.Usable && scanning)
+        {
+            // A run is working in the folder: look again shortly.
+            if (oldRetry == null) { oldRetry = ui.CreateTimer(TimeSpan.FromMinutes(1)); oldRetry.Tick += (_, _) => { oldRetry.Stop(); _ = RemoveOldAsync(); }; }
+            oldRetry.Stop(); oldRetry.Start();
+            return 0;
+        }
+        oldDue = false;
+        // The open note stays while it is being worked on: unsaved edits, or a re-transcription or an audio edit on the way.
+        var open = shownNote ?? Selected;
+        var busy = open != null && (EditsPending || !canDelete) ? open : null;
+        List<string> removed;
+        try
+        {
+            var found = await Task.Run(() => OldRecordings.Find(dir, cutoff, stars.IsStarred, n => busy != null && FileNames.Same(n, busy)));
+            if (found.Old.Count == 0 || folder != dir || Ending) return 0;
+            if (open != null && found.Old.Any(n => FileNames.Same(n, open))) { StopPlayback(); ReleaseAudioProbes(); }   // as before a deletion by hand
+            removed = await Task.Run(() => OldRecordings.Remove(dir, found.Old, stars));
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Removing old recordings failed", ex);   // e.g. the stars cannot be read: nothing was removed
+            return 0;
+        }
+        if (removed.Count == 0) return 0;
+        Log.Info($"Old recordings: {removed.Count} moved to the trash (older than {settings.DeleteOldValue} {settings.DeleteOldUnit})");
+        try { RefreshList(); } catch (Exception ex) { Log.Error("Listing the folder failed", ex); }
+        return removed.Count;
+    }
+}

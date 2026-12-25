@@ -13,7 +13,7 @@ public sealed class ConfirmWindow : Window
     public bool DontAskAgain { get; private set; }
     readonly CheckBox dontAsk = new() { Content = Strings.Get("DontAskAgain"), Margin = new Thickness(0, 14, 0, 0) };
 
-    public ConfirmWindow(string title, string message, string yes, string no)
+    public ConfirmWindow(string title, string message, string yes, string no, bool remember = true)
     {
         Title = title;
         Width = 420; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false;
@@ -27,7 +27,7 @@ public sealed class ConfirmWindow : Window
         var panel = new StackPanel { Margin = new Thickness(20, 18, 20, 16) };
         panel.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, FontSize = 14 });
         dontAsk.SetResourceReference(ForegroundProperty, "Text");
-        panel.Children.Add(dontAsk);
+        if (remember) panel.Children.Add(dontAsk);
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
         Button Make(string text, bool result)

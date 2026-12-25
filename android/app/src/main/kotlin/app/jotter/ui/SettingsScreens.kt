@@ -1,6 +1,12 @@
 package app.jotter.ui
 
 import android.os.Build
+import app.jotter.core.OldRecordings
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.animation.AnimatedVisibility
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -254,6 +260,59 @@ fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit) {
             }
         }
 
+        // "Delete old recordings": the period and what happens to them fade in under the switch.
+        SwitchRow(stringResource(R.string.delete_old), s.deleteOld) { v -> vm.setDeleteOld(v, s.deleteOldValue, s.deleteOldUnit) }
+        AnimatedVisibility(s.deleteOld) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.delete_old_than), Modifier.weight(1f))
+                    NumberPill(s.deleteOldValue, 1..OldRecordings.maxValue(s.deleteOldUnit), stringResource(R.string.delete_old_than), commitOnLeave = true) { n ->
+                        vm.setDeleteOld(true, n, s.deleteOldUnit)
+                    }
+                    Choice(null, s.deleteOldUnit, OldRecordings.UNITS.map { it to unitName(it) }) { u -> vm.setDeleteOld(true, s.deleteOldValue, u) }
+                }
+                // What happens with the options as they are right now.
+                Text(
+                    stringResource(
+                        when {
+                            drive.signedIn && s.trash -> R.string.delete_old_note_drive_trash
+                            drive.signedIn -> R.string.delete_old_note_drive_forever
+                            s.trash -> R.string.delete_old_note_trash
+                            else -> R.string.delete_old_note_forever
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        state.oldAsk?.let { ask ->
+            val period = pluralStringResource(
+                when (ask.unit) {
+                    OldRecordings.WEEKS -> R.plurals.period_weeks
+                    OldRecordings.MONTHS -> R.plurals.period_months
+                    OldRecordings.YEARS -> R.plurals.period_years
+                    else -> R.plurals.period_days
+                },
+                ask.value, ask.value,
+            )
+            val what = stringResource(
+                when {
+                    drive.signedIn && s.trash -> R.string.delete_old_ask_drive_trash
+                    drive.signedIn -> R.string.delete_old_ask_drive_forever
+                    s.trash -> R.string.delete_old_ask_trash
+                    else -> R.string.delete_old_ask_forever
+                },
+            )
+            val kept = if (ask.starred > 0) "\n\n" + pluralStringResource(R.plurals.delete_old_starred, ask.starred, ask.starred) else ""
+            AlertDialog(
+                onDismissRequest = { vm.answerDeleteOld(false) },
+                title = { Text(stringResource(R.string.delete_old)) },
+                text = { Text(pluralStringResource(R.plurals.delete_old_ask, ask.count, ask.count, period) + " " + what + kept) },
+                confirmButton = { TextButton(onClick = { vm.answerDeleteOld(true) }) { Text(pluralStringResource(R.plurals.delete_old_yes, ask.count, ask.count)) } },
+                dismissButton = { TextButton(onClick = { vm.answerDeleteOld(false) }) { Text(stringResource(R.string.cancel)) } },
+            )
+        }
+
         HorizontalDivider()
         DriveSection(vm)
 
@@ -487,12 +546,14 @@ private const val DISABLED = 0.45f
 /**
  * A whole number in the pill look of [Choice]: minus and plus at the ends, the number in between can also be typed.
  * Empty or out of [range] while typing changes nothing; leaving the field shows the stored value again.
+ * With [commitOnLeave] a typed number is taken only when the field is left or the keyboard's Done is pressed.
  */
 @Composable
-private fun NumberPill(value: Int, range: IntRange, label: String, onChange: (Int) -> Unit) {
+private fun NumberPill(value: Int, range: IntRange, label: String, commitOnLeave: Boolean = false, onChange: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var text by remember(value) { mutableStateOf(value.toString()) }
     var focused by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     Surface(
         shape = RoundedCornerShape(50),
         color = colors.surfaceContainerHigh,
@@ -506,14 +567,24 @@ private fun NumberPill(value: Int, range: IntRange, label: String, onChange: (In
                 value = text,
                 onValueChange = { v ->
                     text = v.filter { it.isDigit() }.take(range.last.toString().length)
-                    text.toIntOrNull()?.takeIf { it in range }?.let(onChange)
+                    if (!commitOnLeave) text.toIntOrNull()?.takeIf { it in range }?.let(onChange)
                 },
                 modifier = Modifier.width(48.dp)
-                    .onFocusChanged { f -> focused = f.isFocused; if (!f.isFocused) text = value.toString() }
+                    .onFocusChanged { f ->
+                        val left = focused && !f.isFocused
+                        focused = f.isFocused
+                        if (!f.isFocused) {
+                            // With commitOnLeave a typed number counts only now, as a whole ("14" is not first "1").
+                            val typed = text.toIntOrNull()?.coerceIn(range)
+                            text = value.toString()
+                            if (commitOnLeave && left && typed != null && typed != value) onChange(typed)
+                        }
+                    }
                     .semantics { contentDescription = label },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface, textAlign = TextAlign.Center),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = if (commitOnLeave) ImeAction.Done else ImeAction.Default),
+                keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
                 cursorBrush = SolidColor(colors.primary),
             )
             IconButton(onClick = { onChange((value + 1).coerceIn(range)) }, enabled = value < range.last, modifier = Modifier.size(40.dp)) {
@@ -588,6 +659,7 @@ fun Choice(
 private fun unitName(u: String) = when (u) {
     "weeks" -> stringResource(R.string.unit_weeks)
     "months" -> stringResource(R.string.unit_months)
+    "years" -> stringResource(R.string.unit_years)
     else -> stringResource(R.string.unit_days)
 }
 

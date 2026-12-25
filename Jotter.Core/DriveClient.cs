@@ -91,6 +91,10 @@ public interface IDriveApi
     Task SetStarAsync(string fileId, string value, CancellationToken ct = default) => Task.CompletedTask;
     /// <summary>The star a file has, also one in the Drive trash (which no listing shows); null when it has none or is gone.</summary>
     Task<string?> GetStarAsync(string fileId, CancellationToken ct = default) => Task.FromResult<string?>(null);
+    /// <summary>One custom property of a file or folder; null when it has none.</summary>
+    Task<string?> GetPropertyAsync(string fileId, string key, CancellationToken ct = default) => Task.FromResult<string?>(null);
+    /// <summary>Sets one custom property of a file or folder (only this property).</summary>
+    Task SetPropertyAsync(string fileId, string key, string value, CancellationToken ct = default) => Task.CompletedTask;
 }
 
 /// <summary>Google Drive REST API v3 over plain HttpClient (no extra packages).</summary>
@@ -413,6 +417,20 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
     }
 
     public async Task<string?> GetStarAsync(string fileId, CancellationToken ct = default) => (await GetAsync(fileId, ct)).Star;
+
+    public async Task<string?> GetPropertyAsync(string fileId, string key, CancellationToken ct = default)
+    {
+        var j = await GetJsonAsync($"{baseUrl}/drive/v3/files/{Q(fileId)}?fields=properties&supportsAllDrives=true", ct);
+        return j.TryGetProperty("properties", out var props) && props.ValueKind == JsonValueKind.Object
+            && props.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+    }
+
+    public async Task SetPropertyAsync(string fileId, string key, string value, CancellationToken ct = default)
+    {
+        var body = JsonSerializer.Serialize(new { properties = new Dictionary<string, string> { [key] = value } });
+        using var r = await SendAsync(HttpMethod.Patch, $"{baseUrl}/drive/v3/files/{Q(fileId)}?supportsAllDrives=true&fields=id",
+            new StringContent(body, Encoding.UTF8, "application/json"), ct);
+    }
 
     /// <summary>Sets the read mark as a public custom property (not appProperties: those are private to one OAuth client, and the apps use different ones).</summary>
     public async Task MarkReadAsync(string fileId, CancellationToken ct = default)

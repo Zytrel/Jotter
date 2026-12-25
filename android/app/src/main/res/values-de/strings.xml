@@ -49,6 +49,45 @@
     <string name="unit_days">Tage</string>
     <string name="unit_weeks">Wochen</string>
     <string name="unit_months">Monate</string>
+    <string name="unit_years">Jahre</string>
+    <string name="delete_old">Alte Aufnahmen löschen</string>
+    <string name="delete_old_than">Älter als</string>
+    <string name="delete_old_note_trash">Ältere Aufnahmen und ihre Transkripte kommen nach „Zuletzt gelöscht“. Aufnahmen mit Stern bleiben.</string>
+    <string name="delete_old_note_forever">Ältere Aufnahmen und ihre Transkripte werden endgültig gelöscht. Aufnahmen mit Stern bleiben.</string>
+    <string name="delete_old_note_drive_trash">Ältere Aufnahmen und ihre Transkripte kommen nach „Zuletzt gelöscht“ und in den Papierkorb von Google Drive, auf allen deinen Geräten. Die Frist ist auf allen Geräten gleich. Aufnahmen mit Stern bleiben.</string>
+    <string name="delete_old_note_drive_forever">Ältere Aufnahmen und ihre Transkripte werden auf diesem Handy gelöscht und kommen in den Papierkorb von Google Drive, auf allen deinen Geräten. Die Frist ist auf allen Geräten gleich. Aufnahmen mit Stern bleiben.</string>
+    <plurals name="delete_old_ask">
+        <item quantity="one">%1$d Aufnahme ist älter als %2$s.</item>
+        <item quantity="other">%1$d Aufnahmen sind älter als %2$s.</item>
+    </plurals>
+    <string name="delete_old_ask_trash">Sie kommen jetzt samt Transkript nach „Zuletzt gelöscht“.</string>
+    <string name="delete_old_ask_forever">Sie werden jetzt samt Transkript endgültig gelöscht.</string>
+    <string name="delete_old_ask_drive_trash">Sie kommen jetzt samt Transkript nach „Zuletzt gelöscht“ und in den Papierkorb von Google Drive. Das gilt für alle deine Geräte.</string>
+    <string name="delete_old_ask_drive_forever">Sie werden jetzt samt Transkript auf diesem Handy gelöscht und kommen in den Papierkorb von Google Drive. Das gilt für alle deine Geräte.</string>
+    <plurals name="delete_old_starred">
+        <item quantity="one">%d Aufnahme mit Stern bleibt.</item>
+        <item quantity="other">%d Aufnahmen mit Stern bleiben.</item>
+    </plurals>
+    <plurals name="delete_old_yes">
+        <item quantity="one">%d Aufnahme löschen</item>
+        <item quantity="other">%d Aufnahmen löschen</item>
+    </plurals>
+    <plurals name="period_days">
+        <item quantity="one">%d Tag</item>
+        <item quantity="other">%d Tage</item>
+    </plurals>
+    <plurals name="period_weeks">
+        <item quantity="one">%d Woche</item>
+        <item quantity="other">%d Wochen</item>
+    </plurals>
+    <plurals name="period_months">
+        <item quantity="one">%d Monat</item>
+        <item quantity="other">%d Monate</item>
+    </plurals>
+    <plurals name="period_years">
+        <item quantity="one">%d Jahr</item>
+        <item quantity="other">%d Jahre</item>
+    </plurals>
     <string name="group_today">Heute</string>
     <string name="group_yesterday">Gestern</string>
     <string name="group_week">Diese Woche</string>
