@@ -22,6 +22,7 @@ import app.jotter.cloud.Connectivity
 import app.jotter.core.ApiProvider
 import app.jotter.core.CloudFailure
 import app.jotter.core.OutageWatch
+import app.jotter.core.RunScope
 import app.jotter.cloud.DriveManager
 import app.jotter.widget.WidgetNotes
 import kotlinx.coroutines.CancellationException
@@ -84,6 +85,9 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             // With "Delete old recordings" on, what the clean-up takes next is not edited or transcribed first.
             val leave = waiting + OldCleaner.leaves(app, settings, notes, DriveManager.get(app)::recordedDates)
 
+            // A recording that is stored while this run is busy gets a run of its own right after it.
+            val scope = RunScope(notes.map { it.baseName })
+
             if (settings.declickAudio || settings.normalizeAudio || settings.trimSilence) {
                 val editor = AudioEditor(app, store)
                 val drive = DriveManager.get(app)
@@ -99,7 +103,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             val askable = if (settings.provider == ApiProvider.CUSTOM) settings.customUrl.isNotBlank() else secrets.hasKey(settings.provider)
             if (settings.useCloud && askable) {
                 val silent = SilentNotes(app).apply { keepOnly(notes) }
-                var pending = notes.filter { (!it.named || it.transcript == null) && it.baseName !in leave && it !in silent }
+                var pending = notes.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && it !in silent }
                 val online = pending.isEmpty() || Connectivity.isOnline(app)
                 val cloud = DriveManager.get(app)
                 if (pending.isNotEmpty() && online && cloud.enabled && cloud.known().let { known -> pending.any { it.fileName in known } }) {
@@ -109,8 +113,10 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                     looked = true
                     notes = store.list()
                     silent.keepOnly(notes)
-                    pending = notes.filter { (!it.named || it.transcript == null) && it.baseName !in leave && it !in silent }
+                    pending = notes.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && it !in silent }
                 }
+                // Those that were recorded meanwhile asked for that run themselves; those the sync just brought did not.
+                if (notes.any { !scope.covers(it.baseName, it.named) }) enqueue(app, needsNetwork = false)
                 if (pending.isNotEmpty() && !online) {
                     enqueue(app, needsNetwork = true)   // try again as soon as there is a connection
                 } else if (pending.isNotEmpty()) {
