@@ -168,7 +168,7 @@
     <string name="drive_sign_in_needed">bitte erneut anmelden</string>
     <string name="refresh">Aktualisieren</string>
     <string name="settings_tuning">Feinabstimmung</string>
-    <string name="settings_tuning_summary">Mikrofon-Preset, Klangqualität, Format</string>
+    <string name="settings_tuning_summary">Mikrofon-Preset, Klangqualität</string>
     <string name="mic_preset">Mikrofon-Preset</string>
     <string name="preset_voice">Sprachnotizen</string>
     <string name="preset_meeting">Meetings und Vorträge</string>
@@ -211,10 +211,6 @@
     <string name="credit_whisper">Spracherkennungsmodell von OpenAI, ausgeführt vom gewählten Cloud-Dienst</string>
     <string name="credit_libraries">Open-Source-Bibliotheken unter der Apache License 2.0</string>
     <string name="about_warranty">Jotter ist freie Software unter der GNU General Public License, Version 3 oder später. Es gibt keine Gewährleistung.</string>
-    <string name="audio_format">Format</string>
-    <string name="format_m4a">AAC (.m4a)</string>
-    <string name="format_ogg">Opus (.ogg, ab Android 10)</string>
-    <string name="opus_needs_android10">Dieses Gerät kann kein Opus aufnehmen. Jotter nimmt dann in AAC auf.</string>
     <string name="destination_folder">Zielordner</string>
     <string name="default_file_name">Standard-Dateiname</string>
     <string name="recently_deleted">Zuletzt gelöscht</string>
@@ -258,7 +254,6 @@
     <string name="cloud_pending">Wartet auf den Cloud-Dienst</string>
     <string name="cloud_error">Cloud-Verarbeitung fehlgeschlagen</string>
     <string name="cache_only">Nur Cache</string>
-    <string name="opus_not_processed">Opus-Aufnahmen (.ogg) bleiben, wie sie sind: Klicks filtern, Normalisieren und Kürzen gibt es nur für AAC-Aufnahmen (.m4a).</string>
     <string name="audio_error_changed">Die Aufnahme hat sich geändert. Bitte öffne sie noch einmal.</string>
     <string name="audio_error_no_original">Zu dieser Aufnahme gibt es auf diesem Telefon kein Original.</string>
     <string name="audio_error_original_gone">Das Original „%1$s“ liegt nicht mehr im Backup-Ordner.</string>

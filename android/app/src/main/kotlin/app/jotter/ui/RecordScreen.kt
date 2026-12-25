@@ -18,6 +18,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -33,14 +34,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,7 +59,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import app.jotter.data.SettingsStore
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.text.style.TextAlign
@@ -205,9 +208,7 @@ fun RecordScreen() {
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilledTonalIconButton(onClick = { confirmDiscard = true }, Modifier.size(56.dp), enabled = state.active) {
-                Icon(Icons.Filled.Close, stringResource(R.string.discard))
-            }
+            RimButton(ImageVector.vectorResource(R.drawable.ic_delete_outline), stringResource(R.string.discard), state.active) { confirmDiscard = true }
             GoldButton(
                 icon = if (state.paused) Icons.Filled.Mic else Icons.Filled.Pause,
                 description = stringResource(if (state.paused) R.string.resume else R.string.pause),
@@ -216,9 +217,7 @@ fun RecordScreen() {
                 pulse = state.active && !state.paused,
                 enabled = state.active,
             )
-            FilledTonalIconButton(onClick = { Recorder.stop(context) }, Modifier.size(56.dp), enabled = state.active) {
-                Icon(Icons.Filled.Check, stringResource(R.string.stop_recording))
-            }
+            RimButton(Icons.Filled.Check, stringResource(R.string.stop_recording), state.active) { Recorder.stop(context) }
         }
     }
     }
@@ -232,6 +231,18 @@ fun RecordScreen() {
             dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+}
+
+/** The buttons beside the big one: a gold sign in a thin gold rim. */
+@Composable
+private fun RimButton(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
+    OutlinedIconButton(
+        onClick = onClick,
+        modifier = Modifier.size(56.dp).alpha(if (enabled) 1f else 0.38f),
+        enabled = enabled,
+        colors = IconButtonDefaults.outlinedIconButtonColors(contentColor = GoldText, disabledContentColor = GoldText),
+        border = BorderStroke(1.dp, Gold),
+    ) { Icon(icon, description) }
 }
 
 /** Gold and breathing while the microphone is live, grey while paused. */

@@ -8,6 +8,12 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ## 1.2.1-Alpha1 (2026-12-25)
 
+### Changed
+
+- Android: recordings are always saved as .m4a; the Opus format is gone, because Jotter for Windows cannot process it. Opus recordings you already have can still be played.
+- Android: the sound quality "Low" uses 96 instead of 64 kbps.
+- Android: the buttons beside the pause button while recording have a thin gold rim, and an outlined bin discards the recording instead of an X.
+
 ## 1.2.0-Alpha2 (2026-12-25)
 
 ### New
