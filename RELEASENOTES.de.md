@@ -24,7 +24,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 ### Geändert
 
 - Windows: Das Programm hinter dem Fenster ist jetzt vom Fenster selbst getrennt, als Vorbereitung für Linux. Aussehen und Bedienung bleiben gleich.
-- Windows: Jeder Eintrag der Notizliste hat hinter dem Stern einen eigenen Löschen-Knopf, solange die Maus darüber ist. Notizen mit Stern zeigen keinen.
+- Windows: Jeder Eintrag der Notizliste hat hinter dem Stern einen eigenen Löschen-Knopf, solange die Maus darüber ist. Notizen mit Stern zeigen keinen, ihr Stern sitzt am rechten Rand.
 - Windows: Der Schalter Auto-Transkription zeigt keinen langen Text mehr, wenn die Maus darauf steht.
 - Windows: Ein bearbeitetes Transkript oder ein bearbeiteter Titel wird wie in Android mit „Änderungen speichern“ (oder Strg+S) gespeichert, nicht mehr von selbst. Jotter fragt nach, bevor ungespeicherte Änderungen verloren gehen.
 - Android: Solange die App offen ist, sieht sie wie Windows alle 2 Minuten in Google Drive nach. Änderungen von anderen Geräten erscheinen so, ohne die App zu verlassen. Gibt es in Drive nichts Neues, ist das nur eine kleine Anfrage.
