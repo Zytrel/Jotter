@@ -68,7 +68,7 @@ public class MainWindowTests(WpfApp app)
         Assert.False(w.TranscriptBox.IsReadOnly);
         Assert.StartsWith("2026-12-03  ·  05:05", w.MetaText.Text);
         Assert.True(w.PlayBtn.IsEnabled && w.BackBtn.IsEnabled && w.ForwardBtn.IsEnabled && w.SpeedBtn.IsEnabled);
-        Assert.True(w.InfoBtn.IsEnabled && w.RetranscribeBtn.IsEnabled);
+        Assert.True(w.DeleteBtn.IsEnabled && w.InfoBtn.IsEnabled && w.RetranscribeBtn.IsEnabled);
         await Ui.Until(() => w.TotalText.Text == "0:12", "the length of the recording is shown");
         Assert.EndsWith("0:12", w.MetaText.Text);
         await Ui.Until(() => w.Wave.Peaks != null, "the waveform is measured");
@@ -208,7 +208,7 @@ public class MainWindowTests(WpfApp app)
         w.NotesList.SelectedItem = Dentist;
         var said = "";
         var told = Ui.Expect<JotterMessage>(d => { said = string.Join(" ", Ui.Texts(d)); Ui.Click(Ui.ButtonWith(d, Strings.Get("Ok"))); });
-        Ui.Click(s.Bin(Dentist), mustBeVisible: false);
+        Ui.Click(w.DeleteBtn);   // the bin above the note
         await told.Done();
         Assert.Contains(Strings.Get("StarredDelete"), said);
         Assert.Equal(2, s.Files().Length);
@@ -216,7 +216,7 @@ public class MainWindowTests(WpfApp app)
         Ui.Click(s.Star(Dentist), mustBeVisible: false);
         await Ui.Until(() => !NoteRows.IsStarred(Dentist), "the star is gone");
         var asked = Ui.Expect<ConfirmWindow>(d => Ui.Click(Ui.All<Button>(d).First(b => b.IsDefault)));
-        Ui.Click(s.Bin(Dentist), mustBeVisible: false);
+        Ui.Click(w.DeleteBtn);   // the bin above the note
         await asked.Done();
         await Ui.Until(() => s.Files().Length == 0, "the note is removed");
         Assert.Contains(Dentist + ".wav", app.Trash.Removed);   // into the recycle bin, not deleted for good

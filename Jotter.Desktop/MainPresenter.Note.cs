@@ -517,7 +517,7 @@ public sealed partial class MainPresenter
 
     /// <summary>Whether the open note can be deleted right now: not while it is being re-transcribed or replaced.</summary>
     bool canDelete;
-    bool CanDelete { set => canDelete = value; }   // nothing to show: the bin of the entry stays and ignores the click
+    bool CanDelete { set { canDelete = value; view.CanDelete = value; } }
 
     /// <summary>The bin of a list entry: deletes that note, which need not be the open one.</summary>
     public Task DeleteRowAsync(string name) => name == Selected && !canDelete ? Task.CompletedTask : DeleteAsync(name);
