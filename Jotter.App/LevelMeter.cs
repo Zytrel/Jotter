@@ -25,7 +25,7 @@ public sealed class LevelMeter : FrameworkElement
     readonly LiveWave wave = new();
     float[] levels = [];
     int count;
-    bool moving;
+    bool moving; public static double MinFrame = 0.012; public static int Drawn;
     /// <summary>It draws frames at the moment.</summary>
     internal bool Moving => moving;
     TimeSpan last;
@@ -67,10 +67,10 @@ public sealed class LevelMeter : FrameworkElement
         var now = ((RenderingEventArgs)e).RenderingTime;
         if (last == TimeSpan.Zero) { last = now; return; }
         var passed = (now - last).TotalSeconds;
-        if (passed < 0.012) return;   // the same frame again, or a screen faster than this movement needs
+        if (passed < MinFrame) return;   // the same frame again, or a screen faster than this movement needs
         last = now;
         if (!wave.Advance(count, levels, Bars, passed)) Rest();
-        InvalidateVisual();
+        InvalidateVisual(); Drawn++;
     }
 
     Brush[]? shades;

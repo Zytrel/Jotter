@@ -158,6 +158,7 @@ public partial class MainWindow : Window, IMainView
 
     /// <summary>The window can be seen: neither hidden in the tray nor minimized. WPF keeps animating a hidden window, which costs CPU.</summary>
     bool Showing => IsVisible && WindowState != WindowState.Minimized;
+    public OldMeter? Old;
     bool Animated => Showing;
 
     /// <summary>Stops the endless animations while nobody can see them and picks them up again when the window comes back.</summary>
@@ -814,7 +815,7 @@ public partial class MainWindow : Window, IMainView
         if (!Showing) return;
         RecordTime.Text = time;
         RecordStorage.Text = storageLeft;
-        RecordLevels.Show(levels, levelCount, Animated);
+        if (Old != null) Old.Show(levels, Animated); else RecordLevels.Show(levels, levelCount, Animated);
     }
 
     // ---- Questions and dialogs ----
