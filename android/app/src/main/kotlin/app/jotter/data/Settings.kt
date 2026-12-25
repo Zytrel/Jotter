@@ -88,6 +88,10 @@ data class JotterSettings(
     val drivePollOpen: Int = app.jotter.core.DrivePolls.OPEN_DEFAULT,
     /** How often it syncs with Google Drive in the background, in minutes; 0 = not at all. */
     val drivePollBackground: Int = app.jotter.core.DrivePolls.BACKGROUND_DEFAULT,
+    /** Every transcript also as a Google Doc on Drive. Shared between the devices ([app.jotter.core.DocsRule]). */
+    val driveDocs: Boolean = false,
+    /** When the user last changed [driveDocs] on any device (epoch millis); 0 = never. */
+    val driveDocsAt: Long = 0,
 ) {
     val folderSet get() = folderUri.isNotEmpty()
 
@@ -176,6 +180,8 @@ class SettingsStore(context: Context) {
         watchReturn = prefs.getBoolean("watchReturn", false),
         drivePollOpen = app.jotter.core.DrivePolls.open(prefs.getInt("drivePollOpen", app.jotter.core.DrivePolls.OPEN_DEFAULT)),
         drivePollBackground = app.jotter.core.DrivePolls.background(prefs.getInt("drivePollBackground", app.jotter.core.DrivePolls.BACKGROUND_DEFAULT)),
+        driveDocs = prefs.getBoolean("driveDocs", false),
+        driveDocsAt = prefs.getLong("driveDocsAt", 0),
     )
 
     /** Before the presets there were a source list and two effect switches: the nearest preset to what was set. */
@@ -225,6 +231,8 @@ class SettingsStore(context: Context) {
             .putBoolean("watchReturn", s.watchReturn)
             .putInt("drivePollOpen", s.drivePollOpen)
             .putInt("drivePollBackground", s.drivePollBackground)
+            .putBoolean("driveDocs", s.driveDocs)
+            .putLong("driveDocsAt", s.driveDocsAt)
             .apply()
     }
 }

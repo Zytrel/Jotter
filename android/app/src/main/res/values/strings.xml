@@ -348,6 +348,8 @@
     <string name="drive_poll_open">Sync while Jotter is open</string>
     <string name="drive_poll_background">Sync in the background</string>
     <string name="drive_poll_background_note">Only with a network connection. Android may run it later to save power.</string>
+    <string name="drive_docs">Save transcripts as Google Docs</string>
+    <string name="drive_docs_note">In the folder “Transcripts” inside “Jotter” on Drive, on all your devices. When a transcript changes in Jotter, its document is written again: edits you make in the document do not come back and are lost then.</string>
     <string name="drive_poll_minutes">%1$d min</string>
     <string name="drive_poll_manual">Manual only</string>
     <string name="drive_poll_off">Off</string>

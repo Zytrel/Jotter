@@ -347,6 +347,8 @@
     <string name="drive_poll_open">Abgleich, solange Jotter offen ist</string>
     <string name="drive_poll_background">Abgleich im Hintergrund</string>
     <string name="drive_poll_background_note">Nur mit Netzverbindung. Android kann den Lauf zum Stromsparen verschieben.</string>
+    <string name="drive_docs">Transkripte als Google Docs ablegen</string>
+    <string name="drive_docs_note">Im Ordner „Transcripts“ in „Jotter“ auf Drive, für alle deine Geräte. Ändert sich ein Transkript in Jotter, wird sein Dokument neu geschrieben: Änderungen im Dokument kommen nicht zurück und gehen dabei verloren.</string>
     <string name="drive_poll_minutes">%1$d Min.</string>
     <string name="drive_poll_manual">Nur manuell</string>
     <string name="drive_poll_off">Aus</string>

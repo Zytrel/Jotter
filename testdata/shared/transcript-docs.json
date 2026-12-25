@@ -1,0 +1,623 @@
+{
+ "about": "Transcripts as Google Docs (TranscriptDocs.cs / TranscriptDocs.kt).",
+ "decode": [
+  {
+   "value": "1|5",
+   "expect": "1|5"
+  },
+  {
+   "value": "0|7",
+   "expect": "0|7"
+  },
+  {
+   "value": "2|5",
+   "expect": null
+  },
+  {
+   "value": "1|x",
+   "expect": null
+  },
+  {
+   "value": "1|0",
+   "expect": null
+  },
+  {
+   "value": "1|-5",
+   "expect": null
+  },
+  {
+   "value": "1|5|6",
+   "expect": null
+  },
+  {
+   "value": "",
+   "expect": null
+  },
+  {
+   "value": null,
+   "expect": null
+  }
+ ],
+ "html": [
+  {
+   "case": "plain",
+   "text": "Buy milk.",
+   "expect": "<html><body style=\"font-family:Arial;font-size:11pt\"><p>Buy milk.</p></body></html>"
+  },
+  {
+   "case": "lines and an empty line",
+   "text": "One\r\nTwo\n\nThree\n",
+   "expect": "<html><body style=\"font-family:Arial;font-size:11pt\"><p>One</p><p>Two</p><p><br></p><p>Three</p></body></html>"
+  },
+  {
+   "case": "umlauts, an emoji and markup",
+   "text": "M\u00fcsli f\u00fcr 3 \u20ac & <b> \ud83d\ude00",
+   "expect": "<html><body style=\"font-family:Arial;font-size:11pt\"><p>M&#252;sli f&#252;r 3 &#8364; &amp; &lt;b&gt; &#128512;</p></body></html>"
+  },
+  {
+   "case": "a byte order mark goes",
+   "text": "\ufeffHi",
+   "expect": "<html><body style=\"font-family:Arial;font-size:11pt\"><p>Hi</p></body></html>"
+  }
+ ],
+ "passes": [
+  {
+   "case": "off everywhere: nothing",
+   "local": "0|0",
+   "folder": null,
+   "files": [
+    [
+     "A1",
+     "2026-12-03 0505 - Milk.m4a",
+     "n1",
+     "xx"
+    ],
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [],
+   "expect": [],
+   "again": [],
+   "option": "0|0"
+  },
+  {
+   "case": "switched on: the folder and a doc for every transcript, none for the audio",
+   "local": "1|5",
+   "folder": null,
+   "files": [
+    [
+     "A1",
+     "2026-12-03 0505 - Milk.m4a",
+     "n1",
+     "xx"
+    ],
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ],
+    [
+     "T2",
+     "2026-12-04 0900 - Tax.txt",
+     "n2",
+     "bb"
+    ]
+   ],
+   "docs": [],
+   "expect": [
+    "make folder Transcripts 1|5",
+    "list folder",
+    "list docs",
+    "write new 2026-12-03 0505 - Milk",
+    "write new 2026-12-04 0900 - Tax",
+    "list docs"
+   ],
+   "again": [],
+   "option": "1|5"
+  },
+  {
+   "case": "switched on without any transcript: no empty folder",
+   "local": "1|5",
+   "folder": null,
+   "files": [
+    [
+     "A1",
+     "2026-12-03 0505.m4a",
+     "n1",
+     "xx"
+    ]
+   ],
+   "docs": [],
+   "expect": [],
+   "again": [],
+   "option": "1|5"
+  },
+  {
+   "case": "everything is right: one look, no write",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [
+    [
+     "A1",
+     "2026-12-03 0505 - Milk.m4a",
+     "n1",
+     "xx"
+    ],
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [
+    [
+     "D1",
+     "2026-12-03 0505 - Milk",
+     "n1",
+     "aa"
+    ]
+   ],
+   "expect": [
+    "list docs"
+   ],
+   "again": [],
+   "option": "1|5"
+  },
+  {
+   "case": "the transcript changed: the same doc is written again",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [
+    [
+     "D1",
+     "2026-12-03 0505 - Milk",
+     "n1",
+     "old"
+    ]
+   ],
+   "expect": [
+    "list docs",
+    "write D1 2026-12-03 0505 - Milk"
+   ],
+   "again": [],
+   "option": "1|5"
+  },
+  {
+   "case": "a new title: only renamed",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [
+    [
+     "D1",
+     "2026-12-03 0505",
+     "n1",
+     "aa"
+    ]
+   ],
+   "expect": [
+    "list docs",
+    "rename D1 2026-12-03 0505 - Milk"
+   ],
+   "again": [],
+   "option": "1|5"
+  },
+  {
+   "case": "the note is gone: its doc goes to the trash",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [
+    [
+     "D1",
+     "2026-12-03 0505 - Milk",
+     "n1",
+     "aa"
+    ],
+    [
+     "D2",
+     "2026-12-04 0900 - Tax",
+     "n2",
+     "bb"
+    ]
+   ],
+   "expect": [
+    "list docs",
+    "list folder",
+    "trash D2"
+   ],
+   "again": [],
+   "option": "1|5"
+  },
+  {
+   "case": "a note that came after the listing keeps its doc",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [
+    [
+     "D1",
+     "2026-12-03 0505 - Milk",
+     "n1",
+     "aa"
+    ],
+    [
+     "D2",
+     "2026-12-04 0900 - Tax",
+     "n2",
+     "bb"
+    ]
+   ],
+   "newer": [
+    "T2",
+    "2026-12-04 0900 - Tax.txt",
+    "n2",
+    "bb"
+   ],
+   "expect": [
+    "list docs",
+    "list folder"
+   ],
+   "again": [],
+   "option": "1|5"
+  },
+  {
+   "case": "a note without a transcript right now keeps its doc",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [
+    [
+     "A1",
+     "2026-12-03 0505 - Milk.m4a",
+     "n1",
+     "xx"
+    ],
+    [
+     "T2",
+     "2026-12-04 0900 - Tax.txt",
+     "n2",
+     "bb"
+    ]
+   ],
+   "docs": [
+    [
+     "D1",
+     "2026-12-03 0505 - Milk",
+     "n1",
+     "aa"
+    ],
+    [
+     "D2",
+     "2026-12-04 0900 - Tax",
+     "n2",
+     "bb"
+    ]
+   ],
+   "expect": [
+    "list docs",
+    "list folder"
+   ],
+   "again": [],
+   "option": "1|5"
+  },
+  {
+   "case": "an empty folder trashes nothing",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [],
+   "docs": [
+    [
+     "D1",
+     "2026-12-03 0505 - Milk",
+     "n1",
+     "aa"
+    ]
+   ],
+   "expect": [
+    "list docs",
+    "list folder"
+   ],
+   "again": [],
+   "option": "1|5"
+  },
+  {
+   "case": "two docs of one note: the older one stays",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [
+    [
+     "D1",
+     "2026-12-03 0505 - Milk",
+     "n1",
+     "aa"
+    ],
+    [
+     "D2",
+     "2026-12-03 0505 - Milk",
+     "n1",
+     "aa"
+    ]
+   ],
+   "expect": [
+    "list docs",
+    "trash D2"
+   ],
+   "again": [],
+   "option": "1|5"
+  },
+  {
+   "case": "another device makes the same doc at the same moment",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [],
+   "other": [
+    "D0",
+    "2026-12-03 0505 - Milk",
+    "n1",
+    "aa"
+   ],
+   "expect": [
+    "list docs",
+    "write new 2026-12-03 0505 - Milk",
+    "list docs",
+    "trash D100"
+   ],
+   "again": [],
+   "option": "1|5"
+  },
+  {
+   "case": "a file without a note id is not Jotter's",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [
+    [
+     "D1",
+     "2026-12-03 0505 - Milk",
+     "n1",
+     "aa"
+    ],
+    [
+     "D9",
+     "Mine",
+     null,
+     null
+    ]
+   ],
+   "expect": [
+    "list docs"
+   ],
+   "again": [],
+   "option": "1|5"
+  },
+  {
+   "case": "another device switched it on later",
+   "local": "0|3",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [
+    [
+     "D1",
+     "2026-12-03 0505 - Milk",
+     "n1",
+     "aa"
+    ]
+   ],
+   "expect": [
+    "list docs"
+   ],
+   "again": [],
+   "option": "1|5"
+  },
+  {
+   "case": "a device where it was never touched takes it over",
+   "local": "0|0",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [],
+   "expect": [
+    "list docs",
+    "write new 2026-12-03 0505 - Milk",
+    "list docs"
+   ],
+   "again": [],
+   "option": "1|5"
+  },
+  {
+   "case": "switched off here: the others hear of it, the docs stay",
+   "local": "0|7",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [
+    [
+     "D1",
+     "2026-12-03 0505 - Milk",
+     "n1",
+     "old"
+    ]
+   ],
+   "expect": [
+    "set 0|7"
+   ],
+   "again": [],
+   "option": "0|7"
+  },
+  {
+   "case": "switched off elsewhere",
+   "local": "1|5",
+   "folder": "0|7",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [
+    [
+     "D1",
+     "2026-12-03 0505 - Milk",
+     "n1",
+     "old"
+    ]
+   ],
+   "expect": [],
+   "again": [],
+   "option": "0|7"
+  },
+  {
+   "case": "switched on again: what changed meanwhile follows",
+   "local": "1|9",
+   "folder": "0|7",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [
+    [
+     "D1",
+     "2026-12-03 0505 - Milk",
+     "n1",
+     "old"
+    ]
+   ],
+   "expect": [
+    "set 1|9",
+    "list docs",
+    "write D1 2026-12-03 0505 - Milk"
+   ],
+   "again": [],
+   "option": "1|9"
+  },
+  {
+   "case": "an option of a newer version is left alone",
+   "local": "1|9",
+   "folder": "2|7|x",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [],
+   "expect": [],
+   "again": [],
+   "option": "1|9"
+  },
+  {
+   "case": "a doc that cannot be written: the others are, and Drive is left alone for a while",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ],
+    [
+     "T2",
+     "2026-12-04 0900 - Tax.txt",
+     "n2",
+     "bb"
+    ]
+   ],
+   "docs": [],
+   "fail": "2026-12-03 0505 - Milk",
+   "expect": [
+    "list docs",
+    "write new 2026-12-03 0505 - Milk",
+    "write new 2026-12-04 0900 - Tax",
+    "list docs"
+   ],
+   "again": [],
+   "option": "1|5"
+  }
+ ]
+}

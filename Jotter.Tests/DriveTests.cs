@@ -1143,6 +1143,28 @@ public class DriveClientTests
 
     const string FolderJson = """{"id":"F1","name":"Jotter","mimeType":"application/vnd.google-apps.folder","createdTime":"2026-12-03T05:05:00Z","modifiedTime":"2026-12-03T05:05:00Z"}""";
 
+    [Fact] public async Task A_transcript_is_sent_as_html_to_become_a_Google_Doc()
+    {
+        var bodies = new List<string>();
+        var h = new Handler(r =>
+        {
+            bodies.Add(r.Content!.Headers.ContentType!.MediaType + "\n" + r.Content.ReadAsStringAsync().Result);
+            return Json("""{"id":"D1","name":"Milk","mimeType":"application/vnd.google-apps.document","properties":{"jotterNote":"n1","jotterDocOf":"aa"}}""");
+        });
+        var api = new DriveClient(_ => Task.FromResult("tok"), new HttpClient(h));
+        var doc = await api.WriteDocAsync(null, "DOCS", "Milk", "<p>x</p>", "n1", "aa");
+        Assert.Equal(("n1", "aa", true), (doc.NoteId, doc.DocOf, doc.IsGoogleDoc));
+        await api.WriteDocAsync("D1", "DOCS", "Milk", "<p>y</p>", "n1", "bb");
+        Assert.StartsWith("POST https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart", h.Urls[0]);
+        Assert.StartsWith("PATCH https://www.googleapis.com/upload/drive/v3/files/D1?uploadType=multipart", h.Urls[1]);
+        Assert.StartsWith("multipart/related", bodies[0]);
+        Assert.Contains("\"parents\":[\"DOCS\"]", bodies[0]);
+        Assert.Contains("\"mimeType\":\"application/vnd.google-apps.document\"", bodies[0]);
+        Assert.Contains("<p>x</p>", bodies[0]);
+        Assert.DoesNotContain("parents", bodies[1]);
+        Assert.Equal(2, api.Writes);
+    }
+
     [Fact] public async Task Jotter_folder_is_reused_when_it_exists()
     {
         var h = new Handler(_ => Json("{\"files\":[" + FolderJson + "]}"));

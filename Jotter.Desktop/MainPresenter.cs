@@ -170,9 +170,16 @@ public sealed partial class MainPresenter
     /// <summary>Stores the Google Drive settings (sign-in token included, encrypted) as soon as the Drive dialog is confirmed.</summary>
     void SaveDriveNow(DriveSettings drive)
     {
-        settings.Drive = drive;
+        TakeDrive(drive);
         try { SaveSettings(); Log.Info($"Google Drive settings saved: enabled={drive.Enabled}, signed in={drive.SignedIn}, folder={drive.FolderPath}"); }
         catch (Exception ex) { Log.Error("Google Drive settings could not be saved", ex); _ = view.AskAsync(ex.Message); }
+    }
+
+    /// <summary>The Drive settings from the dialog. A sync may have taken over a newer "Google Docs" option from another device while it was open: that one stays.</summary>
+    void TakeDrive(DriveSettings drive)
+    {
+        if (settings.Drive.DocsAt > drive.DocsAt) (drive.Docs, drive.DocsAt) = (settings.Drive.Docs, settings.Drive.DocsAt);
+        settings.Drive = drive;
     }
 
     /// <summary>Switches to the light or the dark theme and remembers the choice ("Follow system" is left by this).</summary>
@@ -202,6 +209,7 @@ public sealed partial class MainPresenter
         var folderBefore = folder;
         var driveBefore = settings.Drive.Usable ? settings.Drive.FolderId : "";   // the Drive dialog saves its settings at once, so the old folder has to be noted before
         var oldRuleBefore = OldRuleHere;
+        var docsBefore = settings.Drive.DocsAt;
         var request = new SettingsRequest(settings, ModelsDir, ModelUse, update, channel => CheckUpdatesAsync(manual: true, channel), SaveDriveNow, openDrive);
         // The window may delete or replace model files: release the loaded models first (they are loaded again at the next run).
         if (!scanning) DisposeModels();
@@ -215,7 +223,7 @@ public sealed partial class MainPresenter
         modelLoadBlocked = false;
         redo.Reset();   // maybe another key or model
         var oldFolder = folderBefore;
-        settings.Drive = r.Drive;
+        TakeDrive(r.Drive);
         var driveChanged = (r.Drive.Usable ? r.Drive.FolderId : "") != driveBefore;   // switched on/off or another Drive folder: sync (import) right away
         var folderChanged = r.Folder != settings.Folder || folder != oldFolder;
         if (folderChanged) recordingCount = null;
@@ -243,7 +251,7 @@ public sealed partial class MainPresenter
         _ = UpdateTickAsync();
         // The offers of the open recording were measured with the old switch (what Normalize and Trim would do changes with it).
         if (declickChanged && !folderChanged && !driveChanged && Selected is { } shown) { peaksNote = null; LoadPeaks(shown); }
-        if (oldRuleChanged && !folderChanged && !driveChanged) _ = SyncNowAsync();   // the other devices hear of it now, and with Drive the clean-up follows that sync
+        if ((oldRuleChanged || settings.Drive.DocsAt != docsBefore) && !folderChanged && !driveChanged) _ = SyncNowAsync();   // the other devices hear of it now, and with Drive the clean-up follows that sync
         if (folderChanged || driveChanged)
         {
             oldRuleChecked = false;   // another Drive folder holds a setting of its own

@@ -15,6 +15,7 @@ cases for those rules as data. Both test suites read them and must give the same
 | `annotations.json` | `SharedCoreTests.Annotation_rules` | `SharedCoreTest.annotationRules` |
 | `titles.json` | `SharedCoreTests.Title_rules` | `SharedCoreTest.titleRules` |
 | `audio.json` | `SharedCoreTests.Audio_rules` | `SharedCoreTest.audioRules` |
+| `transcript-docs.json` | `SharedDocsTests` | `SharedDocsTest` |
 | `drive-sync.json` | `SharedDriveSyncTests.Drive_sync` | `SharedDriveSyncTest.driveSync` |
 
 The readers are `Jotter.Tests/SharedCases.cs` and `android/core/src/test/kotlin/app/jotter/core/SharedCases.kt`. Both find this
@@ -36,6 +37,15 @@ other one, and keep the case.
 One section per function: `isAlreadyNamed`, `timeFromFileName`, `build`, `nextCounter`, `renamedFor`, `recordingKey`,
 `titleOf`, `sanitizeTitle`. Names are without extension. Times are wall-clock times as `yyyy-MM-ddTHH:mm`; `null` means "no
 time". In `renamedFor`, `fallback` is the file time used when the name has none (Windows passes it as both file times).
+
+## transcript-docs.json
+
+Transcripts as Google Docs. `decode` and `html` are plain functions. A `passes` case gives the content of the Drive folder
+(`files`, `[id, name, note, checksum]`), the docs folder (`folder`: its shared option, `null` = none yet) with its `docs`
+(`[id, name, note, checksum it was made from]`, oldest first), and the option on this device (`local`, "on|time"). `other` is a doc another device
+makes while this one writes its first; `newer` is a file that arrives after the listing was read; `fail` names a doc that Drive refuses. `expect`
+is every request in order (`list folder`, `list docs`, `write <doc or new> <name>`, ...), `again` the requests of a second pass
+with nothing changed, `option` the option afterwards.
 
 ## note-ids.json
 

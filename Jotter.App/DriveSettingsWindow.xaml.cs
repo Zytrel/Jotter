@@ -14,7 +14,7 @@ public partial class DriveSettingsWindow : Window
     readonly DriveForm form;
     public DriveSettings Result => form.Result;
 
-    CheckBox enabled = null!;
+    CheckBox enabled = null!, docs = null!;
     TextBox clientId = null!;
     PasswordBox secret = null!;
     TextBlock signState = null!, error = null!;
@@ -78,6 +78,10 @@ public partial class DriveSettingsWindow : Window
         pollOpen = PollRow(polls, 0, "DrivePollOpen", form.PollOpenChoices, form.PollOpen);
         pollTray = PollRow(polls, 2, "DrivePollTray", form.PollTrayChoices, form.PollTray);
         Root.Children.Add(polls);
+
+        docs = new CheckBox { Content = Strings.Get("DriveDocs"), IsChecked = form.Docs, Foreground = Res("Text"), Margin = new Thickness(0) };
+        Root.Children.Add(docs);
+        Root.Children.Add(new TextBlock { Text = Strings.Get("DriveDocsNote"), TextWrapping = TextWrapping.Wrap, Foreground = Res("Muted"), FontSize = 12, Margin = new Thickness(0, 6, 0, 16) });
 
         var advanced = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         var builtIn = GoogleClientConfig.HasDefault;
@@ -166,6 +170,7 @@ public partial class DriveSettingsWindow : Window
     {
         ShowError(null);
         (form.PollOpen, form.PollTray) = (Picked(pollOpen), Picked(pollTray));
+        form.Docs = docs.IsChecked == true;
         if (form.Accept(clientId.Text, secret.Password, enabled.IsChecked == true, out var mirrorWarning) is { } missing) { ShowError(missing); return; }
         if (mirrorWarning) JotterMessage.Show(this, Strings.Get("DriveMirrorWarning"), "Jotter", MessageBoxButton.OK);
         if (await form.FinishAsync() is { } failed) { ShowError(failed); return; }

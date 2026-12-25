@@ -769,11 +769,15 @@ public class MainWindowTests(WpfApp app)
             Assert.Equal((2, 2), ((int)((ComboBoxItem)open.SelectedItem).Tag, (int)((ComboBoxItem)tray.SelectedItem).Tag));
             open.SelectedItem = open.Items.OfType<ComboBoxItem>().First(i => (int)i.Tag == 0);
             tray.SelectedItem = tray.Items.OfType<ComboBoxItem>().First(i => (int)i.Tag == 15);
+            var docs = Ui.Field<CheckBox>(x, "docs");
+            Assert.False(docs.IsChecked);   // off by default
+            docs.IsChecked = true;
             Ui.Click(Ui.All<Button>(x).First(b => b.IsDefault), mustBeVisible: false);
         });
         Assert.True(dlg.ShowDialog());
         answered.AssertAnswered();
         Assert.Equal((0, 15), (dlg.Result.PollOpenMinutes, dlg.Result.PollTrayMinutes));
+        Assert.True(dlg.Result.Docs && dlg.Result.DocsAt > 0);
     });
 
     [Fact] public void Every_dialog_is_hidden_until_it_is_drawn() => app.Run(async () =>

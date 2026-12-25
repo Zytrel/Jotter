@@ -234,6 +234,13 @@ public sealed class DriveForm(DriveSettings current, string audioFolder, Action<
     public IReadOnlyList<(int Minutes, string Text)> PollTrayChoices { get; } = DriveSettings.PollTrayChoices.Select(m => (m, PollText(m, "DrivePollOff"))).ToList();
     public int PollOpen { get => DriveSettings.PollMinutes(Result.PollOpenMinutes, DriveSettings.PollOpenChoices); set => Result.PollOpenMinutes = DriveSettings.PollMinutes(value, DriveSettings.PollOpenChoices); }
     public int PollTray { get => DriveSettings.PollMinutes(Result.PollTrayMinutes, DriveSettings.PollTrayChoices); set => Result.PollTrayMinutes = DriveSettings.PollMinutes(value, DriveSettings.PollTrayChoices); }
+
+    /// <summary>"Save transcripts as Google Docs"; a change counts as the newest for all devices.</summary>
+    public bool Docs
+    {
+        get => Result.Docs;
+        set => (Result.Docs, Result.DocsAt) = (value, value == original.Docs ? original.DocsAt : Math.Max(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), original.DocsAt + 1));
+    }
     static string PollText(int minutes, string never) => minutes == 0 ? Strings.Get(never) : minutes == 60 ? Strings.Get("DrivePollHour") : Strings.Get("DrivePollMinutes", minutes);
 
     static bool IsNewSecret(string typed) => typed.Length > 0 && typed != SecretPlaceholder;
