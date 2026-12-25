@@ -88,7 +88,7 @@ public static class OldRecordings
         Cutoff(value, unit, now) is { } a && (Cutoff(thanValue, thanUnit, now) is not { } b || a > b);
 
     /// <summary>When the note was recorded: the time in its name, else the time of its file.</summary>
-    public static DateTime RecordedAt(string name, DateTime fileTime) => NoteNaming.TimeFromFileName(name) ?? fileTime;
+    public static DateTime RecordedAt(string name, DateTime fileTime) => NoteNaming.RecordedAt(name) ?? fileTime;
 
     /// <param name="Old">The notes to remove, by name.</param>
     /// <param name="Starred">How many old notes stay because they are starred.</param>
@@ -122,6 +122,14 @@ public static class OldRecordings
         }
         return new(old, starred);
     }
+
+    /// <summary>
+    /// For a clean-up with Google Drive: true for a note with a file that Drive does not have as it is here (it could not go up
+    /// yet, or it changed since the last sync). Such a note stays until it is there, so whatever a clean-up removes can still be
+    /// found in the trash of Drive. <paramref name="synced"/>: <see cref="DriveSync.SyncedCheck"/>.
+    /// </summary>
+    public static Func<string, bool> NotOnDrive(string folder, Func<string, bool> synced) => name =>
+        !new[] { NoteFiles.FindAudio(folder, name), NoteFiles.TranscriptPath(folder, name) }.OfType<string>().Where(File.Exists).All(synced);
 
     /// <summary>Removes the notes; one that cannot be removed (open in another program, starred meanwhile) stays and is logged. Returns the removed ones.</summary>
     public static List<string> Remove(string folder, IEnumerable<string> names, Stars stars)

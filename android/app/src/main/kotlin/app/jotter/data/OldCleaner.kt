@@ -37,13 +37,13 @@ object OldCleaner {
 
     /**
      * Removes the old recordings and returns how many went. With Drive, call only right after a sync that went through, so
-     * that the stars and the shared setting are current.
+     * that the stars and the shared setting are current, and with [skip] for what Drive does not have yet.
      */
-    fun run(context: Context, store: NoteStore, settings: JotterSettings): Int {
+    fun run(context: Context, store: NoteStore, settings: JotterSettings, skip: (String) -> Boolean = { false }): Int {
         if (!settings.deleteOld) return 0
         val stars = Stars(context)
         val open = openNote
-        val found = find(store, settings.deleteOldValue, settings.deleteOldUnit, stars) { it == open } ?: return 0
+        val found = find(store, settings.deleteOldValue, settings.deleteOldUnit, stars) { it == open || skip(it) } ?: return 0
         prefs(context).edit().putLong(LAST, System.currentTimeMillis()).apply()
         if (found.old.isEmpty()) return 0
         val notes = store.list().associateBy { it.baseName }

@@ -99,6 +99,19 @@ object OldRecordings {
     fun recordedAt(name: String, fileMillis: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDateTime? =
         NoteNaming.recordedAt(name) ?: if (fileMillis > 0) LocalDateTime.ofInstant(Instant.ofEpochMilli(fileMillis), zone) else null
 
+    /**
+     * For a clean-up with Google Drive: the recordings (by name) with a file that Drive does not have as it is here: it could
+     * not go up yet, or it changed since the last sync. They stay until they are there, so whatever a clean-up removes can
+     * still be found in the trash of Drive. Files the sync does not carry are not asked about.
+     */
+    fun notOnDrive(files: List<LocalFile>, known: Collection<SyncEntry>): Set<String> {
+        val byName = known.groupBy { it.name.lowercase() }
+        return files
+            .filter { it.name.substringAfterLast('.', "").lowercase() in DriveSyncRules.EXTENSIONS }
+            .filter { f -> byName[f.name.lowercase()].orEmpty().none { !it.localChanged(f) } }
+            .mapTo(HashSet()) { it.name.substringBeforeLast('.') }
+    }
+
     /** One recording of the folder, as the clean-up needs it. */
     data class Entry(val name: String, val hasTranscript: Boolean, val fileMillis: Long)
 
