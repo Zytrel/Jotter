@@ -1036,21 +1036,15 @@ private fun NoteRow(note: WatchNote, today: LocalDate, canDelete: Boolean, modif
                 .weight(1f)
                 .fillMaxHeight()
                 .clickable(role = Role.Button, onClick = onOpen)
-                .padding(start = 14.dp, top = 6.dp, end = if (note.starred) 14.dp else 0.dp, bottom = 6.dp),
+                .padding(start = 14.dp, top = 6.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.Center,
         ) {
-            // The star of a recording that is starred in the phone app follows the title. It stands beside the text, not in
-            // it, so a title that is cut off keeps it.
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    note.title.ifEmpty { stringResource(R.string.untitled) },
-                    modifier = Modifier.weight(1f, fill = false),
-                    style = MaterialTheme.typography.button,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (note.starred) Star(14, Modifier.padding(start = 4.dp, bottom = 2.dp))
-            }
+            Text(
+                note.title.ifEmpty { stringResource(R.string.untitled) },
+                style = MaterialTheme.typography.button,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             val color = if (note.sent) MaterialTheme.colors.onSurfaceVariant else GoldText
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 // Without its audio ("Full sync") the recording is on the phone: the audio comes when it is played.
@@ -1068,22 +1062,28 @@ private fun NoteRow(note: WatchNote, today: LocalDate, canDelete: Boolean, modif
                 )
             }
         }
-        // Starred in the phone app: protected, so the row has no bin and the title gets its room.
-        if (!note.starred) Box(
+        // Starred in the phone app: protected. The star stands where the bin would be and nothing there can be tapped. The two
+        // fade into each other when a star is set or taken away, and the row keeps its shape.
+        Box(
             modifier = Modifier
                 .width(48.dp)
                 .fillMaxHeight()
-                .clickable(enabled = canDelete, role = Role.Button, onClick = onDelete)
-                .semantics { contentDescription = deleteLabel },
+                .then(
+                    if (note.starred) Modifier
+                    else Modifier.clickable(enabled = canDelete, role = Role.Button, onClick = onDelete).semantics { contentDescription = deleteLabel },
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.size(36.dp).background(Bin, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(
-                    painterResource(R.drawable.ic_delete_outline),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = if (canDelete) Ink else Ink.copy(alpha = 0.38f),
-                )
+            Crossfade(note.starred, animationSpec = tween(180), label = "star") { starred ->
+                Box(Modifier.size(36.dp).then(if (starred) Modifier else Modifier.background(Bin, CircleShape)), contentAlignment = Alignment.Center) {
+                    if (starred) Star(20)
+                    else Icon(
+                        painterResource(R.drawable.ic_delete_outline),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = if (canDelete) Ink else Ink.copy(alpha = 0.38f),
+                    )
+                }
             }
         }
     }
