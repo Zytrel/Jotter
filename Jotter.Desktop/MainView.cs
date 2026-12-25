@@ -81,7 +81,7 @@ public interface IMainView
     // ---- The list ----
 
     string? SelectedNote { get; set; }
-    /// <summary>Shows these notes (grouped by day). Replacing the list clears the selection.</summary>
+    /// <summary>Shows these notes (grouped by day). The selected note may stay selected when it is among them; otherwise the selection is cleared.</summary>
     void SetNotes(List<string> names);
     /// <summary>Draws the entries again (marks, lengths, language); the selection stays.</summary>
     void RefreshRows();

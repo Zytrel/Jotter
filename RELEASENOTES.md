@@ -24,16 +24,16 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 ### Changed
 
 - Windows: the program behind the window is now separate from the window itself, as preparation for Linux. Nothing looks or works differently.
-- Windows: every entry of the note list has its own delete button after the star while the mouse is over it. Starred notes show none.
+- Windows: every entry of the note list has its own delete button after the star while the mouse is over it. Starred notes show none, their star sits at the right edge.
 - Windows: the Auto-transcribe switch no longer shows a long text when the mouse rests on it.
 - Windows: an edited transcript or title is saved with "Save changes" (or Ctrl+S), as on Android, and no longer by itself. Jotter asks before unsaved edits are lost.
 - Android: while the app is open it looks at Google Drive every 2 minutes, like Windows, so changes from other devices show without leaving the app. With nothing new on Drive this is one small request.
 - Android: in the background the app syncs with Google Drive about every 30 minutes instead of once an hour.
 - Android: the list of recordings is there right away when the app starts, instead of filling in after a moment. What changed while the app was closed shows a moment later.
-- Watch: with "Full sync" and many recordings, the list is rebuilt faster after a change, for example when the player closes.
-- Watch: with "Full sync", the phone sends titles and transcripts of many recordings bundled in a few messages instead of one per recording, so the first listing arrives faster. Needs the new phone and watch app; with only one of them updated it works as before.
 - Watch: the bin beside the record button is gold again, in the app and on the tile; it is red only where it asks to be confirmed.
 - Windows and Android: the bars of the waveform are softly shaded: full in the middle, fading out towards the top and bottom. Quiet parts stay as visible as before.
+- Watch: at the end of a recording the ring in the player softly runs out at the top instead of jumping back.
+- Android: the buttons for 5 seconds back and forward in the player are grey like the icons at the top of the note.
 
 ### Fixed
 
@@ -50,6 +50,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: the note you have open stays open when it gets another name meanwhile, from a run or from another device. What you typed in it stays and can be saved. Until now the page closed, and typed changes could no longer be saved.
 - Android: the recordings no longer all turn unread after the audio folder could not be read for a moment.
 - Android: a recording from the watch or from the phone that is being written into the audio folder when the app ends no longer leaves a cut-off file there, and it does not show up twice afterwards.
+- Windows: the note list no longer flickers when a recording is deleted, added or renamed, and the open note stays as it is meanwhile.
 
 ## 1.1.4-Alpha2 (2026-12-24)
 

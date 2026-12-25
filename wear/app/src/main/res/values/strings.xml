@@ -66,9 +66,8 @@
     <string name="transcript">Transcript</string>
     <string name="fetching_audio">Loading from phone…</string>
     <string name="fetch_failed">Phone not reachable</string>
-    <string name="full_sync_off_question">Full sync off</string>
-    <string name="full_sync_off_text">Remove the recordings from the watch? The phone app keeps everything.</string>
-    <string name="keep_on_watch">Keep on watch</string>
+    <string name="full_sync_off_question">Turn off full sync?</string>
+    <string name="full_sync_off_text">The recordings are removed from the watch. The phone app keeps everything.</string>
     <string name="remove_from_watch">Remove from watch</string>
     <string name="status_on_phone">On phone</string>
     <string name="starred">Starred</string>

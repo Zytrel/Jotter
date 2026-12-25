@@ -67,7 +67,7 @@
     </Style>
 
     <!-- The bin of a list entry, right of the star: only while the mouse is over the entry, and never on a starred note (a star
-         protects from deleting). Hidden keeps its room, so neither the title nor the star moves when it shows up. -->
+         protects from deleting). RowBin shows it and gives it its room; a starred note has none, so its star sits at the edge. -->
     <Style x:Key="RowDeleteButton" TargetType="Button">
       <Setter Property="Width" Value="24"/>
       <Setter Property="Height" Value="28"/>
@@ -88,15 +88,6 @@
           </ControlTemplate>
         </Setter.Value>
       </Setter>
-      <Style.Triggers>
-        <MultiDataTrigger>
-          <MultiDataTrigger.Conditions>
-            <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
-            <Condition Binding="{Binding Converter={x:Static local:NoteRow.Starred}}" Value="False"/>
-          </MultiDataTrigger.Conditions>
-          <Setter Property="Visibility" Value="Visible"/>
-        </MultiDataTrigger>
-      </Style.Triggers>
     </Style>
 
     <!-- Quiet text button in a pill (re-transcribe, back/forward 5 s, retry). -->
@@ -417,7 +408,7 @@
                           ToolTip="{Binding Converter={x:Static local:NoteRow.StarTip}}"
                           AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.StarTip}}"/>
                   <!-- Delete, right of the star. Asks like the bin of the note page. -->
-                  <Button Grid.Column="3" Style="{StaticResource RowDeleteButton}" Click="RowDelete_Click"
+                  <Button Grid.Column="3" Style="{StaticResource RowDeleteButton}" local:RowBin.FollowsRow="True" Click="RowDelete_Click"
                           ToolTip="{Binding Converter={x:Static local:NoteRow.DeleteTip}}"
                           AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.DeleteTip}}"/>
                   <!-- Only what needs attention: a clock while waiting, a warning sign after a failure. After the star and the bin. -->

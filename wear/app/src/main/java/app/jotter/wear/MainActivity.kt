@@ -65,7 +65,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -81,6 +80,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlin.math.sin
 import kotlin.math.cos
@@ -485,17 +486,17 @@ private fun Screen(
                 onFullSyncOff = { withDelete -> fullSyncOffForDelete = withDelete; go(Page.FullSyncOff) },
             )
             Page.FullSyncOff -> {
-                fun off(remove: Boolean) {
+                fun off() {
                     WatchSettings.get(context).setFullSync(false)
-                    // Asked because "Delete after sync" was switched on: that happens now, with the answer. Swiping the
-                    // question away leaves both switches as they were.
+                    // Asked because "Delete after sync" was switched on: that happens now, with the answer. The X and swiping
+                    // the question away leave both switches as they were.
                     if (fullSyncOffForDelete) WatchSettings.get(context).setDeleteAfterSync(true)
                     PhoneErase.send(context)
-                    // What is listed without audio leaves the list either way; the phone app keeps everything.
-                    scope.launch(Dispatchers.IO) { if (remove) store.removeSent(); store.tidy() }
+                    // Only here: the phone app keeps everything.
+                    scope.launch(Dispatchers.IO) { store.removeSent(); store.tidy() }
                     back()
                 }
-                FullSyncOffPage(onKeep = { off(remove = false) }, onRemove = { off(remove = true) })
+                FullSyncOffPage(onCancel = { back() }, onRemove = { off() })
             }
             Page.KeepDays -> KeepDaysPage()
             Page.Recordings -> RecordingsPage(
@@ -1162,7 +1163,7 @@ private fun NotePage(note: WatchNote, player: NotePlayer, fetch: AudioFetch, sli
     val volume = remember { WatchVolume(context) }
     val focus = if (active) rememberActiveFocusRequester() else null
     val turned = remember { floatArrayOf(0f) }
-    val ring = rememberRingPosition(player)
+    val ring = rememberRing(player, note.durationMs, fetching = fetch.running && !note.hasAudio, hasAudio = note.hasAudio)
     // Changes once a second at most, unlike the position it is made from.
     val elapsed by remember(player) {
         derivedStateOf { if (player.playing || player.positionMs > 0L) formatLength(player.positionMs) else null }
@@ -1216,29 +1217,16 @@ private fun NotePage(note: WatchNote, player: NotePlayer, fetch: AudioFetch, sli
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize().padding(4.dp)) {
-            val part = (ring.floatValue / note.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
-            if (part > 0f) {
-                // A comet: bright at the tip, fading out towards where it started. The gradient begins at 3 o'clock, so the
-                // drawing is turned to begin at the top. The start is cut straight (a round end would reach back into the
-                // bright end of the gradient); the tip gets its round end as a dot.
-                val width = 4.dp.toPx()
-                val comet = Brush.sweepGradient(
-                    0f to Gold.copy(alpha = 0f),
-                    0.35f * part to Gold.copy(alpha = 0.3f),
-                    0.75f * part to Gold.copy(alpha = 0.85f),
-                    part to GoldHigh,
-                )
-                rotate(-90f) {
-                    drawArc(comet, 0f, 360f * part, useCenter = false, style = Stroke(width))
-                    val tip = 2.0 * PI * part
-                    val r = size.minDimension / 2
-                    drawCircle(GoldHigh, width / 2, center + Offset(r * cos(tip).toFloat(), r * sin(tip).toFloat()))
-                }
+            // While the audio is coming from the phone, a comet circles the rim and then becomes the position. Nothing around the
+            // play button moves or grows, so it never touches the buttons beside it.
+            ring.comet?.let {
+                drawComet(it)
+                return@Canvas
             }
+            ring.leaving?.let { drawComet(it) }
+            val part = (ring.position / note.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+            if (part > 0f) drawComet(RingArc(0f, part, 1f))
         }
-        // While the audio is coming from the phone, a comet circles the rim where the position will run afterwards. Nothing
-        // around the play button moves or grows, so it never touches the buttons beside it.
-        FetchRing(fetch.running && !note.hasAudio)
         // Room for the transcript mark below.
         Column(Modifier.padding(bottom = if (hasTranscript) 12.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             PlayerTitle(note.title.ifEmpty { noteLabel(context, note.startedAt) }, note.starred)
@@ -1687,28 +1675,26 @@ private fun KeepDaysPage() {
     }
 }
 
-/** A short comet going round the rim while [on], fading in and out: the audio is on its way from the phone. */
-@Composable
-private fun FetchRing(on: Boolean) {
-    val shown = remember { Animatable(0f) }
-    LaunchedEffect(on) { shown.animateTo(if (on) 1f else 0f, tween(300)) }
-    if (!on && shown.value == 0f) return
-    val turn by rememberInfiniteTransition(label = "fetch").animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing)),
-        label = "turn",
+/**
+ * A comet at the rim: bright at the tip, fading out towards where it started. The gradient begins at 3 o'clock, so the drawing is
+ * turned to begin at the comet's start. The start is cut straight (a round end would reach back into the bright end of the
+ * gradient); the tip gets its round end as half a dot, which does not lie over the arc and so fades evenly with it.
+ */
+private fun DrawScope.drawComet(arc: RingArc) {
+    val width = 4.dp.toPx()
+    val length = (arc.end - arc.start).coerceIn(0f, 1f)
+    val comet = Brush.sweepGradient(
+        0f to Gold.copy(alpha = 0f),
+        0.35f * length to Gold.copy(alpha = 0.3f),
+        0.75f * length to Gold.copy(alpha = 0.85f),
+        length to GoldHigh,
     )
-    Canvas(Modifier.fillMaxSize().padding(4.dp)) {
-        val width = 4.dp.toPx()
-        val part = 0.22f
-        val comet = Brush.sweepGradient(0f to Gold.copy(alpha = 0f), 0.6f * part to Gold.copy(alpha = 0.5f), part to GoldHigh)
-        rotate(turn - 90f) {
-            drawArc(comet, 0f, 360f * part, useCenter = false, alpha = shown.value, style = Stroke(width))
-            val tip = 2.0 * PI * part
-            val r = size.minDimension / 2
-            drawCircle(GoldHigh, width / 2, center + Offset(r * cos(tip).toFloat(), r * sin(tip).toFloat()), alpha = shown.value)
-        }
+    rotate(360f * (arc.end - length) - 90f) {
+        drawArc(comet, 0f, 360f * length, useCenter = false, alpha = arc.alpha, style = Stroke(width))
+        val tip = 2.0 * PI * length
+        val r = size.minDimension / 2
+        val corner = center + Offset(r * cos(tip).toFloat() - width / 2, r * sin(tip).toFloat() - width / 2)
+        drawArc(GoldHigh, 360f * length, 180f, useCenter = true, topLeft = corner, size = Size(width, width), alpha = arc.alpha)
     }
 }
 
@@ -1719,11 +1705,11 @@ private class AudioFetch {
 }
 
 /**
- * "Full sync" is being switched off: asks whether the recordings should leave the watch too. The tick keeps those whose audio
- * is here, the bin removes them; the phone app keeps everything either way, and what was not sent yet always stays.
+ * "Full sync" is being switched off: asks first, because the recordings leave the watch with it. The X changes nothing, as in
+ * every question; the bin switches it off and removes them. The phone app keeps everything, and what was not sent yet stays.
  */
 @Composable
-private fun FullSyncOffPage(onKeep: () -> Unit, onRemove: () -> Unit) {
+private fun FullSyncOffPage(onCancel: () -> Unit, onRemove: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp),
         verticalArrangement = Arrangement.Center,
@@ -1734,7 +1720,7 @@ private fun FullSyncOffPage(onKeep: () -> Unit, onRemove: () -> Unit) {
         Text(stringResource(R.string.full_sync_off_text), style = MaterialTheme.typography.body2, textAlign = TextAlign.Center)
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            SideButton(R.drawable.ic_check, R.string.keep_on_watch, onClick = onKeep)
+            SideButton(R.drawable.ic_close, android.R.string.cancel, onClick = onCancel)
             SideButton(R.drawable.ic_delete_outline, R.string.remove_from_watch, danger = true, onClick = onRemove)
         }
     }

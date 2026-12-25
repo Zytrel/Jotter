@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay5
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Surface
@@ -123,11 +124,13 @@ fun PlayerBar(player: AudioPlayer, working: Boolean = false) {
             }
         }
     }
+    // The same grey as the icons at the top of the note.
+    val skipColors = IconButtonDefaults.iconButtonColors(contentColor = muted)
     val back = @Composable {
-        IconButton(onClick = { player.skip(-5000) }, enabled = loaded) { Icon(Icons.Filled.Replay5, stringResource(R.string.back_5)) }
+        IconButton(onClick = { player.skip(-5000) }, enabled = loaded, colors = skipColors) { Icon(Icons.Filled.Replay5, stringResource(R.string.back_5)) }
     }
     val forward = @Composable {
-        IconButton(onClick = { player.skip(5000) }, enabled = loaded) { Icon(Icons.Filled.Forward5, stringResource(R.string.forward_5)) }
+        IconButton(onClick = { player.skip(5000) }, enabled = loaded, colors = skipColors) { Icon(Icons.Filled.Forward5, stringResource(R.string.forward_5)) }
     }
     // Same button as for recording; the ring pulses only while sound plays (no frames are drawn in the background).
     val play: @Composable (Dp) -> Unit = { size ->

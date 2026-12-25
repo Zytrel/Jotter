@@ -234,6 +234,7 @@ public class MainWindowTests(WpfApp app)
         // Without the mouse over the entry it is not drawn, but it keeps its room: the title must not move when it shows up.
         Assert.Equal(Visibility.Hidden, bin.Visibility);
         Assert.Equal(Strings.Get("Delete"), bin.ToolTip);
+        Assert.True(RowBin.GetRoomOpen(bin));
         // The star comes first, the bin after it.
         Assert.True(s.Star(Milk).TranslatePoint(new Point(), w).X < bin.TranslatePoint(new Point(), w).X);
         var asked = "";
@@ -250,10 +251,70 @@ public class MainWindowTests(WpfApp app)
         // A star keeps the bin away, and a click that still arrives is answered with a hint.
         Ui.Click(s.Star(Dentist), mustBeVisible: false);
         await Ui.Until(() => NoteRows.IsStarred(Dentist), "the star is set");
+        // Its room closes too, so the star sits at the right edge of the entry.
+        await Ui.Until(() => !RowBin.GetRoomOpen(s.Bin(Dentist)), "the room of the bin closes");
+        Assert.Equal(Visibility.Hidden, s.Bin(Dentist).Visibility);
         var told = Ui.Expect<JotterMessage>(d => Ui.Click(Ui.ButtonWith(d, Strings.Get("Ok"))));
         Ui.Click(s.Bin(Dentist), mustBeVisible: false);
         await told.Done();
         Assert.Equal(2, s.Files().Length);
+    });
+
+    [Fact] public void Deleting_leaves_the_other_entries_and_the_open_note_alone() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Settings.ConfirmDelete = false;
+        var today = DateTime.Today.ToString("yyyy-MM-dd");
+        var alone = s.Note(today + " 0905 - Alone under its heading");
+        var notes = Enumerable.Range(10, 40).Select(i => s.Note($"2025-03-04 11{i} - Note {i}")).Reverse().ToArray();   // as listed: newest first
+        var w = await s.Start();
+        Assert.Equal([alone, .. notes], s.Listed());
+        string[] Headings() => w.NotesList.Items.Groups!.Cast<System.Windows.Data.CollectionViewGroup>().Select(g => (string)g.Name).ToArray();
+        Assert.Equal(2, Headings().Length);
+        w.NotesList.SelectedItem = notes[2];
+        await Ui.Settle();
+        var chosen = 0;
+        w.NotesList.SelectionChanged += (_, _) => chosen++;
+
+        // The only note of its heading, with another note open: the heading goes, everything else is the same as before.
+        var rows = (s.Row(notes[0]), s.Row(notes[2]));
+        Ui.Click(s.Bin(alone), mustBeVisible: false);
+        await Ui.Until(() => s.Listed().Length == 40, "the note is gone from the list");
+        await Ui.Settle();
+        Assert.Single(Headings());
+        Assert.Same(rows.Item1, s.Row(notes[0]));   // building the list anew made it flicker
+        Assert.Same(rows.Item2, s.Row(notes[2]));
+        Assert.True(rows.Item2.IsSelected);
+        Assert.Equal(0, chosen);   // the open note was not closed and opened again
+
+        // The open note itself, further down in the list: the entries above stay where they are, the ones below move up.
+        var scroller = Ui.All<ScrollViewer>(w.NotesList).First();
+        w.NotesList.SelectedItem = notes[20];
+        w.NotesList.ScrollIntoView(notes[20]);
+        await Ui.Settle();
+        double Top(string name) => s.Row(name).TranslatePoint(new Point(), w.NotesList).Y;
+        var (offset, above, own) = (scroller.VerticalOffset, Top(notes[19]), Top(notes[20]));
+        Assert.True(offset > 0);
+        var before = (s.Row(notes[19]), s.Row(notes[18]));
+        Ui.Click(w.DeleteBtn);
+        await Ui.Until(() => s.Listed().Length == 39, "the open note is gone from the list");
+        await Ui.Settle();
+        Assert.Same(before.Item1, s.Row(notes[19]));
+        Assert.Same(before.Item2, s.Row(notes[18]));
+        Assert.Equal(offset, scroller.VerticalOffset, 1.0);
+        Assert.Equal(above, Top(notes[19]), 1.0);
+        Assert.Equal(own, Top(notes[21]), 1.0);
+        Assert.Null(w.NotesList.SelectedItem);
+        Assert.Equal(Visibility.Visible, w.EmptyPage.Visibility);
+
+        // A new note goes in at its place, under a heading of its own again.
+        var late = s.Note(today + " 0910 - Late");
+        Ui.Click(w.DriveRefresh);
+        await Ui.Until(() => s.Listed().Length == 40, "the new note is listed");
+        Assert.Equal([late, .. notes.Where(n => n != notes[20])], s.Listed());
+        Assert.Equal(2, Headings().Length);
+        Assert.Equal(Strings.Get("GroupToday"), Headings()[0], ignoreCase: true);
+        Assert.Same(before.Item1, s.Row(notes[19]));
     });
 
     [Fact] public void Deleting_asks_first_and_remembers_Dont_ask_again() => app.Run(async () =>
@@ -645,7 +706,7 @@ public class MainWindowTests(WpfApp app)
         Assert.Contains(Strings.Get("DeleteOldAskLocal"), asked);
         await Ui.Until(() => s.Files().Length == 2, "the old note is removed");
         Assert.Contains(Dentist + ".wav", app.Trash.Removed);
-        Assert.Equal([Milk], s.Listed());
+        await Ui.Until(() => s.Listed().SequenceEqual([Milk]), "the list shows what is left");   // the list follows the files a moment later
         var saved = s.Saved();
         Assert.Equal((true, 1, "days"), (saved.DeleteOld, saved.DeleteOldValue, saved.DeleteOldUnit));
     });
