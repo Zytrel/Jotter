@@ -56,6 +56,14 @@ class SharedCoreTest {
             assertEquals(str(c["expect"]), Annotations.strip(str(c["text"])!!))
     }
 
+    @org.junit.jupiter.api.Test fun titleRules() {
+        val all = SharedCases.file("titles.json")
+        for (c in all.getValue("clean").jsonArray.map { it.jsonObject })
+            assertEquals(str(c["expect"]), TextTasks.cleanTitle(str(c["raw"])))
+        for (c in all.getValue("usable").jsonArray.map { it.jsonObject })
+            assertEquals(bool(c["expect"]), TextTasks.isUsableTitle(str(c["title"])!!, str(c["transcript"])!!), str(c["case"]))
+    }
+
     @org.junit.jupiter.api.Test fun starRules() {
         val all = SharedCases.file("stars.json")
         fun cases(section: String) = all.getValue(section).jsonArray.map { it.jsonObject }

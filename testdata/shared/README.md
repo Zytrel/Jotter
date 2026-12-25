@@ -13,6 +13,7 @@ cases for those rules as data. Both test suites read them and must give the same
 | `stars.json` | `SharedCoreTests.Stars_rules` | `SharedCoreTest.starRules` |
 | `cloud-failure.json` | `SharedCoreTests.Cloud_failure` | `SharedCoreTest.cloudFailure` |
 | `annotations.json` | `SharedCoreTests.Annotation_rules` | `SharedCoreTest.annotationRules` |
+| `titles.json` | `SharedCoreTests.Title_rules` | `SharedCoreTest.titleRules` |
 | `audio.json` | `SharedCoreTests.Audio_rules` | `SharedCoreTest.audioRules` |
 | `drive-sync.json` | `SharedDriveSyncTests.Drive_sync` | `SharedDriveSyncTest.driveSync` |
 
@@ -41,6 +42,11 @@ time". In `renamedFor`, `fallback` is the file time used when the name has none 
 `settle`: `files` are `[file id, name, created (minutes), note id or ""]`; new ids are handed out as `new1`, `new2`, ... in the
 order the rule asks for them; `expect` is the map of changes (file id to note id). Also `valid`, `freeName` (`taken` is compared
 without case), `transcriptName` and `isTranscript`.
+
+## titles.json
+
+`clean`: the raw answer of a model and the title taken from it (`null`: no title). `usable`: whether a cleaned title is kept;
+`false` means the model is asked once more and, if that answer is odd again, the note gets the plain title from its first words.
 
 ## cloud-failure.json
 

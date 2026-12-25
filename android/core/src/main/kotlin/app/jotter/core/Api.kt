@@ -72,8 +72,13 @@ class OpenAiCompatClient(
     /** A short title, or null when the model fails or answers nonsense (the caller then uses [HeuristicTitle]). */
     fun title(transcript: String): String? {
         val text = if (transcript.length > 3000) transcript.substring(0, 3000) else transcript
-        val content = ask(TextTasks.TITLE_PROMPT, text, 24, "Title API")
-        return TextTasks.cleanTitle(content)?.let { TextTasks.fixCase(it, transcript) }
+        var title = TextTasks.cleanTitle(ask(TextTasks.TITLE_PROMPT, text, 24, "Title API"))
+        if (title != null && !TextTasks.isUsableTitle(title, transcript)) {
+            // One more try (answers vary). Odd again: null, and the caller takes the plain title.
+            title = TextTasks.cleanTitle(ask(TextTasks.TITLE_PROMPT, text, 24, "Title API"))
+            if (title != null && !TextTasks.isUsableTitle(title, transcript)) title = null
+        }
+        return title?.let { TextTasks.fixCase(it, transcript) }
     }
 
     /**

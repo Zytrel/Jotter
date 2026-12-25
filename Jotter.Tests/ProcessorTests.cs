@@ -371,6 +371,30 @@ public class LlmHelperTests
         Assert.Equal([Jotter.Core.TextTasks.LocalTitlePrompt, Jotter.Core.TextTasks.TitlePrompt], asked);
     }
 
+    [Theory]
+    [InlineData("Android Liste zwischenspeichern", "Android Liste zwischenspeichern", 2)]   // the second try is fine
+    [InlineData("AndroidListCacheSync", "Die Liste in Android zwischenspeichern", 2)]      // odd again: the plain title
+    public async Task GluedTitleIsAskedForAgainOnce(string secondAnswer, string expected, int questions)
+    {
+        var asked = new List<string>();
+        Task<string?> Ask(string system, string user, int max, CancellationToken ct)
+        {
+            asked.Add(system);
+            return Task.FromResult<string?>(asked.Count == 1 ? "WearAndroidListSyncOptimizeSync" : secondAnswer);
+        }
+        var title = await new Jotter.Core.TextTasks(Ask, new HeuristicTitleGenerator()).GenerateAsync("Die Liste in Android zwischenspeichern. Bei Wear den Sync optional machen.");
+        Assert.Equal(expected, title);
+        Assert.Equal(questions, asked.Count);
+    }
+
+    [Fact] public async Task GoodTitleIsNotAskedForAgain()
+    {
+        var count = 0;
+        Task<string?> Ask(string system, string user, int max, CancellationToken ct) { count++; return Task.FromResult<string?>("GitHub Sicherung einrichten"); }
+        Assert.Equal("GitHub Sicherung einrichten", await new Jotter.Core.TextTasks(Ask, new HeuristicTitleGenerator()).GenerateAsync("x"));
+        Assert.Equal(1, count);
+    }
+
     [Fact] public void RejectsEmptyTitle() => Assert.Null(Jotter.Core.TextTasks.CleanTitle("  "));
 
     [Fact] public void CorrectionMustStayCloseToOriginal()
