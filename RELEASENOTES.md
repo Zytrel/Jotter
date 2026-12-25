@@ -6,12 +6,6 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
-## Unreleased
-
-### Fixed
-
-- Windows: the note list no longer flickers when a recording is deleted, added or renamed, and the open note stays as it is meanwhile.
-
 ## 1.2.0-Alpha2 (2026-12-25)
 
 ### New
@@ -59,6 +53,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: the recordings no longer all turn unread after the audio folder could not be read for a moment.
 - Android: a recording from the watch or from the phone that is being written into the audio folder when the app ends no longer leaves a cut-off file there, and it does not show up twice afterwards.
 - Watch: the question when switching "Full sync" off has an X that cancels. Until now both buttons switched it off and recordings left the watch either way.
+- Windows: the note list no longer flickers when a recording is deleted, added or renamed, and the open note stays as it is meanwhile.
 
 ## 1.1.4-Alpha2 (2026-12-24)
 
