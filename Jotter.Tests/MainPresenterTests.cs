@@ -67,12 +67,13 @@ public class MainPresenterTests : IDisposable
     }
 
     Func<DriveSettings, AudioEditHistory, DriveClient>? drive;
+    Task<string> slowDrive = Task.FromResult("token");   // what a request to Drive waits for
 
     /// <summary>Drive is set up, but nothing is there: every sync begins, fails at its first request and is counted by the view.</summary>
     void WithDrive()
     {
         settings.Drive = new DriveSettings { Enabled = true, RefreshTokenProtected = "x", ClientId = "client", TokenClientId = "client", FolderId = "folder" };
-        drive = (_, history) => new DriveClient(ct => Task.FromResult("token"), new HttpClient(new NoDrive())) { AudioHistory = history };
+        drive = (_, history) => new DriveClient(ct => slowDrive, new HttpClient(new NoDrive())) { AudioHistory = history };
     }
 
     sealed class NoDrive : HttpMessageHandler
@@ -777,6 +778,88 @@ public class MainPresenterTests : IDisposable
         p.TogglePause();
         await TestUi.Until(() => Files().Length == 2, "the recording is processed after the switch");
         Assert.Equal(2, requests);
+    });
+
+    /// <summary>What a click on the refresh button does in the window. False when the click was not taken.</summary>
+    static async Task<bool> Refresh(MainPresenter p)
+    {
+        if (!p.BeginManualRefresh()) return false;
+        await p.RefreshNowAsync();
+        return true;
+    }
+
+    [Fact] public void The_refresh_button_takes_up_cancelled_recordings_but_never_starts_a_second_run() => ui.Run(async () =>
+    {
+        File.WriteAllText(Path.Combine(folder, "Recording 7.m4a"), "audio");
+        settings.AutoTranscribe = true;
+        var requests = 0;
+        platform.Helper = () => new HostedModelTests.FakeHost((_, _, _) => Interlocked.Increment(ref requests) == 1
+            ? new TaskCompletionSource<HostMessage>().Task
+            : Task.FromResult(new HostMessage { Op = "result", Text = "Taken up again.", Model = nameof(GgmlType.Small) }));
+        var p = Create();
+        var run = p.LoadedAsync();
+        await TestUi.Until(() => view.Strip.Contains("progress") && view.StripCancellable, "the run transcribes and can be cancelled");
+        Assert.False(await Refresh(p));   // the run is on it already
+        p.Cancel();
+        await run;
+        await p.ScanAndProcessAsync();   // not by itself
+        Assert.Equal(1, requests);
+
+        Assert.True(await Refresh(p));
+        Assert.Equal(2, requests);
+        Assert.Equal(2, Files().Length);
+        await Refresh(p);   // nothing left to do
+        Assert.Equal(2, requests);
+    });
+
+    [Fact] public void The_refresh_button_transcribes_nothing_while_Auto_transcribe_is_off() => ui.Run(async () =>
+    {
+        File.WriteAllText(Path.Combine(folder, "Recording 7.m4a"), "audio");
+        platform.Helper = () => Hears("Not wanted.");
+        var p = await StartAsync();
+        File.WriteAllText(Path.Combine(folder, "Recording 8.m4a"), "audio");
+        Assert.True(await Refresh(p));
+        Assert.Equal(["Recording 8", "Recording 7"], view.Notes.OrderDescending());   // only listed
+        Assert.Equal(0, platform.HelperStarts);
+        Assert.Equal(["Recording 7.m4a", "Recording 8.m4a"], Files());
+    });
+
+    [Fact] public void The_refresh_button_leaves_recordings_without_speech_alone() => ui.Run(async () =>
+    {
+        Note(Dentist, transcript: null);   // named: it stays although nothing is said in it
+        settings.AutoTranscribe = true;
+        var requests = 0;
+        platform.Helper = () => new HostedModelTests.FakeHost((_, _, _) =>
+        {
+            Interlocked.Increment(ref requests);
+            return Task.FromResult(new HostMessage { Op = "result", Text = "", Model = nameof(GgmlType.Small) });
+        });
+        var p = await StartAsync();
+        var first = requests;
+        Assert.True(first > 0);
+        Assert.True(await Refresh(p));
+        Assert.Equal(first, requests);
+        Assert.Equal([Dentist + ".m4a"], Files());
+    });
+
+    [Fact] public void A_click_on_refresh_during_a_sync_runs_right_after_it() => ui.Run(async () =>
+    {
+        WithDrive();
+        platform.Helper = () => Hears("Heard after the sync.");
+        var p = await StartAsync();
+        var gate = new TaskCompletionSource<string>();
+        slowDrive = gate.Task;
+        var sync = p.ScanAndProcessAsync();   // Auto-transcribe is off: it only syncs
+        File.WriteAllText(Path.Combine(folder, "Recording 7.m4a"), "audio");
+        settings.AutoTranscribe = true;
+        Assert.True(p.BeginManualRefresh());
+        var refresh = p.RefreshNowAsync();
+        Assert.False(p.BeginManualRefresh());   // one waiting click is enough
+        Assert.False(refresh.IsCompleted);
+        gate.SetResult("token");
+        await sync;
+        await refresh;
+        Assert.Equal(2, Files().Length);
     });
 
     [Fact] public void Switching_Auto_transcribe_off_stops_a_run_at_once() => ui.Run(async () =>
