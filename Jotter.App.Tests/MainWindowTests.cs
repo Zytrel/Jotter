@@ -128,6 +128,8 @@ public class MainWindowTests(WpfApp app)
         s.Note(Dentist, text); s.Note(Milk, "Nothing marked.");
         var w = await s.Start();
         w.NotesList.SelectedItem = Dentist;
+        await Task.Delay(1500);
+        { var b = w.TranscriptBox; var i = b.Text.IndexOf("Kowalke"); if (w.Marks.PointOf(1) == null) Assert.Fail($"TEMP {w.Marks.Passages.Count} vis {b.IsVisible} lines {b.LineCount} {b.GetFirstVisibleLineIndex()}-{b.GetLastVisibleLineIndex()} size {b.ActualWidth}x{b.ActualHeight} rect {b.GetRectFromCharacterIndex(i)} {b.GetRectFromCharacterIndex(i + 3, true)} p0 {w.Marks.PointOf(0)}"); }
         await Ui.Until(() => w.Marks.PointOf(1) != null, "the marked passages are underlined");
         Assert.Equal(["Montagsrunde", "Kowalke"], w.Marks.Passages.Select(p => p.Keep));
 

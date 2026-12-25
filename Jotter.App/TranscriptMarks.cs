@@ -27,7 +27,7 @@ public sealed class TranscriptMarks : FrameworkElement
     TextBox? box;
     List<UnclearPassage> passages = [];
     List<Piece> pieces = [];
-    (double Scroll, double Width, double Height) laidOut = (-1, 0, 0);
+    string text = "";
     int hover = -1, pressed = -1;
     Point pressedAt;
 
@@ -55,10 +55,10 @@ public sealed class TranscriptMarks : FrameworkElement
     public void Attach(TextBox textBox)
     {
         box = textBox;
-        box.TextChanged += (_, _) => { passages = UnclearPassages.Find(box.Text); laidOut.Scroll = -1; hover = pressed = -1; if (passages.Count == 0) Place(); };
+        box.TextChanged += (_, _) => { text = box.Text; passages = UnclearPassages.Find(text); hover = pressed = -1; if (passages.Count == 0) Place(); };
         // After every layout (typing, scrolling, a new width) the text is where it will be drawn: the lines follow in the same frame.
+        // Long texts are laid out bit by bit, so nothing short of asking again tells whether a passage has moved.
         box.LayoutUpdated += (_, _) => { if (passages.Count > 0) Place(); };
-        box.IsVisibleChanged += (_, _) => laidOut.Scroll = -1;
         box.PreviewMouseMove += (_, e) => Hover(e.GetPosition(box));
         box.MouseLeave += (_, _) => SetHover(-1);
         // The text box sets its own cursor and marks these events as handled: these handlers run after it all the same.
@@ -112,24 +112,20 @@ public sealed class TranscriptMarks : FrameworkElement
     void Place()
     {
         if (box == null || passages.Count > 0 && !box.IsVisible) return;
-        var now = (box.VerticalOffset, box.ActualWidth, box.ActualHeight);
-        if (passages.Count > 0 && now == laidOut) return;
-        laidOut = now;
-        pieces = [];
+        var placed = new List<Piece>();
         if (passages.Count > 0)
         {
             var (first, last) = (box.GetFirstVisibleLineIndex(), box.GetLastVisibleLineIndex());
-            if (first < 0 || last < 0) { laidOut.Scroll = -1; return; }   // no layout yet: asked again after the next one
+            if (first < 0 || last < 0) return;   // no layout yet: asked again after the next one
             var from = box.GetCharacterIndexFromLineIndex(first);
             var to = box.GetCharacterIndexFromLineIndex(last) + box.GetLineLength(last);
-            var text = box.Text;
             for (var i = 0; i < passages.Count; i++)
             {
                 var p = passages[i];
                 if (p.End <= from) continue;
                 if (p.Start >= to) break;
                 var (top, bottom) = (box.GetLineIndexFromCharacterIndex(Math.Max(p.Start, from)), box.GetLineIndexFromCharacterIndex(Math.Min(p.End, to) - 1));
-                for (var line = top; line <= bottom; line++)
+                for (var line = Math.Max(top, 0); line <= bottom; line++)
                 {
                     var lineStart = box.GetCharacterIndexFromLineIndex(line);
                     var start = Math.Max(p.Start, lineStart);
@@ -139,10 +135,12 @@ public sealed class TranscriptMarks : FrameworkElement
                     var left = box.GetRectFromCharacterIndex(start);
                     var right = box.GetRectFromCharacterIndex(end - 1, true);
                     if (left.IsEmpty || right.IsEmpty || right.X <= left.X) continue;
-                    pieces.Add(new(i, new Rect(left.X, left.Y, right.X - left.X, left.Height)));
+                    placed.Add(new(i, new Rect(left.X, left.Y, right.X - left.X, left.Height)));
                 }
             }
         }
+        if (placed.SequenceEqual(pieces)) return;
+        pieces = placed;
         Draw();
     }
 
