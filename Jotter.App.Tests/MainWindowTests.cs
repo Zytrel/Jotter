@@ -5,6 +5,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using Jotter.Local;
+using Jotter.Tests;
 
 namespace Jotter.App.Tests;
 
@@ -993,6 +995,47 @@ public class MainWindowTests(WpfApp app)
         Assert.Equal(160_000, RecordingFormat.NearestBitRate(AudioTools.BitRateOf(file)));
         Assert.Empty(Directory.GetFiles(Path.Combine(s.Data, "recording")));
     });
+
+    /// <summary>
+    /// The settings on "Tuning" edit a recording before it is transcribed, also one that was recorded right here: that note is
+    /// open at once, and whatever the page reads of it must not keep the edited file from taking its place.
+    /// </summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void A_recording_made_here_is_processed_before_it_is_transcribed(bool inUse) => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Settings.AutoTranscribe = s.Settings.NormalizeAudio = s.Settings.TrimSilence = s.Settings.DeclickAudio = true;
+        AudioEditHistory.Edit? whenHeard = null;
+        var seconds = 0.0;
+        s.Platform.Helper = () => new HostedModelTests.FakeHost((_, wav, _) =>
+        {
+            whenHeard = AudioTools.History.Read(Directory.GetFiles(s.Folder, "*.m4a").Single());
+            seconds = (wav.Length - 44) / 32000.0;
+            return Task.FromResult(new HostMessage { Op = "result", Text = "Call the dentist tomorrow morning.", Model = nameof(Whisper.net.Ggml.GgmlType.Small) });
+        });
+        var w = await s.Start();
+        // Something reads the new recording while its processed version is ready to take its place, as on a real computer.
+        using var over = new CancellationTokenSource();
+        var reader = !inUse ? Task.CompletedTask : Task.Run(async () =>
+        {
+            while (Directory.GetFiles(s.Folder, "*.m4a").Length == 0) await Task.Delay(5, over.Token);
+            using var open = new NAudio.Wave.MediaFoundationReader(Directory.GetFiles(s.Folder, "*.m4a").Single());
+            open.Read(new byte[4096], 0, 4096);
+            await Task.Delay(3000, over.Token);
+        });
+        Ui.Click(w.RecordBtn);
+        await Ui.Until(() => w.RecordPage.Opacity == 1, "the recording page has faded in");
+        var microphone = s.Platform.Recorder.Opened[^1];
+        microphone.Hear(3, 0);
+        for (var i = 0; i < 2000; i++) microphone.Hear(0.002, (short)(i % 200 > 150 ? 0 : i % 2 == 0 ? 1500 : -1500));   // a quiet 250 Hz tone with breaks
+        microphone.Hear(3, 0);
+        Ui.Click(w.RecordStopBtn);
+        await Ui.Until(() => s.Files().Any(f => f.Contains("dentist") && f.EndsWith(".txt")) && w.ProgressStrip.Visibility == Visibility.Collapsed, "the recording is transcribed", 60);
+        Assert.True(whenHeard is { Normalized: true, Trimmed: true }, $"Transcribed before the audio was processed: {whenHeard}");
+        Assert.InRange(seconds, 3.5, 6);   // the trimmed recording was heard, not the 10 seconds that were recorded
+        over.Cancel();
+        try { await reader; } catch (OperationCanceledException) { }
+    }, 120);
 
     [Fact] public void The_bin_of_the_recording_page_asks_first() => app.Run(async () =>
     {
