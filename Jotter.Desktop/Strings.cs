@@ -87,6 +87,7 @@ public static class Strings
         ["Transcript"] = ("Transcript", "Transkript"),
         ["NoNotesFound"] = ("No notes found", "Keine Notizen gefunden"),
         ["NoNoteSelected"] = ("No note selected", "Keine Notiz ausgewählt"),
+        ["StarredOnly"] = ("Show starred notes only", "Nur Notizen mit Stern anzeigen"),
         ["UnreadCount"] = ("Unread {0}", "Ungelesen {0}"),
         ["GroupToday"] = ("Today", "Heute"),
         ["GroupYesterday"] = ("Yesterday", "Gestern"),

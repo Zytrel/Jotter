@@ -50,6 +50,14 @@ class PanesTest {
     }
 
     @Test
+    fun `the filter row shortens in narrow lists and with a large font`() {
+        assertFalse(Panes.shortFilters(412, 1f))
+        assertFalse(Panes.shortFilters(360, 1f))
+        assertTrue(Panes.shortFilters(280, 1f))
+        assertTrue(Panes.shortFilters(360, 1.3f))
+    }
+
+    @Test
     fun `settings stand side by side only where the right pane is wide`() {
         assertFalse(Panes.settingsSideBySide(800))
         assertTrue(Panes.settingsSideBySide(1280))

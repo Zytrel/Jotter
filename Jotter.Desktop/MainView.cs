@@ -87,6 +87,7 @@ public interface IMainView
     void RefreshRows();
     string SearchText { get; }
     bool UnreadOnly { get; }
+    bool StarredOnly { get; }
     void ShowListHeader(int unread, bool nothingFound);
 
     // ---- The open note ----

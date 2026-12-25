@@ -642,6 +642,33 @@ public class MainPresenterTests : IDisposable
         Assert.Equal([Milk], view.Notes);   // the open note does not vanish under the cursor
     });
 
+    [Fact] public void The_star_filter_shows_starred_notes_and_goes_with_the_other_filters() => ui.Run(async () =>
+    {
+        Note(Dentist, "Ask about the appointment.");
+        var p = await StartAsync();
+        Note(Milk, "And bread.");
+        ui.Timer(TimeSpan.FromSeconds(15)).Fire();
+        view.StarredOnly = true; p.ApplyFilter(keepOpen: false);
+        Assert.Empty(view.Notes);
+        Assert.True(view.NothingFound);
+        await p.ToggleStarAsync(Dentist);   // a star that is set while the filter is on counts at once
+        Assert.Equal([Dentist], view.Notes);
+        await p.ToggleStarAsync(Milk);
+        Assert.Equal([Milk, Dentist], view.Notes);
+        view.UnreadOnly = true; p.ApplyFilter(keepOpen: false);
+        Assert.Equal([Milk], view.Notes);   // starred and unread
+        view.UnreadOnly = false; view.SearchText = "appointment"; p.ApplyFilter();
+        Assert.Equal([Dentist], view.Notes);
+        view.SearchText = ""; p.ApplyFilter();
+        view.SelectedNote = Dentist;
+        await p.ToggleStarAsync(Dentist);
+        Assert.Equal([Milk, Dentist], view.Notes);   // the open note does not vanish under the cursor
+        await p.ToggleStarAsync(Milk);
+        Assert.Equal([Dentist], view.Notes);
+        view.StarredOnly = false; p.ApplyFilter(keepOpen: false);
+        Assert.Equal([Milk, Dentist], view.Notes);
+    });
+
     [Fact] public void A_star_is_kept_and_protects_from_deleting() => ui.Run(async () =>
     {
         Note(Dentist);
