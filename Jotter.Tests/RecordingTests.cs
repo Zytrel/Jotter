@@ -225,6 +225,22 @@ public class RecordingTests : IDisposable
         Assert.Equal(new short[] { short.MaxValue, short.MinValue }, StereoCheck.ToStereo([short.MaxValue, short.MinValue, short.MaxValue, short.MinValue], 4));
     }
 
+    [Fact] public void The_log_says_why_a_recording_became_mono()
+    {
+        static string Of(Func<int, (int L, int R)> sound)
+        {
+            var check = new StereoCheck();
+            check.Add(Enumerable.Range(0, 4800).SelectMany(i => { var (l, r) = sound(i); return new[] { (short)l, (short)r }; }).ToArray());
+            return check.Report;
+        }
+        static int Tone(int i, double hz) => (int)(8000 * Math.Sin(i * hz * 2 * Math.PI / 48_000));
+        Assert.Equal("both channels carry the same sound, saved as mono (right against left 0.0 dB, difference silent, sum 3.0 dB)", Of(i => (Tone(i, 400), Tone(i, 400))));
+        Assert.StartsWith("only the right channel has sound, saved as mono (right against left only,", Of(i => (0, Tone(i, 400))));
+        Assert.StartsWith("only the left channel has sound", Of(i => (Tone(i, 400), 0)));
+        Assert.StartsWith("saved in stereo", Of(i => (Tone(i, 400), Tone(i, 700))));
+        Assert.Equal("both channels are silent, saved as mono", Of(_ => (0, 0)));
+    }
+
     // ---- Levels ----
 
     [Fact] public void The_levels_are_the_ones_of_the_settings()
