@@ -110,7 +110,13 @@ import app.jotter.ui.TranscriptField
 import app.jotter.ui.formatDuration
 import app.jotter.ui.rememberRecordStarter
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
+import app.jotter.share.LastShare
+import app.jotter.share.ShareKind
+import app.jotter.share.ShareTarget
+import androidx.compose.foundation.Image
+import androidx.compose.material3.HorizontalDivider
 import android.os.TransactionTooLargeException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -517,7 +523,7 @@ private fun FolderHints(state: UiState, onSettings: () -> Unit) {
 
 /**
  * Back (not beside the list, where [onBack] is null), and what can be done with the open note: transcribe again, star, info,
- * share, delete. Share asks whether the text, the recording or both go out; without a [transcript] it is the recording right away.
+ * share, delete. Share asks whether the text, the recording or both go out; without a [transcript] it is the recording right away. Above the three stands the app of the last share ([LastShare]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -527,17 +533,27 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, au
     var deleteOpen by remember { mutableStateOf(false) }
     var infoOpen by remember(state.selectedKey) { mutableStateOf(false) }
     var shareOpen by remember(state.selectedKey) { mutableStateOf(false) }
-    fun share(intent: Intent?) {
-        try {
-            context.startActivity(intent ?: return)
-        } catch (_: ActivityNotFoundException) {
-        } catch (e: RuntimeException) {
-            if (e.cause is TransactionTooLargeException) vm.showShareTooLong() else throw e
-        }
+    // The app of the last share, read each time the menu opens.
+    var lastShare by remember { mutableStateOf<ShareTarget?>(null) }
+    /** False when no app takes it. */
+    fun start(intent: Intent): Boolean = try {
+        context.startActivity(intent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    } catch (e: RuntimeException) {
+        if (e.cause !is TransactionTooLargeException) throw e
+        vm.showShareTooLong()
+        true
     }
-    fun shareAudio() = share(note?.let { vm.shareIntent(it.key) })
-    fun shareText() = share(note?.let { vm.shareTextIntent(it.title, transcript) })
-    fun shareBoth() = share(note?.let { vm.shareIntent(it.key, it.title, transcript) })
+    fun share(kind: ShareKind, to: ComponentName? = null) {
+        shareOpen = false
+        val send = note?.let { vm.sendIntent(it.key, kind, it.title, transcript) } ?: return
+        // Straight to the last app; when it does not take it, the share sheet.
+        if (to == null || !start(Intent(send).setComponent(to))) start(LastShare.chooser(context, send, kind))
+    }
     TopAppBar(
         title = { },
         navigationIcon = {
@@ -556,13 +572,30 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, au
             }
             IconButton(onClick = { infoOpen = true }, enabled = note != null) { Icon(Icons.Outlined.Info, stringResource(R.string.info)) }
             Box {
-                IconButton(onClick = { if (transcript.isBlank()) shareAudio() else shareOpen = true }, enabled = note != null) {
-                    Icon(Icons.Filled.Share, stringResource(R.string.share))
-                }
+                IconButton(
+                    onClick = {
+                        if (transcript.isBlank()) share(ShareKind.Audio)
+                        else { lastShare = LastShare.load(context); shareOpen = true }
+                    },
+                    enabled = note != null,
+                ) { Icon(Icons.Filled.Share, stringResource(R.string.share)) }
                 DropdownMenu(expanded = shareOpen, onDismissRequest = { shareOpen = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.share_text)) }, onClick = { shareOpen = false; shareText() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.share_audio)) }, onClick = { shareOpen = false; shareAudio() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.share_both)) }, onClick = { shareOpen = false; shareBoth() })
+                    lastShare?.let { last ->
+                        DropdownMenuItem(
+                            text = {
+                                Column(Modifier.padding(vertical = 8.dp)) {
+                                    Text(stringResource(R.string.share_to, last.label))
+                                    Text(stringResource(last.kind.label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            },
+                            leadingIcon = { Image(last.icon, null, Modifier.size(24.dp)) },
+                            onClick = { share(last.kind, last.component) },
+                        )
+                        HorizontalDivider()
+                    }
+                    ShareKind.entries.forEach { kind ->
+                        DropdownMenuItem(text = { Text(stringResource(kind.label)) }, onClick = { share(kind) })
+                    }
                 }
             }
             IconButton(onClick = { if (note?.starred == true) vm.showStarredHint() else deleteOpen = true }, enabled = note != null) { Icon(Icons.Filled.Delete, stringResource(R.string.delete)) }
