@@ -36,6 +36,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows und Android: Die Balken der Wellenform sind sanft schattiert: in der Mitte voll, nach oben und unten laufen sie aus. Leise Stellen bleiben so sichtbar wie bisher.
 - Uhr: Am Ende einer Aufnahme läuft der Ring im Player oben weich aus, statt zurückzuspringen.
 - Uhr: Kommt das Audio vom Handy, geht der kreisende Ring beim Start der Wiedergabe fließend in den Positionsring über, statt zu verschwinden.
+- Android: Die Knöpfe für 5 Sekunden zurück und vor im Player sind grau wie die Symbole oben in der Notiz.
 
 ### Behoben
 

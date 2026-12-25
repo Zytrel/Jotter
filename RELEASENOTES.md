@@ -36,6 +36,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows and Android: the bars of the waveform are softly shaded: full in the middle, fading out towards the top and bottom. Quiet parts stay as visible as before.
 - Watch: at the end of a recording the ring in the player softly runs out at the top instead of jumping back.
 - Watch: while the audio comes from the phone, the circling ring now flows into the position ring when playback starts instead of vanishing.
+- Android: the buttons for 5 seconds back and forward in the player are grey like the icons at the top of the note.
 
 ### Fixed
 
