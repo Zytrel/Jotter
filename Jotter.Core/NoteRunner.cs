@@ -66,6 +66,24 @@ public static class NoteRunner
         var todo = plan.Todo;
         var heard = new Dictionary<string, NoteProcessor.Heard>();
 
+        // Recordings the user deleted while they waited (or while they were worked on) are no errors: they are left out
+        // with a line in the log, and do not count in "recording 2 of 5". A folder that is away is a real error.
+        var gone = new HashSet<int>();
+        bool Deleted(string path)
+        {
+            try { return !File.Exists(path) && Directory.Exists(Path.GetDirectoryName(path)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+        }
+        void Skip(int i, string path, string when)
+        {
+            if (!gone.Add(i)) return;
+            Log.Info($"Skipped, the recording was deleted {when}: {path}");
+            heard.Remove(path);
+            kept?.Remove(path);
+        }
+        int Position(int i) => i + 1 - gone.Count(g => g < i);
+        int Total() => todo.Count - gone.Count;
+
         // One file's step, with everything that can go wrong. False: the run ends here.
         async Task<bool> StepAsync(int i, string path, Func<Task> work)
         {
@@ -77,6 +95,7 @@ public static class NoteRunner
                     processor.Stars?.IsStarred(Path.GetFileNameWithoutExtension(path)) == true) noSpeech.Add(path);
             }
             catch (OperationCanceledException) when (shouldStop()) { Log.Info("Stopped during " + path); return false; }
+            catch (Exception ex) when (FindModelLoadFailure(ex) == null && Deleted(path)) { Skip(i, path, "while it was processed (" + ex.Message + ")"); }
             catch (Exception ex)
             {
                 errors++; lastError = $"{Path.GetFileName(path)}: {ex.Message}"; onError?.Invoke(ex);
@@ -100,8 +119,11 @@ public static class NoteRunner
         {
             if (shouldStop()) { Log.Info($"Paused: {todo.Count - i} recording(s) left for later"); ended = true; break; }
             var path = todo[i];
+            // All that wait, not only this one: the count is right from the next recording on.
+            for (int j = i; j < todo.Count; j++) if (Deleted(todo[j])) Skip(j, todo[j], "while it waited");
+            if (gone.Contains(i)) { afterEach?.Invoke(); continue; }
             if (collect && plan.Retitle.Contains(path)) continue;   // text only: with the other titles
-            onStart?.Invoke(i + 1, todo.Count, path);
+            onStart?.Invoke(Position(i), Total(), path);
             var go = await StepAsync(i, path, async () =>
             {
                 if (plan.Retitle.Contains(path)) await Task.Run(() => processor.RetitleTranscriptAsync(path, ct));
@@ -127,9 +149,10 @@ public static class NoteRunner
         {
             var path = todo[i];
             var retitle = plan.Retitle.Contains(path);
-            if (!retitle && !heard.ContainsKey(path)) continue;
+            if (gone.Contains(i) || (!retitle && !heard.ContainsKey(path))) continue;
             if (shouldStop()) break;
-            if (retitle) onStart?.Invoke(i + 1, todo.Count, path); else onFinishStart?.Invoke(i + 1, todo.Count, path);
+            if (Deleted(path)) { Skip(i, path, "while it waited for its title"); afterEach?.Invoke(); continue; }
+            if (retitle) onStart?.Invoke(Position(i), Total(), path); else onFinishStart?.Invoke(Position(i), Total(), path);
             var go = await StepAsync(i, path, async () =>
             {
                 if (retitle) { await Task.Run(() => processor.RetitleTranscriptAsync(path, ct)); return; }

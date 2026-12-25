@@ -285,12 +285,12 @@ public sealed partial class MainPresenter
         curTotal = todo.Count;
         var token = runCts!.Token;
         var result = await NoteRunner.RunAsync(plan, svc.Proc, noSpeech, failedFiles, () => autoPaused || token.IsCancellationRequested || quitting || closed, token,
-            onStart: (index, total, path) => { curIndex = index; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Transcribing)); },
+            onStart: (index, total, path) => { curIndex = index; curTotal = total; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Transcribing)); },
             onNewProcessed: _ => { if (!IsVisible) { hiddenProcessed++; SetBadge(true); } },
             onError: _ => MarkFailed(),
             afterEach: RefreshList,
             collect: svc.Collect,
-            onFinishStart: (index, total, path) => { curIndex = index; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Titling)); },
+            onFinishStart: (index, total, path) => { curIndex = index; curTotal = total; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Titling)); },
             kept: heardStore);
         int errors = result.Errors; string lastError = result.LastError;
         if (timingsChanged) { timingsChanged = false; try { SaveSettings(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } }
@@ -468,6 +468,8 @@ public sealed partial class MainPresenter
             if (Selected == name) SetTranscript(renamedTo ?? name, result.Text);
         }
         catch (OperationCanceledException) when (cancelRequested || autoPaused || quitting || closed) { Log.Info("Re-transcribe stopped: " + audio); }
+        // Deleted meanwhile (the note was no longer the open one): nothing to show, only the log.
+        catch (Exception ex) when (ex is not ModelLoadException && !File.Exists(audio) && Directory.Exists(folder)) { Log.Info($"Re-transcribe dropped, the recording was deleted meanwhile ({ex.Message}): {audio}"); }
         catch (Exception ex)
         {
             errors = 1; lastError = Strings.Get("RetranscribeFailed", ex.Message); MarkFailed();
