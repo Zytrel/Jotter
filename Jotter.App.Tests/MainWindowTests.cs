@@ -765,7 +765,7 @@ public class MainWindowTests(WpfApp app)
             {
                 x.UpdateLayout();
                 Assert.Same(d, x.Owner);
-                texts = Ui.Texts(x).ToList();
+                texts = [.. Ui.Texts(x), .. Ui.All<System.Windows.Documents.Hyperlink>(x).SelectMany(l => l.Inlines.OfType<System.Windows.Documents.Run>()).Select(r => r.Text)];
                 Ui.Click(Ui.All<Button>(x).First(b => b.IsCancel));
             });
             link.DoClick();
@@ -878,6 +878,27 @@ public class MainWindowTests(WpfApp app)
                 Shot(dlg, list, Path.Combine(shots, $"drive-settings-{theme}-{language}-tray-list.png"));
             tray.IsDropDownOpen = false;
             dlg.Close();
+        }
+    });
+
+    /// <summary>Pictures of the help for API keys, kept like those of the Drive dialog.</summary>
+    [Fact] public void The_help_for_API_keys_is_drawn_in_both_themes() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        await s.Start();
+        var shots = Environment.GetEnvironmentVariable("JOTTER_UITEST_SHOTS") is { Length: > 0 } dir ? dir : Path.Combine(app.Root, "screenshots");
+        Directory.CreateDirectory(shots);
+        foreach (var (theme, language) in new[] { ("dark", "en"), ("light", "en"), ("dark", "de") })
+        {
+            Theme.Apply(theme); Strings.Language = language;
+            var help = new ApiKeyHelpWindow();
+            help.Show();
+            await Ui.Until(() => help.IsLoaded, "the help is shown");
+            await Ui.Settle();
+            var file = Path.Combine(shots, $"api-key-help-{theme}-{language}.png");
+            Shot(help, (FrameworkElement)help.Content, file);
+            Assert.True(new FileInfo(file).Length > 2000, "the picture of the help is empty");
+            help.Close();
         }
     });
 
