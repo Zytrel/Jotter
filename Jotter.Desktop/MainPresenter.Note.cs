@@ -519,6 +519,9 @@ public sealed partial class MainPresenter
     bool canDelete;
     bool CanDelete { set { canDelete = value; view.CanDelete = value; } }
 
+    /// <summary>The bin above the note: deletes the open note.</summary>
+    public Task DeleteSelectedAsync() => Selected is { } name ? DeleteAsync(name) : Task.CompletedTask;
+
     /// <summary>The bin of a list entry: deletes that note, which need not be the open one.</summary>
     public Task DeleteRowAsync(string name) => name == Selected && !canDelete ? Task.CompletedTask : DeleteAsync(name);
 
