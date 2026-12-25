@@ -22,10 +22,10 @@ public class RecordingTests : IDisposable
 
     public void Dispose() => Directory.Delete(root, true);
 
-    (RecordingSession Session, FakeMicrophone Mic) Start(int bitRate = 128_000)
+    (RecordingSession Session, FakeMicrophone Mic) Start(int bitRate = 128_000, int channels = 1)
     {
         var path = store.New(At, bitRate);
-        var mic = new FakeMicrophone("", 44_100);
+        var mic = new FakeMicrophone("", 44_100, channels);
         return (new RecordingSession(mic, path, 44_100, At, () => free), mic);
     }
 
@@ -69,7 +69,7 @@ public class RecordingTests : IDisposable
     {
         Directory.CreateDirectory(raw);
         var path = store.New(At, 192_000);
-        using (var f = File.Create(path)) { f.Write(RawWav.Header(48_000, 0)); f.Write(new byte[48_000 * 2 * 4 + 1]); }
+        using (var f = File.Create(path)) { f.Write(RawWav.Header(48_000, 1, 0)); f.Write(new byte[48_000 * 2 * 4 + 1]); }
         var restarted = new RecordingStore(raw);
         Assert.Equal([path], restarted.Leftovers());
         Assert.Equal("2026-12-25 1640", restarted.Save(path, folder, recorder));
@@ -160,6 +160,69 @@ public class RecordingTests : IDisposable
         mic.Hear(1, 0); Assert.True(r.Silent);
         mic.Hear(0.2, 1); Assert.False(r.Silent);
         r.Dispose();
+    }
+
+    // ---- Stereo ----
+
+    static short Tone(int i, double hz) => (short)(8000 * Math.Sin(2 * Math.PI * hz * i / 44_100));
+
+    [Fact] public void Two_different_channels_are_recorded_and_saved_in_stereo()
+    {
+        var (r, mic) = Start(channels: 2);
+        mic.Hear(3, (i, c) => Tone(i, c == 0 ? 440 : 660));
+        Assert.Equal(3, r.Elapsed.TotalSeconds, 3);
+        Assert.Equal(30, r.Levels.Length);
+        r.Dispose();
+        Assert.Equal(3, RawWav.Length(r.Path).TotalSeconds, 3);
+        Assert.Equal((2, 44_100), (RawWav.Open(r.Path) is var o ? o.Channels : 0, o.SampleRate)); o.Sound.Dispose();
+        store.Save(r.Path, folder, recorder);
+        Assert.Equal("3.0 s at 128000 in stereo", File.ReadAllText(Path.Combine(folder, "2026-12-25 1640.m4a")));
+    }
+
+    [Theory]
+    [InlineData(1, 0)]      // only the left one has sound
+    [InlineData(0, 1)]
+    [InlineData(1, 1)]      // the same twice
+    [InlineData(1, -1)]     // upside down on one side: mixed together it would cancel out
+    [InlineData(1, 0.01)]   // a dead channel with a little crosstalk
+    public void Two_channels_that_are_really_one_are_saved_as_mono_with_the_sound(double left, double right)
+    {
+        recorder.Encoding = _ => throw new InvalidOperationException("no encoder");   // saved as .wav, which can be looked into
+        var (r, mic) = Start(channels: 2);
+        mic.Hear(2, (i, c) => (short)(Tone(i, 440) * (c == 0 ? left : right)));
+        r.Dispose();
+        store.Save(r.Path, folder, recorder);
+        var wav = Path.Combine(folder, "2026-12-25 1640.wav");
+        var (sound, _, channels) = RawWav.Open(wav);
+        using (sound)
+        {
+            Assert.Equal(1, channels);
+            Assert.Equal(2, RawWav.Length(wav).TotalSeconds, 3);
+            var bytes = new byte[sound.Length - RawWav.HeaderSize]; sound.ReadExactly(bytes);
+            Assert.InRange(Enumerable.Range(0, bytes.Length / 2).Max(i => (int)BitConverter.ToInt16(bytes, i * 2)), 7900, 8000);
+        }
+    }
+
+    [Fact] public void A_stereo_recording_cut_off_in_the_middle_of_a_frame_is_saved_whole()
+    {
+        Directory.CreateDirectory(raw);
+        var path = new RecordingStore(raw).New(At, 128_000);
+        using (var f = File.Create(path))
+        {
+            f.Write(RawWav.Header(44_100, 2, 0));
+            for (var i = 0; i < 44_100; i++) { f.Write(BitConverter.GetBytes(Tone(i, 440))); f.Write(BitConverter.GetBytes(Tone(i, 660))); }
+            f.Write(new byte[3]);
+        }
+        Assert.Equal("2026-12-25 1640", store.Save(path, folder, recorder));
+        Assert.Equal("1.0 s at 128000 in stereo", File.ReadAllText(Path.Combine(folder, "2026-12-25 1640.m4a")));
+    }
+
+    [Fact] public void Any_number_of_channels_becomes_two()
+    {
+        Assert.Equal(new short[] { 5, 5, -7, -7 }, StereoCheck.ToStereo([5, -7], 1));
+        Assert.Equal(new short[] { 20, 30 }, StereoCheck.ToStereo([10, 20, 30, 40], 4));
+        Assert.Equal(new short[] { 20, 20 }, StereoCheck.ToStereo([10, 20, 30], 3));
+        Assert.Equal(new short[] { short.MaxValue, short.MinValue }, StereoCheck.ToStereo([short.MaxValue, short.MinValue, short.MaxValue, short.MinValue], 4));
     }
 
     // ---- Levels ----

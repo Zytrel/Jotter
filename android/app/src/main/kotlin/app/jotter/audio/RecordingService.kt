@@ -50,6 +50,8 @@ class RecordingService : Service() {
     private var ticker: Job? = null
     private var saving = 0
     private var settings = JotterSettings()
+    private var channels = 1
+    private var micSetup = ""
     private var focus: AudioFocusRequest? = null
     private var muted = false
     private var silentTicks = 0
@@ -108,20 +110,17 @@ class RecordingService : Service() {
             val target = File(dir, "${System.currentTimeMillis()}.m4a")
             Recorder.inUse += target.name   // before the file exists: it is never taken for a leftover
             file = target
-            @Suppress("DEPRECATION")
-            val next = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else MediaRecorder()
-            recorder = next
-            next.setAudioSource(audioSource(settings))
-            next.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            next.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            next.setAudioChannels(1)
-            next.setAudioSamplingRate(settings.sampleRate)
-            next.setAudioEncodingBitRate(settings.bitRate)
-            next.setOutputFile(target.absolutePath)
-            next.prepare()
-            takeAudioFocus()
-            silenceRinger()
-            next.start()
+            micSetup = runCatching { MicChannels(this).setup(settings.micPreset) }.getOrDefault(settings.micPreset.id)
+            channels = MicChannels(this).wanted(micSetup)
+            recorder = try {
+                startRecorder(target)
+            } catch (e: Exception) {
+                if (channels == 1) throw e
+                Log.w(TAG, "No recording in stereo here: ${e.message}")
+                target.delete()
+                channels = 1
+                startRecorder(target)
+            }
             silentTicks = 0
             pausedByCall = false
             Recorder.warning.value = null
@@ -137,6 +136,28 @@ class RecordingService : Service() {
             file = null
             restoreDevice()
             Recorder.state.value = RecorderState()
+        }
+    }
+
+    private fun startRecorder(target: File): MediaRecorder {
+        @Suppress("DEPRECATION")
+        val next = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else MediaRecorder()
+        try {
+            next.setAudioSource(audioSource(settings))
+            next.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            next.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            next.setAudioChannels(channels)
+            next.setAudioSamplingRate(settings.sampleRate)
+            next.setAudioEncodingBitRate(settings.bitRate)
+            next.setOutputFile(target.absolutePath)
+            next.prepare()
+            if (focus == null) takeAudioFocus()
+            if (!muted) silenceRinger()
+            next.start()
+            return next
+        } catch (e: Exception) {
+            next.release()
+            throw e
         }
     }
 
@@ -243,12 +264,14 @@ class RecordingService : Service() {
             if (keep) Recorder.failed.value = true
             return
         }
+        val (stereo, setup) = (channels == 2) to micSetup   // the next recording may start while this one is saved
         saving++
         scope.launch {
             if (settings.audioLossCheck && elapsed - withContext(Dispatchers.IO) { durationOf(recorded) } > LOSS_TOLERANCE_MS) {
                 Recorder.warning.value = RecordWarning.TooShort
             }
             withContext(Dispatchers.IO) {
+                if (stereo) MicChannels(applicationContext).check(recorded, setup)
                 val start = LocalDateTime.ofInstant(Instant.ofEpochMilli(startedAt), ZoneId.systemDefault())
                 runCatching { WearInbox(applicationContext).storeLocal(start, recorded) }
                     .onFailure { Log.w(TAG, "Cannot save the recording: ${it.message}"); Recorder.failed.value = true }

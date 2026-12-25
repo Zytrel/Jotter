@@ -26,7 +26,7 @@ object ClickFilter {
     const val MAX_FREQUENCY = 350.0
 
     /**
-     * Gain per window (1 = untouched, null = no thump found). [rms] is the RMS of each [WINDOW] of the first channel,
+     * Gain per window (1 = untouched, null = no thump found). [rms] is the RMS of each [WINDOW] of all channels mixed,
      * [meanStep] the mean absolute difference between neighbouring samples in the same window, which rises with the pitch.
      */
     fun gains(rms: FloatArray, meanStep: FloatArray, sampleRate: Int): FloatArray? {

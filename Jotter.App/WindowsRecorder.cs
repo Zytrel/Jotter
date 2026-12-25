@@ -6,7 +6,7 @@ using NAudio.Wave;
 
 namespace Jotter.App;
 
-/// <summary>Records with WASAPI in shared mode; Windows brings the sound to the wanted sample rate and to mono.</summary>
+/// <summary>Records with WASAPI in shared mode; Windows brings the sound to the wanted sample rate.</summary>
 public sealed class WindowsRecorder : IAudioRecorder
 {
     public (string? Default, IReadOnlyList<Microphone> All) Microphones()
@@ -32,22 +32,58 @@ public sealed class WindowsRecorder : IAudioRecorder
     sealed class Capture : IMicrophoneCapture
     {
         readonly MMDevice device;
-        readonly WasapiCapture capture;
+        readonly int sampleRate;
+        WasapiCapture capture;
         volatile bool closing;
 
+        /// <summary>Two when the microphone has two or more. What it then really delivers is looked at when the recording is saved.</summary>
+        public int Channels { get; }
         public event Action<ReadOnlyMemory<byte>>? Data;
         public event Action<Exception?>? Ended;
 
         public Capture(MMDevice device, int sampleRate)
         {
-            this.device = device;
-            try { capture = new WasapiCapture(device, false, 200) { WaveFormat = new WaveFormat(sampleRate, 16, 1) }; }
-            catch { device.Dispose(); throw; }
-            capture.DataAvailable += (_, e) => { if (e.BytesRecorded > 0) Data?.Invoke(e.Buffer.AsMemory(0, e.BytesRecorded)); };
-            capture.RecordingStopped += (_, e) => { if (!closing) Ended?.Invoke(e.Exception); };
+            this.device = device; this.sampleRate = sampleRate;
+            try
+            {
+                capture = new WasapiCapture(device, false, 200);   // comes with the format the device is set to in Windows
+                native = Math.Max(1, capture.WaveFormat.Channels);
+                Channels = Math.Min(2, native);
+            }
+            catch { capture?.Dispose(); device.Dispose(); throw; }
+        }
+        readonly int native;
+
+        public void Start()
+        {
+            // Two channels always work where the device has them; more are mixed here, and where Windows does not hand them out it mixes.
+            var wanted = new[] { native, 2, 1 }.Where(n => n <= native).Distinct().ToArray();
+            for (var i = 0; ; i++)
+            {
+                if (i > 0) capture = new WasapiCapture(device, false, 200);
+                try { Start(wanted[i]); return; }
+                catch (Exception ex) when (i < wanted.Length - 1)
+                {
+                    Log.Info($"The microphone does not start with {wanted[i]} channels: {ex.Message}");
+                    capture.Dispose();
+                }
+            }
         }
 
-        public void Start() => capture.StartRecording();
+        void Start(int channels)
+        {
+            capture.WaveFormat = channels > 2 ? new WaveFormatExtensible(sampleRate, 16, channels) : new WaveFormat(sampleRate, 16, channels);
+            capture.DataAvailable += (_, e) =>
+            {
+                if (e.BytesRecorded <= 0) return;
+                if (channels == Channels) { Data?.Invoke(e.Buffer.AsMemory(0, e.BytesRecorded)); return; }
+                var stereo = StereoCheck.ToStereo(MemoryMarshal.Cast<byte, short>(e.Buffer.AsSpan(0, e.BytesRecorded)), channels);
+                Data?.Invoke(MemoryMarshal.AsBytes(stereo.AsSpan()).ToArray());
+            };
+            var mine = capture;
+            capture.RecordingStopped += (_, e) => { if (!closing && capture == mine) Ended?.Invoke(e.Exception); };
+            capture.StartRecording();
+        }
 
         public void Dispose()
         {
@@ -59,18 +95,17 @@ public sealed class WindowsRecorder : IAudioRecorder
 
     public void EncodeM4a(string wav, string target, int bitRate)
     {
-        var (sound, rate) = RawWav.Open(wav);
-        using (sound) MediaFoundationEncoder.EncodeToAac(new Pcm(sound, new WaveFormat(rate, 16, 1)), target, bitRate);
+        using (var sound = new RawSound(wav)) MediaFoundationEncoder.EncodeToAac(new Pcm(sound), target, bitRate);
         // The raw recording is deleted on the strength of this file, so it has to hold all of it.
         TimeSpan length, wanted = RawWav.Length(wav);
         using (var reader = new MediaFoundationReader(target)) length = reader.TotalTime;
         if (length < wanted - TimeSpan.FromMilliseconds(500)) throw new InvalidDataException($"The encoded recording is too short: {length} instead of {wanted}");
     }
 
-    sealed class Pcm(Stream sound, WaveFormat format) : IWaveProvider
+    sealed class Pcm(RawSound sound) : IWaveProvider
     {
-        public WaveFormat WaveFormat => format;
-        public int Read(byte[] buffer, int offset, int count) => sound.ReadAtLeast(buffer.AsSpan(offset, count), count, throwOnEndOfStream: false) & ~1;
+        public WaveFormat WaveFormat { get; } = new(sound.SampleRate, 16, sound.Channels);
+        public int Read(byte[] buffer, int offset, int count) => sound.Read(buffer.AsSpan(offset, count));
     }
 
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);

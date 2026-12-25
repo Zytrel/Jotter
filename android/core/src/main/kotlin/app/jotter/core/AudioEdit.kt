@@ -65,7 +65,9 @@ object AudioAnalyzer {
                 if (cancelled()) return null
                 var i = 0
                 while (i + channels <= n) {
-                    val v = buf[i] / 32768f
+                    var mixed = 0f   // all channels, so a thump counts wherever it is
+                    for (c in 0 until channels) mixed += buf[i + c] / 32768f
+                    val v = mixed / channels
                     sum += v * v
                     step += abs(v - previous)
                     previous = v
@@ -83,12 +85,12 @@ object AudioAnalyzer {
         return ThumpGains(gains, windowFrames, count)
     }
 
-    /** The loudness (RMS) of the first channel per [SilenceTrim.WINDOW], for [PhantomText.hasSound]. */
+    /** The loudness (RMS) of the loudest channel per [SilenceTrim.WINDOW], for [PhantomText.hasSound]. */
     fun levels(src: PcmSource): FloatArray {
         val channels = max(1, src.channels)
         val windowFrames = max(1, (src.sampleRate * SilenceTrim.WINDOW).toInt())
         val windows = ArrayList<Float>()
-        var sum = 0.0
+        val sums = DoubleArray(channels)
         var inWindow = 0
         val buf = ShortArray(CHUNK_FRAMES * channels)
         src.open().use { reader ->
@@ -97,9 +99,8 @@ object AudioAnalyzer {
                 if (n <= 0) break
                 var i = 0
                 while (i + channels <= n) {
-                    val v = buf[i] / 32768f
-                    sum += v * v
-                    if (++inWindow == windowFrames) { windows.add(sqrt(sum / inWindow).toFloat()); sum = 0.0; inWindow = 0 }
+                    for (c in 0 until channels) { val v = buf[i + c] / 32768f; sums[c] += (v * v).toDouble() }
+                    if (++inWindow == windowFrames) { windows.add(sqrt(sums.max() / inWindow).toFloat()); sums.fill(0.0); inWindow = 0 }
                     i += channels
                 }
             }
@@ -111,19 +112,19 @@ object AudioAnalyzer {
     fun analyze(src: PcmSource, thumps: ThumpGains?, cancelled: () -> Boolean = { false }): AudioAnalysis? {
         val channels = max(1, src.channels)
         val windowFrames = max(1, (src.sampleRate * SilenceTrim.WINDOW).toInt())
-        // Per window: the loudness of the first channel (for the trim), and the squares, sample count and peak of all channels (for the gain).
+        // Per window: the loudness of the loudest channel (for the trim), and the squares, sample count and peak of all channels (for the gain).
         val windows = ArrayList<Float>()
         val squares = ArrayList<Double>()
         val samples = ArrayList<Int>()
         val peaks = ArrayList<Float>()
         var allSum = 0.0
         var windowPeak = 0f
-        var windowSum = 0.0
+        val windowSums = DoubleArray(channels)
         var frame = 0L
         var inWindow = 0
         fun close() {
-            windows.add(sqrt(windowSum / inWindow).toFloat()); squares.add(allSum); samples.add(inWindow * channels); peaks.add(windowPeak)
-            windowSum = 0.0; allSum = 0.0; windowPeak = 0f; inWindow = 0
+            windows.add(sqrt(windowSums.max() / inWindow).toFloat()); squares.add(allSum); samples.add(inWindow * channels); peaks.add(windowPeak)
+            windowSums.fill(0.0); allSum = 0.0; windowPeak = 0f; inWindow = 0
         }
         val buf = ShortArray(CHUNK_FRAMES * channels)
         src.open().use { reader ->
@@ -137,11 +138,10 @@ object AudioAnalyzer {
                     for (c in 0 until channels) {
                         val v = buf[i + c] / 32768f * g
                         allSum += v * v
+                        windowSums[c] += (v * v).toDouble()
                         val a = abs(v)
                         if (a > windowPeak) windowPeak = a
                     }
-                    val first = buf[i] / 32768f * g
-                    windowSum += first * first
                     if (++inWindow == windowFrames) close()
                     i += channels
                     frame++

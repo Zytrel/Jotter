@@ -21,6 +21,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Geändert
 
+- Windows und Android: Aufnahmen werden in Stereo gemacht, wenn das Mikrofon Stereo liefert. Die Lautstärke wird für beide Kanäle gemeinsam angepasst.
 - Android: Das Logo auf dem Startbildschirm ist auf Tablets etwas größer.
 - Android: Eine neue Aufnahme steht sofort in der Liste, auch während Jotter abgleicht oder eine andere transkribiert.
 - Windows: Neue Aufnahmen im Ordner stehen nach etwa einer Sekunde in der Liste statt erst nach 15.

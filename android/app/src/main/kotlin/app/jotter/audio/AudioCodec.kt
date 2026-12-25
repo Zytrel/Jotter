@@ -9,6 +9,8 @@ import android.media.MediaMuxer
 import app.jotter.core.AudioEditFilter
 import app.jotter.core.PcmReader
 import app.jotter.core.PcmSource
+import app.jotter.core.StereoCheck
+import app.jotter.core.StereoSound
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -19,6 +21,28 @@ import java.nio.ByteOrder
 
 /** Decoded audio in a private file: 16-bit little-endian samples, channels interleaved. */
 class PcmFile(val file: File, override val sampleRate: Int, override val channels: Int, val bitRate: Int?) : PcmSource {
+    /** One channel of this stereo sound. */
+    fun only(side: StereoSound): PcmTrack {
+        val both = this
+        return PcmTrack(object : PcmSource {
+            override val sampleRate = both.sampleRate
+            override val channels = 1
+            override fun open(): PcmReader = object : PcmReader {
+                private val input = both.open()
+                private var frames = ShortArray(0)
+
+                override fun read(buffer: ShortArray): Int {
+                    if (frames.size != buffer.size * 2) frames = ShortArray(buffer.size * 2)
+                    val n = input.read(frames) / 2
+                    for (i in 0 until n) buffer[i] = frames[i * 2 + if (side == StereoSound.Right) 1 else 0]
+                    return n
+                }
+
+                override fun close() = input.close()
+            }
+        }, bitRate)
+    }
+
     override fun open(): PcmReader = object : PcmReader {
         private val input = BufferedInputStream(FileInputStream(file), 1 shl 16)
         private var bytes = ByteArray(0)
@@ -46,9 +70,14 @@ class PcmFile(val file: File, override val sampleRate: Int, override val channel
     }
 }
 
+/** Sound to encode and the bitrate it had. */
+class PcmTrack(val sound: PcmSource, val bitRate: Int?)
+
 /** Decoding to PCM and encoding back to AAC in an .m4a, with the platform codecs. All calls block: use a background thread. */
 object AudioCodec {
     private const val TIMEOUT_US = 10_000L
+    private const val SAMPLES = 12
+    private const val SAMPLE_US = 2_000_000L
 
     /** Decodes the first audio track of [source] into [target]. */
     fun decode(source: File, target: File, cancelled: () -> Boolean = { false }): PcmFile {
@@ -115,14 +144,100 @@ object AudioCodec {
         }
     }
 
+    /** The length of the first audio track in microseconds; 0 when it does not say. */
+    fun durationUs(source: File): Long {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(source.path)
+            val format = audioTrack(extractor)?.let { extractor.getTrackFormat(it) } ?: return 0
+            return if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0
+        } finally {
+            extractor.release()
+        }
+    }
+
+    private fun audioTrack(extractor: MediaExtractor) = (0 until extractor.trackCount).firstOrNull {
+        extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+    }
+
+    /**
+     * Listens into a stereo recording at up to [SAMPLES] moments spread over it (a long one is not decoded whole) and says what
+     * its two channels hold; null when it is not a stereo recording.
+     */
+    fun sampleChannels(source: File): StereoCheck? {
+        val extractor = MediaExtractor()
+        var codec: MediaCodec? = null
+        try {
+            extractor.setDataSource(source.path)
+            val track = audioTrack(extractor) ?: return null
+            extractor.selectTrack(track)
+            val format = extractor.getTrackFormat(track)
+            val duration = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
+            val decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
+            codec = decoder
+            decoder.configure(format, null, null, 0)
+            decoder.start()
+            val check = StereoCheck()
+            val info = MediaCodec.BufferInfo()
+            var samples = ShortArray(0)
+            val moments = (duration / SAMPLE_US).toInt().coerceIn(1, SAMPLES)
+            for (m in 0 until moments) {
+                if (m > 0) decoder.flush()
+                extractor.seekTo(duration * m / moments, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+                val until = extractor.sampleTime + SAMPLE_US
+                var inputDone = false
+                while (true) {
+                    if (!inputDone) {
+                        val i = decoder.dequeueInputBuffer(TIMEOUT_US)
+                        if (i >= 0) {
+                            val n = if (extractor.sampleTime in 0 until until) extractor.readSampleData(decoder.getInputBuffer(i)!!, 0) else -1
+                            if (n < 0) {
+                                decoder.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                inputDone = true
+                            } else {
+                                decoder.queueInputBuffer(i, 0, n, extractor.sampleTime, 0)
+                                extractor.advance()
+                            }
+                        }
+                    }
+                    val o = decoder.dequeueOutputBuffer(info, TIMEOUT_US)
+                    if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        if (decoder.outputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT) != 2) return null
+                    } else if (o >= 0) {
+                        if (info.size > 0) {
+                            val buf = decoder.getOutputBuffer(o)!!
+                            buf.position(info.offset)
+                            buf.limit(info.offset + info.size)
+                            if (samples.size < info.size / 2) samples = ShortArray(info.size / 2)
+                            buf.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples, 0, info.size / 2)
+                            check.add(samples, info.size / 2)
+                        }
+                        decoder.releaseOutputBuffer(o, false)
+                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+                    }
+                }
+            }
+            return check
+        } finally {
+            codec?.let { runCatching { it.stop() }; it.release() }
+            extractor.release()
+        }
+    }
+
     /** What [encodeM4a] encodes with: about the bitrate the recording had (the encoder rejects nothing in this range), otherwise 128 kbps. */
-    fun bitRateFor(pcm: PcmFile): Int = (pcm.bitRate ?: 128_000).coerceIn(32_000, 320_000)
+    fun bitRateFor(pcm: PcmFile): Int = bitRateFor(pcm.bitRate)
+
+    private fun bitRateFor(had: Int?): Int = (had ?: 128_000).coerceIn(32_000, 320_000)
 
     /** Encodes [pcm] through [filter] as AAC-LC into an MPEG-4 file ([target], an .m4a). */
-    fun encodeM4a(pcm: PcmFile, filter: AudioEditFilter, target: File) {
+    fun encodeM4a(pcm: PcmFile, filter: AudioEditFilter, target: File) = encodeM4a(PcmTrack(pcm, pcm.bitRate), filter, target)
+
+    /** Encodes [track] through [filter] as AAC-LC into an MPEG-4 file ([target], an .m4a). */
+    fun encodeM4a(track: PcmTrack, filter: AudioEditFilter, target: File) {
+        val pcm = track.sound
         val channels = pcm.channels
         val rate = pcm.sampleRate
-        val bitRate = bitRateFor(pcm)
+        val bitRate = bitRateFor(track.bitRate)
         val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, channels).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
@@ -136,7 +251,7 @@ object AudioCodec {
             encoder.start()
             val mux = MediaMuxer(target.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             muxer = mux
-            var track = -1
+            var muxed = -1
             val info = MediaCodec.BufferInfo()
             val input = ShortArray(4096 * channels)
             val pending = ShortArray(input.size)
@@ -173,7 +288,7 @@ object AudioCodec {
                     }
                     val o = encoder.dequeueOutputBuffer(info, TIMEOUT_US)
                     if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                        track = mux.addTrack(encoder.outputFormat)
+                        muxed = mux.addTrack(encoder.outputFormat)
                         mux.start()
                         muxerStarted = true
                     } else if (o >= 0) {
@@ -182,7 +297,7 @@ object AudioCodec {
                             val buf = encoder.getOutputBuffer(o)!!
                             buf.position(info.offset)
                             buf.limit(info.offset + info.size)
-                            mux.writeSampleData(track, buf, info)
+                            mux.writeSampleData(muxed, buf, info)
                         }
                         encoder.releaseOutputBuffer(o, false)
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
