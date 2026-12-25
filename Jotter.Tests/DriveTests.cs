@@ -255,6 +255,23 @@ public class DriveSyncTests : IDisposable
 
     DriveSync Sync(FakeDrive d) => new(d, "folder", dir, stateDir);
 
+    [Fact] public async Task The_synced_check_knows_what_Drive_has_as_it_is_here()
+    {
+        var d = new FakeDrive();
+        var up = Path.Combine(dir, "2025-01-10 0900 - Up.m4a");
+        File.WriteAllText(up, "audio");
+        await Sync(d).SyncAsync();
+        var later = Path.Combine(dir, "2025-01-11 0900 - Later.m4a");
+        File.WriteAllText(later, "audio");   // not gone up yet
+        var synced = Sync(d).SyncedCheck();
+        Assert.True(synced(up));
+        Assert.False(synced(later));
+        Assert.False(synced(Path.Combine(dir, "Nothing.m4a")));
+        File.WriteAllText(up, "edited since the sync");
+        Assert.False(synced(up));
+        Assert.False(Sync(d).IsSynced(up));
+    }
+
     [Fact] public async Task New_recordings_are_downloaded_with_drive_times()
     {
         var d = new FakeDrive(); d.Add("Recording 2026-12-03 05-05.m4a", "audio1");

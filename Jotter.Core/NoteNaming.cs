@@ -49,6 +49,13 @@ public static class NoteNaming
         catch (ArgumentOutOfRangeException) { return null; }
     }
 
+    /// <summary>
+    /// When a note was recorded, by its name: the time an app-format name begins with, else a time anywhere in it (see
+    /// <see cref="TimeFromFileName"/>). The beginning counts first: a title may hold a date of its own ("… - Trip 2019-05-01 10-30").
+    /// android/core NoteNaming.recordedAt does the same.
+    /// </summary>
+    public static DateTime? RecordedAt(string fileNameWithoutExtension) => CurrentTime(fileNameWithoutExtension) ?? TimeFromFileName(fileNameWithoutExtension);
+
     public static string Prefix(DateTime t) => t.ToString("yyyy-MM-dd HHmm");
 
     public static string Build(DateTime t, int counter, string title)

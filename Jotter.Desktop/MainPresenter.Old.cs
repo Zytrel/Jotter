@@ -103,7 +103,13 @@ public sealed partial class MainPresenter
         List<string> removed;
         try
         {
-            var found = await Task.Run(() => OldRecordings.Find(dir, cutoff, stars.IsStarred, n => busy != null && FileNames.Same(n, busy)));
+            var driveFolder = settings.Drive.Usable ? settings.Drive.FolderId : null;
+            var found = await Task.Run(() =>
+            {
+                // With Drive only what is there as it is here: a recording that could not go up yet stays until it has.
+                var waiting = driveFolder == null ? null : OldRecordings.NotOnDrive(dir, new DriveSync(null!, driveFolder, dir).SyncedCheck());
+                return OldRecordings.Find(dir, cutoff, stars.IsStarred, n => busy != null && FileNames.Same(n, busy) || waiting?.Invoke(n) == true);
+            });
             if (found.Old.Count == 0 || folder != dir || Ending) return 0;
             if (open != null && found.Old.Any(n => FileNames.Same(n, open))) { StopPlayback(); ReleaseAudioProbes(); }   // as before a deletion by hand
             removed = await Task.Run(() => OldRecordings.Remove(dir, found.Old, stars));

@@ -56,6 +56,28 @@ public class OldRecordingsTests : IDisposable
         Assert.Equal([old], found.Old);
     }
 
+    [Fact] public void A_date_in_the_title_does_not_make_a_note_old()
+    {
+        var name = Note("2026-12-20 0900 - Trip 2019-05-01 10-30");
+        Assert.Equal(new DateTime(2026, 12, 20, 9, 0, 0), OldRecordings.RecordedAt(name, Now));
+        Assert.Empty(OldRecordings.Find(dir, OldRecordings.Cutoff(1, "years", Now)!.Value, stars.IsStarred).Old);
+        // A recorder's own name still gives its time, and a name without one gives none.
+        Assert.Equal(new DateTime(2025, 1, 10, 15, 52, 0), NoteNaming.RecordedAt("Recording 2025-01-10 15-52"));
+        Assert.Null(NoteNaming.RecordedAt("Shopping list"));
+    }
+
+    [Fact] public void With_Drive_a_note_that_is_not_there_as_it_is_here_stays()
+    {
+        var up = Note("2025-01-10 0900 - Up");
+        Note("2025-01-11 0900 - Only here");
+        var changed = Note("2025-01-12 0900 - Text changed since");
+        var onlyText = Note("2025-01-13 0900 - Transcript only", audio: false);
+        var onDrive = new[] { up + ".m4a", up + ".txt", changed + ".m4a", onlyText + ".txt" };
+        var waiting = OldRecordings.NotOnDrive(dir, path => onDrive.Contains(Path.GetFileName(path)));
+        var found = OldRecordings.Find(dir, OldRecordings.Cutoff(1, "years", Now)!.Value, stars.IsStarred, waiting);
+        Assert.Equal([up, onlyText], found.Old.Order());
+    }
+
     [Fact] public void Without_a_time_in_the_name_the_time_of_the_file_counts()
     {
         var old = Note("Shopping list", audio: false, fileTime: new DateTime(2024, 5, 1));

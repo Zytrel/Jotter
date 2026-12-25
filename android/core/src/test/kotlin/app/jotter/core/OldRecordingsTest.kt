@@ -67,6 +67,28 @@ class OldRecordingsTest {
         assertNull(OldRecordings.recordedAt("Shopping list", 0, zone))
     }
 
+    @Test fun a_date_in_the_title_does_not_make_a_recording_old() {
+        assertEquals(emptyList(), OldRecordings.find(listOf(note("2026-12-20 0900 - Trip 2019-05-01 10-30")), year, { false }, zone).old)
+    }
+
+    @Test fun with_drive_only_what_is_there_as_it_is_here_may_go() {
+        fun known(name: String, size: Long, modified: Long) = SyncEntry(name = name, localSize = size, localModified = modified)
+        val files = listOf(
+            LocalFile("Up.m4a", 10, 100), LocalFile("Up.txt", 5, 100),
+            LocalFile("Only here.m4a", 10, 100), LocalFile("Only here.txt", 5, 100),
+            LocalFile("Text changed.m4a", 10, 100), LocalFile("Text changed.txt", 6, 200),
+            LocalFile("Other case.M4A", 10, 100),
+            LocalFile("Not carried.mp4", 10, 100), LocalFile(".nomedia", 0, 1),
+        )
+        val drive = listOf(
+            known("Up.m4a", 10, 100), known("Up.txt", 5, 100),
+            known("Text changed.m4a", 10, 100), known("Text changed.txt", 5, 100),
+            known("other case.m4a", 10, 100),
+        )
+        assertEquals(setOf("Only here", "Text changed"), OldRecordings.notOnDrive(files, drive))
+        assertEquals(setOf("Up", "Only here", "Text changed", "Other case"), OldRecordings.notOnDrive(files, emptyList()))
+    }
+
     @Test fun starred_recordings_stay_and_are_counted() {
         val notes = listOf(note("2025-01-10 0900 - Keep me"), note("2025-01-11 0900 - Old"))
         val found = OldRecordings.find(notes, year, { it == "2025-01-10 0900 - Keep me" }, zone)
