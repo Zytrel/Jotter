@@ -27,6 +27,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Fixed
 
+- Windows: the Google Drive settings window no longer flashes white when it opens.
 - Windows: the usual tray icon no longer flashes up while the feather fades to gold; the icons with the green dot have clean edges again.
 - Windows: a transcript that another program holds open no longer ends Jotter when you choose the note. It shows as soon as it can be read.
 - Windows: the status line says "off" right away when Auto-transcribe is switched off during a run.

@@ -26,6 +26,7 @@ public partial class DriveSettingsWindow : Window
     {
         form = new DriveForm(current, audioFolder, url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }));
         InitializeComponent();
+        NoWhiteFlash.Apply(this);   // like every other window: not shown before it is drawn
         Title = Strings.Get("DriveTitle");
         Build();
         Closed += (_, _) => signInCts?.Cancel();
