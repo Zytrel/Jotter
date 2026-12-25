@@ -108,6 +108,7 @@
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/jotter/gone/v1" />
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/jotter/replaced/v1" />
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/jotter/texted/v1" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/jotter/textsdone/v1" />
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/jotter/check/v1" />
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/jotter/erase/v1" />
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/jotter/mirror/v1" />

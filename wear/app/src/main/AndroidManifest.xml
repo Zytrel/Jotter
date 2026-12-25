@@ -79,6 +79,10 @@
                     android:scheme="wear" />
                 <data
                     android:host="*"
+                    android:pathPrefix="/jotter/texts/v1"
+                    android:scheme="wear" />
+                <data
+                    android:host="*"
                     android:pathPrefix="/jotter/delete/v1"
                     android:scheme="wear" />
                 <data

@@ -131,6 +131,10 @@ For every recording the watch still keeps, the phone sends the title and transcr
 |---|---|---|---|
 | `/jotter/text/v1` | phone to watch | message | `{"v":1,"id":…,"title":…,"text":…}`; both may be empty, `text` is cut at 30000 characters. For a watch with full sync also `"startedAt"` (ISO-8601 with offset) and `"durationMs"`. `"star":true` for a starred recording (left out otherwise): the watch shows the star and offers no deletion for it |
 | `/jotter/texted/v1` | watch to phone | message | `id sha256` of the payload as received; the phone sends again when its payload changes |
+| `/jotter/texts/v1` | phone to watch | message | `{"v":1,"items":[…]}`; each item is one `text` payload as a JSON string, exactly as it would go out alone |
+| `/jotter/textsdone/v1` | watch to phone | message | one line per item: `id sha256` (of the item's bytes) for one the watch took, the `id` alone for a recording it does not have (as `gone`) |
+
+**Several at once.** When the phone has more than one title or transcript for a watch, for example the first listing of a full sync, they travel together in `texts` messages instead of one message and one answer per recording. Only a watch app that declares the capability `jotter_watch_text_batch` gets them; any other gets single `text` messages as before, and a watch app that knows `texts` still takes single ones from an older phone app. A batch holds at most 60 KB and 300 items, so that it and its answer stay well under the limit of a message; a payload that is too large for that goes alone. Each batch is answered on its own. Whatever is not answered, because a message was lost, the connection broke or an item could not be read, is simply still due and goes out again at the next look; taking an item twice changes nothing.
 
 ## Open on phone (watch menu)
 

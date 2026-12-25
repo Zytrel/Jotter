@@ -145,12 +145,32 @@ object WatchReturn {
                     if (!sha.equals(copy.sha, ignoreCase = true)) messages += Message(copy.node, WearReplace.OFFER_PATH, copy.id)
                 }
             }
-            for (m in messages) {
+            for (m in bundled(app, messages)) {
                 currentCoroutineContext().ensureActive()
                 runCatching { send(app, m.node, m.path, m.payload.toByteArray(Charsets.UTF_8)) }
                     .onFailure { Log.i(TAG, "The watch is not reachable: ${it.message}") }
             }
             return Result.success()
+        }
+
+        /**
+         * Titles and transcripts for one watch travel together where its app takes that ([WearReplace.TEXTS_PATH]): a first
+         * "Full sync" is then a few messages instead of one per recording. Each batch is answered on its own, so what did
+         * not arrive is simply due again at the next look. Everything else, and a single one, goes as it always did.
+         */
+        private fun bundled(context: Context, messages: List<Message>): List<Message> {
+            val texts = messages.filter { it.path == WearReplace.TEXT_PATH }.groupBy { it.node }.filterValues { it.size > 1 }
+            if (texts.isEmpty()) return messages
+            // Not known: one by one, which every watch app understands.
+            val batching = runCatching { watches(context, WearReplace.BATCH_CAPABILITY) }.getOrDefault(emptySet())
+            val together = texts.filterKeys { it in batching }
+            if (together.isEmpty()) return messages
+            val out = messages.filterNotTo(mutableListOf()) { it.path == WearReplace.TEXT_PATH && it.node in together }
+            for ((node, list) in together) for (group in WearReplace.textBatches(list.map { it.payload })) {
+                out += if (group.size == 1) Message(node, WearReplace.TEXT_PATH, group[0])
+                else Message(node, WearReplace.TEXTS_PATH, WearReplace.textsPayload(group))
+            }
+            return out
         }
 
         /** The watches that may not have what is here now ([WatchCopy.mayHaveNews]). */
@@ -225,9 +245,9 @@ object WatchReturn {
     }
 
     /** The watches in reach whose app takes what this sends (it declares [WearReplace.WATCH_CAPABILITY]). */
-    private fun watches(context: Context): Set<String> =
+    private fun watches(context: Context, capability: String = WearReplace.WATCH_CAPABILITY): Set<String> =
         Tasks.await(
-            Wearable.getCapabilityClient(context).getCapability(WearReplace.WATCH_CAPABILITY, CapabilityClient.FILTER_REACHABLE),
+            Wearable.getCapabilityClient(context).getCapability(capability, CapabilityClient.FILTER_REACHABLE),
             10, TimeUnit.SECONDS,
         ).nodes.mapTo(HashSet<String>()) { it.id }
 
