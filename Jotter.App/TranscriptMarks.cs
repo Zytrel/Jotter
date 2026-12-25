@@ -126,8 +126,6 @@ public sealed class TranscriptMarks : FrameworkElement
     /// <summary>With nothing changed that is known to move text, the box is still asked this often (milliseconds) whether the passages are where they were.</summary>
     const int AskAgainAfter = 250;
 
-    internal static bool AlwaysWalk;   // TEMPORARY, for one measurement on the CI
-
     /// <summary>How often the passages were placed anew (for the tests).</summary>
     internal int Walks { get; private set; }
 
@@ -148,7 +146,7 @@ public sealed class TranscriptMarks : FrameworkElement
         var scene = new Scene(passages, box.ActualWidth, box.ActualHeight, box.FontSize, box.FontFamily,
             box.HorizontalOffset, box.VerticalOffset, box.ExtentWidth, box.ExtentHeight, box.ViewportWidth, box.ViewportHeight);
         var now = Environment.TickCount64;
-        if (!AlwaysWalk && scene == placedIn && now - askedAt < AskAgainAfter) return;
+        if (scene == placedIn && now - askedAt < AskAgainAfter) return;
         askedAt = now;
         var ends = new List<Ends>(passages.Count);
         foreach (var p in passages)
@@ -157,7 +155,7 @@ public sealed class TranscriptMarks : FrameworkElement
             ends.Add(e);
             if (!e.Hidden && e.First.Top > box.ActualHeight) break;   // this one and all after it are below
         }
-        if (!AlwaysWalk && scene == placedIn && ends.SequenceEqual(placedEnds)) return;
+        if (scene == placedIn && ends.SequenceEqual(placedEnds)) return;
         (placedIn, placedEnds) = (scene, ends);
         Walks++;
 

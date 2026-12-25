@@ -264,38 +264,6 @@ public class MainWindowTests(WpfApp app)
         Assert.True(wrapped >= 2, "No passage wrapped: this test checked nothing");
     });
 
-    // TEMPORARY, removed before the merge: what the walk through the letters costs per layout pass, read from the CI log.
-    [Fact] public void MEASURE_marks() => app.Run(async () =>
-    {
-        using var s = new Session(app);
-        var sentence = "Dann haben wir über die Planung für das nächste Quartal gesprochen, und Herr Kowalke („Kowalge“?) meinte, dass die Zahlen aus der Montagsrunde („Montagsrunte“?) noch nicht stimmen. ";
-        s.Note(Dentist, string.Concat(Enumerable.Repeat(sentence, 4)).TrimEnd());
-        s.Note(Milk, string.Concat(Enumerable.Repeat(sentence.Replace(" („Kowalge“?)", "").Replace(" („Montagsrunte“?)", ""), 4)).TrimEnd());
-        var w = await s.Start();
-        double Run(int n)
-        {
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            for (var i = 1; i <= n; i++) { w.Wave.Progress = i % 2 == 0 ? 0.3 : 0.6; w.UpdateLayout(); }
-            return watch.Elapsed.TotalMilliseconds * 1000 / n;
-        }
-        w.NotesList.SelectedItem = Milk;
-        await Ui.Until(() => w.TranscriptBox.Text.Length > 100 && w.Marks.Passages.Count == 0, "the plain note shows");
-        await Ui.Settle();
-        Run(20);
-        var plain = Run(200);
-        w.NotesList.SelectedItem = Dentist;
-        await Ui.Until(() => w.Marks.Passages.Count == 8 && w.Marks.PointOf(0) != null, "the marked note shows");
-        await Ui.Settle();
-        var inSight = Enumerable.Range(0, 8).Count(i => w.Marks.PointOf(i) != null);
-        Run(20);
-        var guarded = Run(200);
-        TranscriptMarks.AlwaysWalk = true;
-        Run(5);
-        var walked = Run(40);
-        TranscriptMarks.AlwaysWalk = false;
-        Assert.Fail($"MEASURED per layout pass in microseconds: no marks {plain:0.0}, 8 marks ({inSight} in sight) left where they are {guarded:0.0}, placed anew {walked:0.0}");
-    });
-
     [Fact] public void A_transcript_held_by_another_program_does_not_end_the_app() => app.Run(async () =>
     {
         using var s = new Session(app);
