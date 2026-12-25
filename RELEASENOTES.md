@@ -6,6 +6,13 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
+## Unreleased
+
+### New
+
+- Android: on tablets, unfolded foldables and a phone held sideways the list stays on the left and the note with its player stands beside it, as in the Windows app. A recording and the settings open on the right; narrow windows keep the phone layout.
+- Android: a light theme. "Theme" under Settings > Advanced and troubleshooting chooses System, Light or Dark; if you already use Jotter, it stays dark until you choose.
+
 ## 1.2.0-Alpha2 (2026-12-25)
 
 ### New

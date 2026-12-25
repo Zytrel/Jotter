@@ -6,6 +6,13 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
+## Unreleased
+
+### Neu
+
+- Android: Auf Tablets, aufgeklappten Foldables und einem quer gehaltenen Handy bleibt die Liste links stehen, die Notiz mit ihrem Player steht daneben, wie in der Windows-App. Eine Aufnahme und die Einstellungen öffnen sich rechts; schmale Fenster behalten die Handy-Ansicht.
+- Android: ein helles Design. „Design“ unter Einstellungen > Erweitert und Fehlersuche wählt System, Hell oder Dunkel; wer Jotter schon nutzt, behält Dunkel, bis er etwas anderes wählt.
+
 ## 1.2.0-Alpha2 (2026-12-25)
 
 ### Neu
