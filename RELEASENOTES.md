@@ -12,6 +12,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 - Windows: a star behind "Unread" shows starred notes only. It works together with "Unread" and the search.
 - Android: search, "Unread" and a star for starred recordings only stand in one row above the list, on phones and tablets. They work together.
+- Android: Share on a note can now send title and transcript as text, for example to Google Keep, or the audio file as before.
 
 ### Changed
 

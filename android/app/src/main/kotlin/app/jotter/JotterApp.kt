@@ -66,6 +66,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -107,6 +109,7 @@ import app.jotter.ui.Serif
 import app.jotter.ui.formatDuration
 import app.jotter.ui.rememberRecordStarter
 import android.content.ActivityNotFoundException
+import android.os.TransactionTooLargeException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -370,7 +373,10 @@ fun JotterApp(vm: MainViewModel) {
         when (which) {
             Screen.Record, Screen.Main -> { }
             // Beside the list there is nothing to go back to.
-            Screen.Detail -> NoteTopBar(detail, vm, audioMark = drive.audio[detail.selected?.fileName]?.letters.orEmpty(), onBack = if (panes) null else { { back() } })
+            Screen.Detail -> NoteTopBar(
+                detail, vm, transcript = if (opening != null) detail.transcript else draft ?: state.transcript,
+                audioMark = drive.audio[detail.selected?.fileName]?.letters.orEmpty(), onBack = if (panes) null else { { back() } },
+            )
             else -> {
                 val categoriesBeside = settingsBeside && which != Screen.Trash
                 TopAppBar(
@@ -511,14 +517,31 @@ private fun FolderHints(state: UiState, onSettings: () -> Unit) {
     }
 }
 
-/** Back (not beside the list, where [onBack] is null), and what can be done with the open note: transcribe again, star, info, share, delete. */
+/**
+ * Back (not beside the list, where [onBack] is null), and what can be done with the open note: transcribe again, star, info,
+ * share, delete. Share asks whether the text or the recording goes out; without a [transcript] it is the recording right away.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NoteTopBar(state: UiState, vm: MainViewModel, audioMark: String, onBack: (() -> Unit)?) {
+private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, audioMark: String, onBack: (() -> Unit)?) {
     val context = LocalContext.current
     val note = state.selected
     var deleteOpen by remember { mutableStateOf(false) }
     var infoOpen by remember(state.selectedKey) { mutableStateOf(false) }
+    var shareOpen by remember(state.selectedKey) { mutableStateOf(false) }
+    fun shareAudio() {
+        val intent = note?.let { vm.shareIntent(it.key) } ?: return
+        try { context.startActivity(intent) } catch (_: ActivityNotFoundException) { }
+    }
+    fun shareText() {
+        if (note == null) return
+        try {
+            context.startActivity(vm.shareTextIntent(note.title, transcript))
+        } catch (_: ActivityNotFoundException) {
+        } catch (e: RuntimeException) {
+            if (e.cause is TransactionTooLargeException) vm.showShareTooLong() else throw e
+        }
+    }
     TopAppBar(
         title = { },
         navigationIcon = {
@@ -536,13 +559,15 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, audioMark: String, onB
                 else Icon(Icons.Outlined.StarOutline, stringResource(R.string.star_add))
             }
             IconButton(onClick = { infoOpen = true }, enabled = note != null) { Icon(Icons.Outlined.Info, stringResource(R.string.info)) }
-            IconButton(
-                onClick = {
-                    val intent = note?.let { vm.shareIntent(it.key) }
-                    if (intent != null) try { context.startActivity(intent) } catch (_: ActivityNotFoundException) { }
-                },
-                enabled = note != null,
-            ) { Icon(Icons.Filled.Share, stringResource(R.string.share)) }
+            Box {
+                IconButton(onClick = { if (transcript.isBlank()) shareAudio() else shareOpen = true }, enabled = note != null) {
+                    Icon(Icons.Filled.Share, stringResource(R.string.share))
+                }
+                DropdownMenu(expanded = shareOpen, onDismissRequest = { shareOpen = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.share_text)) }, onClick = { shareOpen = false; shareText() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.share_audio)) }, onClick = { shareOpen = false; shareAudio() })
+                }
+            }
             IconButton(onClick = { if (note?.starred == true) vm.showStarredHint() else deleteOpen = true }, enabled = note != null) { Icon(Icons.Filled.Delete, stringResource(R.string.delete)) }
         },
     )
