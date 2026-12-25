@@ -5,7 +5,6 @@ Notable changes to Jotter for Windows, Android and Wear OS. Newest first. German
 Both files are built into the apps and shown under Settings > Release Notes. Keep them in step: same headings ("## Unreleased" or "## Version (date)") and the same number of entries.
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
-- Watch: the bin beside the record button is gold again, in the app and on the tile; it is red only where it asks to be confirmed.
 
 ## 1.2.0-Alpha1 (2026-12-24)
 
@@ -29,6 +28,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: in the background the app syncs with Google Drive about every 30 minutes instead of once an hour.
 - Android: the list of recordings is there right away when the app starts, instead of filling in after a moment. What changed while the app was closed shows a moment later.
 - Watch: with "Full sync" and many recordings, the list is rebuilt faster after a change, for example when the player closes.
+- Watch: the bin beside the record button is gold again, in the app and on the tile; it is red only where it asks to be confirmed.
 
 ### Fixed
 
