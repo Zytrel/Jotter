@@ -8,6 +8,10 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ## 1.2.1-Alpha1 (2026-12-25)
 
+### New
+
+- Android: Share on a note can now send title and transcript as text, for example to Google Keep, or the audio file as before.
+
 ### Changed
 
 - Windows: the refresh button also takes up recordings that still wait for their transcript, even after "Cancel", as long as Auto-transcribe is on.

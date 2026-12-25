@@ -254,6 +254,9 @@
     <string name="warning_too_short">The last recording is shorter than it ran. Part of the audio may be missing.</string>
     <string name="warning_call_paused">Paused because of a call. Resume when you are ready.</string>
     <string name="share">Share</string>
+    <string name="share_text">Title and transcript</string>
+    <string name="share_audio">Audio file</string>
+    <string name="share_too_long">The transcript is too long to share.</string>
     <string name="cloud_pending">Waiting for the cloud service</string>
     <string name="cloud_error">Cloud processing failed</string>
     <string name="cache_only">Cache only</string>
