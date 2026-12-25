@@ -327,6 +327,8 @@ private fun Screen(
     // "Full sync": a recording listed without its audio. Playing it asks the phone for the audio and starts when it is here.
     // Kept here like the list's position: the player page is put on screen anew when it comes out from under the transcript.
     val fetch = remember(openNote?.id) { AudioFetch() }
+    // Whether the question about switching "Full sync" off came from switching "Delete after sync" on, which ends it too.
+    var fullSyncOffForDelete by remember { mutableStateOf(false) }
     val fetchedAudio by rememberUpdatedState(shownNote?.hasAudio == true)
     LaunchedEffect(fetch, fetch.running, shownNote?.hasAudio) {
         val note = shownNote ?: return@LaunchedEffect
@@ -480,10 +482,16 @@ private fun Screen(
                     onSettings = { go(Page.Settings) },
                 )
             }
-            Page.Settings -> SettingsPage(onKeepDays = { go(Page.KeepDays) }, onFullSyncOff = { go(Page.FullSyncOff) })
+            Page.Settings -> SettingsPage(
+                onKeepDays = { go(Page.KeepDays) },
+                onFullSyncOff = { withDelete -> fullSyncOffForDelete = withDelete; go(Page.FullSyncOff) },
+            )
             Page.FullSyncOff -> {
                 fun off(remove: Boolean) {
                     WatchSettings.get(context).setFullSync(false)
+                    // Asked because "Delete after sync" was switched on: that happens now, with the answer. Swiping the
+                    // question away leaves both switches as they were.
+                    if (fullSyncOffForDelete) WatchSettings.get(context).setDeleteAfterSync(true)
                     PhoneErase.send(context)
                     // What is listed without audio leaves the list either way; the phone app keeps everything.
                     scope.launch(Dispatchers.IO) { if (remove) store.removeSent(); store.tidy() }
@@ -1573,7 +1581,7 @@ private fun DeletePage(sent: Boolean, everywhere: Boolean, onCancel: () -> Unit,
 }
 
 @Composable
-private fun SettingsPage(onKeepDays: () -> Unit, onFullSyncOff: () -> Unit) {
+private fun SettingsPage(onKeepDays: () -> Unit, onFullSyncOff: (withDelete: Boolean) -> Unit) {
     val context = LocalContext.current
     val settings = remember { WatchSettings.get(context) }
     val autoSync by settings.autoSync.collectAsStateWithLifecycle()
@@ -1596,9 +1604,12 @@ private fun SettingsPage(onKeepDays: () -> Unit, onFullSyncOff: () -> Unit) {
         ToggleChip(
             checked = deleteAfterSync,
             onCheckedChange = {
-                settings.setDeleteAfterSync(it)
-                PhoneErase.send(context)   // "Full sync" ends or starts with it
-                scope.launch(Dispatchers.IO) { NoteStore.get(context).tidy() }   // what is listed without audio goes or comes back
+                // Switching it on ends "Full sync" too: the same question first, as when that is switched off itself.
+                if (it && fullSync) onFullSyncOff(true) else {
+                    settings.setDeleteAfterSync(it)
+                    PhoneErase.send(context)   // says something only when "Full sync" starts or ends with it
+                    scope.launch(Dispatchers.IO) { NoteStore.get(context).tidy() }
+                }
             },
             modifier = Modifier.fillMaxWidth().shrinkAtRim(),
             label = { Text(stringResource(R.string.delete_after_sync)) },
@@ -1609,7 +1620,7 @@ private fun SettingsPage(onKeepDays: () -> Unit, onFullSyncOff: () -> Unit) {
             checked = fullSync && !deleteAfterSync,
             onCheckedChange = {
                 // Switching it off asks first what should happen to the recordings on the watch.
-                if (!it) onFullSyncOff() else {
+                if (!it) onFullSyncOff(false) else {
                     settings.setFullSync(true)
                     PhoneErase.send(context)
                 }
