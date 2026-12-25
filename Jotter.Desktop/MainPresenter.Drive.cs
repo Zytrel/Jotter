@@ -71,6 +71,7 @@ public sealed partial class MainPresenter
             // "Delete old recordings": only now, with the stars and the shared setting as current as they can be. What went
             // here goes to the Drive trash with one more sync right after this one.
             if (await SyncOldRuleAsync(api, d.FolderId, look.Known == null, token) && await RemoveOldAsync() > 0) syncWanted = true;
+            await SyncDocsAsync(api, d.FolderId, listing, token);
             if (api.Writes == 0) driveSeen.Keep(d.FolderId, look, listing);   // what this sync changed on Drive is not in its listing
             driveError = null;
             RefreshList();
@@ -97,6 +98,19 @@ public sealed partial class MainPresenter
             // Back to what the line said before: the sync at the end of a run used to leave "working" behind for good.
             StatusKey = statusBefore == "SyncingDrive" ? "Ready" : statusBefore; SetStatus("");
         }
+    }
+
+    readonly TranscriptDocs transcriptDocs = new();
+
+    /// <summary>"Save transcripts as Google Docs": the docs follow the transcripts this sync found on Drive; the option itself is shared with the other devices.</summary>
+    async Task SyncDocsAsync(IDriveDocs api, string folderId, List<DriveFile> listing, CancellationToken ct)
+    {
+        var local = new DocsRule(settings.Drive.Docs, settings.Drive.DocsAt);
+        var rule = await Task.Run(() => transcriptDocs.SyncAsync(api, folderId, listing, local, ct));
+        if (rule.At <= settings.Drive.DocsAt) return;   // also when the user changed it here meanwhile
+        (settings.Drive.Docs, settings.Drive.DocsAt) = (rule.On, rule.At);
+        try { SaveSettings(); } catch (Exception ex) { Log.Error("Settings could not be saved", ex); }
+        Log.Info($"\"Save transcripts as Google Docs\" taken over from another device: {(rule.On ? "on" : "off")}");
     }
 
     /// <summary>Syncs right after a manual change (rename, delete, re-transcribe) so that Drive follows; during a run, that run is told to sync at its end.</summary>

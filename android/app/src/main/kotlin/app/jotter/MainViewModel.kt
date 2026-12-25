@@ -213,11 +213,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { Recorder.saved.drop(1).collect { refresh(process = true) } }
         // The Drive sync changed the folder (download, rename, removal): read it again.
         // Only the list: what the sync brought needs no second sync right behind it.
-        // Another device changed "Delete old recordings": the settings on screen follow.
+        // Another device changed "Delete old recordings" or the Google Docs option: the settings on screen follow.
         viewModelScope.launch {
             drive.settingsChanged.collect {
                 val stored = settingsStore.load()
-                _state.update { it.copy(settings = it.settings.copy(deleteOld = stored.deleteOld, deleteOldValue = stored.deleteOldValue, deleteOldUnit = stored.deleteOldUnit, deleteOldAt = stored.deleteOldAt)) }
+                _state.update { it.copy(settings = it.settings.copy(deleteOld = stored.deleteOld, deleteOldValue = stored.deleteOldValue, deleteOldUnit = stored.deleteOldUnit, deleteOldAt = stored.deleteOldAt,
+                    driveDocs = stored.driveDocs, driveDocsAt = stored.driveDocsAt)) }
             }
         }
         viewModelScope.launch { drive.localChanges.collect { _state.update { it.copy(listStale = true) }; refresh(process = false, sync = false) } }
@@ -1004,6 +1005,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         updateSettings { it.copy(deleteOld = on, deleteOldValue = value, deleteOldUnit = unit, deleteOldAt = maxOf(System.currentTimeMillis(), it.deleteOldAt + 1)) }
         app.jotter.data.OldCleaner.dueNow(getApplication())
         if (drive.enabled) driveSync() else refresh(process = false, sync = false)
+    }
+
+    /** "Save transcripts as Google Docs": the change counts as the newest for all devices and takes effect right away. */
+    fun setDriveDocs(on: Boolean) {
+        updateSettings { it.copy(driveDocs = on, driveDocsAt = maxOf(System.currentTimeMillis(), it.driveDocsAt + 1)) }
+        driveSync()
     }
 
     fun updateSettings(change: (JotterSettings) -> JotterSettings) {
