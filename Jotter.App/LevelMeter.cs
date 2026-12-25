@@ -26,6 +26,8 @@ public sealed class LevelMeter : FrameworkElement
     float[] levels = [];
     int count;
     bool moving;
+    /// <summary>It draws frames at the moment.</summary>
+    internal bool Moving => moving;
     TimeSpan last;
 
     public LevelMeter() => IsVisibleChanged += (_, _) => { if (!IsVisible) Rest(); };
