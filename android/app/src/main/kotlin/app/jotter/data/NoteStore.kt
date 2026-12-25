@@ -528,12 +528,19 @@ class NoteStore(private val context: Context, val treeUri: String) {
         return removed
     }
 
-    /** Writes a new recording "<baseName>.<ext>" into the audio folder from [input]; it is complete when this returns (see [wroteCompletely]). */
+    /**
+     * Writes a new recording "<baseName>.<ext>" into the audio folder from [input]; it is complete when this returns (see
+     * [wroteCompletely]). The file is read back first, as [put] does: the caller then gives up the copy it came from, and for a
+     * recording of the watch tells the watch, which deletes its own. Anything else throws, and nothing is left in the folder.
+     */
     fun createAudio(baseName: String, ext: String, input: java.io.InputStream) {
         val dir = root ?: error("No audio folder")
         val file = dir.createFile(mimeOfExtension(ext), "$baseName.$ext") ?: error("Cannot create $baseName.$ext")
         try {
-            resolver.openOutputStream(file.uri)?.use { input.copyTo(it) } ?: error("Cannot write $baseName.$ext")
+            val sent = MessageDigest.getInstance("SHA-256")
+            resolver.openOutputStream(file.uri)?.use { java.security.DigestInputStream(input, sent).copyTo(it) } ?: error("Cannot write $baseName.$ext")
+            val written = sha256(resolver.openInputStream(file.uri) ?: error("Cannot read $baseName.$ext"))
+            if (!written.contentEquals(sent.digest())) error("Writing $baseName.$ext did not complete.")
             COMPLETE += "$baseName.$ext"
         } catch (e: Exception) {
             file.delete()
