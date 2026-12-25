@@ -27,6 +27,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Solange die App offen ist, sieht sie wie Windows alle 2 Minuten in Google Drive nach. Änderungen von anderen Geräten erscheinen so, ohne die App zu verlassen. Gibt es in Drive nichts Neues, ist das nur eine kleine Anfrage.
 - Android: Im Hintergrund gleicht die App etwa alle 30 Minuten mit Google Drive ab statt einmal pro Stunde.
 - Android: Die Liste der Aufnahmen ist beim Start der App sofort da, statt sich erst nach einem Moment zu füllen. Was sich bei geschlossener App geändert hat, erscheint einen Moment später.
+- Uhr: Mit „Kompletter Sync“ und vielen Aufnahmen baut sich die Liste nach einer Änderung schneller neu auf, zum Beispiel beim Schließen des Players.
 
 ### Behoben
 
@@ -38,6 +39,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: Die Statuszeile zeigt sofort „aus“, wenn Auto-Transkription während eines Laufs abgeschaltet wird.
 - Windows: Die Notizliste zuckt beim Klick auf einen Stern nicht mehr.
 - Windows: Die Wellenform einer Notiz erscheint jetzt auch, während Jotter transkribiert. Bisher kam sie erst nach dem Durchlauf.
+- Windows: Ein mit „Änderungen speichern“ gespeichertes Transkript und ein neuer Titel für eine Notiz ohne Aufnahme gehen sofort zu Google Drive, auch bei „Nur manuell“. Bisher warteten sie auf den nächsten Blick in Drive.
 
 ## 1.1.4-Alpha2 (2026-12-24)
 

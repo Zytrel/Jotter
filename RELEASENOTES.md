@@ -27,6 +27,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: while the app is open it looks at Google Drive every 2 minutes, like Windows, so changes from other devices show without leaving the app. With nothing new on Drive this is one small request.
 - Android: in the background the app syncs with Google Drive about every 30 minutes instead of once an hour.
 - Android: the list of recordings is there right away when the app starts, instead of filling in after a moment. What changed while the app was closed shows a moment later.
+- Watch: with "Full sync" and many recordings, the list is rebuilt faster after a change, for example when the player closes.
 
 ### Fixed
 
@@ -38,6 +39,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: the status line says "off" right away when Auto-transcribe is switched off during a run.
 - Windows: the note list no longer jerks when you click a star.
 - Windows: the waveform of a note now also shows while Jotter is transcribing. Until now it only appeared after the run.
+- Windows: a transcript saved with "Save changes" and a new title for a note without recording go to Google Drive right away, also with "Manual only". They used to wait for the next look at Drive.
 
 ## 1.1.4-Alpha2 (2026-12-24)
 

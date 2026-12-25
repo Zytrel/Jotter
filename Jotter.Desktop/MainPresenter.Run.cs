@@ -439,7 +439,8 @@ public sealed partial class MainPresenter
             if (renamedTo != null) { if (editedNotes.Remove(name)) editedNotes.Add(renamedTo); unread.Rename(name, renamedTo); RefreshList(); view.SelectedNote = renamedTo; }
             SelectionChanged();
         }
-        if (error != "") SetStatus(error);
+        await SyncNowAsync();   // Drive follows right away, as after Re-transcribe
+        if (error != "") SetStatus(error);   // after the sync, which clears the line
     }
 
     async Task RetranscribeAsync(string name)
