@@ -192,6 +192,7 @@ public sealed partial class MainPresenter
                 while (syncWanted && driveWarning == null && !quitting && !runCts.IsCancellationRequested);
         }
         finally { scanning = false; runCts.Dispose(); runCts = null; }
+        if (oldDue && !settings.Drive.Usable) _ = RemoveOldAsync();   // what the run left for "Delete old recordings"
         if (driveWarning != null) ShowDriveWarning(driveWarning);
     }
 
@@ -269,7 +270,8 @@ public sealed partial class MainPresenter
         if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); return; }
         RefreshList();
         var files = NoteProcessor.ListFiles(folder);   // one listing for all three kinds of work
-        var plan = ScanPlan.Build(files, noSpeech, cancelledFiles);
+        var plan = ScanPlan.Build(files, noSpeech, cancelledFiles, GoesAsOld());
+        if (plan.Left > 0) oldDue = true;   // too old: the clean-up takes them (with Drive after the next sync, else after this run)
         var todo = plan.Todo; var transcribeOnly = plan.TranscribeOnly;
         if (todo.Count == 0) { SetReady(); CloseStrip(); return; }
         syncOnly = false;   // real work from here on: a clicked action is refused, not queued

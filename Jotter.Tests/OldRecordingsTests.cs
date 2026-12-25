@@ -95,15 +95,42 @@ public class OldRecordingsTests : IDisposable
         Assert.Equal(1, found.Starred);
     }
 
-    [Fact] public void Recordings_that_wait_for_their_transcript_or_title_and_a_note_in_work_stay()
+    [Fact] public void Recordings_without_transcript_or_title_go_too_and_a_note_in_work_stays()
     {
-        Note("2025-01-10 0900 - No transcript yet", text: false);
-        Note("2025-01-10 0915", text: false);                      // untitled, from the phone
-        Note("Recording 2025-01-10 09-30", text: false);
+        string[] gone =
+        [
+            Note("2025-01-10 0900 - No transcript yet", text: false),
+            Note("2025-01-10 0915", text: false),                      // untitled, from the phone
+            Note("Recording 2025-01-10 09-30", text: false),
+            Note("Voice 007", text: false, fileTime: new DateTime(2025, 1, 10)),   // no date in the name: the file's time
+            Note("2025-01-11 0900 - Old"),
+        ];
+        Note("Voice 008", text: false, fileTime: Now.AddDays(-3));
+        Note("2026-12-24 0915", text: false);
         var open = Note("2025-01-12 0900 - Open");
-        var gone = Note("2025-01-11 0900 - Old");
         var found = OldRecordings.Find(dir, OldRecordings.Cutoff(1, "years", Now)!.Value, stars.IsStarred, n => n == open);
-        Assert.Equal([gone], found.Old);
+        Assert.Equal(gone.Order(), found.Old.Order());
+    }
+
+    [Fact] public void A_run_leaves_what_the_clean_up_takes_next()
+    {
+        var cutoff = OldRecordings.Cutoff(1, "years", Now)!.Value;
+        string File_(string name) => Path.Combine(dir, name + ".m4a");
+        var old = File_(Note("2025-01-10 0915", text: false));
+        var oldNamed = File_(Note("2025-01-10 0900 - No transcript yet", text: false));
+        var starred = File_(Note("2025-01-10 0930", text: false)); stars.Set("2025-01-10 0930", true);
+        var young = File_(Note("2026-12-24 0915", text: false));
+        Assert.True(OldRecordings.IsOld(old, cutoff, stars.IsStarred));
+        Assert.False(OldRecordings.IsOld(starred, cutoff, stars.IsStarred));
+        Assert.False(OldRecordings.IsOld(young, cutoff, stars.IsStarred));
+        Assert.False(OldRecordings.IsOld(File_("2025-01-10 1000"), cutoff, stars.IsStarred));          // no such file
+        Assert.False(OldRecordings.IsOld(old, cutoff, _ => throw new IOException("stars unreadable")));   // unknown: handled as usual
+
+        var plan = ScanPlan.Build(NoteProcessor.ListFiles(dir), new(), leave: f => OldRecordings.IsOld(f, cutoff, stars.IsStarred));
+        Assert.Equal(new[] { starred, young }.Order(), plan.Todo.Order());
+        Assert.Equal(2, plan.Left);
+        Assert.DoesNotContain(oldNamed, plan.TranscribeOnly);
+        Assert.Equal(0, ScanPlan.Build(NoteProcessor.ListFiles(dir), new()).Left);
     }
 
     [Fact] public void Removing_takes_recording_and_transcript_and_leaves_a_note_that_got_its_star_meanwhile()

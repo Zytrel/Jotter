@@ -79,11 +79,13 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             if (waiting.isNotEmpty()) enqueue(app, needsNetwork = false, delayMs = NoteStore.SETTLE_MS + 500)
             val unread = UnreadTracker(app)
             unread.sync(settings.folderUri, notes.map { it.baseName })
+            // With "Delete old recordings" on, what the clean-up takes next is not edited or transcribed first.
+            val leave = waiting + OldCleaner.leaves(app, settings, notes)
 
             if (settings.declickAudio || settings.normalizeAudio || settings.trimSilence) {
                 val editor = AudioEditor(app, store)
                 val drive = DriveManager.get(app)
-                notes.filter { !it.named && AudioEditor.editable(it) && it.baseName !in waiting }.forEach { note ->
+                notes.filter { !it.named && AudioEditor.editable(it) && it.baseName !in leave }.forEach { note ->
                     runCatching { editor.autoProcess(note, settings, drive.state.value.audio[note.fileName]) }
                         .onFailure { android.util.Log.w(TAG, "Processing ${note.fileName} failed: ${it.message}") }
                 }
@@ -95,7 +97,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             val askable = if (settings.provider == ApiProvider.CUSTOM) settings.customUrl.isNotBlank() else secrets.hasKey(settings.provider)
             if (settings.useCloud && askable) {
                 val silent = SilentNotes(app).apply { keepOnly(notes) }
-                var pending = notes.filter { (!it.named || it.transcript == null) && it.baseName !in waiting && it !in silent }
+                var pending = notes.filter { (!it.named || it.transcript == null) && it.baseName !in leave && it !in silent }
                 val online = pending.isEmpty() || Connectivity.isOnline(app)
                 val cloud = DriveManager.get(app)
                 if (pending.isNotEmpty() && online && cloud.enabled && cloud.known().let { known -> pending.any { it.fileName in known } }) {
@@ -105,7 +107,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                     looked = true
                     notes = store.list()
                     silent.keepOnly(notes)
-                    pending = notes.filter { (!it.named || it.transcript == null) && it.baseName !in waiting && it !in silent }
+                    pending = notes.filter { (!it.named || it.transcript == null) && it.baseName !in leave && it !in silent }
                 }
                 if (pending.isNotEmpty() && !online) {
                     enqueue(app, needsNetwork = true)   // try again as soon as there is a connection

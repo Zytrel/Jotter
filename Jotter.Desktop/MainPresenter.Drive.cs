@@ -17,9 +17,11 @@ public sealed partial class MainPresenter
         if (edits && OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, folder) == null) return null;
         try
         {
-            var names = NoteProcessor.FindNew(NoteProcessor.ListFiles(folder))
-                .Where(f => !noSpeech.Contains(f) && !failedFiles.Contains(f) && !cancelledFiles.Contains(f))
-                .Select(f => Path.GetFileName(f)).ToHashSet(FileNames.Comparer);
+            var fresh = NoteProcessor.FindNew(NoteProcessor.ListFiles(folder))
+                .Where(f => !noSpeech.Contains(f) && !failedFiles.Contains(f) && !cancelledFiles.Contains(f)).ToList();
+            // What "Delete old recordings" takes next is not processed: it goes up as it is, and the clean-up after this sync takes it.
+            if (GoesAsOld() is { } old && fresh.RemoveAll(f => old(f)) > 0) oldDue = true;
+            var names = fresh.Select(f => Path.GetFileName(f)).ToHashSet(FileNames.Comparer);
             return names.Count == 0 ? null : names.Contains;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }   // the sync says what is wrong with the folder
