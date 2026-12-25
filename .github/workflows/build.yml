@@ -57,6 +57,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # Temporary, removed before the merge: one picture in the log.
+      - name: Print the Drive dialog
+        if: runner.os == 'Windows'
+        shell: bash
+        run: echo BEGINPNG; base64 -w 200 "$RUNNER_TEMP/jotter-window-screenshots/drive-settings-dark-de.png"; echo ENDPNG
+
       # The shared Avalonia UI must compile on Windows and Linux.
       - name: Build Avalonia UI
         run: dotnet build Jotter.Avalonia -c Release
