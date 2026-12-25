@@ -614,6 +614,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return Intent.createChooser(send, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
+    /**
+     * A chooser intent that shares title and transcript as text, exactly as [transcript] shows it (marks of unclear words
+     * included). Google Keep and mail apps take the subject as the title; apps without one only get the text.
+     */
+    fun shareTextIntent(title: String, transcript: String): Intent =
+        Intent.createChooser(
+            Intent(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, title)
+                .putExtra(Intent.EXTRA_TITLE, title)
+                .putExtra(Intent.EXTRA_TEXT, transcript),
+            null,
+        )
+
+    /** Android hands over about 1 MB at most; the transcript of a recording of several hours can be more. */
+    fun showShareTooLong() = _state.update { it.copy(message = text(R.string.share_too_long)) }
+
     fun select(key: String?) {
         app.jotter.data.OldCleaner.openNote = key
         analysisJob?.cancel()

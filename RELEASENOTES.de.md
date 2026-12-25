@@ -8,6 +8,10 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ## 1.2.1-Alpha1 (2026-12-25)
 
+### Neu
+
+- Android: Teilen in einer Notiz kann jetzt Titel und Transkript als Text verschicken, zum Beispiel an Google Keep, oder wie bisher die Audiodatei.
+
 ## 1.2.0-Alpha2 (2026-12-25)
 
 ### Neu
