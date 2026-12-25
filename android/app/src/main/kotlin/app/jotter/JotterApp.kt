@@ -27,6 +27,7 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.jotter.audio.Recorder
@@ -93,7 +94,9 @@ import app.jotter.core.NoteNaming
 import app.jotter.ui.DeleteDialog
 import app.jotter.ui.NotesList
 import app.jotter.ui.CloudIndicator
+import app.jotter.ui.NotesFilterRow
 import app.jotter.ui.NotesTopBar
+import androidx.compose.ui.platform.LocalFocusManager
 import app.jotter.ui.PlayerBar
 import app.jotter.ui.Gold
 import androidx.compose.foundation.BorderStroke
@@ -164,7 +167,12 @@ fun JotterApp(vm: MainViewModel) {
     var trashReturn by rememberSaveable { mutableStateOf(Screen.Main) }
     // Where "back" goes from a settings page: the settings list, or the note that led there.
     var pageReturn by rememberSaveable { mutableStateOf(Screen.Settings) }
-    var query by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var unreadOnly by rememberSaveable { mutableStateOf(false) }
+    var starredOnly by rememberSaveable { mutableStateOf(false) }
+    // Opened from the filtered list beside it: the note stays listed although it is read now, until a filter is switched.
+    var keepOpen by rememberSaveable { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     var sort by rememberSaveable { mutableStateOf(SortOrder.Newest) }
     val snackbar = remember { SnackbarHostState() }
     // Recordings may still be on their way: the folder is not read yet, or it is empty and Drive is filling it for the first time.
@@ -250,15 +258,15 @@ fun JotterApp(vm: MainViewModel) {
     }
     // A tap in the list. Beside the note the list stays in reach while text is typed: that text is not dropped without asking.
     fun open(key: String) {
+        focus.clearFocus()   // done searching: the keyboard makes room for the note
         val unsaved = draft != null && draft != state.transcript
         when {
             unsaved && key == state.selectedKey -> stored = Screen.Detail
             unsaved -> { openAfterDiscard = key; confirmDiscard = true }
-            else -> { draft = null; vm.select(key); stored = Screen.Detail }
+            else -> { draft = null; keepOpen = true; vm.select(key); stored = Screen.Detail }
         }
     }
     BackHandler(enabled = screen != Screen.Main || opening != null) { back() }
-    BackHandler(enabled = screen == Screen.Main && query != null) { query = null }
 
     if (confirmDiscard) {
         AlertDialog(
@@ -271,7 +279,7 @@ fun JotterApp(vm: MainViewModel) {
                         confirmDiscard = false
                         openAfterDiscard = null
                         draft = null
-                        if (next != null) { vm.select(next); stored = Screen.Detail } else back()
+                        if (next != null) { keepOpen = true; vm.select(next); stored = Screen.Detail } else back()
                     },
                 ) {
                     Text(stringResource(R.string.discard))
@@ -287,8 +295,6 @@ fun JotterApp(vm: MainViewModel) {
     val listBar: @Composable (Dp?) -> Unit = { paneWidth ->
         NotesTopBar(
             count = if (listLoading) null else state.notes.size,
-            query = query,
-            onQuery = { query = it },
             sort = sort,
             onSort = { sort = it },
             cloud = CloudIndicator.of(drive, online),
@@ -300,6 +306,26 @@ fun JotterApp(vm: MainViewModel) {
             onSettings = { stored = Screen.Settings },
             paneWidth = paneWidth,
         )
+        // Without a folder there is no list to look through.
+        if (state.settings.folderSet && !state.folderLost) {
+            fun filter(change: () -> Unit) {
+                keepOpen = false
+                change()
+                listState.requestScrollToItem(0)
+            }
+            NotesFilterRow(
+                query = query,
+                onQuery = { query = it },
+                unread = state.notes.count { it.unread },
+                unreadOnly = unreadOnly,
+                onUnreadOnly = { on -> filter { unreadOnly = on } },
+                starredOnly = starredOnly,
+                onStarredOnly = { on -> filter { starredOnly = on } },
+                short = Panes.shortFilters(paneWidth?.value?.toInt() ?: windowWidth, LocalDensity.current.fontScale),
+                inPane = paneWidth != null,
+                backClears = screen == Screen.Main,
+            )
+        }
     }
     // Beside a running recording the list steps back, and its record button makes room for the recording's own buttons.
     val besideRecording = panes && shown == Screen.Record
@@ -309,7 +335,9 @@ fun JotterApp(vm: MainViewModel) {
             Column(Modifier.fillMaxSize().alpha(listAlpha)) {
                 FolderHints(state, onSettings = { page = SettingsPage.Files; stored = Screen.SettingsPage })
                 NotesList(
-                    state, vm, listLoading, query.orEmpty(), sort, listState,
+                    state, vm, listLoading, query, sort, listState,
+                    unreadOnly, starredOnly,
+                    keepKey = state.selectedKey.takeIf { panes && keepOpen },
                     inPane = panes,
                     selectedKey = if (shown == Screen.Detail) detail.selectedKey else null,
                     onOpen = { open(it) },

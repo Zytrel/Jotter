@@ -135,7 +135,12 @@
     <string name="recording_channel">Aufnahme</string>
     <string name="play">Abspielen</string>
     <string name="search">Suchen</string>
-    <string name="close_search">Suche schließen</string>
+    <string name="clear_search">Suche leeren</string>
+    <string name="unread_count">Ungelesen %1$d</string>
+    <string name="starred_only">Nur Aufnahmen mit Stern</string>
+    <string name="no_unread">Keine ungelesenen Aufnahmen.</string>
+    <string name="no_starred">Keine Aufnahmen mit Stern.</string>
+    <string name="no_starred_hint">Öffne eine Aufnahme und tippe auf ☆, um sie zu markieren.</string>
     <string name="no_matches">Keine passenden Aufnahmen.</string>
     <string name="sort">Sortieren</string>
     <string name="sort_newest">Neueste zuerst</string>
