@@ -2,6 +2,7 @@ package app.jotter.data
 
 import android.content.Context
 import android.media.MediaMetadataRetriever
+import android.net.Uri
 
 data class AudioInfo(val durationMs: Long, val size: Long)
 
@@ -9,7 +10,15 @@ data class AudioInfo(val durationMs: Long, val size: Long)
 class AudioInfoCache(private val context: Context) {
     private val prefs = context.getSharedPreferences("jotter_audio_info", Context.MODE_PRIVATE)
 
-    private fun key(note: Note) = "${note.audio.uri}|${note.modifiedAt}"
+    private fun key(note: Note) = key(note.audio.uri, note.modifiedAt)
+    private fun key(uri: Uri, modifiedAt: Long) = "$uri|$modifiedAt"
+
+    /**
+     * The length of the recording at [uri] as it was at [modifiedAt], when the list has read it before. Null when it has not,
+     * could not, or the folder gives no time for the file: then nothing says that this is still that recording.
+     */
+    fun durationOf(uri: Uri, modifiedAt: Long): Long? =
+        if (modifiedAt <= 0L) null else prefs.getString(key(uri, modifiedAt), null)?.substringBefore('|')?.toLongOrNull()?.takeIf { it > 0L }
 
     fun cached(note: Note): AudioInfo? {
         val parts = prefs.getString(key(note), null)?.split('|') ?: return null

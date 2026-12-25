@@ -24,6 +24,7 @@ import app.jotter.data.AudioEditor
 import app.jotter.data.AudioInfoCache
 import app.jotter.data.NoteAudio
 import app.jotter.data.JotterSettings
+import app.jotter.data.ListCache
 import app.jotter.data.MissingKeyException
 import app.jotter.data.Note
 import app.jotter.data.NoteStore
@@ -136,6 +137,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var all: List<Note> = emptyList()
     /** The folder [all] was read from. */
     private var allFolder = ""
+    /**
+     * False from the start of the app until its folder has been read: the list on screen is then the one kept from the last
+     * time ([ListCache]) and [all] is still empty, so nothing can be done with a recording yet.
+     */
+    private var listRead = false
+    /** A note that was opened from the kept list: it gets its transcript and its player as soon as the folder has been read. */
+    private var openOwed: String? = null
     private val errors = mutableMapOf<String, String>()
     private var job: Job? = null
     private var rerun = false
@@ -172,6 +180,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         WearProcessWorker.viewModels++
         reloadSettings()
+        showKeptList()
         checkCloud()
         refresh(process = true)
         // A recording from the watch was stored: list and process it.
@@ -207,6 +216,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(settings = s, hasKey = secrets.hasKey(s.provider)) }
     }
 
+    /**
+     * The list as it was when the folder was last read, on screen with the first picture; the folder is read right behind it
+     * and what changed meanwhile then shows without the list being built anew. Nothing is shown for another folder than the
+     * chosen one, and an empty list is not trusted: the app then waits for the folder as it always did.
+     */
+    private fun showKeptList() {
+        val s = _state.value.settings
+        if (!s.folderSet) return
+        val kept = ListCache.read(getApplication(), s.folderUri)
+        if (kept.isNullOrEmpty()) return
+        val zone = ZoneId.systemDefault()
+        val items = kept.map { item(it.baseName, it.extension, it.modifiedAt, it.hasTranscript, it.durationMs, it.size, zone) }
+        _state.update { it.copy(notes = items, listedFolder = s.folderUri) }
+    }
+
+    /** A recording as the list shows it. The same for the kept list and for the folder: what did not change stays as it is on screen. */
+    private fun item(baseName: String, extension: String, modifiedAt: Long, hasTranscript: Boolean, durationMs: Long?, size: Long?, zone: ZoneId): NoteItem {
+        val named = NoteNaming.isAlreadyNamed(baseName)
+        val error = errors[baseName]
+        return NoteItem(
+            key = baseName,
+            title = if (named) NoteNaming.titleOf(baseName) else baseName,
+            named = named,
+            unread = unread.isUnread(baseName),
+            error = error,
+            fileName = "$baseName.$extension",
+            recordedAt = NoteNaming.recordedAt(baseName)?.atZone(zone)?.toInstant()?.toEpochMilli() ?: modifiedAt,
+            durationMs = durationMs,
+            size = size,
+            cloud = when {
+                error != null -> CloudState.Error
+                named && hasTranscript -> CloudState.Done
+                else -> CloudState.Pending
+            },
+            starred = stars.isStarred(baseName),
+        )
+    }
+
     private fun store(): NoteStore? {
         val s = _state.value.settings
         if (!s.folderSet) return null
@@ -230,18 +277,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var worked = false
             var arrived = false
             var looked = false
+            // Something else is processing (a recording from the watch in the background): the kept list would stay without its
+            // files until that is done. Read the folder once without waiting; the run below reads it again when its turn comes.
+            if (!listRead && lock.isLocked) firstLook()
             lock.withLock {
                 val s = _state.value.settings
-                if (!s.folderSet) { allFolder = s.folderUri; publish(emptyList()); return@withLock }
+                if (!s.folderSet) { all = emptyList(); allFolder = s.folderUri; listRead = true; publish(emptyList()); return@withLock }
                 val store = withContext(Dispatchers.IO) { store() }
                 if (store == null) {
+                    all = emptyList()
                     allFolder = ""
+                    listRead = true
+                    ListCache.clear(getApplication())
                     _state.update { it.copy(folderLost = true, notes = emptyList(), listedFolder = "") }
+                    settleOpen()
                     return@withLock
                 }
                 _state.update { it.copy(folderLost = false) }
                 // A recording that only now reaches the folder has to go to Drive, also when this refresh was asked to leave the sync out.
                 if (withContext(Dispatchers.IO) { runCatching { app.jotter.data.WearInbox(getApplication()).run { recoverRecordings(); flush(store) } } }.getOrDefault(false)) arrived = true
+                readNotes(store)
+                withContext(Dispatchers.IO) { unread.sync(s.folderUri, all.map { it.baseName }) }
+                publish(all)
+                // The clean-ups come after the list: they touch only the trash and the backup folders, and at the start of the
+                // app the list should not wait for them.
                 if (s.trash && System.currentTimeMillis() - lastPurge > PURGE_EVERY_MS) {
                     lastPurge = System.currentTimeMillis()
                     withContext(Dispatchers.IO) { runCatching { store.purgeTrash(s.trashDays, keep = stars::isStarred) } }
@@ -252,9 +311,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     lastPrune = System.currentTimeMillis()
                     withContext(Dispatchers.IO) { runCatching { store.pruneBackups(s.backupPruneValue, s.backupPruneUnit, keep = copiesToKeep(store)) } }
                 }
-                readNotes(store)
-                withContext(Dispatchers.IO) { unread.sync(s.folderUri, all.map { it.baseName }) }
-                publish(all)
                 // A recording that something else wrote a moment ago may still be growing: it waits, for the processing and
                 // for the cloud alike (a note that got its title first would never be processed, and half a file is no note).
                 val waiting = if (process) stillWritten(all) else emptySet()
@@ -285,6 +341,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (syncOwed && !rerun) { syncOwed = false; driveSync() }
             runPendingRefresh()
         }
+    }
+
+    /**
+     * The folder as it is right now, for the list that was kept from the last start. Only reads: nothing is processed, cleaned
+     * up or synced. Does nothing when the folder cannot be read; the refresh that follows says so.
+     */
+    private suspend fun firstLook() {
+        val s = _state.value.settings
+        if (!s.folderSet) return
+        val store = withContext(Dispatchers.IO) { store() } ?: return
+        val notes = withContext(Dispatchers.IO) { runCatching { store.list() }.getOrNull() } ?: return
+        // The folder was changed or read while this was listing: that is the newer state.
+        if (listRead || store.treeUri != _state.value.settings.folderUri) return
+        all = notes
+        allFolder = store.treeUri
+        listRead = true
+        withContext(Dispatchers.IO) { unread.sync(allFolder, notes.map { it.baseName }) }
+        publish(all)
+    }
+
+    /**
+     * The folder has been read for the first time: a note that was opened from the kept list gets its transcript and its player
+     * now. When it is gone (deleted or renamed while the app was closed) its screen closes and the list shows.
+     */
+    private fun settleOpen() {
+        val key = openOwed ?: return
+        openOwed = null
+        if (_state.value.selectedKey != key) return
+        select(if (all.any { it.baseName == key }) key else null)
     }
 
     /**
@@ -416,10 +501,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         allFolder = store.treeUri
+        listRead = true
     }
 
     private fun publish(notes: List<Note>) {
         publishItems(notes)
+        settleOpen()
         // The open note's file changed (processed, downloaded from Drive): measure it again for its status line.
         _state.value.selectedKey?.let { key ->
             val note = notes.firstOrNull { it.baseName == key }
@@ -436,25 +523,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun publishItems(notes: List<Note>) {
+        if (!listRead) {
+            // Still the list kept from the last start: only what this app itself changes can differ, the dots and the stars.
+            _state.update { state -> state.copy(notes = state.notes.map { it.copy(unread = unread.isUnread(it.key), starred = stars.isStarred(it.key)) }) }
+            return
+        }
+        val zone = ZoneId.systemDefault()
         val items = notes.map {
             val details = info.cached(it)
-            NoteItem(
-                key = it.baseName,
-                title = if (it.named) NoteNaming.titleOf(it.baseName) else it.baseName,
-                named = it.named,
-                unread = unread.isUnread(it.baseName),
-                error = errors[it.baseName],
-                fileName = it.fileName,
-                recordedAt = NoteNaming.recordedAt(it.baseName)?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli() ?: it.modifiedAt,
-                durationMs = details?.durationMs,
-                size = details?.size,
-                cloud = when {
-                    errors[it.baseName] != null -> CloudState.Error
-                    it.named && it.transcript != null -> CloudState.Done
-                    else -> CloudState.Pending
-                },
-                starred = stars.isStarred(it.baseName),
-            )
+            item(it.baseName, it.extension, it.modifiedAt, it.transcript != null, details?.durationMs, details?.size, zone)
         }
         // What was read from a folder that is no longer the chosen one is not shown.
         _state.update {
@@ -462,7 +539,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             else it.copy(notes = items, listedFolder = allFolder, listStale = false)
         }
         // The list widgets on the home screen show the same list (written only when something they show changed).
-        if (allFolder == _state.value.settings.folderUri) WidgetNotes.publish(getApplication(), notes)
+        if (allFolder == _state.value.settings.folderUri) {
+            WidgetNotes.publish(getApplication(), notes)
+            // And the next start of the app shows it with its first picture.
+            if (_state.value.settings.folderSet) ListCache.publish(getApplication(), allFolder, notes)
+        }
     }
 
     /** Puts a note into the player; with [start] it plays right away and counts as read. */
@@ -507,8 +588,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun select(key: String?) {
         analysisJob?.cancel()
-        if (key == null) { _state.update { it.copy(selectedKey = null, transcript = "", audio = null) }; return }
+        if (key == null) { openOwed = null; _state.update { it.copy(selectedKey = null, transcript = "", audio = null) }; return }
         unread.markRead(key)
+        // Opened from the list kept from the last start: its files are known once the folder has been read (see settleOpen).
+        openOwed = key.takeIf { !listRead }
         _state.update { it.copy(selectedKey = key, transcript = "", audio = if (it.selectedKey == key) it.audio else null) }
         analyzeAudio(key)
         publishItems(all)

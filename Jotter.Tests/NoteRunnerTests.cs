@@ -213,6 +213,82 @@ public class NoteRunnerTests : IDisposable
         Assert.Equal(NoteStatus.Waiting, Assert.Single(ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech).Statuses(new NoSpeechMemory())).Value);
     }
 
+    [Fact] public async Task Recordings_deleted_while_they_wait_are_left_out_without_an_error()
+    {
+        Make("a.m4a", 1); var b = Make("b.m4a", 2); var c = Make("c.m4a", 3); Make("d.m4a", 4);
+        var noSpeech = new NoSpeechMemory(); var failed = new NoSpeechMemory();
+        var plan = ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech);
+        // While the first one is transcribed, the user deletes two that still wait.
+        var t = new FakeTranscriber(n => { if (n == 1) { File.Delete(b); File.Delete(c); } return $"Text Nummer {n} zum Testen."; });
+        var started = new List<(int, int)>(); var errors = 0; var processed = 0;
+        var r = await NoteRunner.RunAsync(plan, Proc(t), noSpeech, failed, () => false, default,
+            (i, n, _) => started.Add((i, n)), _ => processed++, _ => errors++);
+        Assert.Equal(0, r.Errors); Assert.Equal("", r.LastError); Assert.Equal(0, errors);
+        Assert.Equal([(1, 4), (2, 2)], started);   // "recording 2 of 2": the deleted ones no longer count
+        Assert.Equal(2, t.Calls); Assert.Equal(2, processed);
+        Assert.Empty(plan.Todo.Where(failed.Contains));
+        Assert.Equal(2, Directory.GetFiles(dir, "*.txt").Length);
+    }
+
+    [Fact] public async Task The_recording_deleted_while_it_is_processed_is_no_error_either()
+    {
+        var a = Make("a.m4a", 1); Make("b.m4a", 2);
+        var noSpeech = new NoSpeechMemory(); var failed = new NoSpeechMemory();
+        var plan = ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech);
+        var t = new FakeTranscriber(n => { if (n == 1) File.Delete(a); return $"Text Nummer {n} zum Testen."; });
+        var started = new List<(int, int)>(); var errors = 0;
+        var r = await NoteRunner.RunAsync(plan, Proc(t), noSpeech, failed, () => false, default, (i, n, _) => started.Add((i, n)), onError: _ => errors++);
+        Assert.Equal(0, r.Errors); Assert.Equal(0, errors);
+        Assert.Equal([(1, 2), (1, 1)], started);
+        Assert.Empty(plan.Todo.Where(failed.Contains));
+        Assert.Single(Directory.GetFiles(dir, "*.txt"));
+    }
+
+    [Fact] public async Task In_a_collected_run_a_recording_deleted_before_its_title_is_left_out_and_its_kept_transcript_forgotten()
+    {
+        var a = Make("a.m4a", 1); Make("b.m4a", 2);
+        var file = Path.Combine(Directory.CreateTempSubdirectory("jotter-heard").FullName, "heard.json");
+        try
+        {
+            var noSpeech = new NoSpeechMemory(); var failed = new NoSpeechMemory();
+            var plan = ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech);
+            // Both are heard; the first is deleted while the second is transcribed.
+            var t = new FakeTranscriber(n => { if (n == 2) File.Delete(a); return $"Text Nummer {n} zum Testen."; });
+            var finishing = new List<(int, int)>();
+            var r = await NoteRunner.RunAsync(plan, Proc(t), noSpeech, failed, () => false, default, collect: true,
+                onFinishStart: (i, n, _) => finishing.Add((i, n)), kept: new HeardStore(file));
+            Assert.Equal(0, r.Errors);
+            Assert.Equal([(1, 1)], finishing);
+            Assert.Equal("Text Nummer 2 zum Testen.", File.ReadAllText(Assert.Single(Directory.GetFiles(dir, "*.txt"))));
+            Assert.False(File.Exists(file));   // no text of the deleted recording is left lying around
+        }
+        finally { Directory.Delete(Path.GetDirectoryName(file)!, true); }
+    }
+
+    [Fact] public async Task A_folder_that_vanishes_during_the_run_stays_an_error()
+    {
+        Make("a.m4a", 1); Make("b.m4a", 2);
+        var noSpeech = new NoSpeechMemory();
+        var plan = ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech);
+        var t = new FakeTranscriber(n => { Directory.Delete(dir, true); return "Ein Text zum Testen."; });
+        try
+        {
+            var r = await NoteRunner.RunAsync(plan, Proc(t), noSpeech, new NoSpeechMemory(), () => false, default);
+            Assert.Equal(2, r.Errors);
+        }
+        finally { Directory.CreateDirectory(dir); }
+    }
+
+    [Fact] public async Task A_recording_that_is_there_but_fails_stays_an_error_next_to_a_deleted_one()
+    {
+        Make("a.m4a", 1); var b = Make("b.m4a", 2); Make("c.m4a", 3);
+        var noSpeech = new NoSpeechMemory();
+        var plan = ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech);
+        var t = new FakeTranscriber(n => { if (n == 1) File.Delete(b); return n == 2 ? throw new InvalidOperationException("boom") : "Ein Text zum Testen."; });
+        var r = await NoteRunner.RunAsync(plan, Proc(t), noSpeech, new NoSpeechMemory(), () => false, default);
+        Assert.Equal(1, r.Errors); Assert.Contains("boom", r.LastError);
+    }
+
     [Fact] public async Task Stop_request_ends_the_run_before_the_next_file()
     {
         Make("a.m4a", 1); Make("b.m4a", 2);

@@ -30,9 +30,6 @@ public static class Theme
         }
     }
 
-    /// <summary>The simplified, feather-only tray icon for the taskbar colour (cream on a dark taskbar, graphite on a light one).</summary>
-    public static Uri TrayIconUri => new($"pack://application:,,,/Assets/{(TaskbarIsLight ? "TrayLight" : "TrayDark")}.ico");
-
     static ImageSource? windowIcon;
 
     static Theme() => EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,

@@ -544,7 +544,7 @@ public partial class MainWindow : Window, IMainView
 
     void RestoreAudio_Click(object sender, RoutedEventArgs e) => presenter.RestoreAudio();
     void Transcript_Changed(object sender, TextChangedEventArgs e) => presenter.TranscriptChanged();
-    void TranscriptSave_Click(object sender, RoutedEventArgs e) => presenter.SaveTranscript();
+    void TranscriptSave_Click(object sender, RoutedEventArgs e) => presenter.SaveTranscriptEdit();
     async void Retranscribe_Click(object sender, RoutedEventArgs e) => await presenter.RetranscribeSelectedAsync();
     async void Info_Click(object sender, RoutedEventArgs e) => await presenter.ShowInfoAsync();
     /// <summary>The bin of a list entry.</summary>

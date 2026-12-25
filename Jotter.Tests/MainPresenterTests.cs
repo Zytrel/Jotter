@@ -45,7 +45,7 @@ public class MainPresenterTests : IDisposable
 
     MainPresenter Create()
     {
-        var p = started = new MainPresenter(view, platform, ui, settings, data);
+        var p = started = new MainPresenter(view, platform, ui, settings, data, drive);
         view.Presenter = p;
         p.Init();
         return p;
@@ -64,6 +64,27 @@ public class MainPresenterTests : IDisposable
         if (audio) File.WriteAllText(Path.Combine(folder, name + ".m4a"), "audio of " + name);
         if (transcript != null) File.WriteAllText(Path.Combine(folder, name + ".txt"), transcript);
         return name;
+    }
+
+    Func<DriveSettings, AudioEditHistory, DriveClient>? drive;
+
+    /// <summary>Drive is set up, but nothing is there: every sync begins, fails at its first request and is counted by the view.</summary>
+    void WithDrive()
+    {
+        settings.Drive = new DriveSettings { Enabled = true, RefreshTokenProtected = "x", ClientId = "client", TokenClientId = "client", FolderId = "folder" };
+        drive = (_, history) => new DriveClient(ct => Task.FromResult("token"), new HttpClient(new NoDrive())) { AudioHistory = history };
+    }
+
+    sealed class NoDrive : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) { Content = new StringContent("{}") });
+    }
+
+    /// <summary>What the user changed is brought to Drive by a sync of its own, which has ended when this returns.</summary>
+    async Task SyncedAfter(int syncsBefore)
+    {
+        await TestUi.Until(() => view.DriveSyncs > syncsBefore && !view.DriveBusy, "a sync with Drive after the change");
     }
 
     string Text(string name) => File.ReadAllText(Path.Combine(folder, name + ".txt"));
@@ -195,6 +216,136 @@ public class MainPresenterTests : IDisposable
         Assert.True(view.TranscriptSaveVisible && view.TitleSaveVisible);
     });
 
+    /// <summary>What a run or a sync does to a note from outside the page: its files get another title.</summary>
+    void RenameOutside(string old, string name)
+    {
+        foreach (var ext in new[] { ".m4a", ".txt" })
+            if (File.Exists(Path.Combine(folder, old + ext))) File.Move(Path.Combine(folder, old + ext), Path.Combine(folder, name + ext));
+    }
+
+    [Fact] public void Unsaved_edits_go_with_a_note_that_is_renamed_meanwhile() => ui.Run(async () =>
+    {
+        const string renamed = "2026-12-03 0505 - Dentist on Monday";
+        Note(Dentist, "Call the dentis."); Note(Milk, "Buy milk.");
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        view.Type("Call the dentist.");
+        RenameOutside(Dentist, renamed);   // another device gave it a new title, and a sync brought it
+        await p.ScanAndProcessAsync();
+        Assert.Empty(view.DiscardAsked);
+        Assert.Equal(renamed, view.SelectedNote);
+        Assert.Equal("Dentist on Monday", view.TitleText);
+        Assert.Equal("Call the dentist.", view.TranscriptText);
+        Assert.True(view.TranscriptSaveVisible);
+        Assert.False(view.TitleSaveVisible);
+        Assert.True(p.SaveTranscriptEdit());   // used to fail: the page still held the name that was gone
+        Assert.Equal("Call the dentist.", Text(renamed));
+        Assert.False(view.TranscriptSaveVisible);
+        Assert.Equal([renamed + ".m4a", renamed + ".txt", Milk + ".m4a", Milk + ".txt"], Files());
+    });
+
+    [Fact] public void A_typed_title_stays_when_the_note_is_named_meanwhile() => ui.Run(async () =>
+    {
+        const string untitled = "2026-12-05 0910", named = "2026-12-05 0910 - Garden hose";
+        Note(untitled, transcript: null);
+        Note(Milk, "Buy milk.");
+        settings.AutoTranscribe = false;   // the recording waits; its name comes from "another device" below
+        var p = await StartAsync();
+        view.SelectedNote = untitled;
+        view.TitleText = "Hose for the garden";
+        Assert.True(view.TitleSaveVisible);
+        RenameOutside(untitled, named);
+        File.WriteAllText(Path.Combine(folder, named + ".txt"), "Buy a garden hose.");
+        await p.ScanAndProcessAsync();
+        Assert.Empty(view.DiscardAsked);
+        Assert.Equal(named, view.SelectedNote);
+        Assert.Equal("Hose for the garden", view.TitleText);   // still the edit, and still to be saved
+        Assert.True(view.TitleSaveVisible);
+        Assert.Equal("Buy a garden hose.", view.TranscriptText);   // nothing was typed there: the new transcript shows
+        await p.CommitRenameAsync();
+        Assert.Equal("2026-12-05 0910 - Hose for the garden", view.SelectedNote);
+        Assert.Equal("Buy a garden hose.", Text("2026-12-05 0910 - Hose for the garden"));
+    });
+
+    [Fact] public void The_open_note_stays_open_when_it_is_renamed_meanwhile() => ui.Run(async () =>
+    {
+        const string renamed = "2026-12-03 0505 - Dentist on Monday";
+        Note(Dentist, "Call the dentist."); Note(Milk, "Buy milk.");
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        RenameOutside(Dentist, renamed);
+        await p.ScanAndProcessAsync();
+        Assert.Equal(renamed, view.SelectedNote);   // used to close: the list had no note of the old name to choose again
+        Assert.Equal("Dentist on Monday", view.TitleText);
+        Assert.Equal("Call the dentist.", view.TranscriptText);
+        Assert.False(view.TranscriptSaveVisible || view.TitleSaveVisible);
+    });
+
+    [Fact] public void Edits_of_a_note_that_is_gone_do_not_move_to_another_note() => ui.Run(async () =>
+    {
+        // Two notes of the same minute and counter appear where the open one was: nothing says which one it became.
+        Note(Dentist, "Call the dentis.");
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        view.Type("Call the dentist.");
+        RenameOutside(Dentist, "2026-12-03 0505 - One");
+        Note("2026-12-03 0505 - Two", "Other words.");
+        await p.ScanAndProcessAsync();
+        Assert.Null(view.SelectedNote);
+        Assert.Equal("Call the dentist.", view.TranscriptText);   // still on the page
+        Assert.False(p.SaveTranscriptEdit());                    // and not written into either of the two
+        Assert.Equal("Call the dentis.", Text("2026-12-03 0505 - One"));
+        Assert.Equal("Other words.", Text("2026-12-03 0505 - Two"));
+    });
+
+    [Fact] public void A_saved_transcript_goes_to_Drive_right_away() => ui.Run(async () =>
+    {
+        WithDrive();
+        Note(Dentist, "Call the dentis.");
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        var before = view.DriveSyncs;
+        Assert.True(p.SaveTranscriptEdit());   // nothing typed: nothing to bring anywhere
+        Assert.Equal(before, view.DriveSyncs);
+        view.Type("Call the dentist.");
+        Assert.True(p.SaveTranscriptEdit());
+        Assert.Equal("Call the dentist.", Text(Dentist));
+        await SyncedAfter(before);
+        // Ctrl+S with only the transcript edited does the same.
+        before = view.DriveSyncs;
+        view.Type("Call the dentist on Monday.");
+        await p.SaveEditsAsync();
+        Assert.Equal("Call the dentist on Monday.", Text(Dentist));
+        await SyncedAfter(before);
+    });
+
+    [Fact] public void Ctrl_S_with_title_and_transcript_edited_brings_both_to_Drive() => ui.Run(async () =>
+    {
+        WithDrive();
+        Note(Dentist, "Call the dentis.");
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        view.Type("Call the dentist.");
+        view.TitleText = "Dentist on Monday";
+        var before = view.DriveSyncs;
+        await p.SaveEditsAsync();
+        Assert.Equal("Call the dentist.", Text("2026-12-03 0505 - Dentist on Monday"));
+        Assert.False(view.TranscriptSaveVisible || view.TitleSaveVisible);
+        await SyncedAfter(before);
+    });
+
+    [Fact] public void A_new_title_for_a_note_without_recording_goes_to_Drive_right_away() => ui.Run(async () =>
+    {
+        WithDrive();
+        Note(Dentist, "Only the text is left.", audio: false);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        var before = view.DriveSyncs;
+        await p.RetranscribeSelectedAsync();
+        await SyncedAfter(before);
+        Assert.Single(Files());
+    });
+
     [Fact] public void Ctrl_S_saves_title_and_transcript() => ui.Run(async () =>
     {
         Note(Dentist, "Call the dentis.");
@@ -218,7 +369,7 @@ public class MainPresenterTests : IDisposable
         view.SelectedNote = Dentist;
         view.Type("Call the dentist.");
         Assert.False(await p.ClosingAsync());   // "Keep editing"
-        await p.DeleteSelectedAsync();
+        await p.DeleteRowAsync(Dentist);
         Assert.Empty(view.Confirmed);            // the question about deleting never came
         await p.OpenSettingsAsync(false);
         await p.RetranscribeSelectedAsync();
@@ -311,12 +462,12 @@ public class MainPresenterTests : IDisposable
         await p.ToggleStarAsync(Dentist);
         Assert.True(NoteRows.IsStarred(Dentist));
         view.SelectedNote = Dentist;
-        await p.DeleteSelectedAsync();
+        await p.DeleteRowAsync(Dentist);
         Assert.Equal([Strings.Get("StarredDelete")], view.Asked);
         Assert.Empty(view.Confirmed);
         Assert.Equal(2, Files().Length);
         await p.ToggleStarAsync(Dentist);
-        await p.DeleteSelectedAsync();
+        await p.DeleteRowAsync(Dentist);
         Assert.Empty(Files());
     });
 
@@ -353,7 +504,7 @@ public class MainPresenterTests : IDisposable
         var p = await StartAsync();
         view.SelectedNote = Dentist;
         view.Confirm = (false, true);   // "Cancel" with "Don't ask again" ticked: neither deleted nor remembered
-        await p.DeleteSelectedAsync();
+        await p.DeleteRowAsync(Dentist);
         Assert.Single(view.Confirmed);
         Assert.Equal(2, Files().Length);
         Assert.True(settings.ConfirmDelete);
@@ -365,14 +516,14 @@ public class MainPresenterTests : IDisposable
         var p = await StartAsync();
         view.SelectedNote = Dentist;
         view.Confirm = (true, true);
-        await p.DeleteSelectedAsync();
+        await p.DeleteRowAsync(Dentist);
         Assert.Equal([Milk + ".m4a", Milk + ".txt"], Files());
         Assert.Equal([Milk], view.Notes);
         Assert.Null(view.SelectedNote);
         Assert.False(view.NoteOpen);
         Assert.False(Saved().ConfirmDelete);
         view.SelectedNote = Milk;
-        await p.DeleteSelectedAsync();
+        await p.DeleteRowAsync(Milk);
         Assert.Single(view.Confirmed);   // not asked a second time
         Assert.Empty(Files());
     });

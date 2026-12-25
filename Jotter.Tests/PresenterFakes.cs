@@ -93,7 +93,10 @@ sealed class FakeView : IMainView
     public void ShowHeader(HeaderState header) => Header = header;
     public void ShowLights(LightView cpu, LightView gpu, LightView cloud) => Lights = (cpu, gpu, cloud);
     public void ShowAutoTranscribe(bool on) => AutoTranscribe = on;
-    public void ShowDriveSyncing(bool syncing, bool failed) { }
+    /// <summary>How many syncs with Drive began, and whether one is on the way.</summary>
+    public int DriveSyncs;
+    public bool DriveBusy;
+    public void ShowDriveSyncing(bool syncing, bool failed) { if (syncing) DriveSyncs++; DriveBusy = syncing; }
 
     // ---- The progress strip ----
     /// <summary>What the strip was told, in order: "open", "progress", "cancelling", "done", "problem: …", "close".</summary>
@@ -101,7 +104,7 @@ sealed class FakeView : IMainView
     public bool StripCancellable, StripRetry;
     public string StripText = "";
     public void StripOpen(string? hint) => Strip.Add("open");
-    public void StripProgress(string text, int percent, bool cancellable) { if (Strip[^1] != "progress") Strip.Add("progress"); StripText = text; StripCancellable = cancellable; }
+    public void StripProgress(string text, int percent, bool cancellable) { if (Strip.LastOrDefault() != "progress") Strip.Add("progress"); StripText = text; StripCancellable = cancellable; }
     public void StripCancelling(string text) { Strip.Add("cancelling"); StripText = text; }
     public void StripDone(string? problem, bool retry) { Strip.Add(problem == null ? "done" : "problem: " + problem); StripRetry = retry; }
     public void StripClose() => Strip.Add("close");

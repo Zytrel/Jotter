@@ -463,4 +463,57 @@ class NoteListTest {
         assertTrue(TextUpdate.parse("""{"v":1,"id":"ab-1","title":"T","text":"x","star":true}""")!!.starred)
         assertFalse(TextUpdate.parse("""{"v":1,"id":"ab-1","title":"T","text":"x"}""")!!.starred)
     }
+
+    @Test
+    fun anAppThatStartsAgainReadsTheSameListFromTheFiles() {
+        fullSync = true
+        keepDays = 7
+        record("a")
+        store.acknowledge("a")
+        assertTrue(store.setText(TextUpdate("b", "From the phone", "", "2026-12-20T09:02:00+01:00", 4_000)))
+        days(3)
+        store.hold("a")
+        store.release("a")
+        val again = NoteStore(dir, { deleteAfterSync }, { keepDays }, { 5_000L }, { now }, { fullSync })
+        again.tidy()
+        assertEquals(store.notes.value, again.notes.value)
+        // Opened three days in: its time is up seven days after that, for the one that starts again too.
+        days(5)
+        again.tidy()
+        assertTrue(again.notes.value.single { it.id == "a" }.hasAudio)
+        days(2)
+        again.tidy()
+        assertEquals(listOf(false, false), again.notes.value.map { it.hasAudio })
+    }
+
+    @Test
+    fun aSidecarThatCannotBeReadIsLeftAloneAndReadAgainLater() {
+        keepDays = 7
+        record("a")
+        store.acknowledge("a")
+        val sidecar = File(dir, "a.sent")
+        val good = sidecar.readText()
+        sidecar.writeText("{")   // cut short by something outside the app
+        val again = NoteStore(dir, { deleteAfterSync }, { keepDays }, { 5_000L }, { now }, { fullSync })
+        days(8)
+        again.tidy()
+        assertTrue(again.notes.value.isEmpty())
+        assertEquals(setOf("a.m4a", "a.sent"), dir.list()!!.toSet())
+        sidecar.writeText(good)
+        again.refresh()
+        assertEquals(listOf("a"), again.notes.value.map { it.id })
+        again.tidy()
+        assertTrue(dir.list()!!.isEmpty())
+    }
+
+    @Test
+    fun whatThePhoneCorrectsAboutARecordingWithoutAudioShowsInTheList() {
+        fullSync = true
+        assertTrue(store.setText(TextUpdate("b", "T", "", "2026-12-20T09:02:00+01:00", 4_000)))
+        assertEquals(4_000L, store.notes.value.single().durationMs)
+        assertTrue(store.setText(TextUpdate("b", "T", "", "2026-12-20T09:03:00+01:00", 6_000)))
+        val note = store.notes.value.single()
+        assertEquals(6_000L, note.durationMs)
+        assertEquals(3, note.startedAt.minute)
+    }
 }

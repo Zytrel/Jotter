@@ -10,12 +10,16 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
     : IAsyncTitleGenerator, ITranscriptCorrector
 {
     public const string TitlePrompt =
-        "You write short titles for voice notes. Answer with the title only: 3 to 7 words separated by spaces, in the same language as the note, normal spelling and capitalisation, no quotes, no hyphens between the words, no trailing period.";
+        "You write short titles for voice notes. Answer with the title only: 2 to 6 words that name the main topic, written in the language of the note (a German note gets a German title, an English note an English one). Write normal words with spaces between them and normal capitalisation; never join words together. No quotes, no trailing period. If the note covers several things, name only the most important one.";
 
-    /// <summary>The small local model often answers all in lowercase; two examples make it write normally.</summary>
+    /// <summary>
+    /// The small local model often answers all in lowercase, and for a note about several things it lists them all or
+    /// glues them together ("WearAndroidListSync"); the examples make it write normally and pick one topic.
+    /// </summary>
     public const string LocalTitlePrompt = TitlePrompt +
         "\nExamples:\nNote: ich muss noch die reifen wechseln lassen bevor es schneit\nTitle: Reifen vor dem Schnee wechseln" +
-        "\nNote: remind me to send Tom the photos from the trip\nTitle: Send Tom the trip photos";
+        "\nNote: remind me to send Tom the photos from the trip\nTitle: Send Tom the trip photos" +
+        "\nNote: Neue Idee für den Garten. Das Hochbeet an die Südseite stellen, damit die Tomaten mehr Sonne bekommen. Die Regentonne noch anschließen. Und beim Kompost einen Deckel bauen.\nTitle: Hochbeet an die Südseite stellen";
 
     public const string CorrectPrompt =
         "You correct speech-to-text transcripts. Passages the recognizer was unsure about are written as (\"word\"?). " +
@@ -88,8 +92,15 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
     public async Task<string> GenerateAsync(string transcript, CancellationToken ct = default)
     {
         var text = transcript.Length > 3000 ? transcript[..3000] : transcript;
-        var answer = await ask(wordByWord ? LocalTitlePrompt : TitlePrompt, text, 24, ct);
-        return CleanTitle(answer) is { } title ? FixCase(title, transcript) : fallbackTitles.Generate(transcript);
+        var prompt = wordByWord ? LocalTitlePrompt : TitlePrompt;
+        var title = CleanTitle(await ask(prompt, text, 24, ct));
+        if (title != null && !IsUsableTitle(title, transcript))
+        {
+            // One more try (answers vary; a longer prompt for it made the local model worse). Odd again: the plain title.
+            title = CleanTitle(await ask(prompt, text, 24, ct));
+            if (title != null && !IsUsableTitle(title, transcript)) title = null;
+        }
+        return title != null ? FixCase(title, transcript) : fallbackTitles.Generate(transcript);
     }
 
     /// <summary>
@@ -271,6 +282,27 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
     }
 
     static readonly Regex Word = new(@"[\p{L}\p{M}\p{N}]+");
+
+    /// <summary>
+    /// False for an answer that is no title a person would write: words glued together ("WearAndroidListSyncOptimizeSync"),
+    /// more than eight words (the model listed the whole note), or letters of a script the note does not use. A glued word
+    /// the note itself contains is a name and fine, and so are short names like "GitHub", "OneDrive" or "WhatsApp".
+    /// Same rule as the Android app.
+    /// </summary>
+    public static bool IsUsableTitle(string title, string transcript)
+    {
+        var words = title.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length > 8) return false;
+        foreach (var word in words)
+        {
+            var humps = 0;
+            for (var i = 1; i < word.Length; i++) if (char.IsLower(word[i - 1]) && char.IsUpper(word[i])) humps++;
+            if (humps >= 2 && word.Length >= 12 && !transcript.Contains(word, StringComparison.Ordinal)) return false;
+        }
+        return !title.Any(IsEastAsian) || transcript.Any(IsEastAsian);
+    }
+
+    static bool IsEastAsian(char c) => c >= '\u2E80' && char.IsLetter(c);
 
     public static string? CleanTitle(string? raw)
     {

@@ -26,15 +26,23 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: an edited transcript or title is saved with "Save changes" (or Ctrl+S), as on Android, and no longer by itself. Jotter asks before unsaved edits are lost.
 - Android: while the app is open it looks at Google Drive every 2 minutes, like Windows, so changes from other devices show without leaving the app. With nothing new on Drive this is one small request.
 - Android: in the background the app syncs with Google Drive about every 30 minutes instead of once an hour.
+- Android: the list of recordings is there right away when the app starts, instead of filling in after a moment. What changed while the app was closed shows a moment later.
+- Watch: with "Full sync" and many recordings, the list is rebuilt faster after a change, for example when the player closes.
 
 ### Fixed
 
+- Windows and Android: titles no longer come out as glued-together words like "WearAndroidListSync", in another language than the note or as a list of everything in it. Titles you already have stay as they are.
+- Windows: recordings you delete while they still wait for their transcript no longer end the run with an error. They are left out and only noted in the log.
 - Windows: the Google Drive settings window no longer flashes white when it opens.
 - Windows: the usual tray icon no longer flashes up while the feather fades to gold; the icons with the green dot have clean edges again.
 - Windows: a transcript that another program holds open no longer ends Jotter when you choose the note. It shows as soon as it can be read.
 - Windows: the status line says "off" right away when Auto-transcribe is switched off during a run.
 - Windows: the note list no longer jerks when you click a star.
 - Windows: the waveform of a note now also shows while Jotter is transcribing. Until now it only appeared after the run.
+- Windows: a transcript saved with "Save changes" and a new title for a note without recording go to Google Drive right away, also with "Manual only". They used to wait for the next look at Drive.
+- Windows: the note you have open stays open when it gets another name meanwhile, from a run or from another device. What you typed in it stays and can be saved. Until now the page closed, and typed changes could no longer be saved.
+- Android: the recordings no longer all turn unread after the audio folder could not be read for a moment.
+- Android: a recording from the watch or from the phone that is being written into the audio folder when the app ends no longer leaves a cut-off file there, and it does not show up twice afterwards.
 
 ## 1.1.4-Alpha2 (2026-12-24)
 

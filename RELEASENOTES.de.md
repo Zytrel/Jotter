@@ -26,15 +26,23 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: Ein bearbeitetes Transkript oder ein bearbeiteter Titel wird wie in Android mit „Änderungen speichern“ (oder Strg+S) gespeichert, nicht mehr von selbst. Jotter fragt nach, bevor ungespeicherte Änderungen verloren gehen.
 - Android: Solange die App offen ist, sieht sie wie Windows alle 2 Minuten in Google Drive nach. Änderungen von anderen Geräten erscheinen so, ohne die App zu verlassen. Gibt es in Drive nichts Neues, ist das nur eine kleine Anfrage.
 - Android: Im Hintergrund gleicht die App etwa alle 30 Minuten mit Google Drive ab statt einmal pro Stunde.
+- Android: Die Liste der Aufnahmen ist beim Start der App sofort da, statt sich erst nach einem Moment zu füllen. Was sich bei geschlossener App geändert hat, erscheint einen Moment später.
+- Uhr: Mit „Kompletter Sync“ und vielen Aufnahmen baut sich die Liste nach einer Änderung schneller neu auf, zum Beispiel beim Schließen des Players.
 
 ### Behoben
 
+- Windows und Android: Titel kommen nicht mehr als zusammengeklebte Wörter wie „WearAndroidListSync“, in einer anderen Sprache als die Notiz oder als Aufzählung ihres ganzen Inhalts. Vorhandene Titel bleiben, wie sie sind.
+- Windows: Aufnahmen, die du löschst, während sie noch auf ihr Transkript warten, beenden den Lauf nicht mehr mit einem Fehler. Sie werden ausgelassen und nur im Log vermerkt.
 - Windows: Das Fenster mit den Google-Drive-Einstellungen blitzt beim Öffnen nicht mehr weiß auf.
 - Windows: das normale Tray-Symbol blitzt beim goldenen Blenden der Feder nicht mehr auf; auch die Symbole mit dem grünen Punkt haben wieder saubere Kanten.
 - Windows: Ein Transkript, das ein anderes Programm geöffnet hält, beendet Jotter beim Auswählen der Notiz nicht mehr. Es erscheint, sobald es lesbar ist.
 - Windows: Die Statuszeile zeigt sofort „aus“, wenn Auto-Transkription während eines Laufs abgeschaltet wird.
 - Windows: Die Notizliste zuckt beim Klick auf einen Stern nicht mehr.
 - Windows: Die Wellenform einer Notiz erscheint jetzt auch, während Jotter transkribiert. Bisher kam sie erst nach dem Durchlauf.
+- Windows: Ein mit „Änderungen speichern“ gespeichertes Transkript und ein neuer Titel für eine Notiz ohne Aufnahme gehen sofort zu Google Drive, auch bei „Nur manuell“. Bisher warteten sie auf den nächsten Blick in Drive.
+- Windows: Die geöffnete Notiz bleibt offen, wenn sie zwischendurch einen anderen Namen bekommt, durch einen Lauf oder von einem anderen Gerät. Was du in ihr getippt hast, bleibt und lässt sich speichern. Bisher schloss sich die Seite, und Getipptes ließ sich nicht mehr speichern.
+- Android: Die Aufnahmen werden nicht mehr alle ungelesen, nachdem der Audio-Ordner einen Moment lang nicht lesbar war.
+- Android: Eine Aufnahme von der Uhr oder vom Handy, die gerade in den Audio-Ordner geschrieben wird, wenn die App endet, hinterlässt dort keine angeschnittene Datei mehr und taucht danach auch nicht doppelt auf.
 
 ## 1.1.4-Alpha2 (2026-12-24)
 

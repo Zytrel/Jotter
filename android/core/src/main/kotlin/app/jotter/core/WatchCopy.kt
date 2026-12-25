@@ -31,6 +31,13 @@ data class WatchCopy(
     /** The deleted file of [uri] is back under its name [file]. */
     fun wasDeletedAs(uri: String, file: String) = isDeleted && folder == uri && name == file
 
+    /**
+     * For a recording that was deleted here, when a file of its name is in its folder again (brought back on another device):
+     * whether that file is what the watch has. A recording the watch lists without audio is nothing but the file of that
+     * name. Audio the watch holds is that recording when the file is the same audio ([digest] of the file, read only then).
+     */
+    fun isBack(digest: () -> String) = isDeleted && (!holdsAudio || digest().equals(sha, ignoreCase = true))
+
     /** After a rename in [uri]. An entry without a folder keeps its last known phone audio: it still has to prove itself. */
     fun renamedTo(uri: String, to: String) =
         copy(name = to, stamp = "", fileSha = if (inFolder(uri)) "" else fileSha)

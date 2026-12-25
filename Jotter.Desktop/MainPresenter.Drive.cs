@@ -40,7 +40,7 @@ public sealed partial class MainPresenter
             driveSyncing = true;
             view.ShowDriveSyncing(true, false);
             StatusKey = "SyncingDrive"; SetStatus("");
-            var api = new DriveClient(GoogleAuth.For(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)) { AudioHistory = lab.History };
+            var api = driveClient(d, lab.History);
             var sync = new DriveSync(api, d.FolderId, folder, audioHistory: lab.History, stars: stars,
                 backup: settings.OriginalsInDrive ? OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, folder) : null)   // without it, originals stay on this PC only
                 { HoldNew = holdNew };

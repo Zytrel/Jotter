@@ -15,6 +15,10 @@ class UnreadTracker(context: Context) {
     @Synchronized
     fun sync(folder: String, names: Collection<String>) {
         val first = prefs.getString("folder", null) != folder
+        // A folder that cannot be read right now lists nothing. That forgets nothing: otherwise every note would count as new
+        // at the next listing that works, and all of them would light up. (After the last note was deleted, the names that
+        // stay behind do no harm.)
+        if (names.isEmpty() && !first) return
         val known = if (first) mutableSetOf() else prefs.getStringSet("known", emptySet()).orEmpty().toMutableSet()
         val unread = if (first) mutableSetOf() else prefs.getStringSet("unread", emptySet()).orEmpty().toMutableSet()
         for (n in names) if (known.add(n) && !first) unread.add(n)
