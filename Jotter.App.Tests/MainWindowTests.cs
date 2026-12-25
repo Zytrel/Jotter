@@ -674,6 +674,25 @@ public class MainWindowTests(WpfApp app)
         Assert.Equal((0, 15), (dlg.Result.PollOpenMinutes, dlg.Result.PollTrayMinutes));
     });
 
+    [Fact] public void Every_dialog_is_hidden_until_it_is_drawn() => app.Run(async () =>
+    {
+        // NoWhiteFlash makes the window's handle in the constructor, to cloak it before it can be shown at all. A window
+        // without it has no handle before Show, and flashes white when it opens (the Drive dialog did).
+        using var s = new Session(app);
+        await s.Start();
+        var data = Directory.CreateDirectory(Path.Combine(s.Data, "models")).FullName;
+        Window[] dialogs =
+        [
+            new DriveSettingsWindow(SignedInDrive(), s.Folder),
+            new ModelsWindow(data, () => (new HashSet<string>(), false)),
+        ];
+        foreach (var d in dialogs)
+        {
+            Assert.True(new System.Windows.Interop.WindowInteropHelper(d).Handle != IntPtr.Zero, d.GetType().Name + " is not protected against the white flash");
+            d.Close();
+        }
+    });
+
     /// <summary>
     /// Pictures of the Drive dialog as it is drawn, for looking at (dark, light, German), written to JOTTER_UITEST_SHOTS
     /// (the CI keeps them as "window-screenshots") or below the folder of this test run.
