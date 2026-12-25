@@ -274,6 +274,7 @@
     <string name="share_text">Title and transcript</string>
     <string name="share_audio">Audio file</string>
     <string name="share_both">Both</string>
+    <string name="share_to">Send to %1$s</string>
     <string name="share_too_long">The transcript is too long to share.</string>
     <string name="cloud_pending">Waiting for the cloud service</string>
     <string name="cloud_error">Cloud processing failed</string>

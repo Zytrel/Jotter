@@ -13,6 +13,18 @@
     <!-- Lists Jotter under Do Not Disturb access, so "Silence the device while recording" can mute without vibration. -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
+    <!-- Lets Jotter see the apps a note can be shared with: name and icon of the last one stand in the share menu. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="text/plain" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="audio/*" />
+        </intent>
+    </queries>
+
     <application
         android:name=".JotterApplication"
         android:allowBackup="false"
@@ -45,6 +57,11 @@
             android:name=".audio.RecordingService"
             android:exported="false"
             android:foregroundServiceType="microphone|shortService" />
+
+        <!-- Hears from Android's share sheet which app was picked. -->
+        <receiver
+            android:name=".share.LastShare$Receiver"
+            android:exported="false" />
 
         <!-- Home screen widgets. Each has its own settings (WidgetConfigActivity), shown when it is added and from its long-press menu. -->
         <receiver
