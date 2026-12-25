@@ -13,6 +13,7 @@ import androidx.wear.protolayout.TypeBuilders
 import androidx.wear.protolayout.expression.DynamicBuilders.DynamicInstant
 import androidx.wear.protolayout.expression.DynamicBuilders.DynamicInt32
 import androidx.wear.protolayout.expression.DynamicBuilders.DynamicString
+import androidx.wear.tiles.EventBuilders
 import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
@@ -44,6 +45,21 @@ class RecordTileService : TileService() {
             .setResourcesVersion(resourcesVersion())
             .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(state)))
         return Futures.immediateFuture(tile.build())
+    }
+
+    /**
+     * The tile came into view or left it. With a recording running the screen stays on only while the tile shows it:
+     * on the watch face or elsewhere it may dim again. The system sends these in batches and not always at once, so
+     * the start from the tile does not wait for them.
+     */
+    override fun onRecentInteractionEventsAsync(
+        events: MutableList<EventBuilders.TileInteractionEvent>,
+    ): ListenableFuture<Void> {
+        when (events.maxByOrNull { it.timestamp }?.eventType) {
+            EventBuilders.TileInteractionEvent.ENTER -> Recording.keepScreenOnForTile(this, true)
+            EventBuilders.TileInteractionEvent.LEAVE -> Recording.keepScreenOnForTile(this, false)
+        }
+        return Futures.immediateFuture(null)
     }
 
     override fun onTileResourcesRequest(
