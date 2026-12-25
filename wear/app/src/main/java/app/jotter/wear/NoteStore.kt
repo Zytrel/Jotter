@@ -243,7 +243,8 @@ class NoteStore internal constructor(
      */
     fun removeSent() {
         synchronized(QUEUE) {
-            files(".sent").map { id(it) }.filter { it != held && !queued(it).exists() }.forEach { remove(it) }
+            val names = names()
+            ids(names, ".sent").filter { it != held && "$it.json" !in names }.forEach { remove(it) }
         }
         refresh()
     }
@@ -375,7 +376,10 @@ class NoteStore internal constructor(
             clock() - at > TimeUnit.DAYS.toMillis(ERASURE_KEPT_DAYS)
         }.forEach { it.delete() }
         // A text whose recording is gone.
-        synchronized(QUEUE) { files(".text").map { id(it) }.filter { !queued(it).exists() && !kept(it).exists() }.forEach { dropText(it) } }
+        synchronized(QUEUE) {
+            val names = names()
+            ids(names, ".text").filter { "$it.json" !in names && "$it.sent" !in names }.forEach { dropText(it) }
+        }
         adopt()
         clearSent()
     }
