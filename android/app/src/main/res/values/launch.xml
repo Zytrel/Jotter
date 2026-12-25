@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="launch_logo">96dp</dimen>
+    <!-- The logo of the Android 12+ launch screen. Tablets have a larger one (drawable-sw600dp-v31). -->
+    <item name="ic_launch" type="drawable">@drawable/ic_splash</item>
+</resources>

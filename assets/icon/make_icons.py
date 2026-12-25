@@ -160,3 +160,9 @@ vector(WR / "ic_splash.xml", splash, w=240, vp=240)   # Wear OS: round
 splash_sq = splash.replace('    <path android:pathData="M120,120m-62,0a62,62 0 1 1,124 0a62,62 0 1 1,-124 0">',
                            '    <path android:pathData="M144,66H96A30,30 0 0 0 66,96V144A30,30 0 0 0 96,174H144A30,30 0 0 0 174,144V96A30,30 0 0 0 144,66z">')
 vector(AR / "drawable/ic_splash.xml", splash_sq, w=240, vp=240)
+
+# Android tablets (sw600dp), Android 12+: the system never shows more than the 2/3 circle (r=80), and the square nearly fills it.
+# So the largest logo there is the watch's disc drawn up to that circle (r=62 -> 79).
+splash_lg = '    <group android:pivotX="120" android:pivotY="120" android:scaleX="1.27" android:scaleY="1.27">\n' + splash + '    </group>\n'
+(AR / "drawable-sw600dp-v31").mkdir(exist_ok=True)
+vector(AR / "drawable-sw600dp-v31/ic_launch.xml", splash_lg, w=240, vp=240)

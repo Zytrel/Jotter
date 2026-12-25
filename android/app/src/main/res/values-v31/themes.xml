@@ -5,7 +5,7 @@
     <style name="Theme.Jotter" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/jotter_launch</item>
         <item name="android:windowSplashScreenBackground">@color/jotter_launch</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launch</item>
     </style>
     <!-- The launch screen for the "Light" and "Dark" theme settings, whatever the system is set to. -->
     <style name="Theme.Jotter.Launch.Light" parent="Theme.Jotter">
