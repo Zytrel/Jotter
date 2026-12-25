@@ -1230,7 +1230,7 @@ private fun NotePage(note: WatchNote, player: NotePlayer, fetch: AudioFetch, sli
         }
         // While the audio is coming from the phone, a comet circles the rim where the position will run afterwards. Nothing
         // around the play button moves or grows, so it never touches the buttons beside it.
-        if (fetch.running && !note.hasAudio) FetchRing()
+        FetchRing(fetch.running && !note.hasAudio)
         // Room for the transcript mark below.
         Column(Modifier.padding(bottom = if (hasTranscript) 12.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             PlayerTitle(note.title.ifEmpty { noteLabel(context, note.startedAt) }, note.starred)
@@ -1255,20 +1255,32 @@ private fun NotePage(note: WatchNote, player: NotePlayer, fetch: AudioFetch, sli
             val length = formatLength(note.durationMs)
             val waiting = fetch.running && !note.hasAudio
             val noPhone = fetch.failed && !note.hasAudio
-            // The words fade into each other; the running time just counts.
-            Crossfade(if (waiting) 1 else if (noPhone) 2 else if (player.failed) 3 else 0, animationSpec = tween(180), label = "status") { kind ->
-                Text(
-                    when (kind) {
-                        1 -> stringResource(R.string.fetching_audio)
-                        2 -> stringResource(R.string.fetch_failed)
-                        3 -> stringResource(R.string.play_failed)
-                        else -> elapsed?.let { "$it / $length" } ?: length
-                    },
-                    style = MaterialTheme.typography.body2,
-                    color = if (kind >= 2) MaterialTheme.colors.error else Ink,
-                    maxLines = 1,
-                )
+            // One line at a time: the one that leaves fades out before the next fades in, always centred in the same room.
+            // (Two lines of different width fading through each other stood side by side for a moment, and the narrower one
+            // then jumped to the middle.) The running time just counts.
+            val kind = if (waiting) 1 else if (noPhone) 2 else if (player.failed) 3 else 0
+            var shownKind by remember { mutableStateOf(kind) }
+            val statusAlpha = remember { Animatable(1f) }
+            LaunchedEffect(kind) {
+                if (shownKind != kind) {
+                    statusAlpha.animateTo(0f, tween(120))
+                    shownKind = kind
+                }
+                statusAlpha.animateTo(1f, tween(180))
             }
+            Text(
+                when (shownKind) {
+                    1 -> stringResource(R.string.fetching_audio)
+                    2 -> stringResource(R.string.fetch_failed)
+                    3 -> stringResource(R.string.play_failed)
+                    else -> elapsed?.let { "$it / $length" } ?: length
+                },
+                modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = statusAlpha.value },
+                style = MaterialTheme.typography.body2,
+                color = if (shownKind >= 2) MaterialTheme.colors.error else Ink,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+            )
             Spacer(Modifier.height(6.dp))
             VolumeBar(volume.state)
         }
@@ -1664,17 +1676,18 @@ private fun KeepDaysPage() {
     }
 }
 
-/** A short comet going round the rim, fading in: the audio is on its way from the phone. */
+/** A short comet going round the rim while [on], fading in and out: the audio is on its way from the phone. */
 @Composable
-private fun FetchRing() {
+private fun FetchRing(on: Boolean) {
+    val shown = remember { Animatable(0f) }
+    LaunchedEffect(on) { shown.animateTo(if (on) 1f else 0f, tween(300)) }
+    if (!on && shown.value == 0f) return
     val turn by rememberInfiniteTransition(label = "fetch").animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing)),
         label = "turn",
     )
-    val shown = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { shown.animateTo(1f, tween(300)) }
     Canvas(Modifier.fillMaxSize().padding(4.dp)) {
         val width = 4.dp.toPx()
         val part = 0.22f
