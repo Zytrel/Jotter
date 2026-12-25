@@ -81,6 +81,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlin.math.sin
 import kotlin.math.cos
@@ -1154,7 +1156,7 @@ private fun NotePage(note: WatchNote, player: NotePlayer, fetch: AudioFetch, sli
     val volume = remember { WatchVolume(context) }
     val focus = if (active) rememberActiveFocusRequester() else null
     val turned = remember { floatArrayOf(0f) }
-    val ring = rememberRingPosition(player)
+    val ring = rememberRing(player, note.durationMs)
     // Changes once a second at most, unlike the position it is made from.
     val elapsed by remember(player) {
         derivedStateOf { if (player.playing || player.positionMs > 0L) formatLength(player.positionMs) else null }
@@ -1208,25 +1210,9 @@ private fun NotePage(note: WatchNote, player: NotePlayer, fetch: AudioFetch, sli
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize().padding(4.dp)) {
-            val part = (ring.floatValue / note.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
-            if (part > 0f) {
-                // A comet: bright at the tip, fading out towards where it started. The gradient begins at 3 o'clock, so the
-                // drawing is turned to begin at the top. The start is cut straight (a round end would reach back into the
-                // bright end of the gradient); the tip gets its round end as a dot.
-                val width = 4.dp.toPx()
-                val comet = Brush.sweepGradient(
-                    0f to Gold.copy(alpha = 0f),
-                    0.35f * part to Gold.copy(alpha = 0.3f),
-                    0.75f * part to Gold.copy(alpha = 0.85f),
-                    part to GoldHigh,
-                )
-                rotate(-90f) {
-                    drawArc(comet, 0f, 360f * part, useCenter = false, style = Stroke(width))
-                    val tip = 2.0 * PI * part
-                    val r = size.minDimension / 2
-                    drawCircle(GoldHigh, width / 2, center + Offset(r * cos(tip).toFloat(), r * sin(tip).toFloat()))
-                }
-            }
+            ring.leaving?.let { drawComet(it) }
+            val part = (ring.position / note.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+            if (part > 0f) drawComet(RingArc(0f, part, 1f))
         }
         // While the audio is coming from the phone, a comet circles the rim where the position will run afterwards. Nothing
         // around the play button moves or grows, so it never touches the buttons beside it.
@@ -1673,6 +1659,30 @@ private fun KeepDaysPage() {
                 toggleControl = { Icon(ToggleChipDefaults.radioIcon(days == keepDays), null) },
             )
         }
+    }
+}
+
+/**
+ * The position at the rim as a comet: bright at the tip, fading out towards where it started. The gradient begins at 3 o'clock,
+ * so the drawing is turned to begin at the top. The start is cut straight (a round end would reach back into the bright end of
+ * the gradient); the tip gets its round end as half a dot, which does not lie
+ * over the arc and so fades evenly with it.
+ */
+private fun DrawScope.drawComet(arc: RingArc) {
+    val width = 4.dp.toPx()
+    val length = arc.end - arc.start
+    val comet = Brush.sweepGradient(
+        arc.start to Gold.copy(alpha = 0f),
+        arc.start + 0.35f * length to Gold.copy(alpha = 0.3f),
+        arc.start + 0.75f * length to Gold.copy(alpha = 0.85f),
+        arc.end to GoldHigh,
+    )
+    rotate(-90f) {
+        drawArc(comet, 360f * arc.start, 360f * length, useCenter = false, alpha = arc.alpha, style = Stroke(width))
+        val tip = 2.0 * PI * arc.end
+        val r = size.minDimension / 2
+        val corner = center + Offset(r * cos(tip).toFloat() - width / 2, r * sin(tip).toFloat() - width / 2)
+        drawArc(GoldHigh, 360f * arc.end, 180f, useCenter = true, topLeft = corner, size = Size(width, width), alpha = arc.alpha)
     }
 }
 

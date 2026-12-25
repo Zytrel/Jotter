@@ -25,4 +25,25 @@ class PositionRingTest {
         }
         assertTrue("off by ${ring - sound} ms", abs(ring - sound) < 20f)
     }
+
+    @Test
+    fun theRingRunsOutForwardsAndSoftly() {
+        // The ring may be a little behind when the sound ends; the tip then covers the rest.
+        for (from in listOf(0.02f, 0.7f, 1f)) {
+            assertEquals(RingArc(0f, from, 1f), runningOut(from, 1f, 0f))
+            var before = runningOut(from, 1f, 0f)
+            for (step in 1..100) {
+                val arc = runningOut(from, 1f, step / 100f)
+                assertTrue("$from at $step: $before, $arc", arc.start >= before.start && arc.end >= before.end && arc.alpha <= before.alpha)
+                assertTrue("$from at $step: $arc", arc.start <= arc.end && arc.end <= 1f)
+                before = arc
+            }
+            assertEquals(0f, before.alpha, 0.001f)
+        }
+    }
+
+    @Test
+    fun aRingThatBrokeOffRunsOutWhereItStands() {
+        for (step in 0..100) assertEquals(0.4f, runningOut(0.4f, 0.4f, step / 100f).end, 0f)
+    }
 }

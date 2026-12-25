@@ -33,6 +33,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Uhr: Mit „Kompletter Sync“ und vielen Aufnahmen baut sich die Liste nach einer Änderung schneller neu auf, zum Beispiel beim Schließen des Players.
 - Uhr: Mit „Kompletter Sync“ schickt das Handy Titel und Transkripte vieler Aufnahmen gebündelt in wenigen Nachrichten statt einzeln, die erste Liste kommt dadurch schneller an. Braucht die neue Handy- und Uhr-App; ist nur eine von beiden aktualisiert, läuft es wie bisher.
 - Uhr: Der Mülleimer neben dem Aufnahmeknopf ist wieder golden, in der App und auf der Kachel; rot ist er nur dort, wo nachgefragt wird.
+- Uhr: Am Ende einer Aufnahme läuft der Ring im Player oben weich aus, statt zurückzuspringen.
 - Windows und Android: Die Balken der Wellenform sind sanft schattiert: in der Mitte voll, nach oben und unten laufen sie aus. Leise Stellen bleiben so sichtbar wie bisher.
 
 ### Behoben
