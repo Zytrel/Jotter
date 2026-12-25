@@ -24,10 +24,12 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: Ein bearbeitetes Transkript oder ein bearbeiteter Titel wird wie in Android mit „Änderungen speichern“ (oder Strg+S) gespeichert, nicht mehr von selbst. Jotter fragt nach, bevor ungespeicherte Änderungen verloren gehen.
 - Android: Solange die App offen ist, sieht sie wie Windows alle 2 Minuten in Google Drive nach. Änderungen von anderen Geräten erscheinen so, ohne die App zu verlassen. Gibt es in Drive nichts Neues, ist das nur eine kleine Anfrage.
 - Android: Im Hintergrund gleicht die App etwa alle 30 Minuten mit Google Drive ab statt einmal pro Stunde.
+- Android: Die Liste der Aufnahmen ist beim Start der App sofort da, statt sich erst nach einem Moment zu füllen. Was sich bei geschlossener App geändert hat, erscheint einen Moment später.
 
 ### Behoben
 
 - Windows und Android: Titel kommen nicht mehr als zusammengeklebte Wörter wie „WearAndroidListSync“, in einer anderen Sprache als die Notiz oder als Aufzählung ihres ganzen Inhalts. Vorhandene Titel bleiben, wie sie sind.
+- Windows: Aufnahmen, die du löschst, während sie noch auf ihr Transkript warten, beenden den Lauf nicht mehr mit einem Fehler. Sie werden ausgelassen und nur im Log vermerkt.
 - Windows: Das Fenster mit den Google-Drive-Einstellungen blitzt beim Öffnen nicht mehr weiß auf.
 - Windows: das normale Tray-Symbol blitzt beim goldenen Blenden der Feder nicht mehr auf; auch die Symbole mit dem grünen Punkt haben wieder saubere Kanten.
 - Windows: Ein Transkript, das ein anderes Programm geöffnet hält, beendet Jotter beim Auswählen der Notiz nicht mehr. Es erscheint, sobald es lesbar ist.

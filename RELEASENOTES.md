@@ -24,10 +24,12 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: an edited transcript or title is saved with "Save changes" (or Ctrl+S), as on Android, and no longer by itself. Jotter asks before unsaved edits are lost.
 - Android: while the app is open it looks at Google Drive every 2 minutes, like Windows, so changes from other devices show without leaving the app. With nothing new on Drive this is one small request.
 - Android: in the background the app syncs with Google Drive about every 30 minutes instead of once an hour.
+- Android: the list of recordings is there right away when the app starts, instead of filling in after a moment. What changed while the app was closed shows a moment later.
 
 ### Fixed
 
 - Windows and Android: titles no longer come out as glued-together words like "WearAndroidListSync", in another language than the note or as a list of everything in it. Titles you already have stay as they are.
+- Windows: recordings you delete while they still wait for their transcript no longer end the run with an error. They are left out and only noted in the log.
 - Windows: the Google Drive settings window no longer flashes white when it opens.
 - Windows: the usual tray icon no longer flashes up while the feather fades to gold; the icons with the green dot have clean edges again.
 - Windows: a transcript that another program holds open no longer ends Jotter when you choose the note. It shows as soon as it can be read.
