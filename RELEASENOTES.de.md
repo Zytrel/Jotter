@@ -8,6 +8,10 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ## 1.2.1-Alpha1 (2026-12-25)
 
+### Geändert
+
+- Windows: Der Aktualisieren-Knopf stößt auch noch offene Transkriptionen an, auch nach „Abbrechen“, solange Auto-Transkription an ist.
+
 ## 1.2.0-Alpha2 (2026-12-25)
 
 ### Neu

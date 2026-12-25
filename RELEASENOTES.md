@@ -8,6 +8,10 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ## 1.2.1-Alpha1 (2026-12-25)
 
+### Changed
+
+- Windows: the refresh button also takes up recordings that still wait for their transcript, even after "Cancel", as long as Auto-transcribe is on.
+
 ## 1.2.0-Alpha2 (2026-12-25)
 
 ### New
