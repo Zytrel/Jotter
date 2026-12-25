@@ -178,6 +178,159 @@ public class MainPresenterTests : IDisposable
         Assert.Equal(before + 2, view.DriveSyncs);
     });
 
+    /// <summary>A Drive folder that takes what a sync brings, and notes the names in the order in which they came.</summary>
+    sealed class TakingDrive : HttpMessageHandler
+    {
+        readonly Dictionary<string, System.Text.Json.Nodes.JsonObject> files = new();
+        readonly Dictionary<string, (string? Id, System.Text.Json.Nodes.JsonObject Meta)> sessions = new();
+        readonly List<string> uploaded = new();
+        public string[] Uploaded { get { lock (files) return uploaded.ToArray(); } }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            var url = r.RequestUri!;
+            var body = r.Content == null ? [] : await r.Content.ReadAsByteArrayAsync(ct);
+            lock (files)
+            {
+                var id = url.AbsolutePath.Split('/')[^1];
+                if (r.Method == HttpMethod.Get)
+                {
+                    if (files.TryGetValue(id, out var one)) return Json(one.ToJsonString());
+                    return Json($$"""{"id":"folder","name":"Jotter","files":[{{string.Join(",", files.Values.Select(f => f.ToJsonString()))}}],"changes":[],"startPageToken":"1","newStartPageToken":"1"}""");
+                }
+                if (r.Method == HttpMethod.Put && sessions.Remove(url.ToString(), out var session))
+                {
+                    var file = session.Id != null ? files[session.Id] : session.Meta;
+                    if (session.Id != null && session.Meta["properties"] is { } changed) file["properties"] = changed.DeepClone();
+                    file["id"] ??= "file" + (files.Count + 1);
+                    file["size"] = body.Length.ToString();
+                    file["md5Checksum"] = Convert.ToHexString(System.Security.Cryptography.MD5.HashData(body)).ToLowerInvariant();
+                    file["sha256Checksum"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(body)).ToLowerInvariant();
+                    file["createdTime"] ??= "2026-12-25T10:00:00Z";
+                    file["modifiedTime"] = DateTime.UtcNow.ToString("o");
+                    files[(string)file["id"]!] = file;
+                    uploaded.Add((string)file["name"]!);
+                    return Json(file.ToJsonString());
+                }
+                var meta = body.Length > 0 ? System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject() : new();
+                if (url.AbsolutePath.Contains("/upload/"))
+                {
+                    var address = "https://upload.test/session/" + (sessions.Count + uploaded.Count + 1);
+                    sessions[address] = (files.ContainsKey(id) ? id : null, meta);
+                    var started = new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("") };
+                    started.Headers.Location = new Uri(address);
+                    return started;
+                }
+                if (!files.TryGetValue(id, out var known)) return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) { Content = new StringContent("{}") };
+                if (meta["trashed"]?.GetValue<bool>() == true) files.Remove(id);
+                foreach (var (key, value) in meta.ToList())
+                {
+                    if (key == "properties" && known["properties"] is System.Text.Json.Nodes.JsonObject have && value is System.Text.Json.Nodes.JsonObject more)
+                        foreach (var (k, v) in more.ToList()) { if (v == null) have.Remove(k); else have[k] = v.DeepClone(); }
+                    else if (key != "trashed") known[key] = value?.DeepClone();
+                }
+                return Json(known.ToJsonString());
+            }
+            static HttpResponseMessage Json(string text) => new(System.Net.HttpStatusCode.OK) { Content = new StringContent(text) };
+        }
+    }
+
+    static readonly Regex Unfinished = new(@"^(Recording \d|\d{4}-\d\d-\d\d \d{4})\.m4a$");
+
+    /// <summary>Auto-transcribe is on, Drive takes everything, and the model helper answers when the test lets it.</summary>
+    (TakingDrive Drive, TaskCompletionSource Heard) WithDriveAndSlowHelper()
+    {
+        WithDrive();
+        var taking = new TakingDrive();
+        var http = new HttpClient(taking);
+        drive = (_, history) => new DriveClient(_ => Task.FromResult("token"), http) { AudioHistory = history };
+        settings.AutoTranscribe = true;
+        var heard = new TaskCompletionSource();
+        var texts = 0;
+        platform.Helper = () => new HostedModelTests.FakeHost(async (_, _, _) =>
+        {
+            await heard.Task;
+            return new HostMessage { Op = "result", Text = Interlocked.Increment(ref texts) == 1 ? "Call the dentist tomorrow morning." : "Buy milk on the way home.", Model = nameof(GgmlType.Small) };
+        });
+        var first = Path.Combine(folder, "Recording 7.m4a");
+        File.WriteAllText(first, "audio");
+        File.SetLastWriteTime(first, new DateTime(2026, 12, 3, 5, 5, 0));
+        return (taking, heard);
+    }
+
+    [Fact] public void A_recording_saved_during_a_run_goes_to_Drive_only_when_it_is_finished() => ui.Run(async () =>
+    {
+        var (taking, heard) = WithDriveAndSlowHelper();
+        var p = Create();
+        var run = p.LoadedAsync();
+        await TestUi.Until(() => view.Strip.Contains("progress"), "the run transcribes");
+        await p.StartRecordingAsync();
+        platform.Mic.Opened.Single().Hear(3);
+        await p.StopRecordingAsync();
+        await TestUi.Until(() => view.Recording == null, "saved");
+        Assert.Equal(2, Files().Length);
+        heard.SetResult();
+        await run;
+        // Its own run follows at once, without waiting for the folder to be quiet.
+        await TestUi.Until(() => taking.Uploaded.Length == 4 && !view.DriveBusy, "both notes are on Drive");
+        Assert.DoesNotContain(taking.Uploaded, name => Unfinished.IsMatch(name));
+        Assert.Equal(Files(), taking.Uploaded.Order(StringComparer.Ordinal));
+        Assert.Contains(Files(), name => name.EndsWith("Buy milk on the way home.m4a"));
+    });
+
+    [Fact] public void A_recording_that_comes_in_during_a_run_waits_for_the_next_run_before_it_goes_to_Drive() => ui.Run(async () =>
+    {
+        var (taking, heard) = WithDriveAndSlowHelper();
+        var p = Create();
+        var run = p.LoadedAsync();
+        await TestUi.Until(() => view.Strip.Contains("progress"), "the run transcribes");
+        File.WriteAllText(Path.Combine(folder, "Recording 8.m4a"), "more audio");
+        heard.SetResult();
+        await run;
+        await TestUi.Until(() => !view.DriveBusy && view.Strip[^1] == "done", "the run is over");
+        Assert.Equal(2, taking.Uploaded.Length);   // the finished note; the new recording is not there as recorded
+        Assert.DoesNotContain("Recording 8.m4a", taking.Uploaded);
+        Assert.Contains("Recording 8.m4a", Files());
+
+        var quiet = ui.Timer(TimeSpan.FromSeconds(15));
+        Assert.True(quiet.IsEnabled);   // the run that takes it up is on its way
+        quiet.Fire();
+        await TestUi.Until(() => taking.Uploaded.Length == 4 && !view.DriveBusy, "both notes are on Drive");
+        Assert.DoesNotContain(taking.Uploaded, name => Unfinished.IsMatch(name));
+        Assert.Equal(Files(), taking.Uploaded.Order(StringComparer.Ordinal));
+    });
+
+    [Fact] public void A_recording_left_for_a_run_that_does_not_come_goes_to_Drive_as_it_is() => ui.Run(async () =>
+    {
+        var (taking, heard) = WithDriveAndSlowHelper();
+        var p = Create();
+        var run = p.LoadedAsync();
+        await TestUi.Until(() => view.Strip.Contains("progress"), "the run transcribes");
+        File.WriteAllText(Path.Combine(folder, "Recording 8.m4a"), "more audio");
+        heard.SetResult();
+        await run;
+        await TestUi.Until(() => !view.DriveBusy && view.Strip[^1] == "done", "the run is over");
+        Assert.DoesNotContain("Recording 8.m4a", taking.Uploaded);
+
+        p.TogglePause();   // Auto-transcribe off: nothing transcribes it now
+        ui.Timer(TimeSpan.FromSeconds(15)).Fire();
+        await TestUi.Until(() => taking.Uploaded.Contains("Recording 8.m4a") && !view.DriveBusy, "the recording is on Drive as recorded");
+        Assert.Contains("Recording 8.m4a", Files());
+    });
+
+    [Fact] public void After_Cancel_a_recording_that_came_in_meanwhile_goes_to_Drive_as_it_is() => ui.Run(async () =>
+    {
+        var (taking, _) = WithDriveAndSlowHelper();
+        var p = Create();
+        var run = p.LoadedAsync();
+        await TestUi.Until(() => view.Strip.Contains("progress") && view.StripCancellable, "the run transcribes and can be cancelled");
+        File.WriteAllText(Path.Combine(folder, "Recording 8.m4a"), "more audio");
+        p.Cancel();
+        await run;
+        await TestUi.Until(() => taking.Uploaded.Length == 2 && !view.DriveBusy, "both recordings are on Drive");
+        Assert.Equal(["Recording 7.m4a", "Recording 8.m4a"], taking.Uploaded.Order(StringComparer.Ordinal));
+    });
+
     [Fact] public void A_second_click_does_not_start_a_second_recording() => ui.Run(async () =>
     {
         var p = await StartAsync();

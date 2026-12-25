@@ -6,6 +6,13 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
+## 1.2.1-Alpha2 (2026-12-25)
+
+### Changed
+
+- Windows: a recording saved while others are being transcribed goes to Google Drive when it is finished, with its transcript and title, not first as recorded.
+- Android: when a recording does not start in stereo with a microphone twice in a row, Jotter remembers it and records in mono with it right away.
+
 ## 1.2.1-Alpha1 (2026-12-25)
 
 ### New

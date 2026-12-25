@@ -190,12 +190,13 @@ public sealed partial class MainPresenter
 
     /// <summary>
     /// Transcribes a saved recording, or with Auto-transcribe off only brings it to Drive. A run or sync on the way may have looked
-    /// at the folder before: with Auto-transcribe on the folder watcher takes the recording up after it, else one more sync does.
+    /// at the folder before: with Auto-transcribe on the next run starts right after it, else one more sync does.
     /// </summary>
     void TakeUpSaved()
     {
-        if (scanning && autoPaused) syncWanted = true;
-        else _ = ScanAndProcessAsync();
+        if (!scanning) _ = ScanAndProcessAsync();
+        else if (autoPaused) syncWanted = true;
+        else runWanted = true;
     }
 
     bool closingAfterSave;

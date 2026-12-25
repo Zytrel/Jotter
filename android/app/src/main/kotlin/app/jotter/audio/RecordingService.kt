@@ -110,16 +110,18 @@ class RecordingService : Service() {
             val target = File(dir, "${System.currentTimeMillis()}.m4a")
             Recorder.inUse += target.name   // before the file exists: it is never taken for a leftover
             file = target
-            micSetup = runCatching { MicChannels(this).setup(settings.micPreset) }.getOrDefault(settings.micPreset.id)
-            channels = MicChannels(this).wanted(micSetup)
+            val mics = MicChannels(this)
+            micSetup = runCatching { mics.setup(settings.micPreset) }.getOrDefault(settings.micPreset.id)
+            channels = mics.wanted(micSetup)
             recorder = try {
-                startRecorder(target)
+                startRecorder(target).also { if (channels == 2) runCatching { mics.stereoStarted(micSetup) } }
             } catch (e: Exception) {
                 if (channels == 1) throw e
                 Log.w(TAG, "No recording in stereo here: ${e.message}")
                 target.delete()
                 channels = 1
-                startRecorder(target)
+                // Only when mono works: a microphone that is in use fails both ways and says nothing about stereo.
+                startRecorder(target).also { runCatching { mics.stereoFailed(micSetup) } }
             }
             silentTicks = 0
             pausedByCall = false

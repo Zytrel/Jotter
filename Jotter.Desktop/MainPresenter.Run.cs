@@ -104,6 +104,7 @@ public sealed partial class MainPresenter
             // The start of a run stopped a waveform that was still being read: read it again, now from a copy (see LoadPeaks).
             if (ended || started) ui.Post(() => { if (ended && listed is { } shown) StartDurationScan(shown); if (Selected is { } open && view.WavePeaks == null && HasAudio(open)) LoadPeaks(open); });
             if (ended) WakeWaitingAction();
+            if (ended) ui.Post(StartNextRun);
             if (ended) ScheduleModelRelease();
             QueueTrayState();
         }
@@ -118,7 +119,7 @@ public sealed partial class MainPresenter
     bool syncOnlyFlag;
     bool runWorked;    // the run did more than sync (transcribed, renamed, edited): its results go to Drive at its end
     bool syncWanted;   // a change made by hand during a run asked for a sync: the run's closing sync does it
-    bool uploadsHeld;  // the sync at the start of a run left new recordings for the closing sync, which has to come then
+    bool uploadsHeld;  // the last sync left new recordings here: at the start of a run for its closing sync, which has to come then
     TaskCompletionSource? idle;
     void WakeWaitingAction() { if (idle is { } done) { idle = null; done.TrySetResult(); } }
     bool actionWaiting;
@@ -167,13 +168,14 @@ public sealed partial class MainPresenter
         if (modelLoadBlocked) return;   // the model could not be loaded: no new attempt for every folder change, only after Retry, the refresh button or a settings change
         scanning = true;
         syncOnly = true;   // until ScanCoreAsync finds recordings to process
-        runWorked = syncWanted = uploadsHeld = false;
+        runWorked = syncWanted = uploadsHeld = heldForNext = false;   // what was left for a run is taken up by this one
         runCts = new CancellationTokenSource();
         string? driveWarning = null;
         try
         {
+            var wentThrough = false;
             driveWarning = await SyncDriveAsync(HoldForRun());   // new recordings from Drive first
-            try { await RedoOnlineAsync(); if (!runCts.IsCancellationRequested) await ScanCoreAsync(); syncOnly = true; }   // the scan comes last: its errors stay visible
+            try { await RedoOnlineAsync(); if (!runCts.IsCancellationRequested) { await ScanCoreAsync(); wentThrough = !runCts.IsCancellationRequested; } syncOnly = true; }   // the scan comes last: its errors stay visible
             catch (Exception ex)
             {
                 // E.g. the folder vanished during the run: show it like any other failed run instead of crashing or staying on "working".
@@ -188,8 +190,15 @@ public sealed partial class MainPresenter
             if (runCts.IsCancellationRequested && !autoPaused && !quitting && !closed) { runCts.Dispose(); runCts = new CancellationTokenSource(); }
             // A change made by hand during that closing sync gets one more right after it, like in a run that only syncs.
             if (runWorked || syncWanted || uploadsHeld)
-                do { syncWanted = false; driveWarning ??= await SyncDriveAsync(); }
+            {
+                // What came in while the run worked waits for the next run. After "Cancel" or an error everything goes up as it is.
+                var arrived = wentThrough ? HoldArrived() : null;
+                uploadsHeld = false;
+                do { syncWanted = false; driveWarning ??= await SyncDriveAsync(arrived); }
                 while (syncWanted && driveWarning == null && !quitting && !runCts.IsCancellationRequested);
+                heldForNext = arrived != null && uploadsHeld;
+                if (heldForNext) Log.Info("Recordings came in during the run: they go to Drive when the next run has finished them");
+            }
         }
         finally { scanning = false; runCts.Dispose(); runCts = null; }
         if (oldDue && !settings.Drive.Usable) _ = RemoveOldAsync();   // what the run left for "Delete old recordings"
@@ -270,6 +279,8 @@ public sealed partial class MainPresenter
         if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); return; }
         RefreshList();
         var files = NoteProcessor.ListFiles(folder);   // one listing for all three kinds of work
+        runSaw?.UnionWith(files.Where(NoteFiles.IsAudio).Select(f => Path.GetFileName(f)));
+        runWanted = false;   // a recording saved here up to now is in this listing
         var plan = ScanPlan.Build(files, noSpeech, cancelledFiles, GoesAsOld());
         if (plan.Left > 0) oldDue = true;   // too old: the clean-up takes them (with Drive after the next sync, else after this run)
         var todo = plan.Todo; var transcribeOnly = plan.TranscribeOnly;

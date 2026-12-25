@@ -6,6 +6,13 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
+## 1.2.1-Alpha2 (2026-12-25)
+
+### Geändert
+
+- Windows: Eine Aufnahme, die gespeichert wird, während andere transkribiert werden, geht erst fertig nach Google Drive, mit Transkript und Titel, nicht zuerst so, wie sie aufgenommen wurde.
+- Android: Startet eine Aufnahme mit einem Mikrofon zweimal nacheinander nicht in Stereo, merkt sich Jotter das und nimmt damit gleich in Mono auf.
+
 ## 1.2.1-Alpha1 (2026-12-25)
 
 ### Neu

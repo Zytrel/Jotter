@@ -13,7 +13,8 @@ import java.io.File
 /**
  * Recordings are made in stereo when the microphone delivers it. Android does not say so beforehand: a phone with one
  * microphone takes the order for two channels and fills both with the same sound, or only one. So each stereo recording is
- * looked at when it ends, and what was found is remembered for these microphones and this preset.
+ * looked at when it ends, and what was found is remembered for these microphones and this preset. The same goes for
+ * microphones with which a recording in stereo does not even start.
  */
 class MicChannels(private val context: Context) {
     private val prefs = context.getSharedPreferences("jotter_microphones", Context.MODE_PRIVATE)
@@ -28,6 +29,29 @@ class MicChannels(private val context: Context) {
     fun wanted(setup: String): Int = if (setup in prefs.getStringSet(MONO, emptySet())!!) 1 else 2
 
     /**
+     * A recording in stereo could not start with this [setup], and one in mono then did. The second time in a row, the next
+     * ones start in mono right away; a single time can be a microphone that was busy for a moment.
+     */
+    fun stereoFailed(setup: String) {
+        val once = prefs.getStringSet(FAILED_ONCE, emptySet())!!
+        if (setup !in once) {
+            prefs.edit().putStringSet(FAILED_ONCE, bounded(once) + setup).apply()
+            return
+        }
+        prefs.edit().putStringSet(FAILED_ONCE, once - setup).putStringSet(MONO, bounded(prefs.getStringSet(MONO, emptySet())!!) + setup).apply()
+        Log.i(TAG, "Stereo did not start twice in a row: recording in mono from now on")
+    }
+
+    /** A recording in stereo started with this [setup]: an earlier failure was a single one. */
+    fun stereoStarted(setup: String) {
+        val once = prefs.getStringSet(FAILED_ONCE, emptySet())!!
+        if (setup in once) prefs.edit().putStringSet(FAILED_ONCE, once - setup).apply()
+    }
+
+    /** Setups of microphones that are gone (a headset, a system before its update) do not pile up. */
+    private fun bounded(known: Set<String>): Set<String> = if (known.size > 50) emptySet() else known
+
+    /**
      * Looks at a finished stereo recording. When it is really mono, the next one with this [setup] is made in mono; when only
      * one side has the sound, [recording] itself is replaced by a mono version. Whatever fails here leaves it as it is.
      * Blocks: use a background thread.
@@ -36,8 +60,7 @@ class MicChannels(private val context: Context) {
         try {
             val sample = AudioCodec.sampleChannels(recording) ?: return
             if (sample.silent || sample.result == StereoSound.Stereo) return
-            val known = prefs.getStringSet(MONO, emptySet())!!
-            prefs.edit().putStringSet(MONO, (if (known.size > 50) emptySet() else known) + setup).apply()
+            prefs.edit().putStringSet(MONO, bounded(prefs.getStringSet(MONO, emptySet())!!) + setup).apply()
             Log.i(TAG, "The microphone delivers one channel (${sample.result}): recording in mono from now on")
             if (sample.harmful) toMono(recording)
         } catch (e: Exception) {
@@ -66,6 +89,7 @@ class MicChannels(private val context: Context) {
 
     private companion object {
         const val MONO = "mono"
+        const val FAILED_ONCE = "stereoFailedOnce"
         const val TAG = "JotterRecorder"
     }
 }
