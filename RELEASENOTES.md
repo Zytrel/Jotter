@@ -6,6 +6,12 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
+## Unreleased
+
+### Fixed
+
+- Windows: the note list no longer flickers when a recording is deleted, added or renamed, and the open note stays as it is meanwhile.
+
 ## 1.2.0-Alpha2 (2026-12-25)
 
 ### New
