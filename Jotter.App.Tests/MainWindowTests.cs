@@ -183,6 +183,87 @@ public class MainWindowTests(WpfApp app)
         Assert.Null(w.Marks.PointOf(0));
     });
 
+    [Fact] public void Marked_passages_are_only_measured_again_when_they_move() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist, "Heute beim Zahnarzt anrufen wegen der Montagsrunde („Montagsrunte“?). Vorher noch mit Frau („Kowalke“?) sprechen.");
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        await Ui.Until(() => w.Marks.PointOf(1) != null, "the marked passages are underlined");
+        await Ui.Settle();
+
+        // A playing recording moves its waveform with every frame, and each time the window is laid out: the lines stay as they are.
+        var (walks, passes, first) = (w.Marks.Walks, 0, w.Marks.PointOf(0)!.Value);
+        EventHandler count = (_, _) => passes++;
+        w.TranscriptBox.LayoutUpdated += count;
+        for (var i = 1; i <= 20; i++) { w.Wave.Progress = i / 40.0; w.UpdateLayout(); }
+        w.TranscriptBox.LayoutUpdated -= count;
+        Assert.True(passes >= 20, $"Only {passes} layout passes");
+        Assert.Equal(walks, w.Marks.Walks);
+        Assert.Equal(first, w.Marks.PointOf(0)!.Value);
+
+        // Larger letters push the passages along: the lines follow.
+        w.TranscriptBox.FontSize += 4;
+        await Ui.Until(() => w.Marks.Walks > walks && w.Marks.PointOf(0) is { } moved && moved != first, "the lines follow the larger letters");
+    });
+
+    [Fact] public void The_lines_under_marked_passages_fit_their_letters_also_across_line_ends() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        const string sentence = "Dann haben wir über die Planung für das nächste Quartal gesprochen, und Herr Kowalke („Kowalge“?) meinte, dass die Zahlen aus der Montagsrunde („Montagsrunte“?) noch nicht stimmen. ";
+        s.Note(Dentist, string.Concat(Enumerable.Repeat(sentence, 4)).TrimEnd());
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        await Ui.Until(() => w.Marks.Passages.Count == 8 && w.Marks.PointOf(0) != null, "the marked note shows");
+        var box = w.TranscriptBox;
+
+        // What asking for the place of every single letter gives: on each line of a passage, one line from its first to its last letter there.
+        List<(int Passage, Rect Area)> ByLetter()
+        {
+            var lines = new List<(int, Rect)>();
+            var text = box.Text;
+            for (var i = 0; i < w.Marks.Passages.Count; i++)
+            {
+                var p = w.Marks.Passages[i];
+                var (first, last) = (box.GetRectFromCharacterIndex(p.Start), box.GetRectFromCharacterIndex(p.End - 1, true));
+                if (first.IsEmpty || last.IsEmpty || last.Bottom < 0) continue;
+                if (first.Top > box.ActualHeight) break;
+                var (from, to) = (first, first);
+                void Add() { if (!to.IsEmpty && to.X > from.X) lines.Add((i, new Rect(from.X, from.Y, to.X - from.X, from.Height))); }
+                for (var c = p.Start; c < p.End; c++)
+                {
+                    if (char.IsWhiteSpace(text[c])) continue;
+                    var left = box.GetRectFromCharacterIndex(c);
+                    if (left.IsEmpty) continue;
+                    if (Math.Abs(left.Top - from.Top) > 1) { Add(); from = left; }
+                    to = box.GetRectFromCharacterIndex(c, true);
+                }
+                Add();
+            }
+            return lines;
+        }
+        static string Show(IEnumerable<(int Passage, Rect Area)> lines) => string.Join(" | ", lines.Select(l => $"{l.Passage}: {l.Area.X:0.#},{l.Area.Y:0.#} {l.Area.Width:0.#}x{l.Area.Height:0.#}"));
+        bool Fits()
+        {
+            var (drawn, letters) = (w.Marks.Lines.ToList(), ByLetter());
+            return drawn.Count == letters.Count && drawn.Zip(letters).All(x => x.First.Passage == x.Second.Passage
+                && Math.Abs(x.First.Area.X - x.Second.Area.X) < 0.01 && Math.Abs(x.First.Area.Y - x.Second.Area.Y) < 0.01
+                && Math.Abs(x.First.Area.Width - x.Second.Area.Width) < 0.01 && Math.Abs(x.First.Area.Height - x.Second.Area.Height) < 0.01);
+        }
+
+        // In narrower windows the passages wrap at other places, some of them twice.
+        var wrapped = 0;
+        foreach (var width in new[] { w.Width, 1000, 900, 820 })
+        {
+            w.Width = width;
+            await Ui.Settle();
+            try { await Ui.Until(Fits, "the lines fit the letters", seconds: 5); }
+            catch (TimeoutException) { Assert.Fail($"Window {width} wide, box {box.ActualWidth:0}: drawn {Show(w.Marks.Lines)}; by letter {Show(ByLetter())}"); }
+            wrapped = Math.Max(wrapped, w.Marks.Lines.GroupBy(l => l.Passage).Max(g => g.Count()));
+        }
+        Assert.True(wrapped >= 2, "No passage wrapped: this test checked nothing");
+    });
+
     [Fact] public void A_transcript_held_by_another_program_does_not_end_the_app() => app.Run(async () =>
     {
         using var s = new Session(app);
