@@ -224,7 +224,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             drive.settingsChanged.collect {
                 val stored = settingsStore.load()
                 _state.update { it.copy(settings = it.settings.copy(deleteOld = stored.deleteOld, deleteOldValue = stored.deleteOldValue, deleteOldUnit = stored.deleteOldUnit, deleteOldAt = stored.deleteOldAt,
-                    driveDocs = stored.driveDocs, driveDocsAt = stored.driveDocsAt)) }
+                    driveDocs = stored.driveDocs, driveDocsAt = stored.driveDocsAt, driveDocsTrash = stored.driveDocsTrash)) }
             }
         }
         viewModelScope.launch { drive.localChanges.collect { _state.update { it.copy(listStale = true) }; refresh(process = false, sync = false) } }
@@ -1058,10 +1058,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (drive.enabled) driveSync() else refresh(process = false, sync = false)
     }
 
-    /** "Save transcripts as Google Docs": the change counts as the newest for all devices and takes effect right away. */
-    fun setDriveDocs(on: Boolean) {
-        updateSettings { it.copy(driveDocs = on, driveDocsAt = maxOf(System.currentTimeMillis(), it.driveDocsAt + 1)) }
+    /**
+     * "Save transcripts as Google Docs": the change counts as the newest for all devices and takes effect right away.
+     * [trash]: switched off, and the docs go to the Drive trash; the background worker does it when the app is closed or offline.
+     */
+    fun setDriveDocs(on: Boolean, trash: Boolean = false) {
+        updateSettings { it.copy(driveDocs = on, driveDocsAt = maxOf(System.currentTimeMillis(), it.driveDocsAt + 1), driveDocsTrash = trash && !on) }
         driveSync()
+        if (trash && !on) drive.syncInBackground()
     }
 
     fun updateSettings(change: (JotterSettings) -> JotterSettings) {

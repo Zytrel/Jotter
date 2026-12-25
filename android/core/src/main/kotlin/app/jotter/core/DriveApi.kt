@@ -53,6 +53,8 @@ data class RemoteFile(
     val edited: Long = 0,
     /** On the folder of the Google Docs: the shared option (property [TranscriptDocs.FOLDER_PROPERTY]). */
     val docsMark: String = "",
+    /** On the folder of the Google Docs: whether they are to go (property [TranscriptDocs.TRASH_PROPERTY]). */
+    val docsTrash: String = "",
     /** On a Google Doc made by Jotter: the transcript it was made from (property [TranscriptDocs.DOC_PROPERTY]). */
     val docOf: String = "",
     /** When the note was recorded, as fixed with the first upload (property [RecordedDate.PROPERTY]); as Drive has it, also when this version cannot read it. */
@@ -380,6 +382,7 @@ class DriveApi(
             source = o["properties"]?.jsonObject?.get(TranscriptSource.PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
             originRevision = o["properties"]?.jsonObject?.get(ORIGIN_REVISION_PROPERTY)?.jsonPrimitive?.contentOrNull?.takeIf { REVISION.matches(it) }.orEmpty(),
             docsMark = o["properties"]?.jsonObject?.get(TranscriptDocs.FOLDER_PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
+            docsTrash = o["properties"]?.jsonObject?.get(TranscriptDocs.TRASH_PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
             docOf = o["properties"]?.jsonObject?.get(TranscriptDocs.DOC_PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
             star = o["properties"]?.jsonObject?.get(Star.PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
             recorded = o["properties"]?.jsonObject?.get(RecordedDate.PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),

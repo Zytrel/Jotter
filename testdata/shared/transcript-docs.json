@@ -115,6 +115,7 @@
     "list docs",
     "write new 2026-12-03 0505 - Milk",
     "write new 2026-12-04 0900 - Tax",
+    "list folder",
     "list docs"
    ],
    "again": [],
@@ -410,6 +411,7 @@
    "expect": [
     "list docs",
     "write new 2026-12-03 0505 - Milk",
+    "list folder",
     "list docs",
     "trash D100"
    ],
@@ -490,6 +492,7 @@
    "expect": [
     "list docs",
     "write new 2026-12-03 0505 - Milk",
+    "list folder",
     "list docs"
    ],
    "again": [],
@@ -614,10 +617,241 @@
     "list docs",
     "write new 2026-12-03 0505 - Milk",
     "write new 2026-12-04 0900 - Tax",
+    "list folder",
     "list docs"
    ],
    "again": [],
    "option": "1|5"
+  },
+  {
+   "case": "switched off here with the wish to delete: only Jotter's docs go",
+   "local": "0|7|trash",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [
+    [
+     "D1",
+     "2026-12-03 0505 - Milk",
+     "n1",
+     "aa"
+    ],
+    [
+     "D2",
+     "2026-12-04 0900 - Tax",
+     "n2",
+     "bb"
+    ],
+    [
+     "D9",
+     "Mine",
+     null,
+     null
+    ]
+   ],
+   "expect": [
+    "trash mark 7|1",
+    "set 0|7",
+    "list docs",
+    "trash D1",
+    "trash D2",
+    "trash mark 7|0"
+   ],
+   "again": [],
+   "option": "0|7"
+  },
+  {
+   "case": "switched off to delete before any doc was made: nothing",
+   "local": "0|7|trash",
+   "folder": null,
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [],
+   "expect": [],
+   "again": [],
+   "option": "0|7"
+  },
+  {
+   "case": "another device began to delete: this one finishes it",
+   "local": "1|5",
+   "folder": "0|7",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [
+    [
+     "D1",
+     "2026-12-03 0505 - Milk",
+     "n1",
+     "aa"
+    ]
+   ],
+   "trash": "7|1",
+   "expect": [
+    "list folder",
+    "list docs",
+    "trash D1",
+    "trash mark 7|0"
+   ],
+   "again": [],
+   "option": "0|7"
+  },
+  {
+   "case": "deleted before: a doc taken back out of the trash stays",
+   "local": "0|7",
+   "folder": "0|7",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [
+    [
+     "D1",
+     "2026-12-03 0505 - Milk",
+     "n1",
+     "aa"
+    ]
+   ],
+   "trash": "7|0",
+   "expect": [],
+   "again": [],
+   "option": "0|7"
+  },
+  {
+   "case": "switched on again after the wish to delete: the docs stay",
+   "local": "1|5",
+   "folder": "1|9",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [
+    [
+     "D1",
+     "2026-12-03 0505 - Milk",
+     "n1",
+     "aa"
+    ]
+   ],
+   "trash": "7|1",
+   "expect": [
+    "list docs"
+   ],
+   "again": [],
+   "option": "1|9"
+  },
+  {
+   "case": "a doc that cannot be deleted: the wish stays, the others go",
+   "local": "0|7|trash",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [
+    [
+     "D1",
+     "2026-12-03 0505 - Milk",
+     "n1",
+     "aa"
+    ],
+    [
+     "D2",
+     "2026-12-04 0900 - Tax",
+     "n2",
+     "bb"
+    ]
+   ],
+   "fail": "D1",
+   "expect": [
+    "trash mark 7|1",
+    "set 0|7",
+    "list docs",
+    "trash D1",
+    "trash D2"
+   ],
+   "again": [],
+   "option": "0|7"
+  },
+  {
+   "case": "another device deletes the docs while this one writes: the new one goes as well",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [],
+   "offMeanwhile": [
+    "0|7",
+    "7|0"
+   ],
+   "expect": [
+    "list docs",
+    "write new 2026-12-03 0505 - Milk",
+    "list folder",
+    "trash D100"
+   ],
+   "again": [],
+   "option": "1|5",
+   "optionAgain": "0|7"
+  },
+  {
+   "case": "switched on again after deleting: every doc is written again",
+   "local": "1|9",
+   "folder": "0|7",
+   "files": [
+    [
+     "T1",
+     "2026-12-03 0505 - Milk.txt",
+     "n1",
+     "aa"
+    ]
+   ],
+   "docs": [],
+   "trash": "7|0",
+   "expect": [
+    "set 1|9",
+    "list docs",
+    "write new 2026-12-03 0505 - Milk",
+    "list folder",
+    "list docs"
+   ],
+   "again": [],
+   "option": "1|9"
   }
  ]
 }

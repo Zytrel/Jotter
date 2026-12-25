@@ -17,6 +17,8 @@ public record DriveFile(string Id, string Name, string MimeType, long Size, stri
     public string? Star { get; init; }
     /// <summary>On the folder of the Google Docs: the shared option (see <see cref="TranscriptDocs.FolderProperty"/>).</summary>
     public string? DocsMark { get; init; }
+    /// <summary>On the folder of the Google Docs: whether they are to go (see <see cref="TranscriptDocs.TrashProperty"/>).</summary>
+    public string? DocsTrash { get; init; }
     /// <summary>On a Google Doc made by Jotter: the transcript it was made from (see <see cref="TranscriptDocs.DocProperty"/>).</summary>
     public string? DocOf { get; init; }
     /// <summary>When the note was recorded, as fixed with the first upload (see <see cref="RecordedDate.Property"/>); as Drive has it, also when this version cannot read it.</summary>
@@ -201,6 +203,8 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
             && star.ValueKind == JsonValueKind.String ? star.GetString() : null,
         DocsMark = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(TranscriptDocs.FolderProperty, out var docsMark)
             && docsMark.ValueKind == JsonValueKind.String ? docsMark.GetString() : null,
+        DocsTrash = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(TranscriptDocs.TrashProperty, out var docsTrash)
+            && docsTrash.ValueKind == JsonValueKind.String ? docsTrash.GetString() : null,
         DocOf = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(TranscriptDocs.DocProperty, out var docOf)
             && docOf.ValueKind == JsonValueKind.String ? docOf.GetString() : null,
         Recorded = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(RecordedDate.Property, out var recorded)

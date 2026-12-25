@@ -80,6 +80,7 @@ public partial class DriveSettingsWindow : Window
         Root.Children.Add(polls);
 
         docs = new CheckBox { Content = Strings.Get("DriveDocs"), IsChecked = form.Docs, Foreground = Res("Text"), Margin = new Thickness(0) };
+        docs.Click += Docs_Click;
         Root.Children.Add(docs);
         Root.Children.Add(new TextBlock { Text = Strings.Get("DriveDocsNote"), TextWrapping = TextWrapping.Wrap, Foreground = Res("Muted"), FontSize = 12, Margin = new Thickness(0, 6, 0, 16) });
 
@@ -164,6 +165,15 @@ public partial class DriveSettingsWindow : Window
             clientId.Text = id; secret.Password = sec;
         }
         catch (Exception ex) { Log.Error("Reading the client file failed", ex); ShowError(ex.Message); }
+    }
+
+    /// <summary>Switched off: what happens to the docs that are there? Cancel leaves the option on; nothing happens before OK.</summary>
+    void Docs_Click(object sender, RoutedEventArgs e)
+    {
+        if (docs.IsChecked == true || !form.AsksAboutDocs(enabled.IsChecked == true)) { form.TrashDocs = false; return; }
+        var dlg = new ConfirmWindow(Strings.Get("DriveDocs"), Strings.Get("DriveDocsOff"), Strings.Get("DriveDocsKeep"), Strings.Get("Cancel"), remember: false, other: Strings.Get("Delete")).OwnedBy(this);
+        if (dlg.ShowDialog() == true) form.TrashDocs = dlg.Other;
+        else docs.IsChecked = true;
     }
 
     async void Ok_Click(object sender, RoutedEventArgs e)

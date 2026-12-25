@@ -92,6 +92,8 @@ data class JotterSettings(
     val driveDocs: Boolean = false,
     /** When the user last changed [driveDocs] on any device (epoch millis); 0 = never. */
     val driveDocsAt: Long = 0,
+    /** With the change of [driveDocsAt] the docs were to be deleted: kept here until a sync has brought it to Drive. */
+    val driveDocsTrash: Boolean = false,
 ) {
     val folderSet get() = folderUri.isNotEmpty()
 
@@ -185,6 +187,7 @@ class SettingsStore(context: Context) {
         drivePollBackground = app.jotter.core.DrivePolls.background(prefs.getInt("drivePollBackground", app.jotter.core.DrivePolls.BACKGROUND_DEFAULT)),
         driveDocs = prefs.getBoolean("driveDocs", false),
         driveDocsAt = prefs.getLong("driveDocsAt", 0),
+        driveDocsTrash = prefs.getBoolean("driveDocsTrash", false),
     )
 
     /** Set to Low while that level still was 32 kHz with 64 kbps: it stays Low and takes the new bitrate, instead of turning into "Custom". */
@@ -237,6 +240,7 @@ class SettingsStore(context: Context) {
             .putInt("drivePollBackground", s.drivePollBackground)
             .putBoolean("driveDocs", s.driveDocs)
             .putLong("driveDocsAt", s.driveDocsAt)
+            .putBoolean("driveDocsTrash", s.driveDocsTrash)
             .apply()
     }
 }

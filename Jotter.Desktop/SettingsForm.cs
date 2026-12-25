@@ -266,8 +266,21 @@ public sealed class DriveForm(DriveSettings current, string audioFolder, Action<
     public bool Docs
     {
         get => Result.Docs;
-        set => (Result.Docs, Result.DocsAt) = (value, value == original.Docs ? original.DocsAt : Math.Max(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), original.DocsAt + 1));
+        set
+        {
+            var changed = value != original.Docs;
+            (Result.Docs, Result.DocsAt) = (value, changed ? Math.Max(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), original.DocsAt + 1) : original.DocsAt);
+            // Only in the folder it was meant for: after signing out or in with another account nothing is deleted.
+            Result.DocsTrash = !value && (changed ? TrashDocs : original.DocsTrash) && Result.FolderId == original.FolderId;
+        }
     }
+
+    /// <summary>The answer to the question when "Save transcripts as Google Docs" is switched off: delete the docs. Set it before <see cref="Docs"/>.</summary>
+    public bool TrashDocs { get; set; }
+
+    /// <summary>Is there anything to ask when the option is switched off? Only if it was on when the dialog opened and Jotter can still reach its docs.</summary>
+    public bool AsksAboutDocs(bool enabled) => original.Docs && enabled && Result.SignedIn && Result.FolderId.Length > 0 && Result.FolderId == original.FolderId;
+
     static string PollText(int minutes, string never) => minutes == 0 ? Strings.Get(never) : minutes == 60 ? Strings.Get("DrivePollHour") : Strings.Get("DrivePollMinutes", minutes);
 
     static bool IsNewSecret(string typed) => typed.Length > 0 && typed != SecretPlaceholder;

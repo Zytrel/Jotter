@@ -24,12 +24,13 @@ public class SharedDocsTests
         _ = label;
         var c = SharedCases.Case("transcript-docs.json", section, index);
         var local = Str(c["local"])!.Split('|');
-        var rule = new DocsRule(local[0] == "1", long.Parse(local[1]));
+        var rule = new DocsRule(local[0] == "1", long.Parse(local[1]), local.Length > 2);
         var drive = new FakeDocs { Fail = Str(c["fail"]) };
         foreach (var f in c["files"]!.AsArray()) drive.Main.Add(drive.File(f!));
-        if (Str(c["folder"]) is { } mark) drive.Main.Add(drive.Folder("DOCS", "Transcripts", mark));
+        if (Str(c["folder"]) is { } mark) drive.Main.Add(drive.Folder("DOCS", "Transcripts", mark) with { DocsTrash = Str(c["trash"]) });
         foreach (var d in c["docs"]!.AsArray()) drive.Docs.Add(drive.Doc(d!));
         if (c["other"] is { } other) drive.OnWrite = () => drive.Docs.Insert(0, drive.Doc(other) with { Created = DateTime.UnixEpoch });
+        if (c["offMeanwhile"] is { } off) drive.OnWrite = () => drive.Main[^1] = drive.Main[^1] with { DocsMark = Str(off[0]), DocsTrash = Str(off[1]) };
         var listing = drive.Main.ToList();
         if (c["newer"] is { } newer) drive.Main.Add(drive.File(newer));
 
@@ -40,7 +41,7 @@ public class SharedDocsTests
         drive.Calls.Clear();
         rule = await docs.SyncAsync(drive, "MAIN", c["newer"] == null ? drive.Main.ToList() : listing, rule);
         Assert.Equal(SharedCases.Strings(c["again"]), drive.Calls);
-        Assert.Equal(Str(c["option"]), rule.Encode());
+        Assert.Equal(Str(c["optionAgain"] ?? c["option"]), rule.Encode());
     }
 
     [Fact] public async Task Many_transcripts_follow_over_several_syncs()
@@ -132,12 +133,14 @@ public class SharedDocsTests
             var at = Docs.FindIndex(d => d.Id == fileId);
             return Task.FromResult(Docs[at] = Docs[at] with { Name = newName });
         }
-        public Task TrashAsync(string fileId, CancellationToken ct = default) { Calls.Add("trash " + fileId); Assert.Equal(1, Docs.RemoveAll(d => d.Id == fileId)); return Task.CompletedTask; }
+        public Task TrashAsync(string fileId, CancellationToken ct = default) { Calls.Add("trash " + fileId); if (fileId == Fail) throw new IOException("refused"); Assert.Equal(1, Docs.RemoveAll(d => d.Id == fileId)); return Task.CompletedTask; }
         public Task SetPropertyAsync(string fileId, string key, string value, CancellationToken ct = default)
         {
-            Assert.Equal(("DOCS", TranscriptDocs.FolderProperty), (fileId, key));
-            Calls.Add("set " + value);
+            Assert.Equal("DOCS", fileId);
             var at = Main.FindIndex(f => f.Id == fileId);
+            if (key == TranscriptDocs.TrashProperty) { Calls.Add("trash mark " + value); Main[at] = Main[at] with { DocsTrash = value }; return Task.CompletedTask; }
+            Assert.Equal(TranscriptDocs.FolderProperty, key);
+            Calls.Add("set " + value);
             Main[at] = Main[at] with { DocsMark = value };
             return Task.CompletedTask;
         }

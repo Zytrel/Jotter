@@ -1458,6 +1458,30 @@ public class MainPresenterTests : IDisposable
         Assert.Equal(5, form.Result.DocsAt);
     }
 
+    [Fact] public void Deleting_the_Google_Docs_is_only_kept_for_the_folder_it_was_asked_for()
+    {
+        DriveSettings Drive(bool docs) => new() { Enabled = true, RefreshTokenProtected = "token", TokenClientId = "c", FolderId = "folder", Docs = docs, DocsAt = 5 };
+        var form = new DriveForm(Drive(true), folder, _ => { });
+        Assert.True(form.AsksAboutDocs(true));
+        Assert.False(form.AsksAboutDocs(false));   // Drive is switched off as well
+        Assert.False(new DriveForm(Drive(false), folder, _ => { }).AsksAboutDocs(true));   // was off before
+        form.TrashDocs = true;
+        form.Docs = false;
+        Assert.True(form.Result.DocsTrash && form.Result.DocsAt > 5);
+        form.Docs = true;
+        Assert.False(form.Result.DocsTrash);
+        form.Result.FolderId = "";   // signed out
+        form.Docs = false;
+        Assert.False(form.Result.DocsTrash);
+        Assert.False(form.AsksAboutDocs(true));
+
+        var waiting = Drive(false);
+        waiting.DocsTrash = true;   // offline since: another visit to the dialog does not lose it
+        var later = new DriveForm(waiting, folder, _ => { });
+        later.Docs = false;
+        Assert.True(later.Result.DocsTrash);
+    }
+
     // ---- Delete old recordings ----
 
     const string Ancient = "2020-01-05 0900 - Ancient", Ancient2 = "2020-02-05 0900 - Ancient too";
