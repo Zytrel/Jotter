@@ -1,5 +1,4 @@
 using Jotter.Core;
-using Jotter.Desktop;
 
 namespace Jotter.Tests;
 

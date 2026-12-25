@@ -183,6 +183,62 @@ public class MainWindowTests(WpfApp app)
         Assert.Null(w.Marks.PointOf(0));
     });
 
+    [Fact] public void Marked_passages_are_only_measured_again_when_they_move() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist, "Heute beim Zahnarzt anrufen wegen der Montagsrunde („Montagsrunte“?). Vorher noch mit Frau („Kowalke“?) sprechen.");
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        await Ui.Until(() => w.Marks.PointOf(1) != null, "the marked passages are underlined");
+        await Ui.Settle();
+
+        // A playing recording moves its waveform with every frame, and each time the window is laid out: the lines stay as they are.
+        var (walks, passes, first) = (w.Marks.Walks, 0, w.Marks.PointOf(0)!.Value);
+        EventHandler count = (_, _) => passes++;
+        w.TranscriptBox.LayoutUpdated += count;
+        for (var i = 1; i <= 20; i++) { w.Wave.Progress = i / 40.0; w.UpdateLayout(); }
+        w.TranscriptBox.LayoutUpdated -= count;
+        Assert.True(passes >= 20, $"Only {passes} layout passes");
+        Assert.Equal(walks, w.Marks.Walks);
+        Assert.Equal(first, w.Marks.PointOf(0)!.Value);
+
+        // Larger letters push the passages along: the lines follow.
+        w.TranscriptBox.FontSize += 4;
+        await Ui.Until(() => w.Marks.Walks > walks && w.Marks.PointOf(0) is { } moved && moved != first, "the lines follow the larger letters");
+    });
+
+    // TEMPORARY, removed before the merge: what the walk through the letters costs per layout pass, read from the CI log.
+    [Fact] public void MEASURE_marks() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        var sentence = "Dann haben wir über die Planung für das nächste Quartal gesprochen, und Herr Kowalke („Kowalge“?) meinte, dass die Zahlen aus der Montagsrunde („Montagsrunte“?) noch nicht stimmen. ";
+        s.Note(Dentist, string.Concat(Enumerable.Repeat(sentence, 4)).TrimEnd());
+        s.Note(Milk, string.Concat(Enumerable.Repeat(sentence.Replace(" („Kowalge“?)", "").Replace(" („Montagsrunte“?)", ""), 4)).TrimEnd());
+        var w = await s.Start();
+        double Run(int n)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            for (var i = 1; i <= n; i++) { w.Wave.Progress = i % 2 == 0 ? 0.3 : 0.6; w.UpdateLayout(); }
+            return watch.Elapsed.TotalMilliseconds * 1000 / n;
+        }
+        w.NotesList.SelectedItem = Milk;
+        await Ui.Until(() => w.TranscriptBox.Text.Length > 100 && w.Marks.Passages.Count == 0, "the plain note shows");
+        await Ui.Settle();
+        Run(200);
+        var plain = Run(1000);
+        w.NotesList.SelectedItem = Dentist;
+        await Ui.Until(() => w.Marks.Passages.Count == 8 && w.Marks.PointOf(0) != null, "the marked note shows");
+        await Ui.Settle();
+        var inSight = Enumerable.Range(0, 8).Count(i => w.Marks.PointOf(i) != null);
+        Run(200);
+        var guarded = Run(1000);
+        TranscriptMarks.AlwaysWalk = true;
+        Run(200);
+        var walked = Run(1000);
+        TranscriptMarks.AlwaysWalk = false;
+        Assert.Fail($"MEASURED per layout pass in microseconds: no marks {plain:0.0}, 8 marks ({inSight} in sight) with the guard {guarded:0.0}, walking every letter {walked:0.0}");
+    });
+
     [Fact] public void A_transcript_held_by_another_program_does_not_end_the_app() => app.Run(async () =>
     {
         using var s = new Session(app);

@@ -22,7 +22,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Changed
 
-- Windows and Android: the waveform while recording looks like the one in the player. Quiet speech shows clearly, and the bars run evenly instead of jumping.
+- Android: the waveform while recording looks like the one in the player. Quiet speech shows clearly, and the bars run evenly instead of jumping.
 - Windows and Android: recordings are made in stereo when the microphone delivers it. Loudness is adjusted for both channels together.
 - Android: the logo on the start screen is slightly larger on tablets.
 - Android: a new recording shows in the list right away, also while Jotter syncs or transcribes another one.
@@ -42,7 +42,6 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Fixed
 
-- Windows: the settings open right away again instead of after a second or more.
 - Windows: saving an edited transcript no longer fails when the file is in use for a moment. If it cannot be saved, a message says so and the text stays.
 - Android: a second recording from the widget or the watch that arrives while the first one is being worked on is now processed (volume, silence, clicks) before it is transcribed, too.
 - Windows: titles and corrections from Anthropic and the larger Gemini models could fail or come back empty.

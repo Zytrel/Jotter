@@ -108,22 +108,50 @@ public sealed class TranscriptMarks : FrameworkElement
         Draw();
     }
 
+    /// <summary>Where a passage begins and ends in the text box.</summary>
+    readonly record struct Ends(Rect First, Rect Last)
+    {
+        /// <summary>Not laid out yet, or scrolled away above.</summary>
+        public bool Hidden => First.IsEmpty || Last.IsEmpty || Last.Bottom < 0;
+    }
+
+    List<Ends> placedEnds = [];
+    (List<UnclearPassage>? Passages, double Width, double Height, double FontSize, FontFamily? Font) placedFor;
+
+    internal static bool AlwaysWalk;   // TEMPORARY, for one measurement on the CI
+
+    /// <summary>How often the letters of the passages were asked for their places (for the tests).</summary>
+    internal int Walks { get; private set; }
+
     /// <summary>
     /// Asks the text box where the passages are now, letter by letter: a passage may wrap, and the line functions of the WPF
-    /// text box (GetCharacterIndexFromLineIndex) give wrong starts from the third line on.
+    /// text box (GetCharacterIndexFromLineIndex) give wrong starts from the third line on. That walk is left out while every
+    /// passage begins and ends where it did, in the same text and the same box: this runs after every layout pass of the
+    /// window, and a recording that plays or runs causes one with each frame.
     /// </summary>
     void Place()
     {
         if (box == null || passages.Count > 0 && !box.IsVisible) return;
-        var placed = new List<Piece>();
-        for (var i = 0; i < passages.Count; i++)
+        var ends = new List<Ends>(passages.Count);
+        foreach (var p in passages)
         {
+            var e = new Ends(box.GetRectFromCharacterIndex(p.Start), box.GetRectFromCharacterIndex(p.End - 1, true));
+            ends.Add(e);
+            if (!e.Hidden && e.First.Top > box.ActualHeight) break;   // this one and all after it are below
+        }
+        var now = (passages, box.ActualWidth, box.ActualHeight, box.FontSize, box.FontFamily);
+        if (!AlwaysWalk && placedFor == now && ends.SequenceEqual(placedEnds)) return;
+        (placedFor, placedEnds) = (now, ends);
+        Walks++;
+
+        var placed = new List<Piece>();
+        for (var i = 0; i < ends.Count; i++)
+        {
+            if (ends[i].Hidden) continue;
             var p = passages[i];
-            var (first, last) = (box.GetRectFromCharacterIndex(p.Start), box.GetRectFromCharacterIndex(p.End - 1, true));
-            if (first.IsEmpty || last.IsEmpty || last.Bottom < 0) continue;   // not laid out yet, or scrolled away above
-            if (first.Top > box.ActualHeight) break;   // this one and all after it are below
-            var from = first;
-            var to = first;
+            var from = ends[i].First;
+            if (from.Top > box.ActualHeight) break;
+            var to = from;
             for (var c = p.Start; c < p.End; c++)
             {
                 if (char.IsWhiteSpace(text[c])) continue;   // the space a line wraps at stays without a line

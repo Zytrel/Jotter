@@ -22,7 +22,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Geändert
 
-- Windows und Android: Die Wellenform beim Aufnehmen sieht aus wie die im Player. Leise Sprache ist gut zu sehen, und die Balken laufen gleichmäßig statt zu springen.
+- Android: Die Wellenform beim Aufnehmen sieht aus wie die im Player. Leise Sprache ist gut zu sehen, und die Balken laufen gleichmäßig statt zu springen.
 - Windows und Android: Aufnahmen werden in Stereo gemacht, wenn das Mikrofon Stereo liefert. Die Lautstärke wird für beide Kanäle gemeinsam angepasst.
 - Android: Das Logo auf dem Startbildschirm ist auf Tablets etwas größer.
 - Android: Eine neue Aufnahme steht sofort in der Liste, auch während Jotter abgleicht oder eine andere transkribiert.
@@ -42,7 +42,6 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Behoben
 
-- Windows: Die Einstellungen öffnen sich wieder sofort statt erst nach einer Sekunde oder mehr.
 - Windows: Das Speichern eines bearbeiteten Transkripts scheitert nicht mehr, wenn die Datei kurz in Gebrauch ist. Geht es doch nicht, sagt das eine Meldung, und der Text bleibt stehen.
 - Android: Auch eine zweite Aufnahme über Widget oder Uhr, die während der Arbeit an der ersten dazukommt, wird jetzt vor dem Transkribieren bearbeitet (Lautstärke, Stille, Klicks).
 - Windows: Titel und Korrekturen von Anthropic und den größeren Gemini-Modellen konnten fehlschlagen oder leer zurückkommen.
