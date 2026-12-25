@@ -6,7 +6,7 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
-## Unreleased
+## 1.2.1-Alpha1 (2026-12-25)
 
 ### Neu
 
@@ -41,12 +41,9 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Solange die App offen ist, sieht sie wie Windows alle 2 Minuten in Google Drive nach. Änderungen von anderen Geräten erscheinen so, ohne die App zu verlassen. Gibt es in Drive nichts Neues, ist das nur eine kleine Anfrage.
 - Android: Im Hintergrund gleicht die App etwa alle 30 Minuten mit Google Drive ab statt einmal pro Stunde.
 - Android: Die Liste der Aufnahmen ist beim Start der App sofort da, statt sich erst nach einem Moment zu füllen. Was sich bei geschlossener App geändert hat, erscheint einen Moment später.
-- Uhr: Mit „Kompletter Sync“ und vielen Aufnahmen baut sich die Liste nach einer Änderung schneller neu auf, zum Beispiel beim Schließen des Players.
-- Uhr: Mit „Kompletter Sync“ schickt das Handy Titel und Transkripte vieler Aufnahmen gebündelt in wenigen Nachrichten statt einzeln, die erste Liste kommt dadurch schneller an. Braucht die neue Handy- und Uhr-App; ist nur eine von beiden aktualisiert, läuft es wie bisher.
 - Uhr: Der Mülleimer neben dem Aufnahmeknopf ist wieder golden, in der App und auf der Kachel; rot ist er nur dort, wo nachgefragt wird.
 - Windows und Android: Die Balken der Wellenform sind sanft schattiert: in der Mitte voll, nach oben und unten laufen sie aus. Leise Stellen bleiben so sichtbar wie bisher.
 - Uhr: Am Ende einer Aufnahme läuft der Ring im Player oben weich aus, statt zurückzuspringen.
-- Uhr: Kommt das Audio vom Handy, geht der kreisende Ring beim Start der Wiedergabe fließend in den Positionsring über, statt zu verschwinden.
 - Android: Die Knöpfe für 5 Sekunden zurück und vor im Player sind grau wie die Symbole oben in der Notiz.
 
 ### Behoben
@@ -64,7 +61,6 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: Die geöffnete Notiz bleibt offen, wenn sie zwischendurch einen anderen Namen bekommt, durch einen Lauf oder von einem anderen Gerät. Was du in ihr getippt hast, bleibt und lässt sich speichern. Bisher schloss sich die Seite, und Getipptes ließ sich nicht mehr speichern.
 - Android: Die Aufnahmen werden nicht mehr alle ungelesen, nachdem der Audio-Ordner einen Moment lang nicht lesbar war.
 - Android: Eine Aufnahme von der Uhr oder vom Handy, die gerade in den Audio-Ordner geschrieben wird, wenn die App endet, hinterlässt dort keine angeschnittene Datei mehr und taucht danach auch nicht doppelt auf.
-- Uhr: Die Rückfrage beim Ausschalten von „Kompletter Sync“ hat jetzt ein X zum Abbrechen. Bisher schalteten beide Knöpfe ihn aus, und Aufnahmen verschwanden so oder so von der Uhr.
 - Windows: Die Notizliste flackert nicht mehr, wenn eine Aufnahme gelöscht wird, dazukommt oder umbenannt wird, und die offene Notiz bleibt dabei unverändert.
 
 ## 1.1.4-Alpha2 (2026-12-24)

@@ -6,7 +6,7 @@ Native Kotlin app (Jetpack Compose) in [`android/`](../android). Mobile is cloud
 
 ## What it does
 
-- Always dark, one list of notes grouped by date (Today, This week, ...) with title, date, duration and size, and search. A gold record button opens the recording screen (pause, discard, save); recording continues with the screen off and a notification shows it and can stop it. Recordings are AAC `.m4a`, mono, 64 kbit/s.
+- Dark or light ("Theme" under Settings > Advanced and troubleshooting; a new installation follows the system). On tablets and a phone held sideways the list stays on the left and the note stands beside it. One list of notes grouped by date (Today, This week, ...) with title, date, duration and size, and search. A gold record button opens the recording screen (pause, discard, save); recording continues with the screen off and a notification shows it and can stop it. Recordings are AAC `.m4a`, mono, 64 kbit/s.
 - The note screen has the transcript and a player with a waveform colored by loudness (play, 5 seconds back and forward, speed); rename, share and delete are in the menu.
 - Optional Google Drive sync, see [android-google-drive.md](android-google-drive.md).
 - You choose an audio folder (Storage Access Framework). While the app is open it transcribes recordings that have no proper name yet, writes `<name>.txt` next to them and renames them to `YYYY-MM-DD HHmm (n) - Title.m4a` (the counter only appears from the second recording in a minute).
@@ -16,7 +16,7 @@ Native Kotlin app (Jetpack Compose) in [`android/`](../android). Mobile is cloud
 - English by default, German available (system language or Android's per-app language setting).
 - Recordings from the Wear OS app arrive through the protocol in [wear-protocol.md](wear-protocol.md).
 
-Not yet: loudness normalization, other providers than OpenAI-compatible ones, background processing (it only runs while the app is open).
+Not yet: other providers than OpenAI-compatible ones, local transcription.
 
 ## Build and install
 

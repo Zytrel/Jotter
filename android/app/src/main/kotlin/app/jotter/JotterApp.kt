@@ -154,6 +154,9 @@ fun JotterApp(vm: MainViewModel) {
     var stored by rememberSaveable { mutableStateOf(Screen.Main) }
     // Beside the list there is always room for the chosen note: it shows wherever a phone would show the list alone.
     val screen = if (panes && stored == Screen.Main && state.selectedKey != null) Screen.Detail else stored
+    // That note is what is on screen then: turned upright (one pane again) the phone goes on showing it, with its player.
+    // It used to show the list alone there, and a recording that was playing went on unseen.
+    LaunchedEffect(panes, stored, state.selectedKey) { if (panes && stored == Screen.Main && state.selectedKey != null) stored = Screen.Detail }
     // Lives outside the screens, so the list is where it was after coming back from a note.
     val listState = rememberLazyListState()
     var page by rememberSaveable { mutableStateOf(SettingsPage.Tuning) }
