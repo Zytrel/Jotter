@@ -16,6 +16,7 @@ import app.jotter.core.NoteNaming
 import app.jotter.core.OutageWatch
 import app.jotter.core.PeakStore
 import app.jotter.data.TranscriptSources
+import app.jotter.data.WatchEraser
 import app.jotter.data.WatchReturn
 import app.jotter.data.WearProcessWorker
 import app.jotter.data.AudioAction
@@ -177,7 +178,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { WearProcessWorker.received.collect { refresh(process = true) } }
         // "Full sync" on the watch: a recording deleted there was deleted here too.
         viewModelScope.launch {
-            app.jotter.data.WatchEraser.erased.collect { key ->
+            WatchEraser.erased.collect { key ->
                 if (player.state.value.key == key) player.release()
                 if (_state.value.selectedKey == key) select(null)
                 refresh(process = false)
