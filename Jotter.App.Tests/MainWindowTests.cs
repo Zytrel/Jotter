@@ -236,7 +236,7 @@ public class MainWindowTests(WpfApp app)
         Run(5);
         var walked = Run(40);
         TranscriptMarks.AlwaysWalk = false;
-        Assert.Fail($"MEASURED per layout pass in microseconds: no marks {plain:0.0}, 8 marks ({inSight} in sight) with the guard {guarded:0.0}, walking every letter {walked:0.0}");
+        Assert.Fail($"MEASURED per layout pass in microseconds: no marks {plain:0.0}, 8 marks ({inSight} in sight) left where they are {guarded:0.0}, placed anew {walked:0.0}");
     });
 
     [Fact] public void A_transcript_held_by_another_program_does_not_end_the_app() => app.Run(async () =>

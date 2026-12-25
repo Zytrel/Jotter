@@ -115,23 +115,38 @@ public sealed class TranscriptMarks : FrameworkElement
         public bool Hidden => First.IsEmpty || Last.IsEmpty || Last.Bottom < 0;
     }
 
+    /// <summary>What decides where the letters stand in the box.</summary>
+    readonly record struct Scene(List<UnclearPassage> Passages, double Width, double Height, double FontSize, FontFamily Font,
+        double Across, double Down, double ExtentWidth, double ExtentHeight, double ViewWidth, double ViewHeight);
+
+    Scene? placedIn;
     List<Ends> placedEnds = [];
-    (List<UnclearPassage>? Passages, double Width, double Height, double FontSize, FontFamily? Font) placedFor;
+    long askedAt;
+
+    /// <summary>With nothing changed that is known to move text, the box is still asked this often (milliseconds) whether the passages are where they were.</summary>
+    const int AskAgainAfter = 250;
 
     internal static bool AlwaysWalk;   // TEMPORARY, for one measurement on the CI
 
-    /// <summary>How often the letters of the passages were asked for their places (for the tests).</summary>
+    /// <summary>How often the passages were placed anew (for the tests).</summary>
     internal int Walks { get; private set; }
 
     /// <summary>
-    /// Asks the text box where the passages are now, letter by letter: a passage may wrap, and the line functions of the WPF
-    /// text box (GetCharacterIndexFromLineIndex) give wrong starts from the third line on. That walk is left out while every
-    /// passage begins and ends where it did, in the same text and the same box: this runs after every layout pass of the
-    /// window, and a recording that plays or runs causes one with each frame.
+    /// Asks the text box where the passages are now: a passage may wrap, and the line functions of the WPF text box
+    /// (GetCharacterIndexFromLineIndex) give wrong starts from the third line on, so one that wraps is asked letter by letter.
+    /// This runs after every layout pass of the window, and a recording that plays or runs causes one with each frame, while
+    /// every answer of the text box costs a good part of a millisecond. So nothing is asked while text, size and scroll position
+    /// are the same (only a few times a second, in case something else moved the text), and the passages are only placed
+    /// anew when one of them begins or ends somewhere else.
     /// </summary>
     void Place()
     {
         if (box == null || passages.Count > 0 && !box.IsVisible) return;
+        var scene = new Scene(passages, box.ActualWidth, box.ActualHeight, box.FontSize, box.FontFamily,
+            box.HorizontalOffset, box.VerticalOffset, box.ExtentWidth, box.ExtentHeight, box.ViewportWidth, box.ViewportHeight);
+        var now = Environment.TickCount64;
+        if (!AlwaysWalk && scene == placedIn && now - askedAt < AskAgainAfter) return;
+        askedAt = now;
         var ends = new List<Ends>(passages.Count);
         foreach (var p in passages)
         {
@@ -139,9 +154,8 @@ public sealed class TranscriptMarks : FrameworkElement
             ends.Add(e);
             if (!e.Hidden && e.First.Top > box.ActualHeight) break;   // this one and all after it are below
         }
-        var now = (passages, box.ActualWidth, box.ActualHeight, box.FontSize, box.FontFamily);
-        if (!AlwaysWalk && placedFor == now && ends.SequenceEqual(placedEnds)) return;
-        (placedFor, placedEnds) = (now, ends);
+        if (!AlwaysWalk && scene == placedIn && ends.SequenceEqual(placedEnds)) return;
+        (placedIn, placedEnds) = (scene, ends);
         Walks++;
 
         var placed = new List<Piece>();
@@ -149,8 +163,10 @@ public sealed class TranscriptMarks : FrameworkElement
         {
             if (ends[i].Hidden) continue;
             var p = passages[i];
-            var from = ends[i].First;
+            var (from, last) = ends[i];
             if (from.Top > box.ActualHeight) break;
+            // On one line, as most are: where it begins and ends says it all.
+            if (Math.Abs(last.Top - from.Top) <= 1 && !char.IsWhiteSpace(text[p.End - 1])) { Add(i, from, last); continue; }
             var to = from;
             for (var c = p.Start; c < p.End; c++)
             {
