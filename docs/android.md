@@ -2,7 +2,7 @@ English | [Deutsch](android.de.md)
 
 # Jotter for Android (alpha)
 
-Native Kotlin app (Jetpack Compose) in [`android/`](../android). Mobile is cloud-only: recordings are sent to an OpenAI-compatible provider (Groq, OpenAI or a custom endpoint) for transcription and titles. Debug builds only, signed with the shared public debug key in [`signing/`](../signing).
+Native Kotlin app (Jetpack Compose) in [`android/`](../android). Mobile is cloud-only: recordings are sent to an online provider for transcription and titles, chosen separately (Groq, Google Gemini, OpenAI, Anthropic for titles only, AssemblyAI and Deepgram for transcription only, or a custom OpenAI-compatible endpoint). Debug builds only, signed with the shared public debug key in [`signing/`](../signing).
 
 ## What it does
 
@@ -16,7 +16,7 @@ Native Kotlin app (Jetpack Compose) in [`android/`](../android). Mobile is cloud
 - English by default, German available (system language or Android's per-app language setting).
 - Recordings from the Wear OS app arrive through the protocol in [wear-protocol.md](wear-protocol.md).
 
-Not yet: other providers than OpenAI-compatible ones, local transcription.
+Not yet: local transcription.
 
 ## Build and install
 

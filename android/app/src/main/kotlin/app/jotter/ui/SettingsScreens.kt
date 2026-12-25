@@ -83,6 +83,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -424,44 +425,34 @@ private fun SilenceRow(checked: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
+/** What the cloud service does on top (who transcribes, who writes the titles), and below it key and models of one provider at a time. */
 @Composable
 fun CloudSettings(state: UiState, vm: MainViewModel) {
     val s = state.settings
-    var key by remember(s.provider) { mutableStateOf("") }
     // Switched off, the service's settings stay in view (greyed out), so it is clear what switching on brings back.
     val on = s.useCloud
+    var accessId by rememberSaveable { mutableStateOf(s.provider.id) }
+    // Choosing a provider for a task shows its access right below, as in the Windows app.
+    fun show(provider: ApiProvider) {
+        accessId = provider.id
+        if (provider !in state.models) vm.checkProvider(provider)
+    }
     Page {
         SwitchRow(stringResource(R.string.use_cloud), s.useCloud, stringResource(R.string.cloud_note)) { v -> vm.updateSettings { it.copy(useCloud = v) } }
         HorizontalDivider()
         Choice(
-            stringResource(R.string.provider), s.provider.id,
-            ApiProvider.entries.map { it.id to it.displayName },
+            stringResource(R.string.cloud_transcription), s.provider.id,
+            ApiProvider.entries.filter { it.transcribes }.map { it.id to it.displayName },
             enabled = on,
-        ) { id -> vm.updateSettings { it.copy(provider = ApiProvider.fromId(id)) } }
-        if (s.provider == ApiProvider.CUSTOM) {
-            OutlinedTextField(s.customUrl, { v -> vm.updateSettings { it.copy(customUrl = v) } }, label = { Text(stringResource(R.string.endpoint)) }, singleLine = true, enabled = on, modifier = Modifier.fillMaxWidth())
-        }
-        // Not tied to the main switch, so switching it doesn't make the page jump.
-        val rejected = state.hasKey && state.keyState == KeyState.Rejected
-        OutlinedTextField(
-            value = key, onValueChange = { key = it }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
-            label = { Text(stringResource(R.string.api_key)) },
-            placeholder = { if (state.hasKey) Text(stringResource(R.string.key_saved)) },
-            isError = rejected,
-            enabled = on,
-            supportingText = if (rejected) { { Text(stringResource(R.string.key_rejected, s.provider.displayName)) } } else null,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { vm.saveKey(s.provider, key); key = "" }, enabled = on && key.isNotBlank()) { Text(stringResource(R.string.save_key)) }
-            if (state.hasKey) OutlinedButton(onClick = { vm.saveKey(s.provider, "") }, enabled = on) { Text(stringResource(R.string.remove_key)) }
-        }
-        HorizontalDivider()
-        ModelChoice(stringResource(R.string.transcribe_model), s.transcribeModel, s.provider, state.models, transcription = true, enabled = on) { v ->
-            vm.updateSettings { it.copy(transcribeModel = v) }
-        }
-        ModelChoice(stringResource(R.string.text_model), s.textModel, s.provider, state.models, transcription = false, enabled = on) { v ->
-            vm.updateSettings { it.copy(textModel = v) }
+        ) { id -> vm.updateSettings { it.copy(provider = ApiProvider.fromId(id)) }; accessId = id }
+        SwitchRow(stringResource(R.string.ai_titles), s.aiTitles, stringResource(R.string.ai_titles_note), enabled = on) { v -> vm.updateSettings { it.copy(aiTitles = v) } }
+        Choice(
+            stringResource(R.string.cloud_titles), s.textProvider.id,
+            ApiProvider.entries.filter { it.texts }.map { it.id to it.displayName },
+            enabled = on && s.aiTitles,
+        ) { id -> vm.updateSettings { it.copy(textProvider = ApiProvider.fromId(id)) }; accessId = id }
+        if (on && s.aiTitles && s.textProvider != s.provider && s.textProvider != ApiProvider.CUSTOM && s.textProvider !in state.keys) {
+            Text(stringResource(R.string.titles_key_missing, s.textProvider.displayName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
         Choice(
             stringResource(R.string.speech_language), s.language,
@@ -469,9 +460,59 @@ fun CloudSettings(state: UiState, vm: MainViewModel) {
             enabled = on,
         ) { code -> vm.updateSettings { it.copy(language = code) } }
         HorizontalDivider()
-        SwitchRow(stringResource(R.string.ai_titles), s.aiTitles, stringResource(R.string.ai_titles_note), enabled = on) { v -> vm.updateSettings { it.copy(aiTitles = v) } }
+        ProviderAccess(state, vm, ApiProvider.fromId(accessId), onShow = ::show)
     }
 }
+
+/** Address (own server only), key and models of [provider]. */
+@Composable
+private fun ProviderAccess(state: UiState, vm: MainViewModel, provider: ApiProvider, onShow: (ApiProvider) -> Unit) {
+    val s = state.settings
+    val on = s.useCloud
+    var key by remember(provider) { mutableStateOf("") }
+    var help by rememberSaveable { mutableStateOf(false) }
+    Text(stringResource(R.string.provider_access), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    Choice(
+        stringResource(R.string.provider), provider.id,
+        ApiProvider.entries.map { it.id to it.displayName },
+        enabled = on,
+    ) { id -> onShow(ApiProvider.fromId(id)) }
+    if (provider == ApiProvider.CUSTOM) {
+        OutlinedTextField(s.customUrl, { v -> vm.updateSettings { it.copy(customUrl = v) } }, label = { Text(stringResource(R.string.endpoint)) }, singleLine = true, enabled = on, modifier = Modifier.fillMaxWidth())
+    }
+    // Not tied to the main switch, so switching it doesn't make the page jump.
+    val saved = provider in state.keys
+    val rejected = saved && state.keyStates[provider] == KeyState.Rejected
+    OutlinedTextField(
+        value = key, onValueChange = { key = it }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+        label = { Text(stringResource(R.string.api_key)) },
+        placeholder = { if (saved) Text(stringResource(R.string.key_saved)) },
+        isError = rejected,
+        enabled = on,
+        supportingText = if (rejected) { { Text(stringResource(R.string.key_rejected, provider.displayName)) } } else null,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    // Readable before the service is switched on, too: a key is what one needs first.
+    LinkText(stringResource(R.string.key_help)) { help = true }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { vm.saveKey(provider, key); key = "" }, enabled = on && key.isNotBlank()) { Text(stringResource(R.string.save_key)) }
+        if (saved) OutlinedButton(onClick = { vm.saveKey(provider, "") }, enabled = on) { Text(stringResource(R.string.remove_key)) }
+    }
+    val listed = state.models[provider].orEmpty()
+    if (provider.transcribes) {
+        ModelChoice(stringResource(R.string.transcribe_model), s.transcribeModels[provider].orEmpty(), provider, listed, transcription = true, enabled = on) { v ->
+            vm.updateSettings { it.copy(transcribeModels = it.transcribeModels.with(provider, v)) }
+        }
+    }
+    if (provider.texts) {
+        ModelChoice(stringResource(R.string.text_model), s.textModels[provider].orEmpty(), provider, listed, transcription = false, enabled = on) { v ->
+            vm.updateSettings { it.copy(textModels = it.textModels.with(provider, v)) }
+        }
+    }
+    if (help) ApiKeyHelpDialog { help = false }
+}
+
+private fun Map<ApiProvider, String>.with(provider: ApiProvider, model: String) = if (model.isEmpty()) this - provider else this + (provider to model)
 
 /**
  * The model for one task: the provider's default first, then what the provider lists for this key (the built-in list
@@ -487,10 +528,11 @@ private fun ModelChoice(label: String, selected: String, provider: ApiProvider, 
         OutlinedTextField(selected, { v -> onSelect(v.trim()) }, singleLine = true, enabled = enabled, modifier = Modifier.fillMaxWidth(), label = { Text(label) }, placeholder = { Text(default) })
         return
     }
-    val options = listOf("" to stringResource(R.string.model_default, default)) +
+    val byProvider = stringResource(R.string.model_provider_default)   // the provider picks the model itself
+    val options = listOf("" to if (default.isEmpty()) byProvider else stringResource(R.string.model_default, default)) +
         (listOfNotNull(selected.takeIf { it.isNotEmpty() && it !in models }) + models).filter { it != default }.map { it to it }
     // The pill shows the plain model name; the menu says which one is the default.
-    Choice(label, if (selected == default) "" else selected, options, enabled = enabled, selectedText = selected.ifEmpty { default }, onSelect = onSelect)
+    Choice(label, if (selected == default) "" else selected, options, enabled = enabled, selectedText = selected.ifEmpty { default.ifEmpty { byProvider } }, onSelect = onSelect)
 }
 
 /** The "Recently deleted" folder: restore a recording or remove it for good. */
