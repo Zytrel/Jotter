@@ -108,40 +108,40 @@ public sealed class TranscriptMarks : FrameworkElement
         Draw();
     }
 
-    /// <summary>Asks the text box where the passages are now; only the lines on screen are looked at.</summary>
+    /// <summary>
+    /// Asks the text box where the passages are now, letter by letter: a passage may wrap, and the line functions of the WPF
+    /// text box (GetCharacterIndexFromLineIndex) give wrong starts from the third line on.
+    /// </summary>
     void Place()
     {
         if (box == null || passages.Count > 0 && !box.IsVisible) return;
         var placed = new List<Piece>();
-        if (passages.Count > 0)
+        for (var i = 0; i < passages.Count; i++)
         {
-            var (first, last) = (box.GetFirstVisibleLineIndex(), box.GetLastVisibleLineIndex());
-            if (first < 0 || last < 0) return;   // no layout yet: asked again after the next one
-            var from = box.GetCharacterIndexFromLineIndex(first);
-            var to = box.GetCharacterIndexFromLineIndex(last) + box.GetLineLength(last);
-            for (var i = 0; i < passages.Count; i++)
+            var p = passages[i];
+            var (first, last) = (box.GetRectFromCharacterIndex(p.Start), box.GetRectFromCharacterIndex(p.End - 1, true));
+            if (first.IsEmpty || last.IsEmpty || last.Bottom < 0) continue;   // not laid out yet, or scrolled away above
+            if (first.Top > box.ActualHeight) break;   // this one and all after it are below
+            var from = first;
+            var to = first;
+            for (var c = p.Start; c < p.End; c++)
             {
-                var p = passages[i];
-                if (p.End <= from) continue;
-                if (p.Start >= to) break;
-                var (top, bottom) = (box.GetLineIndexFromCharacterIndex(Math.Max(p.Start, from)), box.GetLineIndexFromCharacterIndex(Math.Min(p.End, to) - 1));
-                for (var line = Math.Max(top, 0); line <= bottom; line++)
-                {
-                    var lineStart = box.GetCharacterIndexFromLineIndex(line);
-                    var start = Math.Max(p.Start, lineStart);
-                    var end = Math.Min(p.End, lineStart + box.GetLineLength(line));
-                    while (end > start && char.IsWhiteSpace(text[end - 1])) end--;   // the space a line wraps at
-                    if (end <= start) continue;
-                    var left = box.GetRectFromCharacterIndex(start);
-                    var right = box.GetRectFromCharacterIndex(end - 1, true);
-                    if (left.IsEmpty || right.IsEmpty || right.X <= left.X) continue;
-                    placed.Add(new(i, new Rect(left.X, left.Y, right.X - left.X, left.Height)));
-                }
+                if (char.IsWhiteSpace(text[c])) continue;   // the space a line wraps at stays without a line
+                var left = box.GetRectFromCharacterIndex(c);
+                if (left.IsEmpty) continue;
+                if (Math.Abs(left.Top - from.Top) > 1) { Add(i, from, to); from = left; }
+                to = box.GetRectFromCharacterIndex(c, true);
             }
+            Add(i, from, to);
         }
         if (placed.SequenceEqual(pieces)) return;
         pieces = placed;
         Draw();
+
+        void Add(int passage, Rect from, Rect to)
+        {
+            if (!to.IsEmpty && to.X > from.X) placed.Add(new(passage, new Rect(from.X, from.Y, to.X - from.X, from.Height)));
+        }
     }
 
     void Draw()
