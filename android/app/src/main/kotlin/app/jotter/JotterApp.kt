@@ -27,6 +27,7 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.jotter.audio.Recorder
@@ -65,6 +66,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -91,7 +94,9 @@ import app.jotter.core.NoteNaming
 import app.jotter.ui.DeleteDialog
 import app.jotter.ui.NotesList
 import app.jotter.ui.CloudIndicator
+import app.jotter.ui.NotesFilterRow
 import app.jotter.ui.NotesTopBar
+import androidx.compose.ui.platform.LocalFocusManager
 import app.jotter.ui.PlayerBar
 import app.jotter.ui.Gold
 import androidx.compose.foundation.BorderStroke
@@ -104,6 +109,7 @@ import app.jotter.ui.Serif
 import app.jotter.ui.formatDuration
 import app.jotter.ui.rememberRecordStarter
 import android.content.ActivityNotFoundException
+import android.os.TransactionTooLargeException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -161,7 +167,12 @@ fun JotterApp(vm: MainViewModel) {
     var trashReturn by rememberSaveable { mutableStateOf(Screen.Main) }
     // Where "back" goes from a settings page: the settings list, or the note that led there.
     var pageReturn by rememberSaveable { mutableStateOf(Screen.Settings) }
-    var query by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var unreadOnly by rememberSaveable { mutableStateOf(false) }
+    var starredOnly by rememberSaveable { mutableStateOf(false) }
+    // Opened from the filtered list beside it: the note stays listed although it is read now, until a filter is switched.
+    var keepOpen by rememberSaveable { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     var sort by rememberSaveable { mutableStateOf(SortOrder.Newest) }
     val snackbar = remember { SnackbarHostState() }
     // Recordings may still be on their way: the folder is not read yet, or it is empty and Drive is filling it for the first time.
@@ -247,15 +258,15 @@ fun JotterApp(vm: MainViewModel) {
     }
     // A tap in the list. Beside the note the list stays in reach while text is typed: that text is not dropped without asking.
     fun open(key: String) {
+        focus.clearFocus()   // done searching: the keyboard makes room for the note
         val unsaved = draft != null && draft != state.transcript
         when {
             unsaved && key == state.selectedKey -> stored = Screen.Detail
             unsaved -> { openAfterDiscard = key; confirmDiscard = true }
-            else -> { draft = null; vm.select(key); stored = Screen.Detail }
+            else -> { draft = null; keepOpen = true; vm.select(key); stored = Screen.Detail }
         }
     }
     BackHandler(enabled = screen != Screen.Main || opening != null) { back() }
-    BackHandler(enabled = screen == Screen.Main && query != null) { query = null }
 
     if (confirmDiscard) {
         AlertDialog(
@@ -268,7 +279,7 @@ fun JotterApp(vm: MainViewModel) {
                         confirmDiscard = false
                         openAfterDiscard = null
                         draft = null
-                        if (next != null) { vm.select(next); stored = Screen.Detail } else back()
+                        if (next != null) { keepOpen = true; vm.select(next); stored = Screen.Detail } else back()
                     },
                 ) {
                     Text(stringResource(R.string.discard))
@@ -284,8 +295,6 @@ fun JotterApp(vm: MainViewModel) {
     val listBar: @Composable (Dp?) -> Unit = { paneWidth ->
         NotesTopBar(
             count = if (listLoading) null else state.notes.size,
-            query = query,
-            onQuery = { query = it },
             sort = sort,
             onSort = { sort = it },
             cloud = CloudIndicator.of(drive, online),
@@ -297,6 +306,26 @@ fun JotterApp(vm: MainViewModel) {
             onSettings = { stored = Screen.Settings },
             paneWidth = paneWidth,
         )
+        // Without a folder there is no list to look through.
+        if (state.settings.folderSet && !state.folderLost) {
+            fun filter(change: () -> Unit) {
+                keepOpen = false
+                change()
+                listState.requestScrollToItem(0)
+            }
+            NotesFilterRow(
+                query = query,
+                onQuery = { query = it },
+                unread = state.notes.count { it.unread },
+                unreadOnly = unreadOnly,
+                onUnreadOnly = { on -> filter { unreadOnly = on } },
+                starredOnly = starredOnly,
+                onStarredOnly = { on -> filter { starredOnly = on } },
+                short = Panes.shortFilters(paneWidth?.value?.toInt() ?: windowWidth, LocalDensity.current.fontScale),
+                inPane = paneWidth != null,
+                backClears = screen == Screen.Main,
+            )
+        }
     }
     // Beside a running recording the list steps back, and its record button makes room for the recording's own buttons.
     val besideRecording = panes && shown == Screen.Record
@@ -306,7 +335,9 @@ fun JotterApp(vm: MainViewModel) {
             Column(Modifier.fillMaxSize().alpha(listAlpha)) {
                 FolderHints(state, onSettings = { page = SettingsPage.Files; stored = Screen.SettingsPage })
                 NotesList(
-                    state, vm, listLoading, query.orEmpty(), sort, listState,
+                    state, vm, listLoading, query, sort, listState,
+                    unreadOnly, starredOnly,
+                    keepKey = state.selectedKey.takeIf { panes && keepOpen },
                     inPane = panes,
                     selectedKey = if (shown == Screen.Detail) detail.selectedKey else null,
                     onOpen = { open(it) },
@@ -342,7 +373,10 @@ fun JotterApp(vm: MainViewModel) {
         when (which) {
             Screen.Record, Screen.Main -> { }
             // Beside the list there is nothing to go back to.
-            Screen.Detail -> NoteTopBar(detail, vm, audioMark = drive.audio[detail.selected?.fileName]?.letters.orEmpty(), onBack = if (panes) null else { { back() } })
+            Screen.Detail -> NoteTopBar(
+                detail, vm, transcript = if (opening != null) detail.transcript else draft ?: state.transcript,
+                audioMark = drive.audio[detail.selected?.fileName]?.letters.orEmpty(), onBack = if (panes) null else { { back() } },
+            )
             else -> {
                 val categoriesBeside = settingsBeside && which != Screen.Trash
                 TopAppBar(
@@ -483,14 +517,31 @@ private fun FolderHints(state: UiState, onSettings: () -> Unit) {
     }
 }
 
-/** Back (not beside the list, where [onBack] is null), and what can be done with the open note: transcribe again, star, info, share, delete. */
+/**
+ * Back (not beside the list, where [onBack] is null), and what can be done with the open note: transcribe again, star, info,
+ * share, delete. Share asks whether the text or the recording goes out; without a [transcript] it is the recording right away.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NoteTopBar(state: UiState, vm: MainViewModel, audioMark: String, onBack: (() -> Unit)?) {
+private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, audioMark: String, onBack: (() -> Unit)?) {
     val context = LocalContext.current
     val note = state.selected
     var deleteOpen by remember { mutableStateOf(false) }
     var infoOpen by remember(state.selectedKey) { mutableStateOf(false) }
+    var shareOpen by remember(state.selectedKey) { mutableStateOf(false) }
+    fun shareAudio() {
+        val intent = note?.let { vm.shareIntent(it.key) } ?: return
+        try { context.startActivity(intent) } catch (_: ActivityNotFoundException) { }
+    }
+    fun shareText() {
+        if (note == null) return
+        try {
+            context.startActivity(vm.shareTextIntent(note.title, transcript))
+        } catch (_: ActivityNotFoundException) {
+        } catch (e: RuntimeException) {
+            if (e.cause is TransactionTooLargeException) vm.showShareTooLong() else throw e
+        }
+    }
     TopAppBar(
         title = { },
         navigationIcon = {
@@ -508,13 +559,15 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, audioMark: String, onB
                 else Icon(Icons.Outlined.StarOutline, stringResource(R.string.star_add))
             }
             IconButton(onClick = { infoOpen = true }, enabled = note != null) { Icon(Icons.Outlined.Info, stringResource(R.string.info)) }
-            IconButton(
-                onClick = {
-                    val intent = note?.let { vm.shareIntent(it.key) }
-                    if (intent != null) try { context.startActivity(intent) } catch (_: ActivityNotFoundException) { }
-                },
-                enabled = note != null,
-            ) { Icon(Icons.Filled.Share, stringResource(R.string.share)) }
+            Box {
+                IconButton(onClick = { if (transcript.isBlank()) shareAudio() else shareOpen = true }, enabled = note != null) {
+                    Icon(Icons.Filled.Share, stringResource(R.string.share))
+                }
+                DropdownMenu(expanded = shareOpen, onDismissRequest = { shareOpen = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.share_text)) }, onClick = { shareOpen = false; shareText() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.share_audio)) }, onClick = { shareOpen = false; shareAudio() })
+                }
+            }
             IconButton(onClick = { if (note?.starred == true) vm.showStarredHint() else deleteOpen = true }, enabled = note != null) { Icon(Icons.Filled.Delete, stringResource(R.string.delete)) }
         },
     )

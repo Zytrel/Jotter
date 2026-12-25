@@ -224,12 +224,12 @@ public sealed class GeminiTranscriber(ApiEndpoint ep, string language, HttpClien
         var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(body) };
         req.Headers.Add("x-goog-api-key", ep.Key);
         var resp = await ApiTranscriber.SendAsync(client, req, ep, "Gemini API", ct);
-        return JsonNode.Parse(resp)?["candidates"]?[0]?["content"]?["parts"]?[0]?["text"]?.GetValue<string>()?.Trim()
+        return ApiTextClient.GeminiText(JsonNode.Parse(resp))?.Trim()
                ?? throw new InvalidOperationException("Gemini returned no text.");
     }
 }
 
-/// <summary>Deepgram pre-recorded audio: raw audio body to /listen.</summary>
+/// <summary>Deepgram pre-recorded audio: raw audio body to /listen. Every request opts out of its model improvement program (mip_opt_out).</summary>
 public sealed class DeepgramTranscriber(ApiEndpoint ep, string language, HttpClient? http = null, Action<ProgressInfo>? report = null) : ITranscriber
 {
     readonly HttpClient client = http ?? ApiHttp.Create(TimeSpan.FromMinutes(5));
@@ -237,7 +237,7 @@ public sealed class DeepgramTranscriber(ApiEndpoint ep, string language, HttpCli
     public async Task<string> TranscribeAsync(Stream wav16kMono, CancellationToken ct = default)
     {
         var lang = language == "auto" ? "detect_language=true" : "language=" + Uri.EscapeDataString(language);
-        var url = new Uri(ep.Url("listen").ToString() + $"?model={Uri.EscapeDataString(ep.Model)}&smart_format=true&{lang}");
+        var url = new Uri(ep.Url("listen").ToString() + $"?model={Uri.EscapeDataString(ep.Model)}&smart_format=true&mip_opt_out=true&{lang}");
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
         var content = new ByteArrayContent(await ApiTranscriber.ReadAllAsync(wav16kMono, ct));
         content.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
@@ -360,6 +360,58 @@ public sealed class ApiTextClient(ApiEndpoint ep, HttpClient? http = null)
         return body;
     }
 
+    /// <summary>Room for the thinking of models that count it against the token limit. Only a limit: a short answer still ends by itself.</summary>
+    const int ThinkingRoom = 4000;
+
+    /// <summary>
+    /// Body of an Anthropic request. Current models refuse a temperature and think before they answer unless told not to, which would
+    /// use up the short limit of a title. How to switch that off depends on the model; those that always think get low effort and room.
+    /// </summary>
+    public static JsonObject AnthropicBody(string model, string system, string user, int maxTokens)
+    {
+        var m = model.ToLowerInvariant();
+        var off = m.StartsWith("claude-haiku-5") || System.Text.RegularExpressions.Regex.IsMatch(m, @"^claude-(sonnet|opus)-5(-\d{8})?$") ? "disabled"
+            : m.StartsWith("claude-sonnet-5-5") ? "between_tools" : null;
+        var body = new JsonObject { ["model"] = model, ["max_tokens"] = off != null ? maxTokens : maxTokens + ThinkingRoom, ["system"] = system };
+        if (off != null) body["thinking"] = new JsonObject { ["type"] = off };
+        else if (new[] { "claude-opus-5", "claude-sonnet-5", "claude-fable-5" }.Any(m.StartsWith)) body["output_config"] = new JsonObject { ["effort"] = "low" };
+        body["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = user });
+        return body;
+    }
+
+    /// <summary>
+    /// Body of a Gemini text request. Thinking counts against maxOutputTokens, so there is room for it; the 3.x Flash models think at
+    /// length by default and get the low level (Flash-Lite thinks the least by default). Google advises against another temperature.
+    /// </summary>
+    public static JsonObject GeminiBody(string model, string system, string user, int maxTokens)
+    {
+        var config = new JsonObject { ["maxOutputTokens"] = maxTokens + ThinkingRoom };
+        if (model.StartsWith("gemini-3", StringComparison.OrdinalIgnoreCase) && !model.Contains("lite", StringComparison.OrdinalIgnoreCase))
+            config["thinkingConfig"] = new JsonObject { ["thinkingLevel"] = "low" };
+        return new JsonObject
+        {
+            ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = system }) },
+            ["contents"] = new JsonArray(new JsonObject { ["role"] = "user", ["parts"] = new JsonArray(new JsonObject { ["text"] = user }) }),
+            ["generationConfig"] = config
+        };
+    }
+
+    /// <summary>The answer of a Gemini response: all its text parts without the thoughts; null when there is none.</summary>
+    internal static string? GeminiText(JsonNode? root)
+    {
+        var texts = (root?["candidates"]?[0]?["content"]?["parts"]?.AsArray() ?? [])
+            .Where(p => p?["thought"]?.GetValue<bool>() != true).Select(p => p?["text"]?.GetValue<string>()).OfType<string>().ToList();
+        return texts.Count == 0 ? null : string.Concat(texts);
+    }
+
+    /// <summary>The answer of an Anthropic response; blocks with the model's thinking can come before it.</summary>
+    static string? AnthropicText(JsonNode? root)
+    {
+        var texts = (root?["content"]?.AsArray() ?? [])
+            .Where(b => b?["type"]?.GetValue<string>() == "text").Select(b => b?["text"]?.GetValue<string>()).OfType<string>().ToList();
+        return texts.Count == 0 ? null : string.Concat(texts);
+    }
+
     async Task<string?> AskCoreAsync(string model, string system, string user, int maxTokens, CancellationToken ct)
     {
         HttpRequestMessage req;
@@ -368,11 +420,7 @@ public sealed class ApiTextClient(ApiEndpoint ep, HttpClient? http = null)
             case ApiProvider.Anthropic:
                 req = new HttpRequestMessage(HttpMethod.Post, ep.Url("v1/messages"))
                 {
-                    Content = JsonContent.Create(new JsonObject
-                    {
-                        ["model"] = model, ["max_tokens"] = maxTokens, ["temperature"] = 0.2, ["system"] = system,
-                        ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = user })
-                    })
+                    Content = JsonContent.Create(AnthropicBody(model, system, user, maxTokens))
                 };
                 req.Headers.Add("x-api-key", ep.Key);
                 req.Headers.Add("anthropic-version", "2023-06-01");
@@ -380,12 +428,7 @@ public sealed class ApiTextClient(ApiEndpoint ep, HttpClient? http = null)
             case ApiProvider.Gemini:
                 req = new HttpRequestMessage(HttpMethod.Post, ep.Url($"models/{model}:generateContent"))
                 {
-                    Content = JsonContent.Create(new JsonObject
-                    {
-                        ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = system }) },
-                        ["contents"] = new JsonArray(new JsonObject { ["role"] = "user", ["parts"] = new JsonArray(new JsonObject { ["text"] = user }) }),
-                        ["generationConfig"] = new JsonObject { ["maxOutputTokens"] = maxTokens, ["temperature"] = 0.2 }
-                    })
+                    Content = JsonContent.Create(GeminiBody(model, system, user, maxTokens))
                 };
                 req.Headers.Add("x-goog-api-key", ep.Key);
                 break;
@@ -400,8 +443,8 @@ public sealed class ApiTextClient(ApiEndpoint ep, HttpClient? http = null)
         var root = JsonNode.Parse(body);
         var text = ep.Provider switch
         {
-            ApiProvider.Anthropic => root?["content"]?[0]?["text"]?.GetValue<string>(),
-            ApiProvider.Gemini => root?["candidates"]?[0]?["content"]?["parts"]?[0]?["text"]?.GetValue<string>(),
+            ApiProvider.Anthropic => AnthropicText(root),
+            ApiProvider.Gemini => GeminiText(root),
             _ => root?["choices"]?[0]?["message"]?["content"]?.GetValue<string>()
         };
         return text?.Trim() ?? throw new InvalidOperationException("Text API returned no text.");

@@ -11,6 +11,7 @@ cases for those rules as data. Both test suites read them and must give the same
 | `note-info.json` | `SharedCoreTests.Note_info` | `SharedCoreTest.noteInfo` |
 | `transcript-source.json` | `SharedCoreTests.Transcript_source` | `SharedCoreTest.transcriptSource` |
 | `stars.json` | `SharedCoreTests.Stars_rules` | `SharedCoreTest.starRules` |
+| `recorded-date.json` | `SharedCoreTests.Recorded_date` | `SharedCoreTest.recordedDate` |
 | `cloud-failure.json` | `SharedCoreTests.Cloud_failure` | `SharedCoreTest.cloudFailure` |
 | `annotations.json` | `SharedCoreTests.Annotation_rules` | `SharedCoreTest.annotationRules` |
 | `titles.json` | `SharedCoreTests.Title_rules` | `SharedCoreTest.titleRules` |
@@ -83,6 +84,12 @@ A signal is `{"parts": [...], "set": [...], "scale": f}`. Each part is either `[
 windows: `[index, [values...]]`, a negative index counts from the end. `scale` multiplies every window last. Values are 32-bit
 floats, as the apps measure them. Expected values compare to 1e-9 (gains of the click filter to 1e-6).
 
+## recorded-date.json
+
+The recording date fixed on Drive (`jotterRecorded`). `decode`: what counts as a readable value. `toFix`: the value written for
+a file (`changed`: when its content was last changed on the device that uploaded it, `latest`: the time of the upload), `null` when
+nothing reliable is known. `age`: the date that decides whether a note is old.
+
 ## drive-sync.json
 
 Each scenario starts from an empty Drive folder and empty devices (`devices`, default `["A"]`) and plays its `steps` in order.
@@ -105,7 +112,8 @@ Steps:
   `keepTime` keeps the file's time, as a tool does that keeps size and time.
 - `{"local": "rename", "from": a, "to": b}`, `{"local": "delete", "name": n}`, `{"local": "loseState"}` (the sync state of
   the device is lost), `{"local": "star", "name": n, "on": true, "device": d}` (the note is starred or unstarred there; `name`
-  without extension). A `put` on Drive can carry `"star": value`. A sync also exchanges the stars.
+  without extension). A `put` on Drive can carry `"star": value`, `"recorded": value` (the recording date fixed on Drive, also
+  on a `change`) and `"edited": t` (the edit time its upload recorded, a clock value). A sync also exchanges the stars.
 - `{"sync": d}`: one sync run on that device. Optional: `duringDownload` / `afterUpload` (steps played once, while the next
   file comes down / right after the next upload), `failUpdateAt` (the n-th content update of this run fails, as when the
   connection drops) with `"fails": true` (the run is expected to stop with an error), `locked` (names of local files that cannot
@@ -125,6 +133,9 @@ Steps:
 - `files`: alias to name: that Drive file is still there under this name (renamed, not uploaded again).
 - `trashed`: aliases that went to the Drive trash.
 - `starred`: per device, the names of its starred notes.
+- `recorded`: Drive name to the recording date fixed on that file (`null`: none). The clock starts at 2026-12-24 00:00 UTC,
+  one tick is a second, and the devices are in UTC.
+- `dates`: per device, note name (without extension) to the fixed date it knows (`null`: none it can read).
 - `idle`: one more sync on every device changes nothing anywhere. Checked unless `"idle": false`.
 
 `differences` lists scenarios where the two apps behave differently until it is decided, with what each does (`windows`, `android`).

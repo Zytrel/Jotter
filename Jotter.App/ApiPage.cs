@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using Jotter.Core;
 
 namespace Jotter.App;
@@ -36,6 +37,7 @@ sealed class ApiPage : StackPanel
         this.Note(Strings.Get("ApiNotice"), "Danger");
         TaskRow(tEnabled, tProvider, "ApiSecTranscribe", Result.TranscribeEnabled, Result.TranscribeProvider, p => p.Transcribes);
         TaskRow(xEnabled, xProvider, "ApiSecText", Result.TextEnabled, Result.TextProvider, p => p.Texts);
+        Children.Add(HelpLink());
         foreach (var (mode, label) in ApiForm.FallbackModes)
         {
             var item = new ComboBoxItem { Content = label, Tag = mode };
@@ -70,6 +72,15 @@ sealed class ApiPage : StackPanel
         Edit(form.FirstShown(Pick(tProvider), Pick(xProvider)));
     }
 
+    /// <summary>"How to get API keys": opens the window with the key pages of the providers.</summary>
+    static TextBlock HelpLink()
+    {
+        var link = new Hyperlink(new Run(Strings.Get("KeyHelpTitle"))) { Foreground = SettingsLayout.Res("Accent") };
+        var text = new TextBlock(link) { Margin = new Thickness(0, 6, 0, 8), HorizontalAlignment = HorizontalAlignment.Left };
+        link.Click += (_, _) => new ApiKeyHelpWindow().OwnedBy(Window.GetWindow(text)).ShowDialog();
+        return text;
+    }
+
     static IEnumerable<(string, string)> ProviderList(Func<ProviderInfo, bool> filter) =>
         ApiProviders.All.Where(filter).Select(p => (p.Name, Strings.Get("ProvShort." + p.Id)));
 
@@ -84,7 +95,7 @@ sealed class ApiPage : StackPanel
         {
             var item = new ComboBoxItem { Content = p.Name, Tag = p.Id, ToolTip = UiHelp.Tip(Strings.Get("ProvTip." + p.Id)) };
             combo.Items.Add(item);
-            if (p.Id == selected) combo.SelectedItem = item;
+            if (p.Id == ApiProviders.Get(selected).Id) combo.SelectedItem = item;
         }
         if (combo.SelectedItem == null) combo.SelectedIndex = 0;
         check.Content = new TextBlock { Text = Strings.Get(textKey), TextWrapping = TextWrapping.Wrap, MaxWidth = SettingsLayout.LabelWidth - 54 };

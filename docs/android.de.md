@@ -2,12 +2,12 @@
 
 # Jotter für Android (Alpha)
 
-Native Kotlin-App (Jetpack Compose) in [`android/`](../android). Mobil gibt es nur Cloud: Aufnahmen werden zur Transkription und Titelerzeugung an einen OpenAI-kompatiblen Anbieter (Groq, OpenAI oder einen eigenen Endpunkt) gesendet. Nur Debug-Builds, signiert mit dem gemeinsamen öffentlichen Debug-Schlüssel in [`signing/`](../signing).
+Native Kotlin-App (Jetpack Compose) in [`android/`](../android). Mobil gibt es nur Cloud: Aufnahmen werden zur Transkription und Titelerzeugung an Online-Anbieter gesendet, getrennt wählbar (Groq, Google Gemini, OpenAI, Anthropic nur für Titel, AssemblyAI und Deepgram nur für Transkription, oder ein eigener OpenAI-kompatibler Endpunkt). Nur Debug-Builds, signiert mit dem gemeinsamen öffentlichen Debug-Schlüssel in [`signing/`](../signing).
 
 ## Was die App kann
 
 - Dunkel oder hell („Design“ unter Einstellungen > Erweitert und Fehlersuche; eine neue Installation folgt dem System). Auf Tablets und einem quer gehaltenen Handy bleibt die Liste links stehen, die Notiz steht daneben. Eine Liste der Notizen nach Datum gruppiert (Heute, Diese Woche, ...) mit Titel, Datum, Dauer und Größe sowie Suche. Ein goldener Aufnahme-Knopf öffnet den Aufnahmebildschirm (Pause, Verwerfen, Speichern); die Aufnahme läuft bei ausgeschaltetem Bildschirm weiter, und eine Benachrichtigung zeigt sie an und kann sie beenden. Aufnahmen sind AAC-`.m4a`, mono, 64 kbit/s.
-- Der Notizbildschirm zeigt das Transkript und einen Player mit nach Lautstärke eingefärbter Wellenform (Abspielen, 5 Sekunden zurück und vor, Tempo); Umbenennen, Teilen und Löschen sind im Menü.
+- Der Notizbildschirm zeigt das Transkript und einen Player mit nach Lautstärke eingefärbter Wellenform (Abspielen, 5 Sekunden zurück und vor, Tempo); Teilen (Titel und Transkript als Text, zum Beispiel an Google Keep, oder die Audiodatei) und Löschen sind oben; ein Tipp auf den Titel benennt die Notiz um.
 - Optionale Google-Drive-Synchronisierung, siehe [android-google-drive.de.md](android-google-drive.de.md).
 - Sie wählen einen Audio-Ordner (Storage Access Framework). Solange die App geöffnet ist, transkribiert sie Aufnahmen ohne richtigen Namen, schreibt `<Name>.txt` daneben und benennt sie in `JJJJ-MM-TT HHmm (n) - Titel.m4a` um (der Zähler erscheint erst ab der zweiten Aufnahme in einer Minute).
 - Neue, noch nicht geöffnete Notizen zeigen einen grünen Punkt. Öffnen Sie das Transkript einer Notiz, um es zu bearbeiten oder erneut zu transkribieren.
@@ -16,7 +16,7 @@ Native Kotlin-App (Jetpack Compose) in [`android/`](../android). Mobil gibt es n
 - Standardmäßig Englisch, Deutsch verfügbar (Systemsprache oder Android-Einstellung "Sprache pro App").
 - Aufnahmen der Wear-OS-App kommen über das Protokoll in [wear-protocol.de.md](wear-protocol.de.md) an.
 
-Noch nicht: andere Anbieter als OpenAI-kompatible, lokale Transkription.
+Noch nicht: lokale Transkription.
 
 ## Bauen und installieren
 

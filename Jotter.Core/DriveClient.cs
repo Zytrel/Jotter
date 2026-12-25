@@ -19,6 +19,8 @@ public record DriveFile(string Id, string Name, string MimeType, long Size, stri
     public string? DocsMark { get; init; }
     /// <summary>On a Google Doc made by Jotter: the transcript it was made from (see <see cref="TranscriptDocs.DocProperty"/>).</summary>
     public string? DocOf { get; init; }
+    /// <summary>When the note was recorded, as fixed with the first upload (see <see cref="RecordedDate.Property"/>); as Drive has it, also when this version cannot read it.</summary>
+    public string? Recorded { get; init; }
     /// <summary>SHA-256 of the content as Drive computed it (upper-case hex); "" when Drive gave none.</summary>
     public string Sha256 { get; init; } = "";
     /// <summary>Drive's id of the current content version; needed to keep it as the original before an edit replaces it.</summary>
@@ -73,8 +75,8 @@ public interface IDriveApi
     /// <summary>All non-trashed items directly inside the folder.</summary>
     Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default);
     Task DownloadAsync(string fileId, string destPath, CancellationToken ct = default);
-    /// <summary>Uploads a new file; <paramref name="noteId"/> goes into its <see cref="NoteIds.Property"/>.</summary>
-    Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, CancellationToken ct = default);
+    /// <summary>Uploads a new file; <paramref name="noteId"/> goes into its <see cref="NoteIds.Property"/>, <paramref name="recorded"/> into <see cref="RecordedDate.Property"/>.</summary>
+    Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, string? recorded = null, CancellationToken ct = default);
     Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default);
     /// <summary>Gives the file another name (same id, same content), so devices that know it follow the rename instead of getting a second file.</summary>
     Task<DriveFile> RenameAsync(string fileId, string newName, CancellationToken ct = default);
@@ -201,6 +203,8 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
             && docsMark.ValueKind == JsonValueKind.String ? docsMark.GetString() : null,
         DocOf = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(TranscriptDocs.DocProperty, out var docOf)
             && docOf.ValueKind == JsonValueKind.String ? docOf.GetString() : null,
+        Recorded = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(RecordedDate.Property, out var recorded)
+            && recorded.ValueKind == JsonValueKind.String ? recorded.GetString() : null,
         Sha256 = f.TryGetProperty("sha256Checksum", out var sha) ? (sha.GetString() ?? "").ToUpperInvariant() : "",
         HeadRevision = f.TryGetProperty("headRevisionId", out var head) ? head.GetString() ?? "" : "",
         OriginRevision = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(DriveFile.OriginRevisionProperty, out var rev)
@@ -355,11 +359,12 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
         }
     }
 
-    public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, CancellationToken ct = default)
+    public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, string? recorded = null, CancellationToken ct = default)
     {
         var metadata = new Dictionary<string, object> { ["name"] = name, ["parents"] = new[] { folderId } };
         var properties = new Dictionary<string, string>();
         if (noteId != null) properties[NoteIds.Property] = noteId;
+        if (recorded != null) properties[RecordedDate.Property] = recorded;
         if (AudioHistory?.ExportMark(localPath) is { } mark)
         {
             properties[AudioEditHistory.Property] = mark.Mark;

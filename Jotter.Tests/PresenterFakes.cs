@@ -116,6 +116,7 @@ sealed class FakeView : IMainView
     public int RowsRedrawn;
     public string SearchText { get; set; } = "";
     public bool UnreadOnly { get; set; }
+    public bool StarredOnly { get; set; }
     public int Unread;
     public bool NothingFound;
 

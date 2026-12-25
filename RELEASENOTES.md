@@ -8,8 +8,15 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ## 1.2.1-Alpha1 (2026-12-25)
 
+### New
+
+- Windows: a star behind "Unread" shows starred notes only. It works together with "Unread" and the search.
+- Android: search, "Unread" and a star for starred recordings only stand in one row above the list, on phones and tablets. They work together.
+- Android: Share on a note can now send title and transcript as text, for example to Google Keep, or the audio file as before.
+
 ### Changed
 
+- Android: on tablets sorting has its own button at the top again.
 - Windows: the refresh button also takes up recordings that still wait for their transcript, even after "Cancel", as long as Auto-transcribe is on.
 - Android: the switch "Send edited audio back to the watch" is gone. A watch that keeps its recordings ("Delete after sync" off on the watch) now gets edited audio by itself, like title and transcript.
 

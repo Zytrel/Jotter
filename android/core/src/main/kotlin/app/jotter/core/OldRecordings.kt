@@ -61,9 +61,9 @@ data class OldRule(val on: Boolean, val value: Int, val unit: String, val at: Lo
 }
 
 /**
- * Optional clean-up of old recordings (off by default; mirrors the Windows app). The age is the recording time in the name
- * (a sync or a rename changes the file's time); only a name without one falls back to the file's time. Starred recordings
- * always stay; whether a recording has its transcript or title yet makes no difference. Pure rules, no file access.
+ * Optional clean-up of old recordings (off by default; mirrors the Windows app). The age is the recording date fixed
+ * on Drive ([RecordedDate]), else the recording time in the name (a sync or a rename changes the file's time); only a name
+ * without one falls back to the file's time. Starred recordings always stay; whether a recording has its transcript or title yet makes no difference. Pure rules, no file access.
  */
 object OldRecordings {
     const val DAYS = "days"
@@ -95,9 +95,16 @@ object OldRecordings {
         return a.isAfter(b)
     }
 
-    /** When the recording was made: the time in its name, else the time of its file; null when neither is known. */
-    fun recordedAt(name: String, fileMillis: Long, zone: ZoneId = ZoneId.systemDefault()): LocalDateTime? =
-        NoteNaming.recordedAt(name) ?: if (fileMillis > 0) LocalDateTime.ofInstant(Instant.ofEpochMilli(fileMillis), zone) else null
+    /**
+     * When the recording was made, for its age: the date fixed on Drive ([stored]), else the time in its name, else the time of
+     * its file; null when none is known. A later date in the name beats the fixed one: a recording that shows a recent date is
+     * never deleted as old.
+     */
+    fun recordedAt(name: String, fileMillis: Long, zone: ZoneId = ZoneId.systemDefault(), stored: LocalDateTime? = null): LocalDateTime? {
+        val named = NoteNaming.recordedAt(name)
+        if (stored != null) return if (named != null && named.isAfter(stored)) named else stored
+        return named ?: if (fileMillis > 0) LocalDateTime.ofInstant(Instant.ofEpochMilli(fileMillis), zone) else null
+    }
 
     /**
      * For a clean-up with Google Drive: the recordings (by name) with a file that Drive does not have as it is here: it could
@@ -112,8 +119,8 @@ object OldRecordings {
             .mapTo(HashSet()) { it.name.substringBeforeLast('.') }
     }
 
-    /** One recording of the folder, as the clean-up needs it. */
-    data class Entry(val name: String, val fileMillis: Long)
+    /** One recording of the folder, as the clean-up needs it. [stored]: the date fixed on Drive (see [RecordedDate.byNote]). */
+    data class Entry(val name: String, val fileMillis: Long, val stored: LocalDateTime? = null)
 
     /** [old]: the recordings to remove, by name. [starred]: how many old ones stay because they are starred. */
     data class Found(val old: List<String>, val starred: Int)
@@ -126,7 +133,7 @@ object OldRecordings {
         val old = ArrayList<String>()
         var starred = 0
         for (note in notes) {
-            val recorded = recordedAt(note.name, note.fileMillis, zone) ?: continue
+            val recorded = recordedAt(note.name, note.fileMillis, zone, note.stored) ?: continue
             if (!recorded.isBefore(cutoff)) continue
             if (isStarred(note.name)) { starred++; continue }
             if (skip(note.name)) continue

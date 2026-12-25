@@ -29,6 +29,8 @@ public class DriveSyncEntry
     /// <summary>The digest of the original being put on Drive ahead of the edited recording; set until the edit is up, so an
     /// interrupted upload is resumed (the original on Drive is no newer version that wins over the edit here).</summary>
     public string UploadingOriginal { get; set; } = "";
+    /// <summary>The recording date fixed on Drive (see <see cref="RecordedDate"/>), as Drive has it; "" until it has one.</summary>
+    public string Recorded { get; set; } = "";
 }
 
 public class DriveSyncState
@@ -54,6 +56,12 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     /// under their new name. The caller has to sync again without this (the report says how many were left).
     /// </summary>
     public Func<string, bool>? HoldNew { get; init; }
+
+    /// <summary>The clock and the time zone of this computer; other ones in the tests.</summary>
+    public Func<DateTime> UtcNow { get; init; } = () => DateTime.UtcNow;
+    public TimeZoneInfo Zone { get; init; } = TimeZoneInfo.Local;
+
+    DateTime Here(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Zone);
 
     bool Starred(string file) => stars?.IsStarred(Path.GetFileNameWithoutExtension(file)) == true;
 
@@ -168,6 +176,18 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     }
 
     /// <summary>
+    /// The recording dates fixed on Drive, by note name (without extension), as the last sync saw them; one read for many notes.
+    /// Null for a note that has none, or one this version cannot read.
+    /// </summary>
+    public Func<string, DateTime?> RecordedDates()
+    {
+        var dates = new Dictionary<string, DateTime>(FileNames.Comparer);
+        foreach (var e in LoadState().Files.Values.OrderBy(e => NoteIds.IsTranscript(e.Name)))   // the recording's date counts before its transcript's
+            if (RecordedDate.Decode(e.Recorded) is { } date) dates.TryAdd(Path.GetFileNameWithoutExtension(e.Name), date);
+        return name => dates.TryGetValue(name, out var date) ? date : null;
+    }
+
+    /// <summary>
     /// Did another device change, rename or remove this file on Drive since the last sync here? Asked right before Jotter replaces
     /// a transcript by itself (transcribing again after an outage): of two changed sides the newer one wins, so an edit that
     /// another device made a moment earlier would lose against the new transcript. One request; false for a file the sync does not know.
@@ -206,6 +226,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         if (uploaded == null) audioHistory?.Import(path, remote.AudioMark, remote.AudioOrigin);
         e.AudioMark = remote.AudioMark ?? "";
         if (remote.NoteId != null) e.NoteId = remote.NoteId;
+        if (!string.IsNullOrEmpty(remote.Recorded)) e.Recorded = remote.Recorded;
         e.UploadingOriginal = "";
         e.Name = remote.Name; e.Remote = remote.Fingerprint;
         // An edit after the upload read the file must still look changed on the next pass.
@@ -272,14 +293,14 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             remote = await SettleDuplicatesAsync(listed, ct);
             remoteNames = remote.Select(f => f.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
-        bool idsChanged = false;
+        bool learned = false;
         foreach (var r in remote)
         {
-            if (r.NoteId == null || !state.Files.TryGetValue(r.Id, out var entry) || entry.NoteId == r.NoteId) continue;
-            entry.NoteId = r.NoteId;
-            idsChanged = true;
+            if (!state.Files.TryGetValue(r.Id, out var entry)) continue;
+            if (r.NoteId != null && entry.NoteId != r.NoteId) { entry.NoteId = r.NoteId; learned = true; }
+            if (!string.IsNullOrEmpty(r.Recorded) && entry.Recorded != r.Recorded) { entry.Recorded = r.Recorded; learned = true; }
         }
-        if (idsChanged) SaveSoon(state);
+        if (learned) SaveSoon(state);
         var remoteIndex = remote.Select((f, i) => (f.Id, i)).ToDictionary(x => x.Id, x => x.i);
 
         // Drive files that cannot be settled in this run (such as a rename to a name another local file has), and their names: neither
@@ -596,6 +617,18 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             else noteOfName.TryAdd(key, noteId);
         }
         foreach (var v in state.Files.Values) Known(v.Name, v.NoteId);
+        // A file renamed here in a way that is no new title (another date in the name) goes up as a new one, and the old one to the
+        // trash: it is still the same recording, so the date fixed for it goes along. Told by size, time and type.
+        var renamedAway = state.Files.Where(kv => kv.Value.Recorded.Length > 0 && remoteIndex.ContainsKey(kv.Key) && !File.Exists(Path.Combine(localDir, kv.Value.Name)))
+            .ToLookup(kv => (kv.Value.LocalLength, kv.Value.LocalWriteTicks, Path.GetExtension(kv.Value.Name).ToLowerInvariant()), kv => kv.Value.Recorded);
+        var withAudio = Directory.EnumerateFiles(localDir).Where(NoteFiles.IsAudio).Select(p => Path.GetFileNameWithoutExtension(p)).ToHashSet(FileNames.Comparer);
+        string? DateFor(string name, string path, (long Length, long Ticks) stamp)
+        {
+            var before = renamedAway[(stamp.Length, stamp.Ticks, Path.GetExtension(name).ToLowerInvariant())].Take(2).ToList();
+            if (before.Count == 1) return before[0];
+            // A transcript only holds the date when there is no recording.
+            return NoteIds.IsTranscript(name) && withAudio.Contains(Path.GetFileNameWithoutExtension(name)) ? null : RecordedDate.ToFix(name, Here(File.GetLastWriteTimeUtc(path)), Here(UtcNow()));
+        }
         var waiting = false;   // a new local file could not go up yet
         foreach (var path in Directory.EnumerateFiles(localDir).Where(p => IsSupported(p) && SafeName(Path.GetFileName(p))).OrderBy(p => p).ToList())
         {
@@ -627,14 +660,15 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             if (HoldNew?.Invoke(name) == true) { heldBack++; waiting = true; continue; }
             var uploading = Stamp(path);
             var note = noteOfName.GetValueOrDefault(Path.GetFileNameWithoutExtension(name)) ?? NoteIds.New();
+            var recorded = DateFor(name, path, uploading);
             var keep = OriginToKeep(path);
             DriveFile created;
             if (keep is { Local: { } original })
             {
                 // Edited before its first upload: the original goes up first and is kept as a version, then the edit goes on top.
                 // The file is remembered as changed here in between, so a cut-short run resumes with the edit (see UploadingOriginal).
-                created = await api.CreateAsync(folderId, name, original, note, ct);
-                state.Files[created.Id] = new DriveSyncEntry { Name = name, Remote = created.Fingerprint, LocalLength = -1, NoteId = created.NoteId ?? note, UploadingOriginal = keep.Value.Origin };
+                created = await api.CreateAsync(folderId, name, original, note, recorded, ct);
+                state.Files[created.Id] = new DriveSyncEntry { Name = name, Remote = created.Fingerprint, LocalLength = -1, NoteId = created.NoteId ?? note, UploadingOriginal = keep.Value.Origin, Recorded = created.Recorded ?? "" };
                 SaveState(state);
                 var kept = await KeepAsync(created, keep.Value.Origin, ct);
                 created = await api.UpdateContentAsync(created.Id, path, ct);
@@ -642,7 +676,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             }
             else
             {
-                created = await api.CreateAsync(folderId, name, path, note, ct);
+                created = await api.CreateAsync(folderId, name, path, note, recorded, ct);
                 if (keep != null && await KeepAsync(created, keep.Value.Origin, ct) is { } kept) created = created with { OriginRevision = kept, OriginRevisionFor = keep.Value.Origin };
             }
             var ne = new DriveSyncEntry(); Remember(ne, created, path, uploading); ne.NoteId = created.NoteId ?? note; state.Files[created.Id] = ne; up++;
@@ -703,8 +737,42 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             SaveSoon(state);
         }
 
+        await FixDatesAsync(remote, state, ct);
+
         Log.Info($"Drive sync: {down} downloaded, {up} uploaded, {trashed} moved to trash, {removed} removed here, {skipped} skipped");
         return new DriveSyncReport(down, up, trashed, skipped, removed, marked, paired, originals) { Held = heldBack };
+    }
+
+    /// <summary>
+    /// Fixes the recording date of notes that went up before it was kept on Drive, a few per sync (see <see cref="RecordedDate.PerSync"/>).
+    /// The first value counts: a date Drive has is never written over, also not one that cannot be read here, and Drive is asked
+    /// again right before writing because another device may have been faster. What this run uploaded has its date already.
+    /// </summary>
+    async Task FixDatesAsync(List<DriveFile> remote, DriveSyncState state, CancellationToken ct)
+    {
+        var withRecording = remote.Where(f => !NoteIds.IsTranscript(f.Name)).Select(f => f.NoteId).ToHashSet();
+        var left = RecordedDate.PerSync;
+        foreach (var r in remote)
+        {
+            if (r.Recorded != null || !state.Files.TryGetValue(r.Id, out var e)) continue;
+            if (NoteIds.IsTranscript(r.Name) && withRecording.Contains(r.NoteId)) continue;
+            var value = e.Recorded.Length > 0 ? e.Recorded : RecordedDate.ToFix(r.Name, r.Edited is { } changed ? Here(changed) : null, Here(r.Created));
+            if (value == null) continue;
+            if (left-- == 0) return;
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var there = await api.GetPropertyAsync(r.Id, RecordedDate.Property, ct);
+                if (there == null) await api.SetPropertyAsync(r.Id, RecordedDate.Property, value, ct);
+                e.Recorded = there ?? value;
+            }
+            catch (Exception ex) when (ex is IOException or HttpRequestException)
+            {
+                Log.Info($"Drive: the recording date of {r.Name} could not be kept, trying again next time: {ex.Message}");
+                return;
+            }
+            SaveSoon(state);
+        }
     }
 
     /// <summary>

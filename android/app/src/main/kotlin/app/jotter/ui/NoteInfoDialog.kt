@@ -32,6 +32,7 @@ import app.jotter.data.TranscriptSources
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -59,8 +60,9 @@ fun NoteInfoDialog(note: Note, recordedAt: Long, folderUri: String, processing: 
             stringResource(if (details.problem == DriveSync.NAME_PROBLEM) R.string.info_sync_name else R.string.info_sync_file)
     }
     val bitrate = audio.bitsPerSecond ?: NoteInfo.averageBitrate(audio.size, audio.durationMs ?: 0)
+    // The date fixed on Drive with the first upload, else the one of the note (its name, else its file).
     val recorded = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale)
-        .format(Instant.ofEpochMilli(recordedAt).atZone(ZoneId.systemDefault()))
+        .format(details.recorded ?: Instant.ofEpochMilli(recordedAt).atZone(ZoneId.systemDefault()).toLocalDateTime())
     val rows = listOf(
         R.string.info_file_name to note.fileName,
         R.string.info_format to NoteInfo.formatName(note.extension, audio.codec),
@@ -96,7 +98,7 @@ fun NoteInfoDialog(note: Note, recordedAt: Long, folderUri: String, processing: 
 }
 
 /** What is read from the files before the dialog shows. */
-private data class Details(val audio: AudioProperties, val source: TranscriptSource?, val synced: Boolean?, val problem: String?) {
+private data class Details(val audio: AudioProperties, val source: TranscriptSource?, val synced: Boolean?, val problem: String?, val recorded: LocalDateTime?) {
     companion object {
         fun read(context: Context, note: Note, folderUri: String): Details {
             val store = NoteStore(context, folderUri)
@@ -105,7 +107,8 @@ private data class Details(val audio: AudioProperties, val source: TranscriptSou
             }
             val files = listOfNotNull(note.audio, note.transcript).map { LocalFile(it.name.orEmpty(), it.length(), it.lastModified()) }
             val drive = DriveManager.get(context as Application)
-            return Details(AudioProperties.read(context, note), source, drive.isSynced(files), files.firstNotNullOfOrNull { drive.problemOf(it.name) })
+            return Details(AudioProperties.read(context, note), source, drive.isSynced(files), files.firstNotNullOfOrNull { drive.problemOf(it.name) },
+                drive.recordedDates()[note.baseName.lowercase()])
         }
     }
 }
