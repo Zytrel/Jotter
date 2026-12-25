@@ -80,7 +80,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             val unread = UnreadTracker(app)
             unread.sync(settings.folderUri, notes.map { it.baseName })
             // With "Delete old recordings" on, what the clean-up takes next is not edited or transcribed first.
-            val leave = waiting + OldCleaner.leaves(app, settings, notes)
+            val leave = waiting + OldCleaner.leaves(app, settings, notes, DriveManager.get(app)::recordedDates)
 
             if (settings.declickAudio || settings.normalizeAudio || settings.trimSilence) {
                 val editor = AudioEditor(app, store)

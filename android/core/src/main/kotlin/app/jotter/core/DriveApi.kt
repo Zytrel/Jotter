@@ -51,6 +51,8 @@ data class RemoteFile(
      * [modified] is the time of the upload and also moves with every mark set on the file, so it says little about the age of the content.
      */
     val edited: Long = 0,
+    /** When the note was recorded, as fixed with the first upload (property [RecordedDate.PROPERTY]); as Drive has it, also when this version cannot read it. */
+    val recorded: String = "",
 ) {
     val isFolder get() = mimeType == DriveApi.FOLDER_MIME
     val isGoogleDoc get() = mimeType.startsWith("application/vnd.google-apps.") && !isFolder
@@ -88,8 +90,8 @@ interface RemoteDrive {
     /** All non-trashed items directly inside the folder. */
     fun list(folderId: String): List<RemoteFile>
     fun download(id: String, sink: OutputStream)
-    /** Uploads a new file; [noteId] goes into its [NoteIds.PROPERTY], [edited] (see [EditTime.value]) into [EditTime.PROPERTY]. */
-    fun create(folderId: String, name: String, mime: String, audio: AudioProps? = null, noteId: String? = null, edited: String? = null, content: () -> InputStream): RemoteFile
+    /** Uploads a new file; [noteId] goes into its [NoteIds.PROPERTY], [edited] (see [EditTime.value]) into [EditTime.PROPERTY], [recorded] into [RecordedDate.PROPERTY]. */
+    fun create(folderId: String, name: String, mime: String, audio: AudioProps? = null, noteId: String? = null, edited: String? = null, recorded: String? = null, content: () -> InputStream): RemoteFile
     /** [audio] describes the new content; null leaves the file's audio properties as they are. [edited] as for [create]. */
     fun updateContent(id: String, mime: String, audio: AudioProps? = null, edited: String? = null, content: () -> InputStream): RemoteFile
     /** Gives the file another name (same id, same content), so devices that know it follow the rename instead of getting a second file. */
@@ -213,14 +215,15 @@ class DriveApi(
     }
 
     /** Uploads a new file into [folderId]. */
-    override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, edited: String?, content: () -> InputStream): RemoteFile {
+    override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, edited: String?, recorded: String?, content: () -> InputStream): RemoteFile {
         val meta = buildJsonObject {
             put("name", name)
             put("parents", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(folderId)) })
-            if (audio != null || noteId != null || edited != null) put("properties", buildJsonObject {
+            if (audio != null || noteId != null || edited != null || recorded != null) put("properties", buildJsonObject {
                 if (noteId != null) put(NoteIds.PROPERTY, noteId)
                 if (audio != null) properties(audio, replacing = false).forEach { (k, v) -> put(k, v) }
                 if (edited != null) put(EditTime.PROPERTY, edited)
+                if (recorded != null) put(RecordedDate.PROPERTY, recorded)
             })
         }
         val body = MultipartBody.Builder().setType("multipart/related".toMediaType())
@@ -347,6 +350,7 @@ class DriveApi(
             source = o["properties"]?.jsonObject?.get(TranscriptSource.PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
             originRevision = o["properties"]?.jsonObject?.get(ORIGIN_REVISION_PROPERTY)?.jsonPrimitive?.contentOrNull?.takeIf { REVISION.matches(it) }.orEmpty(),
             star = o["properties"]?.jsonObject?.get(Star.PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
+            recorded = o["properties"]?.jsonObject?.get(RecordedDate.PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
             edited = EditTime.parse(o["properties"]?.jsonObject?.get(EditTime.PROPERTY)?.jsonPrimitive?.contentOrNull, str("size").toLongOrNull() ?: 0L, time("modifiedTime")),
             originRevisionFor = o["properties"]?.jsonObject?.get(ORIGIN_SHA_PROPERTY)?.jsonPrimitive?.contentOrNull?.takeIf { DIGEST.matches(it) }?.uppercase().orEmpty())
     }
