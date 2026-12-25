@@ -179,7 +179,7 @@ public sealed partial class MainPresenter
     /// <summary>The Drive settings from the dialog. A sync may have taken over a newer "Google Docs" option from another device while it was open: that one stays.</summary>
     void TakeDrive(DriveSettings drive)
     {
-        if (settings.Drive.DocsAt > drive.DocsAt) (drive.Docs, drive.DocsAt) = (settings.Drive.Docs, settings.Drive.DocsAt);
+        if (settings.Drive.DocsAt > drive.DocsAt) (drive.Docs, drive.DocsAt, drive.DocsTrash) = (settings.Drive.Docs, settings.Drive.DocsAt, settings.Drive.DocsTrash);
         settings.Drive = drive;
     }
 

@@ -884,6 +884,39 @@ public class MainWindowTests(WpfApp app)
         Assert.True(dlg.Result.Docs && dlg.Result.DocsAt > 0);
     });
 
+    [Fact] public void Switching_off_the_Google_Docs_asks_what_happens_to_them() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        await s.Start();
+        async Task<DriveSettings> SwitchOff(string answer)
+        {
+            var before = SignedInDrive();
+            (before.Docs, before.DocsAt) = (true, 5);
+            var dlg = new DriveSettingsWindow(before, s.Folder);
+            var answered = Ui.Expect<DriveSettingsWindow>(x =>
+            {
+                var question = Ui.Expect<ConfirmWindow>(q =>
+                {
+                    Assert.Equal([Strings.Get("DriveDocsKeep"), Strings.Get("Delete"), Strings.Get("Cancel")], Ui.All<Button>(q).Select(b => (string)b.Content));
+                    Assert.Equal(Strings.Get("DriveDocsKeep"), Ui.All<Button>(q).Single(b => b.IsDefault).Content);
+                    Ui.Click(Ui.ButtonWith(q, Strings.Get(answer)));
+                });
+                Ui.Click(Ui.Field<CheckBox>(x, "docs"), mustBeVisible: false);
+                question.AssertAnswered();
+                Ui.Click(Ui.All<Button>(x).First(b => b.IsDefault), mustBeVisible: false);
+            });
+            Assert.True(dlg.ShowDialog());
+            await answered.Done();
+            return dlg.Result;
+        }
+        var kept = await SwitchOff("DriveDocsKeep");
+        Assert.True(!kept.Docs && !kept.DocsTrash && kept.DocsAt > 5);
+        var deleted = await SwitchOff("Delete");
+        Assert.True(!deleted.Docs && deleted.DocsTrash && deleted.DocsAt > 5);
+        var cancelled = await SwitchOff("Cancel");
+        Assert.True(cancelled.Docs && !cancelled.DocsTrash && cancelled.DocsAt == 5);
+    });
+
     [Fact] public void Every_dialog_is_hidden_until_it_is_drawn() => app.Run(async () =>
     {
         // NoWhiteFlash makes the window's handle in the constructor, to cloak it before it can be shown at all. A window

@@ -25,13 +25,14 @@ class SharedDocsTest {
 
     @TestFactory fun passes() = SharedCases.tests("transcript-docs.json", "passes") { _, c ->
         val local = str(c["local"])!!.split('|')
-        var rule = DocsRule(local[0] == "1", local[1].toLong())
+        var rule = DocsRule(local[0] == "1", local[1].toLong(), local.size > 2)
         val drive = FakeDocs()
         drive.fail = str(c["fail"])
         for (f in c.getValue("files").jsonArray) drive.main += drive.file(f)
-        str(c["folder"])?.let { drive.main += drive.folder("DOCS", "Transcripts", it) }
+        str(c["folder"])?.let { drive.main += drive.folder("DOCS", "Transcripts", it).copy(docsTrash = str(c["trash"]).orEmpty()) }
         for (d in c.getValue("docs").jsonArray) drive.docs += drive.doc(d)
         c["other"]?.let { other -> drive.onWrite = { drive.docs.add(0, drive.doc(other).copy(created = 0)) } }
+        c["offMeanwhile"]?.jsonArray?.let { off -> drive.onWrite = { drive.main += drive.main.removeAt(drive.main.lastIndex).copy(docsMark = str(off[0])!!, docsTrash = str(off[1])!!) } }
         val listing = drive.main.toList()
         val newer = c["newer"]
         if (!isNull(newer)) drive.main += drive.file(newer!!)
@@ -43,7 +44,7 @@ class SharedDocsTest {
         drive.calls.clear()
         rule = docs.sync(drive, "MAIN", if (isNull(newer)) drive.main.toList() else listing, rule)
         assertEquals(strings(c["again"]), drive.calls.toList())
-        assertEquals(str(c["option"]), rule.encode())
+        assertEquals(str(c["optionAgain"] ?: c["option"]), rule.encode())
     }
 
     @Test fun aDocIsSentAsHtmlToBeConverted() {
@@ -106,11 +107,13 @@ class SharedDocsTest {
             docs[at] = docs[at].copy(name = name)
             return docs[at]
         }
-        override fun trash(id: String) { calls += "trash $id"; assertTrue(docs.removeAll { it.id == id }) }
+        override fun trash(id: String) { calls += "trash $id"; if (id == fail) throw java.io.IOException("refused"); assertTrue(docs.removeAll { it.id == id }) }
         override fun setProperty(id: String, key: String, value: String) {
-            assertEquals("DOCS" to TranscriptDocs.FOLDER_PROPERTY, id to key)
-            calls += "set $value"
+            assertEquals("DOCS", id)
             val at = main.indexOfFirst { it.id == id }
+            if (key == TranscriptDocs.TRASH_PROPERTY) { calls += "trash mark $value"; main[at] = main[at].copy(docsTrash = value); return }
+            assertEquals(TranscriptDocs.FOLDER_PROPERTY, key)
+            calls += "set $value"
             main[at] = main[at].copy(docsMark = value)
         }
         override fun download(id: String, sink: OutputStream) = sink.write("text of $id".toByteArray())

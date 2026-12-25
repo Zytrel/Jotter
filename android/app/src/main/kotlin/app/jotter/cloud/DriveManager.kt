@@ -132,10 +132,10 @@ class DriveManager private constructor(private val app: Application) {
     private fun syncDocs(api: DriveApi, folder: String, listing: List<RemoteFile>) {
         val settings = SettingsStore(app)
         val s = settings.load()
-        val rule = transcriptDocs.sync(api, folder, listing, DocsRule(s.driveDocs, s.driveDocsAt))
+        val rule = transcriptDocs.sync(api, folder, listing, DocsRule(s.driveDocs, s.driveDocsAt, s.driveDocsTrash))
         val latest = settings.load()
         if (rule.at <= latest.driveDocsAt) return   // also when the user changed it here meanwhile
-        settings.save(latest.copy(driveDocs = rule.on, driveDocsAt = rule.at))
+        settings.save(latest.copy(driveDocs = rule.on, driveDocsAt = rule.at, driveDocsTrash = false))
         _settingsChanged.tryEmit(Unit)
     }
 
@@ -154,8 +154,18 @@ class DriveManager private constructor(private val app: Application) {
         try { activate(GoogleAuthorizer.tokenFrom(app, data)) } catch (e: Exception) { fail(e) }
     }
 
+    /** Deleting the Google Docs was asked for with this account; another one keeps its docs. */
+    private fun forgetDocsTrash() {
+        val settings = SettingsStore(app)
+        val s = settings.load()
+        if (!s.driveDocsTrash) return
+        settings.save(s.copy(driveDocsTrash = false))
+        _settingsChanged.tryEmit(Unit)
+    }
+
     private suspend fun activate(token: String) {
         val email = withContext(Dispatchers.IO) { DriveApi({ token }).accountEmail() }
+        if (email != store.email) forgetDocsTrash()
         store.clear()
         seen.drop()
         store.enabled = true
@@ -166,6 +176,7 @@ class DriveManager private constructor(private val app: Application) {
 
     /** Forgets the account here. Nothing on Drive is touched; the app's access can also be removed in the Google account settings. */
     fun signOut() {
+        forgetDocsTrash()
         store.clear()
         seen.drop()
         unschedule()
