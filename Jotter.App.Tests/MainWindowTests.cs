@@ -5,6 +5,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using Jotter.Local;
+using Jotter.Tests;
 
 namespace Jotter.App.Tests;
 
@@ -993,6 +995,66 @@ public class MainWindowTests(WpfApp app)
         Assert.Equal(160_000, RecordingFormat.NearestBitRate(AudioTools.BitRateOf(file)));
         Assert.Empty(Directory.GetFiles(Path.Combine(s.Data, "recording")));
     });
+
+    /// <summary>
+    /// The settings on "Tuning" edit a recording before it is transcribed, also one that was recorded right here: that note is
+    /// open at once, and whatever the page reads of it must not keep the edited file from taking its place.
+    /// </summary>
+    [Theory, InlineData(0), InlineData(1), InlineData(2)]
+    public void A_recording_made_here_is_processed_before_it_is_transcribed(int run) => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Settings.AutoTranscribe = s.Settings.NormalizeAudio = s.Settings.TrimSilence = s.Settings.DeclickAudio = true;
+        AudioEditHistory.Edit? whenHeard = null;
+        var seconds = 0.0;
+        s.Platform.Helper = () => new HostedModelTests.FakeHost((_, wav, _) =>
+        {
+            whenHeard = AudioTools.History.Read(Directory.GetFiles(s.Folder, "*.m4a").Single());
+            seconds = (wav.Length - 44) / 32000.0;
+            return Task.FromResult(new HostMessage { Op = "result", Text = "Call the dentist tomorrow morning.", Model = nameof(Whisper.net.Ggml.GgmlType.Small) });
+        });
+        var w = await s.Start();
+        Ui.Click(w.RecordBtn);
+        await Ui.Until(() => w.RecordPage.Opacity == 1, "the recording page has faded in");
+        var microphone = s.Platform.Recorder.Opened[^1];
+        microphone.Hear(3, 0);
+        for (var i = 0; i < 2000; i++) microphone.Hear(0.002, (short)(i % 200 > 150 ? 0 : i % 2 == 0 ? 1500 : -1500));   // a quiet 250 Hz tone with breaks
+        microphone.Hear(3, 0);
+        Ui.Click(w.RecordStopBtn);
+        await Ui.Until(() => s.Files().Any(f => f.Contains("dentist") && f.EndsWith(".txt")) && w.ProgressStrip.Visibility == Visibility.Collapsed, "the recording is transcribed", 60);
+        Assert.True(whenHeard is { Normalized: true, Trimmed: true }, $"Run {run}: transcribed before the audio was processed ({whenHeard}). " + File.ReadAllText(Path.Combine(app.Root, "jotter.log"))[^4000..]);
+        Assert.InRange(seconds, 3.5, 6);   // the trimmed recording was heard, not the 10 seconds that were recorded
+    }, 120);
+
+    [Fact] public void ZZ_probe() => app.Run(async () =>
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(app.Root, "probe")).FullName;
+        var report = new System.Text.StringBuilder();
+        async Task Try(string what, Func<string, Task> read)
+        {
+            string wav = Path.Combine(dir, "a.wav"), file = Path.Combine(dir, what + ".m4a");
+            Wav.WriteTone(wav, 8, 44_100);
+            await Task.Run(() => new WindowsRecorder().EncodeM4a(wav, file, 128_000));
+            string Replace()
+            {
+                var other = file + ".tmp"; File.Copy(file, other, true);
+                try { File.Move(other, file, true); return "ok"; } catch (Exception ex) { return ex.GetType().Name; }
+            }
+            report.Append(what + ": fresh " + await Task.Run(Replace));
+            try { await read(file); } catch (Exception ex) { report.Append(" [" + ex.Message + "]"); }
+            foreach (var ms in new[] { 0, 100, 1000, 3000 }) { await Task.Delay(ms); report.Append($", +{ms} " + await Task.Run(Replace)); }
+            GC.Collect(); await Task.Run(GC.WaitForPendingFinalizers);
+            report.AppendLine(", gc " + await Task.Run(Replace));
+        }
+        await Try("ui-duration", f => { new NAudioPlayer().Duration(f); return Task.CompletedTask; });
+        await Try("pool-duration", f => Task.Run(() => new NAudioPlayer().Duration(f)));
+        await Try("pool-analyze", f => Task.Run(() => AudioTools.Analyze(f, 41, () => false, true, true)));
+        await Try("pool-cancel-first", f => Task.Run(() => AudioTools.Analyze(f, 41, () => true, true, true)));
+        await Try("pool-cancel-third", f => Task.Run(() => { var n = 0; AudioTools.Analyze(f, 41, () => ++n > 3, true, true); }));
+        await Try("pool-aside", f => Task.Run(() => AudioTools.Analyze(f, 41, () => false, true, true, true)));
+        await Try("props", f => Task.Run(() => AudioTools.BitRateOf(f)));
+        Assert.Fail("PROBE\n" + report);
+    }, 120);
 
     [Fact] public void The_bin_of_the_recording_page_asks_first() => app.Run(async () =>
     {
