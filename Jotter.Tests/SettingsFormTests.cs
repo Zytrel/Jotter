@@ -21,6 +21,7 @@ public class SettingsFormTests
         s.UiLanguage, s.Theme, s.CloseAction != "exit", s.CloseAction == "background", s.StartInTray, s.CloseWhileBusy,
         s.ConfirmDelete, s.NormalizeAudio, s.TrimSilence, s.DeclickAudio,
         s.BackupOriginals, s.OriginalsInDrive, s.BackupPrune, s.BackupPruneValue.ToString(), s.BackupPruneUnit,
+        s.DeleteOld, s.DeleteOldValue.ToString(), s.DeleteOldUnit,
         s.SpeechLanguage, s.WhisperModel, s.WhisperDevice, s.UseLlm, s.CheckModelUpdates,
         s.CheckForUpdates, s.UpdateChannel, s.AutoUpdate, s.UpdatePopup);
 

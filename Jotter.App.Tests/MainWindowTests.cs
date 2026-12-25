@@ -609,6 +609,47 @@ public class MainWindowTests(WpfApp app)
         Assert.Equal("light", s.Saved().Theme);
     });
 
+    [Fact] public void Delete_old_recordings_shows_its_period_asks_and_moves_them_to_the_recycle_bin() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist); s.Note(Milk);
+        var w = await s.Start();
+        Ui.Click(s.Star(Milk), mustBeVisible: false);          // starred: stays, however old
+        await Ui.Until(() => NoteRows.IsStarred(Milk), "the star is set");
+        var opened = Ui.Expect<SettingsWindow>(d =>
+        {
+            d.ShowPage(1); d.UpdateLayout();
+            var box = Ui.Field<CheckBox>(d, "DeleteOldBox");
+            var panel = Ui.Field<StackPanel>(d, "deleteOldPanel");
+            Assert.False(box.IsChecked);                       // off unless the user switches it on
+            Assert.Equal(0, panel.MaxHeight);
+            Assert.False(panel.IsEnabled);
+            Ui.Click(box);
+            Assert.True(panel.IsEnabled);
+            Assert.True(panel.MaxHeight > 30, "the period and the note have room");
+            Assert.Contains(Strings.Get("DeleteOldNote"), Ui.Texts(d));
+            Ui.Field<TextBox>(d, "DeleteOldValueBox").Text = "1";
+            Ui.Choose(Ui.Field<ComboBox>(d, "DeleteOldUnitBox"), "days");
+            Ui.Click(d.OkBtn);
+        });
+        var asked = "";
+        var question = Ui.Expect<ConfirmWindow>(d =>
+        {
+            asked = string.Join(" ", Ui.Texts(d));
+            Assert.Empty(Ui.All<CheckBox>(d));                 // nothing to remember here
+            Ui.Click(Ui.All<Button>(d).First(b => b.IsDefault));
+        });
+        Ui.Click(w.SettingsBtn);
+        await opened.Done();
+        await question.Done();
+        Assert.Contains(Strings.Get("DeleteOldAskLocal"), asked);
+        await Ui.Until(() => s.Files().Length == 2, "the old note is removed");
+        Assert.Contains(Dentist + ".wav", app.Trash.Removed);
+        Assert.Equal([Milk], s.Listed());
+        var saved = s.Saved();
+        Assert.Equal((true, 1, "days"), (saved.DeleteOld, saved.DeleteOldValue, saved.DeleteOldUnit));
+    });
+
     [Fact] public void A_stored_key_is_never_shown_and_a_new_one_is_saved_protected() => app.Run(async () =>
     {
         using var s = new Session(app);

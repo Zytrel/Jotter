@@ -712,9 +712,9 @@ public partial class MainWindow : Window, IMainView
 
     Task<bool> IMainView.ConfirmDiscardAsync(string error) => Task.FromResult(JotterMessage.ConfirmDiscard(this, error));
 
-    Task<(bool Yes, bool DontAskAgain)> IMainView.ConfirmAsync(string title, string text, string yes, string no)
+    Task<(bool Yes, bool DontAskAgain)> IMainView.ConfirmAsync(string title, string text, string yes, string no, bool remember)
     {
-        var dlg = new ConfirmWindow(title, text, yes, no).OwnedBy(this);
+        var dlg = new ConfirmWindow(title, text, yes, no, remember).OwnedBy(this);
         var answer = dlg.ShowDialog() == true;
         return Task.FromResult((answer, dlg.DontAskAgain));
     }

@@ -131,8 +131,8 @@ public interface IMainView
     Task<Answer> AskAsync(string text, Ask buttons = Ask.Ok, string title = "Jotter", bool owned = true);
     /// <summary>The question before edits are lost ("Discard" / "Keep editing"): true = discard them.</summary>
     Task<bool> ConfirmDiscardAsync(string question);
-    /// <summary>A question with "Don't ask again". Yes = the first button.</summary>
-    Task<(bool Yes, bool DontAskAgain)> ConfirmAsync(string title, string text, string yes, string no);
+    /// <summary>A question with "Don't ask again" (left out when <paramref name="remember"/> is false). Yes = the first button.</summary>
+    Task<(bool Yes, bool DontAskAgain)> ConfirmAsync(string title, string text, string yes, string no, bool remember = true);
     Task<(UpdateChoice Choice, bool DontShowAgain)> OfferUpdateAsync(UpdateInfo update, bool canInstall, string? note);
     Task ShowNoteInfoAsync(IReadOnlyList<(string Label, string Value)> rows);
     /// <summary>The settings; null when they were cancelled.</summary>

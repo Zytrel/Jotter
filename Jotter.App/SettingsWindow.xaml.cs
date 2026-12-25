@@ -25,6 +25,11 @@ public partial class SettingsWindow : Window
     readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), OriginalsInDriveBox = new(), PruneBox = new(), UpdateBox = new(), LlmBox = new(), ConfirmDeleteBox = new(), NormalizeBox = new(), TrimBox = new(), DeclickBox = new();
     readonly TextBox FolderBox = new() { IsReadOnly = true }, BackupFolderBox = new() { IsReadOnly = true };
     readonly TextBox PruneValueBox = new() { Width = 54, MaxLength = 4, TextAlignment = TextAlignment.Right, Margin = new Thickness(8, 0, 8, 0) };
+    readonly CheckBox DeleteOldBox = new();
+    readonly TextBox DeleteOldValueBox = new() { Width = 54, MaxLength = 4, TextAlignment = TextAlignment.Right, Margin = new Thickness(8, 0, 8, 0) };
+    readonly ComboBox DeleteOldUnitBox = new() { Width = 100 };
+    readonly StackPanel deleteOldPanel = new() { ClipToBounds = true, Margin = new Thickness(SettingsLayout.Indent, 0, 0, 0) };
+    readonly TextBlock deleteOldNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 2, 0, 6) };
     DockPanel? backupFolderRow;
     TextBlock pruneWarning = null!, apiHint = null!;
     readonly ApiPage api;
@@ -235,6 +240,27 @@ public partial class SettingsWindow : Window
         page.Check(ConfirmDeleteBox, Strings.Get("ConfirmDelete"));
         ConfirmDeleteBox.IsChecked = Result.ConfirmDelete;
 
+        // "Delete old recordings": the period and what happens to them fade in under the switch.
+        page.Check(DeleteOldBox, Strings.Get("DeleteOld"));
+        DeleteOldBox.IsChecked = Result.DeleteOld;
+        DeleteOldValueBox.Text = Result.DeleteOldValue.ToString();
+        Fill(DeleteOldUnitBox, SettingsForm.DeleteOldUnits, Result.DeleteOldUnit);
+        System.Windows.Automation.AutomationProperties.SetName(DeleteOldValueBox, Strings.Get("DeleteOldThan"));
+        System.Windows.Automation.AutomationProperties.SetName(DeleteOldUnitBox, Strings.Get("DeleteOldThan"));
+        deleteOldNote.Foreground = SettingsLayout.Res("Danger");
+        deleteOldPanel.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 2),
+            Children = { new TextBlock { Text = Strings.Get("DeleteOldThan"), VerticalAlignment = VerticalAlignment.Center }, DeleteOldValueBox, DeleteOldUnitBox }
+        });
+        deleteOldPanel.Children.Add(deleteOldNote);
+        page.Children.Add(deleteOldPanel);
+        ShowDeleteOld(animate: false);
+        DeleteOldBox.Click += (_, _) => ShowDeleteOld(animate: true);
+        // 1 day to 3 years: a larger number is brought back as soon as the field is left or the unit changes.
+        DeleteOldValueBox.LostFocus += (_, _) => ClampDeleteOld();
+        DeleteOldUnitBox.SelectionChanged += (_, _) => ClampDeleteOld();
+
         page.Group(Strings.Get("GroupProcessing"));
         page.Check(NormalizeBox, Strings.Get("NormalizeAudio"));
         NormalizeBox.IsChecked = Result.NormalizeAudio;
@@ -325,6 +351,39 @@ public partial class SettingsWindow : Window
         pruneWarning.Visibility = on.PruneOptions ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>
+    /// Shows or hides the period and the note under "Delete old recordings", softly. The note says what happens with the options
+    /// as they are right now (with Google Drive: on all devices), so this is also called when the Drive settings changed.
+    /// </summary>
+    void ShowDeleteOld(bool animate)
+    {
+        deleteOldNote.Text = form.DeleteOldNote;
+        var on = DeleteOldBox.IsChecked == true;
+        deleteOldPanel.IsEnabled = on;   // hidden controls take no keyboard focus
+        if (!animate)
+        {
+            deleteOldPanel.BeginAnimation(MaxHeightProperty, null); deleteOldPanel.BeginAnimation(OpacityProperty, null);
+            deleteOldPanel.MaxHeight = on ? double.PositiveInfinity : 0;
+            deleteOldPanel.Opacity = on ? 1 : 0;
+            return;
+        }
+        if (double.IsInfinity(deleteOldPanel.MaxHeight)) deleteOldPanel.MaxHeight = deleteOldPanel.ActualHeight;   // a move needs a real height to start from
+        var height = 0.0;
+        if (on)
+        {
+            var room = new Size(deleteOldPanel.ActualWidth > 0 ? deleteOldPanel.ActualWidth : 460, double.PositiveInfinity);
+            foreach (UIElement child in deleteOldPanel.Children) { child.Measure(room); height += child.DesiredSize.Height; }
+        }
+        SoftMove.To(deleteOldPanel, MaxHeightProperty, height, SoftMove.Time);
+        SoftMove.To(deleteOldPanel, OpacityProperty, on ? 1 : 0, SoftMove.Time);
+    }
+
+    void ClampDeleteOld()
+    {
+        if (DeleteOldUnitBox.SelectedItem == null) return;
+        if (SettingsForm.DeleteOldPeriod(DeleteOldValueBox.Text, Pick(DeleteOldUnitBox)) is { } n && n.ToString() != DeleteOldValueBox.Text.Trim()) DeleteOldValueBox.Text = n.ToString();
+    }
+
     void BackupBrowse_Click(object sender, RoutedEventArgs e)
     {
         var start = OriginalBackup.ResolveFolder(Result.BackupFolder, Result.Folder);
@@ -367,6 +426,7 @@ public partial class SettingsWindow : Window
         if (dlg.ShowDialog() != true) return;
         Result.Drive = dlg.Result;
         UpdateCacheBadge();
+        ShowDeleteOld(animate: true);   // with Drive the old recordings go on all devices: the note says so
         driveSaved?.Invoke(dlg.Result.Clone());   // saved at once: the sign-in must not be lost if this window is cancelled
     }
 
@@ -385,6 +445,7 @@ public partial class SettingsWindow : Window
             NormalizeAudio: NormalizeBox.IsChecked == true, TrimSilence: TrimBox.IsChecked == true, DeclickAudio: DeclickBox.IsChecked == true,
             BackupOriginals: BackupBox.IsChecked == true, OriginalsInDrive: OriginalsInDriveBox.IsChecked == true,
             BackupPrune: PruneBox.IsChecked == true, BackupPruneValue: PruneValueBox.Text, BackupPruneUnit: Pick(PruneUnitBox),
+            DeleteOld: DeleteOldBox.IsChecked == true, DeleteOldValue: DeleteOldValueBox.Text, DeleteOldUnit: Pick(DeleteOldUnitBox),
             SpeechLanguage: Pick(SpeechBox), WhisperModel: Pick(ModelBox), WhisperDevice: Pick(DeviceBox),
             UseLlm: LlmBox.IsChecked == true, CheckModelUpdates: UpdateBox.IsChecked == true,
             CheckForUpdates: UpdateCheckBox.IsChecked == true, UpdateChannel: Pick(ChannelBox),
