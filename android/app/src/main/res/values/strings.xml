@@ -67,6 +67,10 @@
     <string name="unit_weeks">weeks</string>
     <string name="unit_months">months</string>
     <string name="unit_years">years</string>
+    <string name="confirm_delete">Ask before deletion</string>
+    <string name="confirm_delete_off">Recordings and their transcripts are deleted permanently, without asking.</string>
+    <string name="confirm_delete_off_drive">Recordings and their transcripts are deleted on this phone and move to the trash of Google Drive, without asking.</string>
+    <string name="dont_ask_again">Don\'t ask again</string>
     <string name="delete_old">Delete old recordings</string>
     <string name="delete_old_than">Older than</string>
     <string name="delete_old_note_trash">Older recordings and their transcripts move to Recently deleted. Starred recordings are kept.</string>

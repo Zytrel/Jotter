@@ -548,6 +548,10 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, au
         vm.showShareTooLong()
         true
     }
+    fun delete(key: String) {
+        vm.player.pause()
+        vm.delete(key)
+    }
     fun share(kind: ShareKind, to: ComponentName? = null) {
         shareOpen = false
         val send = note?.let { vm.sendIntent(it.key, kind, it.title, transcript) } ?: return
@@ -598,7 +602,17 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, au
                     }
                 }
             }
-            IconButton(onClick = { if (note?.starred == true) vm.showStarredHint() else deleteOpen = true }, enabled = note != null) { Icon(Icons.Filled.Delete, stringResource(R.string.delete)) }
+            IconButton(
+                onClick = {
+                    when {
+                        note == null -> {}
+                        note.starred -> vm.showStarredHint()
+                        state.settings.confirmDelete -> deleteOpen = true
+                        else -> delete(note.key)
+                    }
+                },
+                enabled = note != null,
+            ) { Icon(Icons.Filled.Delete, stringResource(R.string.delete)) }
         },
     )
     if (infoOpen && note != null) {
@@ -612,7 +626,10 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, au
         if (file != null) NoteInfoDialog(file, note.recordedAt, state.settings.folderUri, done) { infoOpen = false }
     }
     if (deleteOpen && note != null) {
-        DeleteDialog(note.title, toTrash = state.settings.trash, onDismiss = { deleteOpen = false }) { vm.player.pause(); vm.delete(note.key) }
+        DeleteDialog(note.title, toTrash = state.settings.trash, onDismiss = { deleteOpen = false }) { dontAskAgain ->
+            if (dontAskAgain) vm.updateSettings { it.copy(confirmDelete = false) }
+            delete(note.key)
+        }
     }
 }
 

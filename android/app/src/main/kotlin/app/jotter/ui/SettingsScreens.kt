@@ -260,6 +260,15 @@ fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit) {
             }
         }
 
+        SwitchRow(stringResource(R.string.confirm_delete), s.confirmDelete) { v -> vm.updateSettings { it.copy(confirmDelete = v) } }
+        // Neither a question nor "Recently deleted": one tap and the note is gone from this phone.
+        AnimatedVisibility(!s.confirmDelete && !s.trash) {
+            Text(
+                stringResource(if (drive.signedIn) R.string.confirm_delete_off_drive else R.string.confirm_delete_off),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+            )
+        }
+
         // "Delete old recordings": the period and what happens to them fade in under the switch.
         SwitchRow(stringResource(R.string.delete_old), s.deleteOld) { v -> vm.setDeleteOld(v, s.deleteOldValue, s.deleteOldUnit) }
         AnimatedVisibility(s.deleteOld) {

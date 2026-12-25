@@ -66,6 +66,10 @@
     <string name="unit_weeks">Wochen</string>
     <string name="unit_months">Monate</string>
     <string name="unit_years">Jahre</string>
+    <string name="confirm_delete">Vor dem Löschen nachfragen</string>
+    <string name="confirm_delete_off">Aufnahmen und ihre Transkripte werden ohne Rückfrage endgültig gelöscht.</string>
+    <string name="confirm_delete_off_drive">Aufnahmen und ihre Transkripte werden ohne Rückfrage auf diesem Handy gelöscht und kommen in den Papierkorb von Google Drive.</string>
+    <string name="dont_ask_again">Nicht mehr fragen</string>
     <string name="delete_old">Alte Aufnahmen löschen</string>
     <string name="delete_old_than">Älter als</string>
     <string name="delete_old_note_trash">Ältere Aufnahmen und ihre Transkripte kommen nach „Zuletzt gelöscht“. Aufnahmen mit Stern bleiben.</string>

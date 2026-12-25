@@ -835,23 +835,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         driveSync(settle = STAR_SETTLE_MS)   // stars often come several in a row
     }
 
+    /** The notes being deleted right now: without the question, a second tap on the bin can come before the note is gone. */
+    private val deleting = mutableSetOf<String>()
+
     fun delete(key: String) {
         val note = all.firstOrNull { it.baseName == key } ?: return
         if (stars.isStarred(key)) { showStarredHint(); return }
         val store = store() ?: return
+        if (!deleting.add(key)) return
         if (player.state.value.key == key) player.release()
         val toTrash = _state.value.settings.trash
         viewModelScope.launch {
-            val failure = withContext(Dispatchers.IO) {
-                runCatching { if (toTrash) store.moveToTrash(note) else store.delete(note) }.exceptionOrNull()
+            try {
+                val failure = withContext(Dispatchers.IO) {
+                    runCatching { if (toTrash) store.moveToTrash(note) else store.delete(note) }.exceptionOrNull()
+                }
+                if (failure != null) _state.update { it.copy(message = text(R.string.error_delete, failure.message)) }
+                if (_state.value.selectedKey == key) select(null)
+                readNotes(store)
+                withContext(Dispatchers.IO) { unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
+                publish(all)
+                if (failure == null) watchSync()   // the copy a watch kept goes too
+                driveSync()
+            } finally {
+                deleting -= key
             }
-            if (failure != null) _state.update { it.copy(message = text(R.string.error_delete, failure.message)) }
-            if (_state.value.selectedKey == key) select(null)
-            readNotes(store)
-            withContext(Dispatchers.IO) { unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
-            publish(all)
-            if (failure == null) watchSync()   // the copy a watch kept goes too
-            driveSync()
         }
     }
 

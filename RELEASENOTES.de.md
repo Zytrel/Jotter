@@ -18,6 +18,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Teilen in einer Notiz kann jetzt Titel und Transkript als Text verschicken, zum Beispiel an Google Keep, wie bisher die Audiodatei oder beides. Die zuletzt benutzte App steht oben im Menü.
 - Windows: Ein Stern hinter „Ungelesen“ zeigt nur Notizen mit Stern. Er lässt sich mit „Ungelesen“ und der Suche kombinieren.
 - Android: Suche, „Ungelesen“ und ein Stern für markierte Aufnahmen stehen in einer Zeile über der Liste, auf Handy und Tablet. Alle drei lassen sich kombinieren.
+- Android: „Vor dem Löschen nachfragen“ in den Einstellungen unter „Dateien“, standardmäßig an. „Nicht mehr fragen“ in der Rückfrage schaltet es aus.
 
 ### Geändert
 
