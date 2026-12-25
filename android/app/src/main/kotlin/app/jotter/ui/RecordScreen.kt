@@ -257,7 +257,7 @@ private fun Levels(levels: List<Float>) {
         shown = levels
         slide.animateTo(1f, tween(100, easing = LinearEasing))
     }
-    Canvas(Modifier.fillMaxWidth().height(64.dp)) {
+    Canvas(Modifier.fillMaxWidth().height(64.dp).waveFade(used = 0.85f)) {
         val middle = size.height / 2
         val step = 4.dp.toPx()
         val gap = 1.5.dp.toPx()

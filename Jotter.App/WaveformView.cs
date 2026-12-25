@@ -8,6 +8,7 @@ namespace Jotter.App;
 /// <summary>
 /// The recording as a row of bars. Each bar is tinted by its loudness: quiet bars stay graphite and loud ones turn warm;
 /// the part that was already played runs from a dim to the full gold instead, so it always stands out.
+/// All bars are shaded softly: full in the middle of the waveform, fading towards transparent above and below (<see cref="WaveFade"/>).
 /// </summary>
 public sealed class WaveformView : FrameworkElement
 {
@@ -65,19 +66,34 @@ public sealed class WaveformView : FrameworkElement
 
     const int Shades = 16;            // steps between the quiet and the loud color
     Brush[]? barShades, playedShades;
-    (Brush, Brush?, Brush, Brush?) shadesOf;
+    (Brush, Brush?, Brush, Brush?, double) shadesOf;
 
-    /// <summary>The brushes from quiet to loud, rebuilt only when a color changed (the theme was switched).</summary>
-    void EnsureShades()
+    /// <summary>
+    /// The brushes from quiet to loud, rebuilt only when a color changed (the theme was switched) or the height did. They carry
+    /// the soft shading over the whole <paramref name="height"/>, so drawing a frame of an animation builds nothing.
+    /// </summary>
+    void EnsureShades(double height)
     {
-        var key = (BarBrush, LoudBrush, PlayedBrush, PlayedQuietBrush);
+        var key = (BarBrush, LoudBrush, PlayedBrush, PlayedQuietBrush, height);
         if (barShades != null && key.Equals(shadesOf)) return;
         shadesOf = key;
-        barShades = Ramp(BarBrush, LoudBrush ?? BarBrush);
-        playedShades = Ramp(PlayedQuietBrush ?? PlayedBrush, PlayedBrush);
+        barShades = Ramp(BarBrush, LoudBrush ?? BarBrush, height);
+        playedShades = Ramp(PlayedQuietBrush ?? PlayedBrush, PlayedBrush, height);
     }
 
-    static Brush[] Ramp(Brush quiet, Brush loud)
+    /// <summary>One color, full in the middle of the waveform and fading towards transparent at its top and bottom.</summary>
+    static Brush Shaded(Color color, double height)
+    {
+        var stops = new GradientStopCollection(WaveFade.StopCount);
+        foreach (var (position, opacity) in WaveFade.Stops)
+            stops.Add(new GradientStop(Color.FromArgb((byte)Math.Round(color.A * opacity), color.R, color.G, color.B), position));
+        // Measured in the pixels of the whole waveform, not of the bar that is filled: short bars lie in the full middle.
+        var brush = new LinearGradientBrush(stops, new Point(0, 0), new Point(0, height)) { MappingMode = BrushMappingMode.Absolute };
+        brush.Freeze();
+        return brush;
+    }
+
+    static Brush[] Ramp(Brush quiet, Brush loud, double height)
     {
         var ramp = new Brush[Shades];
         for (int i = 0; i < Shades; i++)
@@ -85,9 +101,7 @@ public sealed class WaveformView : FrameworkElement
             double t = i / (double)(Shades - 1);
             if (quiet is SolidColorBrush a && loud is SolidColorBrush b)
             {
-                var brush = new SolidColorBrush(Color.FromArgb(Mix(a.Color.A, b.Color.A, t), Mix(a.Color.R, b.Color.R, t), Mix(a.Color.G, b.Color.G, t), Mix(a.Color.B, b.Color.B, t)));
-                brush.Freeze();
-                ramp[i] = brush;
+                ramp[i] = Shaded(Color.FromArgb(Mix(a.Color.A, b.Color.A, t), Mix(a.Color.R, b.Color.R, t), Mix(a.Color.G, b.Color.G, t), Mix(a.Color.B, b.Color.B, t)), height);
             }
             else ramp[i] = t < 0.5 ? quiet : loud;   // other brushes cannot be mixed
         }
@@ -104,7 +118,7 @@ public sealed class WaveformView : FrameworkElement
         int bars = (int)(w / Step);
         var peaks = Peaks;
         double barWidth = w / bars - Gap;
-        EnsureShades();
+        EnsureShades(h);
         double grow = (double)GetValue(GrowProperty);
         double ripple = (double)GetValue(RippleProperty), phase = (double)GetValue(PhaseProperty);
         for (int i = 0; i < bars; i++)
