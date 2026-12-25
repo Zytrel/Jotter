@@ -41,7 +41,8 @@ public interface IDriveDocs : IDriveApi
 /// <item>Two devices at the same moment can make two: the older one stays, the other goes to the Drive trash.</item>
 /// <item>The note is gone from Drive: the doc goes to the Drive trash.</item>
 /// <item>Switched off, the docs stay, unless the user asked to delete them. That wish is kept on Drive until it is done, so that
-/// any device can finish it, and only until then: a doc the user takes back out of the trash stays.</item>
+/// any device can finish it, and only until then: a doc the user takes back out of the trash stays. The folder goes too when
+/// nothing else is in it; the option then stands on the "Jotter" folder, where a device that still has it on looks before it makes a new one.</item>
 /// <item>Files in the folder that carry no note id are not Jotter's and are never touched. A doc that was moved out of the
 /// folder is the user's own.</item>
 /// </list>
@@ -51,7 +52,7 @@ public interface IDriveDocs : IDriveApi
 public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
 {
     public const string FolderName = "Transcripts";
-    /// <summary>On the folder of the docs: marks it (the user may rename it) and holds the <see cref="DocsRule"/>.</summary>
+    /// <summary>On the folder of the docs: marks it (the user may rename it) and holds the <see cref="DocsRule"/>. On the "Jotter" folder: the rule that sent the folder of the docs to the trash.</summary>
     public const string FolderProperty = "jotterDocs";
     /// <summary>On the folder of the docs: the time of the <see cref="DocsRule"/> that switched the option off and wants the docs gone, then "|1" (to do) or "|0" (done).</summary>
     public const string TrashProperty = "jotterDocsTrash";
@@ -89,15 +90,30 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
                 var trash = !rule.On && rule.Trash;
                 if (trash) await api.SetPropertyAsync(folder.Id, TrashProperty, TrashMark(rule, true), ct);
                 await api.SetPropertyAsync(folder.Id, FolderProperty, rule.Encode(), ct);
-                if (trash) await TrashAllAsync(api, folder.Id, rule, ct);
+                if (trash) await TrashAllAsync(api, folderId, folder.Id, rule, ct);
             }
             else if (folder != null && !rule.On && folder.DocsTrash == TrashMark(rule, true))
             {
                 // Begun here or on another device. The option may have been switched on again after this sync read the folder.
                 var latest = FolderIn(await api.ListAsync(folderId, ct));
-                if (latest?.Id == folder.Id && latest.DocsMark == folder.DocsMark && latest.DocsTrash == folder.DocsTrash) await TrashAllAsync(api, folder.Id, rule, ct);
+                if (latest?.Id == folder.Id && latest.DocsMark == folder.DocsMark && latest.DocsTrash == folder.DocsTrash) await TrashAllAsync(api, folderId, folder.Id, rule, ct);
             }
-            if (rule.On) await WriteAsync(api, folderId, folder, listing, rule, ct);
+            if (rule.On)
+            {
+                var wanted = WantedIn(listing);
+                if (folder == null)
+                {
+                    if (wanted.Count == 0) return rule;
+                    // No folder: never made, or another device deleted it with the docs. Only this case costs the extra request.
+                    if (await api.GetPropertyAsync(folderId, FolderProperty, ct) is { } text)
+                    {
+                        if (DocsRule.Decode(text) is not { } last) return local;   // written by a newer version
+                        if (last.At > rule.At) rule = last;
+                        if (!rule.On) return rule;
+                    }
+                }
+                rule = await WriteAsync(api, folderId, folder, wanted, rule, ct);
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (DriveAuthException) { throw; }
@@ -113,14 +129,19 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
 
     static bool IsOurs(DriveFile f) => f.MimeType == DocMime && f.NoteId != null && f.DocOf != null;
 
-    /// <summary>Every doc of Jotter in the folder goes to the Drive trash. What does not work stays to do, for this or another device.</summary>
-    async Task TrashAllAsync(IDriveDocs api, string docsFolderId, DocsRule rule, CancellationToken ct)
+    /// <summary>
+    /// Every doc of Jotter in the folder goes to the Drive trash, and then the folder, if nothing else is in it. What does not work
+    /// stays to do, for this or another device. Drive shows an app only its own files (drive.file): one the user put there by hand
+    /// is not seen and goes along with the folder, which the question before it says; the trash gives both back.
+    /// </summary>
+    async Task TrashAllAsync(IDriveDocs api, string folderId, string docsFolderId, DocsRule rule, CancellationToken ct)
     {
-        int trashed = 0, failures = 0;
+        var gone = new HashSet<string>();
+        var failures = 0;
         foreach (var d in (await api.ListAsync(docsFolderId, ct)).Where(IsOurs))
         {
             ct.ThrowIfCancellationRequested();
-            try { await api.TrashAsync(d.Id, ct); trashed++; }
+            try { await api.TrashAsync(d.Id, ct); gone.Add(d.Id); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (DriveAuthException) { throw; }
             catch (Exception ex)
@@ -129,8 +150,15 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
                 if (++failures == MaxFailures) break;
             }
         }
-        Log.Info($"Google Docs: switched off, {trashed} moved to the Drive trash{(failures == 0 ? "" : ", more to do")}");
-        if (failures == 0) await api.SetPropertyAsync(docsFolderId, TrashProperty, TrashMark(rule, false), ct);
+        Log.Info($"Google Docs: switched off, {gone.Count} moved to the Drive trash{(failures == 0 ? "" : ", more to do")}");
+        if (failures > 0) return;
+        var rest = (await api.ListAsync(docsFolderId, ct)).Where(f => !gone.Contains(f.Id)).ToList();
+        if (rest.Any(IsOurs)) return;   // another device wrote one meanwhile: the next sync takes it
+        if (rest.Count > 0) { await api.SetPropertyAsync(docsFolderId, TrashProperty, TrashMark(rule, false), ct); return; }
+        // The option first: a device that still has it on finds it there, instead of making folder and docs again.
+        await api.SetPropertyAsync(folderId, FolderProperty, rule.Encode(), ct);
+        await api.TrashAsync(docsFolderId, ct);
+        Log.Info("Google Docs: the empty folder went to the Drive trash too");
     }
 
     void Failed(string what, Exception ex)
@@ -139,21 +167,27 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
         Log.Error("Google Docs: " + what, ex);
     }
 
-    async Task WriteAsync(IDriveDocs api, string folderId, DriveFile? folder, IReadOnlyList<DriveFile> listing, DocsRule rule, CancellationToken ct)
-    {
-        var wanted = listing.Where(f => !f.IsFolder && !f.IsGoogleDoc && NoteIds.IsTranscript(f.Name) && f.NoteId != null && f.Md5.Length > 0)
+    /// <summary>The transcripts in the listing that get a doc, one per note.</summary>
+    static List<Wanted> WantedIn(IEnumerable<DriveFile> listing) =>
+        listing.Where(f => !f.IsFolder && !f.IsGoogleDoc && NoteIds.IsTranscript(f.Name) && f.NoteId != null && f.Md5.Length > 0)
             .GroupBy(f => f.NoteId!).Select(g => g.OrderBy(f => f.Created).ThenBy(f => f.Id, StringComparer.Ordinal).First())
             .Select(f => new Wanted(f.Id, f.NoteId!, Path.GetFileNameWithoutExtension(f.Name), f.Md5)).OrderBy(w => w.Name, StringComparer.Ordinal).ToList();
+
+    /// <summary>
+    /// Returns the option as it counts now. The listing of this sync can be minutes old, and another device may be deleting the docs
+    /// right now: Drive is asked for the option itself before every write (also when the folder is in the trash already).
+    /// </summary>
+    async Task<DocsRule> WriteAsync(IDriveDocs api, string folderId, DriveFile? folder, List<Wanted> wanted, DocsRule rule, CancellationToken ct)
+    {
         if (folder == null)
         {
-            if (wanted.Count == 0) return;
             var made = await api.CreateMarkedFolderAsync(folderId, FolderName, FolderProperty, rule.Encode(), ct);
             // Another device may have made one at the same moment: both look again, and the older one counts for both.
             folder = FolderIn(await api.ListAsync(folderId, ct)) ?? made;
             if (folder.Id != made.Id) await api.TrashAsync(made.Id, ct);
         }
         var state = $"{folder.Id}|{rule.At}\n" + string.Join('\n', wanted.Select(w => $"{w.NoteId}|{w.Md5}|{w.Name}"));
-        if (state == done) return;
+        if (state == done) return rule;
 
         var docs = await OneEachAsync(api, folder.Id, ct);
         await TrashOrphansAsync(api, folderId, docs, wanted, ct);
@@ -161,12 +195,15 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
         int writes = 0, failures = 0;
         var created = new List<string>();
         var complete = true;
+        DocsRule? current = rule;
+        async Task<bool> StillOnAsync() => (current = DocsRule.Decode(await api.GetPropertyAsync(folder.Id, FolderProperty, ct))) is { On: true };
         foreach (var w in wanted)
         {
             ct.ThrowIfCancellationRequested();
             docs.TryGetValue(w.NoteId, out var doc);
             if (doc != null && doc.DocOf == w.Md5 && doc.Name == w.Name) continue;
             if (writes == MaxWrites) { complete = false; break; }
+            if (!await StillOnAsync()) break;
             writes++;
             try
             {
@@ -183,19 +220,20 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
                 if (++failures == MaxFailures) break;
             }
         }
-        if (created.Count > 0)
+        if (current is { On: true } && created.Count > 0) await StillOnAsync();   // switched off during the last write
+        if (current is not { On: true })
         {
-            // Another device may have switched the option off and deleted the docs meanwhile: the new ones go as well.
-            var latest = FolderIn(await api.ListAsync(folderId, ct));
-            if (latest?.Id == folder.Id && DocsRule.Decode(latest.DocsMark) is { On: false } off && (latest.DocsTrash == TrashMark(off, true) || latest.DocsTrash == TrashMark(off, false)))
-            {
+            // Where the other device deletes the docs, the ones made here a moment ago go as well.
+            if (current != null && created.Count > 0 && await api.GetPropertyAsync(folder.Id, TrashProperty, ct) is { } mark
+                && (mark == TrashMark(current, true) || mark == TrashMark(current, false)))
                 foreach (var id in created) await api.TrashAsync(id, ct);
-                return;
-            }
-            await OneEachAsync(api, folder.Id, ct);   // another device may have made the same ones meanwhile
+            Log.Info("Google Docs: switched off on another device meanwhile, stopped");
+            return current != null && current.At > rule.At ? current : rule;
         }
+        if (created.Count > 0) await OneEachAsync(api, folder.Id, ct);   // another device may have made the same ones meanwhile
         if (writes > 0) Log.Info($"Google Docs: {writes - failures} brought up to date{(complete ? "" : ", more to do")}");
         if (complete) done = state;
+        return rule;
     }
 
     /// <summary>Jotter's docs in the folder by note id. A second doc of a note goes to the trash; every device keeps the same one, the oldest.</summary>

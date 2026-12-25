@@ -28,12 +28,15 @@ class SharedDocsTest {
         var rule = DocsRule(local[0] == "1", local[1].toLong(), local.size > 2)
         val drive = FakeDocs()
         drive.fail = str(c["fail"])
+        drive.option = str(c["main"])
         for (f in c.getValue("files").jsonArray) drive.main += drive.file(f)
         str(c["folder"])?.let { drive.main += drive.folder("DOCS", "Transcripts", it).copy(docsTrash = str(c["trash"]).orEmpty()) }
         for (d in c.getValue("docs").jsonArray) drive.docs += drive.doc(d)
         c["other"]?.let { other -> drive.onWrite = { drive.docs.add(0, drive.doc(other).copy(created = 0)) } }
-        c["offMeanwhile"]?.jsonArray?.let { off -> drive.onWrite = { drive.main += drive.main.removeAt(drive.main.lastIndex).copy(docsMark = str(off[0])!!, docsTrash = str(off[1])!!) } }
+        if ("offMeanwhile" in c && isNull(c["offMeanwhile"])) drive.onWrite = { drive.trashed = drive.main.removeAt(drive.main.lastIndex).copy(docsMark = "0|7", docsTrash = "7|1"); drive.option = "0|7" }
+        else c["offMeanwhile"]?.jsonArray?.let { off -> drive.onWrite = { drive.main += drive.main.removeAt(drive.main.lastIndex).copy(docsMark = str(off[0])!!, docsTrash = str(off[1]).orEmpty()) } }
         val listing = drive.main.toList()
+        if ("early" in c) { drive.onWrite!!(); drive.onWrite = null }
         val newer = c["newer"]
         if (!isNull(newer)) drive.main += drive.file(newer!!)
 
@@ -73,6 +76,8 @@ class SharedDocsTest {
         val calls = mutableListOf<String>()
         var onWrite: (() -> Unit)? = null
         var fail: String? = null
+        var option: String? = null   // on the Jotter folder
+        var trashed: RemoteFile? = null   // the docs folder in the trash: Drive still gives its properties
         private var clock = 0L
         private var next = 100
 
@@ -107,8 +112,19 @@ class SharedDocsTest {
             docs[at] = docs[at].copy(name = name)
             return docs[at]
         }
-        override fun trash(id: String) { calls += "trash $id"; if (id == fail) throw java.io.IOException("refused"); assertTrue(docs.removeAll { it.id == id }) }
+        override fun trash(id: String) { calls += "trash $id"; if (id == fail) throw java.io.IOException("refused"); assertTrue((if (id == "DOCS") main else docs).removeAll { it.id == id }) }
+        override fun property(id: String, key: String): String? {
+            if (id == "DOCS") {
+                val folder = main.firstOrNull { it.id == id } ?: trashed!!
+                calls += if (key == TranscriptDocs.TRASH_PROPERTY) "check trash mark" else "check option"
+                return (if (key == TranscriptDocs.TRASH_PROPERTY) folder.docsTrash else folder.docsMark).ifEmpty { null }
+            }
+            assertEquals("MAIN" to TranscriptDocs.FOLDER_PROPERTY, id to key)
+            calls += "read option"
+            return option
+        }
         override fun setProperty(id: String, key: String, value: String) {
+            if (id == "MAIN" && key == TranscriptDocs.FOLDER_PROPERTY) { calls += "set main $value"; option = value; return }
             assertEquals("DOCS", id)
             val at = main.indexOfFirst { it.id == id }
             if (key == TranscriptDocs.TRASH_PROPERTY) { calls += "trash mark $value"; main[at] = main[at].copy(docsTrash = value); return }
