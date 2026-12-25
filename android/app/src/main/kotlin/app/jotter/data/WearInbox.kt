@@ -25,9 +25,14 @@ class WearInbox(private val context: Context) {
         val sha = AudioEdits.sha256(received)
         val settings = SettingsStore(context).load()
         val store = if (settings.folderSet) NoteStore(context, settings.folderUri).takeIf { it.available } else null
-        val placeholder = WearHeader.placeholderName(header.localStart, store?.existingBaseNames().orEmpty() + pendingNames())
+        val names = store?.existingBaseNames().orEmpty()
+        // Already in the folder: the app ended after the file was written and before that was noted below, and the watch sent
+        // the recording again. It stays one note. Looked for only when the folder has a recording of that minute at all.
+        val minute = WearHeader.placeholderName(header.localStart, emptyList())
+        val held = if (store != null && names.any { it.startsWith(minute) }) runCatching { store.holding(received, header.ext, minute) }.getOrNull() else null
+        val placeholder = held ?: WearHeader.placeholderName(header.localStart, names + pendingNames())
         if (store != null) {
-            received.inputStream().use { store.createAudio(placeholder, header.ext, it) }
+            if (held == null) store.createAudio(placeholder, header.ext, received)
             received.delete()
         } else {
             check(received.renameTo(File(dir, "$placeholder.${header.ext}"))) { "Cannot move the recording into the inbox" }
@@ -93,11 +98,14 @@ class WearInbox(private val context: Context) {
         for (f in files) {
             val base = f.nameWithoutExtension
             val ext = f.extension
-            val name = if (base !in existing) base
-            else WearHeader.placeholderName(app.jotter.core.NoteNaming.recordedAt(base) ?: java.time.LocalDateTime.now(), existing)
-            runCatching { f.inputStream().use { store.createAudio(name, ext, it) } }.onSuccess {
+            val recorded = app.jotter.core.NoteNaming.recordedAt(base)
+            // The name is taken: by this very recording when the app ended between writing it and removing it here. Then it is there.
+            val held = if (base !in existing) null
+            else runCatching { store.holding(f, ext, recorded?.let { WearHeader.placeholderName(it, emptyList()) } ?: base) }.getOrNull()
+            val name = held ?: if (base !in existing) base else WearHeader.placeholderName(recorded ?: java.time.LocalDateTime.now(), existing)
+            runCatching { if (held == null) store.createAudio(name, ext, f) }.onSuccess {
                 f.delete()
-                existing.add(name)
+                if (held == null) existing.add(name)
                 moved = true
                 WatchCopies(context).flushed(store.treeUri, f.name, "$name.$ext")
             }

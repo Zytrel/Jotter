@@ -31,4 +31,23 @@ public class NamingTests
         Assert.Equal("2026-12-04 0800 - Neu", NoteNaming.RenamedFor("Interview", "Neu", [], created, written));
         Assert.Equal("2026-12-04 0800 - Neu", NoteNaming.RenamedFor("Interview", "Neu", [], written, created));
     }
+
+    [Fact] public void A_renamed_note_is_found_by_its_date_time_and_counter()
+    {
+        string[] before = ["2026-12-03 0505", "2026-12-03 0505 (2) - Second", "2026-12-04 1830 - Buy milk", "Interview"];
+        // A run gave the untitled recording its title; another device changed a title.
+        Assert.Equal("2026-12-03 0505 - Dentist call",
+            NoteNaming.RenamedTo("2026-12-03 0505", before, ["2026-12-03 0505 - Dentist call", "2026-12-03 0505 (2) - Second", "2026-12-04 1830 - Buy milk", "Interview"]));
+        Assert.Equal("2026-12-03 0505 (2) - Other",
+            NoteNaming.RenamedTo("2026-12-03 0505 (2) - Second", before, ["2026-12-03 0505", "2026-12-03 0505 (2) - Other", "2026-12-04 1830 - Buy milk"]));
+        // Still there, deleted, or never there: not renamed.
+        Assert.Null(NoteNaming.RenamedTo("2026-12-03 0505", before, before));
+        Assert.Null(NoteNaming.RenamedTo("2026-12-03 0505", before, ["2026-12-03 0505 (2) - Second", "2026-12-04 1830 - Buy milk"]));
+        Assert.Null(NoteNaming.RenamedTo("2026-12-05 0700", before, ["2026-12-05 0700 - New"]));
+        // The only note of that time was there before: it is another note. Two that fit: nothing says which.
+        Assert.Null(NoteNaming.RenamedTo("2026-12-03 0505", ["2026-12-03 0505", "2026-12-03 0505 - Old"], ["2026-12-03 0505 - Old"]));
+        Assert.Null(NoteNaming.RenamedTo("2026-12-03 0505", before, ["2026-12-03 0505 - One", "2026-12-03 0505 - Two"]));
+        // A name without a time cannot be followed.
+        Assert.Null(NoteNaming.RenamedTo("Interview", before, ["Interview on Monday"]));
+    }
 }
