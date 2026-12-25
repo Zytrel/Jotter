@@ -253,6 +253,9 @@
     <string name="warning_too_short">Die letzte Aufnahme ist kürzer als ihre Laufzeit. Es kann Audio fehlen.</string>
     <string name="warning_call_paused">Wegen eines Anrufs pausiert. Setze fort, wenn du bereit bist.</string>
     <string name="share">Teilen</string>
+    <string name="share_text">Titel und Transkript</string>
+    <string name="share_audio">Audiodatei</string>
+    <string name="share_too_long">Das Transkript ist zum Teilen zu lang.</string>
     <string name="cloud_pending">Wartet auf den Cloud-Dienst</string>
     <string name="cloud_error">Cloud-Verarbeitung fehlgeschlagen</string>
     <string name="cache_only">Nur Cache</string>

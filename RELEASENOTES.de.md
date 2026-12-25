@@ -8,8 +8,13 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ## 1.2.1-Alpha1 (2026-12-25)
 
+### Neu
+
+- Android: Teilen in einer Notiz kann jetzt Titel und Transkript als Text verschicken, zum Beispiel an Google Keep, oder wie bisher die Audiodatei.
+
 ### Geändert
 
+- Windows: Der Aktualisieren-Knopf stößt auch noch offene Transkriptionen an, auch nach „Abbrechen“, solange Auto-Transkription an ist.
 - Android: Der Schalter „Bearbeitete Aufnahmen zurück auf die Uhr“ ist weg. Eine Uhr, die ihre Aufnahmen behält („Nach Sync löschen“ an der Uhr aus), bekommt bearbeitetes Audio jetzt von selbst, wie Titel und Transkript.
 
 ## 1.2.0-Alpha2 (2026-12-25)

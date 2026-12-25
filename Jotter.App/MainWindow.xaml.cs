@@ -314,7 +314,7 @@ public partial class MainWindow : Window, IMainView
 
     async void DriveRefresh_Click(object sender, RoutedEventArgs e)
     {
-        if (!presenter.BeginManualRefresh()) return;   // a run is active; it syncs at its start and end
+        if (!presenter.BeginManualRefresh()) return;   // recordings are being processed; that run syncs at its start and end
         const double turnMs = 850;
         var angle = RotateTransform.AngleProperty;
         double start = RefreshRotation.Angle;
@@ -322,7 +322,7 @@ public partial class MainWindow : Window, IMainView
         {
             RepeatBehavior = RepeatBehavior.Forever
         });
-        try { await presenter.ScanAndProcessAsync(); }
+        try { await presenter.RefreshNowAsync(); }
         finally
         {
             // Finish the turn even when a local refresh completes synchronously.
