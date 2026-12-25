@@ -293,7 +293,8 @@ public partial class SettingsWindow : Window
     {
         var page = new StackPanel();
         page.Group(Strings.Get("GroupRecording"));
-        Fill(MicrophoneBox, form.Microphones(PlatformServices.Windows.Recorder), Result.Microphone);
+        Fill(MicrophoneBox, form.SavedMicrophones, Result.Microphone);
+        _ = LoadMicrophones();
         page.Row(Strings.Get("Microphone"), MicrophoneBox);
         page.Row(Strings.Get("SoundQuality"), QualityBox, Strings.Get("Tip.SoundQuality"));
         Fill(SampleRateBox, SettingsForm.SampleRates, Result.RecordSampleRate.ToString());
@@ -324,6 +325,15 @@ public partial class SettingsWindow : Window
         page.Check(DeclickBox, Strings.Get("DeclickAudio"), Strings.Get("DeclickAudioTip"));
         DeclickBox.IsChecked = Result.DeclickAudio;
         return page;
+    }
+
+    /// <summary>Fills the microphone list once the system has answered; what was chosen in the meantime stays chosen.</summary>
+    async Task LoadMicrophones()
+    {
+        var items = await form.LoadMicrophonesAsync(PlatformServices.Windows.Recorder);
+        var chosen = Pick(MicrophoneBox);
+        MicrophoneBox.Items.Clear();
+        Fill(MicrophoneBox, items, chosen);
     }
 
     bool showingQuality;

@@ -9,6 +9,7 @@ namespace Jotter.App;
 /// <summary>Records with WASAPI in shared mode; Windows brings the sound to the wanted sample rate.</summary>
 public sealed class WindowsRecorder : IAudioRecorder
 {
+    /// <summary>Not for the UI thread: NAudio walks through all properties of a device to find its name, about a quarter of a second each.</summary>
     public (string? Default, IReadOnlyList<Microphone> All) Microphones()
     {
         using var devices = new MMDeviceEnumerator();
@@ -17,7 +18,7 @@ public sealed class WindowsRecorder : IAudioRecorder
             using (d) all.Add(new(d.ID, d.FriendlyName));
         string? standard = null;
         if (devices.HasDefaultAudioEndpoint(DataFlow.Capture, Role.Console))
-            using (var d = devices.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console)) standard = d.FriendlyName;
+            using (var d = devices.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console)) standard = all.Find(m => m.Id == d.ID)?.Name ?? d.FriendlyName;
         return (standard, all);
     }
 

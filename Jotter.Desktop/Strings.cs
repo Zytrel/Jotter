@@ -170,6 +170,7 @@ public static class Strings
         ["GroupRecording"] = ("Recording", "Aufnahme"),
         ["Microphone"] = ("Microphone", "Mikrofon"),
         ["MicrophoneDefault"] = ("Windows default ({0})", "Windows-Standard ({0})"),
+        ["MicrophoneDefaultOnly"] = ("Windows default", "Windows-Standard"),
         ["MicrophoneNone"] = ("Windows default (none connected)", "Windows-Standard (keins angeschlossen)"),
         ["MicrophoneGone"] = ("{0} (not connected)", "{0} (nicht angeschlossen)"),
         ["SoundQuality"] = ("Sound quality", "Klangqualität"),

@@ -63,12 +63,19 @@ public sealed class SettingsForm
 
     IReadOnlyList<Microphone> connected = [];
 
-    /// <summary>The default microphone, all that are connected, and the chosen one also while it is not.</summary>
-    public (string Code, string Label)[] Microphones(IAudioRecorder recorder)
+    /// <summary>What the microphone list shows until <see cref="LoadMicrophonesAsync"/> is done: the default one and the chosen one, without asking the system.</summary>
+    public (string Code, string Label)[] SavedMicrophones =>
+        Result.Microphone.Length == 0 ? [("", Strings.Get("MicrophoneDefaultOnly"))] : [("", Strings.Get("MicrophoneDefaultOnly")), (Result.Microphone, Result.MicrophoneName)];
+
+    /// <summary>
+    /// The default microphone, all that are connected, and the chosen one also while it is not. Asks in the background: sound
+    /// drivers can take seconds to answer, and the dialog must not wait for them.
+    /// </summary>
+    public async Task<(string Code, string Label)[]> LoadMicrophonesAsync(IAudioRecorder recorder)
     {
         string? standard = null;
-        try { (standard, connected) = recorder.Microphones(); }
-        catch (Exception ex) { Log.Error("Listing the microphones failed", ex); }
+        try { (standard, connected) = await Task.Run(recorder.Microphones); }
+        catch (Exception ex) { Log.Error("Listing the microphones failed", ex); return SavedMicrophones; }
         var items = new List<(string, string)> { ("", standard == null ? Strings.Get("MicrophoneNone") : Strings.Get("MicrophoneDefault", standard)) };
         items.AddRange(connected.Select(m => (m.Id, m.Name)));
         if (Result.Microphone.Length > 0 && connected.All(m => m.Id != Result.Microphone)) items.Add((Result.Microphone, Strings.Get("MicrophoneGone", Result.MicrophoneName)));
