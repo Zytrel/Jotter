@@ -59,11 +59,11 @@ public sealed partial class MainPresenter
         await OfferUpdateAsync(u);
     }
 
-    /// <summary>With "Install updates automatically" on: installs a found update as soon as nothing is being processed. True when it started.</summary>
+    /// <summary>With "Install updates automatically" on: installs a found update as soon as nothing is being processed or recorded. True when it started.</summary>
     async Task<bool> MaybeAutoUpdateAsync()
     {
-        if (update == null || !settings.CheckForUpdates || !settings.AutoUpdate || VersionInfo.IsDebug || scanning || installingUpdate || !UpdateChecker.CanInstall(update)) return false;
-        await InstallUpdateAsync(update);
+        if (update == null || !settings.CheckForUpdates || !settings.AutoUpdate || VersionInfo.IsDebug || scanning || Recording || recordBusy || installingUpdate || !UpdateChecker.CanInstall(update)) return false;
+        await InstallUpdateAsync(update, automatic: true);
         return installingUpdate;
     }
 
@@ -82,7 +82,8 @@ public sealed partial class MainPresenter
     }
 
     /// <summary>Downloads and verifies the installer, starts it silently and closes Jotter; the installer starts the new version afterwards.</summary>
-    async Task InstallUpdateAsync(UpdateInfo u)
+    /// <param name="automatic">Nobody asked for it right now: it does not cut off a recording that began during the download. The next check tries again.</param>
+    async Task InstallUpdateAsync(UpdateInfo u, bool automatic = false)
     {
         if (installingUpdate || VersionInfo.IsDebug) return;
         installingUpdate = true;
@@ -97,6 +98,7 @@ public sealed partial class MainPresenter
                 lastPercent = p;
                 ui.Post(() => SetStatus(Strings.Get("UpdateDownloading", p)));
             }, CancellationToken.None));
+            if (automatic && (Recording || recordBusy)) { installingUpdate = false; SetReady(); return; }
             if (!await LeaveEditsAsync()) { installingUpdate = false; return; }
             Log.Info("Starting the installer of " + u.Tag);
             UpdateChecker.Installer.Start(path);

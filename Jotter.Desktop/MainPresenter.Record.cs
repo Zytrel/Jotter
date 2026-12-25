@@ -173,7 +173,7 @@ public sealed partial class MainPresenter
         {
             if (Ending) return;
             HideRecording();
-            if (name != null) _ = ScanAndProcessAsync();   // transcribes it, or (Auto-transcribe off) only brings it to Drive
+            if (name != null) TakeUpSaved();
             if (failed != null) await TellAsync(Strings.Get("RecordSaveFailed", failed.Message));
             else if (why != null) await TellAsync(why);
         });
@@ -185,6 +185,16 @@ public sealed partial class MainPresenter
         if (name == null) return;
         try { RefreshList(); } catch (Exception ex) { Log.Error("Listing the new recording failed", ex); return; }
         if (IsVisible && !EditsPending && listed?.Contains(name) == true) view.SelectedNote = name;
+    }
+
+    /// <summary>
+    /// Transcribes a saved recording, or with Auto-transcribe off only brings it to Drive. A run or sync on the way may have looked
+    /// at the folder before: with Auto-transcribe on the folder watcher takes the recording up after it, else one more sync does.
+    /// </summary>
+    void TakeUpSaved()
+    {
+        if (scanning && autoPaused) syncWanted = true;
+        else _ = ScanAndProcessAsync();
     }
 
     bool closingAfterSave;
@@ -224,7 +234,7 @@ public sealed partial class MainPresenter
         if (names.Count > 0)
         {
             try { RefreshList(); } catch (Exception ex) { Log.Error("Listing the recovered recording failed", ex); }
-            _ = ScanAndProcessAsync();
+            TakeUpSaved();
             await TellAsync(Strings.Get("RecordRecovered", string.Join("\n", names)));
         }
         if (failed != null && !Ending) await TellAsync(Strings.Get("RecordSaveFailed", failed.Message));

@@ -10,15 +10,35 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Neu
 
+- Windows: Aufnehmen direkt in Jotter mit dem goldenen Mikrofon-Knopf über der Notizliste. Endet Jotter oder der Computer mittendrin, wird das Aufgenommene beim nächsten Start gespeichert.
+- Windows und Android: „Transkripte als Google Docs ablegen“ in den Google-Drive-Einstellungen, standardmäßig aus. Jedes Transkript liegt dann auch als Google Doc im Ordner „Transcripts“ und folgt Änderungen in Jotter; Änderungen im Dokument kommen nicht zurück.
+- Windows und Android: Korrekturen im Transkript sind golden punktiert unterstrichen. Ein Klick oder Tipp behält die Korrektur, oder das nur unklare Wort, und entfernt die Markierung.
+- Windows und Android: „So bekommst du API-Schlüssel“ in den Einstellungen der Online-Dienste erklärt die Anbieter und verlinkt ihre Schlüsselseiten.
+- Android: Google Gemini, Anthropic, AssemblyAI und Deepgram als Online-Dienste. Transkription und Titel können verschiedene Anbieter nutzen.
+- Android: Teilen in einer Notiz kann jetzt Titel und Transkript als Text verschicken, zum Beispiel an Google Keep, wie bisher die Audiodatei oder beides. Die zuletzt benutzte App steht oben im Menü.
 - Windows: Ein Stern hinter „Ungelesen“ zeigt nur Notizen mit Stern. Er lässt sich mit „Ungelesen“ und der Suche kombinieren.
 - Android: Suche, „Ungelesen“ und ein Stern für markierte Aufnahmen stehen in einer Zeile über der Liste, auf Handy und Tablet. Alle drei lassen sich kombinieren.
-- Android: Teilen in einer Notiz kann jetzt Titel und Transkript als Text verschicken, zum Beispiel an Google Keep, oder wie bisher die Audiodatei.
 
 ### Geändert
 
-- Android: Auf Tablets hat die Sortierung oben wieder einen eigenen Knopf.
+- Android: Eine neue Aufnahme steht sofort in der Liste, auch während Jotter abgleicht oder eine andere transkribiert.
+- Windows: Neue Aufnahmen im Ordner stehen nach etwa einer Sekunde in der Liste statt erst nach 15.
+- Windows und Android: Eine geöffnete Notiz verliert ihren grünen Punkt schneller auch auf deinen anderen Geräten.
+- Windows und Android: Mit Google Drive bleibt das Aufnahmedatum fest, auch nach einem Umbenennen. Das Info-Fenster und „Alte Aufnahmen löschen“ nutzen es; Aufnahmen, die schon auf Drive liegen, bekommen es nach und nach.
+- Windows: Die Einstellungsseite „Aufnahmen“ heißt jetzt „Dateien“; die neue Seite „Feinabstimmung“ enthält Mikrofon, Klangqualität und Verarbeitung.
+- Windows: Verarbeitete Aufnahmen behalten ihre Klangqualität, statt immer mit 96 kbps gespeichert zu werden.
 - Windows: Der Aktualisieren-Knopf stößt auch noch offene Transkriptionen an, auch nach „Abbrechen“, solange Auto-Transkription an ist.
+- Windows und Android: Die Online-Anbieter mit Gratis-Tarif stehen in den Listen zuerst.
+- Windows: Deepgram bekommt mit jeder Anfrage gesagt, das Audio nicht zur Verbesserung der Modelle zu nutzen.
+- Android: Aufnahmen werden immer als .m4a gespeichert. Das Format Opus entfällt, weil Jotter für Windows es nicht verarbeiten kann; vorhandene Opus-Aufnahmen lassen sich weiter abspielen.
+- Android: Die Klangqualität „Niedrig“ nutzt 96 statt 64 kbps.
+- Android: Beim Aufnehmen verwirft ein umrandeter Mülleimer die Aufnahme statt des X.
+- Android: Auf Tablets hat die Sortierung oben wieder einen eigenen Knopf.
 - Android: Der Schalter „Bearbeitete Aufnahmen zurück auf die Uhr“ ist weg. Eine Uhr, die ihre Aufnahmen behält („Nach Sync löschen“ an der Uhr aus), bekommt bearbeitetes Audio jetzt von selbst, wie Titel und Transkript.
+
+### Behoben
+
+- Windows: Titel und Korrekturen von Anthropic und den größeren Gemini-Modellen konnten fehlschlagen oder leer zurückkommen.
 
 ## 1.2.0-Alpha2 (2026-12-25)
 
