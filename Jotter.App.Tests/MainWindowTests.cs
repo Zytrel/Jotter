@@ -752,6 +752,32 @@ public class MainWindowTests(WpfApp app)
         Assert.False(File.Exists(Path.Combine(s.Data, "settings.json")));   // nothing was changed, nothing is written
     });
 
+    [Fact] public void The_online_services_page_opens_the_help_for_API_keys() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        var w = await s.Start();
+        var texts = new List<string>();
+        var opened = Ui.Expect<SettingsWindow>(d =>
+        {
+            for (var i = 0; i < d.Nav.Items.Count; i++) { d.ShowPage(i); d.UpdateLayout(); }
+            var link = Ui.All<System.Windows.Documents.Hyperlink>(d).Single(l => l.Inlines.OfType<System.Windows.Documents.Run>().Any(r => r.Text == Strings.Get("KeyHelpTitle")));
+            var help = Ui.Expect<ApiKeyHelpWindow>(x =>
+            {
+                x.UpdateLayout();
+                Assert.Same(d, x.Owner);
+                texts = Ui.Texts(x).ToList();
+                Ui.Click(Ui.All<Button>(x).First(b => b.IsCancel));
+            });
+            link.DoClick();
+            help.AssertAnswered();
+            Ui.Click(d.CancelBtn);
+        });
+        Ui.Click(w.SettingsBtn);
+        await opened.Done();
+        Assert.Equal(["Groq", "Google Gemini", "OpenAI", "Anthropic", "AssemblyAI", "Deepgram"], texts.Where(t => ApiKeyHelp.Entries.Any(e => e.Name == t)));
+        Assert.All(ApiKeyHelp.Entries, e => { Assert.Contains(e.Text, texts); Assert.Contains(e.Shown, texts); });
+    });
+
     // ---- Google Drive settings ----
 
     static DriveSettings SignedInDrive() => new() { Enabled = true, RefreshTokenProtected = "token", TokenClientId = "my-client", FolderId = "folder", AccountHint = "jotter.user@gmail.com" };

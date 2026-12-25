@@ -8,6 +8,21 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ## 1.2.1-Alpha1 (2026-12-25)
 
+### Neu
+
+- Windows und Android: „So bekommst du API-Schlüssel“ in den Einstellungen der Online-Dienste erklärt die Anbieter und verlinkt die Seite, auf der man den jeweiligen Schlüssel erstellt.
+- Android: Google Gemini, Anthropic, AssemblyAI und Deepgram als Online-Dienste, neben Groq, OpenAI und dem eigenen Server.
+- Android: Transkription und Titel können verschiedene Anbieter nutzen, jeder mit eigenem Schlüssel und eigenen Modellen.
+
+### Geändert
+
+- Windows und Android: Die Anbieter stehen in neuer Reihenfolge, die mit Gratis-Tarif zuerst. Dein gewählter Anbieter bleibt.
+- Windows: Deepgram bekommt mit jeder Anfrage gesagt, das Audio nicht zur Verbesserung der Modelle zu nutzen.
+
+### Behoben
+
+- Windows: Titel und Korrekturen von Anthropic und von den größeren Gemini-Modellen konnten fehlschlagen oder leer zurückkommen.
+
 ## 1.2.0-Alpha2 (2026-12-25)
 
 ### Neu

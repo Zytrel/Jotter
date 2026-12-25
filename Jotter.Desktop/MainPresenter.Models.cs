@@ -238,7 +238,7 @@ public sealed partial class MainPresenter
             {
                 var ep = api.ToEndpoint(api.TranscribeProvider, true);
                 var cloud = new TrackedTranscriber(ApiTranscriber.Create(ep, settings.SpeechLanguage, report: Report),
-                    new(true, Jotter.Core.ApiProviders.Get(api.TranscribeProvider).Name, ep.Model), x => { used = x; redo.ServiceWorks(); });
+                    new(true, Jotter.Core.ApiProviders.Get(api.TranscribeProvider).Name, ep.Model.Length > 0 ? ep.Model : "default"), x => { used = x; redo.ServiceWorks(); });
                 transcriber = onlineOnly ? cloud : new FallbackTranscriber(cloud, fallback, w => { CloudFailed(false); Warn(w); }, policy, ex => serviceError = ex);
             }
             catch (Exception ex) when (!onlineOnly) { transcriber = fallback; Log.Error("API transcription is not usable", ex); CloudFailed(false); Warn("API transcription is not usable (" + ex.Message + "). Using local Whisper."); }

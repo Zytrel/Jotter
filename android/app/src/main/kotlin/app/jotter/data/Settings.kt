@@ -7,16 +7,20 @@ import androidx.security.crypto.MasterKey
 import app.jotter.core.ApiEndpoint
 import app.jotter.core.ApiProvider
 import app.jotter.core.BackupPrune
+import app.jotter.core.CloudChoice
 
 data class JotterSettings(
     /** Persisted tree URI of the audio folder (Storage Access Framework); empty = not chosen. */
     val folderUri: String = "",
     /** Send recordings to the provider for transcription and titles; off = the app only records, plays and syncs. */
     val useCloud: Boolean = false,
+    /** Who transcribes, and who writes the titles (and repairs capitals); each may be another provider with its own key. */
     val provider: ApiProvider = ApiProvider.GROQ,
+    val textProvider: ApiProvider = ApiProvider.GROQ,
     val customUrl: String = "",
-    val transcribeModel: String = "",
-    val textModel: String = "",
+    /** The models chosen per provider; a provider without an entry uses its default. */
+    val transcribeModels: Map<ApiProvider, String> = emptyMap(),
+    val textModels: Map<ApiProvider, String> = emptyMap(),
     /** "auto" or an ISO 639-1 code. */
     val language: String = "auto",
     /** Copy a recording to the Backup folder before the app edits or deletes it (default on). */
@@ -135,13 +139,16 @@ enum class SoundQuality(val id: String, val sampleRate: Int, val bitRate: Int) {
 class SettingsStore(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("jotter_settings", Context.MODE_PRIVATE)
 
-    fun load() = JotterSettings(
+    fun load(): JotterSettings = load(CloudChoice.read { prefs.getString(it, null) })
+
+    private fun load(cloud: CloudChoice) = JotterSettings(
         folderUri = prefs.getString("folderUri", "") ?: "",
         useCloud = prefs.getBoolean("useCloud", false),
-        provider = ApiProvider.fromId(prefs.getString("provider", ApiProvider.GROQ.id) ?: ApiProvider.GROQ.id),
+        provider = cloud.provider,
+        textProvider = cloud.textProvider,
         customUrl = prefs.getString("customUrl", "") ?: "",
-        transcribeModel = prefs.getString("transcribeModel", "") ?: "",
-        textModel = prefs.getString("textModel", "") ?: "",
+        transcribeModels = cloud.transcribeModels,
+        textModels = cloud.textModels,
         language = prefs.getString("language", "auto") ?: "auto",
         backupOriginals = prefs.getBoolean("backupOriginals", true),
         originalsInDrive = prefs.getBoolean("originalsInDrive", true),
@@ -189,10 +196,8 @@ class SettingsStore(context: Context) {
         prefs.edit()
             .putString("folderUri", s.folderUri)
             .putBoolean("useCloud", s.useCloud)
-            .putString("provider", s.provider.id)
+            .apply { CloudChoice(s.provider, s.textProvider, s.transcribeModels, s.textModels).write().forEach { (name, value) -> putString(name, value) } }   // null removes
             .putString("customUrl", s.customUrl)
-            .putString("transcribeModel", s.transcribeModel)
-            .putString("textModel", s.textModel)
             .putString("language", s.language)
             .putBoolean("backupOriginals", s.backupOriginals)
             .putBoolean("originalsInDrive", s.originalsInDrive)
@@ -248,9 +253,11 @@ class SecretStore(context: Context) {
     private fun name(p: ApiProvider) = "key_" + p.id
 }
 
-fun JotterSettings.endpoint(secrets: SecretStore): ApiEndpoint = ApiEndpoint(
+/** Address, key and models for [provider]: the one for the task, or the one whose access is being set up. */
+fun JotterSettings.endpoint(secrets: SecretStore, provider: ApiProvider): ApiEndpoint = ApiEndpoint(
     baseUrl = if (provider == ApiProvider.CUSTOM) customUrl else provider.defaultUrl,
     key = secrets.key(provider),
-    transcribeModel = transcribeModel.ifBlank { provider.transcribeModel },
-    textModel = textModel.ifBlank { provider.textModel },
+    transcribeModel = transcribeModels[provider] ?: provider.transcribeModel,
+    textModel = textModels[provider] ?: provider.textModel,
+    provider = provider,
 )

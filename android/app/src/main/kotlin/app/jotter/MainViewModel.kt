@@ -10,7 +10,10 @@ import app.jotter.audio.AudioPlayer
 import app.jotter.audio.Recorder
 import app.jotter.cloud.Connectivity
 import app.jotter.cloud.DriveManager
+import app.jotter.core.ApiClient
+import app.jotter.core.ApiException
 import app.jotter.core.ApiProvider
+import app.jotter.core.ModelCatalog
 import app.jotter.core.CloudFailure
 import app.jotter.core.NoteNaming
 import app.jotter.core.OldRecordings
@@ -93,10 +96,12 @@ data class OldAsk(val on: Boolean, val value: Int, val unit: String, val count: 
 
 data class UiState(
     val settings: JotterSettings = JotterSettings(),
-    val hasKey: Boolean = false,
-    val keyState: KeyState = KeyState.Unchecked,
-    /** Every model the key may use, as the provider listed them; empty until asked or when the list could not be read. */
-    val models: List<String> = emptyList(),
+    /** The providers with a stored key. */
+    val keys: Set<ApiProvider> = emptySet(),
+    /** What the providers said about their keys; no entry = not asked, or no answer. */
+    val keyStates: Map<ApiProvider, KeyState> = emptyMap(),
+    /** Every model a key may use, as its provider listed them; no entry until asked or when the list could not be read. */
+    val models: Map<ApiProvider, List<String>> = emptyMap(),
     val notes: List<NoteItem> = emptyList(),
     /** The folder [notes] was read from; differs from the chosen one until that has been read. */
     val listedFolder: String = "",
@@ -123,6 +128,10 @@ data class UiState(
 
     /** Whether the chosen folder has been read: only then does an empty [notes] mean that it holds no recordings. */
     val listed get() = listedFolder == settings.folderUri
+
+    /** The key of the provider that transcribes: without it nothing is processed. */
+    val hasKey get() = settings.provider in keys
+    val keyState get() = keyStates[settings.provider] ?: KeyState.Unchecked
 
     /**
      * Whether recordings can be transcribed: the cloud service is switched on and has a key the provider did not reject
@@ -159,7 +168,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** A Drive sync waits for its turn: it takes along every change made until it starts. */
     private var syncWaiting = false
     private var infoJob: Job? = null
-    private var cloudJob: Job? = null
+    private val cloudJobs = HashMap<ApiProvider, Job>()
     private val info = AudioInfoCache(app)
     val drive = DriveManager.get(app)
     private var lastPurge = 0L
@@ -226,8 +235,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun reloadSettings() {
         val s = settingsStore.load()
-        _state.update { it.copy(settings = s, hasKey = secrets.hasKey(s.provider)) }
+        _state.update { it.copy(settings = s, keys = savedKeys()) }
     }
+
+    private fun savedKeys() = ApiProvider.entries.filter { secrets.hasKey(it) }.toSet()
 
     /**
      * The list as it was when the folder was last read, on screen with the first picture; the folder is read right behind it
@@ -1001,39 +1012,47 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
-        _state.update { it.copy(settings = next, hasKey = secrets.hasKey(next.provider)) }
+        _state.update { it.copy(settings = next) }
         if (next.folderUri != before.folderUri) _state.update { it.copy(notes = emptyList(), folderSince = System.currentTimeMillis()) }
         if (next.watchReturn && !before.watchReturn) WatchReturn.request(getApplication())
-        if (next.useCloud != before.useCloud || next.provider != before.provider || next.customUrl != before.customUrl) checkCloud(thenProcess = true)
+        when {
+            next.useCloud != before.useCloud || next.provider != before.provider -> checkCloud(thenProcess = true)
+            next.textProvider != before.textProvider -> checkProvider(next.textProvider)
+            next.customUrl != before.customUrl -> checkProvider(ApiProvider.CUSTOM, thenProcess = true)
+        }
     }
 
     fun saveKey(provider: ApiProvider, key: String) {
         secrets.setKey(provider, key)
-        _state.update { it.copy(hasKey = secrets.hasKey(it.settings.provider)) }
-        checkCloud(thenProcess = true)
+        _state.update { it.copy(keys = savedKeys()) }
+        checkProvider(provider, thenProcess = true)
+    }
+
+    /** [checkProvider] for the providers in use. */
+    fun checkCloud(thenProcess: Boolean = false) {
+        val s = _state.value.settings
+        setOf(s.provider, s.textProvider).forEach { checkProvider(it, thenProcess) }
     }
 
     /**
-     * Asks the provider for its model list: that fills the model menus and shows whether the key is accepted (401 = rejected;
+     * Asks a provider for its model list: that fills the model menus and shows whether the key is accepted (401 = rejected;
      * any other failure, such as being offline, says nothing about the key). With [thenProcess], waiting recordings are
-     * processed once the service is usable.
+     * processed once the service is usable, if it is the one that transcribes. A provider without a model list is not asked.
      */
-    fun checkCloud(thenProcess: Boolean = false) {
-        cloudJob?.cancel()
+    fun checkProvider(provider: ApiProvider, thenProcess: Boolean = false) {
+        cloudJobs.remove(provider)?.cancel()
         val s = _state.value.settings
-        _state.update { it.copy(keyState = KeyState.Unchecked, models = emptyList()) }
-        val askable = if (s.provider == ApiProvider.CUSTOM) s.customUrl.startsWith("https://") && s.customUrl.length > 8 else secrets.hasKey(s.provider)
+        _state.update { it.copy(keyStates = it.keyStates - provider, models = it.models - provider) }
+        val askable = if (provider == ApiProvider.CUSTOM) s.customUrl.startsWith("https://") && s.customUrl.length > 8 else secrets.hasKey(provider)
         if (!s.useCloud || !askable) return
-        cloudJob = viewModelScope.launch {
-            val answer = withContext(Dispatchers.IO) { runCatching { app.jotter.core.OpenAiCompatClient(s.endpoint(secrets)).modelIds() } }
-            val rejected = (answer.exceptionOrNull() as? app.jotter.core.ApiException)?.code == 401
-            _state.update {
-                it.copy(
-                    keyState = if (answer.isSuccess) KeyState.Valid else if (rejected) KeyState.Rejected else KeyState.Unchecked,
-                    models = answer.getOrDefault(emptyList()),
-                )
+        cloudJobs[provider] = viewModelScope.launch {
+            if (ModelCatalog.canList(provider)) {
+                val answer = withContext(Dispatchers.IO) { runCatching { ApiClient(s.endpoint(secrets, provider)).modelIds() } }
+                val rejected = (answer.exceptionOrNull() as? ApiException)?.code == 401
+                val key = if (answer.isSuccess) KeyState.Valid else if (rejected) KeyState.Rejected else KeyState.Unchecked
+                _state.update { it.copy(keyStates = it.keyStates + (provider to key), models = it.models + (provider to answer.getOrDefault(emptyList()))) }
             }
-            if (thenProcess && _state.value.cloudReady) refresh(process = true)
+            if (thenProcess && provider == _state.value.settings.provider && _state.value.cloudReady) refresh(process = true)
         }
     }
 

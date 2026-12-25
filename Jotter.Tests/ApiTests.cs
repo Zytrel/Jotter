@@ -40,6 +40,27 @@ public class ApiTests
         Assert.Equal("SECRET-KEY", req.Headers.GetValues("x-api-key").Single());
         Assert.Equal("2023-06-01", req.Headers.GetValues("anthropic-version").Single());
         Assert.Contains("\"system\":\"sys\"", body);
+        Assert.DoesNotContain("temperature", body);   // refused with 400 by the current models
+    }
+
+    [Theory]
+    [InlineData("claude-haiku-5-5", "disabled", null, 24)]
+    [InlineData("claude-sonnet-5-5", "between_tools", null, 24)]
+    [InlineData("claude-opus-5-5", null, "low", 4024)]   // always thinks: little effort, but room for it
+    [InlineData("claude-sonnet-5-6", null, "low", 4024)]
+    [InlineData("claude-haiku-4-5", null, null, 4024)]   // knows neither field
+    public void AnthropicThinkingDoesNotEatTheShortAnswer(string model, string? thinking, string? effort, int limit)
+    {
+        var body = ApiTextClient.AnthropicBody(model, "s", "u", 24);
+        Assert.Equal(thinking, body["thinking"]?["type"]?.GetValue<string>());
+        Assert.Equal(effort, body["output_config"]?["effort"]?.GetValue<string>());
+        Assert.Equal(limit, body["max_tokens"]!.GetValue<int>());
+    }
+
+    [Fact] public async Task AnthropicAnswerIsFoundBehindTheThinking()
+    {
+        var h = new Fake((_, _) => (HttpStatusCode.OK, """{"content":[{"type":"thinking","thinking":"","signature":"x"},{"type":"text","text":"Titel"}]}"""));
+        Assert.Equal("Titel", await new ApiTextClient(Ep(ApiProvider.Anthropic), new HttpClient(h)).AskAsync("s", "u", 24, default));
     }
 
     [Fact] public async Task ErrorDoesNotLeakKey()
@@ -453,6 +474,7 @@ public class ProviderTests
         Assert.Equal("Token KEY", req.Headers.Authorization!.ToString());
         Assert.Contains("model=nova-3", req.RequestUri!.Query);
         Assert.Contains("detect_language=true", req.RequestUri.Query);
+        Assert.Contains("mip_opt_out=true", req.RequestUri.Query);   // the audio must not be used to improve the models
         Assert.Equal("audio/wav", req.Content!.Headers.ContentType!.MediaType);
     }
 
@@ -493,6 +515,15 @@ public class ProviderTests
         Assert.Equal("KEY", h.Calls.Single().Req.Headers.GetValues("x-goog-api-key").Single());
     }
 
+    [Fact] public async Task GeminiLeavesRoomForThinkingAndSkipsThoughts()
+    {
+        var h = new Fake((_, _) => (Ok, """{"candidates":[{"content":{"parts":[{"text":"hmm","thought":true},{"text":"Ein "},{"text":"Titel"}]}}]}"""));
+        Assert.Equal("Ein Titel", await new ApiTextClient(Ep(ApiProvider.Gemini, "gemini-3.8-flash"), new HttpClient(h)).AskAsync("sys", "usr", 24, default));
+        Assert.Contains("\"maxOutputTokens\":4024", h.Calls.Single().Body);
+        Assert.Contains("\"thinkingLevel\":\"low\"", h.Calls.Single().Body);
+        Assert.Null(ApiTextClient.GeminiBody("gemini-3.5-flash-lite", "s", "u", 24)["generationConfig"]!["thinkingConfig"]);
+    }
+
     [Fact] public async Task GroqTextUsesChatCompletions()
     {
         var h = new Fake((_, _) => (Ok, """{"choices":[{"message":{"content":"T"}}]}"""));
@@ -508,6 +539,15 @@ public class ProviderTests
         var req = h.Calls.Single().Req;
         Assert.Equal(url, req.RequestUri!.ToString());
         Assert.Equal("KEY", req.Headers.GetValues("api-key").Single());
+    }
+
+    [Fact] public void ProvidersComeInTheirFixedOrder() =>
+        Assert.Equal(["groq", "gemini", "openai", "anthropic", "assemblyai", "deepgram", "custom"], ApiProviders.All.Select(p => p.Id));
+
+    [Fact] public void TheOrderDoesNotChangeTheProviderOfOldSettings()
+    {
+        Assert.Equal(ApiProvider.OpenAi, ApiProviders.Get("something else").Provider);
+        foreach (var p in ApiProviders.All) Assert.Equal(p.Provider, ApiProviders.Get(p.Id).Provider);
     }
 
     [Fact] public void ProvidersWithoutAbilityAreRejected()
