@@ -27,6 +27,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Behoben
 
+- Windows: das normale Tray-Symbol blitzt beim goldenen Blenden der Feder nicht mehr auf; auch die Symbole mit dem grünen Punkt haben wieder saubere Kanten.
 - Windows: Ein Transkript, das ein anderes Programm geöffnet hält, beendet Jotter beim Auswählen der Notiz nicht mehr. Es erscheint, sobald es lesbar ist.
 - Windows: Die Statuszeile zeigt sofort „aus“, wenn Auto-Transkription während eines Laufs abgeschaltet wird.
 - Windows: Die Notizliste zuckt beim Klick auf einen Stern nicht mehr.

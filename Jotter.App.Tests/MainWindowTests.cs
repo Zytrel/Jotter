@@ -484,6 +484,62 @@ public class MainWindowTests(WpfApp app)
         Assert.DoesNotContain("Tray activity icons could not be created", File.ReadAllText(Path.Combine(app.Root, "jotter.log")));
     }, 60);
 
+    [Fact] public void The_tray_fade_turns_back_softly_when_the_work_ends()
+    {
+        Assert.Equal(0.7, NotifyIconTray.TurnBack(0.3), 6);    // on the way to gold: back from the same shade
+        Assert.Equal(0.1, NotifyIconTray.TurnBack(0.1), 6);    // just begun: the round is shown whole
+        Assert.Equal(0.8, NotifyIconTray.TurnBack(0.8), 6);    // already on the way back: goes on
+        // The shade is the same before and after the turn, so nothing jumps.
+        static double Shade(double phase) => 0.5 - 0.5 * Math.Cos(2 * Math.PI * phase);
+        for (var p = 0.0; p < 1; p += 0.01) Assert.Equal(Shade(p), Shade(NotifyIconTray.TurnBack(p)), 6);
+    }
+
+    /// <summary>
+    /// Every picture of the tray fade as the app makes it, in the order of the fade, drawn the way Windows draws an icon:
+    /// one strip per taskbar colour and icon size, written to JOTTER_UITEST_SHOTS. Step 0 is the icon the tray shows at rest.
+    /// </summary>
+    [Fact] public void The_tray_fade_has_even_steps_and_its_pictures_are_written_for_a_look() => app.Run(() =>
+    {
+        var shots = Environment.GetEnvironmentVariable("JOTTER_UITEST_SHOTS") is { Length: > 0 } dir ? dir : Path.Combine(app.Root, "screenshots");
+        Directory.CreateDirectory(shots);
+        foreach (var light in new[] { false, true })
+            foreach (var px in new[] { 16, 20, 24, 32 })
+                foreach (var dot in new[] { false, true })
+                {
+                    var size = new System.Drawing.Size(px, px);
+                    using var plain = NotifyIconTray.LoadPlain(light, size);
+                    using var strip = new System.Drawing.Bitmap(px * (NotifyIconTray.FadeSteps + 1), px, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                    using (var g = System.Drawing.Graphics.FromImage(strip))
+                    {
+                        g.Clear(light ? System.Drawing.Color.FromArgb(243, 243, 243) : System.Drawing.Color.FromArgb(32, 32, 32));
+                        for (var step = 0; step <= NotifyIconTray.FadeSteps; step++)
+                        {
+                            // As NotifyIconTray.ShowIcon picks them: at rest the plain icon (or the one with the dot), then the gold ones.
+                            using var made = step == 0 && !dot ? null : NotifyIconTray.MakeIcon(plain, (double)step / NotifyIconTray.FadeSteps, dot, light, size);
+                            var icon = made ?? plain;
+                            g.DrawIcon(icon, new System.Drawing.Rectangle(step * px, 0, px, px));
+                        }
+                    }
+                    strip.Save(Path.Combine(shots, $"tray-fade-{(light ? "light" : "dark")}-{px}{(dot ? "-dot" : "")}.png"), System.Drawing.Imaging.ImageFormat.Png);
+                    // Every step is about as far from the one before as the others: the icon at rest once was much brighter than
+                    // the first gold one (the made icons had darkened edges) and flashed up in the fade.
+                    var jumps = Enumerable.Range(1, NotifyIconTray.FadeSteps).Select(step =>
+                    {
+                        var sum = 0;
+                        for (var y = 0; y < px; y++)
+                            for (var x = 0; x < px; x++)
+                            {
+                                var (a, b) = (strip.GetPixel((step - 1) * px + x, y), strip.GetPixel(step * px + x, y));
+                                sum += Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
+                            }
+                        return sum;
+                    }).ToArray();
+                    Assert.True(jumps[0] > 0, "the fade changes the icon");
+                    Assert.True(jumps[0] <= 2 * jumps.Skip(1).Max(), $"the first step of the fade ({jumps[0]}) is a jump next to the others ({jumps.Skip(1).Max()}), {(light ? "light" : "dark")} {px} px");
+                }
+        return Task.CompletedTask;
+    });
+
     [Fact] public void Closing_ends_the_app_when_the_tray_is_not_chosen() => app.Run(async () =>
     {
         using var s = new Session(app);

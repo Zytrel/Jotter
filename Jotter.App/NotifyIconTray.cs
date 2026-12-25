@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+using System.IO;
 using System.Windows;
 using Jotter.Core;
 using Forms = System.Windows.Forms;
@@ -20,6 +20,8 @@ public sealed class NotifyIconTray : ITray
     // The fade follows the clock, not the number of ticks: a tick that comes late (busy UI thread) skips ahead instead of
     // stretching the fade, which looked jerky.
     readonly System.Diagnostics.Stopwatch fade = new();
+    TimeSpan fadeShift;   // added to the stopwatch: lets the fade turn back early without a jump
+    TimeSpan FadeTime => fade.Elapsed + fadeShift;
     TimeSpan fadeEnd;   // work is over: the fade runs on to here (its next return to the plain feather) and stops
     int level;          // the step towards gold that is shown, 0 = plain
     bool taskbarLight, badgeOn, working, disposed;
@@ -58,19 +60,32 @@ public sealed class NotifyIconTray : ITray
         if (this.working != working)
         {
             Log.Info("Tray activity " + (working ? "on" : "off"));
-            if (working && !pulse.IsEnabled) { level = 0; fade.Restart(); pulse.Start(); }
-            // The end of the work does not cut the fade off: it finishes its way back to the plain feather (2.4 s at most).
-            // So the end looks calm, and work of a moment (one clicked edit) still shows one whole fade.
-            if (!working) fadeEnd = FadePeriod * Math.Ceiling(Math.Max(fade.Elapsed / FadePeriod, 0.001));
+            // New work while the fade still runs out goes on from the step that is shown; only a feather at rest starts anew.
+            if (working && !pulse.IsEnabled) { level = 0; fadeShift = TimeSpan.Zero; fade.Restart(); pulse.Start(); }
+            // The end of the work, whatever ended it, never cuts the fade off: it goes back to the plain feather step by step.
+            if (!working)
+            {
+                var rounds = FadeTime / FadePeriod;
+                var phase = rounds - Math.Floor(rounds);
+                fadeShift += FadePeriod * (TurnBack(phase) - phase);
+                fadeEnd = FadePeriod * Math.Ceiling(Math.Max(FadeTime / FadePeriod, 0.001));
+            }
         }
         badgeOn = newNotes; this.working = working;
         ShowIcon();
     }
 
+    /// <summary>
+    /// Where the fade goes on when the work ends at this point of a round (0..1: plain, gold at 0.5, plain again). On the way
+    /// to gold it turns back from the same shade instead of first going all the way up; right at the start it runs its round,
+    /// so work of a moment (one clicked edit) still shows one whole fade.
+    /// </summary>
+    internal static double TurnBack(double phase) => phase is >= 0.25 and < 0.5 ? 1 - phase : phase;
+
     void FadeTick()
     {
-        var t = fade.Elapsed;
-        if (!working && t >= fadeEnd) { pulse.Stop(); fade.Reset(); level = 0; ShowIcon(); return; }
+        var t = FadeTime;
+        if (!working && t >= fadeEnd) { pulse.Stop(); fade.Reset(); fadeShift = TimeSpan.Zero; level = 0; ShowIcon(); return; }
         // A cosine: slow at both ends, so the turn at full gold and at the plain feather is soft.
         var next = (int)Math.Round(GoldSteps * (0.5 - 0.5 * Math.Cos(2 * Math.PI * (t / FadePeriod))));
         if (next == level) return;   // nothing new to show: the tray is left alone
@@ -93,7 +108,7 @@ public sealed class NotifyIconTray : ITray
         {
             // Without the gold icons the tray keeps its usual one; no new attempt with every tick.
             Log.Error("Tray activity icons could not be created", ex);
-            pulse.Stop(); fade.Reset(); level = 0; icon.Icon = still;
+            pulse.Stop(); fade.Reset(); fadeShift = TimeSpan.Zero; level = 0; icon.Icon = still;
         }
     }
 
@@ -118,8 +133,7 @@ public sealed class NotifyIconTray : ITray
         taskbarLight = Theme.TaskbarIsLight;
         try
         {
-            using var s = Application.GetResourceStream(Theme.TrayIconUri)!.Stream;
-            plain = new System.Drawing.Icon(s, Forms.SystemInformation.SmallIconSize);
+            plain = LoadPlain(taskbarLight, Forms.SystemInformation.SmallIconSize);
         }
         catch (Exception ex) { Log.Error("Tray icon resource missing, using the default icon", ex); plain = System.Drawing.SystemIcons.Application; }
         badge = null;
@@ -141,6 +155,15 @@ public sealed class NotifyIconTray : ITray
         if (oldPlain != System.Drawing.SystemIcons.Application) oldPlain.Dispose();
     }
 
+    /// <summary>The tray icon as it is built into the app, for a light or a dark taskbar, in the size closest to the wanted one.</summary>
+    internal static System.Drawing.Icon LoadPlain(bool taskbarLight, System.Drawing.Size size)
+    {
+        using var s = Application.GetResourceStream(new Uri($"pack://application:,,,/Assets/{(taskbarLight ? "TrayLight" : "TrayDark")}.ico"))!.Stream;
+        return new System.Drawing.Icon(s, size);
+    }
+
+    internal const int FadeSteps = GoldSteps;
+
     void DisposeGold()
     {
         foreach (var i in (goldPlain ?? []).Concat(goldBadge ?? [])) i.Dispose();
@@ -151,9 +174,9 @@ public sealed class NotifyIconTray : ITray
     /// A variant of the tray icon: the feather blended towards gold (0 = as it is, 1 = gold; "recordings are processed") and,
     /// if wanted, a small green dot in its lower right corner ("new notes").
     /// </summary>
-    static System.Drawing.Icon MakeIcon(System.Drawing.Icon plain, double gold, bool dot, bool taskbarLight)
+    internal static System.Drawing.Icon MakeIcon(System.Drawing.Icon plain, double gold, bool dot, bool taskbarLight, System.Drawing.Size? iconSize = null)
     {
-        var size = Forms.SystemInformation.SmallIconSize;
+        var size = iconSize ?? Forms.SystemInformation.SmallIconSize;
         using var small = new System.Drawing.Icon(plain, size);
         using var bmp = small.ToBitmap();
         if (gold > 0)
@@ -180,10 +203,28 @@ public sealed class NotifyIconTray : ITray
             g.FillEllipse(ring, r.X - 1, r.Y - 1, r.Width + 2, r.Height + 2);
             g.FillEllipse(fill, r);
         }
-        var h = bmp.GetHicon();
-        try { using var tmp = System.Drawing.Icon.FromHandle(h); return (System.Drawing.Icon)tmp.Clone(); }
-        finally { DestroyIcon(h); }
+        return ToIcon(bmp);
     }
 
-    [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr handle);
+    /// <summary>
+    /// An icon with exactly the pixels of the bitmap. Bitmap.GetHicon is not used for it: it darkens every half-transparent
+    /// pixel (the soft edge of the feather), so the icons made here were dimmer than the plain one, and the plain one flashed
+    /// up in the fade.
+    /// </summary>
+    static System.Drawing.Icon ToIcon(System.Drawing.Bitmap bmp)
+    {
+        using var png = new MemoryStream();
+        bmp.Save(png, System.Drawing.Imaging.ImageFormat.Png);
+        using var ico = new MemoryStream();
+        using (var w = new BinaryWriter(ico, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            w.Write((short)0); w.Write((short)1); w.Write((short)1);                 // icon file with one picture
+            w.Write((byte)bmp.Width); w.Write((byte)bmp.Height); w.Write((byte)0); w.Write((byte)0);
+            w.Write((short)1); w.Write((short)32);                                    // planes, bits per pixel
+            w.Write((int)png.Length); w.Write(22);                                    // size and place of the picture (a PNG)
+            w.Write(png.ToArray());
+        }
+        ico.Position = 0;
+        return new System.Drawing.Icon(ico, bmp.Size);
+    }
 }
