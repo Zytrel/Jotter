@@ -121,6 +121,66 @@ public class MainWindowTests(WpfApp app)
         Assert.Equal(Visibility.Collapsed, w.TranscriptSaveBtn.Visibility);
     });
 
+    [Fact] public void A_click_on_a_correction_keeps_it_and_removes_the_mark() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        const string text = "Heute beim Zahnarzt anrufen und den Termin verschieben, weil die Vormittage wegen der Montagsrunde („Montagsrunte“?) voll sind. Vorher noch mit Frau („Kowalke“?) sprechen.";
+        s.Note(Dentist, text); s.Note(Milk, "Nothing marked.");
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        await Ui.Until(() => w.Marks.PointOf(1) != null, "the marked passages are underlined");
+        Assert.Equal(["Montagsrunde", "Kowalke"], w.Marks.Passages.Select(p => p.Keep));
+
+        // Looked at in both themes, with the mouse on the first passage.
+        var shots = Environment.GetEnvironmentVariable("JOTTER_UITEST_SHOTS") is { Length: > 0 } dir ? dir : Path.Combine(app.Root, "screenshots");
+        Directory.CreateDirectory(shots);
+        var first = w.Marks.PointOf(0)!.Value;
+        foreach (var theme in new[] { "light", "dark" })
+        {
+            Theme.Apply(theme);
+            w.Marks.Hover(first);
+            Assert.Equal(0, w.Marks.Hovered);
+            await Ui.Settle();
+            Shot(w, (FrameworkElement)w.Marks.Parent, Path.Combine(shots, $"transcript-marks-{theme}.png"));
+        }
+
+        // Beside a passage nothing happens, and neither when the mouse was dragged.
+        w.Marks.Press(new Point(2, 2), true); w.Marks.Release(new Point(2, 2));
+        w.Marks.Press(first, true); w.Marks.Release(new Point(first.X + 30, first.Y));
+        Assert.Equal(text, w.TranscriptBox.Text);
+        Assert.Equal(Visibility.Collapsed, w.TranscriptSaveBtn.Visibility);
+
+        w.Marks.Press(first, true); w.Marks.Release(first);
+        Assert.Equal(text.Replace(" („Montagsrunte“?)", ""), w.TranscriptBox.Text);
+        Assert.Equal(Visibility.Visible, w.TranscriptSaveBtn.Visibility);   // an edit like typing: saved by the button only
+        Assert.Equal(text, s.Text(Dentist));
+        Assert.Equal(-1, w.Marks.Hovered);
+
+        // The other passage was not corrected: the heard word stays. Undo brings the mark back.
+        await Ui.Until(() => w.Marks.Passages.Count == 1 && w.Marks.PointOf(0) != null, "the lines follow the text");
+        var second = w.Marks.PointOf(0)!.Value;
+        w.Marks.Press(second, true); w.Marks.Release(second);
+        Assert.EndsWith("mit Frau Kowalke sprechen.", w.TranscriptBox.Text);
+        Assert.Null(w.Marks.PointOf(0));
+        Assert.True(w.TranscriptBox.Undo());
+        Assert.EndsWith("mit Frau („Kowalke“?) sprechen.", w.TranscriptBox.Text);
+
+        // Not while the transcript cannot be edited.
+        await Ui.Until(() => w.Marks.PointOf(0) != null, "the line is back");
+        w.TranscriptBox.IsReadOnly = true;
+        second = w.Marks.PointOf(0)!.Value;
+        w.Marks.Press(second, true); w.Marks.Release(second);
+        Assert.Single(w.Marks.Passages);
+        w.TranscriptBox.IsReadOnly = false;
+
+        Ui.Click(w.TranscriptSaveBtn);
+        Assert.Equal(text.Replace(" („Montagsrunte“?)", ""), s.Text(Dentist));
+        w.NotesList.SelectedItem = Milk;
+        await Ui.Until(() => w.TranscriptBox.Text == "Nothing marked.", "the other note shows");
+        Assert.Empty(w.Marks.Passages);
+        Assert.Null(w.Marks.PointOf(0));
+    });
+
     [Fact] public void A_transcript_held_by_another_program_does_not_end_the_app() => app.Run(async () =>
     {
         using var s = new Session(app);
