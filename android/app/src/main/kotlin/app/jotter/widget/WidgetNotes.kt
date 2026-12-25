@@ -6,6 +6,7 @@ import app.jotter.core.NoteNaming
 import app.jotter.core.WidgetList
 import app.jotter.core.WidgetNote
 import app.jotter.data.AudioInfoCache
+import app.jotter.data.ListCache
 import app.jotter.data.Note
 import app.jotter.data.NoteStore
 import app.jotter.data.SettingsStore
@@ -66,6 +67,8 @@ object WidgetNotes {
             val notes = if (!settings.folderSet) emptyList()
             else NoteStore(app, settings.folderUri).takeIf { it.available }?.list() ?: return@withContext
             lock.withLock { write(app, notes) }
+            // The folder was listed anyway: the app shows this state with its first picture when it is opened next.
+            if (settings.folderSet) ListCache.publish(app, settings.folderUri, notes)
         }
     }
 
