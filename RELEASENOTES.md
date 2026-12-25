@@ -10,20 +10,12 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### New
 
-- Windows and Android: "How to get API keys" in the settings of the online services explains the providers and links to the page where each one creates its key.
-- Android: Google Gemini, Anthropic, AssemblyAI and Deepgram as online services, besides Groq, OpenAI and your own server.
-- Android: transcription and titles can use different providers, each with its own key and models.
+- Android: Share on a note can now send title and transcript as text, for example to Google Keep, or the audio file as before.
 
 ### Changed
 
-- Windows and Android: the providers are listed in a new order, the ones with a free tier first. Your chosen provider stays.
-- Windows: Deepgram is told with every request not to use the audio to improve its models.
 - Windows: the refresh button also takes up recordings that still wait for their transcript, even after "Cancel", as long as Auto-transcribe is on.
 - Android: the switch "Send edited audio back to the watch" is gone. A watch that keeps its recordings ("Delete after sync" off on the watch) now gets edited audio by itself, like title and transcript.
-
-### Fixed
-
-- Windows: titles and corrections from Anthropic and from the larger Gemini models could fail or come back empty.
 
 ## 1.2.0-Alpha2 (2026-12-25)
 

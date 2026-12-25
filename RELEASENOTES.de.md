@@ -10,20 +10,12 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Neu
 
-- Windows und Android: „So bekommst du API-Schlüssel“ in den Einstellungen der Online-Dienste erklärt die Anbieter und verlinkt die Seite, auf der man den jeweiligen Schlüssel erstellt.
-- Android: Google Gemini, Anthropic, AssemblyAI und Deepgram als Online-Dienste, neben Groq, OpenAI und dem eigenen Server.
-- Android: Transkription und Titel können verschiedene Anbieter nutzen, jeder mit eigenem Schlüssel und eigenen Modellen.
+- Android: Teilen in einer Notiz kann jetzt Titel und Transkript als Text verschicken, zum Beispiel an Google Keep, oder wie bisher die Audiodatei.
 
 ### Geändert
 
-- Windows und Android: Die Anbieter stehen in neuer Reihenfolge, die mit Gratis-Tarif zuerst. Dein gewählter Anbieter bleibt.
-- Windows: Deepgram bekommt mit jeder Anfrage gesagt, das Audio nicht zur Verbesserung der Modelle zu nutzen.
 - Windows: Der Aktualisieren-Knopf stößt auch noch offene Transkriptionen an, auch nach „Abbrechen“, solange Auto-Transkription an ist.
 - Android: Der Schalter „Bearbeitete Aufnahmen zurück auf die Uhr“ ist weg. Eine Uhr, die ihre Aufnahmen behält („Nach Sync löschen“ an der Uhr aus), bekommt bearbeitetes Audio jetzt von selbst, wie Titel und Transkript.
-
-### Behoben
-
-- Windows: Titel und Korrekturen von Anthropic und von den größeren Gemini-Modellen konnten fehlschlagen oder leer zurückkommen.
 
 ## 1.2.0-Alpha2 (2026-12-25)
 
