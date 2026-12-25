@@ -62,6 +62,9 @@ class JotterWearListenerService : WearableListenerService() {
             WearReplace.DROPPED_PATH -> WatchCopies(this).delivered(payload, "")
             WearReplace.MIRROR_PATH -> WatchReturn.mirror(this, event.sourceNodeId, on = payload == "1")
             WearReplace.GONE_PATH -> WatchCopies(this).forget(payload)
+            WearReplace.TEXTS_DONE_PATH -> WatchCopies(this).let { copies ->
+                for ((id, sha) in WearReplace.parseTextsDone(payload)) if (sha == null) copies.forget(id) else copies.textDelivered(id, sha)
+            }
             WearReplace.TEXTED_PATH -> WearReplace.parseReplaced(payload)?.let { (id, sha) -> WatchCopies(this).textDelivered(id, sha) }
             WearReplace.REPLACED_PATH -> WearReplace.parseReplaced(payload)?.let { (id, sha) -> WatchCopies(this).delivered(id, sha) }
         }

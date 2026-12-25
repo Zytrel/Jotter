@@ -28,6 +28,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Im Hintergrund gleicht die App etwa alle 30 Minuten mit Google Drive ab statt einmal pro Stunde.
 - Android: Die Liste der Aufnahmen ist beim Start der App sofort da, statt sich erst nach einem Moment zu füllen. Was sich bei geschlossener App geändert hat, erscheint einen Moment später.
 - Uhr: Mit „Kompletter Sync“ und vielen Aufnahmen baut sich die Liste nach einer Änderung schneller neu auf, zum Beispiel beim Schließen des Players.
+- Uhr: Mit „Kompletter Sync“ schickt das Handy Titel und Transkripte vieler Aufnahmen gebündelt in wenigen Nachrichten statt einzeln, die erste Liste kommt dadurch schneller an. Braucht die neue Handy- und Uhr-App; ist nur eine von beiden aktualisiert, läuft es wie bisher.
 
 ### Behoben
 

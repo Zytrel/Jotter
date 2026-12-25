@@ -3,5 +3,7 @@
     <!-- The phone app looks for this capability before it sends titles, transcripts and edited recordings (docs/wear-protocol.md). -->
     <string-array name="android_wear_capabilities">
         <item>jotter_watch_copies</item>
+        <!-- This app takes several titles and transcripts in one message (/jotter/texts/v1). -->
+        <item>jotter_watch_text_batch</item>
     </string-array>
 </resources>

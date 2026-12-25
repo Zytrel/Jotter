@@ -131,6 +131,10 @@ Zu jeder Aufnahme, die die Uhr noch hat, schickt das Handy Titel und Transkript,
 |---|---|---|---|
 | `/jotter/text/v1` | Handy an Uhr | Nachricht | `{"v":1,"id":…,"title":…,"text":…}`; beide dürfen leer sein, `text` wird bei 30000 Zeichen gekürzt. Für eine Uhr mit komplettem Sync zusätzlich `"startedAt"` (ISO-8601 mit Offset) und `"durationMs"`. `"star":true` bei einer Aufnahme mit Stern (sonst weggelassen): Die Uhr zeigt den Stern und bietet kein Löschen dafür an |
 | `/jotter/texted/v1` | Uhr an Handy | Nachricht | `id sha256` der empfangenen Nachricht; das Handy sendet neu, wenn sich sein Inhalt ändert |
+| `/jotter/texts/v1` | Handy an Uhr | Nachricht | `{"v":1,"items":[…]}`; jeder Eintrag ist ein `text`-Inhalt als JSON-String, genau so, wie er einzeln gesendet würde |
+| `/jotter/textsdone/v1` | Uhr an Handy | Nachricht | eine Zeile pro Eintrag: `id sha256` (der Bytes des Eintrags) für einen übernommenen, nur die `id` für eine Aufnahme, die die Uhr nicht hat (wie `gone`) |
+
+**Mehrere auf einmal.** Hat das Handy mehr als einen Titel oder ein Transkript für eine Uhr, zum Beispiel bei der ersten Liste eines kompletten Syncs, gehen sie gemeinsam in `texts`-Nachrichten statt mit einer Nachricht und einer Antwort pro Aufnahme. Das bekommt nur eine Uhr-App, die die Capability `jotter_watch_text_batch` meldet; jede andere erhält wie bisher einzelne `text`-Nachrichten, und eine Uhr-App, die `texts` kennt, nimmt von einer älteren Handy-App weiterhin einzelne an. Ein Bündel fasst höchstens 60 KB und 300 Einträge, damit es und seine Antwort deutlich unter der Grenze einer Nachricht bleiben; ein Inhalt, der dafür zu groß ist, geht einzeln. Jedes Bündel wird für sich beantwortet. Was unbeantwortet bleibt, weil eine Nachricht verloren ging, die Verbindung abbrach oder ein Eintrag nicht lesbar war, ist einfach weiter offen und geht beim nächsten Blick erneut raus; einen Eintrag zweimal zu übernehmen ändert nichts.
 
 ## Auf dem Handy öffnen (Uhr-Menü)
 
