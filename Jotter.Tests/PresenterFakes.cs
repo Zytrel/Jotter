@@ -275,7 +275,9 @@ sealed class FakeRecorder : IAudioRecorder
     public bool Awake;
     /// <summary>What goes wrong while encoding.</summary>
     public Action<string>? Encoding;
-    public (string? Default, IReadOnlyList<Microphone> All) Microphones() => (All.FirstOrDefault()?.Name, All);
+    /// <summary>A sound driver that takes its time: the list comes when this is set.</summary>
+    public readonly ManualResetEventSlim Answers = new(true);
+    public (string? Default, IReadOnlyList<Microphone> All) Microphones() { Answers.Wait(TimeSpan.FromSeconds(10)); return (All.FirstOrDefault()?.Name, All); }
     public IMicrophoneCapture Open(string microphoneId, int sampleRate)
     {
         if (All.Count == 0 || (microphoneId.Length > 0 && All.All(m => m.Id != microphoneId))) throw new InvalidOperationException("No such microphone");

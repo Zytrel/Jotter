@@ -54,22 +54,39 @@ public class SettingsFormTests
         Assert.Equal(toTray && active, again.TrayActive);
     }
 
-    [Fact] public void The_microphone_and_the_sound_of_recordings_are_kept()
+    [Fact] public async Task The_microphone_and_the_sound_of_recordings_are_kept()
     {
         var recorder = new FakeRecorder();
         var form = new SettingsForm(new Settings());
-        Assert.Equal([("", Strings.Get("MicrophoneDefault", "USB microphone")), ("usb", "USB microphone")], form.Microphones(recorder));
+        Assert.Equal([("", Strings.Get("MicrophoneDefault", "USB microphone")), ("usb", "USB microphone")], await form.LoadMicrophonesAsync(recorder));
         form.Apply(Choices(form.Result) with { Microphone = "usb", RecordSampleRate = 48_000, RecordBitRate = 96_000 });
         Assert.Equal(("usb", "USB microphone", 48_000, 96_000), (form.Result.Microphone, form.Result.MicrophoneName, form.Result.RecordSampleRate, form.Result.RecordBitRate));
 
         // Not connected now: it stays chosen, and the list says so.
         recorder.All.Clear();
         var again = new SettingsForm(form.Result);
-        Assert.Equal([("", Strings.Get("MicrophoneNone")), ("usb", Strings.Get("MicrophoneGone", "USB microphone"))], again.Microphones(recorder));
+        Assert.Equal([("", Strings.Get("MicrophoneNone")), ("usb", Strings.Get("MicrophoneGone", "USB microphone"))], await again.LoadMicrophonesAsync(recorder));
+        // Before the system has answered (or when OK comes first): the chosen one is there with its saved name.
+        var early = new SettingsForm(form.Result);
+        Assert.Equal([("", Strings.Get("MicrophoneDefaultOnly")), ("usb", "USB microphone")], early.SavedMicrophones);
+        early.Apply(Choices(early.Result));
+        Assert.Equal(("usb", "USB microphone"), (early.Result.Microphone, early.Result.MicrophoneName));
         again.Apply(Choices(again.Result));
         Assert.Equal(("usb", "USB microphone"), (again.Result.Microphone, again.Result.MicrophoneName));
         again.Apply(Choices(again.Result) with { Microphone = "" });
         Assert.Equal("", again.Result.MicrophoneName);
+    }
+
+    [Fact] public async Task A_slow_sound_driver_does_not_hold_up_the_settings()
+    {
+        var recorder = new FakeRecorder();
+        recorder.Answers.Reset();
+        var form = new SettingsForm(new Settings());
+        var loading = form.LoadMicrophonesAsync(recorder);   // must return while the driver is still busy
+        Assert.False(loading.IsCompleted);
+        Assert.Equal([("", Strings.Get("MicrophoneDefaultOnly"))], form.SavedMicrophones);
+        recorder.Answers.Set();
+        Assert.Equal(2, (await loading).Length);
     }
 
     [Fact] public void Custom_is_only_offered_while_the_values_match_no_level()

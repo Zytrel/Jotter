@@ -41,6 +41,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Behoben
 
+- Windows: Die Einstellungen öffnen sich wieder sofort statt erst nach einer Sekunde oder mehr.
 - Android: Auch eine zweite Aufnahme über Widget oder Uhr, die während der Arbeit an der ersten dazukommt, wird jetzt vor dem Transkribieren bearbeitet (Lautstärke, Stille, Klicks).
 - Windows: Titel und Korrekturen von Anthropic und den größeren Gemini-Modellen konnten fehlschlagen oder leer zurückkommen.
 
