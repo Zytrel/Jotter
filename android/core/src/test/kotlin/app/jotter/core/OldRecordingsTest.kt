@@ -31,7 +31,7 @@ class OldRecordingsTest {
     private val now = LocalDateTime.of(2026, 12, 25, 12, 0)
     private val zone = ZoneOffset.UTC
     private fun ms(y: Int, m: Int, d: Int) = LocalDateTime.of(y, m, d, 12, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
-    private fun note(name: String, transcript: Boolean = true, file: Long = ms(2026, 12, 25)) = OldRecordings.Entry(name, transcript, file)
+    private fun note(name: String, file: Long = ms(2026, 12, 25)) = OldRecordings.Entry(name, file)
     private val year = OldRecordings.cutoff(1, "years", now)!!
 
     @Test fun the_period_is_one_day_to_three_years() {
@@ -96,14 +96,16 @@ class OldRecordingsTest {
         assertEquals(1, found.starred)
     }
 
-    @Test fun recordings_that_wait_for_their_transcript_or_title_and_an_open_note_stay() {
+    @Test fun recordings_without_a_title_go_too_and_an_open_note_stays() {
         val notes = listOf(
-            note("2025-01-10 0900 - No transcript yet", transcript = false),
-            note("2025-01-10 0915"),                                         // untitled
+            note("2025-01-10 0915"),                                         // untitled: never transcribed
+            note("Voice 007", file = ms(2025, 1, 10)),                       // no date in the name: the file's time
+            note("Voice 008", file = ms(2026, 12, 20)),
+            note("2026-12-24 0915"),
             note("2025-01-12 0900 - Open"),
             note("2025-01-11 0900 - Old"),
         )
-        assertEquals(listOf("2025-01-11 0900 - Old"), OldRecordings.find(notes, year, { false }, zone) { it == "2025-01-12 0900 - Open" }.old)
+        assertEquals(listOf("2025-01-10 0915", "Voice 007", "2025-01-11 0900 - Old"), OldRecordings.find(notes, year, { false }, zone) { it == "2025-01-12 0900 - Open" }.old)
     }
 
     @Test fun a_rule_survives_encoding_and_anything_else_is_no_rule() {

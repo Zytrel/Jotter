@@ -13,14 +13,20 @@ public sealed class ScanPlan
     /// <summary>Transcript-only notes: title and date from the text.</summary>
     public HashSet<string> Retitle { get; } = new(FileNames.Comparer);
 
+    /// <summary>How many files <c>leave</c> took out of the plan.</summary>
+    public int Left { get; private set; }
+
     /// <param name="skip">Recordings the user cancelled: left alone until they change or the app starts again.</param>
-    public static ScanPlan Build(IReadOnlyCollection<string> files, NoSpeechMemory noSpeech, NoSpeechMemory? skip = null)
+    /// <param name="leave">Files that are not to be handled at all (old recordings that "Delete old recordings" takes next).</param>
+    public static ScanPlan Build(IReadOnlyCollection<string> files, NoSpeechMemory noSpeech, NoSpeechMemory? skip = null, Func<string, bool>? leave = null)
     {
         var plan = new ScanPlan();
         plan.Todo.AddRange(NoteProcessor.FindNew(files).Where(f => !noSpeech.Contains(f)));
         foreach (var f in NoteProcessor.FindUntranscribed(files).Where(f => !noSpeech.Contains(f))) { plan.TranscribeOnly.Add(f); plan.Todo.Add(f); }
         foreach (var f in NoteProcessor.FindUnnamedOrphanTranscripts(files).Where(f => !noSpeech.Contains(f))) { plan.Retitle.Add(f); plan.Todo.Add(f); }
         if (skip != null) plan.Todo.RemoveAll(skip.Contains);
+        if (leave != null) plan.Left = plan.Todo.RemoveAll(f => leave(f));
+        if (plan.Left > 0) { plan.TranscribeOnly.IntersectWith(plan.Todo); plan.Retitle.IntersectWith(plan.Todo); }
         return plan;
     }
 

@@ -63,7 +63,7 @@ data class OldRule(val on: Boolean, val value: Int, val unit: String, val at: Lo
 /**
  * Optional clean-up of old recordings (off by default; mirrors the Windows app). The age is the recording time in the name
  * (a sync or a rename changes the file's time); only a name without one falls back to the file's time. Starred recordings
- * always stay. Pure rules, no file access.
+ * always stay; whether a recording has its transcript or title yet makes no difference. Pure rules, no file access.
  */
 object OldRecordings {
     const val DAYS = "days"
@@ -113,20 +113,19 @@ object OldRecordings {
     }
 
     /** One recording of the folder, as the clean-up needs it. */
-    data class Entry(val name: String, val hasTranscript: Boolean, val fileMillis: Long)
+    data class Entry(val name: String, val fileMillis: Long)
 
     /** [old]: the recordings to remove, by name. [starred]: how many old ones stay because they are starred. */
     data class Found(val old: List<String>, val starred: Int)
 
     /**
-     * The recordings that are older than [cutoff]. Left out: starred ones (counted), recordings that still wait for their
-     * transcript or title, and whatever [skip] names (a note that is open).
+     * The recordings that are older than [cutoff], also those that have no transcript or title yet. Left out: starred ones
+     * (counted) and whatever [skip] names (a note that is open, what Drive does not have yet).
      */
     fun find(notes: List<Entry>, cutoff: LocalDateTime, isStarred: (String) -> Boolean, zone: ZoneId = ZoneId.systemDefault(), skip: (String) -> Boolean = { false }): Found {
         val old = ArrayList<String>()
         var starred = 0
         for (note in notes) {
-            if (!note.hasTranscript || !NoteNaming.isAlreadyNamed(note.name)) continue   // still to be transcribed or named
             val recorded = recordedAt(note.name, note.fileMillis, zone) ?: continue
             if (!recorded.isBefore(cutoff)) continue
             if (isStarred(note.name)) { starred++; continue }

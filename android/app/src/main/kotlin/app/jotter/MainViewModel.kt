@@ -324,8 +324,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     lastPrune = System.currentTimeMillis()
                     withContext(Dispatchers.IO) { runCatching { store.pruneBackups(s.backupPruneValue, s.backupPruneUnit, keep = copiesToKeep(store)) } }
                 }
-                // "Delete old recordings" without Drive: once a day and right after the setting changed. With Drive the sync does
-                // it, after it went through (see DriveManager.cleanOld).
+                // With "Delete old recordings" on, what the clean-up takes next is not edited or transcribed first: it is left
+                // as it is, and the clean-up is asked for (right below, or with Drive after the next sync).
+                val old = if (process) app.jotter.data.OldCleaner.leaves(getApplication(), s, all) else emptySet()
+                // "Delete old recordings" without Drive: once a day, right after the setting changed and for what was just left.
+                // With Drive the sync does it, after it went through (see DriveManager.cleanOld).
                 if (s.deleteOld && !drive.enabled && app.jotter.data.OldCleaner.isDue(getApplication())) {
                     val removed = withContext(Dispatchers.IO) { runCatching { app.jotter.data.OldCleaner.run(getApplication(), store, s) }.getOrDefault(0) }
                     if (removed > 0) {
@@ -338,10 +341,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // A recording that something else wrote a moment ago may still be growing: it waits, for the processing and
                 // for the cloud alike (a note that got its title first would never be processed, and half a file is no note).
                 val waiting = if (process) stillWritten(all) else emptySet()
-                if (process && autoProcess(store, waiting)) worked = true
+                val leave = waiting + old
+                if (process && autoProcess(store, leave)) worked = true
                 if (process && _state.value.cloudReady) {
                     silent.keepOnly(all)
-                    fun pending() = all.filter { (!it.named || it.transcript == null) && it.baseName !in waiting && !knownSilent(it) }
+                    fun pending() = all.filter { (!it.named || it.transcript == null) && it.baseName !in leave && !knownSilent(it) }
                     // A recording that went to Drive unfinished (the service was away then) may have got its title and transcript from
                     // another device meanwhile: look there first, so it is neither transcribed a second time nor left with two names.
                     if (drive.enabled && pending().isNotEmpty()) {

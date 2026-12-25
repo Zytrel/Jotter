@@ -59,7 +59,8 @@ public sealed record OldRule(bool On, int Value, string Unit, long At)
 /// <summary>
 /// Optional clean-up of old notes. Off by default; nothing is ever removed unless the user enables it. The age is the recording
 /// time in the note's name (a sync or a rename changes the file's time); only a name without one falls back to the file's time.
-/// Starred notes always stay. What is removed goes the way a deletion by hand goes (<see cref="NoteFiles.Delete"/>).
+/// Starred notes always stay; whether a recording has its transcript or title yet makes no difference. What is removed goes the
+/// way a deletion by hand goes (<see cref="NoteFiles.Delete"/>).
 /// </summary>
 public static class OldRecordings
 {
@@ -95,8 +96,8 @@ public static class OldRecordings
     public sealed record Found(List<string> Old, int Starred);
 
     /// <summary>
-    /// The notes of the folder that are older than the cutoff. Left out: starred notes (counted), recordings that still wait for
-    /// their transcript or title, and whatever <paramref name="skip"/> names (the open note).
+    /// The notes of the folder that are older than the cutoff, also recordings that have no transcript or title yet. Left out:
+    /// starred notes (counted) and whatever <paramref name="skip"/> names (the note in work, what Drive does not have yet).
     /// Throws when the stars cannot be read: then nothing may be removed.
     /// </summary>
     public static Found Find(string folder, DateTime cutoff, Func<string, bool> isStarred, Func<string, bool>? skip = null)
@@ -110,7 +111,6 @@ public static class OldRecordings
         {
             var audio = byName[name].FirstOrDefault(NoteFiles.IsAudio);
             var text = byName[name].FirstOrDefault(f => Path.GetExtension(f).Equals(".txt", StringComparison.OrdinalIgnoreCase));
-            if (audio != null && (text == null || !NoteNaming.IsAlreadyNamed(name))) continue;   // still to be transcribed or named
             if ((audio ?? text) is not { } file) continue;
             DateTime recorded;
             try { recorded = RecordedAt(name, File.GetLastWriteTime(file)); }
@@ -121,6 +121,20 @@ public static class OldRecordings
             old.Add(name);
         }
         return new(old, starred);
+    }
+
+    /// <summary>
+    /// For a run: true for a file of a note that the clean-up takes at its next turn (older than the cutoff, not starred). Such a
+    /// recording is not transcribed first. False when that cannot be said (the file is gone, the stars cannot be read).
+    /// </summary>
+    public static bool IsOld(string path, DateTime cutoff, Func<string, bool> isStarred)
+    {
+        try
+        {
+            var name = Path.GetFileNameWithoutExtension(path);
+            return File.Exists(path) && RecordedAt(name, File.GetLastWriteTime(path)) < cutoff && !isStarred(name);
+        }
+        catch (Exception ex) { Log.Error("Old recordings: the age could not be read: " + path, ex); return false; }
     }
 
     /// <summary>

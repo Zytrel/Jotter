@@ -80,8 +80,17 @@ public sealed partial class MainPresenter
     }
 
     /// <summary>
-    /// Moves the notes that are older than the period to the trash and returns how many went. Never touches starred notes, an
-    /// open note with work in progress or recordings that still wait for their transcript. With Drive, call only right after a sync that went through.
+    /// For a run: which files belong to notes that the clean-up takes at its next turn. They are neither processed (nothing is
+    /// transcribed only to be removed right after) nor held back from Drive. Null while the option is off.
+    /// </summary>
+    Func<string, bool>? GoesAsOld() =>
+        settings.DeleteOld && OldRecordings.Cutoff(settings.DeleteOldValue, settings.DeleteOldUnit, DateTime.Now) is { } cutoff
+            ? path => OldRecordings.IsOld(path, cutoff, stars.IsStarred) : null;
+
+    /// <summary>
+    /// Moves the notes that are older than the period to the trash and returns how many went, whether they have a transcript
+    /// yet or not. Never touches starred notes or the open note while it is played or worked on. With Drive, call only right
+    /// after a sync that went through.
     /// </summary>
     async Task<int> RemoveOldAsync()
     {
@@ -97,9 +106,9 @@ public sealed partial class MainPresenter
             return 0;
         }
         oldDue = false;
-        // The open note stays while it is being worked on: unsaved edits, or a re-transcription or an audio edit on the way.
+        // The open note stays while it is played or worked on: unsaved edits, or a re-transcription or an audio edit on the way.
         var open = shownNote ?? Selected;
-        var busy = open != null && (EditsPending || !canDelete) ? open : null;
+        var busy = open != null && (EditsPending || !canDelete || playback != null) ? open : null;
         List<string> removed;
         try
         {

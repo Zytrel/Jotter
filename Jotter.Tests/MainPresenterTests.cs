@@ -1020,6 +1020,17 @@ public class MainPresenterTests : IDisposable
         Assert.Empty(view.Confirmed);
     });
 
+    [Fact] public void An_old_recording_goes_without_ever_getting_its_transcript() => ui.Run(async () =>
+    {
+        const string raw = "2020-03-05 0900", untitledNew = "2026-12-24 0900";
+        Note(raw, transcript: null); Note(Ancient, transcript: null); Note(untitledNew, transcript: null);
+        settings.DeleteOld = true; settings.DeleteOldValue = 3; settings.DeleteOldUnit = "years"; settings.DeleteOldAt = 5;
+        await StartAsync();
+        await TestUi.Until(() => !view.Notes.Contains(raw) && !view.Notes.Contains(Ancient), "the old recordings are gone");
+        Assert.Contains(untitledNew, view.Notes);
+        Assert.False(File.Exists(Path.Combine(folder, raw + ".txt")));
+    });
+
     [Fact] public void With_Drive_out_of_reach_nothing_is_removed() => ui.Run(async () =>
     {
         Note(Ancient);
