@@ -126,9 +126,12 @@ private fun RecordSettings(saved: RecordWidgetOptions, known: Boolean, onBack: (
     var shape by rememberSaveable { mutableStateOf(saved.shape.id) }
     var feather by rememberSaveable { mutableStateOf(saved.feather) }
     var color by rememberSaveable { mutableStateOf(saved.color.id) }
+    var stop by rememberSaveable { mutableStateOf(saved.stop.id) }
     var transparency by rememberSaveable { mutableStateOf(saved.transparency) }
     var theme by rememberSaveable { mutableStateOf(saved.theme.id) }
-    val options = RecordWidgetOptions(WidgetShape.fromId(shape), feather, ButtonColor.fromId(color), transparency, WidgetTheme.fromId(theme))
+    val options = RecordWidgetOptions(
+        WidgetShape.fromId(shape), feather, ButtonColor.fromId(color), ButtonColor.fromId(stop), transparency, WidgetTheme.fromId(theme),
+    )
     val tile = options.shape == WidgetShape.Tile
 
     SettingsFrame(
@@ -137,15 +140,20 @@ private fun RecordSettings(saved: RecordWidgetOptions, known: Boolean, onBack: (
         onBack = onBack,
         onDone = { onDone(options) },
         preview = {
+            // The widget twice: as it waits, and as it looks while a recording runs.
             key(options) {
-                AndroidView(
-                    factory = { context ->
-                        Untouchable(context).apply {
-                            addView(RecordWidgetProvider.views(context, options, RecorderState()).apply(context, this))
-                        }
-                    },
-                    modifier = Modifier.size(84.dp),
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    listOf(RecorderState(), Running).forEach { state ->
+                        AndroidView(
+                            factory = { context ->
+                                Untouchable(context).apply {
+                                    addView(RecordWidgetProvider.views(context, options, state).apply(context, this))
+                                }
+                            },
+                            modifier = Modifier.size(84.dp),
+                        )
+                    }
+                }
             }
         },
     ) {
@@ -160,7 +168,10 @@ private fun RecordSettings(saved: RecordWidgetOptions, known: Boolean, onBack: (
         }
         // The button alone has no background and no corner for the feather.
         SwitchRow(stringResource(R.string.widget_feather), feather, stringResource(R.string.widget_feather_hint), enabled = tile) { feather = it }
-        ButtonColorChoice(color) { color = it }
+        ButtonChoice(stringResource(R.string.widget_record_button), color) { color = it }
+        Setting(stringResource(R.string.widget_stop_button_hint)) {
+            ButtonChoice(stringResource(R.string.widget_stop_button), stop) { stop = it }
+        }
         ThemeChoice(theme, enabled = tile) { theme = it }
         Transparency(transparency, enabled = tile) { transparency = it }
     }
@@ -170,9 +181,14 @@ private fun RecordSettings(saved: RecordWidgetOptions, known: Boolean, onBack: (
 private fun ListSettings(saved: ListWidgetOptions, heightDp: Int, known: Boolean, onBack: () -> Unit, onDone: (ListWidgetOptions) -> Unit) {
     var layout by rememberSaveable { mutableStateOf(saved.layout.id) }
     var color by rememberSaveable { mutableStateOf(saved.color.id) }
+    var stop by rememberSaveable { mutableStateOf(saved.stop.id) }
+    // The preview shows a running recording after the stop button was chosen, so that the choice can be seen.
+    var running by rememberSaveable { mutableStateOf(false) }
     var transparency by rememberSaveable { mutableStateOf(saved.transparency) }
     var theme by rememberSaveable { mutableStateOf(saved.theme.id) }
-    val options = ListWidgetOptions(WidgetLayout.fromId(layout), ButtonColor.fromId(color), transparency, WidgetTheme.fromId(theme))
+    val options = ListWidgetOptions(
+        WidgetLayout.fromId(layout), ButtonColor.fromId(color), ButtonColor.fromId(stop), transparency, WidgetTheme.fromId(theme),
+    )
 
     // The person's own newest recordings, as soon as they are read; three made-up ones until then and without recordings.
     val app = LocalContext.current.applicationContext
@@ -189,13 +205,13 @@ private fun ListSettings(saved: ListWidgetOptions, heightDp: Int, known: Boolean
         onBack = onBack,
         onDone = { onDone(options) },
         preview = {
-            key(options, notes) {
+            key(options, notes, running) {
                 AndroidView(
                     factory = { context ->
                         Untouchable(context).apply {
                             val views = RemoteViews(context.packageName, R.layout.widget_list)
                             ListWidgetProvider.frame(context, views, options)
-                            ListWidgetProvider.header(context, views, options, RecorderState(), widthDp = 0)
+                            ListWidgetProvider.header(context, views, options, if (running) Running else RecorderState(), widthDp = 0)
                             val widget = views.apply(context, this)
                             addView(widget)
                             widget.findViewById<ListView>(R.id.widget_list)?.let { rows ->
@@ -220,7 +236,10 @@ private fun ListSettings(saved: ListWidgetOptions, heightDp: Int, known: Boolean
                 ),
             ) { layout = it }
         }
-        ButtonColorChoice(color) { color = it }
+        ButtonChoice(stringResource(R.string.widget_record_button), color) { color = it; running = false }
+        Setting(stringResource(R.string.widget_stop_button_hint)) {
+            ButtonChoice(stringResource(R.string.widget_stop_button), stop) { stop = it; running = true }
+        }
         ThemeChoice(theme) { theme = it }
         Transparency(transparency) { transparency = it }
     }
@@ -285,17 +304,23 @@ private fun Setting(hint: String, enabled: Boolean = true, content: @Composable 
     }
 }
 
+/** The look of the record button or of the stop button. */
 @Composable
-private fun ButtonColorChoice(selected: String, onSelect: (String) -> Unit) {
+private fun ButtonChoice(label: String, selected: String, onSelect: (String) -> Unit) {
     Choice(
-        stringResource(R.string.widget_button_color), selected,
+        label, selected,
         listOf(
             ButtonColor.Gold.id to stringResource(R.string.widget_color_gold),
             ButtonColor.Red.id to stringResource(R.string.widget_color_red),
+            ButtonColor.DarkGold.id to stringResource(R.string.widget_color_dark_gold),
+            ButtonColor.DarkRed.id to stringResource(R.string.widget_color_dark_red),
         ),
         onSelect = onSelect,
     )
 }
+
+/** A recording that runs since a few seconds, for the previews. */
+private val Running = RecorderState(active = true, elapsedMs = 6_000)
 
 @Composable
 private fun ThemeChoice(selected: String, enabled: Boolean = true, onSelect: (String) -> Unit) {

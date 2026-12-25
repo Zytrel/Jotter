@@ -273,9 +273,13 @@
     <string name="widget_shape_hint">Kachel mit Hintergrund oder nur der Knopf.</string>
     <string name="widget_feather">Feder</string>
     <string name="widget_feather_hint">Zeigt die Jotter-Feder auf der Kachel.</string>
-    <string name="widget_button_color">Knopffarbe</string>
+    <string name="widget_record_button">Aufnahmeknopf</string>
+    <string name="widget_stop_button">Stopp-Knopf</string>
+    <string name="widget_stop_button_hint">Ersetzt den Aufnahmeknopf, solange eine Aufnahme läuft.</string>
     <string name="widget_color_gold">Gold</string>
     <string name="widget_color_red">Rot</string>
+    <string name="widget_color_dark_gold">Dunkel (Gold)</string>
+    <string name="widget_color_dark_red">Dunkel (Rot)</string>
     <string name="widget_layout">Layout</string>
     <string name="widget_layout_compact">Kompakt</string>
     <string name="widget_layout_app">Wie die App</string>

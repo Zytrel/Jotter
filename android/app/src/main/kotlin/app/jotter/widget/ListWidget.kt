@@ -154,19 +154,11 @@ class ListWidgetProvider : AppWidgetProvider() {
          * has digits of one width and a place of one width, so nothing beside it moves while it counts.
          */
         fun header(context: Context, views: RemoteViews, options: ListWidgetOptions, state: RecorderState, widthDp: Int) {
-            val gold = options.color == ButtonColor.Gold
-            if (state.active) {
-                views.setInt(R.id.widget_button, "setBackgroundResource", if (gold) R.drawable.widget_ring_gold else R.drawable.widget_ring_red)
-                views.setImageViewResource(R.id.widget_button, R.drawable.widget_stop)
-                views.setInt(R.id.widget_button, "setColorFilter", context.getColor(if (gold) R.color.widget_gold_on_dark else R.color.widget_red))
-                views.setContentDescription(R.id.widget_button, context.getString(R.string.stop_recording))
-                val pad = Widgets.dp(context, 12)
-                views.setViewPadding(R.id.widget_button, pad, pad, pad, pad)
-            } else {
-                Widgets.micButton(context, views, R.id.widget_button, options.color)
-                val pad = Widgets.dp(context, 9)
-                views.setViewPadding(R.id.widget_button, pad, pad, pad, pad)
-            }
+            // The symbol on the disc of 36 dp: the square 12 dp, the microphone 18 dp.
+            if (state.active) Widgets.stopButton(context, views, R.id.widget_button, options.stop)
+            else Widgets.micButton(context, views, R.id.widget_button, options.color)
+            val pad = Widgets.dp(context, Widgets.DISC_MARGIN_DP + if (state.active) 12 else 9)
+            views.setViewPadding(R.id.widget_button, pad, pad, pad, pad)
 
             // All in dp, texts with the phone's font size. The widths of texts are estimates on the generous side.
             val scale = context.resources.configuration.fontScale
@@ -193,14 +185,14 @@ class ListWidgetProvider : AppWidgetProvider() {
             Widgets.runningTime(views, R.id.widget_time, state)
         }
 
-        /** Padding of the header and the record button, dp. */
-        private const val HEADER_FIXED_DP = 60
+        /** Padding of the header and the record button with the room around its disc, dp. */
+        private const val HEADER_FIXED_DP = 64
         private const val FEATHER_DP = 22
         /** "Jotter" in the header with room to spare, dp at normal font size. Leaves the name out below a width of 170 dp. */
         private const val NAME_DP = 80
         private const val TEXT_MARGIN_DP = 8
         /** The margins left and right of the running time, dp. */
-        private const val TIME_MARGINS_DP = 18
+        private const val TIME_MARGINS_DP = 14
         /** Text size of "Recording…" and the time, sp. */
         private const val TIME_SP = 13
         /** Width of a digit of the time (a font with digits of one width), and of an average letter, in text sizes. */
@@ -233,7 +225,7 @@ class ListWidgetRows(
     private val dayAndYear = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "dMMMyy"), locale)
 
     val rows: List<WidgetList.Row> =
-        WidgetList.rows(notes, zone, LocalDate.now(), WeekFields.of(locale).firstDayOfWeek, headings = layout == WidgetLayout.App)
+        WidgetList.rows(notes, zone, LocalDate.now(), WeekFields.of(locale).firstDayOfWeek, headings = layout != WidgetLayout.Compact)
 
     fun view(row: WidgetList.Row): RemoteViews = when (row) {
         is WidgetList.Row.Heading -> heading(row.group)

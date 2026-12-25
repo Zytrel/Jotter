@@ -38,32 +38,35 @@ class RecordWidgetProvider : AppWidgetProvider() {
         /** The widget as its settings and the recorder make it look. Also drawn as the preview on the settings screen. */
         fun views(context: Context, options: RecordWidgetOptions, state: RecorderState): RemoteViews {
             val tile = options.shape == WidgetShape.Tile
-            val gold = options.color == ButtonColor.Gold
             val views = RemoteViews(context.packageName, if (tile) R.layout.widget_record_tile else R.layout.widget_record_button)
             val skin = WidgetSkin(context, options.theme)
 
             views.setViewVisibility(R.id.widget_button, if (state.active) View.GONE else View.VISIBLE)
             views.setViewVisibility(R.id.widget_running, if (state.active) View.VISIBLE else View.GONE)
             Widgets.micButton(context, views, R.id.widget_button, options.color)
-            Widgets.runningTime(views, R.id.widget_time, state)
-
-            // Sized to fit into the tile (64 dp across) and into the ring, also once the time shows hours.
-            if (tile) Widgets.timeSize(views, R.id.widget_time, state, short = 18f, long = 14f, longest = 12f)
-            else Widgets.timeSize(views, R.id.widget_time, state, short = 11f, long = 9f, longest = 8f)
 
             if (tile) {
                 skin.tint(views, R.id.widget_bg) { it.bg }
                 views.setInt(R.id.widget_bg, "setImageAlpha", Widgets.alpha(options.transparency))
-                views.setViewVisibility(R.id.widget_feather, if (options.feather) View.VISIBLE else View.GONE)
+                // While a recording runs the feather makes room: the time and the stop button fill the tile.
+                views.setViewVisibility(R.id.widget_feather, if (options.feather && !state.active) View.VISIBLE else View.GONE)
                 skin.tint(views, R.id.widget_feather) { it.gold }
+                // The time on top, sized to fit into the tile (64 dp across) also once it shows hours; the stop button below.
+                Widgets.runningTime(views, R.id.widget_time, state)
+                Widgets.timeSize(views, R.id.widget_time, state, short = 18f, long = 14f, longest = 12f)
                 skin.text(views, R.id.widget_time) { it.ink }
-                if (gold) skin.tint(views, R.id.widget_stop) { it.gold }
-                else views.setInt(R.id.widget_stop, "setColorFilter", context.getColor(R.color.widget_red))
+                Widgets.stopButton(context, views, R.id.widget_stop, options.stop)
             } else {
-                // On the dark button the colors are the same in light and dark.
-                views.setInt(R.id.widget_running, "setBackgroundResource", if (gold) R.drawable.widget_ring_gold else R.drawable.widget_ring_red)
-                views.setInt(R.id.widget_stop, "setColorFilter", context.getColor(if (gold) R.color.widget_gold_on_dark else R.color.widget_red))
-                views.setTextColor(R.id.widget_time, context.getColor(R.color.widget_on_dark))
+                // The stop button with the square and the time on it. On the gold and the red disc the time is bold, on
+                // the dark ones it has the color of the rim; a button's colors are the same in light and dark.
+                views.setInt(R.id.widget_running, "setBackgroundResource", Widgets.disc(options.stop))
+                Widgets.symbol(views, R.id.widget_stop, Widgets.stopSquare(options.stop))
+                val time = if (options.stop.dark) R.id.widget_time else R.id.widget_time_bold
+                views.setViewVisibility(R.id.widget_time, if (options.stop.dark) View.VISIBLE else View.GONE)
+                views.setViewVisibility(R.id.widget_time_bold, if (options.stop.dark) View.GONE else View.VISIBLE)
+                Widgets.runningTime(views, time, state)
+                Widgets.timeSize(views, time, state, short = 11f, long = 9f, longest = 8f)
+                views.setTextColor(time, Widgets.onButton(context, options.stop))
             }
             views.setContentDescription(R.id.widget_root, context.getString(if (state.active) R.string.stop_recording else R.string.start_recording))
             views.setOnClickPendingIntent(R.id.widget_root, Widgets.recordIntent(context))

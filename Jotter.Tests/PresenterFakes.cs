@@ -283,6 +283,7 @@ sealed class FakeTray : ITray
     public IReadOnlyList<TrayMenuItem> Menu = [];
     public bool Badge, Working, Disposed;
     public string Tooltip = "";
+    public readonly List<string> Tooltips = new();
     /// <summary>Every change of "working", in order.</summary>
     public readonly List<bool> WorkingLog = new();
     public readonly List<string> Hints = new();
@@ -291,6 +292,7 @@ sealed class FakeTray : ITray
     {
         if (working != Working) WorkingLog.Add(working);
         Badge = newNotes; Working = working; Tooltip = tooltip;
+        Tooltips.Add(tooltip);
     }
     public void ShowHint(string title, string text) => Hints.Add(text);
     public void Dispose() => Disposed = true;
