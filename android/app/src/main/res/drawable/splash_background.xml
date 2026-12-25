@@ -2,6 +2,6 @@
 <!-- Pre-Android-12 launch window: dark background with the Jotter tile. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/jotter_background" />
-    <item android:width="96dp" android:height="96dp" android:gravity="center"
+    <item android:width="@dimen/launch_logo" android:height="@dimen/launch_logo" android:gravity="center"
         android:drawable="@drawable/ic_splash" />
 </layer-list>
