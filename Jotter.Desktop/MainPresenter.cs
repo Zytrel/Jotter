@@ -201,6 +201,7 @@ public sealed partial class MainPresenter
         if (!await LeaveEditsAsync()) return;   // the settings can change the folder under the open note
         var folderBefore = folder;
         var driveBefore = settings.Drive.Usable ? settings.Drive.FolderId : "";   // the Drive dialog saves its settings at once, so the old folder has to be noted before
+        var oldRuleBefore = OldRuleHere;
         var request = new SettingsRequest(settings, ModelsDir, ModelUse, update, channel => CheckUpdatesAsync(manual: true, channel), SaveDriveNow, openDrive);
         // The window may delete or replace model files: release the loaded models first (they are loaded again at the next run).
         if (!scanning) DisposeModels();
@@ -208,6 +209,9 @@ public sealed partial class MainPresenter
         settingsOpen = true;
         try { r = await view.EditSettingsAsync(request); } finally { settingsOpen = false; }
         if (r == null) return;
+        // Changed in the dialog (not merely taken over from another device while it was open), and confirmed where more would go.
+        var oldRuleChanged = (r.DeleteOld, r.DeleteOldValue, r.DeleteOldUnit) != (oldRuleBefore.On, oldRuleBefore.Value, oldRuleBefore.Unit)
+            && await ConfirmOldRuleAsync(r, oldRuleBefore);
         modelLoadBlocked = false;
         redo.Reset();   // maybe another key or model
         var oldFolder = folderBefore;
@@ -219,6 +223,7 @@ public sealed partial class MainPresenter
         settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction; settings.CloseWhileBusy = r.CloseWhileBusy; settings.ConfirmDelete = r.ConfirmDelete; settings.NormalizeAudio = r.NormalizeAudio; settings.TrimSilence = r.TrimSilence; settings.StartInTray = r.StartInTray;
         settings.BackupOriginals = r.BackupOriginals; settings.OriginalsInDrive = r.OriginalsInDrive; settings.BackupFolder = r.BackupFolder;
         settings.BackupPrune = r.BackupPrune; settings.BackupPruneValue = r.BackupPruneValue; settings.BackupPruneUnit = r.BackupPruneUnit;
+        if (oldRuleChanged) { settings.DeleteOld = r.DeleteOld; settings.DeleteOldValue = r.DeleteOldValue; settings.DeleteOldUnit = r.DeleteOldUnit; OldRuleChanged(); }
         settings.WhisperModel = r.WhisperModel; if (settings.WhisperDevice != r.WhisperDevice) settings.GpuHangs = 0;
         settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
         var declickChanged = settings.DeclickAudio != r.DeclickAudio;
@@ -238,8 +243,10 @@ public sealed partial class MainPresenter
         _ = UpdateTickAsync();
         // The offers of the open recording were measured with the old switch (what Normalize and Trim would do changes with it).
         if (declickChanged && !folderChanged && !driveChanged && Selected is { } shown) { peaksNote = null; LoadPeaks(shown); }
+        if (oldRuleChanged && !folderChanged && !driveChanged) _ = SyncNowAsync();   // the other devices hear of it now, and with Drive the clean-up follows that sync
         if (folderChanged || driveChanged)
         {
+            oldRuleChecked = false;   // another Drive folder holds a setting of its own
             StopPlayback(); SetTranscript(null, "");
             try { RefreshList(); } catch (Exception ex) { Log.Error("Listing the new folder failed", ex); }   // never show the old folder's notes for the new folder
             _ = ScanAndProcessAsync();
@@ -429,6 +436,7 @@ public sealed partial class MainPresenter
         // What was measured about recordings that are gone (waveform, gain, trim) goes with them; independent of the backup setting.
         var folder = settings.Folder;
         if (AudioFolder.IsSet(folder)) _ = Task.Run(() => lab.Store.Prune(folder));
+        OldRecordingsDue();
         if (!settings.BackupPrune) return;
         var dir = OriginalBackup.ResolveFolder(settings.BackupFolder, settings.Folder);
         var (audio, value, unit) = (settings.Folder, settings.BackupPruneValue, settings.BackupPruneUnit);

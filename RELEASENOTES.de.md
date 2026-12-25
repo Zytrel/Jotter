@@ -10,6 +10,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Neu
 
+- Windows und Android: „Alte Aufnahmen löschen“, standardmäßig aus. Aufnahmen, die älter sind als die gewählte Frist (1 Tag bis 3 Jahre), werden samt Transkript so entfernt wie beim Löschen von Hand; Aufnahmen mit Stern bleiben immer. Mit Google Drive gilt die Einstellung auf allen deinen Geräten.
 - Windows: die Feder im Tray blendet golden auf und ab, solange im Hintergrund Aufnahmen verarbeitet werden; der Tooltip zeigt, welche gerade dran ist.
 - Android: ein Widget für den Startbildschirm, das aufnimmt. Ein Tipp startet eine Aufnahme, ohne die App zu öffnen, der nächste Tipp stoppt und speichert sie.
 - Android: ein Widget für den Startbildschirm mit deinen Aufnahmen als scrollbare Liste. Ein Tipp öffnet eine Aufnahme in Jotter.
@@ -28,6 +29,8 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Im Hintergrund gleicht die App etwa alle 30 Minuten mit Google Drive ab statt einmal pro Stunde.
 - Android: Die Liste der Aufnahmen ist beim Start der App sofort da, statt sich erst nach einem Moment zu füllen. Was sich bei geschlossener App geändert hat, erscheint einen Moment später.
 - Uhr: Mit „Kompletter Sync“ und vielen Aufnahmen baut sich die Liste nach einer Änderung schneller neu auf, zum Beispiel beim Schließen des Players.
+- Uhr: Mit „Kompletter Sync“ schickt das Handy Titel und Transkripte vieler Aufnahmen gebündelt in wenigen Nachrichten statt einzeln, die erste Liste kommt dadurch schneller an. Braucht die neue Handy- und Uhr-App; ist nur eine von beiden aktualisiert, läuft es wie bisher.
+- Uhr: Der Mülleimer neben dem Aufnahmeknopf ist wieder golden, in der App und auf der Kachel; rot ist er nur dort, wo nachgefragt wird.
 
 ### Behoben
 

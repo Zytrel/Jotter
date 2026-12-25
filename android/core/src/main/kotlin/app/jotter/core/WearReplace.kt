@@ -1,5 +1,6 @@
 package app.jotter.core
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -43,6 +44,67 @@ object WearReplace {
     }
 
     /**
+     * Declared by a watch app that takes several [TEXT_PATH] payloads in one message ([TEXTS_PATH]). A watch without it gets
+     * them one by one, as before.
+     */
+    const val BATCH_CAPABILITY = "jotter_watch_text_batch"
+
+    /**
+     * Phone to watch, `{"v":1,"items":[…]}`: each item is one [textPayload] as a string, exactly as it would go out alone.
+     * The first listing of a "Full sync" would otherwise be one message and one answer per recording.
+     */
+    const val TEXTS_PATH = "/jotter/texts/v1"
+
+    /**
+     * Watch to phone, one line per item it could read: `id sha256` (of the item's bytes) for one it took, the `id` alone for
+     * a recording it does not have (what [GONE_PATH] says for a single one). An item without a line is sent again.
+     */
+    const val TEXTS_DONE_PATH = "/jotter/textsdone/v1"
+
+    /** A message holds about 100 KB: a batch stays well under it, and so does its answer (about 100 bytes per item). */
+    const val BATCH_BYTES = 60_000
+    const val BATCH_ITEMS = 300
+
+    fun textsPayload(items: List<String>): String =
+        JsonObject(mapOf("v" to JsonPrimitive(1), "items" to JsonArray(items.map(::JsonPrimitive)))).toString()
+
+    /**
+     * [payloads] in their order, split into messages: a group of one goes out alone over [TEXT_PATH], a larger one over
+     * [TEXTS_PATH]. A payload that is too large for a batch stands alone, as it always went.
+     */
+    fun textBatches(payloads: List<String>, maxBytes: Int = BATCH_BYTES, maxItems: Int = BATCH_ITEMS): List<List<String>> {
+        val groups = mutableListOf<List<String>>()
+        var group = mutableListOf<String>()
+        var bytes = 0
+        for (payload in payloads) {
+            // As it stands in the batch: quoted and escaped, with its comma.
+            val cost = JsonPrimitive(payload).toString().toByteArray(Charsets.UTF_8).size + 1
+            if (group.isNotEmpty() && (bytes + cost > maxBytes || group.size >= maxItems)) {
+                groups += group
+                group = mutableListOf()
+                bytes = 0
+            }
+            group += payload
+            bytes += cost
+        }
+        if (group.isNotEmpty()) groups += group
+        return groups
+    }
+
+    /** The lines of [TEXTS_DONE_PATH]: id and the hash, null for a recording the watch does not have. Odd lines are left out. */
+    fun parseTextsDone(payload: String): List<Pair<String, String?>> = payload.lineSequence().mapNotNull { line ->
+        val parts = line.trim().split(' ')
+        when {
+            parts[0].isEmpty() -> null
+            parts.size == 1 -> parts[0] to null
+            parts.size == 2 && HASH.matches(parts[1]) -> parts[0] to parts[1]
+            else -> null
+        }
+    }.toList()
+
+    private val HASH = Regex("""[0-9A-Fa-f]{64}""")
+
+    /**
      * Watch to phone, "1" or "0": "Full sync" is on or off on that watch. On: the watch lists every recording of the audio
      * folder, so the phone sends title and transcript of all of them, and the audio of one when the watch asks ([FETCH_PATH]).
      * The phone answers [MIRRORED_PATH] with the same payload.
@@ -80,7 +142,7 @@ object WearReplace {
     /** Payload of [REPLACED_PATH] and [TEXTED_PATH], "id sha256"; null when it is something else. */
     fun parseReplaced(payload: String): Pair<String, String>? {
         val parts = payload.trim().split(' ')
-        if (parts.size != 2 || !Regex("""[0-9A-Fa-f]{64}""").matches(parts[1])) return null
+        if (parts.size != 2 || !HASH.matches(parts[1])) return null
         return parts[0] to parts[1]
     }
 }

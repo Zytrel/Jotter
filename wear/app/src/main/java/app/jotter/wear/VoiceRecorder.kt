@@ -127,7 +127,8 @@ class VoiceRecorder(
         }
     }
 
-    private companion object {
+    companion object {
+        /** No recording runs longer than this. */
         const val MAX_DURATION_MS = 60 * 60 * 1000
     }
 }

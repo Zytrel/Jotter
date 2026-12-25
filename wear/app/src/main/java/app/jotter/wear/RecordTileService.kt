@@ -13,6 +13,7 @@ import androidx.wear.protolayout.TypeBuilders
 import androidx.wear.protolayout.expression.DynamicBuilders.DynamicInstant
 import androidx.wear.protolayout.expression.DynamicBuilders.DynamicInt32
 import androidx.wear.protolayout.expression.DynamicBuilders.DynamicString
+import androidx.wear.tiles.EventBuilders
 import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
@@ -44,6 +45,21 @@ class RecordTileService : TileService() {
             .setResourcesVersion(resourcesVersion())
             .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(state)))
         return Futures.immediateFuture(tile.build())
+    }
+
+    /**
+     * The tile came into view or left it. With a recording running the screen stays on only while the tile shows it:
+     * on the watch face or elsewhere it may dim again. The system sends these in batches and not always at once, so
+     * the start from the tile does not wait for them.
+     */
+    override fun onRecentInteractionEventsAsync(
+        events: MutableList<EventBuilders.TileInteractionEvent>,
+    ): ListenableFuture<Void> {
+        when (events.maxByOrNull { it.timestamp }?.eventType) {
+            EventBuilders.TileInteractionEvent.ENTER -> Recording.keepScreenOnForTile(this, true)
+            EventBuilders.TileInteractionEvent.LEAVE -> Recording.keepScreenOnForTile(this, false)
+        }
+        return Futures.immediateFuture(null)
     }
 
     override fun onTileResourcesRequest(
@@ -210,7 +226,7 @@ class RecordTileService : TileService() {
     private fun controls(state: RecordingState): LayoutElementBuilders.LayoutElement =
         LayoutElementBuilders.Row.Builder()
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-            .addContent(side(ICON_BIN, R.string.discard, id("discard", state), discard = true))
+            .addContent(side(ICON_BIN, R.string.discard, id("discard", state)))
             .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(2f)).build())
             .addContent(
                 disc(
@@ -245,7 +261,7 @@ class RecordTileService : TileService() {
             .build()
 
     /**
-     * A small side button as in the app: the dark disc with its rim and shadow and the icon on top; for discarding in a
+     * A small side button as in the app: the dark disc with its rim and shadow and the icon on top; for confirming a discard in a
      * quiet red. The picture is 44 dp for a 36 dp disc (room for the shadow), so the gaps beside it are 4 dp narrower each.
      */
     private fun side(icon: String, description: Int, clickId: String, discard: Boolean = false): LayoutElementBuilders.LayoutElement =
@@ -269,7 +285,7 @@ class RecordTileService : TileService() {
                     .setHeight(dp(44f))
                     .build(),
             )
-            .addContent(if (discard) icon(icon, 20f, DISCARD) else icon(icon, 22f, GOLD_TEXT))
+            .addContent(icon(icon, if (icon == ICON_BIN) 20f else 22f, if (discard) DISCARD else GOLD_TEXT))
             .build()
 
     private fun icon(id: String, size: Float, color: Int) = LayoutElementBuilders.Image.Builder()

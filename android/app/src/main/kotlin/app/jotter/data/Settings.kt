@@ -57,6 +57,13 @@ data class JotterSettings(
     /** Deleted recordings go to the "Recently deleted" folder first. */
     val trash: Boolean = true,
     val trashDays: Int = 30,
+    /** Remove recordings older than [deleteOldValue] [deleteOldUnit] (starred ones stay). Shared between the devices through Drive ([app.jotter.core.OldRule]). */
+    val deleteOld: Boolean = false,
+    val deleteOldValue: Int = 1,
+    /** One of [app.jotter.core.OldRecordings.UNITS]; 1 day to 3 years in all. */
+    val deleteOldUnit: String = app.jotter.core.OldRecordings.YEARS,
+    /** When the user last changed the three values above (epoch millis); 0 = never on this phone. */
+    val deleteOldAt: Long = 0,
     /** Keep a ".nomedia" file in the audio folder so gallery and music apps skip it. */
     val hideFromMedia: Boolean = true,
 
@@ -150,6 +157,10 @@ class SettingsStore(context: Context) {
         trimSilence = prefs.getBoolean("trimSilence", false),
         trash = prefs.getBoolean("trash", true),
         trashDays = prefs.getInt("trashDays", 30).coerceIn(1, 365),
+        deleteOld = prefs.getBoolean("deleteOld", false) && app.jotter.core.OldRecordings.isValid(prefs.getInt("deleteOldValue", 1), prefs.getString("deleteOldUnit", null) ?: app.jotter.core.OldRecordings.YEARS),
+        deleteOldUnit = prefs.getString("deleteOldUnit", null)?.takeIf { it in app.jotter.core.OldRecordings.UNITS } ?: app.jotter.core.OldRecordings.YEARS,
+        deleteOldValue = app.jotter.core.OldRecordings.clamp(prefs.getInt("deleteOldValue", 1), prefs.getString("deleteOldUnit", null)?.takeIf { it in app.jotter.core.OldRecordings.UNITS } ?: app.jotter.core.OldRecordings.YEARS),
+        deleteOldAt = prefs.getLong("deleteOldAt", 0),
         hideFromMedia = prefs.getBoolean("hideFromMedia", true),
         dimScreen = prefs.getBoolean("dimScreen", false),
         audioLossCheck = prefs.getBoolean("audioLossCheck", true),
@@ -194,6 +205,10 @@ class SettingsStore(context: Context) {
             .putBoolean("trimSilence", s.trimSilence)
             .putBoolean("trash", s.trash)
             .putInt("trashDays", s.trashDays)
+            .putBoolean("deleteOld", s.deleteOld)
+            .putInt("deleteOldValue", s.deleteOldValue)
+            .putString("deleteOldUnit", s.deleteOldUnit)
+            .putLong("deleteOldAt", s.deleteOldAt)
             .putBoolean("hideFromMedia", s.hideFromMedia)
             .putBoolean("dimScreen", s.dimScreen)
             .putBoolean("audioLossCheck", s.audioLossCheck)
