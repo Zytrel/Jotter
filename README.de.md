@@ -41,7 +41,7 @@ Die Oberfläche zeigt die nach Datum gruppierte Liste der Notizen (Heute, Gester
 - Drei Statuslichter (GPU, CPU, Cloud) zeigen, welcher Teil arbeitet, und bei Fehlern ein rotes x.
 - Backups der Original-Aufnahmen, optional mit automatischer Löschfrist.
 - Tray-Symbol mit optionalem Beobachten im Hintergrund, minimiertem Start und Autostart mit Windows.
-- Aufnahme-Knopf über der Notizliste: nimmt mit einem Mikrofon Ihrer Wahl auf; die Aufnahme wird eine neue Notiz. Klangqualität und Mikrofon stehen in den Einstellungen unter Feinabstimmung. Endet Jotter oder der Computer mittendrin, wird das Aufgenommene beim nächsten Start gespeichert.
+- Aufnahme-Knopf über der Notizliste: nimmt mit einem Mikrofon Ihrer Wahl auf, in Stereo, wenn es das liefert; die Aufnahme wird eine neue Notiz. Klangqualität und Mikrofon stehen in den Einstellungen unter Feinabstimmung. Endet Jotter oder der Computer mittendrin, wird das Aufgenommene beim nächsten Start gespeichert.
 - Bearbeitbares Transkript, Ungelesen-Punkt (grün) für neue Notizen, Positionsbalken, Retranskribieren, Umbenennen und Löschen.
 - Suchfeld über der Liste (Strg+F): filtert die Notizen nach Datum, Uhrzeit, Titel und Transkripttext; jedes Wort muss vorkommen, Groß-/Kleinschreibung und Akzente spielen keine Rolle.
 - Dunkles, helles oder System-Design; Oberfläche auf Englisch und Deutsch.

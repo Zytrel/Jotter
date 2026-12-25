@@ -1131,6 +1131,52 @@ public class MainWindowTests(WpfApp app)
         Assert.Equal((48_000, 192_000), (s.Saved().RecordSampleRate, s.Saved().RecordBitRate));
     });
 
+    /// <summary>A stereo microphone from the recording through the real encoder to the edit: both channels stay, and keep their balance.</summary>
+    [Fact] public void A_stereo_recording_stays_stereo_and_keeps_its_balance() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Platform.Recorder.Channels = 2;
+        var w = await s.Start();
+        async Task<string> Record(Func<int, int, short> sample)
+        {
+            var before = s.Files();
+            Ui.Click(w.RecordBtn);
+            await Ui.Until(() => w.RecordPage.Opacity == 1, "the recording page has faded in");
+            s.Platform.Recorder.Opened[^1].Hear(5, sample);
+            Ui.Click(w.RecordStopBtn);
+            await Ui.Until(() => s.Files().Length == before.Length + 1 && w.RecordBtn.Opacity == 1, "the recording is saved", 30);
+            return Path.Combine(s.Folder, s.Files().Except(before).Single());
+        }
+        static short Tone(int i, double hz, double level) => (short)(level * Math.Sin(2 * Math.PI * hz * i / 44_100));
+        static (int Channels, double Left, double Right) Loudness(string file)
+        {
+            using var reader = new NAudio.Wave.MediaFoundationReader(file);
+            var sound = NAudio.Wave.WaveExtensionMethods.ToSampleProvider(reader);
+            var channels = sound.WaveFormat.Channels;
+            double left = 0, right = 0; var buffer = new float[channels * 4096];
+            for (int n; (n = sound.Read(buffer, 0, buffer.Length)) > 0;)
+                for (var i = 0; i + channels <= n; i += channels) { left += buffer[i] * buffer[i]; right += buffer[i + channels - 1] * buffer[i + channels - 1]; }
+            return (channels, Math.Sqrt(left), Math.Sqrt(right));
+        }
+
+        var stereo = await Record((i, c) => c == 0 ? Tone(i, 440, 1600) : Tone(i, 660, 800));
+        var (channels, l, r) = Loudness(stereo);
+        Assert.Equal(2, channels);
+        Assert.InRange(l / r, 1.8, 2.2);
+        Assert.Equal(2, WindowsAudioProperties.Read(stereo).Channels);
+        new AudioTools().NormalizeInPlace(stereo);
+        var (after, l2, r2) = Loudness(stereo);
+        Assert.Equal(2, after);
+        Assert.True(l2 > l * 1.2, "it became louder");
+        Assert.InRange(l2 / r2, 1.8, 2.2);
+        using (var wav = new AudioTools().DecodeTo16kWav(stereo)) Assert.InRange(wav.Length, 4.8 * 32000, 5.4 * 32000);   // mono for the transcription
+
+        // Only the right one has sound: mono, not on one ear.
+        var (one, only, _) = Loudness(await Record((i, c) => c == 0 ? (short)0 : Tone(i, 440, 1600)));
+        Assert.Equal(1, one);
+        Assert.True(only > 0);
+    });
+
     /// <summary>Editing a recording (loudness) encodes it again: at the bitrate it had, not at a fixed one.</summary>
     [Fact] public void An_edited_recording_keeps_its_bitrate() => app.Run(() =>
     {
