@@ -529,23 +529,54 @@ class NoteStore(private val context: Context, val treeUri: String) {
     }
 
     /**
-     * Writes a new recording "<baseName>.<ext>" into the audio folder from [input]; it is complete when this returns (see
-     * [wroteCompletely]). The file is read back first, as [put] does: the caller then gives up the copy it came from, and for a
-     * recording of the watch tells the watch, which deletes its own. Anything else throws, and nothing is left in the folder.
+     * Brings a new recording into the audio folder as "<baseName>.<ext>" from [source]; it is complete when this returns (see
+     * [wroteCompletely]). It is written under the name of a sidecar first (as in [put]), read back, and only then given its
+     * name, so the folder never holds a recording that is cut off, also when the app ends in the middle of the write: the next
+     * listing ([rootEntries]) removes a sidecar that is not complete and names one that is. Where the provider cannot do that,
+     * [put] writes the file. When this returns the caller gives up the copy it came from, and for a recording of the watch tells
+     * the watch, which deletes its own. Anything else throws.
      */
-    fun createAudio(baseName: String, ext: String, input: java.io.InputStream) {
-        val dir = root ?: error("No audio folder")
-        val file = dir.createFile(mimeOfExtension(ext), "$baseName.$ext") ?: error("Cannot create $baseName.$ext")
-        try {
-            val sent = MessageDigest.getInstance("SHA-256")
-            resolver.openOutputStream(file.uri)?.use { java.security.DigestInputStream(input, sent).copyTo(it) } ?: error("Cannot write $baseName.$ext")
-            val written = sha256(resolver.openInputStream(file.uri) ?: error("Cannot read $baseName.$ext"))
-            if (!written.contentEquals(sent.digest())) error("Writing $baseName.$ext did not complete.")
-            COMPLETE += "$baseName.$ext"
-        } catch (e: Exception) {
-            file.delete()
-            throw e
+    fun createAudio(baseName: String, ext: String, source: java.io.File) {
+        val name = "$baseName.$ext"
+        synchronized(WRITING) {
+            val dir = root ?: error("No audio folder")
+            val wanted = sha256(source.inputStream())
+            val sideName = name + "." + hex(wanted).take(SIDE_DIGEST) + PART
+            // A sidecar under another name than asked for (the provider changes it, or one is left from an earlier attempt)
+            // would not be recognized later: [put] takes over, which also clears what is left.
+            val side = runCatching { dir.createFile("application/octet-stream", sideName) }.getOrNull()
+                ?.let { if (it.name == sideName) it else null.also { _ -> it.delete() } }
+            var named = false
+            if (side != null) {
+                try {
+                    resolver.openOutputStream(side.uri, "wt")?.use { out -> source.inputStream().use { it.copyTo(out) } } ?: error("Cannot write $name")
+                    val written = sha256(resolver.openInputStream(side.uri) ?: error("Cannot read $name"))
+                    if (!written.contentEquals(wanted)) error("Writing $name did not complete.")
+                } catch (e: Exception) {
+                    runCatching { side.delete() }
+                    throw e   // nothing with the name of a recording was created
+                }
+                named = runCatching { side.renameTo(name) }.getOrDefault(false)
+                if (!named) runCatching { side.delete() }
+            }
+            if (!named) put(name, mimeOfExtension(ext), source, existing = null)
         }
+        COMPLETE += name
+    }
+
+    /**
+     * The base name under which the folder already holds exactly the content of [source], among the recordings whose name begins
+     * with [stem]; null when it does not. That is the case after the app ended between storing a recording and noting that it
+     * is stored: what brought it brings it again, and it must not become a second note. Compared by size first, then by content.
+     */
+    fun holding(source: java.io.File, ext: String, stem: String): String? {
+        val size = source.length()
+        val alike = rootEntries().filter { it.isFile && it.size == size && it.name.startsWith(stem) && it.name.endsWith(".$ext") }
+        if (alike.isEmpty()) return null
+        val wanted = sha256(source.inputStream())
+        return alike.firstOrNull { e ->
+            runCatching { resolver.openInputStream(e.file.uri)?.let { sha256(it) }.contentEquals(wanted) }.getOrDefault(false)
+        }?.name?.dropLast(ext.length + 1)
     }
 
     /** All base names in the folder, for the counter rule. */

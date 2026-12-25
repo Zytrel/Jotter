@@ -123,6 +123,18 @@ public static class NoteNaming
         return m.Success ? $"{m.Groups[1].Value} {m.Groups[2].Value} {(m.Groups[3].Success ? m.Groups[3].Value : "1")}" : null;
     }
 
+    /// <summary>
+    /// The name a note has now when something else renamed it between two looks at the folder (a run gave it its title, a sync
+    /// brought the name from another device): its old name is gone, and exactly one note has its date, time and counter, one that
+    /// was not there before. Null in every other case: still there, deleted, a name without a time, or more than one that fits.
+    /// </summary>
+    public static string? RenamedTo(string name, IReadOnlyCollection<string> before, IReadOnlyCollection<string> now)
+    {
+        if (RecordingKey(name) is not { } key || now.Contains(name) || !before.Contains(name)) return null;
+        var same = now.Where(n => RecordingKey(n) == key).Take(2).ToList();
+        return same.Count == 1 && !before.Contains(same[0]) ? same[0] : null;
+    }
+
     static readonly Regex TitlePart = new(@"^\d{4}-\d{2}-\d{2} (?:\d{4}h?|\d{2}-\d{2})(?: \(\d+\))?(?: - | )(.+)$", RegexOptions.Compiled);
 
     /// <summary>The title of a named note ("2026-12-03 0505 (2) - Title" gives "Title"); the whole name if it has no date part.</summary>

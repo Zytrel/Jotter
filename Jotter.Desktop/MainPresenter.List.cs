@@ -59,11 +59,19 @@ public sealed partial class MainPresenter
             UpdateListHeader();
             return;
         }
+        var before = listedFolder == folder ? allNames : null;
         if (listedFolder != folder) { listedFolder = folder; NoteRows.Durations.Clear(); searchTexts.Clear(); }   // same names in another folder are other notes
         // (the unread state is synced below, once the names are known)
         var files = NoteProcessor.ListFiles(folder);
         recordingCount = files.Count(NoteFiles.IsAudio);
         allNames = NoteFiles.Names(files);
+        // The open note has another name now (a run gave it its title, a sync brought the name from another device): the page
+        // goes with it. It used to lose its note: without edits it closed, and edits that were typed could not be saved any more.
+        if ((shownNote ?? sel) is { } open && before != null && NoteNaming.RenamedTo(open, before, allNames) is { } renamed)
+        {
+            FollowRename(open, renamed);
+            if (sel == open || sel == null) sel = renamed;
+        }
         var unreadBefore = unread.Count;
         var dotsChanged = unread.Sync(folder, allNames);
         if (!IsVisible && unread.Count > unreadBefore) SetBadge(true);   // new notes while hidden in the tray
@@ -94,6 +102,24 @@ public sealed partial class MainPresenter
         UpdateHeader();
         UpdateListHeader();
         StartDurationScan(names);
+    }
+
+    /// <summary>The open note was renamed by something else: its boxes belong to the new name, and what is typed in them stays.</summary>
+    void FollowRename(string old, string name)
+    {
+        var titleTyped = titleNote == old && TitleDirty;
+        if (shownNote == old) shownNote = name;
+        if (titleNote == old)
+        {
+            titleNote = name;
+            if (!titleTyped) view.TitleText = TitleFor(name);   // a title that was typed stays an edit of the note
+        }
+        if (unreadableNote == old) unreadableNote = name;
+        if (editedNotes.Remove(old)) editedNotes.Add(name);   // keep asking before Re-transcribe replaces hand edits
+        // Only the title is being edited: the transcript that came with the new name (the run just wrote it) is shown.
+        if (shownNote == name && !transcriptDirty && ReadTranscript(name) is { } text && text != view.TranscriptText) SetTranscript(name, text);
+        UpdateSaveButtons();
+        Log.Info($"The open note was renamed: {old} is now {name}");
     }
 
     /// <summary>Shows these notes, grouped by day (today, yesterday, earlier).</summary>
