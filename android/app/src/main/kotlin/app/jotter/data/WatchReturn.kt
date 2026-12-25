@@ -84,6 +84,16 @@ object WatchReturn {
             WearProcessWorker.processLock.withLock {
                 // One listing tells which files changed; only those are read.
                 val listing by lazy(LazyThreadSafetyMode.NONE) { runCatching { store.watchFiles() }.getOrNull() }
+                // A recording that was deleted here and not told to its watch yet, whose file is here again under its name
+                // (brought back on another device). First of all, so that a watch that lists everything does not get it twice.
+                for (gone in copies.all().filter { it.node in inReach && it.isDeleted && it.folder == store.treeUri }) {
+                    val file = (listing ?: return@withLock)[gone.name] ?: continue
+                    // A failed read says nothing: it is tried again at the next look.
+                    val back = runCatching { gone.isBack { store.audioDigest(file.file) } }.getOrElse { continue }
+                    // The recording the watch has: its entry goes on. Another one: nothing is deleted on the watch and
+                    // nothing more is sent for its copy.
+                    if (back) copies.revived(gone.id) else copies.forget(gone.id)
+                }
                 // "Full sync": what such a watch does not list yet is entered for it. Only ever added, from a listing that
                 // was read in full: a recording that is missing here says nothing, deletions are passed on by those who delete.
                 for (node in mirroring.filter { it in inReach }) {
@@ -105,10 +115,9 @@ object WatchReturn {
                 if (deleted.isEmpty() && known.isEmpty()) return@withLock
                 val files = listing ?: return@withLock
                 for (gone in deleted) {
-                    // A file of that name is here again, brought back on another device. Whether it is the same recording nothing
-                    // says, so nothing is deleted on the watch and nothing more is sent for its copy.
-                    if (gone.folder == store.treeUri && files.containsKey(gone.name)) copies.forget(gone.id)
-                    else messages += Message(gone.node, WearReplace.DELETE_PATH, gone.id)
+                    // Not one whose file is here again and could not be read above: nothing is decided for it yet.
+                    if (gone.folder == store.treeUri && files.containsKey(gone.name)) continue
+                    messages += Message(gone.node, WearReplace.DELETE_PATH, gone.id)
                 }
                 for (entry in known) {
                     currentCoroutineContext().ensureActive()
