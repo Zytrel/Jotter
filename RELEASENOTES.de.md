@@ -12,6 +12,10 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 - Windows und Android: „Transkripte als Google Docs ablegen“ in den Google-Drive-Einstellungen, standardmäßig aus. Jedes Transkript liegt dann auch als Google Doc im Ordner „Transcripts“ in „Jotter“ und folgt Änderungen, neuen Titeln und Löschungen. Die Einstellung gilt auf allen deinen Geräten; Änderungen im Dokument kommen nicht zu Jotter zurück.
 
+### Geändert
+
+- Android: Der Schalter „Bearbeitete Aufnahmen zurück auf die Uhr“ ist weg. Eine Uhr, die ihre Aufnahmen behält („Nach Sync löschen“ an der Uhr aus), bekommt bearbeitetes Audio jetzt von selbst, wie Titel und Transkript.
+
 ## 1.2.0-Alpha2 (2026-12-25)
 
 ### Neu

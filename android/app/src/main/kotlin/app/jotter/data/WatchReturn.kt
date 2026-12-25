@@ -24,8 +24,8 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
- * Keeps the recordings the watch kept up to date: their title and transcript, with "Send edited audio back to the watch" the
- * edited audio, and that a recording was deleted. Text is small and goes out as a message. Audio is only offered: it goes out when
+ * Keeps the recordings the watch kept up to date: their title and transcript, the edited audio, and that a
+ * recording was deleted. Whether a watch keeps recordings at all is its own setting ("Delete after sync", "Full sync"). Text is small and goes out as a message. Audio is only offered: it goes out when
  * the watch says it still has the recording, so nothing large is transferred to a watch that deleted it or is too old for this.
  */
 object WatchReturn {
@@ -72,7 +72,7 @@ object WatchReturn {
             // First what one folder listing tells, without reading a file: while the watches have what is here, they are not
             // looked for and nothing is sent.
             val mirroring = copies.mirroring()
-            val due = runCatching { withNews(copies, store, settings.watchReturn, mirroring, stars) }.getOrElse { return Result.success() }
+            val due = runCatching { withNews(copies, store, mirroring, stars) }.getOrElse { return Result.success() }
             if (due.isEmpty()) return Result.success()
             // Only for watches that are in reach and answer: one out of reach, or an older watch app, would otherwise have every
             // transcript read and sent again with each look. They are asked at the next change, or when the watch app is opened
@@ -137,7 +137,7 @@ object WatchReturn {
                     }
                     textMessage(store, copies, copy, files[copy.name.substringBeforeLast('.') + ".txt"], mirrored, stars)?.let { messages += it }
                     // Nothing is offered to a watch that lists the recording without audio: it asks when it is played.
-                    if (!settings.watchReturn || !copy.holdsAudio) continue
+                    if (!copy.holdsAudio) continue
                     val stamp = "${file.size}|${file.modified}"
                     val sha = copy.cachedAudio(file.size, file.modified)
                         ?: runCatching { digest }.getOrNull()
@@ -174,7 +174,7 @@ object WatchReturn {
         }
 
         /** The watches that may not have what is here now ([WatchCopy.mayHaveNews]). */
-        private fun withNews(copies: WatchCopies, store: NoteStore, audio: Boolean, mirroring: Set<String>, stars: Stars): Set<String> {
+        private fun withNews(copies: WatchCopies, store: NoteStore, mirroring: Set<String>, stars: Stars): Set<String> {
             val all = copies.all()
             // A deletion the watch has not confirmed yet.
             val nodes = all.filter { it.isDeleted }.mapTo(HashSet()) { it.node }
@@ -192,7 +192,7 @@ object WatchReturn {
                 val file = files[copy.name] ?: return@filter false
                 val transcript = files[copy.name.substringBeforeLast('.') + ".txt"]
                 val starred = stars.isStarred(copy.name.substringBeforeLast('.'))
-                copy.mayHaveNews(store.treeUri, file.size, file.modified, transcript?.size, transcript?.modified, audio, starred)
+                copy.mayHaveNews(store.treeUri, file.size, file.modified, transcript?.size, transcript?.modified, audio = true, starred)
             }.mapTo(nodes) { it.node }
         }
 
@@ -264,7 +264,7 @@ object WatchReturn {
         synchronized(sending) { if (!sending.add(id)) return }
         try {
             val settings = settings(context)
-            if (!(settings.watchReturn || asked) || !settings.folderSet) return
+            if (!settings.folderSet) return
             val store = NoteStore(context, settings.folderUri).takeIf { it.available } ?: return
             val tmp = File.createTempFile("watch-", ".m4a", context.cacheDir)
             try {

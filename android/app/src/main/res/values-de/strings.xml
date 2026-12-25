@@ -249,8 +249,6 @@
     <string name="pause_others_playing_note">Bittet Musik- und Video-Apps, während der Wiedergabe zu pausieren.</string>
     <string name="pause_others_recording">Andere Apps bei Aufnahme pausieren</string>
     <string name="pause_others_recording_note">Bittet Musik- und Video-Apps, während der Aufnahme zu pausieren.</string>
-    <string name="watch_return">Bearbeitete Aufnahmen zurück auf die Uhr</string>
-    <string name="watch_return_note">Ersetzt eine Aufnahme, die noch auf der Uhr liegt („Nach Sync löschen“ aus). Braucht mehr Akku.</string>
     <string name="warning_no_sound">10 Sekunden lang kein Ton. Ist das Mikrofon verdeckt oder von einer anderen App belegt?</string>
     <string name="warning_too_short">Die letzte Aufnahme ist kürzer als ihre Laufzeit. Es kann Audio fehlen.</string>
     <string name="warning_call_paused">Wegen eines Anrufs pausiert. Setze fort, wenn du bereit bist.</string>
