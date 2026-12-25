@@ -69,6 +69,12 @@ public class Settings
     public bool TrimSilence { get; set; } = true;
     /// <summary>Turn down short thumps (record button, knocks) whenever a recording is normalized or trimmed. On by default.</summary>
     public bool DeclickAudio { get; set; } = true;
+    /// <summary>The microphone recordings are made with: its id, and its name for when it is not connected. Empty = the one Windows uses by default.</summary>
+    public string Microphone { get; set; } = "";
+    public string MicrophoneName { get; set; } = "";
+    /// <summary>Sound of recordings made on this PC, see <see cref="RecordingFormat"/>. The sound quality in the settings sets both.</summary>
+    public int RecordSampleRate { get; set; } = RecordingFormat.DefaultSampleRate;
+    public int RecordBitRate { get; set; } = RecordingFormat.DefaultBitRate;
     /// <summary>Start hidden in the tray instead of showing the window (every start, not only the Windows autostart). Only applies while the tray is enabled (CloseAction is not "exit").</summary>
     public bool StartInTray { get; set; } = false;
     /// <summary>Copy each recording to the backup folder before Jotter normalizes (replaces) or deletes it. On by default.</summary>

@@ -31,6 +31,7 @@ static class PlatformServices
         public GpuInfo? Gpu { get; } = PlatformServices.Gpu.Detect();
         public IGpuBackend GpuBackend => PlatformServices.GpuBackend;
         public IAudioLab AudioLab { get; } = new WindowsAudioLab();
+        public IAudioRecorder Recorder { get; } = new WindowsRecorder();
         public HostLauncher ModelHelper { get; } = cpuOnly => new HostProcess(Path.Combine(AppContext.BaseDirectory, HostProcess.Program), cpuOnly);
         public IAudioTools CreateAudioTools(bool declick = false) => new AudioTools { Declick = declick };
         public ITray CreateTray() => new NotifyIconTray();

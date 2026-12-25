@@ -24,6 +24,7 @@ public partial class MainWindow : Window, IMainView
         ApplyListWidth(presenter.ListWidth);
         SizeChanged += (_, _) => { ListColumn.MaxWidth = MaxListWidth(); if (ListColumn.ActualWidth > MaxListWidth()) ApplyListWidth(MaxListWidth()); };
         NoWhiteFlash.Apply(this);
+        Marks.Attach(TranscriptBox);
         IsVisibleChanged += (_, _) => UpdateAnimations();
         StateChanged += (_, _) => UpdateAnimations();
         presenter.Init();
@@ -58,6 +59,7 @@ public partial class MainWindow : Window, IMainView
     void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (closeAnswered) return;
+        if (closePending) { e.Cancel = true; return; }   // a recording is being saved: the window closes by itself then
         if (ListColumn.ActualWidth > 0 && Math.Abs(presenter.ListWidth - ListColumn.ActualWidth) > 1) presenter.SaveListWidth(ListColumn.ActualWidth);
         var mayClose = presenter.ClosingAsync();
         // The questions of this window block until they are answered, so the answer is there already.
@@ -66,11 +68,12 @@ public partial class MainWindow : Window, IMainView
         _ = CloseAfterAsync(mayClose);
     }
 
-    bool closeAnswered;
+    bool closeAnswered, closePending;
 
     async Task CloseAfterAsync(Task<bool> mayClose)
     {
-        if (!await mayClose) return;
+        closePending = true;
+        try { if (!await mayClose) return; } finally { closePending = false; }
         closeAnswered = true;
         try { Close(); } finally { closeAnswered = false; }
     }
@@ -104,6 +107,13 @@ public partial class MainWindow : Window, IMainView
         System.Windows.Automation.AutomationProperties.SetName(StarFilter, Strings.Get("StarredOnly"));
         NoResults.Text = Strings.Get("NoNotesFound");
         EmptyText.Text = Strings.Get("NoNoteSelected");
+        Name(RecordBtn, "StartRecording"); Name(RecordDiscardBtn, "DiscardChanges"); Name(RecordStopBtn, "StopRecording");
+        void Name(Button button, string key)
+        {
+            button.ToolTip = Strings.Get(key);
+            System.Windows.Automation.AutomationProperties.SetName(button, Strings.Get(key));
+        }
+        if (recordingShown is { } r) ShowRecording(r);
         UpdateThemeButton();
     }
 
@@ -139,7 +149,7 @@ public partial class MainWindow : Window, IMainView
     /// <summary>Ctrl+S: what the two "Save changes" buttons do. Ctrl+F: to the search box.</summary>
     async void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
+        if (System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control || recordingShown != null) return;
         if (e.Key == System.Windows.Input.Key.S) { e.Handled = true; await presenter.SaveEditsAsync(); return; }
         if (e.Key != System.Windows.Input.Key.F) return;
         e.Handled = true;
@@ -155,6 +165,7 @@ public partial class MainWindow : Window, IMainView
     {
         if (lights is { } l) ShowLights(l.Cpu, l.Gpu, l.Cloud);
         UpdatePlayPulse();
+        UpdateRecordPulse();
         FollowPlayback();
     }
 
@@ -729,6 +740,72 @@ public partial class MainWindow : Window, IMainView
         if (!presenter.Dragging) return;
         SeekBar.ReleaseMouseCapture();
         presenter.SeekDrop(SeekTime(e));
+    }
+
+    // ---- Recording ----
+
+    RecordingView? recordingShown;
+
+    async void Record_Click(object sender, RoutedEventArgs e) => await presenter.StartRecordingAsync();
+    void RecordPause_Click(object sender, RoutedEventArgs e) => presenter.TogglePauseRecording();
+    async void RecordStop_Click(object sender, RoutedEventArgs e) => await presenter.StopRecordingAsync();
+    async void RecordDiscard_Click(object sender, RoutedEventArgs e) => await presenter.DiscardRecordingAsync();
+
+    void IMainView.ShowRecording(RecordingView? recording) => ShowRecording(recording);
+
+    static readonly System.Windows.Media.Geometry MicShape = System.Windows.Media.Geometry.Parse(
+        "M12,14 C13.66,14 14.99,12.66 14.99,11 L15,5 C15,3.34 13.66,2 12,2 C10.34,2 9,3.34 9,5 V11 C9,12.66 10.34,14 12,14 Z M17.3,11 C17.3,14 14.76,16.1 12,16.1 C9.24,16.1 6.7,14 6.7,11 H5 C5,14.41 7.72,17.23 11,17.72 V21 H13 V17.72 C16.28,17.24 19,14.42 19,11 Z");
+
+    void ShowRecording(RecordingView? recording)
+    {
+        var (was, on) = (recordingShown != null, recording != null);
+        recordingShown = recording;
+        if (recording is { } r)
+        {
+            var running = r.State == RecordingState.Running;
+            RecordName.Text = r.Name;
+            RecordState.Text = Strings.Get(r.State switch { RecordingState.Paused => "RecordingPaused", RecordingState.Saving => "RecordingSaving", _ => "Recording" });
+            RecordDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, running ? "Gold" : "Wave");
+            RecordWarning.Text = r.Warning ?? "";
+            RecordPauseIcon.Data = r.State == RecordingState.Paused ? MicShape : PauseShape;
+            RecordPauseBtn.ToolTip = Strings.Get(r.State == RecordingState.Paused ? "Resume" : "Pause");
+            System.Windows.Automation.AutomationProperties.SetName(RecordPauseBtn, (string)RecordPauseBtn.ToolTip);
+            RecordDiscardBtn.IsEnabled = RecordPauseBtn.IsEnabled = RecordStopBtn.IsEnabled = r.State != RecordingState.Saving;
+        }
+        UpdateRecordPulse();
+        if (was == on) return;
+        // The page fades in over the open note, the list steps back and takes no clicks; the record button fades out.
+        if (on) { RecordLevels.Show([], false); RecordPage.Visibility = Visibility.Visible; }
+        ListContent.IsHitTestVisible = RecordBtn.IsHitTestVisible = RecordBtn.Focusable = !on;
+        RecordPage.IsHitTestVisible = on;
+        System.Windows.Input.KeyboardNavigation.SetTabNavigation(ListContent, on ? System.Windows.Input.KeyboardNavigationMode.None : System.Windows.Input.KeyboardNavigationMode.Continue);
+        SoftMove.To(RecordPage, OpacityProperty, on ? 1 : 0, RecordFade, Showing);
+        SoftMove.To(ListContent, OpacityProperty, on ? 0.4 : 1, RecordFade, Showing);
+        SoftMove.To(RecordBtn, OpacityProperty, on ? 0 : 1, RecordFade, Showing);
+        if (on) { RecordPauseBtn.Focus(); return; }
+        if (!Animated) { RecordPage.Visibility = Visibility.Collapsed; return; }
+        var gone = new System.Windows.Threading.DispatcherTimer { Interval = RecordFade };
+        gone.Tick += (_, _) => { gone.Stop(); if (recordingShown == null) RecordPage.Visibility = Visibility.Collapsed; };
+        gone.Start();
+    }
+
+    static readonly TimeSpan RecordFade = TimeSpan.FromMilliseconds(260);
+
+    /// <summary>The ring of the pause button and the dot breathe while the microphone is live and the window can be seen.</summary>
+    void UpdateRecordPulse()
+    {
+        var on = recordingShown?.State == RecordingState.Running && Animated;
+        if ((RecordPauseBtn.Tag != null) == on) return;
+        RecordPauseBtn.Tag = on ? "Playing" : null;
+        RecordDot.BeginAnimation(OpacityProperty, on ? new DoubleAnimation(1, 0.35, TimeSpan.FromMilliseconds(550)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever } : null);
+    }
+
+    void IMainView.ShowRecordingLevel(string time, float[] levels, string storageLeft)
+    {
+        if (!Showing) return;
+        RecordTime.Text = time;
+        RecordStorage.Text = storageLeft;
+        RecordLevels.Show(levels, Animated);
     }
 
     // ---- Questions and dialogs ----
