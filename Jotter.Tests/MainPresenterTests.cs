@@ -1333,6 +1333,38 @@ public class MainPresenterTests : IDisposable
         Assert.Equal([folder], platform.Opened);
     });
 
+    [Fact] public void The_Google_Docs_option_is_synced_right_away_and_a_newer_one_from_another_device_stays() => ui.Run(async () =>
+    {
+        WithDrive();
+        settings.Drive.DocsAt = 7;
+        var p = await StartAsync();
+        Settings Edit(SettingsRequest request, bool docs, long at)
+        {
+            var changed = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(request.Current))!;
+            (changed.Drive.Docs, changed.Drive.DocsAt) = (docs, at);
+            return changed;
+        }
+        var before = view.DriveSyncs;
+        view.EditSettings = r => Edit(r, true, 9);
+        await p.OpenSettingsAsync(false);
+        await SyncedAfter(before);
+        Assert.Equal((true, 9L), (Saved().Drive.Docs, Saved().Drive.DocsAt));
+        view.EditSettings = r => Edit(r, false, 8);   // the dialog was opened before a sync took over the option of time 9
+        await p.OpenSettingsAsync(false);
+        Assert.Equal((true, 9L), (Saved().Drive.Docs, Saved().Drive.DocsAt));
+    });
+
+    [Fact] public void Only_a_change_in_the_dialog_makes_the_Google_Docs_option_newer()
+    {
+        var form = new DriveForm(new DriveSettings { DocsAt = 5 }, folder, _ => { });
+        form.Docs = false;
+        Assert.Equal(5, form.Result.DocsAt);
+        form.Docs = true;
+        Assert.True(form.Result.Docs && form.Result.DocsAt > 5);
+        form.Docs = false;
+        Assert.Equal(5, form.Result.DocsAt);
+    }
+
     // ---- Delete old recordings ----
 
     const string Ancient = "2020-01-05 0900 - Ancient", Ancient2 = "2020-02-05 0900 - Ancient too";

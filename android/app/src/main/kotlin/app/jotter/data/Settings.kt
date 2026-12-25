@@ -88,6 +88,10 @@ data class JotterSettings(
     val drivePollOpen: Int = app.jotter.core.DrivePolls.OPEN_DEFAULT,
     /** How often it syncs with Google Drive in the background, in minutes; 0 = not at all. */
     val drivePollBackground: Int = app.jotter.core.DrivePolls.BACKGROUND_DEFAULT,
+    /** Every transcript also as a Google Doc on Drive. Shared between the devices ([app.jotter.core.DocsRule]). */
+    val driveDocs: Boolean = false,
+    /** When the user last changed [driveDocs] on any device (epoch millis); 0 = never. */
+    val driveDocsAt: Long = 0,
 ) {
     val folderSet get() = folderUri.isNotEmpty()
 
@@ -179,6 +183,8 @@ class SettingsStore(context: Context) {
         pauseOthersRecording = prefs.getBoolean("pauseOthersRecording", false),
         drivePollOpen = app.jotter.core.DrivePolls.open(prefs.getInt("drivePollOpen", app.jotter.core.DrivePolls.OPEN_DEFAULT)),
         drivePollBackground = app.jotter.core.DrivePolls.background(prefs.getInt("drivePollBackground", app.jotter.core.DrivePolls.BACKGROUND_DEFAULT)),
+        driveDocs = prefs.getBoolean("driveDocs", false),
+        driveDocsAt = prefs.getLong("driveDocsAt", 0),
     )
 
     /** Set to Low while that level still was 32 kHz with 64 kbps: it stays Low and takes the new bitrate, instead of turning into "Custom". */
@@ -229,6 +235,8 @@ class SettingsStore(context: Context) {
             .putBoolean("pauseOthersRecording", s.pauseOthersRecording)
             .putInt("drivePollOpen", s.drivePollOpen)
             .putInt("drivePollBackground", s.drivePollBackground)
+            .putBoolean("driveDocs", s.driveDocs)
+            .putLong("driveDocsAt", s.driveDocsAt)
             .apply()
     }
 }

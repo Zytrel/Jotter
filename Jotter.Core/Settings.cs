@@ -282,6 +282,11 @@ public class DriveSettings
     /// <summary>The same while the window is hidden in the tray, active or inactive; 0 = not at all (one of <see cref="PollTrayChoices"/>).</summary>
     public int PollTrayMinutes { get; set; } = DefaultPollMinutes;
 
+    /// <summary>Every transcript also as a Google Doc on Drive. Off by default. Shared between the devices (<see cref="DocsRule"/>).</summary>
+    public bool Docs { get; set; }
+    /// <summary>When the user last changed <see cref="Docs"/> on any device (Unix milliseconds); 0 = never.</summary>
+    public long DocsAt { get; set; }
+
     public const int DefaultPollMinutes = 2;
     /// <summary>What the settings offer, in their order; 0 is "Manual only" and "Off".</summary>
     public static readonly IReadOnlyList<int> PollOpenChoices = [1, 2, 5, 10, 0];

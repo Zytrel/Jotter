@@ -8,6 +8,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import app.jotter.core.DocsRule
 import app.jotter.core.DriveApi
 import app.jotter.core.DriveListingCache
 import app.jotter.core.DriveSync
@@ -16,8 +17,10 @@ import app.jotter.core.LocalFile
 import app.jotter.core.OldRecordings
 import app.jotter.core.OldRule
 import app.jotter.core.ReadMarks
+import app.jotter.core.RemoteFile
 import app.jotter.core.RecordedDate
 import app.jotter.core.SyncEntry
+import app.jotter.core.TranscriptDocs
 import app.jotter.core.sync
 import app.jotter.data.WatchReturn
 import app.jotter.data.Stars
@@ -86,7 +89,7 @@ class DriveManager private constructor(private val app: Application) {
     val localChanges: SharedFlow<Unit> = _localChanges.asSharedFlow()
 
     private val _settingsChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    /** Emits when a run took over "Delete old recordings" as another device set it: whoever shows the settings reads them again. */
+    /** Emits when a run took over "Delete old recordings" or the Google Docs option as another device set it: whoever shows the settings reads them again. */
     val settingsChanged: SharedFlow<Unit> = _settingsChanged.asSharedFlow()
 
     /** The time stamp of the "Delete old recordings" setting that was last compared with Drive; -1 = not yet. */
@@ -119,6 +122,19 @@ class DriveManager private constructor(private val app: Application) {
         val files = runCatching { noteStore.fileStamps() }.getOrNull() ?: return false
         val waiting = OldRecordings.notOnDrive(files, known)
         return OldCleaner.run(app, noteStore, s, RecordedDate.byNote(known)) { it in waiting } > 0
+    }
+
+    private val transcriptDocs = TranscriptDocs(log = { android.util.Log.i("Jotter", it) })
+
+    /** "Save transcripts as Google Docs": the docs follow the transcripts this run found on Drive; the option itself is shared with the other devices. */
+    private fun syncDocs(api: DriveApi, folder: String, listing: List<RemoteFile>) {
+        val settings = SettingsStore(app)
+        val s = settings.load()
+        val rule = transcriptDocs.sync(api, folder, listing, DocsRule(s.driveDocs, s.driveDocsAt))
+        val latest = settings.load()
+        if (rule.at <= latest.driveDocsAt) return   // also when the user changed it here meanwhile
+        settings.save(latest.copy(driveDocs = rule.on, driveDocsAt = rule.at))
+        _settingsChanged.tryEmit(Unit)
     }
 
     init { if (store.enabled) schedule() }
@@ -236,6 +252,7 @@ class DriveManager private constructor(private val app: Application) {
         TranscriptSources(app).sync(api, listing)
         val starsChanged = Stars(app).sync(api, listing)
         if (cleanOld(api, folder, noteStore, look?.known == null, entries.values)) oldRemoved = true
+        syncDocs(api, folder, listing)
         if (look != null && api.writes == 0) seen.keep(folder, look, listing)   // what this sync changed on Drive is not in its listing
         if (starsChanged) WatchReturn.request(app)   // a star set on another device shows on the watch too
         return if (dotsCleared || starsChanged) report.copy(dotsCleared = true) else report
