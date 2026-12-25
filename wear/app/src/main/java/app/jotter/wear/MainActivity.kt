@@ -486,17 +486,17 @@ private fun Screen(
                 onFullSyncOff = { withDelete -> fullSyncOffForDelete = withDelete; go(Page.FullSyncOff) },
             )
             Page.FullSyncOff -> {
-                fun off(remove: Boolean) {
+                fun off() {
                     WatchSettings.get(context).setFullSync(false)
-                    // Asked because "Delete after sync" was switched on: that happens now, with the answer. Swiping the
-                    // question away leaves both switches as they were.
+                    // Asked because "Delete after sync" was switched on: that happens now, with the answer. The X and swiping
+                    // the question away leave both switches as they were.
                     if (fullSyncOffForDelete) WatchSettings.get(context).setDeleteAfterSync(true)
                     PhoneErase.send(context)
-                    // What is listed without audio leaves the list either way; the phone app keeps everything.
-                    scope.launch(Dispatchers.IO) { if (remove) store.removeSent(); store.tidy() }
+                    // Only here: the phone app keeps everything.
+                    scope.launch(Dispatchers.IO) { store.removeSent(); store.tidy() }
                     back()
                 }
-                FullSyncOffPage(onKeep = { off(remove = false) }, onRemove = { off(remove = true) })
+                FullSyncOffPage(onCancel = { back() }, onRemove = { off() })
             }
             Page.KeepDays -> KeepDaysPage()
             Page.Recordings -> RecordingsPage(
@@ -1705,11 +1705,11 @@ private class AudioFetch {
 }
 
 /**
- * "Full sync" is being switched off: asks whether the recordings should leave the watch too. The tick keeps those whose audio
- * is here, the bin removes them; the phone app keeps everything either way, and what was not sent yet always stays.
+ * "Full sync" is being switched off: asks first, because the recordings leave the watch with it. The X changes nothing, as in
+ * every question; the bin switches it off and removes them. The phone app keeps everything, and what was not sent yet stays.
  */
 @Composable
-private fun FullSyncOffPage(onKeep: () -> Unit, onRemove: () -> Unit) {
+private fun FullSyncOffPage(onCancel: () -> Unit, onRemove: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp),
         verticalArrangement = Arrangement.Center,
@@ -1720,7 +1720,7 @@ private fun FullSyncOffPage(onKeep: () -> Unit, onRemove: () -> Unit) {
         Text(stringResource(R.string.full_sync_off_text), style = MaterialTheme.typography.body2, textAlign = TextAlign.Center)
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            SideButton(R.drawable.ic_check, R.string.keep_on_watch, onClick = onKeep)
+            SideButton(R.drawable.ic_close, android.R.string.cancel, onClick = onCancel)
             SideButton(R.drawable.ic_delete_outline, R.string.remove_from_watch, danger = true, onClick = onRemove)
         }
     }

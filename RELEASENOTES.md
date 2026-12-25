@@ -58,6 +58,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: the note you have open stays open when it gets another name meanwhile, from a run or from another device. What you typed in it stays and can be saved. Until now the page closed, and typed changes could no longer be saved.
 - Android: the recordings no longer all turn unread after the audio folder could not be read for a moment.
 - Android: a recording from the watch or from the phone that is being written into the audio folder when the app ends no longer leaves a cut-off file there, and it does not show up twice afterwards.
+- Watch: the question when switching "Full sync" off has an X that cancels. Until now both buttons switched it off and recordings left the watch either way.
 
 ## 1.1.4-Alpha2 (2026-12-24)
 
