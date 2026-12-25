@@ -1049,6 +1049,48 @@ public class MainWindowTests(WpfApp app)
         return Task.CompletedTask;
     });
 
+    [Fact] public void The_list_runs_on_below_the_record_button_and_its_last_entry_scrolls_past_it() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        var names = Enumerable.Range(1, 28).Select(day => s.Note($"2026-11-{day:00} 0900 - Note {day}", audio: false)).ToArray();
+        var w = await s.Start();
+        var list = w.NotesList;
+        var scroller = Ui.All<ScrollViewer>(list).First();
+        double Bottom(FrameworkElement e, double height) => e.TranslatePoint(new Point(0, height), w).Y;
+        var button = w.RecordBtn.TranslatePoint(new Point(0, 0), w);
+        // At the top: entries are drawn, and can be clicked, down to the status bar on both sides of the button.
+        Assert.InRange(Bottom(list, list.ActualHeight) - Bottom(scroller, scroller.ViewportHeight), 0, 2);   // the list has a hairline of its own
+        Assert.True(Bottom(list, list.ActualHeight) >= button.Y + w.RecordBtn.ActualHeight + 17, "the list reaches below the button");
+        bool OnRow(Point p)
+        {
+            for (var d = w.InputHitTest(p) as DependencyObject; d != null; d = System.Windows.Media.VisualTreeHelper.GetParent(d)) if (d is ListBoxItem) return true;
+            return false;
+        }
+        var beside = Enumerable.Range(0, 12).Select(i => new Point(button.X - 30, button.Y + i * 5)).ToArray();
+        Assert.Contains(beside, OnRow);
+        if (Environment.GetEnvironmentVariable("JOTTER_UITEST_SHOTS") is { Length: > 0 } shots)
+        {
+            Directory.CreateDirectory(shots);
+            Shot(w, (FrameworkElement)w.Content, Path.Combine(shots, "main-list-top.png"));
+        }
+        // At the end: the last entry stands above the button, also after the one that was last is gone.
+        async Task LastIsClear(string last)
+        {
+            scroller.ScrollToEnd();
+            await Ui.Until(() => { scroller.ScrollToEnd(); list.UpdateLayout(); return scroller.VerticalOffset >= scroller.ScrollableHeight - 1; }, "the list is at its end");
+            await Ui.Settle();
+            Assert.Equal(last, list.Items[^1]);
+            var row = s.Row(last);
+            Assert.True(Bottom(row, row.ActualHeight) <= button.Y, $"\"{last}\" ends at {Bottom(row, row.ActualHeight)}, the button begins at {button.Y}");
+            Assert.Single(Ui.All<ListBoxItem>(list), r => r.Margin.Bottom > 0);
+        }
+        await LastIsClear(names[0]);
+        if (Environment.GetEnvironmentVariable("JOTTER_UITEST_SHOTS") is { Length: > 0 } end) Shot(w, (FrameworkElement)w.Content, Path.Combine(end, "main-list-end.png"));
+        ((IMainView)w).SetNotes(names.Skip(1).Reverse().ToList());
+        await Ui.Until(() => list.Items.Count == 27, "the entry is gone");
+        await LastIsClear(names[1]);
+    });
+
     /// <summary>Pictures of the main window, the recording page and the pages "Files" and "Tuning", for looking at.</summary>
     [Fact] public void The_recording_page_is_drawn_in_both_themes() => app.Run(async () =>
     {

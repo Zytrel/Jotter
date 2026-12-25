@@ -318,6 +318,15 @@
     <Style TargetType="ListBoxItem">
       <Setter Property="Foreground" Value="{DynamicResource Text}"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Margin">
+        <Setter.Value>
+          <MultiBinding Converter="{x:Static local:LastRowRoom.Margin}">
+            <Binding/>
+            <Binding RelativeSource="{RelativeSource AncestorType=ListBox}"/>
+            <Binding Path="Items.Count" RelativeSource="{RelativeSource AncestorType=ListBox}"/>
+          </MultiBinding>
+        </Setter.Value>
+      </Setter>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ListBoxItem">
@@ -426,7 +435,7 @@
               <TextBlock x:Name="ListHeader" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}"/>
             </DockPanel>
           </DockPanel>
-          <ListBox x:Name="NotesList" Grid.Row="1" Background="Transparent" BorderThickness="0" Padding="0,0,0,92" HorizontalContentAlignment="Stretch"
+          <ListBox x:Name="NotesList" Grid.Row="1" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.ScrollUnit="Pixel"
                    SelectionChanged="NotesList_SelectionChanged" PreviewKeyDown="NotesList_KeyDown" MouseDoubleClick="NotesList_DoubleClick">
             <ListBox.GroupStyle>
@@ -477,7 +486,7 @@
           </ListBox>
           <TextBlock x:Name="NoResults" Grid.Row="1" Margin="20,40,20,0" HorizontalAlignment="Center" VerticalAlignment="Top" Foreground="{DynamicResource Muted}" Visibility="Collapsed"/>
         </Grid>
-          <!-- Record: over the end of the list, which scrolls past it -->
+          <!-- Record: floats over the list, whose last entry can be scrolled past it (LastRowRoom) -->
           <Button x:Name="RecordBtn" Style="{StaticResource GoldRoundButton}" Width="60" Height="60" Margin="0,0,0,18" HorizontalAlignment="Center" VerticalAlignment="Bottom" Click="Record_Click">
             <Path Fill="{Binding Foreground, ElementName=RecordBtn}" Width="16" Height="22" Stretch="Uniform"
                   Data="M12,14 C13.66,14 14.99,12.66 14.99,11 L15,5 C15,3.34 13.66,2 12,2 C10.34,2 9,3.34 9,5 V11 C9,12.66 10.34,14 12,14 Z M17.3,11 C17.3,14 14.76,16.1 12,16.1 C9.24,16.1 6.7,14 6.7,11 H5 C5,14.41 7.72,17.23 11,17.72 V21 H13 V17.72 C16.28,17.24 19,14.42 19,11 Z"/>

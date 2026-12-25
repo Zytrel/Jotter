@@ -640,7 +640,16 @@ public partial class MainWindow : Window, IMainView
     /// <summary>F2 in the list: straight to the title.</summary>
     void NotesList_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == System.Windows.Input.Key.F2 && NotesList.SelectedItem != null) { e.Handled = true; BeginRename(); }
+        if (e.Key == System.Windows.Input.Key.F2 && NotesList.SelectedItem != null) { e.Handled = true; BeginRename(); return; }
+        // Chosen with the keys, an entry must not end up behind the record button. (Not for clicks: the list would move under the mouse.)
+        if (e.Key is System.Windows.Input.Key.Down or System.Windows.Input.Key.PageDown or System.Windows.Input.Key.End)
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, ClearOfRecordButton);
+    }
+
+    void ClearOfRecordButton()
+    {
+        if (NotesList.SelectedItem is { } chosen && RowsOf(NotesList).FirstOrDefault(r => r.Content == chosen) is { } row)
+            row.BringIntoView(new Rect(0, 0, row.ActualWidth, row.ActualHeight + LastRowRoom.Height));
     }
 
     void NotesList_DoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
