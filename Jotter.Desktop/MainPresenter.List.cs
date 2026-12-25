@@ -35,7 +35,7 @@ public sealed partial class MainPresenter
         }
         RefreshRows();
         if (view.StarredOnly) ApplyFilter();   // the note may have to leave the list (or come back)
-        SyncSoon();
+        SyncStarSoon();
     }
 
     string? Selected => view.SelectedNote;
@@ -77,7 +77,7 @@ public sealed partial class MainPresenter
         var marksBefore = listed?.Distinct().ToDictionary(n => n, Marks);   // "Note.m4a" beside "Note.wav" is listed twice
         var dotsChanged = unread.Sync(folder, allNames);
         if (!IsVisible && unread.Count > unreadBefore) SetBadge(true);   // new notes while hidden in the tray
-        if (sel != null && IsVisible && unread.MarkRead(sel)) dotsChanged = true;   // the note on screen is not "new" any more
+        if (sel != null && IsVisible && unread.MarkRead(sel)) { dotsChanged = true; SyncReadSoon(); }   // the note on screen is not "new" any more
         var statuses = ScanPlan.Build(files, noSpeech).Statuses(failedFiles);
         if (statuses.Count != NoteRows.Statuses.Count || statuses.Except(NoteRows.Statuses).Any()) dotsChanged = true;   // the rows are redrawn
         NoteRows.Statuses = statuses;

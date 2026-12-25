@@ -506,6 +506,60 @@ public class MainPresenterTests : IDisposable
         await SyncedAfter(before);
     });
 
+    [Fact] public void Notes_opened_for_the_first_time_go_to_Drive_together_after_a_moment() => ui.Run(async () =>
+    {
+        WithDrive();
+        Note(Dentist);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;                           // known since the start: not new
+        Note(Milk);
+        const string Garden = "2026-12-04 1900 - Garden";
+        Note(Garden);
+        Assert.True(p.BeginManualRefresh());
+        await p.RefreshNowAsync();
+        Assert.True(NoteRows.IsUnread(Milk) && NoteRows.IsUnread(Garden));
+        var wait = TimeSpan.FromSeconds(5);
+        Assert.DoesNotContain(ui.Timers, t => t.Interval == wait);
+        var before = view.DriveSyncs;
+
+        view.SelectedNote = Milk;
+        view.SelectedNote = Garden;
+        Assert.False(NoteRows.IsUnread(Milk) || NoteRows.IsUnread(Garden));
+        var timer = ui.Timer(wait);
+        Assert.True(timer.IsEnabled);
+        Assert.Equal(before, view.DriveSyncs);                 // not one sync per note
+        timer.Fire();
+        await SyncedAfter(before);
+        Assert.Equal(before + 1, view.DriveSyncs);
+        Assert.False(timer.IsEnabled);
+
+        view.SelectedNote = Milk;                              // read already: nothing new for the other devices
+        Assert.False(timer.IsEnabled);
+    });
+
+    [Fact] public void A_sync_right_away_takes_along_what_was_waiting() => ui.Run(async () =>
+    {
+        WithDrive();
+        Note(Dentist);
+        var p = await StartAsync();
+        Note(Milk);
+        Assert.True(p.BeginManualRefresh());
+        await p.RefreshNowAsync();
+        view.SelectedNote = Milk;
+        var read = ui.Timer(TimeSpan.FromSeconds(5));
+        Assert.True(read.IsEnabled);
+        await p.ToggleStarAsync(Milk);                         // a star does not wait as long
+        Assert.False(read.IsEnabled);
+        var star = ui.Timer(TimeSpan.FromSeconds(2));
+        Assert.True(star.IsEnabled);
+        var before = view.DriveSyncs;
+        view.Type("Buy oat milk.");
+        Assert.True(p.SaveTranscriptEdit());
+        await SyncedAfter(before);
+        Assert.False(star.IsEnabled);
+        Assert.Equal(before + 1, view.DriveSyncs);
+    });
+
     [Fact] public void Ctrl_S_with_title_and_transcript_edited_brings_both_to_Drive() => ui.Run(async () =>
     {
         WithDrive();

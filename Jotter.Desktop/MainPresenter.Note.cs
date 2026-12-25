@@ -435,7 +435,7 @@ public sealed partial class MainPresenter
             });
             return;
         }
-        if (name != null && IsVisible && unread.MarkRead(name)) RefreshDots();   // opening a note clears its dot
+        if (name != null && IsVisible && unread.MarkRead(name)) { RefreshDots(); SyncReadSoon(); }   // opening a note clears its dot, here and on the other devices
         StopPlayback();   // position and length belong to the selected note
         var orphan = shownOrphan = name != null && !HasAudio(name);   // transcript without a recording: read-only, can only be deleted
         view.CanPlay = view.CanSkip = name != null && !orphan;
