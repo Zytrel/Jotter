@@ -702,7 +702,7 @@ public class MainWindowTests(WpfApp app)
         Assert.Contains(Strings.Get("DeleteOldAskLocal"), asked);
         await Ui.Until(() => s.Files().Length == 2, "the old note is removed");
         Assert.Contains(Dentist + ".wav", app.Trash.Removed);
-        Assert.Equal([Milk], s.Listed());
+        await Ui.Until(() => s.Listed().SequenceEqual([Milk]), "the list shows what is left");   // the list follows the files a moment later
         var saved = s.Saved();
         Assert.Equal((true, 1, "days"), (saved.DeleteOld, saved.DeleteOldValue, saved.DeleteOldUnit));
     });
