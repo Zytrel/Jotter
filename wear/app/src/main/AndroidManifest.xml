@@ -81,6 +81,14 @@
                     android:host="*"
                     android:pathPrefix="/jotter/delete/v1"
                     android:scheme="wear" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/jotter/erased/v1"
+                    android:scheme="wear" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/jotter/mirrored/v1"
+                    android:scheme="wear" />
             </intent-filter>
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.CHANNEL_EVENT" />

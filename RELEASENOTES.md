@@ -14,6 +14,8 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: a home screen widget that records. A tap starts a recording without opening the app, the next tap stops and saves it.
 - Android: a home screen widget with your recordings as a list that scrolls. A tap opens a recording in Jotter.
 - Windows and Android: how often Jotter looks at Google Drive can be set in the Google Drive settings: while Jotter is open (1 to 10 minutes or only by hand) and in the tray or in the background (up to "Off"). Your own changes still go up right away.
+- Watch: "Full sync" in the watch settings, off by default. The watch then lists every recording of the phone app with title and transcript and fetches the audio when you play one. Deleting a recording on the watch deletes it in the phone app too, after a question that says so. "Delete on watch" then only clears the audio from the watch again.
+- Watch: recordings starred in the phone app show their star on the watch and cannot be deleted there.
 - Android: each widget has its own settings with a preview: tile or button, feather, record and stop button each in gold, red or dark, list layout, light or dark colors and how see-through the background is.
 
 ### Changed

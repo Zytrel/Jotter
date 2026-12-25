@@ -64,7 +64,9 @@ Both apps must use the same **application id** (`app.jotter` on the phone, `app.
 - **Delete after sync** (default on). Off: after the phone's ack the watch removes the note from its queue but keeps the audio file. The ack rules above are unchanged.
 - **Delete on watch** (never, or after 1, 7 or 30 days; default never; only shown while "Delete after sync" is off). Removes a kept recording that many days after the phone's ack. Recordings the phone has not acknowledged are never removed automatically.
 
-The menu entry "Recordings" (only there while audio is on the watch) lists the queued and the kept recordings to play or delete them. Deleting a queued one asks first, because it exists nowhere else; a recording that is just being sent cannot be deleted. The phone is not told about deletions.
+- **Full sync** (default off; directly under "Delete after sync", greyed out while that is on). The watch lists every recording of the phone app, see "Full sync" below.
+
+The menu entry "Recordings" (only there while recordings are on the watch) lists the queued and the kept recordings to play or delete them. Deleting a queued one asks first, because it exists nowhere else; a recording that is just being sent cannot be deleted. The phone is told about a deletion only with "Full sync".
 
 ## Edited recordings back to the watch
 
@@ -96,13 +98,38 @@ When a recording is deleted in the phone app, by a person or because no speech w
 
 Only such a deletion counts. A file that is missing for another reason (an unreadable or changed folder, a file removed outside Jotter, a duplicate the sync cleared away) leaves the watch's copy alone. If the recording comes back from "Recently deleted" before the watch was told, nothing is deleted. A deletion no watch confirmed within 30 days (an older watch app does not know the message) is given up.
 
+## Full sync
+
+A switch in the watch settings, off by default, only available while "Delete after sync" is off. With it the watch mirrors the phone app's list: every recording of the audio folder, also those made on the phone or brought by Drive, with title and transcript. Audio is not copied ahead. The watch fetches it when a recording is played.
+
+| Path | Direction | Kind | Payload |
+|---|---|---|---|
+| `/jotter/mirror/v1` | watch to phone | message | `1` or `0`: the option is on or off |
+| `/jotter/mirrored/v1` | phone to watch | message | the same `1` or `0` |
+| `/jotter/fetch/v1` | watch to phone | message | `id`: send this recording's audio now |
+| `/jotter/dropped/v1` | watch to phone | message | `id`, in answer to an offer: listed here, but without audio |
+| `/jotter/erase/v1` | watch to phone | message | `{"v":1,"id":…,"startedAt":…}`: the user deleted this recording on the watch |
+| `/jotter/erased/v1` | phone to watch | message | `id`: taken note of |
+
+**Switching on.** The watch says `mirror` `1` until the phone answers (after the change, when the watch app is opened, when the phone comes into reach). From then on each look of the phone (see "Edited recordings back to the watch": only after a real change, or when the watch asks with `check`) also enters every audio file of the folder that this watch does not list yet, newest first, under a new id, and sends its text message with two more fields, `startedAt` and `durationMs`. A watch with the option on lists a recording it does not have from such a message, without audio; a text message without these fields for an unknown recording is still answered `gone`. A `mirror` `1` that comes again makes the phone send every title and transcript anew, so a watch whose app was installed anew gets its list back.
+
+Recordings are only ever added this way. Nothing is concluded from a recording that is missing on either side: an empty watch, an unreadable or changed audio folder or a new installation never deletes anything. Deletions travel only as the explicit messages `delete` (phone to watch) and `erase` (watch to phone).
+
+**Audio.** For a recording the watch lists without audio the phone offers nothing. When the user plays it, the watch sends `fetch` and the phone sends the audio over `/jotter/replace/v1`, whatever "Send edited audio back to the watch" says; the watch confirms with `replaced` as usual. A watch that gets an offer for a recording whose audio it does not hold answers `dropped`, and the phone stops offering.
+
+**Delete on watch** (after 1, 7 or 30 days) stays available. With full sync it clears away only the audio; the recording stays in the list and its audio comes back when it is played. The time counts from the phone's ack, or from when the audio was last fetched or the recording last opened. This is housekeeping and is never told to the phone. Recordings the phone has not acknowledged are never touched.
+
+**Deleting on the watch.** Only a deletion by hand in the watch's list is passed on, after a question that says so. The watch notes it (`<id>.gone`) and says `erase` until the phone answers `erased`, at most for 30 days. Until then it answers neither an offer nor a text for that id with `gone`, so the phone does not lose track of the file. The phone deletes the one file it has linked to that id, the way a deletion by hand in the app goes: into "Recently deleted" unless that is switched off, and from there through Drive to the other devices. It keeps the file, and still answers `erased`, when the recording is starred, when it belongs to another audio folder or was never matched to a file, or when the file's name carries another time than `startedAt`. The watch offers no deletion for a starred recording in the first place; this covers a star the watch has not heard of yet. A starred recording that was kept is listed on the watch again at the next look. While the recording still waits in the phone's inbox or the folder cannot be read, the phone does not answer and the watch asks again.
+
+**Switching off.** The watch asks whether the recordings should leave the watch too. Either way the phone app keeps everything, recordings without audio leave the watch's list, and recordings that were not sent yet stay. The watch says `mirror` `0`, and the phone forgets what it listed there without audio. Switching "Delete after sync" on ends full sync the same way, without the question.
+
 ## Titles and transcripts
 
 For every recording the watch still keeps, the phone sends the title and transcript, whether or not audio goes back. They are small, so they go as a message without an offer first. A watch without the recording answers `gone`.
 
 | Path | Direction | Kind | Payload |
 |---|---|---|---|
-| `/jotter/text/v1` | phone to watch | message | `{"v":1,"id":…,"title":…,"text":…}`; both may be empty, `text` is cut at 30000 characters |
+| `/jotter/text/v1` | phone to watch | message | `{"v":1,"id":…,"title":…,"text":…}`; both may be empty, `text` is cut at 30000 characters. For a watch with full sync also `"startedAt"` (ISO-8601 with offset) and `"durationMs"`. `"star":true` for a starred recording (left out otherwise): the watch shows the star and offers no deletion for it |
 | `/jotter/texted/v1` | watch to phone | message | `id sha256` of the payload as received; the phone sends again when its payload changes |
 
 ## Open on phone (watch menu)

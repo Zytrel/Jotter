@@ -56,7 +56,11 @@ class JotterWearListenerService : WearableListenerService() {
         val payload = String(event.data, Charsets.UTF_8).trim()
         when (event.path) {
             WearReplace.CHECK_PATH -> WatchReturn.request(this)
+            WearReplace.ERASE_PATH -> app.jotter.data.WatchEraser.request(this, event.sourceNodeId, payload)
             WearReplace.WANT_PATH -> WatchReturn.deliver(this, payload)
+            WearReplace.FETCH_PATH -> WatchReturn.deliver(this, payload, asked = true)
+            WearReplace.DROPPED_PATH -> WatchCopies(this).delivered(payload, "")
+            WearReplace.MIRROR_PATH -> WatchReturn.mirror(this, event.sourceNodeId, on = payload == "1")
             WearReplace.GONE_PATH -> WatchCopies(this).forget(payload)
             WearReplace.TEXTED_PATH -> WearReplace.parseReplaced(payload)?.let { (id, sha) -> WatchCopies(this).textDelivered(id, sha) }
             WearReplace.REPLACED_PATH -> WearReplace.parseReplaced(payload)?.let { (id, sha) -> WatchCopies(this).delivered(id, sha) }

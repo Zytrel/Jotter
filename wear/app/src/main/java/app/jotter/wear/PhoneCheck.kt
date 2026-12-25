@@ -32,8 +32,9 @@ object PhoneCheck {
         scope.launch {
             val store = NoteStore.get(app)
             store.refresh()   // the list starts empty
-            // Only the copies of sent recordings can change; without one the phone has nothing to say.
-            if (store.notes.value.none { it.sent }) return@launch
+            // Only the copies of sent recordings can change; without one the phone has nothing to say, unless the watch lists
+            // the phone's recordings too ("Full sync").
+            if (!store.mirrors && store.notes.value.none { it.sent }) return@launch
             runCatching {
                 val nodes = Tasks.await(
                     Wearable.getCapabilityClient(app).getCapability(Protocol.PHONE_CAPABILITY, CapabilityClient.FILTER_REACHABLE),

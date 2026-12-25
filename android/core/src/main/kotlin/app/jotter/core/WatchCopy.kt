@@ -12,6 +12,11 @@ data class WatchCopy(
      * copy goes too; it belongs to no file any more.
      */
     val deleted: Long = 0,
+    /**
+     * For a watch with "Full sync", which also lists recordings it has no audio of: when the recording was made (ISO-8601 with
+     * offset) and how long it is. Empty until worked out.
+     */
+    val started: String = "", val durationMs: Long = 0,
 ) {
     val isDeleted get() = deleted != 0L
 
@@ -43,28 +48,55 @@ data class WatchCopy(
     }
 
     /** What a look compares title and transcript with: the name carries the title, the transcript file (null: none) its size and time. */
-    fun textStampOf(transcriptSize: Long?, transcriptModified: Long?) = "$name|$transcriptSize|$transcriptModified"
+    fun textStampOf(transcriptSize: Long?, transcriptModified: Long?, starred: Boolean = false) =
+        "$name|$transcriptSize|$transcriptModified" + if (starred) "|*" else ""
 
     /**
      * Whether a look can have anything for the watch, told from the folder listing alone: the audio file ([size], [modified]),
      * its transcript, and with [audio] the edited audio that goes back. False: the watch has what is here, so the phone does not
      * get in touch with it.
      */
-    fun mayHaveNews(uri: String, size: Long, modified: Long, transcriptSize: Long?, transcriptModified: Long?, audio: Boolean): Boolean {
+    fun mayHaveNews(
+        uri: String, size: Long, modified: Long, transcriptSize: Long?, transcriptModified: Long?, audio: Boolean, starred: Boolean = false,
+    ): Boolean {
         if (!mayBeIn(uri)) return false
         // An older entry is matched to its file first, unless this very file failed that before.
         if (folder.isEmpty()) return missKey(uri, size, modified).let { it.isEmpty() || it != miss }
         // A provider that gives no time for the transcript cannot say that it is unchanged.
-        if (textStampOf(transcriptSize, transcriptModified) != textStamp || transcriptModified == 0L) return true
+        if (textStampOf(transcriptSize, transcriptModified, starred) != textStamp || transcriptModified == 0L) return true
         if (!textWant.equals(textSha, ignoreCase = true)) return true
-        return audio && cachedAudio(size, modified)?.equals(sha, ignoreCase = true) != true
+        return audio && holdsAudio && cachedAudio(size, modified)?.equals(sha, ignoreCase = true) != true
     }
+
+    /**
+     * False: the watch lists the recording without its audio ("Full sync": one that was not made on the watch, or whose audio
+     * the watch cleared away). Nothing is offered for it; the watch asks for the audio when it is played.
+     */
+    val holdsAudio get() = sha.isNotEmpty()
 
     /** A provider without a modification time cannot identify a same-size edit. */
     fun cachedAudio(size: Long, modified: Long): String? =
         fileSha.takeIf { modified > 0 && stamp == "$size|$modified" && it.isNotEmpty() }
 
     companion object {
+        /**
+         * The recordings of the folder (file [names]) that a watch with "Full sync" does not list yet, given what is linked to
+         * that watch ([linked]). Newest first by name, and no more than [room]. Only ever adds: a file that is missing says
+         * nothing, deletions are passed on by those who delete.
+         */
+        fun unlisted(names: Collection<String>, linked: Collection<WatchCopy>, room: Int): List<String> {
+            val known = linked.mapTo(HashSet()) { it.name }
+            return names.filter { it !in known }.sortedDescending().take(room.coerceAtLeast(0))
+        }
+
+        /** When the recording [name] was made, for the watch's list: the time in its name, else the file's time. */
+        fun startedOf(name: String, modified: Long, zone: java.time.ZoneId): String {
+            val local = NoteNaming.recordedAt(name.substringBeforeLast('.'))
+            val at = local?.atZone(zone)?.toOffsetDateTime()
+                ?: java.time.Instant.ofEpochMilli(modified).atZone(zone).toOffsetDateTime()
+            return at.truncatedTo(java.time.temporal.ChronoUnit.SECONDS).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+        }
+
         const val DELETION_KEPT_MS = 30L * 24 * 60 * 60 * 1000
     }
 }

@@ -14,6 +14,8 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: ein Widget für den Startbildschirm, das aufnimmt. Ein Tipp startet eine Aufnahme, ohne die App zu öffnen, der nächste Tipp stoppt und speichert sie.
 - Android: ein Widget für den Startbildschirm mit deinen Aufnahmen als scrollbare Liste. Ein Tipp öffnet eine Aufnahme in Jotter.
 - Windows und Android: Wie oft Jotter in Google Drive nachsieht, lässt sich in den Google-Drive-Einstellungen wählen: solange Jotter offen ist (1 bis 10 Minuten oder nur manuell) und im Tray bzw. im Hintergrund (bis „Aus“). Eigene Änderungen gehen weiterhin sofort hoch.
+- Uhr: „Kompletter Sync“ in den Einstellungen der Uhr, standardmäßig aus. Die Uhr listet dann jede Aufnahme der Handy-App mit Titel und Transkript und holt das Audio, wenn du eine abspielst. Löschst du eine Aufnahme auf der Uhr, wird sie nach einer Rückfrage auch in der Handy-App gelöscht. „Von der Uhr löschen“ räumt dann nur das Audio wieder von der Uhr.
+- Uhr: In der Handy-App markierte Aufnahmen zeigen ihren Stern auf der Uhr und lassen sich dort nicht löschen.
 - Android: Jedes Widget hat eigene Einstellungen mit Vorschau: Kachel oder Knopf, Feder, Aufnahme- und Stopp-Knopf je in Gold, Rot oder dunkel, Listen-Layout, helle oder dunkle Farben und wie durchsichtig der Hintergrund ist.
 
 ### Geändert

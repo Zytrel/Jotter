@@ -16,6 +16,7 @@ import app.jotter.core.NoteNaming
 import app.jotter.core.OutageWatch
 import app.jotter.core.PeakStore
 import app.jotter.data.TranscriptSources
+import app.jotter.data.WatchEraser
 import app.jotter.data.WatchReturn
 import app.jotter.data.WearProcessWorker
 import app.jotter.data.AudioAction
@@ -184,6 +185,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refresh(process = true)
         // A recording from the watch was stored: list and process it.
         viewModelScope.launch { WearProcessWorker.received.collect { refresh(process = true) } }
+        // "Full sync" on the watch: a recording deleted there was deleted here too.
+        viewModelScope.launch {
+            WatchEraser.erased.collect { key ->
+                if (player.state.value.key == key) player.release()
+                if (_state.value.selectedKey == key) select(null)
+                refresh(process = false)
+            }
+        }
         // A recording made on the phone was saved: list and process it.
         viewModelScope.launch { Recorder.saved.drop(1).collect { refresh(process = true) } }
         // The Drive sync changed the folder (download, rename, removal): read it again.
@@ -736,6 +745,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleStar(key: String) {
         stars.set(key, !stars.isStarred(key))
         publishItems(all)
+        watchSync()   // a watch that lists the recording shows the star and offers no deletion for it
         driveSync(settle = true)   // stars often come several in a row
     }
 

@@ -112,4 +112,39 @@ class WatchCopyTest {
         assertTrue(gone.deletionExpired(1_001 + WatchCopy.DELETION_KEPT_MS))
         assertFalse(saved.deletionExpired(Long.MAX_VALUE))
     }
+
+    // --- "Full sync" on the watch ---
+
+    @Test fun aRecordingListedWithoutAudioIsNeverOffered() {
+        val listed = saved.copy(sha = "", textWant = "t1", textSha = "t1")
+        assertFalse(listed.holdsAudio)
+        assertFalse(listed.mayHaveNews("folder-a", 10, 5, 12, 5, audio = true))
+        assertTrue(listed.mayHaveNews("folder-a", 10, 5, 13, 6, audio = false))   // its transcript still follows
+    }
+
+    @Test fun onlyWhatTheWatchDoesNotListIsAdded() {
+        val names = listOf("2026-12-01 0900 - A.m4a", "2026-12-03 0900 - C.m4a", "2026-12-02 0900 - B.m4a")
+        val linked = listOf(saved.copy(name = "2026-12-02 0900 - B.m4a"))
+        assertEquals(listOf("2026-12-03 0900 - C.m4a", "2026-12-01 0900 - A.m4a"), WatchCopy.unlisted(names, linked, 10))
+        assertEquals(listOf("2026-12-03 0900 - C.m4a"), WatchCopy.unlisted(names, linked, 1))   // the newest first when room is short
+        assertTrue(WatchCopy.unlisted(names, linked, 0).isEmpty())
+        assertTrue(WatchCopy.unlisted(names, linked, -5).isEmpty())
+        // An empty folder listing adds nothing and, like every listing, takes nothing away.
+        assertTrue(WatchCopy.unlisted(emptyList(), linked, 10).isEmpty())
+    }
+
+    @Test fun theStartComesFromTheNameOrTheFile() {
+        val zone = java.time.ZoneId.of("Europe/Berlin")
+        assertEquals("2026-12-24T09:02:00+01:00", WatchCopy.startedOf("2026-12-24 0902 - Shopping list.m4a", 0, zone))
+        assertEquals("2026-07-01T12:00:00+02:00", WatchCopy.startedOf("Interview.mp3", 1_782_900_000_000, zone))
+    }
+
+    @Test fun aStarSetOrTakenAwayIsNews() {
+        val same = saved.copy(sha = "CD", textWant = "t1", textSha = "t1")
+        assertFalse(same.mayHaveNews("folder-a", 10, 5, 12, 5, audio = false))
+        assertTrue(same.mayHaveNews("folder-a", 10, 5, 12, 5, audio = false, starred = true))
+        val starred = same.copy(textStamp = same.textStampOf(12, 5, starred = true))
+        assertFalse(starred.mayHaveNews("folder-a", 10, 5, 12, 5, audio = false, starred = true))
+        assertTrue(starred.mayHaveNews("folder-a", 10, 5, 12, 5, audio = false))
+    }
 }

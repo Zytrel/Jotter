@@ -185,6 +185,7 @@ class DriveManager private constructor(private val app: Application) {
         TranscriptSources(app).sync(api, listing)
         val starsChanged = Stars(app).sync(api, listing)
         if (look != null && api.writes == 0) seen.keep(folder, look, listing)   // what this sync changed on Drive is not in its listing
+        if (starsChanged) WatchReturn.request(app)   // a star set on another device shows on the watch too
         return if (dotsCleared || starsChanged) report.copy(dotsCleared = true) else report
     }
 

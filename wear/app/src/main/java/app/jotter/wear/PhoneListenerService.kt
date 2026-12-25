@@ -14,14 +14,17 @@ import com.google.android.gms.wearable.WearableListenerService
 class PhoneListenerService : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
         if (event.path == Protocol.TEXT_PATH) return takeText(event)
+        if (event.path == Protocol.MIRRORED_PATH) return WatchSettings.get(this).setMirrorTold(String(event.data, Charsets.UTF_8).trim())
         val id = String(event.data, Charsets.UTF_8).trim()
         // An empty payload is the answer to an optional ping, not an ack.
         if (id.isEmpty()) return
         when (event.path) {
             Protocol.ACK_PATH -> NoteStore.get(this).acknowledge(id)
+            Protocol.ERASED_PATH -> NoteStore.get(this).erased(id)
             Protocol.OFFER_PATH -> when (NoteStore.get(this).answerOffer(id)) {
                 Offer.WANT -> reply(event.sourceNodeId, Protocol.WANT_PATH, id)
                 Offer.GONE -> reply(event.sourceNodeId, Protocol.GONE_PATH, id)
+                Offer.DROPPED -> reply(event.sourceNodeId, Protocol.DROPPED_PATH, id)
                 Offer.LATER -> {}   // open in the player or not confirmed yet: the phone offers it again
             }
             // Not answered while the recording still waits to be handed over: the phone says it again.
@@ -31,10 +34,10 @@ class PhoneListenerService : WearableListenerService() {
 
     private fun takeText(event: MessageEvent) {
         val update = TextUpdate.parse(String(event.data, Charsets.UTF_8)) ?: return
-        if (NoteStore.get(this).setText(update)) {
+        if (NoteStore.get(this).setText(update, soon = true)) {
             val sha = java.security.MessageDigest.getInstance("SHA-256").digest(event.data).joinToString("") { "%02x".format(it) }
             reply(event.sourceNodeId, Protocol.TEXTED_PATH, "${update.id} $sha")
-        } else {
+        } else if (!NoteStore.get(this).awaitsErase(update.id)) {
             reply(event.sourceNodeId, Protocol.GONE_PATH, update.id)
         }
     }
@@ -63,6 +66,7 @@ class PhoneListenerService : WearableListenerService() {
     override fun onCapabilityChanged(info: CapabilityInfo) {
         if (info.name == Protocol.PHONE_CAPABILITY && info.nodes.isNotEmpty()) {
             SendWorker.phoneReachable(this)
+            PhoneErase.send(this)   // what the phone has not heard yet; with nothing waiting it is not contacted
         }
     }
 }

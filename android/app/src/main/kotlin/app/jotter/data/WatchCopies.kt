@@ -13,7 +13,16 @@ import org.json.JSONObject
  * beside them, so that a look at the recordings reads no file that did not change: [fileSha] is the audio as it was at [stamp]
  * (size and time), [textWant] the title and transcript as they were at [textStamp] (empty: nothing to send).
  */
-class WatchCopies(context: Context) {
+class WatchCopies(private val context: Context) {
+    private val mirrors = context.getSharedPreferences("jotter_watch_mirrors", Context.MODE_PRIVATE)
+
+    /** The watches that have "Full sync" on. */
+    fun mirroring(): Set<String> = mirrors.all.keys
+
+    fun setMirroring(node: String, on: Boolean) {
+        if (on) mirrors.edit().putBoolean(node, true).apply() else mirrors.edit().remove(node).apply()
+    }
+
     private val prefs = context.getSharedPreferences("jotter_watch_copies", Context.MODE_PRIVATE)
 
     fun all(): List<WatchCopy> = prefs.all.keys.mapNotNull { get(it) }
@@ -26,7 +35,7 @@ class WatchCopies(context: Context) {
             WatchCopy(
                 id, o.getString("node"), o.getString("name"), o.getString("sha"), o.optString("stamp"), o.getLong("at"), o.optBoolean("pending"),
                 o.optString("text"), o.optString("file"), o.optString("textStamp"), o.optString("textWant"), o.optString("folder"), o.optString("miss"),
-                o.optLong("deleted"),
+                o.optLong("deleted"), o.optString("started"), o.optLong("durationMs"),
             )
         }.getOrNull()
     }
@@ -36,6 +45,23 @@ class WatchCopies(context: Context) {
         // The watch may keep recordings for good, so there is no time limit, only a limit on the number.
         all().sortedByDescending { it.at }.drop(MAX).forEach { forget(it.id) }
     }
+
+    /**
+     * "Full sync": a recording of the audio folder that the watch [node] does not have is listed there from now on, without
+     * audio ([WatchCopy.holdsAudio]).
+     */
+    fun addListed(id: String, node: String, name: String, folder: String, started: String, durationMs: Long) = synchronized(LOCK) {
+        put(WatchCopy(id, node, name, "", "", System.currentTimeMillis(), pending = false, folder = folder, started = started, durationMs = durationMs))
+    }
+
+    /** When the recording was made and how long it is, for a watch that lists it anew. */
+    fun described(id: String, started: String, durationMs: Long) = update(id) { it.copy(started = started, durationMs = durationMs) }
+
+    /** The watch [node] switched "Full sync" on (again): it gets every title and transcript anew, whatever it confirmed before. */
+    fun resend(node: String) = change({ it.node == node && !it.isDeleted }) { it.copy(textSha = "", textStamp = "") }
+
+    /** The watch [node] switched "Full sync" off: what it listed without audio is gone there. */
+    fun unlist(node: String) = synchronized(LOCK) { all().filter { it.node == node && !it.holdsAudio && !it.isDeleted }.forEach { forget(it.id) } }
 
     fun renamed(folder: String, from: String, to: String) = change({ it.mayBeIn(folder) && it.name == from }) { it.renamedTo(folder, to) }
 
@@ -96,11 +122,13 @@ class WatchCopies(context: Context) {
     private fun put(c: WatchCopy) {
         val o = JSONObject().put("node", c.node).put("name", c.name).put("sha", c.sha).put("stamp", c.stamp).put("at", c.at).put("pending", c.pending)
             .put("text", c.textSha).put("file", c.fileSha).put("textStamp", c.textStamp).put("textWant", c.textWant).put("folder", c.folder).put("miss", c.miss).put("deleted", c.deleted)
+            .put("started", c.started).put("durationMs", c.durationMs)
         prefs.edit().putString(c.id, o.toString()).apply()
     }
 
-    private companion object {
-        val LOCK = Any()
-        const val MAX = 200
+    companion object {
+        private val LOCK = Any()
+        /** Room for a watch that lists everything ("Full sync"); see [WatchCopy.unlisted]. */
+        const val MAX = 2000
     }
 }

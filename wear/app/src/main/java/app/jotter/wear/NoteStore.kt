@@ -20,23 +20,31 @@ data class PendingNote(val header: NoteHeader, val audio: File, val meta: File, 
 /**
  * A recording that is on the watch. [sent] means the phone confirmed it, so the watch only holds a copy. [title] comes from
  * the phone and is empty until it sends one. The transcript is read when it is shown ([NoteStore.transcript]);
- * [transcriptAt] is when the one that is there arrived, 0 without one.
+ * [transcriptAt] is when the one that is there arrived, 0 without one. Without [hasAudio] ("Full sync") the watch knows the
+ * recording, its title and transcript, and fetches the audio from the phone when it is played.
  */
 data class WatchNote(
     val id: String, val startedAt: OffsetDateTime, val durationMs: Long, val sent: Boolean, val audio: File,
-    val title: String = "", val transcriptAt: Long = 0L,
+    val title: String = "", val transcriptAt: Long = 0L, val hasAudio: Boolean = true,
+    /** Starred in the phone app: it cannot be deleted, here neither. */
+    val starred: Boolean = false,
 ) {
     val hasTranscript get() = transcriptAt != 0L
 }
 
+/** A recording deleted here by hand with "Full sync" on, which the phone still has to be told ([NoteStore.erasures]). */
+data class Erasure(val id: String, val startedAt: String)
+
 /** What the watch answers when the phone offers an edited version of a recording. */
-enum class Offer { WANT, GONE, LATER }
+enum class Offer { WANT, GONE, LATER, DROPPED }
 
 /**
  * Notes live in the app's private storage: `<id>.m4a` plus a sidecar. `<id>.json` (header fields and the time of the last send
  * attempt) means queued; `<id>.sent` (the same and the time of the confirmation) means the phone has it and the watch keeps a
  * copy because "Delete after sync" is off. If both exist, the note counts as queued. A queued note is deleted only when the
- * phone acknowledged it or the user deletes it.
+ * phone acknowledged it or the user deletes it. With "Full sync" a `<id>.sent` without audio is a recording of the phone app
+ * whose audio is fetched when it is played. `<id>.gone` is left by a recording the user deleted with "Full sync" on, until
+ * the phone answered that it knows.
  */
 class NoteStore internal constructor(
     private val dir: File,
@@ -44,6 +52,7 @@ class NoteStore internal constructor(
     private val keepDays: () -> Int,
     private val lengthOf: (File) -> Long,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val fullSync: () -> Boolean = { false },
 ) {
     private val _pending = MutableStateFlow(0)
     private val _notes = MutableStateFlow(emptyList<WatchNote>())
@@ -57,6 +66,11 @@ class NoteStore internal constructor(
     val sending: StateFlow<String?> = _sending
     val sendTracker = SendTracker()
 
+    private val _receiving = MutableStateFlow<String?>(null)
+
+    /** The id of the recording whose audio is coming in from the phone right now. */
+    val receiving: StateFlow<String?> = _receiving
+
     /** The note that is open in the player; it is not cleared away under the user. */
     private var held: String? = null
 
@@ -66,7 +80,7 @@ class NoteStore internal constructor(
      */
     private val texts = HashMap<String, ListedText?>()
 
-    private class ListedText(val title: String, val transcriptAt: Long)
+    private class ListedText(val title: String, val transcriptAt: Long, val starred: Boolean)
 
     init {
         dir.mkdirs()
@@ -76,6 +90,7 @@ class NoteStore internal constructor(
     private fun queued(id: String) = File(dir, "$id.json")
     private fun kept(id: String) = File(dir, "$id.sent")
     private fun textFile(id: String) = File(dir, "$id.text")
+    private fun erasure(id: String) = File(dir, "$id.gone")
 
     /** A new, empty file to record into. */
     fun newRecordingFile(id: String): File = File(dir, "$id.m4a.part")
@@ -163,10 +178,23 @@ class NoteStore internal constructor(
         sendTracker.acknowledged(_pending.value)
     }
 
-    /** Deletes a recording from the watch for good. False when it is just being sent. */
+    /**
+     * "Full sync": the watch lists every recording of the phone app, and what the user deletes here goes in the phone app
+     * too. Not with "Delete after sync", which leaves nothing of a sent recording here.
+     */
+    val mirrors: Boolean get() = !deleteAfterSync() && fullSync()
+
+    /**
+     * Deletes a recording from the watch for good. False when it is just being sent or starred. With [mirrors] the phone is to delete it
+     * too ([erasures]). Only this, the user's own deletion, is ever passed on: not a recording cleared away after its time, and
+     * not one the phone asked to delete.
+     */
     fun delete(id: String): Boolean {
         synchronized(QUEUE) {
             if (_sending.value == id) return false
+            // A starred recording is protected: the list offers no deletion for it, and none gets through here.
+            if (!queued(id).exists() && listedText(id)?.starred == true) return false
+            if (mirrors) noteErasure(id)
             // The audio first: should this be cut short, a sidecar alone is harmless.
             remove(id)
         }
@@ -175,11 +203,47 @@ class NoteStore internal constructor(
         return true
     }
 
+    /** Written before the recording goes, so that a deletion cut short is told rather than lost. Call under [QUEUE]. */
+    private fun noteErasure(id: String) {
+        val meta = listOf(queued(id), kept(id)).firstOrNull { it.exists() } ?: return
+        val started = runCatching { JSONObject(meta.readText()).getString("startedAt") }.getOrNull() ?: return
+        write(erasure(id), JSONObject().put("id", id).put("startedAt", started).put("at", clock()))
+    }
+
+    /** The deletions the phone has not answered yet. */
+    fun erasures(): List<Erasure> = files(".gone").mapNotNull { file ->
+        runCatching { JSONObject(file.readText()).let { Erasure(it.getString("id"), it.getString("startedAt")) } }.getOrNull()
+    }
+
+    /** The phone answered the deletion of [id] (it deleted the recording, or keeps it for a reason of its own). */
+    fun erased(id: String) {
+        erasure(id).delete()
+    }
+
+    /**
+     * The phone has not answered the deletion of [id] yet. Until then the watch does not tell it that the recording is gone
+     * here: the phone would forget which of its files the recording is, and the deletion that follows would find nothing.
+     */
+    fun awaitsErase(id: String): Boolean = erasure(id).exists()
+
+    /**
+     * "Full sync" was switched off and the user wants the recordings off the watch too: every sent recording goes, here only.
+     * The phone is not told, and nothing that still waits to be sent is touched.
+     */
+    fun removeSent() {
+        synchronized(QUEUE) {
+            files(".sent").map { id(it) }.filter { it != held && !queued(it).exists() }.forEach { remove(it) }
+        }
+        refresh()
+    }
+
     /** Whether an edited version of [id] can replace what is here now. */
     fun answerOffer(id: String): Offer = synchronized(QUEUE) {
         when {
-            queued(id).exists() || held == id -> Offer.LATER
-            kept(id).exists() && audio(id).exists() -> Offer.WANT
+            queued(id).exists() || erasure(id).exists() -> Offer.LATER
+            kept(id).exists() && audio(id).exists() -> if (held == id) Offer.LATER else Offer.WANT
+            // Known here, but without its audio: the phone need not offer it, the watch asks when it is played.
+            kept(id).exists() && mirrors -> Offer.DROPPED
             else -> Offer.GONE
         }
     }
@@ -191,22 +255,34 @@ class NoteStore internal constructor(
      */
     fun replace(header: Replacement, input: java.io.InputStream): Boolean {
         val id = header.id
-        if (answerOffer(id) != Offer.WANT) return false
+        if (!synchronized(QUEUE) { takesAudio(id) }) return false
         val next = File(dir, "$id.replace")
         try {
+            _receiving.value = id
             if (!header.receive(input, next)) return false
             synchronized(QUEUE) {
-                if (answerOffer(id) != Offer.WANT) return false
+                if (!takesAudio(id)) return false
                 val json = JSONObject(kept(id).readText())
                 if (!next.renameTo(audio(id))) return false
-                // A length the phone could not read (0) does not replace the known one.
-                if (header.durationMs > 0L) keep(json.put("durationMs", header.durationMs))
+                // A length the phone could not read (0) does not replace the known one. The time counts for "Delete on watch".
+                if (header.durationMs > 0L) json.put("durationMs", header.durationMs)
+                keep(json.put("audioAt", clock()))
             }
         } finally {
+            _receiving.value = null
             next.delete()
         }
         refresh()
         return true
+    }
+
+    /**
+     * Whether audio from the phone can be put in place for [id]: over the kept copy unless it is open in the player, or, with
+     * "Full sync", for a recording that has no audio here (the player waits for exactly that). Call under [QUEUE].
+     */
+    private fun takesAudio(id: String): Boolean {
+        if (queued(id).exists() || erasure(id).exists() || !kept(id).exists()) return false
+        return if (audio(id).exists()) held != id else mirrors
     }
 
     /**
@@ -216,6 +292,7 @@ class NoteStore internal constructor(
     fun deletedOnPhone(id: String): Boolean {
         synchronized(QUEUE) {
             if (queued(id).exists()) return false
+            erasure(id).delete()   // it is gone there already
             if (held == id) runCatching { keep(JSONObject(kept(id).readText()).put("drop", true)) }
             else remove(id)
         }
@@ -223,24 +300,54 @@ class NoteStore internal constructor(
         return true
     }
 
-    /** Takes the title and transcript the phone sent; false when the recording is not on the watch (any more). */
-    fun setText(update: TextUpdate): Boolean {
+    /**
+     * Takes the title and transcript the phone sent; false when the recording is not on the watch (any more). With "Full sync"
+     * a recording that is not here is entered without audio, when the phone says when it was made. [soon]: the list follows
+     * a moment later, once for all that come in a row.
+     */
+    fun setText(update: TextUpdate, soon: Boolean = false): Boolean {
         synchronized(QUEUE) {
             val id = update.id
-            if (!audio(id).exists() || (!queued(id).exists() && !kept(id).exists())) return false
-            write(textFile(id), JSONObject().put("title", update.title).put("text", update.text))
+            val here = queued(id).exists() || (kept(id).exists() && (audio(id).exists() || mirrors))
+            if (!here) {
+                // Not one the user deleted here a moment ago, which the phone has not heard of yet.
+                if (!mirrors || update.startedAt == null || erasure(id).exists() || audio(id).exists()) return false
+                keep(metaJson(NoteHeader(id, update.startedAt, update.durationMs), 0L).put("sentAt", clock()))
+            } else if (update.startedAt != null && !queued(id).exists() && !audio(id).exists()) {
+                // Without audio the phone is the only one that knows time and length.
+                runCatching {
+                    val json = JSONObject(kept(id).readText())
+                    if (json.optString("startedAt") != update.startedAt || json.optLong("durationMs") != update.durationMs)
+                        keep(json.put("startedAt", update.startedAt).put("durationMs", update.durationMs))
+                }
+            }
+            write(textFile(id), JSONObject().put("title", update.title).put("text", update.text).put("star", update.starred))
             texts.remove(id)
         }
-        refresh()
+        if (soon) refreshSoon() else refresh()
         return true
+    }
+
+    @Volatile
+    private var refreshDue = false
+
+    /** One [refresh] for everything that changes within a moment: a first "Full sync" brings hundreds of titles in a row. */
+    private fun refreshSoon() {
+        if (refreshDue) return
+        refreshDue = true
+        REFRESHER.schedule(Runnable { refreshDue = false; refresh() }, 300, TimeUnit.MILLISECONDS)
     }
 
     /** The transcript the phone sent for [id], empty when there is none. Reads that one file (100 KB at most). */
     fun transcript(id: String): String =
         runCatching { JSONObject(textFile(id).readText()).optString("text") }.getOrDefault("")
 
-    /** Protects [id] from being cleared away while it is open. */
-    fun hold(id: String) = synchronized(QUEUE) { held = id }
+    /** Protects [id] from being cleared away while it is open. Opening it also restarts the time "Delete on watch" counts. */
+    fun hold(id: String) = synchronized(QUEUE) {
+        held = id
+        if (!queued(id).exists() && audio(id).exists()) runCatching { keep(JSONObject(kept(id).readText()).put("audioAt", clock())) }
+        Unit
+    }
 
     fun release(id: String) {
         synchronized(QUEUE) { if (held == id) held = null }
@@ -251,8 +358,13 @@ class NoteStore internal constructor(
     fun tidy() {
         // What a transfer left behind that was cut off with the app.
         files(".replace").filter { clock() - it.lastModified() > TimeUnit.HOURS.toMillis(1) }.forEach { it.delete() }
+        // A deletion no phone answered for a long time (an older phone app does not) is given up.
+        files(".gone").filter { file ->
+            val at = runCatching { JSONObject(file.readText()).getLong("at") }.getOrDefault(0L)
+            clock() - at > TimeUnit.DAYS.toMillis(ERASURE_KEPT_DAYS)
+        }.forEach { it.delete() }
         // A text whose recording is gone.
-        synchronized(QUEUE) { files(".text").map { id(it) }.filter { !audio(it).exists() }.forEach { dropText(it) } }
+        synchronized(QUEUE) { files(".text").map { id(it) }.filter { !queued(it).exists() && !kept(it).exists() }.forEach { dropText(it) } }
         adopt()
         clearSent()
     }
@@ -272,16 +384,27 @@ class NoteStore internal constructor(
         }
     }
 
-    /** Removes sent notes whose time is up. Queued notes are never touched: they exist nowhere else. */
+    /**
+     * Removes sent notes whose time is up. Queued notes are never touched: they exist nowhere else. With "Full sync" only the
+     * audio goes when its time is up, the recording stays in the list and the audio comes back from the phone when it is
+     * played. That is housekeeping, not a deletion: the phone is never told.
+     */
     private fun clearSent() {
         synchronized(QUEUE) {
             // With "Delete after sync" on, the time limit is not shown and does not apply.
             val days = if (deleteAfterSync()) 0 else keepDays()
+            val mirror = mirrors
             for (meta in files(".sent")) {
                 val id = id(meta)
                 if (id == held || queued(id).exists()) continue
                 val json = runCatching { JSONObject(meta.readText()) }.getOrNull() ?: continue
-                if (!audio(id).exists() || json.optBoolean("drop") || isDue(json.optLong("sentAt"), days, clock())) remove(id)
+                // The time counts from the phone's confirmation, or from when the audio was last fetched or opened.
+                val since = maxOf(json.optLong("sentAt"), json.optLong("audioAt"))
+                when {
+                    json.optBoolean("drop") -> remove(id)
+                    !audio(id).exists() -> if (!mirror) remove(id)
+                    isDue(since, days, clock()) -> if (mirror) audio(id).delete() else remove(id)
+                }
             }
         }
         refresh()
@@ -289,7 +412,8 @@ class NoteStore internal constructor(
 
     fun refresh() = synchronized(QUEUE) {
         val waiting = pending().map { watchNote(it.header, sent = false) }
-        val sent = files(".sent").filter { !queued(id(it)).exists() && audio(id(it)).exists() }
+        val mirror = mirrors
+        val sent = files(".sent").filter { !queued(id(it)).exists() && (mirror || audio(id(it)).exists()) }
             .mapNotNull { meta -> runCatching { watchNote(header(JSONObject(meta.readText())), sent = true) }.getOrNull() }
         _pending.value = waiting.size
         _notes.value = (waiting + sent).sortedByDescending { it.startedAt.toInstant() }
@@ -316,7 +440,7 @@ class NoteStore internal constructor(
         if (texts.containsKey(id)) return texts[id]
         val file = textFile(id)
         val text = if (!file.exists()) null else runCatching { JSONObject(file.readText()) }.getOrNull()?.let {
-            ListedText(it.optString("title"), if (it.optString("text").isEmpty()) 0L else file.lastModified().coerceAtLeast(1L))
+            ListedText(it.optString("title"), if (it.optString("text").isEmpty()) 0L else file.lastModified().coerceAtLeast(1L), it.optBoolean("star"))
         }
         texts[id] = text
         return text
@@ -334,7 +458,7 @@ class NoteStore internal constructor(
         val text = listedText(header.id)
         return WatchNote(
             header.id, OffsetDateTime.parse(header.startedAt), header.durationMs, sent, audio(header.id),
-            text?.title.orEmpty(), text?.transcriptAt ?: 0L,
+            text?.title.orEmpty(), text?.transcriptAt ?: 0L, audio(header.id).exists(), sent && text?.starred == true,
         )
     }
 
@@ -350,6 +474,12 @@ class NoteStore internal constructor(
     companion object {
         /** Guards a note's files between the send loop, the phone's confirmation and the user. */
         private val QUEUE = Any()
+
+        private const val ERASURE_KEPT_DAYS = 30L
+
+        private val REFRESHER by lazy {
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor { run -> Thread(run, "notes-refresh").apply { isDaemon = true } }
+        }
 
         /** Whether a note confirmed at [sentAt] has been kept for [days] days; 0 days means "never". */
         internal fun isDue(sentAt: Long, days: Int, now: Long): Boolean =
@@ -389,6 +519,7 @@ class NoteStore internal constructor(
                         deleteAfterSync = { settings.deleteAfterSync.value },
                         keepDays = { settings.keepDays.value },
                         lengthOf = ::audioLength,
+                        fullSync = { settings.fullSync.value },
                     ).also { instance = it }
                 }
             }
