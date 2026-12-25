@@ -135,7 +135,12 @@
     <string name="recording_channel">Aufnahme</string>
     <string name="play">Abspielen</string>
     <string name="search">Suchen</string>
-    <string name="close_search">Suche schließen</string>
+    <string name="clear_search">Suche leeren</string>
+    <string name="unread_count">Ungelesen %1$d</string>
+    <string name="starred_only">Nur Aufnahmen mit Stern</string>
+    <string name="no_unread">Keine ungelesenen Aufnahmen.</string>
+    <string name="no_starred">Keine Aufnahmen mit Stern.</string>
+    <string name="no_starred_hint">Öffne eine Aufnahme und tippe auf ☆, um sie zu markieren.</string>
     <string name="no_matches">Keine passenden Aufnahmen.</string>
     <string name="sort">Sortieren</string>
     <string name="sort_newest">Neueste zuerst</string>
@@ -253,6 +258,9 @@
     <string name="warning_too_short">Die letzte Aufnahme ist kürzer als ihre Laufzeit. Es kann Audio fehlen.</string>
     <string name="warning_call_paused">Wegen eines Anrufs pausiert. Setze fort, wenn du bereit bist.</string>
     <string name="share">Teilen</string>
+    <string name="share_text">Titel und Transkript</string>
+    <string name="share_audio">Audiodatei</string>
+    <string name="share_too_long">Das Transkript ist zum Teilen zu lang.</string>
     <string name="cloud_pending">Wartet auf den Cloud-Dienst</string>
     <string name="cloud_error">Cloud-Verarbeitung fehlgeschlagen</string>
     <string name="cache_only">Nur Cache</string>

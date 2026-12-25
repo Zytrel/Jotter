@@ -229,6 +229,32 @@
       </Setter>
     </Style>
 
+    <!-- Filter for starred notes, right of the "Unread" pill: a round outlined button with the star of the list entries. -->
+    <Style x:Key="StarToggle" TargetType="ToggleButton">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="B" Width="34" Height="26" CornerRadius="13" BorderThickness="1" BorderBrush="{DynamicResource Line}" Background="Transparent">
+              <Path x:Name="Star" Width="14" Height="13" Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.3" StrokeLineJoin="Round"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Data="M12,2 L15.09,8.63 L22,9.24 L16.54,13.97 L18.18,21 L12,17.27 L5.82,21 L7.46,13.97 L2,9.24 L9.19,8.63 Z"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Gold}"/>
+                <Setter TargetName="B" Property="Background" Value="{DynamicResource Selected}"/>
+                <Setter TargetName="Star" Property="Fill" Value="{DynamicResource Gold}"/>
+                <Setter TargetName="Star" Property="Stroke" Value="{DynamicResource Gold}"/>
+              </Trigger>
+              <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <!-- On/off switch with its label in front (auto-transcribe). -->
     <Style x:Key="SwitchToggle" TargetType="ToggleButton">
       <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
@@ -370,11 +396,13 @@
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <DockPanel Margin="20,14,16,6">
-            <ToggleButton x:Name="UnreadFilter" DockPanel.Dock="Right" Style="{StaticResource PillToggle}" Click="UnreadFilter_Click"/>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-              <TextBlock x:Name="ListHeader" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"/>
-              <TextBlock x:Name="CountText" FontSize="12" Margin="8,0,0,0" Foreground="{DynamicResource Muted}"/>
-            </StackPanel>
+            <ToggleButton x:Name="StarFilter" DockPanel.Dock="Right" Style="{StaticResource StarToggle}" Margin="6,0,0,0" Click="ListFilter_Click"/>
+            <ToggleButton x:Name="UnreadFilter" DockPanel.Dock="Right" Style="{StaticResource PillToggle}" Margin="8,0,0,0" Click="ListFilter_Click"/>
+            <!-- In a narrow list the heading is cut short, not the number. -->
+            <DockPanel HorizontalAlignment="Left" VerticalAlignment="Center">
+              <TextBlock x:Name="CountText" DockPanel.Dock="Right" FontSize="12" Margin="8,0,0,0" Foreground="{DynamicResource Muted}"/>
+              <TextBlock x:Name="ListHeader" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}"/>
+            </DockPanel>
           </DockPanel>
           <ListBox x:Name="NotesList" Grid.Row="1" Background="Transparent" BorderThickness="0" Padding="0,0,0,10" HorizontalContentAlignment="Stretch"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.ScrollUnit="Pixel"
