@@ -65,7 +65,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -1164,7 +1163,7 @@ private fun NotePage(note: WatchNote, player: NotePlayer, fetch: AudioFetch, sli
     val volume = remember { WatchVolume(context) }
     val focus = if (active) rememberActiveFocusRequester() else null
     val turned = remember { floatArrayOf(0f) }
-    val ring = rememberRing(player, note.durationMs)
+    val ring = rememberRing(player, note.durationMs, fetching = fetch.running && !note.hasAudio, hasAudio = note.hasAudio)
     // Changes once a second at most, unlike the position it is made from.
     val elapsed by remember(player) {
         derivedStateOf { if (player.playing || player.positionMs > 0L) formatLength(player.positionMs) else null }
@@ -1218,13 +1217,16 @@ private fun NotePage(note: WatchNote, player: NotePlayer, fetch: AudioFetch, sli
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize().padding(4.dp)) {
+            // While the audio is coming from the phone, a comet circles the rim and then becomes the position. Nothing around the
+            // play button moves or grows, so it never touches the buttons beside it.
+            ring.comet?.let {
+                drawComet(it)
+                return@Canvas
+            }
             ring.leaving?.let { drawComet(it) }
             val part = (ring.position / note.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
             if (part > 0f) drawComet(RingArc(0f, part, 1f))
         }
-        // While the audio is coming from the phone, a comet circles the rim where the position will run afterwards. Nothing
-        // around the play button moves or grows, so it never touches the buttons beside it.
-        FetchRing(fetch.running && !note.hasAudio)
         // Room for the transcript mark below.
         Column(Modifier.padding(bottom = if (hasTranscript) 12.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             PlayerTitle(note.title.ifEmpty { noteLabel(context, note.startedAt) }, note.starred)
@@ -1674,51 +1676,25 @@ private fun KeepDaysPage() {
 }
 
 /**
- * The position at the rim as a comet: bright at the tip, fading out towards where it started. The gradient begins at 3 o'clock,
- * so the drawing is turned to begin at the top. The start is cut straight (a round end would reach back into the bright end of
- * the gradient); the tip gets its round end as half a dot, which does not lie
- * over the arc and so fades evenly with it.
+ * A comet at the rim: bright at the tip, fading out towards where it started. The gradient begins at 3 o'clock, so the drawing is
+ * turned to begin at the comet's start. The start is cut straight (a round end would reach back into the bright end of the
+ * gradient); the tip gets its round end as half a dot, which does not lie over the arc and so fades evenly with it.
  */
 private fun DrawScope.drawComet(arc: RingArc) {
     val width = 4.dp.toPx()
-    val length = arc.end - arc.start
+    val length = (arc.end - arc.start).coerceIn(0f, 1f)
     val comet = Brush.sweepGradient(
-        arc.start to Gold.copy(alpha = 0f),
-        arc.start + 0.35f * length to Gold.copy(alpha = 0.3f),
-        arc.start + 0.75f * length to Gold.copy(alpha = 0.85f),
-        arc.end to GoldHigh,
+        0f to Gold.copy(alpha = 0f),
+        0.35f * length to Gold.copy(alpha = 0.3f),
+        0.75f * length to Gold.copy(alpha = 0.85f),
+        length to GoldHigh,
     )
-    rotate(-90f) {
-        drawArc(comet, 360f * arc.start, 360f * length, useCenter = false, alpha = arc.alpha, style = Stroke(width))
-        val tip = 2.0 * PI * arc.end
+    rotate(360f * (arc.end - length) - 90f) {
+        drawArc(comet, 0f, 360f * length, useCenter = false, alpha = arc.alpha, style = Stroke(width))
+        val tip = 2.0 * PI * length
         val r = size.minDimension / 2
         val corner = center + Offset(r * cos(tip).toFloat() - width / 2, r * sin(tip).toFloat() - width / 2)
-        drawArc(GoldHigh, 360f * arc.end, 180f, useCenter = true, topLeft = corner, size = Size(width, width), alpha = arc.alpha)
-    }
-}
-
-/** A short comet going round the rim while [on], fading in and out: the audio is on its way from the phone. */
-@Composable
-private fun FetchRing(on: Boolean) {
-    val shown = remember { Animatable(0f) }
-    LaunchedEffect(on) { shown.animateTo(if (on) 1f else 0f, tween(300)) }
-    if (!on && shown.value == 0f) return
-    val turn by rememberInfiniteTransition(label = "fetch").animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing)),
-        label = "turn",
-    )
-    Canvas(Modifier.fillMaxSize().padding(4.dp)) {
-        val width = 4.dp.toPx()
-        val part = 0.22f
-        val comet = Brush.sweepGradient(0f to Gold.copy(alpha = 0f), 0.6f * part to Gold.copy(alpha = 0.5f), part to GoldHigh)
-        rotate(turn - 90f) {
-            drawArc(comet, 0f, 360f * part, useCenter = false, alpha = shown.value, style = Stroke(width))
-            val tip = 2.0 * PI * part
-            val r = size.minDimension / 2
-            drawCircle(GoldHigh, width / 2, center + Offset(r * cos(tip).toFloat(), r * sin(tip).toFloat()), alpha = shown.value)
-        }
+        drawArc(GoldHigh, 360f * length, 180f, useCenter = true, topLeft = corner, size = Size(width, width), alpha = arc.alpha)
     }
 }
 
