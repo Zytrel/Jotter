@@ -6,13 +6,6 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
-## Unreleased
-
-### New
-
-- Android: on tablets, unfolded foldables and a phone held sideways the list stays on the left and the note with its player stands beside it, as in the Windows app. A recording and the settings open on the right; narrow windows keep the phone layout.
-- Android: a light theme. "Theme" under Settings > Advanced and troubleshooting chooses System, Light or Dark; if you already use Jotter, it stays dark until you choose.
-
 ## 1.2.0-Alpha2 (2026-12-25)
 
 ### New
@@ -25,6 +18,8 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Watch: "Full sync" in the watch settings, off by default. The watch then lists every recording of the phone app with title and transcript and fetches the audio when you play one. Deleting a recording on the watch deletes it in the phone app too, after a question that says so. "Delete on watch" then only clears the audio from the watch again.
 - Watch: recordings starred in the phone app show their star on the watch and cannot be deleted there.
 - Android: each widget has its own settings with a preview: tile or button, feather, record and stop button each in gold, red or dark, list layout, a light, dark or your own background color, how round the corners are and how see-through the background is.
+- Android: on tablets, unfolded foldables and a phone held sideways the list stays on the left and the note with its player stands beside it, as in the Windows app. A recording and the settings open on the right; narrow windows keep the phone layout.
+- Android: a light theme. "Theme" under Settings > Advanced and troubleshooting chooses System, Light or Dark; if you already use Jotter, it stays dark until you choose.
 
 ### Changed
 
