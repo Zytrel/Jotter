@@ -14,7 +14,7 @@ public sealed partial class MainPresenter
     bool cancelRequested;   // "Cancel" was clicked; stays set until the strip is used again
     /// <summary>
     /// Recordings that were waiting when the user cancelled: they do not start again by themselves. "Re-transcribe", the
-    /// Auto-transcribe switch or the next start take them up again; recordings that arrive later are processed as usual.
+    /// refresh button, the Auto-transcribe switch or the next start take them up again; recordings that arrive later are processed as usual.
     /// </summary>
     NoSpeechMemory cancelledFiles = new();
     bool manualRun;         // the run in progress was started by "Re-transcribe"
@@ -164,7 +164,7 @@ public sealed partial class MainPresenter
             RefreshList(); UpdateHeader();
             return;
         }
-        if (modelLoadBlocked) return;   // the model could not be loaded: no new attempt for every folder change, only after Retry or a settings change
+        if (modelLoadBlocked) return;   // the model could not be loaded: no new attempt for every folder change, only after Retry, the refresh button or a settings change
         scanning = true;
         syncOnly = true;   // until ScanCoreAsync finds recordings to process
         runWorked = syncWanted = uploadsHeld = false;
