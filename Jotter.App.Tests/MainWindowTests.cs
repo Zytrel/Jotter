@@ -121,6 +121,8 @@ public class MainWindowTests(WpfApp app)
         Assert.Equal(Visibility.Collapsed, w.TranscriptSaveBtn.Visibility);
     });
 
+    static string Again(MainWindow w) { typeof(TranscriptMarks).GetMethod("Place", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(w.Marks, null); return w.Marks.PointOf(1) + ""; }
+
     [Fact] public void A_click_on_a_correction_keeps_it_and_removes_the_mark() => app.Run(async () =>
     {
         using var s = new Session(app);
@@ -129,7 +131,7 @@ public class MainWindowTests(WpfApp app)
         var w = await s.Start();
         w.NotesList.SelectedItem = Dentist;
         await Task.Delay(1500);
-        { var b = w.TranscriptBox; var i = b.Text.IndexOf("Kowalke"); if (w.Marks.PointOf(1) == null) Assert.Fail($"TEMP {w.Marks.Passages.Count} vis {b.IsVisible} lines {b.LineCount} {b.GetFirstVisibleLineIndex()}-{b.GetLastVisibleLineIndex()} size {b.ActualWidth}x{b.ActualHeight} rect {b.GetRectFromCharacterIndex(i)} {b.GetRectFromCharacterIndex(i + 3, true)} p0 {w.Marks.PointOf(0)}"); }
+        { var b = w.TranscriptBox; var i = b.Text.IndexOf("Kowalke"); if (w.Marks.PointOf(1) == null) Assert.Fail($"TEMP {w.Marks.Passages.Count} vis {b.IsVisible} lines {b.LineCount} {b.GetFirstVisibleLineIndex()}-{b.GetLastVisibleLineIndex()} size {b.ActualWidth}x{b.ActualHeight} rect {b.GetRectFromCharacterIndex(i)} {b.GetRectFromCharacterIndex(i + 3, true)} p0 {w.Marks.PointOf(0)} | start {w.Marks.Passages[1].Start} end {w.Marks.Passages[1].End} startRect {b.GetRectFromCharacterIndex(w.Marks.Passages[1].Start)} endRect {b.GetRectFromCharacterIndex(w.Marks.Passages[1].End - 1, true)} line {b.GetLineIndexFromCharacterIndex(w.Marks.Passages[1].Start)}/{b.GetLineIndexFromCharacterIndex(w.Marks.Passages[1].End - 1)} starts {b.GetCharacterIndexFromLineIndex(1)},{b.GetCharacterIndexFromLineIndex(2)} len {b.GetLineLength(1)},{b.GetLineLength(2)} again {Again(w)}"); }
         await Ui.Until(() => w.Marks.PointOf(1) != null, "the marked passages are underlined");
         Assert.Equal(["Montagsrunde", "Kowalke"], w.Marks.Passages.Select(p => p.Keep));
 
