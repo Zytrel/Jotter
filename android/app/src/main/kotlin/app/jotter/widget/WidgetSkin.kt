@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.widget.RemoteViews
 import app.jotter.R
+import app.jotter.core.WidgetColors
 
 /** The colors of a widget in light or in dark, from res/values and res/values-night. */
 class WidgetPalette(val bg: Int, val ink: Int, val muted: Int, val gold: Int) {
@@ -28,8 +29,11 @@ class WidgetPalette(val bg: Int, val ink: Int, val muted: Int, val gold: Int) {
  * Colors the views of a widget for its theme. With "System" both colors go along from Android 12 on and the home screen picks
  * the right one, also when the phone changes between light and dark later; before Android 12 the color of this moment is set
  * (the app draws the widgets again when the phone changes while it runs).
+ *
+ * With "Custom" the background is [background], and what stands on it takes the colors that can be read there
+ * ([WidgetColors.inks]).
  */
-class WidgetSkin(context: Context, theme: WidgetTheme) {
+class WidgetSkin(context: Context, theme: WidgetTheme, background: Int) {
     private val light = WidgetPalette.load(context, night = false)
     private val dark = WidgetPalette.load(context, night = true)
     private val systemNight =
@@ -38,6 +42,10 @@ class WidgetSkin(context: Context, theme: WidgetTheme) {
         WidgetTheme.Light -> light
         WidgetTheme.Dark -> dark
         WidgetTheme.System -> null
+        // The light widgets write in a dark ink, the dark ones in a light ink.
+        WidgetTheme.Custom ->
+            WidgetColors.inks(background, darkInk = light.ink, darkAccent = light.gold, lightInk = dark.ink, lightAccent = dark.gold)
+                .let { WidgetPalette(bg = WidgetColors.opaque(background), ink = it.ink, muted = it.muted, gold = it.accent) }
     }
 
     /** The palette of this moment: for a color that is mixed in code. */

@@ -129,8 +129,11 @@ private fun RecordSettings(saved: RecordWidgetOptions, known: Boolean, onBack: (
     var stop by rememberSaveable { mutableStateOf(saved.stop.id) }
     var transparency by rememberSaveable { mutableStateOf(saved.transparency) }
     var theme by rememberSaveable { mutableStateOf(saved.theme.id) }
+    var background by rememberSaveable { mutableStateOf(saved.background) }
+    var corners by rememberSaveable { mutableStateOf(saved.corners) }
     val options = RecordWidgetOptions(
         WidgetShape.fromId(shape), feather, ButtonColor.fromId(color), ButtonColor.fromId(stop), transparency, WidgetTheme.fromId(theme),
+        background, corners,
     )
     val tile = options.shape == WidgetShape.Tile
 
@@ -166,14 +169,21 @@ private fun RecordSettings(saved: RecordWidgetOptions, known: Boolean, onBack: (
                 ),
             ) { shape = it }
         }
-        // The button alone has no background and no corner for the feather.
-        SwitchRow(stringResource(R.string.widget_feather), feather, stringResource(R.string.widget_feather_hint), enabled = tile) { feather = it }
+        // The button alone has no background and no corner for the feather, and neither has a round tile.
+        SwitchRow(
+            stringResource(R.string.widget_feather), feather, stringResource(R.string.widget_feather_hint),
+            enabled = tile && !options.round,
+        ) { feather = it }
         ButtonChoice(stringResource(R.string.widget_record_button), color) { color = it }
         Setting(stringResource(R.string.widget_stop_button_hint)) {
             ButtonChoice(stringResource(R.string.widget_stop_button), stop) { stop = it }
         }
-        ThemeChoice(theme, enabled = tile) { theme = it }
+        BackgroundChoice(theme, background, enabled = tile) { chosen, picked ->
+            theme = chosen
+            background = picked
+        }
         Transparency(transparency, enabled = tile) { transparency = it }
+        Corners(corners, usual = TILE_USUAL_CORNERS, max = TILE_CORNERS_MAX, roundAtMax = true, enabled = tile) { corners = it }
     }
 }
 
@@ -186,9 +196,15 @@ private fun ListSettings(saved: ListWidgetOptions, heightDp: Int, known: Boolean
     var running by rememberSaveable { mutableStateOf(false) }
     var transparency by rememberSaveable { mutableStateOf(saved.transparency) }
     var theme by rememberSaveable { mutableStateOf(saved.theme.id) }
+    var background by rememberSaveable { mutableStateOf(saved.background) }
+    var corners by rememberSaveable { mutableStateOf(saved.corners) }
     val options = ListWidgetOptions(
         WidgetLayout.fromId(layout), ButtonColor.fromId(color), ButtonColor.fromId(stop), transparency, WidgetTheme.fromId(theme),
+        background, corners,
     )
+    // The corners the system gives widgets, which the list has until the setting is touched.
+    val resources = LocalContext.current.resources
+    val usualCorners = (resources.getDimension(R.dimen.widget_radius) / resources.displayMetrics.density).roundToInt()
 
     // The person's own newest recordings, as soon as they are read; three made-up ones until then and without recordings.
     val app = LocalContext.current.applicationContext
@@ -240,8 +256,12 @@ private fun ListSettings(saved: ListWidgetOptions, heightDp: Int, known: Boolean
         Setting(stringResource(R.string.widget_stop_button_hint)) {
             ButtonChoice(stringResource(R.string.widget_stop_button), stop) { stop = it; running = true }
         }
-        ThemeChoice(theme) { theme = it }
+        BackgroundChoice(theme, background) { chosen, picked ->
+            theme = chosen
+            background = picked
+        }
         Transparency(transparency) { transparency = it }
+        Corners(corners, usual = usualCorners, max = LIST_CORNERS_MAX) { corners = it }
     }
 }
 
@@ -322,18 +342,61 @@ private fun ButtonChoice(label: String, selected: String, onSelect: (String) -> 
 /** A recording that runs since a few seconds, for the previews. */
 private val Running = RecorderState(active = true, elapsedMs = 6_000)
 
+/**
+ * The background: as the phone, light, dark, or a color of the person's own. With "Custom" the color picker stands right
+ * below, so that the preview at the top stays in view; it starts with the color the widget had until then.
+ */
 @Composable
-private fun ThemeChoice(selected: String, enabled: Boolean = true, onSelect: (String) -> Unit) {
+private fun BackgroundChoice(theme: String, background: Int, enabled: Boolean = true, onChange: (theme: String, background: Int) -> Unit) {
+    val context = LocalContext.current
     Setting(stringResource(R.string.widget_colors_hint), enabled) {
         Choice(
-            stringResource(R.string.widget_colors), selected,
+            stringResource(R.string.widget_colors), theme,
             listOf(
                 WidgetTheme.System.id to stringResource(R.string.widget_colors_system),
                 WidgetTheme.Light.id to stringResource(R.string.widget_colors_light),
                 WidgetTheme.Dark.id to stringResource(R.string.widget_colors_dark),
+                WidgetTheme.Custom.id to stringResource(R.string.widget_colors_custom),
             ),
             enabled = enabled,
-            onSelect = onSelect,
+        ) { chosen ->
+            val start = if (chosen == WidgetTheme.Custom.id && theme != chosen) WidgetSkin(context, WidgetTheme.fromId(theme), background).now.bg
+            else background
+            onChange(chosen, start)
+        }
+    }
+    if (enabled && theme == WidgetTheme.Custom.id) WidgetColorPicker(background, QuickColors) { onChange(theme, it) }
+}
+
+/** Colors to start from in the picker, in this order: cream, gold, white, night blue, wine red, fir green. */
+private val QuickColors = listOf(
+    0xFFF1E6CF.toInt(), 0xFFD9A441.toInt(), 0xFFFFFFFF.toInt(), 0xFF1C2A44.toInt(), 0xFF4E1C28.toInt(), 0xFF1F3A2E.toInt(),
+)
+
+/** The corners of the tile until "Round corners" is touched, dp (res/drawable/widget_tile.xml). */
+private const val TILE_USUAL_CORNERS = 22
+
+/**
+ * How round the corners of the background are, in steps of [CORNERS_STEP] dp. Until it is touched it stands on the corners
+ * the widget always had ([usual]). With [roundAtMax] the far end is a circle and says so.
+ */
+@Composable
+private fun Corners(value: Int, usual: Int, max: Int, roundAtMax: Boolean = false, enabled: Boolean = true, onChange: (Int) -> Unit) {
+    val shown = (if (value < 0) usual else value).coerceIn(0, max)
+    Column(Modifier.fillMaxWidth().alpha(if (enabled) 1f else DISABLED)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.widget_corners), Modifier.weight(1f).padding(end = 12.dp))
+            Text(
+                if (roundAtMax && shown >= max) stringResource(R.string.widget_corners_round) else stringResource(R.string.widget_corners_value, shown),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Slider(
+            value = shown.toFloat(),
+            onValueChange = { onChange(((it / CORNERS_STEP).roundToInt() * CORNERS_STEP).coerceIn(0, max)) },
+            valueRange = 0f..max.toFloat(),
+            enabled = enabled,
         )
     }
 }
