@@ -23,7 +23,8 @@ public class SettingsFormTests
         s.BackupOriginals, s.OriginalsInDrive, s.BackupPrune, s.BackupPruneValue.ToString(), s.BackupPruneUnit,
         s.DeleteOld, s.DeleteOldValue.ToString(), s.DeleteOldUnit,
         s.SpeechLanguage, s.WhisperModel, s.WhisperDevice, s.UseLlm, s.CheckModelUpdates,
-        s.CheckForUpdates, s.UpdateChannel, s.AutoUpdate, s.UpdatePopup);
+        s.CheckForUpdates, s.UpdateChannel, s.AutoUpdate, s.UpdatePopup,
+        s.Microphone, s.RecordSampleRate, s.RecordBitRate);
 
     [Fact] public void The_dialog_works_on_a_copy()
     {
@@ -51,6 +52,31 @@ public class SettingsFormTests
         var again = new SettingsForm(form.Result);
         Assert.Equal(toTray, again.CloseToTray);
         Assert.Equal(toTray && active, again.TrayActive);
+    }
+
+    [Fact] public void The_microphone_and_the_sound_of_recordings_are_kept()
+    {
+        var recorder = new FakeRecorder();
+        var form = new SettingsForm(new Settings());
+        Assert.Equal([("", Strings.Get("MicrophoneDefault", "USB microphone")), ("usb", "USB microphone")], form.Microphones(recorder));
+        form.Apply(Choices(form.Result) with { Microphone = "usb", RecordSampleRate = 48_000, RecordBitRate = 96_000 });
+        Assert.Equal(("usb", "USB microphone", 48_000, 96_000), (form.Result.Microphone, form.Result.MicrophoneName, form.Result.RecordSampleRate, form.Result.RecordBitRate));
+
+        // Not connected now: it stays chosen, and the list says so.
+        recorder.All.Clear();
+        var again = new SettingsForm(form.Result);
+        Assert.Equal([("", Strings.Get("MicrophoneNone")), ("usb", Strings.Get("MicrophoneGone", "USB microphone"))], again.Microphones(recorder));
+        again.Apply(Choices(again.Result));
+        Assert.Equal(("usb", "USB microphone"), (again.Result.Microphone, again.Result.MicrophoneName));
+        again.Apply(Choices(again.Result) with { Microphone = "" });
+        Assert.Equal("", again.Result.MicrophoneName);
+    }
+
+    [Fact] public void Custom_is_only_offered_while_the_values_match_no_level()
+    {
+        Assert.Equal(["high", "medium", "low"], SettingsForm.SoundLevels("low").Select(l => l.Code));
+        Assert.Equal("custom", SettingsForm.SoundLevels("custom").Last().Code);
+        Assert.Equal(["44.1 kHz", "48 kHz"], SettingsForm.SampleRates.Select(r => r.Label).Order());
     }
 
     [Theory]

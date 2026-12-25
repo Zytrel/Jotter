@@ -178,6 +178,27 @@
       </Setter>
     </Style>
 
+    <!-- The two buttons beside the pause button of a recording: a gold sign in a thin gold rim. -->
+    <Style x:Key="RimButton" TargetType="Button">
+      <Setter Property="Width" Value="56"/>
+      <Setter Property="Height" Value="56"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="B" Background="Transparent" BorderBrush="{DynamicResource Gold}" BorderThickness="1.2" CornerRadius="28">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Selected}"/></Trigger>
+              <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Selected}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <!-- "Save changes" under an edited transcript and behind an edited title: gold, so an open edit is hard to miss. -->
     <Style x:Key="SaveButton" TargetType="Button">
       <Setter Property="Foreground" Value="{DynamicResource OnGold}"/>
@@ -394,6 +415,7 @@
       <!-- Note list, grouped by day -->
       <Border x:Name="ListPanel" Grid.Column="0" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0" SizeChanged="ListPanel_SizeChanged">
         <Grid>
+        <Grid x:Name="ListContent">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <DockPanel Margin="20,14,16,6">
             <ToggleButton x:Name="StarFilter" DockPanel.Dock="Right" Style="{StaticResource StarToggle}" Margin="6,0,0,0" Click="ListFilter_Click"/>
@@ -404,7 +426,7 @@
               <TextBlock x:Name="ListHeader" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}"/>
             </DockPanel>
           </DockPanel>
-          <ListBox x:Name="NotesList" Grid.Row="1" Background="Transparent" BorderThickness="0" Padding="0,0,0,10" HorizontalContentAlignment="Stretch"
+          <ListBox x:Name="NotesList" Grid.Row="1" Background="Transparent" BorderThickness="0" Padding="0,0,0,92" HorizontalContentAlignment="Stretch"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.ScrollUnit="Pixel"
                    SelectionChanged="NotesList_SelectionChanged" PreviewKeyDown="NotesList_KeyDown" MouseDoubleClick="NotesList_DoubleClick">
             <ListBox.GroupStyle>
@@ -455,6 +477,12 @@
           </ListBox>
           <TextBlock x:Name="NoResults" Grid.Row="1" Margin="20,40,20,0" HorizontalAlignment="Center" VerticalAlignment="Top" Foreground="{DynamicResource Muted}" Visibility="Collapsed"/>
         </Grid>
+          <!-- Record: over the end of the list, which scrolls past it -->
+          <Button x:Name="RecordBtn" Style="{StaticResource GoldRoundButton}" Width="60" Height="60" Margin="0,0,0,18" HorizontalAlignment="Center" VerticalAlignment="Bottom" Click="Record_Click">
+            <Path Fill="{Binding Foreground, ElementName=RecordBtn}" Width="16" Height="22" Stretch="Uniform"
+                  Data="M12,14 C13.66,14 14.99,12.66 14.99,11 L15,5 C15,3.34 13.66,2 12,2 C10.34,2 9,3.34 9,5 V11 C9,12.66 10.34,14 12,14 Z M17.3,11 C17.3,14 14.76,16.1 12,16.1 C9.24,16.1 6.7,14 6.7,11 H5 C5,14.41 7.72,17.23 11,17.72 V21 H13 V17.72 C16.28,17.24 19,14.42 19,11 Z"/>
+          </Button>
+        </Grid>
       </Border>
 
       <!-- The selected note as a page, the player below it -->
@@ -494,6 +522,8 @@
             <Button x:Name="TitleSaveBtn" DockPanel.Dock="Left" Style="{StaticResource SaveButton}" Height="24" Padding="10,0" FontSize="12" Margin="16,0,0,9" VerticalAlignment="Bottom" Click="TitleSave_Click"/>
           </DockPanel>
           <Border Grid.Row="2" Width="44" Height="2" CornerRadius="1" Background="{DynamicResource Gold}" HorizontalAlignment="Left" Margin="0,12,0,16"/>
+          <!-- Behind the text: the dotted lines under corrections, which a click accepts. -->
+          <local:TranscriptMarks x:Name="Marks" Grid.Row="3" LineBrush="{DynamicResource Gold}"/>
           <TextBox x:Name="TranscriptBox" Grid.Row="3" Style="{StaticResource PageText}" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                    FontFamily="{StaticResource Serif}" FontSize="18" Block.LineHeight="29" VerticalContentAlignment="Top"
                    TextChanged="Transcript_Changed"/>
@@ -549,6 +579,34 @@
         <Image Source="Assets/Logo.png" Width="64" Height="64" Opacity="0.6" RenderOptions.BitmapScalingMode="HighQuality"/>
         <TextBlock x:Name="EmptyText" Margin="0,14,0,0" FontFamily="{StaticResource SerifDisplay}" FontSize="20" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center"/>
       </StackPanel>
+
+      <!-- A running recording lies over the note page -->
+      <Border x:Name="RecordPage" Grid.Column="2" Background="{DynamicResource Bg}" Opacity="0" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
+        <StackPanel Width="440" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <TextBlock x:Name="RecordName" FontSize="14" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center"/>
+          <TextBlock x:Name="RecordTime" Margin="0,6,0,4" FontFamily="{StaticResource SerifDisplay}" FontSize="64" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Center"/>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+            <Ellipse x:Name="RecordDot" Width="8" Height="8" Margin="0,1,8,0" VerticalAlignment="Center"/>
+            <TextBlock x:Name="RecordState" FontSize="14" Foreground="{DynamicResource Muted}"/>
+          </StackPanel>
+          <!-- Always takes its room, so nothing jumps when a warning comes or goes -->
+          <TextBlock x:Name="RecordWarning" Height="40" Margin="0,14,0,8" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource Danger}"/>
+          <local:LevelMeter x:Name="RecordLevels" Height="64" QuietBrush="{DynamicResource GoldQuiet}" LoudBrush="{DynamicResource Gold}" LineBrush="{DynamicResource Wave}"/>
+          <TextBlock x:Name="RecordStorage" Margin="0,16,0,0" FontSize="12" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center"/>
+          <Grid Width="330" Margin="0,30,0,8">
+            <Button x:Name="RecordDiscardBtn" Style="{StaticResource RimButton}" HorizontalAlignment="Left" Click="RecordDiscard_Click">
+              <Path Fill="{DynamicResource Accent}" Width="14" Height="18" Stretch="Uniform"
+                    Data="F0 M6,19 C6,20.1 6.9,21 8,21 H16 C17.1,21 18,20.1 18,19 V7 H6 Z M8,9 H16 V19 H8 Z M15.5,4 L14.5,3 H9.5 L8.5,4 H5 V6 H19 V4 Z"/>
+            </Button>
+            <Button x:Name="RecordPauseBtn" Style="{StaticResource GoldRoundButton}" Width="80" Height="80" HorizontalAlignment="Center" Click="RecordPause_Click">
+              <Path x:Name="RecordPauseIcon" Fill="{Binding Foreground, ElementName=RecordPauseBtn}" Height="24" Stretch="Uniform"/>
+            </Button>
+            <Button x:Name="RecordStopBtn" Style="{StaticResource RimButton}" HorizontalAlignment="Right" Click="RecordStop_Click">
+              <Path Stroke="{DynamicResource Accent}" StrokeThickness="2" Data="M0,6 L5,11 L16,0"/>
+            </Button>
+          </Grid>
+        </StackPanel>
+      </Border>
     </Grid>
 
     <!-- Status line: folder with Drive cloud and refresh on the left; processing state, auto-transcribe and the three lights on the right -->

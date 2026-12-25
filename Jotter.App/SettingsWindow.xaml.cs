@@ -6,7 +6,7 @@ using Jotter.Core;
 namespace Jotter.App;
 
 /// <summary>
-/// Settings dialog with a menu on the left (general, recordings, transcription, online services with the
+/// Settings dialog with a menu on the left (general, files, tuning, transcription, online services with the
 /// provider access below it). Works on a copy until OK is pressed. The window only lays out the controls; what they offer and
 /// how they become settings is in <see cref="SettingsForm"/>.
 /// </summary>
@@ -22,6 +22,7 @@ public partial class SettingsWindow : Window
     readonly TextBlock cacheBadge = new() { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), IsHitTestVisible = false };
 
     readonly ComboBox UiBox = new(), ThemeBox = new(), CloseBusyBox = new() { MinWidth = 220 }, SpeechBox = new(), ModelBox = new(), DeviceBox = new(), PruneUnitBox = new() { Width = 100 };
+    readonly ComboBox MicrophoneBox = new(), QualityBox = new(), SampleRateBox = new(), BitRateBox = new();
     readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), OriginalsInDriveBox = new(), PruneBox = new(), UpdateBox = new(), LlmBox = new(), ConfirmDeleteBox = new(), NormalizeBox = new(), TrimBox = new(), DeclickBox = new();
     readonly TextBox FolderBox = new() { IsReadOnly = true }, BackupFolderBox = new() { IsReadOnly = true };
     readonly TextBox PruneValueBox = new() { Width = 54, MaxLength = 4, TextAlignment = TextAlignment.Right, Margin = new Thickness(8, 0, 8, 0) };
@@ -66,8 +67,9 @@ public partial class SettingsWindow : Window
 
         api = new ApiPage(Result.Api, Result.FallbackMode);
         AddPage("PageGeneral", GeneralPage());
-        AddPage("PageRecordings", RecordingsPage());
-        recordingsPageIndex = Nav.Items.Count - 1;
+        AddPage("PageFiles", FilesPage());
+        filesPageIndex = Nav.Items.Count - 1;
+        AddPage("PageTuning", TuningPage());
         AddPage("PageTranscription", TranscriptionPage());
         AddPage("PageOnline", api);
         AddPage("PageAccess", api.Access, sub: true);
@@ -85,8 +87,8 @@ public partial class SettingsWindow : Window
         Nav.SelectedIndex = 0;
         if (openDrive)
         {
-            // Opened from the cloud icon: straight to the Google Drive dialog (its button is on the recordings page).
-            ShowPage(recordingsPageIndex);
+            // Opened from the cloud icon: straight to the Google Drive dialog (its button is on the files page).
+            ShowPage(filesPageIndex);
             ContentRendered += (_, _) => { if (!driveOpened) { driveOpened = true; Drive_Click(this, new RoutedEventArgs()); } };
         }
     }
@@ -115,7 +117,7 @@ public partial class SettingsWindow : Window
 
     void Close_Click(object sender, RoutedEventArgs e) => DialogResult = false;
 
-    int recordingsPageIndex;
+    int filesPageIndex;
     StackPanel? closeBusyRow;
     TextBlock? closeBusyLabel;
     bool driveOpened;
@@ -224,7 +226,7 @@ public partial class SettingsWindow : Window
         finally { b.IsEnabled = true; }
     }
 
-    StackPanel RecordingsPage()
+    StackPanel FilesPage()
     {
         var page = new StackPanel();
         page.Group(Strings.Get("AudioFolder"));
@@ -261,14 +263,6 @@ public partial class SettingsWindow : Window
         DeleteOldValueBox.LostFocus += (_, _) => ClampDeleteOld();
         DeleteOldUnitBox.SelectionChanged += (_, _) => ClampDeleteOld();
 
-        page.Group(Strings.Get("GroupProcessing"));
-        page.Check(NormalizeBox, Strings.Get("NormalizeAudio"));
-        NormalizeBox.IsChecked = Result.NormalizeAudio;
-        page.Check(TrimBox, Strings.Get("TrimSilence"));
-        TrimBox.IsChecked = Result.TrimSilence;
-        page.Check(DeclickBox, Strings.Get("DeclickAudio"), Strings.Get("DeclickAudioTip"));
-        DeclickBox.IsChecked = Result.DeclickAudio;
-
         page.Group(Strings.Get("GroupBackup"));
         page.Check(BackupBox, Strings.Get("BackupOriginals"), Strings.Get("BackupOriginalsTip"));
         var backupBrowse = new Button { Content = Strings.Get("Browse") };
@@ -293,6 +287,61 @@ public partial class SettingsWindow : Window
         BackupFolderBox.Text = form.BackupFolderText;
         return page;
     }
+
+    /// <summary>How recordings are made on this PC, and what happens to every new one.</summary>
+    StackPanel TuningPage()
+    {
+        var page = new StackPanel();
+        page.Group(Strings.Get("GroupRecording"));
+        Fill(MicrophoneBox, form.Microphones(PlatformServices.Windows.Recorder), Result.Microphone);
+        page.Row(Strings.Get("Microphone"), MicrophoneBox);
+        page.Row(Strings.Get("SoundQuality"), QualityBox, Strings.Get("Tip.SoundQuality"));
+        Fill(SampleRateBox, SettingsForm.SampleRates, Result.RecordSampleRate.ToString());
+        page.Row(Strings.Get("SampleRate"), SampleRateBox);
+        Fill(BitRateBox, SettingsForm.BitRates, Result.RecordBitRate.ToString());
+        page.Row(Strings.Get("BitRate"), BitRateBox);
+        sizeNote = page.Note("", "Accent");
+        ShowQuality();
+        // The level sets both values below it; changing one of them by hand shows "Custom".
+        QualityBox.SelectionChanged += (_, _) =>
+        {
+            if (showingQuality || QualityBox.SelectedItem == null) return;
+            var level = RecordingFormat.Levels.FirstOrDefault(l => l.Id == Pick(QualityBox));
+            if (level.Id == null) return;
+            showingQuality = true;
+            Select(SampleRateBox, level.SampleRate.ToString()); Select(BitRateBox, level.BitRate.ToString());
+            showingQuality = false;
+            ShowQuality();
+        };
+        SampleRateBox.SelectionChanged += (_, _) => ShowQuality();
+        BitRateBox.SelectionChanged += (_, _) => ShowQuality();
+
+        page.Group(Strings.Get("GroupProcessing"));
+        page.Check(NormalizeBox, Strings.Get("NormalizeAudio"));
+        NormalizeBox.IsChecked = Result.NormalizeAudio;
+        page.Check(TrimBox, Strings.Get("TrimSilence"));
+        TrimBox.IsChecked = Result.TrimSilence;
+        page.Check(DeclickBox, Strings.Get("DeclickAudio"), Strings.Get("DeclickAudioTip"));
+        DeclickBox.IsChecked = Result.DeclickAudio;
+        return page;
+    }
+
+    bool showingQuality;
+    TextBlock sizeNote = null!;
+
+    /// <summary>The level that fits the two values, and what an hour takes with them.</summary>
+    void ShowQuality()
+    {
+        if (showingQuality) return;
+        showingQuality = true;
+        var level = RecordingFormat.LevelOf(int.Parse(Pick(SampleRateBox)), int.Parse(Pick(BitRateBox)));
+        QualityBox.Items.Clear();
+        Fill(QualityBox, SettingsForm.SoundLevels(level), level);
+        showingQuality = false;
+        sizeNote.Text = SettingsForm.SizeNote(int.Parse(Pick(BitRateBox)));
+    }
+
+    static void Select(ComboBox box, string code) => box.SelectedItem = box.Items.Cast<ComboBoxItem>().First(i => (string)i.Tag == code);
 
     StackPanel TranscriptionPage()
     {
@@ -449,7 +498,8 @@ public partial class SettingsWindow : Window
             SpeechLanguage: Pick(SpeechBox), WhisperModel: Pick(ModelBox), WhisperDevice: Pick(DeviceBox),
             UseLlm: LlmBox.IsChecked == true, CheckModelUpdates: UpdateBox.IsChecked == true,
             CheckForUpdates: UpdateCheckBox.IsChecked == true, UpdateChannel: Pick(ChannelBox),
-            AutoUpdate: AutoUpdateBox.IsChecked == true, UpdatePopup: PopupBox.IsChecked == true));
+            AutoUpdate: AutoUpdateBox.IsChecked == true, UpdatePopup: PopupBox.IsChecked == true,
+            Microphone: Pick(MicrophoneBox), RecordSampleRate: int.Parse(Pick(SampleRateBox)), RecordBitRate: int.Parse(Pick(BitRateBox))));
         try { PlatformServices.Autostart.Set(AutoBox.IsChecked == true); }
         catch (Exception ex) { Log.Error("Run at startup could not be changed", ex); JotterMessage.Show(this, ex.Message, "Jotter", MessageBoxButton.OK); }
         DialogResult = true;

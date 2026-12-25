@@ -7,7 +7,6 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import app.jotter.core.AppTheme
-import android.os.Build
 import app.jotter.core.OldRecordings
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.res.pluralStringResource
@@ -104,7 +103,6 @@ import app.jotter.core.ApiProvider
 import app.jotter.core.ModelCatalog
 import app.jotter.core.BackupPrune
 import app.jotter.core.NoteNaming
-import app.jotter.data.FORMATS
 import app.jotter.data.MicPreset
 import app.jotter.data.SAMPLE_RATES
 import app.jotter.data.BIT_RATES
@@ -193,15 +191,6 @@ fun TuningSettings(state: UiState, vm: MainViewModel) {
             color = MaterialTheme.colorScheme.primary,
         )
         Note(R.string.quality_hint)
-        HorizontalDivider()
-        Choice(
-            stringResource(R.string.audio_format), s.format,
-            FORMATS.map { it to formatName(it) },
-        ) { v -> vm.updateSettings { it.copy(format = v) } }
-        if (s.format == "ogg") Note(R.string.opus_not_processed)
-        if (s.format == "ogg" && Build.VERSION.SDK_INT < 29) {
-            Text(stringResource(R.string.opus_needs_android10), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        }
     }
 }
 
@@ -211,7 +200,6 @@ fun ProcessingSettings(state: UiState, vm: MainViewModel) {
     val s = state.settings
     Page {
         Note(R.string.processing_intro)
-        if (s.format == "ogg") Note(R.string.opus_not_processed)
         SwitchRow(stringResource(R.string.declick_audio), s.declickAudio, stringResource(R.string.declick_audio_note)) { v -> vm.updateSettings { it.copy(declickAudio = v) } }
         SwitchRow(stringResource(R.string.normalize_audio), s.normalizeAudio, stringResource(R.string.normalize_audio_note)) { v -> vm.updateSettings { it.copy(normalizeAudio = v) } }
         SwitchRow(stringResource(R.string.trim_silence), s.trimSilence, stringResource(R.string.trim_silence_note)) { v -> vm.updateSettings { it.copy(trimSilence = v) } }
@@ -247,9 +235,6 @@ private fun qualityName(q: SoundQuality) = stringResource(
         SoundQuality.Low -> R.string.quality_low
     },
 )
-
-@Composable
-private fun formatName(id: String) = stringResource(if (id == "ogg") R.string.format_ogg else R.string.format_m4a)
 
 @Composable
 fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit) {

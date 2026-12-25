@@ -106,6 +106,7 @@ import app.jotter.ui.RecordButton
 import app.jotter.ui.RecordNotices
 import app.jotter.ui.RecordScreen
 import app.jotter.ui.Serif
+import app.jotter.ui.TranscriptField
 import app.jotter.ui.formatDuration
 import app.jotter.ui.rememberRecordStarter
 import android.content.ActivityNotFoundException
@@ -113,16 +114,12 @@ import android.content.Intent
 import android.os.TransactionTooLargeException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Surface
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import java.time.Instant
@@ -708,18 +705,9 @@ private fun NoteDetail(
                 }
             }
         }
-        BasicTextField(
-            value = text,
-            onValueChange = onEdit,
-            modifier = Modifier.widthIn(max = if (roomy) 760.dp else Dp.Unspecified).fillMaxWidth().weight(1f).semantics { contentDescription = transcriptLabel },
-            textStyle = transcriptStyle,
-            cursorBrush = SolidColor(Gold),
-            decorationBox = { field ->
-                Box {
-                    if (text.isEmpty()) Text(transcriptLabel, style = transcriptStyle, color = muted)
-                    field()
-                }
-            },
+        TranscriptField(
+            text, onEdit, noteKey = state.selectedKey, style = transcriptStyle, label = transcriptLabel,
+            modifier = Modifier.widthIn(max = if (roomy) 760.dp else Dp.Unspecified).fillMaxWidth().weight(1f),
         )
         if (text != state.transcript) {
             Button(onClick = { vm.saveTranscript(text) }, Modifier.align(Alignment.End).padding(vertical = 8.dp)) { Text(stringResource(R.string.save)) }

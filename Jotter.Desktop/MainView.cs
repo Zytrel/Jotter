@@ -127,6 +127,14 @@ public interface IMainView
     void ShowSeek(TimeSpan position, TimeSpan total);
     void ShowSpeed(double speed);
 
+    // ---- Recording ----
+
+    /// <summary>The page of a running recording takes the place of the open note, and the list steps back; null brings both back.</summary>
+    void ShowRecording(RecordingView? recording);
+    /// <summary>Ten times a second while a recording runs.</summary>
+    /// <param name="levels">The loudest moment of each tenth of a second, 0 to 1, newest last.</param>
+    void ShowRecordingLevel(string time, float[] levels, string storageLeft);
+
     // ---- Questions and dialogs ----
 
     /// <param name="owned">False: the question does not belong to the window (it may be hidden in the tray).</param>

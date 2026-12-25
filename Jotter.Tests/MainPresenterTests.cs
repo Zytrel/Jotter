@@ -96,6 +96,192 @@ public class MainPresenterTests : IDisposable
     static IHostLink Hears(string text) => new HostedModelTests.FakeHost((_, _, _) =>
         Task.FromResult(new HostMessage { Op = "result", Text = text, Model = nameof(GgmlType.Small) }));
 
+    // ---- Recording ----
+
+    /// <summary>The timer of the level display; the player has one with the same interval, made before it.</summary>
+    TestTimer LevelTimer => ui.Timers.Last(t => t.Interval == TimeSpan.FromMilliseconds(RecordingSession.LevelMs));
+
+    [Fact] public void A_recording_becomes_a_new_note_that_is_open() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        p.PlayPause();
+        await p.StartRecordingAsync();
+        Assert.False(view.Playing);
+        Assert.Equal(RecordingState.Running, view.Recording!.State);
+        Assert.Null(view.Recording.Warning);
+        Assert.True(platform.Mic.Awake);
+        Assert.Contains(Strings.Get("Recording"), platform.Tray.Tooltip);
+        var mic = Assert.Single(platform.Mic.Opened);
+        Assert.Equal(("", 44_100), (mic.Id, mic.SampleRate));
+        mic.Hear(12);
+        LevelTimer.Fire();
+        Assert.Equal("00:12", view.Level.Time);
+        Assert.Equal(120, view.Level.Levels.Length);
+        Assert.Equal([Dentist + ".m4a", Dentist + ".txt"], Files());   // nothing in the audio folder while it runs
+        p.TogglePauseRecording();
+        Assert.Equal(RecordingState.Paused, view.Recording.State);
+        mic.Hear(5);
+        p.TogglePauseRecording();
+        LevelTimer.Fire();
+        Assert.Equal("00:12", view.Level.Time);
+
+        await p.StopRecordingAsync();
+        await TestUi.Until(() => view.Recording == null, "the recording page closes");
+        var name = view.Notes[0];
+        Assert.Matches(@"^\d{4}-\d\d-\d\d \d{4}$", name);
+        Assert.Equal(name, view.SelectedNote);
+        Assert.Equal("12.0 s at 128000", File.ReadAllText(Path.Combine(folder, name + ".m4a")));
+        Assert.False(platform.Mic.Awake);
+        Assert.True(mic.Disposed);
+        Assert.False(LevelTimer.IsEnabled);
+        Assert.Empty(view.Asked);
+    });
+
+    [Fact] public void A_second_click_does_not_start_a_second_recording() => ui.Run(async () =>
+    {
+        var p = await StartAsync();
+        await Task.WhenAll(p.StartRecordingAsync(), p.StartRecordingAsync());
+        await p.StartRecordingAsync();
+        Assert.Single(platform.Mic.Opened);
+        await p.StopRecordingAsync();
+    });
+
+    [Fact] public void The_bin_asks_and_then_leaves_nothing() => ui.Run(async () =>
+    {
+        var p = await StartAsync();
+        await p.StartRecordingAsync();
+        platform.Mic.Opened[0].Hear(3);
+        view.Confirm = (false, false);
+        await p.DiscardRecordingAsync();
+        Assert.Equal([Strings.Get("DiscardRecording")], view.Confirmed);
+        Assert.NotNull(view.Recording);
+        view.Confirm = (true, false);
+        await p.DiscardRecordingAsync();
+        Assert.Null(view.Recording);
+        Assert.Empty(Files());
+        Assert.Empty(Directory.GetFiles(Path.Combine(data, "recording")));
+    });
+
+    [Fact] public void A_microphone_that_is_unplugged_ends_the_recording_and_saves_it() => ui.Run(async () =>
+    {
+        var p = await StartAsync();
+        await p.StartRecordingAsync();
+        platform.Mic.Opened[0].Hear(3);
+        platform.Mic.Opened[0].Unplug();
+        await TestUi.Until(() => view.Asked.Count > 0, "Jotter says why the recording ended");
+        Assert.Equal([Strings.Get("RecordEndedMicrophone")], view.Asked);
+        Assert.Null(view.Recording);
+        Assert.Equal("3.0 s at 128000", File.ReadAllText(Path.Combine(folder, Assert.Single(Files()))));
+    });
+
+    [Fact] public void Without_a_microphone_Jotter_says_so() => ui.Run(async () =>
+    {
+        platform.Mic.All.Clear();
+        var p = await StartAsync();
+        await p.StartRecordingAsync();
+        Assert.Equal([Strings.Get("RecordFailed")], view.Asked);
+        Assert.Null(view.Recording);
+        Assert.False(platform.Mic.Awake);
+    });
+
+    [Fact] public void The_chosen_microphone_and_quality_are_used_and_a_missing_one_is_replaced_visibly() => ui.Run(async () =>
+    {
+        settings.Microphone = "usb"; settings.MicrophoneName = "USB microphone"; settings.RecordSampleRate = 48_000; settings.RecordBitRate = 192_000;
+        var p = await StartAsync();
+        await p.StartRecordingAsync();
+        Assert.Equal(("usb", 48_000), (platform.Mic.Opened[0].Id, platform.Mic.Opened[0].SampleRate));
+        platform.Mic.Opened[0].Hear(1);
+        await p.StopRecordingAsync();
+        await TestUi.Until(() => view.Recording == null, "saved");
+        Assert.Equal("1.0 s at 192000", File.ReadAllText(Path.Combine(folder, Assert.Single(Files()))));
+
+        platform.Mic.All = [new("built-in", "Built-in")];
+        await p.StartRecordingAsync();
+        Assert.Equal("", platform.Mic.Opened[1].Id);
+        Assert.Equal(Strings.Get("MicrophoneMissing", "USB microphone"), view.Recording!.Warning);
+        platform.Mic.Opened[1].Hear(11, 0);
+        LevelTimer.Fire();
+        Assert.Equal(Strings.Get("NoSound"), view.Recording.Warning);
+        await p.StopRecordingAsync();
+    });
+
+    [Fact] public void Closing_Jotter_saves_a_running_recording_first() => ui.Run(async () =>
+    {
+        var p = await StartAsync();
+        await p.StartRecordingAsync();
+        platform.Mic.Opened[0].Hear(2);
+        Assert.True(await p.ClosingAsync());
+        Assert.Equal("2.0 s at 128000", File.ReadAllText(Path.Combine(folder, Assert.Single(Files()))));
+    });
+
+    [Fact] public void The_installer_ends_Jotter_with_the_recording_saved() => ui.Run(async () =>
+    {
+        var p = await StartAsync();
+        await p.StartRecordingAsync();
+        platform.Mic.Opened[0].Hear(2);
+        await p.QuitAsync();
+        Assert.True(view.Closed);
+        Assert.Single(Files());
+    });
+
+    [Fact] public void In_the_tray_the_recording_goes_on() => ui.Run(async () =>
+    {
+        settings.CloseAction = "tray";
+        var p = await StartAsync();
+        await p.StartRecordingAsync();
+        Assert.False(await p.ClosingAsync());
+        Assert.False(view.IsVisible);
+        Assert.Equal([Strings.Get("TrayHintRecording")], platform.Tray.Hints);
+        Assert.False(platform.Mic.Opened[0].Disposed);
+        platform.Mic.Opened[0].Hear(2);
+        await p.StopRecordingAsync();
+        Assert.Single(Files());
+    });
+
+    [Fact] public void A_recording_that_a_crash_cut_off_is_saved_at_the_next_start() => ui.Run(async () =>
+    {
+        var p = await StartAsync();
+        await p.StartRecordingAsync();
+        platform.Mic.Opened[0].Hear(5);
+        p.Closed();   // the window is gone without a word: only the file was closed
+        Assert.Empty(Files());
+        await StartAsync();
+        await TestUi.Until(() => view.Asked.Count > 0, "Jotter tells about the recovered recording");
+        var name = Path.GetFileNameWithoutExtension(Assert.Single(Files()));
+        Assert.Equal([Strings.Get("RecordRecovered", name)], view.Asked);
+        Assert.Contains(name, view.Notes);
+    });
+
+    [Fact] public void A_recording_that_cannot_be_saved_is_kept() => ui.Run(async () =>
+    {
+        var p = await StartAsync();
+        await p.StartRecordingAsync();
+        platform.Mic.Opened[0].Hear(2);
+        Directory.Move(folder, folder + "-away");
+        await p.StopRecordingAsync();
+        await TestUi.Until(() => view.Asked.Count > 0, "Jotter says that it could not be saved");
+        Assert.Null(view.Recording);
+        Assert.Single(Directory.GetFiles(Path.Combine(data, "recording"), "*.wav"));
+        Directory.Move(folder + "-away", folder);
+        await StartAsync();
+        await TestUi.Until(() => Files().Length == 1, "it is saved at the next start");
+    });
+
+    [Fact] public void Without_a_folder_the_record_button_asks_for_one() => ui.Run(async () =>
+    {
+        settings.Folder = "";
+        var p = await StartAsync();
+        view.PickedFolder = folder;
+        await p.StartRecordingAsync();
+        Assert.Equal(folder, settings.Folder);
+        Assert.Empty(platform.Mic.Opened);
+        await p.StartRecordingAsync();
+        Assert.Single(platform.Mic.Opened);
+        await p.StopRecordingAsync();
+    });
+
     // ---- The list and the open note ----
 
     [Fact] public void The_notes_of_the_folder_are_listed_newest_first() => ui.Run(async () =>

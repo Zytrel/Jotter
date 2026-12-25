@@ -190,7 +190,7 @@
     <string name="drive_sign_in_needed">please sign in again</string>
     <string name="refresh">Refresh</string>
     <string name="settings_tuning">Tuning</string>
-    <string name="settings_tuning_summary">Mic preset, sound quality, format</string>
+    <string name="settings_tuning_summary">Mic preset, sound quality</string>
     <string name="mic_preset">Mic preset</string>
     <string name="preset_voice">Voice notes</string>
     <string name="preset_meeting">Meetings and lectures</string>
@@ -233,10 +233,6 @@
     <string name="credit_whisper">Speech recognition model by OpenAI, run by the cloud service you choose</string>
     <string name="credit_libraries">Open-source libraries under the Apache License 2.0</string>
     <string name="about_warranty">Jotter is free software under the GNU General Public License, version 3 or later. It comes with no warranty.</string>
-    <string name="audio_format">Format</string>
-    <string name="format_m4a">AAC (.m4a)</string>
-    <string name="format_ogg">Opus (.ogg, Android 10+)</string>
-    <string name="opus_needs_android10">This device cannot record Opus. Jotter records in AAC instead.</string>
     <string name="destination_folder">Destination folder</string>
     <string name="default_file_name">Default file name</string>
     <string name="recently_deleted">Recently deleted</string>
@@ -282,7 +278,6 @@
     <string name="cloud_pending">Waiting for the cloud service</string>
     <string name="cloud_error">Cloud processing failed</string>
     <string name="cache_only">Cache only</string>
-    <string name="opus_not_processed">Opus (.ogg) recordings stay as they are: de-click, normalize and trim only work on AAC (.m4a) recordings.</string>
     <string name="audio_error_changed">The recording changed. Open it again.</string>
     <string name="audio_error_no_original">There is no original of this recording on this phone.</string>
     <string name="audio_error_original_gone">The original “%1$s” is no longer in the Backup folder.</string>
