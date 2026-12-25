@@ -1022,7 +1022,7 @@ public class MainWindowTests(WpfApp app)
         microphone.Hear(3, 0);
         Ui.Click(w.RecordStopBtn);
         await Ui.Until(() => s.Files().Any(f => f.Contains("dentist") && f.EndsWith(".txt")) && w.ProgressStrip.Visibility == Visibility.Collapsed, "the recording is transcribed", 60);
-        Assert.True(whenHeard is { Normalized: true, Trimmed: true }, $"Run {run}: transcribed before the audio was processed ({whenHeard}). " + File.ReadAllText(Path.Combine(app.Root, "jotter.log"))[^4000..]);
+        Assert.True(whenHeard is { Normalized: true, Trimmed: true }, $"Run {run}: transcribed before the audio was processed ({whenHeard}). ");
         Assert.InRange(seconds, 3.5, 6);   // the trimmed recording was heard, not the 10 seconds that were recorded
     }, 120);
 
@@ -1035,10 +1035,10 @@ public class MainWindowTests(WpfApp app)
             string wav = Path.Combine(dir, "a.wav"), file = Path.Combine(dir, what + ".m4a");
             Wav.WriteTone(wav, 8, 44_100);
             await Task.Run(() => new WindowsRecorder().EncodeM4a(wav, file, 128_000));
-            string Replace()
+            string Replace()   // free, open but may be renamed, or locked
             {
-                var other = file + ".tmp"; File.Copy(file, other, true);
-                try { File.Move(other, file, true); return "ok"; } catch (Exception ex) { return ex.GetType().Name; }
+                try { using var f = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return "ok"; } catch (IOException) { }
+                try { File.Move(file, file + ".x"); File.Move(file + ".x", file); return "HELD(share delete)"; } catch (Exception ex) { return "HELD " + ex.GetType().Name; }
             }
             report.Append(what + ": fresh " + await Task.Run(Replace));
             try { await read(file); } catch (Exception ex) { report.Append(" [" + ex.Message + "]"); }
@@ -1046,6 +1046,8 @@ public class MainWindowTests(WpfApp app)
             GC.Collect(); await Task.Run(GC.WaitForPendingFinalizers);
             report.AppendLine(", gc " + await Task.Run(Replace));
         }
+        report.AppendLine(Environment.OSVersion.ToString());
+        await Try("reader-open", async f => { using var r = new NAudio.Wave.MediaFoundationReader(f); r.Read(new byte[4096], 0, 4096); report.Append(" [while open: " + await Task.Run(() => { try { File.Copy(f, f + ".t", true); File.Move(f + ".t", f, true); return "replaced"; } catch (Exception ex) { return ex.GetType().Name; } }) + "]"); });
         await Try("ui-duration", f => { new NAudioPlayer().Duration(f); return Task.CompletedTask; });
         await Try("pool-duration", f => Task.Run(() => new NAudioPlayer().Duration(f)));
         await Try("pool-analyze", f => Task.Run(() => AudioTools.Analyze(f, 41, () => false, true, true)));
@@ -1053,6 +1055,41 @@ public class MainWindowTests(WpfApp app)
         await Try("pool-cancel-third", f => Task.Run(() => { var n = 0; AudioTools.Analyze(f, 41, () => ++n > 3, true, true); }));
         await Try("pool-aside", f => Task.Run(() => AudioTools.Analyze(f, 41, () => false, true, true, true)));
         await Try("props", f => Task.Run(() => AudioTools.BitRateOf(f)));
+        foreach (var slow in new[] { 0, 1, 2 })
+        {
+            using var s = new Session(app);
+            s.Settings.AutoTranscribe = s.Settings.NormalizeAudio = s.Settings.TrimSilence = s.Settings.DeclickAudio = true;
+            s.Platform.Helper = () => Session.Hears("Call the dentist tomorrow morning.");
+            var states = new List<string>();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var stop = false;
+            var watch = Task.Run(async () =>
+            {
+                while (!stop)
+                {
+                    foreach (var f in Directory.GetFiles(s.Folder, "*.m4a"))
+                    {
+                        var state = "free";
+                        try { using var x = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); }
+                        catch (Exception ex) { state = "cannot read " + ex.GetType().Name; }
+                        try { using var x = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.None); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { state = "HELD"; }
+                        lock (states) if (states.Count == 0 || !states[^1].EndsWith(state)) states.Add($"{clock.ElapsedMilliseconds} {state}");
+                    }
+                    await Task.Delay(20);
+                }
+            });
+            var w = await s.Start();
+            Ui.Click(w.RecordBtn);
+            await Ui.Until(() => w.RecordPage.Opacity == 1, "the recording page has faded in");
+            var microphone = s.Platform.Recorder.Opened[^1];
+            for (var i = 0; i < 2000 * (1 + slow); i++) microphone.Hear(0.002, (short)(i % 200 > 150 ? 0 : i % 2 == 0 ? 1500 : -1500));
+            Ui.Click(w.RecordStopBtn);
+            await Ui.Until(() => s.Files().Any(f => f.Contains("dentist") && f.EndsWith(".txt")) && w.ProgressStrip.Visibility == Visibility.Collapsed, "transcribed", 60);
+            await Task.Delay(1000);
+            stop = true; await watch;
+            report.AppendLine($"run {slow}: " + string.Join(", ", states));
+        }
+        report.AppendLine(string.Join("\n", File.ReadAllLines(Path.Combine(app.Root, "jotter.log")).Where(l => l.Contains("ormaliz") || l.Contains("Audio edited") || l.Contains("saved"))));
         Assert.Fail("PROBE\n" + report);
     }, 120);
 
