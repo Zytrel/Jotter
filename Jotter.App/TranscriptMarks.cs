@@ -149,15 +149,17 @@ public sealed class TranscriptMarks : FrameworkElement
         using var dc = drawing.RenderOpen();
         var pen = new Pen(LineBrush, 2) { DashStyle = new DashStyle([0, 2], 0), DashCap = PenLineCap.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         pen.Freeze();
+        // Below the letters: a fixed step under the line they stand on.
+        var baseline = box == null ? 0 : box.FontFamily.Baseline * box.FontSize;
         foreach (var p in pieces)
         {
+            var y = p.Area.Top + baseline + 5;
             if (p.Passage == hover)
             {
                 dc.PushOpacity(HoverOpacity);
-                dc.DrawRoundedRectangle(LineBrush, null, new Rect(p.Area.Left - 3, p.Area.Top + 1, p.Area.Width + 6, Math.Max(0, p.Area.Height - 2)), 4, 4);
+                dc.DrawRoundedRectangle(LineBrush, null, new Rect(p.Area.Left - 3, p.Area.Top - 1, p.Area.Width + 6, y + 4 - p.Area.Top), 4, 4);
                 dc.Pop();
             }
-            var y = p.Area.Bottom - 4;
             dc.DrawLine(pen, new Point(p.Area.Left + 1, y), new Point(p.Area.Right - 1, y));
         }
     }
