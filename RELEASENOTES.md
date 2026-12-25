@@ -30,12 +30,9 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: while the app is open it looks at Google Drive every 2 minutes, like Windows, so changes from other devices show without leaving the app. With nothing new on Drive this is one small request.
 - Android: in the background the app syncs with Google Drive about every 30 minutes instead of once an hour.
 - Android: the list of recordings is there right away when the app starts, instead of filling in after a moment. What changed while the app was closed shows a moment later.
-- Watch: with "Full sync" and many recordings, the list is rebuilt faster after a change, for example when the player closes.
-- Watch: with "Full sync", the phone sends titles and transcripts of many recordings bundled in a few messages instead of one per recording, so the first listing arrives faster. Needs the new phone and watch app; with only one of them updated it works as before.
 - Watch: the bin beside the record button is gold again, in the app and on the tile; it is red only where it asks to be confirmed.
 - Windows and Android: the bars of the waveform are softly shaded: full in the middle, fading out towards the top and bottom. Quiet parts stay as visible as before.
 - Watch: at the end of a recording the ring in the player softly runs out at the top instead of jumping back.
-- Watch: while the audio comes from the phone, the circling ring now flows into the position ring when playback starts instead of vanishing.
 - Android: the buttons for 5 seconds back and forward in the player are grey like the icons at the top of the note.
 
 ### Fixed
@@ -53,7 +50,6 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: the note you have open stays open when it gets another name meanwhile, from a run or from another device. What you typed in it stays and can be saved. Until now the page closed, and typed changes could no longer be saved.
 - Android: the recordings no longer all turn unread after the audio folder could not be read for a moment.
 - Android: a recording from the watch or from the phone that is being written into the audio folder when the app ends no longer leaves a cut-off file there, and it does not show up twice afterwards.
-- Watch: the question when switching "Full sync" off has an X that cancels. Until now both buttons switched it off and recordings left the watch either way.
 - Windows: the note list no longer flickers when a recording is deleted, added or renamed, and the open note stays as it is meanwhile.
 
 ## 1.1.4-Alpha2 (2026-12-24)
