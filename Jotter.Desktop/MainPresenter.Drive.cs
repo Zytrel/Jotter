@@ -150,12 +150,36 @@ public sealed partial class MainPresenter
     string? driveError;        // the last Drive sync failed (offline, signed out, ...): the cloud icon shows it
     bool driveManualSync;      // the user pressed the sync button: a failure is also shown in the strip once
 
-    /// <summary>The refresh button. False during a run: it syncs at its start and end.</summary>
+    bool refreshWaiting;   // the refresh button was clicked during a sync: its run follows that one
+
+    /// <summary>
+    /// The refresh button, to be followed by <see cref="RefreshNowAsync"/>. False while a run works on recordings: it syncs at its
+    /// start and end. With Auto-transcribe on, the click also takes up what no run starts by itself: recordings that waited when the
+    /// user cancelled, and everything after a model that could not be loaded. Recordings known to hold no speech stay left out.
+    /// </summary>
     public bool BeginManualRefresh()
     {
-        if (scanning) return false;
+        if (scanning && (autoPaused || !syncOnly || actionWaiting || refreshWaiting)) return false;
         driveManualSync = settings.Drive.Usable;
+        if (!autoPaused) { cancelledFiles = new(); modelLoadBlocked = false; }
         return true;
+    }
+
+    /// <summary>The run the refresh button asked for. A sync on the way is waited for; when that turns into a run over the recordings, it does the work.</summary>
+    public async Task RefreshNowAsync()
+    {
+        refreshWaiting = true;
+        try
+        {
+            while (scanning)
+            {
+                if (!syncOnly) return;
+                idle ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                await idle.Task;
+            }
+        }
+        finally { refreshWaiting = false; }
+        await ScanAndProcessAsync();
     }
 
     void ShowDriveWarning(string text)
