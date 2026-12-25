@@ -484,6 +484,16 @@ public class MainWindowTests(WpfApp app)
         Assert.DoesNotContain("Tray activity icons could not be created", File.ReadAllText(Path.Combine(app.Root, "jotter.log")));
     }, 60);
 
+    [Fact] public void The_tray_fade_turns_back_softly_when_the_work_ends()
+    {
+        Assert.Equal(0.7, NotifyIconTray.TurnBack(0.3), 6);    // on the way to gold: back from the same shade
+        Assert.Equal(0.1, NotifyIconTray.TurnBack(0.1), 6);    // just begun: the round is shown whole
+        Assert.Equal(0.8, NotifyIconTray.TurnBack(0.8), 6);    // already on the way back: goes on
+        // The shade is the same before and after the turn, so nothing jumps.
+        static double Shade(double phase) => 0.5 - 0.5 * Math.Cos(2 * Math.PI * phase);
+        for (var p = 0.0; p < 1; p += 0.01) Assert.Equal(Shade(p), Shade(NotifyIconTray.TurnBack(p)), 6);
+    }
+
     /// <summary>
     /// Every picture of the tray fade as the app makes it, in the order of the fade, drawn the way Windows draws an icon:
     /// one strip per taskbar colour and icon size, written to JOTTER_UITEST_SHOTS. Step 0 is the icon the tray shows at rest.
