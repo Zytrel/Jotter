@@ -265,7 +265,7 @@ private fun Levels(levels: List<Float>) {
     val line = Wave
     val quiet = GoldQuiet
     val gold = Gold
-    Canvas(Modifier.fillMaxWidth().height(64.dp)) {
+    Canvas(Modifier.fillMaxWidth().height(64.dp).waveFade(used = 0.85f)) {
         val middle = size.height / 2
         val step = 4.dp.toPx()
         val gap = 1.5.dp.toPx()

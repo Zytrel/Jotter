@@ -211,7 +211,8 @@ private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSe
                 detectHorizontalDragGestures { change, _ ->
                     if (active) { change.consume(); seek((change.position.x / size.width).coerceIn(0f, 1f)) }
                 }
-            },
+            }
+            .waveFade(used = 0.85f),
     ) {
         val step = 4.dp.toPx()
         val gap = 1.5.dp.toPx()
