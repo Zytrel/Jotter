@@ -95,7 +95,7 @@ object WatchReturn {
                         val file = files.getValue(name)
                         copies.addListed(
                             java.util.UUID.randomUUID().toString(), node, name, store.treeUri,
-                            WatchCopy.startedOf(name, file.modified, java.time.ZoneId.systemDefault()), durationOf(file.file),
+                            WatchCopy.startedOf(name, file.modified, java.time.ZoneId.systemDefault()), durationOf(file),
                         )
                     }
                 }
@@ -123,7 +123,7 @@ object WatchReturn {
                     val mirrored = copy.node in mirroring
                     // A watch that lists everything may have lost this one: time and length let it list the recording anew.
                     if (mirrored && copy.started.isEmpty()) {
-                        copy = copy.copy(started = WatchCopy.startedOf(copy.name, file.modified, java.time.ZoneId.systemDefault()), durationMs = durationOf(file.file))
+                        copy = copy.copy(started = WatchCopy.startedOf(copy.name, file.modified, java.time.ZoneId.systemDefault()), durationMs = durationOf(file))
                         copies.described(copy.id, copy.started, copy.durationMs)
                     }
                     textMessage(store, copies, copy, files[copy.name.substringBeforeLast('.') + ".txt"], mirrored, stars)?.let { messages += it }
@@ -190,6 +190,14 @@ object WatchReturn {
         }
 
         private fun isRecording(name: String) = name.substringAfterLast('.', "").lowercase() in NoteStore.AUDIO_EXTENSIONS
+
+        private val lengths by lazy(LazyThreadSafetyMode.NONE) { AudioInfoCache(applicationContext) }
+
+        /**
+         * How long a recording is: what the app's list has read for the file as it is now, otherwise read from the file. A
+         * first "Full sync" asks this for every recording of the folder, while nothing else may work on the recordings.
+         */
+        private fun durationOf(file: NoteStore.Entry): Long = lengths.durationOf(file.file.uri, file.modified) ?: durationOf(file.file)
 
         private fun durationOf(file: androidx.documentfile.provider.DocumentFile): Long {
             val retriever = MediaMetadataRetriever()
