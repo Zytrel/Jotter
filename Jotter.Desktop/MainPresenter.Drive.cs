@@ -10,21 +10,63 @@ public sealed partial class MainPresenter
     /// go to Drive once, finished, with the closing sync (which then always comes), not first as recorded and then again.
     /// Null when nothing may wait: with audio edits and no backup of the originals, the upload as recorded is what keeps the original.
     /// </summary>
-    Func<string, bool>? HoldForRun()
+    Func<string, bool>? HoldForRun() { runSaw = null; return HoldUnfinished(arrivedOnly: false); }
+
+    /// <summary>
+    /// For the closing sync of a run that went through: the new recordings that came into the folder while it worked (one saved
+    /// here, for example). They wait for the next run instead of going up as recorded, and a phone that syncs meanwhile does not
+    /// transcribe them a second time. Only when that next run is sure to come (see <see cref="StartNextRun"/>); what this run
+    /// has seen never waits again, whatever became of it, so nothing can stay behind.
+    /// </summary>
+    Func<string, bool>? HoldArrived() =>
+        runSaw == null || autoPaused || modelLoadBlocked || !ProcessingActive || quitting || Ending ? null : HoldUnfinished(arrivedOnly: true);
+
+    HashSet<string>? runSaw;   // the recordings in the folder when the run in progress looked at it; null when its syncs hold nothing
+    bool heldForNext;          // the closing sync of the last run left recordings for the next one, which has to come
+    bool runWanted;            // a recording was saved here during a run: the next one starts right after it
+
+    /// <summary>A recording that a run still has to transcribe and name, told by its file name.</summary>
+    static bool IsUnfinished(string name) => NoteFiles.IsAudio(name) && !NoteNaming.IsAlreadyNamed(Path.GetFileNameWithoutExtension(name));
+
+    Func<string, bool>? HoldUnfinished(bool arrivedOnly)
     {
         if (!settings.Drive.Usable || !AudioFolder.IsUsable(folder)) return null;
         var edits = settings.NormalizeAudio || settings.TrimSilence || settings.DeclickAudio;
         if (edits && OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, folder) == null) return null;
         try
         {
-            var fresh = NoteProcessor.FindNew(NoteProcessor.ListFiles(folder))
+            var files = NoteProcessor.ListFiles(folder);
+            var fresh = NoteProcessor.FindNew(files)
                 .Where(f => !noSpeech.Contains(f) && !failedFiles.Contains(f) && !cancelledFiles.Contains(f)).ToList();
             // What "Delete old recordings" takes next is not processed: it goes up as it is, and the clean-up after this sync takes it.
             if (GoesAsOld() is { } old && fresh.RemoveAll(f => old(f)) > 0) oldDue = true;
-            var names = fresh.Select(f => Path.GetFileName(f)).ToHashSet(FileNames.Comparer);
-            return names.Count == 0 ? null : names.Contains;
+            var here = files.Where(NoteFiles.IsAudio).Select(f => Path.GetFileName(f)).ToHashSet(FileNames.Comparer);
+            if (arrivedOnly) fresh.RemoveAll(f => runSaw!.Contains(Path.GetFileName(f)));
+            else runSaw = new HashSet<string>(here, FileNames.Comparer);
+            // Everything else that is here now goes up. Asked by name, on the thread of the sync: a recording that comes in
+            // while the sync is on its way waits like the ones found here.
+            here.ExceptWith(fresh.Select(f => Path.GetFileName(f)));
+            return name => IsUnfinished(name) && !here.Contains(name);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }   // the sync says what is wrong with the folder
+    }
+
+    /// <summary>
+    /// After every run: starts the one that takes up what was left for it. A recording saved here meanwhile is complete, so its
+    /// run starts at once. Other recordings that the closing sync held wait for the quiet period like everything that comes into
+    /// the folder (they may still be being written); <see cref="FolderQuiet"/> then starts the run, or brings them to Drive as
+    /// they are when nothing transcribes them any more.
+    /// </summary>
+    void StartNextRun()
+    {
+        if (scanning || quitting || Ending) return;   // a run on the way ends with this as well
+        if (runWanted || (heldForNext && quietTimer == null))
+        {
+            runWanted = false;
+            if (ProcessingActive) _ = ScanAndProcessAsync();
+            else _ = SyncDriveOnlyAsync();
+        }
+        else if (heldForNext && quietTimer is { IsEnabled: false }) quietTimer.Start();
     }
 
     /// <summary>Syncs the local working copy with the Drive folder. Returns a warning text when it failed (local work is never blocked by it), else null. Call only while holding <see cref="scanning"/>.</summary>
@@ -161,6 +203,7 @@ public sealed partial class MainPresenter
     async Task<string?> SyncRunAsync()
     {
         scanning = true; syncOnly = true; runCts = new CancellationTokenSource();
+        heldForNext = false;   // this sync holds nothing back
         try
         {
             string? warning;
