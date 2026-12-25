@@ -143,7 +143,7 @@ public class SharedDocsTests
         }
         public Task DownloadAsync(string fileId, string destPath, CancellationToken ct = default) { System.IO.File.WriteAllText(destPath, "text of " + fileId, Encoding.UTF8); return Task.CompletedTask; }
 
-        public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, string? recorded = null, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default) => throw new NotSupportedException();
         public Task SetNoteIdAsync(string fileId, string noteId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task KeepOriginalAsync(string fileId, string revisionId, string originSha256, CancellationToken ct = default) => throw new NotSupportedException();

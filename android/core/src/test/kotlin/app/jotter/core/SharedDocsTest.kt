@@ -115,7 +115,7 @@ class SharedDocsTest {
         }
         override fun download(id: String, sink: OutputStream) = sink.write("text of $id".toByteArray())
 
-        override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, edited: String?, content: () -> InputStream) = error("not used")
+        override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, edited: String?, recorded: String?, content: () -> InputStream) = error("not used")
         override fun updateContent(id: String, mime: String, audio: AudioProps?, edited: String?, content: () -> InputStream) = error("not used")
         override fun markRead(id: String) = error("not used")
         override fun setNoteId(id: String, noteId: String) = error("not used")
