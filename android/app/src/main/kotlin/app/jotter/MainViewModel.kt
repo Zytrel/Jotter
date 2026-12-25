@@ -20,6 +20,7 @@ import app.jotter.core.NoteNaming
 import app.jotter.core.OldRecordings
 import app.jotter.core.OutageWatch
 import app.jotter.core.PeakStore
+import app.jotter.core.RunScope
 import app.jotter.data.TranscriptSources
 import app.jotter.data.WatchEraser
 import app.jotter.data.WatchReturn
@@ -362,11 +363,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val leave = waiting + old
                 // A recording that is stored while this run is busy shows in the list at once (see [look]), but belongs to the next
                 // run: here it would get its title without its audio having been processed.
-                val mine = all.mapTo(HashSet()) { it.baseName }
+                val scope = RunScope(all.map { it.baseName })
                 if (process && autoProcess(store, leave)) worked = true
                 if (process && _state.value.cloudReady) {
                     silent.keepOnly(all)
-                    fun pending() = all.filter { (!it.named || it.transcript == null) && it.baseName !in leave && (it.named || it.baseName in mine) && !knownSilent(it) }
+                    fun pending() = all.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && !knownSilent(it) }
                     // A recording that went to Drive unfinished (the service was away then) may have got its title and transcript from
                     // another device meanwhile: look there first, so it is neither transcribed a second time nor left with two names.
                     if (drive.enabled && pending().isNotEmpty()) {
@@ -379,7 +380,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                     if (runPipeline(store, pending())) worked = true
-                    if (all.any { !it.named && it.baseName !in mine }) rerun = true
+                    if (all.any { !scope.covers(it.baseName, it.named) }) rerun = true
                 }
                 if (waiting.isNotEmpty()) processLater()
             }
