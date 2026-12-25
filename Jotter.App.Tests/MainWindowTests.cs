@@ -1137,6 +1137,42 @@ public class MainWindowTests(WpfApp app)
         await LastIsClear(names[1]);
     });
 
+    [Fact] public void TEMPORARY_load_of_the_recording_waveform() => app.Run(async () =>
+    {
+        var shots = Environment.GetEnvironmentVariable("JOTTER_UITEST_SHOTS")!;
+        Directory.CreateDirectory(shots);
+        using var s = new Session(app);
+        s.Note(Dentist);
+        var w = await s.Start();
+        Ui.Click(w.RecordBtn);
+        await Ui.Until(() => w.RecordPage.Opacity == 1, "the recording page has faded in");
+        var frames = 0;
+        System.Windows.Media.CompositionTarget.Rendering += (_, _) => frames++;
+        var random = new Random(5);
+        var log = "";
+        async Task Measure(string name, bool sound)
+        {
+            var p = System.Diagnostics.Process.GetCurrentProcess();
+            var cpu = p.TotalProcessorTime; var watch = System.Diagnostics.Stopwatch.StartNew(); frames = 0;
+            for (var i = 0; watch.ElapsedMilliseconds < 8000; i++)
+            {
+                if (sound) s.Platform.Recorder.Opened[^1].Hear(0.1, (short)(Math.Abs(Math.Sin(i / 5.0)) * random.Next(800, 3600) + 40));
+                await Task.Delay(Math.Max(1, (int)((i + 1) * 100 - watch.ElapsedMilliseconds)));
+            }
+            p.Refresh();
+            log += $"{name}: {(p.TotalProcessorTime - cpu).TotalMilliseconds / watch.ElapsedMilliseconds * 100:0.0} % of one core, {frames * 1000 / watch.ElapsedMilliseconds} frames/s, tier {System.Windows.Media.RenderCapability.Tier >> 16}, animated {SystemParameters.ClientAreaAnimation}, {Environment.ProcessorCount} cores\n";
+        }
+        await Measure("still", false);
+        await Measure("moving", true);
+        Shot(w, (FrameworkElement)w.Content, Path.Combine(shots, "quiet-dark.png"));
+        w.RecordLevels.Visibility = Visibility.Hidden;
+        await Measure("moving, waveform hidden", true);
+        File.WriteAllText(Path.Combine(shots, "load.txt"), log);
+        w.RecordLevels.Visibility = Visibility.Visible;
+        Ui.Click(w.RecordStopBtn);
+        await Ui.Until(() => w.RecordPage.Visibility == Visibility.Collapsed, "the recording is saved", 30);
+    });
+
     /// <summary>Pictures of the main window, the recording page and the pages "Files" and "Tuning", for looking at.</summary>
     [Fact] public void The_recording_page_is_drawn_in_both_themes() => app.Run(async () =>
     {
