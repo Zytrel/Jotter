@@ -69,11 +69,13 @@ public class MainPresenterTests : IDisposable
     Func<DriveSettings, AudioEditHistory, DriveClient>? drive;
     Task<string> slowDrive = Task.FromResult("token");   // what a request to Drive waits for
 
+    DriveClient? useDrive;                                // instead of the one that fails
+
     /// <summary>Drive is set up, but nothing is there: every sync begins, fails at its first request and is counted by the view.</summary>
     void WithDrive()
     {
         settings.Drive = new DriveSettings { Enabled = true, RefreshTokenProtected = "x", ClientId = "client", TokenClientId = "client", FolderId = "folder" };
-        drive = (_, history) => new DriveClient(ct => slowDrive, new HttpClient(new NoDrive())) { AudioHistory = history };
+        drive = (_, history) => useDrive ?? new DriveClient(ct => slowDrive, new HttpClient(new NoDrive())) { AudioHistory = history };
     }
 
     sealed class NoDrive : HttpMessageHandler
@@ -137,6 +139,43 @@ public class MainPresenterTests : IDisposable
         Assert.True(mic.Disposed);
         Assert.False(LevelTimer.IsEnabled);
         Assert.Empty(view.Asked);
+    });
+
+    /// <summary>A Drive folder without files, where nothing can be put.</summary>
+    sealed class EmptyDrive(Func<string, Task> before) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            await before(r.RequestUri!.ToString());
+            return new HttpResponseMessage(r.Method == HttpMethod.Get ? System.Net.HttpStatusCode.OK : System.Net.HttpStatusCode.NotFound)
+                { Content = new StringContent("""{"id":"folder","name":"Jotter","files":[],"changes":[],"startPageToken":"1","newStartPageToken":"1"}""") };
+        }
+    }
+
+    [Fact] public void A_recording_saved_while_a_sync_ends_goes_to_Drive_with_one_more_sync() => ui.Run(async () =>
+    {
+        WithDrive();
+        var p = await StartAsync();
+        var gate = new TaskCompletionSource();
+        var reached = false;
+        // After the sync has looked at the folder here, it asks Drive for the shared settings.
+        var http = new HttpClient(new EmptyDrive(url =>
+        {
+            if (!url.Contains("/files/folder")) return Task.CompletedTask;
+            reached = true;
+            return gate.Task;
+        }));
+        useDrive = new DriveClient(_ => Task.FromResult("token"), http);
+        await p.StartRecordingAsync();
+        platform.Mic.Opened.Single().Hear(3);
+        var before = view.DriveSyncs;
+        var sync = p.ScanAndProcessAsync();
+        await TestUi.Until(() => reached, "the sync to come to the shared settings");
+        await p.StopRecordingAsync();
+        await TestUi.Until(() => view.Recording == null, "saved");
+        gate.SetResult();
+        await sync;
+        Assert.Equal(before + 2, view.DriveSyncs);
     });
 
     [Fact] public void A_second_click_does_not_start_a_second_recording() => ui.Run(async () =>

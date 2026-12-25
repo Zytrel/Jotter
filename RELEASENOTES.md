@@ -10,15 +10,35 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### New
 
+- Windows: record right in Jotter with the gold microphone button over the note list. If Jotter or the computer stops meanwhile, what was recorded is saved at the next start.
+- Windows and Android: "Save transcripts as Google Docs" in the Google Drive settings, off by default. Every transcript is then also a Google Doc in the folder "Transcripts" and follows changes made in Jotter; edits in the document do not come back.
+- Windows and Android: corrections in the transcript have a dotted gold line. A click or tap keeps the correction, or the word that was only unclear, and removes the mark.
+- Windows and Android: "How to get API keys" in the settings of the online services explains the providers and links to their key pages.
+- Android: Google Gemini, Anthropic, AssemblyAI and Deepgram as online services. Transcription and titles can use different providers.
+- Android: Share on a note can now send title and transcript as text, for example to Google Keep, the audio file as before, or both. The app you shared with last stands on top of the menu.
 - Windows: a star behind "Unread" shows starred notes only. It works together with "Unread" and the search.
 - Android: search, "Unread" and a star for starred recordings only stand in one row above the list, on phones and tablets. They work together.
-- Android: Share on a note can now send title and transcript as text, for example to Google Keep, or the audio file as before.
 
 ### Changed
 
-- Android: on tablets sorting has its own button at the top again.
+- Android: a new recording shows in the list right away, also while Jotter syncs or transcribes another one.
+- Windows: new recordings in the folder show in the list after about a second instead of 15.
+- Windows and Android: a note you open loses its green dot on your other devices sooner.
+- Windows and Android: with Google Drive the recording date stays fixed, also after a rename. The info window and "Delete old recordings" use it; recordings already on Drive get theirs bit by bit.
+- Windows: the settings page "Recordings" is now "Files"; the new page "Tuning" holds the microphone, the sound quality and the processing.
+- Windows: processed recordings keep their sound quality instead of always being saved with 96 kbps.
 - Windows: the refresh button also takes up recordings that still wait for their transcript, even after "Cancel", as long as Auto-transcribe is on.
+- Windows and Android: the online providers with a free tier come first in the lists.
+- Windows: Deepgram is told with every request not to use the audio to improve its models.
+- Android: recordings are always saved as .m4a. The Opus format is gone because Jotter for Windows cannot process it; Opus recordings you have still play.
+- Android: the sound quality "Low" uses 96 instead of 64 kbps.
+- Android: while recording, an outlined bin discards the recording instead of an X.
+- Android: on tablets sorting has its own button at the top again.
 - Android: the switch "Send edited audio back to the watch" is gone. A watch that keeps its recordings ("Delete after sync" off on the watch) now gets edited audio by itself, like title and transcript.
+
+### Fixed
+
+- Windows: titles and corrections from Anthropic and the larger Gemini models could fail or come back empty.
 
 ## 1.2.0-Alpha2 (2026-12-25)
 
