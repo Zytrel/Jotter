@@ -3,12 +3,6 @@ package app.jotter.wear
 import android.Manifest
 import android.content.Intent
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.produceState
@@ -1045,13 +1039,18 @@ private fun NoteRow(note: WatchNote, today: LocalDate, canDelete: Boolean, modif
                 .padding(start = 14.dp, top = 6.dp, end = if (note.starred) 14.dp else 0.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(
-                starredTitle(note.title.ifEmpty { stringResource(R.string.untitled) }, note.starred),
-                style = MaterialTheme.typography.button,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                inlineContent = starInline(14),
-            )
+            // The star of a recording that is starred in the phone app follows the title. It stands beside the text, not in
+            // it, so a title that is cut off keeps it.
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    note.title.ifEmpty { stringResource(R.string.untitled) },
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.button,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (note.starred) Star(14, Modifier.padding(start = 4.dp, bottom = 2.dp))
+            }
             val color = if (note.sent) MaterialTheme.colors.onSurfaceVariant else GoldText
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 // Without its audio ("Full sync") the recording is on the phone: the audio comes when it is played.
@@ -1301,44 +1300,30 @@ private fun PlayerTitle(title: String, starred: Boolean = false) {
     val style = MaterialTheme.typography.title3
     val measurer = rememberTextMeasurer()
     val measured = LocalTextStyle.current.merge(style)
-    val width = with(LocalDensity.current) { (LocalConfiguration.current.screenWidthDp.dp - 72.dp).roundToPx() }
-    // The star in front takes about the room of a wide letter and a space.
-    val asShown = if (starred) "W $title" else title
-    var small by remember(asShown, width, measured) {
-        mutableStateOf(measurer.measure(asShown, measured, constraints = Constraints(maxWidth = width.coerceAtLeast(0))).lineCount > 1)
+    // The star after the title takes its room from the title.
+    val width = with(LocalDensity.current) { (LocalConfiguration.current.screenWidthDp.dp - 72.dp - (if (starred) 19.dp else 0.dp)).roundToPx() }
+    var small by remember(title, width, measured) {
+        mutableStateOf(measurer.measure(title, measured, constraints = Constraints(maxWidth = width.coerceAtLeast(0))).lineCount > 1)
     }
-    Text(
-        starredTitle(title, starred),
-        modifier = Modifier.padding(horizontal = 36.dp),
-        style = if (small) style.copy(fontSize = 13.sp, lineHeight = 16.sp) else style,
-        color = GoldText,
-        textAlign = TextAlign.Center,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        onTextLayout = { if (!small && it.lineCount > 1) small = true },
-        inlineContent = starInline(if (small) 12 else 15),
-    )
+    Row(Modifier.padding(horizontal = 36.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.Center) {
+        Text(
+            title,
+            modifier = Modifier.weight(1f, fill = false),
+            style = if (small) style.copy(fontSize = 13.sp, lineHeight = 16.sp) else style,
+            color = GoldText,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!small && it.lineCount > 1) small = true },
+        )
+        if (starred) Star(if (small) 12 else 15, Modifier.padding(start = 4.dp, bottom = if (small) 2.dp else 4.dp))
+    }
 }
 
-private const val STAR = "star"
-
-/** [title] with the star of a recording that is starred in the phone app in front, where it is never cut off. */
-private fun starredTitle(title: String, starred: Boolean): AnnotatedString = buildAnnotatedString {
-    if (starred) {
-        appendInlineContent(STAR, "*")
-        append(" ")
-    }
-    append(title)
-}
-
+/** The star of a recording that is starred in the phone app (protected from deletion, here too). */
 @Composable
-private fun starInline(size: Int): Map<String, InlineTextContent> {
-    val label = stringResource(R.string.starred)
-    return mapOf(
-        STAR to InlineTextContent(Placeholder(size.sp, size.sp, PlaceholderVerticalAlign.TextCenter)) {
-            Icon(painterResource(R.drawable.ic_star), contentDescription = label, modifier = Modifier.fillMaxSize(), tint = Gold)
-        },
-    )
+private fun Star(size: Int, modifier: Modifier = Modifier) {
+    Icon(painterResource(R.drawable.ic_star), contentDescription = stringResource(R.string.starred), modifier = modifier.size(size.dp), tint = Gold)
 }
 
 /** How fast a finger leaves the screen for a flick, which opens or shuts the transcript whatever the distance. */
