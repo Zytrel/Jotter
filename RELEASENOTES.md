@@ -16,6 +16,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 ### Changed
 
 - Android: on tablets sorting has its own button at the top again.
+- Android: the switch "Send edited audio back to the watch" is gone. A watch that keeps its recordings ("Delete after sync" off on the watch) now gets edited audio by itself, like title and transcript.
 
 ## 1.2.0-Alpha2 (2026-12-25)
 
