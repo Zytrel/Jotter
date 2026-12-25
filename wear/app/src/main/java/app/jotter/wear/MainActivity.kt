@@ -2,6 +2,7 @@ package app.jotter.wear
 
 import android.Manifest
 import android.content.Intent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.produceState
@@ -212,6 +213,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // What changed on the phone while the watch was out of reach comes now.
         PhoneCheck.ask(this)
+        PhoneErase.send(this)   // "Full sync": what the phone has not answered yet; with nothing waiting it is not contacted
     }
 
     override fun onResume() {
@@ -244,7 +246,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Page { Main, Menu, Settings, KeepDays, Recordings, Note, Transcript, Delete }
+private enum class Page { Main, Menu, Settings, KeepDays, FullSyncOff, Recordings, Note, Transcript, Delete }
 
 // Jotter's graphite and gold, the same palette as the Android app and Jotter.App/Themes/Dark.xaml.
 private val Gold = Color(0xFFE0B050)
@@ -319,6 +321,30 @@ private fun Screen(
     // The phone may confirm it while it is open, so the state on screen follows the store.
     val shownNote = openNote?.let { note -> notes.find { it.id == note.id } ?: note }
     val player = remember(openNote?.id) { openNote?.let { NotePlayer(context, it.audio) } }
+    // "Full sync": a recording listed without its audio. Playing it asks the phone for the audio and starts when it is here.
+    // Kept here like the list's position: the player page is put on screen anew when it comes out from under the transcript.
+    val fetch = remember(openNote?.id) { AudioFetch() }
+    val fetchedAudio by rememberUpdatedState(shownNote?.hasAudio == true)
+    LaunchedEffect(fetch, fetch.running, shownNote?.hasAudio) {
+        val note = shownNote ?: return@LaunchedEffect
+        if (!fetch.running) return@LaunchedEffect
+        if (note.hasAudio) {
+            fetch.running = false
+            if (player?.playing == false && (page == Page.Note || page == Page.Transcript)) player.toggle()
+            return@LaunchedEffect
+        }
+        fetch.failed = false
+        if (PhoneFetch.ask(context, note.id)) {
+            // The phone answers with the audio itself: some time for it to begin, then for as long as it is coming in.
+            delay(FETCH_START_MS)
+            while (store.receiving.value == note.id) delay(500)
+            delay(1_000)   // the list follows the finished file
+        }
+        if (!fetchedAudio) {
+            fetch.running = false
+            fetch.failed = true
+        }
+    }
     DisposableEffect(player) {
         val id = openNote?.id
         if (id != null) store.hold(id)
@@ -403,7 +429,7 @@ private fun Screen(
     }
     // The player and the delete question have no time: it fades instead of jumping, both ways.
     val pageTimeAlpha by animateFloatAsState(
-        if (page == Page.Delete || page == Page.Note || page == Page.Transcript) 0f else 1f,
+        if (page == Page.Delete || page == Page.FullSyncOff || page == Page.Note || page == Page.Transcript) 0f else 1f,
         tween(TIME_FADE_MS),
         label = "time",
     )
@@ -451,7 +477,17 @@ private fun Screen(
                     onSettings = { go(Page.Settings) },
                 )
             }
-            Page.Settings -> SettingsPage(onKeepDays = { go(Page.KeepDays) })
+            Page.Settings -> SettingsPage(onKeepDays = { go(Page.KeepDays) }, onFullSyncOff = { go(Page.FullSyncOff) })
+            Page.FullSyncOff -> {
+                fun off(remove: Boolean) {
+                    WatchSettings.get(context).setFullSync(false)
+                    PhoneErase.send(context)
+                    // What is listed without audio leaves the list either way; the phone app keeps everything.
+                    scope.launch(Dispatchers.IO) { if (remove) store.removeSent(); store.tidy() }
+                    back()
+                }
+                FullSyncOffPage(onKeep = { off(remove = false) }, onRemove = { off(remove = true) })
+            }
             Page.KeepDays -> KeepDaysPage()
             Page.Recordings -> RecordingsPage(
                 list = recordingsList,
@@ -469,6 +505,7 @@ private fun Screen(
                 NoteWithTranscript(
                     note = shownNote,
                     player = player,
+                    fetch = fetch,
                     transcript = transcript,
                     scroll = transcriptScroll,
                     slide = slide,
@@ -482,11 +519,12 @@ private fun Screen(
             Page.Delete -> if (shownNote != null) {
                 DeletePage(
                     sent = shownNote.sent,
+                    everywhere = store.mirrors,
                     onCancel = { back() },
                     onDelete = {
                         player?.pause()
                         // Refused while it is just being sent: then it is still in the list.
-                        store.delete(shownNote.id)
+                        if (store.delete(shownNote.id)) PhoneErase.send(context)
                         pages = listOf(Page.Main, Page.Menu, Page.Recordings)
                     },
                 )
@@ -969,7 +1007,8 @@ private fun RecordingsPage(
                     )
                 }
                 items(inGroup, key = { it.id }) { note ->
-                    NoteRow(note, today, canDelete = sending != note.id, onOpen = { onOpen(note) }, onDelete = { onDelete(note) })
+                    // Rows that arrive or leave (a first "Full sync" brings many) fade and make room instead of jumping.
+                    NoteRow(note, today, canDelete = sending != note.id, modifier = Modifier.animateItem(), onOpen = { onOpen(note) }, onDelete = { onDelete(note) })
                 }
             }
         }
@@ -978,11 +1017,11 @@ private fun RecordingsPage(
 
 /** One recording: tapping it opens the player; the bin has the right end of the row to itself, over the full height. */
 @Composable
-private fun NoteRow(note: WatchNote, today: LocalDate, canDelete: Boolean, onOpen: () -> Unit, onDelete: () -> Unit) {
+private fun NoteRow(note: WatchNote, today: LocalDate, canDelete: Boolean, modifier: Modifier = Modifier, onOpen: () -> Unit, onDelete: () -> Unit) {
     val context = LocalContext.current
     val deleteLabel = stringResource(R.string.delete) + ", " + note.title.ifEmpty { noteLabel(context, note.startedAt) }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .shrinkAtRim()
             .heightIn(min = 52.dp)
@@ -1007,9 +1046,10 @@ private fun NoteRow(note: WatchNote, today: LocalDate, canDelete: Boolean, onOpe
             )
             val color = if (note.sent) MaterialTheme.colors.onSurfaceVariant else GoldText
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                // Without its audio ("Full sync") the recording is on the phone: the audio comes when it is played.
                 Icon(
-                    painterResource(if (note.sent) R.drawable.ic_check else R.drawable.ic_waiting),
-                    contentDescription = stringResource(if (note.sent) R.string.status_sent else R.string.status_waiting),
+                    painterResource(if (!note.sent) R.drawable.ic_waiting else if (note.hasAudio) R.drawable.ic_check else R.drawable.ic_phone),
+                    contentDescription = stringResource(if (!note.sent) R.string.status_waiting else if (note.hasAudio) R.string.status_sent else R.string.status_on_phone),
                     modifier = Modifier.size(13.dp),
                     tint = color,
                 )
@@ -1075,6 +1115,7 @@ private class SheetSlide(private val scope: CoroutineScope) {
 private fun NoteWithTranscript(
     note: WatchNote,
     player: NotePlayer,
+    fetch: AudioFetch,
     transcript: String,
     scroll: ScrollState,
     slide: SheetSlide,
@@ -1087,7 +1128,7 @@ private fun NoteWithTranscript(
     // Under a transcript that is in place there is no player: its ring would be drawn many times a second for nothing.
     val covered by remember(slide) { derivedStateOf { slide.value >= 1f } }
     Box(Modifier.fillMaxSize()) {
-        if (!open || !covered) NotePage(note, player, slide, active = !open, onTranscript = onOpen)
+        if (!open || !covered) NotePage(note, player, fetch, slide, active = !open, onTranscript = onOpen)
         if (withSheet && (open || note.hasTranscript)) TranscriptSheet(note, transcript, scroll, slide, backdrop, active = open, onClose = onClose)
     }
 }
@@ -1099,7 +1140,7 @@ private fun NoteWithTranscript(
  */
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
-private fun NotePage(note: WatchNote, player: NotePlayer, slide: SheetSlide, active: Boolean, onTranscript: () -> Unit) {
+private fun NotePage(note: WatchNote, player: NotePlayer, fetch: AudioFetch, slide: SheetSlide, active: Boolean, onTranscript: () -> Unit) {
     val context = LocalContext.current
     val volume = remember { WatchVolume(context) }
     val focus = if (active) rememberActiveFocusRequester() else null
@@ -1194,21 +1235,29 @@ private fun NotePage(note: WatchNote, player: NotePlayer, slide: SheetSlide, act
                     if (player.playing) R.string.pause else R.string.play,
                     if (small) 58 else 68,
                     if (small) 30 else 34,
-                    onClick = player::toggle,
+                    pulse = fetch.running,
+                    onClick = { if (note.hasAudio) player.toggle() else fetch.running = true },
                 )
                 VolumeButton(R.drawable.ic_volume_up, R.string.louder, small, volume.state.canRaise) { volume.step(louder = true) }
             }
             Spacer(Modifier.height(2.dp))
             val length = formatLength(note.durationMs)
-            Text(
-                when {
-                    player.failed -> stringResource(R.string.play_failed)
-                    elapsed != null -> "$elapsed / $length"
-                    else -> length
-                },
-                style = MaterialTheme.typography.body2,
-                color = if (player.failed) MaterialTheme.colors.error else Ink,
-            )
+            val waiting = fetch.running && !note.hasAudio
+            val noPhone = fetch.failed && !note.hasAudio
+            // The words fade into each other; the running time just counts.
+            Crossfade(if (waiting) 1 else if (noPhone) 2 else if (player.failed) 3 else 0, animationSpec = tween(180), label = "status") { kind ->
+                Text(
+                    when (kind) {
+                        1 -> stringResource(R.string.fetching_audio)
+                        2 -> stringResource(R.string.fetch_failed)
+                        3 -> stringResource(R.string.play_failed)
+                        else -> elapsed?.let { "$it / $length" } ?: length
+                    },
+                    style = MaterialTheme.typography.body2,
+                    color = if (kind >= 2) MaterialTheme.colors.error else Ink,
+                    maxLines = 1,
+                )
+            }
             Spacer(Modifier.height(6.dp))
             VolumeBar(volume.state)
         }
@@ -1464,16 +1513,20 @@ private fun VolumeBar(volume: VolumeLevel) {
     }
 }
 
-/** Asks before deleting. A queued recording exists nowhere else, which is said clearly; of a sent one only the copy goes. */
+/**
+ * Asks before deleting. A queued recording exists nowhere else, which is said clearly; of a sent one only the copy goes,
+ * unless "Full sync" is on ([everywhere]): then the phone app deletes it too, and the question says so.
+ */
 @Composable
-private fun DeletePage(sent: Boolean, onCancel: () -> Unit, onDelete: () -> Unit) {
+private fun DeletePage(sent: Boolean, everywhere: Boolean, onCancel: () -> Unit, onDelete: () -> Unit) {
+    val all = sent && everywhere
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            stringResource(if (sent) R.string.delete_sent_question else R.string.delete_waiting_question),
+            stringResource(if (all) R.string.delete_everywhere_question else if (sent) R.string.delete_sent_question else R.string.delete_waiting_question),
             style = MaterialTheme.typography.title3,
             color = GoldText,
             textAlign = TextAlign.Center,
@@ -1488,7 +1541,7 @@ private fun DeletePage(sent: Boolean, onCancel: () -> Unit, onDelete: () -> Unit
             )
         }
         Text(
-            stringResource(if (sent) R.string.delete_sent_text else R.string.delete_waiting_text),
+            stringResource(if (all) R.string.delete_everywhere_text else if (sent) R.string.delete_sent_text else R.string.delete_waiting_text),
             style = MaterialTheme.typography.body2,
             textAlign = TextAlign.Center,
         )
@@ -1501,12 +1554,14 @@ private fun DeletePage(sent: Boolean, onCancel: () -> Unit, onDelete: () -> Unit
 }
 
 @Composable
-private fun SettingsPage(onKeepDays: () -> Unit) {
+private fun SettingsPage(onKeepDays: () -> Unit, onFullSyncOff: () -> Unit) {
     val context = LocalContext.current
     val settings = remember { WatchSettings.get(context) }
     val autoSync by settings.autoSync.collectAsStateWithLifecycle()
     val deleteAfterSync by settings.deleteAfterSync.collectAsStateWithLifecycle()
     val keepDays by settings.keepDays.collectAsStateWithLifecycle()
+    val fullSync by settings.fullSync.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     WatchList {
         Text(stringResource(R.string.settings), style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center)
         ToggleChip(
@@ -1521,10 +1576,30 @@ private fun SettingsPage(onKeepDays: () -> Unit) {
         )
         ToggleChip(
             checked = deleteAfterSync,
-            onCheckedChange = settings::setDeleteAfterSync,
+            onCheckedChange = {
+                settings.setDeleteAfterSync(it)
+                PhoneErase.send(context)   // "Full sync" ends or starts with it
+                scope.launch(Dispatchers.IO) { NoteStore.get(context).tidy() }   // what is listed without audio goes or comes back
+            },
             modifier = Modifier.fillMaxWidth().shrinkAtRim(),
             label = { Text(stringResource(R.string.delete_after_sync)) },
             toggleControl = { Icon(ToggleChipDefaults.switchIcon(deleteAfterSync), null) },
+        )
+        // Only to choose while sent recordings stay on the watch: with "Delete after sync" there is nothing here to mirror.
+        ToggleChip(
+            checked = fullSync && !deleteAfterSync,
+            onCheckedChange = {
+                // Switching it off asks first what should happen to the recordings on the watch.
+                if (!it) onFullSyncOff() else {
+                    settings.setFullSync(true)
+                    PhoneErase.send(context)
+                }
+            },
+            enabled = !deleteAfterSync,
+            modifier = Modifier.fillMaxWidth().shrinkAtRim(),
+            label = { Text(stringResource(R.string.full_sync)) },
+            secondaryLabel = { Text(stringResource(R.string.full_sync_note)) },
+            toggleControl = { Icon(ToggleChipDefaults.switchIcon(fullSync && !deleteAfterSync), null) },
         )
         if (!deleteAfterSync) {
             Chip(
@@ -1567,6 +1642,37 @@ private fun KeepDaysPage() {
         }
     }
 }
+
+/** Fetching the audio of a recording that is listed without it ("Full sync"); main thread only. */
+private class AudioFetch {
+    var running by mutableStateOf(false)
+    var failed by mutableStateOf(false)
+}
+
+/**
+ * "Full sync" is being switched off: asks whether the recordings should leave the watch too. The tick keeps those whose audio
+ * is here, the bin removes them; the phone app keeps everything either way, and what was not sent yet always stays.
+ */
+@Composable
+private fun FullSyncOffPage(onKeep: () -> Unit, onRemove: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(stringResource(R.string.full_sync_off_question), style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.full_sync_off_text), style = MaterialTheme.typography.body2, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            SideButton(R.drawable.ic_check, R.string.keep_on_watch, onClick = onKeep)
+            SideButton(R.drawable.ic_delete_outline, R.string.remove_from_watch, danger = true, onClick = onRemove)
+        }
+    }
+}
+
+/** How long the phone gets to begin sending the audio that was asked for. */
+private const val FETCH_START_MS = 20_000L
 
 private fun formatElapsed(ms: Long): String {
     val s = ms / 1000

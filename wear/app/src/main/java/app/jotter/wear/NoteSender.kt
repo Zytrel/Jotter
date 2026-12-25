@@ -26,6 +26,22 @@ object Protocol {
     /** Phone to watch: the recording was deleted there, so the copy kept here goes too. Answered with [GONE_PATH]. */
     const val DELETE_PATH = "/jotter/delete/v1"
 
+    /** Watch to phone: the user deleted this recording here with "Full sync" on, the phone app deletes it too ([PhoneErase]). */
+    const val ERASE_PATH = "/jotter/erase/v1"
+
+    /** Phone to watch, payload the id: the phone took note of [ERASE_PATH]; the watch stops saying it. */
+    const val ERASED_PATH = "/jotter/erased/v1"
+
+    /** Watch to phone, "1" or "0": "Full sync" is on or off here; the phone answers [MIRRORED_PATH] with the same ([PhoneErase]). */
+    const val MIRROR_PATH = "/jotter/mirror/v1"
+    const val MIRRORED_PATH = "/jotter/mirrored/v1"
+
+    /** Watch to phone, payload the id: send the audio of this recording now, it is to be played ([PhoneFetch]). */
+    const val FETCH_PATH = "/jotter/fetch/v1"
+
+    /** Watch to phone, payload the id, as the answer to an offer: the recording is known here, its audio is not kept. */
+    const val DROPPED_PATH = "/jotter/dropped/v1"
+
     /** Watch to phone: look whether anything changed for the recordings kept here ([PhoneCheck]). */
     const val CHECK_PATH = "/jotter/check/v1"
 }

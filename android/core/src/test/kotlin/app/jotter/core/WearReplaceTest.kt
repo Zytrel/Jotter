@@ -24,5 +24,10 @@ class WearReplaceTest {
     fun textPayloadIsEscapedAndCut() {
         assertEquals("""{"v":1,"id":"abc","title":"Say \"hi\"","text":"a\nb"}""", WearReplace.textPayload("abc", "Say \"hi\"", "a\nb"))
         assertTrue(WearReplace.textPayload("abc", "", "x".repeat(50_000)).length < 31_000)
+        // For a watch that lists everything: when the recording was made and how long it is.
+        assertEquals(
+            """{"v":1,"id":"abc","title":"T","text":"x","startedAt":"2026-12-24T09:02:00+01:00","durationMs":4000}""",
+            WearReplace.textPayload("abc", "T", "x", "2026-12-24T09:02:00+01:00", 4000),
+        )
     }
 }

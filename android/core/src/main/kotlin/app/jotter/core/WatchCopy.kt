@@ -12,6 +12,11 @@ data class WatchCopy(
      * copy goes too; it belongs to no file any more.
      */
     val deleted: Long = 0,
+    /**
+     * For a watch with "Full sync", which also lists recordings it has no audio of: when the recording was made (ISO-8601 with
+     * offset) and how long it is. Empty until worked out.
+     */
+    val started: String = "", val durationMs: Long = 0,
 ) {
     val isDeleted get() = deleted != 0L
 
@@ -57,14 +62,38 @@ data class WatchCopy(
         // A provider that gives no time for the transcript cannot say that it is unchanged.
         if (textStampOf(transcriptSize, transcriptModified) != textStamp || transcriptModified == 0L) return true
         if (!textWant.equals(textSha, ignoreCase = true)) return true
-        return audio && cachedAudio(size, modified)?.equals(sha, ignoreCase = true) != true
+        return audio && holdsAudio && cachedAudio(size, modified)?.equals(sha, ignoreCase = true) != true
     }
+
+    /**
+     * False: the watch lists the recording without its audio ("Full sync": one that was not made on the watch, or whose audio
+     * the watch cleared away). Nothing is offered for it; the watch asks for the audio when it is played.
+     */
+    val holdsAudio get() = sha.isNotEmpty()
 
     /** A provider without a modification time cannot identify a same-size edit. */
     fun cachedAudio(size: Long, modified: Long): String? =
         fileSha.takeIf { modified > 0 && stamp == "$size|$modified" && it.isNotEmpty() }
 
     companion object {
+        /**
+         * The recordings of the folder (file [names]) that a watch with "Full sync" does not list yet, given what is linked to
+         * that watch ([linked]). Newest first by name, and no more than [room]. Only ever adds: a file that is missing says
+         * nothing, deletions are passed on by those who delete.
+         */
+        fun unlisted(names: Collection<String>, linked: Collection<WatchCopy>, room: Int): List<String> {
+            val known = linked.mapTo(HashSet()) { it.name }
+            return names.filter { it !in known }.sortedDescending().take(room.coerceAtLeast(0))
+        }
+
+        /** When the recording [name] was made, for the watch's list: the time in its name, else the file's time. */
+        fun startedOf(name: String, modified: Long, zone: java.time.ZoneId): String {
+            val local = NoteNaming.recordedAt(name.substringBeforeLast('.'))
+            val at = local?.atZone(zone)?.toOffsetDateTime()
+                ?: java.time.Instant.ofEpochMilli(modified).atZone(zone).toOffsetDateTime()
+            return at.truncatedTo(java.time.temporal.ChronoUnit.SECONDS).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+        }
+
         const val DELETION_KEPT_MS = 30L * 24 * 60 * 60 * 1000
     }
 }

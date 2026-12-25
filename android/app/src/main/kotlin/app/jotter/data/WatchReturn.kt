@@ -41,9 +41,22 @@ object WatchReturn {
      */
     fun request(context: Context) {
         val app = context.applicationContext
-        if (WatchCopies(app).isEmpty() || !settings(app).folderSet) return
+        if (WatchCopies(app).run { isEmpty() && mirroring().isEmpty() } || !settings(app).folderSet) return
         val work = OneTimeWorkRequestBuilder<Worker>().setInitialDelay(5, TimeUnit.SECONDS).build()
         WorkManager.getInstance(app).enqueueUniqueWork(UNIQUE, ExistingWorkPolicy.REPLACE, work)
+    }
+
+    /**
+     * The watch [node] switched "Full sync" on or off (docs/wear-protocol.md). On: every recording of the audio folder is
+     * listed on that watch from the next look on. Blocks: call from the listener service.
+     */
+    fun mirror(context: Context, node: String, on: Boolean) {
+        val copies = WatchCopies(context)
+        copies.setMirroring(node, on)
+        // Also when it was on before: a watch that says it again may have lost what it had (the app was installed anew).
+        if (on) copies.resend(node) else copies.unlist(node)
+        runCatching { send(context, node, WearReplace.MIRRORED_PATH, (if (on) "1" else "0").toByteArray(Charsets.UTF_8)) }
+        if (on) request(context)
     }
 
     private class Message(val node: String, val path: String, val payload: String)
@@ -57,7 +70,8 @@ object WatchReturn {
             val store = NoteStore(app, settings.folderUri).takeIf { it.available } ?: return Result.success()
             // First what one folder listing tells, without reading a file: while the watches have what is here, they are not
             // looked for and nothing is sent.
-            val due = runCatching { withNews(copies, store, settings.watchReturn) }.getOrElse { return Result.success() }
+            val mirroring = copies.mirroring()
+            val due = runCatching { withNews(copies, store, settings.watchReturn, mirroring) }.getOrElse { return Result.success() }
             if (due.isEmpty()) return Result.success()
             // Only for watches that are in reach and answer: one out of reach, or an older watch app, would otherwise have every
             // transcript read and sent again with each look. They are asked at the next change, or when the watch app is opened
@@ -68,11 +82,27 @@ object WatchReturn {
             // Not while a recording is being rewritten.
             WearProcessWorker.processLock.withLock {
                 // One listing tells which files changed; only those are read.
+                val listing by lazy(LazyThreadSafetyMode.NONE) { runCatching { store.watchFiles() }.getOrNull() }
+                // "Full sync": what such a watch does not list yet is entered for it. Only ever added, from a listing that
+                // was read in full: a recording that is missing here says nothing, deletions are passed on by those who delete.
+                for (node in mirroring.filter { it in inReach }) {
+                    val files = listing ?: return@withLock
+                    val now = copies.all()
+                    val linked = now.filter { it.node == node && it.mayBeIn(store.treeUri) }
+                    for (name in WatchCopy.unlisted(files.keys.filter(::isRecording), linked, WatchCopies.MAX - now.size)) {
+                        currentCoroutineContext().ensureActive()
+                        val file = files.getValue(name)
+                        copies.addListed(
+                            java.util.UUID.randomUUID().toString(), node, name, store.treeUri,
+                            WatchCopy.startedOf(name, file.modified, java.time.ZoneId.systemDefault()), durationOf(file.file),
+                        )
+                    }
+                }
                 val all = copies.all().filter { it.node in inReach }
                 val deleted = all.filter { it.isDeleted }
                 val known = all.filter { it.mayBeIn(store.treeUri) }
                 if (deleted.isEmpty() && known.isEmpty()) return@withLock
-                val files = runCatching { store.watchFiles() }.getOrElse { return@withLock }
+                val files = listing ?: return@withLock
                 for (gone in deleted) {
                     // A file of that name is here again, brought back on another device. Whether it is the same recording nothing
                     // says, so nothing is deleted on the watch and nothing more is sent for its copy.
@@ -87,10 +117,17 @@ object WatchReturn {
                     if (entry.folder.isEmpty() && miss.isNotEmpty() && miss == entry.miss) continue
                     // A failed read says nothing about the file: it is tried again at the next look.
                     val checked = runCatching { entry.verifiedIn(store.treeUri) { digest } }.getOrElse { continue }
-                    val copy = checked ?: run { copies.missed(entry.id, miss); continue }
+                    var copy = checked ?: run { copies.missed(entry.id, miss); continue }
                     if (entry.folder.isEmpty()) copies.bind(copy)
-                    textMessage(store, copies, copy, files[copy.name.substringBeforeLast('.') + ".txt"])?.let { messages += it }
-                    if (!settings.watchReturn) continue
+                    val mirrored = copy.node in mirroring
+                    // A watch that lists everything may have lost this one: time and length let it list the recording anew.
+                    if (mirrored && copy.started.isEmpty()) {
+                        copy = copy.copy(started = WatchCopy.startedOf(copy.name, file.modified, java.time.ZoneId.systemDefault()), durationMs = durationOf(file.file))
+                        copies.described(copy.id, copy.started, copy.durationMs)
+                    }
+                    textMessage(store, copies, copy, files[copy.name.substringBeforeLast('.') + ".txt"], mirrored)?.let { messages += it }
+                    // Nothing is offered to a watch that lists the recording without audio: it asks when it is played.
+                    if (!settings.watchReturn || !copy.holdsAudio) continue
                     val stamp = "${file.size}|${file.modified}"
                     val sha = copy.cachedAudio(file.size, file.modified)
                         ?: runCatching { digest }.getOrNull()
@@ -107,13 +144,20 @@ object WatchReturn {
         }
 
         /** The watches that may not have what is here now ([WatchCopy.mayHaveNews]). */
-        private fun withNews(copies: WatchCopies, store: NoteStore, audio: Boolean): Set<String> {
+        private fun withNews(copies: WatchCopies, store: NoteStore, audio: Boolean, mirroring: Set<String>): Set<String> {
             val all = copies.all()
             // A deletion the watch has not confirmed yet.
             val nodes = all.filter { it.isDeleted }.mapTo(HashSet()) { it.node }
             val known = all.filter { it.mayBeIn(store.treeUri) }
-            if (known.isEmpty()) return nodes
+            if (known.isEmpty() && mirroring.isEmpty()) return nodes
             val files = store.watchFiles()
+            // "Full sync": a recording such a watch does not list yet, or one it has to be told anew.
+            val names = if (mirroring.isEmpty()) emptyList() else files.keys.filter(::isRecording)
+            for (node in mirroring) {
+                val linked = known.filter { it.node == node }
+                val room = minOf(1, WatchCopies.MAX - all.size)
+                if (linked.any { it.started.isEmpty() && it.name in files } || WatchCopy.unlisted(names, linked, room).isNotEmpty()) nodes += node
+            }
             return known.filter { copy ->
                 val file = files[copy.name] ?: return@filter false
                 val transcript = files[copy.name.substringBeforeLast('.') + ".txt"]
@@ -122,7 +166,7 @@ object WatchReturn {
         }
 
         /** The title and transcript for the watch when it does not have them as they are now. */
-        private fun textMessage(store: NoteStore, copies: WatchCopies, copy: WatchCopy, transcript: NoteStore.Entry?): Message? {
+        private fun textMessage(store: NoteStore, copies: WatchCopies, copy: WatchCopy, transcript: NoteStore.Entry?, mirrored: Boolean): Message? {
             val base = copy.name.substringBeforeLast('.')
             // The title is part of the name, the text is the transcript file: while neither changed, the payload is the one
             // worked out before. (A provider that gives no time for a file cannot say so.)
@@ -133,11 +177,26 @@ object WatchReturn {
             // A listed transcript that cannot be read is not a deletion. Retry it without clearing the watch.
             val text = if (transcript == null) "" else runCatching { store.transcriptBytes(transcript.file) }
                 .getOrNull()?.toString(Charsets.UTF_8)?.removePrefix("\uFEFF")?.trim() ?: return null
-            val payload = WearReplace.textPayload(copy.id, title, text)
-            // Nothing to say yet; once something was sent, its removal is news too.
-            val want = if (title.isEmpty() && text.isEmpty() && copy.textSha.isEmpty()) "" else sha256(payload)
+            val payload = if (mirrored) WearReplace.textPayload(copy.id, title, text, copy.started, copy.durationMs) else WearReplace.textPayload(copy.id, title, text)
+            // Nothing to say yet; once something was sent, its removal is news too. A watch that lists everything is told
+            // of the recording itself, also while it has neither title nor transcript.
+            val want = if (!mirrored && title.isEmpty() && text.isEmpty() && copy.textSha.isEmpty()) "" else sha256(payload)
             if (stamp != copy.textStamp || want != copy.textWant) copies.textSeen(copy.id, stamp, want)
             return if (want.equals(copy.textSha, ignoreCase = true)) null else Message(copy.node, WearReplace.TEXT_PATH, payload)
+        }
+
+        private fun isRecording(name: String) = name.substringAfterLast('.', "").lowercase() in NoteStore.AUDIO_EXTENSIONS
+
+        private fun durationOf(file: androidx.documentfile.provider.DocumentFile): Long {
+            val retriever = MediaMetadataRetriever()
+            return try {
+                retriever.setDataSource(applicationContext, file.uri)
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            } catch (e: RuntimeException) {
+                0L
+            } finally {
+                runCatching { retriever.release() }
+            }
         }
 
         private fun sha256(text: String) =
@@ -155,12 +214,16 @@ object WatchReturn {
         Tasks.await(Wearable.getMessageClient(context).sendMessage(node, path, data))
     }
 
-    /** The watch has the recording [id] and wants the new audio. Blocks: call from the listener service. */
-    fun deliver(context: Context, id: String) {
+    /**
+     * The watch has the recording [id] and wants the new audio. [asked]: the watch lists it without audio ("Full sync") and
+     * the user is playing it, so it goes whatever the option says and whatever the watch held before. Blocks: call from the
+     * listener service.
+     */
+    fun deliver(context: Context, id: String, asked: Boolean = false) {
         synchronized(sending) { if (!sending.add(id)) return }
         try {
             val settings = settings(context)
-            if (!settings.watchReturn || !settings.folderSet) return
+            if (!(settings.watchReturn || asked) || !settings.folderSet) return
             val store = NoteStore(context, settings.folderUri).takeIf { it.available } ?: return
             val tmp = File.createTempFile("watch-", ".m4a", context.cacheDir)
             try {
@@ -175,7 +238,7 @@ object WatchReturn {
                     }
                 } ?: return
                 val sha = AudioEdits.sha256(tmp)
-                if (sha.equals(copy.sha, ignoreCase = true)) return
+                if (!asked && sha.equals(copy.sha, ignoreCase = true)) return
                 val header = WearReplace.header(id, tmp.length(), sha, durationOf(tmp))
                 val channels = Wearable.getChannelClient(context)
                 val channel = Tasks.await(channels.openChannel(copy.node, WearReplace.PATH))

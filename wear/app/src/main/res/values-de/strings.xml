@@ -42,6 +42,10 @@
     <string name="delete_waiting_text">Die Aufnahme ist dann weg.</string>
     <string name="delete_sent_question">Von der Uhr löschen?</string>
     <string name="delete_sent_text">Schon ans Handy gesendet. Nur die Kopie auf der Uhr wird gelöscht.</string>
+    <string name="delete_everywhere_question">Überall löschen?</string>
+    <string name="delete_everywhere_text">Wird auch in der Handy-App gelöscht, mit Drive überall. Markierte bleiben dort.</string>
+    <string name="full_sync">Kompletter Sync</string>
+    <string name="full_sync_note">Spiegelt die Handy-App</string>
     <string name="delete_on_watch">Von der Uhr löschen</string>
     <string name="delete_on_watch_hint">Nur gesendete Aufnahmen</string>
     <string name="never">Nie</string>
@@ -60,4 +64,11 @@
     <string name="group_older">Älter</string>
     <string name="untitled">Aufnahme</string>
     <string name="transcript">Transkript</string>
+    <string name="fetching_audio">Wird vom Handy geholt…</string>
+    <string name="fetch_failed">Handy nicht erreichbar</string>
+    <string name="full_sync_off_question">Kompletter Sync aus</string>
+    <string name="full_sync_off_text">Aufnahmen auch von der Uhr entfernen? In der Handy-App bleibt alles.</string>
+    <string name="keep_on_watch">Auf der Uhr behalten</string>
+    <string name="remove_from_watch">Von der Uhr entfernen</string>
+    <string name="status_on_phone">Auf dem Handy</string>
 </resources>

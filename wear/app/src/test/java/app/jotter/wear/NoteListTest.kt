@@ -14,7 +14,8 @@ class NoteListTest {
     private var deleteAfterSync = false
     private var keepDays = 0
     private var now = 1_800_000_000_000L
-    private val store = NoteStore(dir, { deleteAfterSync }, { keepDays }, { 5_000L }, { now })
+    private var fullSync = false
+    private val store = NoteStore(dir, { deleteAfterSync }, { keepDays }, { 5_000L }, { now }, { fullSync })
 
     @After
     fun cleanUp() {
@@ -278,5 +279,165 @@ class NoteListTest {
         assertTrue(File(dir, "a.m4a").exists())
         store.release("a")
         assertTrue(dir.list()!!.isEmpty())
+    }
+
+    // --- "Full sync" ---
+
+    private val listed = TextUpdate("p-1", "Shopping", "Milk", "2026-12-20T09:02:00+01:00", 4_000)
+
+    @Test
+    fun onlyADeletionByHandWithFullSyncIsToldToThePhone() {
+        record("a")
+        store.acknowledge("a")
+        store.delete("a")
+        assertTrue(store.erasures().isEmpty())   // the option is off
+        fullSync = true
+        record("b")
+        store.acknowledge("b")
+        assertTrue(store.mirrors)
+        store.delete("b")
+        assertEquals(listOf("b"), store.erasures().map { it.id })
+        assertTrue(store.awaitsErase("b"))
+        assertEquals(Offer.LATER, store.answerOffer("b"))   // not "gone": the phone would forget which file it is
+        assertFalse(store.setText(TextUpdate("b", "T", "x", "2026-12-20T09:02:00+01:00", 1)))   // and it does not come back
+        store.erased("b")
+        assertTrue(dir.list()!!.isEmpty())
+    }
+
+    @Test
+    fun fullSyncDoesNotApplyWithDeleteAfterSync() {
+        fullSync = true
+        deleteAfterSync = true
+        assertFalse(store.mirrors)
+        record("a")
+        store.delete("a")
+        assertTrue(store.erasures().isEmpty())
+        assertFalse(store.setText(listed))
+    }
+
+    @Test
+    fun whatThePhoneDeletedOrTheClockClearedIsNotToldBack() {
+        fullSync = true
+        keepDays = 1
+        record("a")
+        record("b")
+        store.acknowledge("a")
+        store.acknowledge("b")
+        assertTrue(store.deletedOnPhone("a"))
+        days(2)
+        store.tidy()
+        assertTrue(store.erasures().isEmpty())
+    }
+
+    @Test
+    fun aDeletionThePhoneNeverAnswersIsGivenUp() {
+        fullSync = true
+        record("a")
+        store.acknowledge("a")
+        store.delete("a")
+        days(29)
+        store.tidy()
+        assertEquals(1, store.erasures().size)
+        days(2)
+        store.tidy()
+        assertTrue(store.erasures().isEmpty())
+    }
+
+    @Test
+    fun aRecordingOfThePhoneIsListedWithoutAudioOnlyWithFullSync() {
+        assertFalse(store.setText(listed))
+        assertTrue(ids().isEmpty())
+        fullSync = true
+        assertFalse(store.setText(TextUpdate("p-1", "Shopping", "Milk")))   // the phone did not say when it was made
+        assertTrue(store.setText(listed))
+        val note = store.notes.value.single()
+        assertEquals("Shopping", note.title)
+        assertEquals(4_000L, note.durationMs)
+        assertTrue(note.sent)
+        assertFalse(note.hasAudio)
+        assertEquals("Milk", store.transcript("p-1"))
+        assertEquals(Offer.DROPPED, store.answerOffer("p-1"))
+        // A new name carries another time.
+        assertTrue(store.setText(listed.copy(startedAt = "2026-12-21T10:00:00+01:00", durationMs = 5_000)))
+        assertEquals(5_000L, store.notes.value.single().durationMs)
+    }
+
+    @Test
+    fun theAudioComesWhenItIsPlayedAndGoesAgainWhenItsTimeIsUp() {
+        fullSync = true
+        keepDays = 7
+        store.setText(listed)
+        store.hold("p-1")   // open in the player, which asks the phone
+        assertTrue(replace("p-1", "fetched"))
+        assertTrue(store.notes.value.single().hasAudio)
+        store.release("p-1")
+        days(6)
+        store.tidy()
+        assertTrue(store.notes.value.single().hasAudio)
+        days(2)
+        store.tidy()
+        // Only the audio: the recording stays in the list, and the phone is not told anything.
+        assertFalse(store.notes.value.single().hasAudio)
+        assertEquals("Shopping", store.notes.value.single().title)
+        assertTrue(store.erasures().isEmpty())
+    }
+
+    @Test
+    fun aRecordingMadeHereKeepsItsPlaceWhenItsAudioIsClearedAway() {
+        fullSync = true
+        keepDays = 1
+        record("sent")
+        store.acknowledge("sent")
+        record("waiting")
+        days(3)
+        store.tidy()
+        assertEquals(listOf(true, false), store.notes.value.sortedBy { it.id }.map { it.sent })
+        assertFalse(store.notes.value.first { it.id == "sent" }.hasAudio)
+        assertTrue(store.notes.value.first { it.id == "waiting" }.hasAudio)   // never sent: never touched
+    }
+
+    @Test
+    fun openingARecordingRestartsItsTime() {
+        fullSync = true
+        keepDays = 7
+        record("a")
+        store.acknowledge("a")
+        days(6)
+        store.hold("a")
+        store.release("a")
+        days(6)
+        store.tidy()
+        assertTrue(store.notes.value.single().hasAudio)
+    }
+
+    @Test
+    fun switchingFullSyncOffKeepsWhatHasAudioUnlessTheUserWantsItGone() {
+        fullSync = true
+        store.setText(listed)
+        record("kept")
+        store.acknowledge("kept")
+        record("waiting")
+        fullSync = false
+        store.tidy()
+        assertEquals(setOf("kept", "waiting"), ids().toSet())   // what was listed without audio has left the list
+        store.removeSent()
+        assertEquals(listOf("waiting"), ids())
+        assertTrue(store.erasures().isEmpty())   // here only: the phone keeps everything
+    }
+
+    @Test
+    fun thePhoneIsToldTheModeOnlyWhenItDoesNotKnowIt() {
+        assertEquals(null, PhoneErase.modeToTell(mirrors = false, told = ""))   // never on: nothing to say
+        assertEquals("1", PhoneErase.modeToTell(mirrors = true, told = ""))
+        assertEquals(null, PhoneErase.modeToTell(mirrors = true, told = "1"))
+        assertEquals("0", PhoneErase.modeToTell(mirrors = false, told = "1"))
+        assertEquals("1", PhoneErase.modeToTell(mirrors = true, told = "0"))
+    }
+
+    @Test
+    fun aTextMessageMaySayWhenTheRecordingWasMade() {
+        val line = """{"v":1,"id":"ab-1","title":"T","text":"x","startedAt":"2026-12-20T09:02:00+01:00","durationMs":4000}"""
+        assertEquals(TextUpdate("ab-1", "T", "x", "2026-12-20T09:02:00+01:00", 4_000), TextUpdate.parse(line))
+        assertEquals(null, TextUpdate.parse(line.replace("2026-12-20T09:02:00+01:00", "soon"))?.startedAt)
     }
 }

@@ -175,6 +175,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refresh(process = true)
         // A recording from the watch was stored: list and process it.
         viewModelScope.launch { WearProcessWorker.received.collect { refresh(process = true) } }
+        // "Full sync" on the watch: a recording deleted there was deleted here too.
+        viewModelScope.launch {
+            app.jotter.data.WatchEraser.erased.collect { key ->
+                if (player.state.value.key == key) player.release()
+                if (_state.value.selectedKey == key) select(null)
+                refresh(process = false)
+            }
+        }
         // A recording made on the phone was saved: list and process it.
         viewModelScope.launch { Recorder.saved.drop(1).collect { refresh(process = true) } }
         // The Drive sync changed the folder (download, rename, removal): read it again.
