@@ -210,7 +210,7 @@ class RecordTileService : TileService() {
     private fun controls(state: RecordingState): LayoutElementBuilders.LayoutElement =
         LayoutElementBuilders.Row.Builder()
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-            .addContent(side(ICON_BIN, R.string.discard, id("discard", state), discard = true))
+            .addContent(side(ICON_BIN, R.string.discard, id("discard", state)))
             .addContent(LayoutElementBuilders.Spacer.Builder().setWidth(dp(2f)).build())
             .addContent(
                 disc(
@@ -245,7 +245,7 @@ class RecordTileService : TileService() {
             .build()
 
     /**
-     * A small side button as in the app: the dark disc with its rim and shadow and the icon on top; for discarding in a
+     * A small side button as in the app: the dark disc with its rim and shadow and the icon on top; for confirming a discard in a
      * quiet red. The picture is 44 dp for a 36 dp disc (room for the shadow), so the gaps beside it are 4 dp narrower each.
      */
     private fun side(icon: String, description: Int, clickId: String, discard: Boolean = false): LayoutElementBuilders.LayoutElement =
@@ -269,7 +269,7 @@ class RecordTileService : TileService() {
                     .setHeight(dp(44f))
                     .build(),
             )
-            .addContent(if (discard) icon(icon, 20f, DISCARD) else icon(icon, 22f, GOLD_TEXT))
+            .addContent(icon(icon, if (icon == ICON_BIN) 20f else 22f, if (discard) DISCARD else GOLD_TEXT))
             .build()
 
     private fun icon(id: String, size: Float, color: Int) = LayoutElementBuilders.Image.Builder()
