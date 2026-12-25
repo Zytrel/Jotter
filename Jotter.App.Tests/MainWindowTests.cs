@@ -883,7 +883,7 @@ public class MainWindowTests(WpfApp app)
         await Ui.Settle();
         Assert.Equal(Visibility.Collapsed, w.RecordPage.Visibility);
         Ui.Click(w.RecordBtn);
-        await Ui.Until(() => w.RecordPage.Opacity == 1 && !w.RecordBtn.IsVisible, "the recording page has faded in and the button is gone");
+        await Ui.Until(() => w.RecordPage.Opacity == 1 && w.RecordBtn.Opacity == 0, "the recording page has faded in and the button is gone");
         s.Platform.Recorder.Speak(6);
         await Ui.Until(() => w.RecordTime.Text == "00:06", "the time runs");
         Assert.Equal(Strings.Get("Recording"), w.RecordState.Text);
@@ -892,7 +892,7 @@ public class MainWindowTests(WpfApp app)
         Ui.Click(w.RecordPauseBtn);
         Assert.Equal([Dentist + ".txt", Dentist + ".wav"], s.Files());   // nothing in the audio folder while it runs
         Ui.Click(w.RecordStopBtn);
-        await Ui.Until(() => s.Files().Length == 3 && w.RecordPage.Visibility == Visibility.Collapsed && w.RecordBtn.IsVisible, "the recording is saved and the page has faded out", 30);
+        await Ui.Until(() => s.Files().Length == 3 && w.RecordPage.Visibility == Visibility.Collapsed && w.RecordBtn.Opacity == 1, "the recording is saved and the page has faded out", 30);
         var file = Path.Combine(s.Folder, s.Files().Single(f => f.EndsWith(".m4a")));
         Assert.Equal(Path.GetFileNameWithoutExtension(file), w.NotesList.SelectedItem);
         using (var reader = new NAudio.Wave.MediaFoundationReader(file))
@@ -975,7 +975,7 @@ public class MainWindowTests(WpfApp app)
             await Ui.Settle();
             Shot(w, (FrameworkElement)w.Content, Path.Combine(shots, $"main-{theme}-{language}.png"));
             Ui.Click(w.RecordBtn);
-            await Ui.Until(() => w.RecordPage.Opacity == 1 && !w.RecordBtn.IsVisible, "the recording page has faded in");
+            await Ui.Until(() => w.RecordPage.Opacity == 1 && w.RecordBtn.Opacity == 0, "the recording page has faded in");
             s.Platform.Recorder.Speak(42);
             await Ui.Until(() => w.RecordTime.Text == "00:42", "the time runs");
             await Ui.Settle();
