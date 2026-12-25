@@ -605,8 +605,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** The files of a listed note; null when it is gone. */
     fun note(key: String): Note? = all.firstOrNull { it.baseName == key }
 
-    /** A chooser intent that shares the recording (and nothing else) with another app; null when the note is gone. */
-    fun shareIntent(key: String): Intent? {
+    /**
+     * A chooser intent that shares the recording with another app; null when the note is gone. With a [transcript] title and
+     * text go along: the receiving app decides whether it takes both, and only apps that accept audio are offered.
+     */
+    fun shareIntent(key: String, title: String? = null, transcript: String? = null): Intent? {
         val note = all.firstOrNull { it.baseName == key } ?: return null
         val mime = when (note.extension) {
             "m4a", "mp4", "aac" -> "audio/mp4"
@@ -619,8 +622,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val send = Intent(Intent.ACTION_SEND)
             .setType(mime)
             .putExtra(Intent.EXTRA_STREAM, note.audio.uri)
-            .putExtra(Intent.EXTRA_TITLE, note.fileName)
+            .putExtra(Intent.EXTRA_TITLE, title ?: note.fileName)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (title != null) send.putExtra(Intent.EXTRA_SUBJECT, title)
+        if (transcript != null) send.putExtra(Intent.EXTRA_TEXT, transcript)
         send.clipData = android.content.ClipData.newRawUri(note.fileName, note.audio.uri)
         return Intent.createChooser(send, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
