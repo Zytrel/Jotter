@@ -110,6 +110,7 @@ import app.jotter.ui.TranscriptField
 import app.jotter.ui.formatDuration
 import app.jotter.ui.rememberRecordStarter
 import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.os.TransactionTooLargeException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -516,7 +517,7 @@ private fun FolderHints(state: UiState, onSettings: () -> Unit) {
 
 /**
  * Back (not beside the list, where [onBack] is null), and what can be done with the open note: transcribe again, star, info,
- * share, delete. Share asks whether the text or the recording goes out; without a [transcript] it is the recording right away.
+ * share, delete. Share asks whether the text, the recording or both go out; without a [transcript] it is the recording right away.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -526,19 +527,17 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, au
     var deleteOpen by remember { mutableStateOf(false) }
     var infoOpen by remember(state.selectedKey) { mutableStateOf(false) }
     var shareOpen by remember(state.selectedKey) { mutableStateOf(false) }
-    fun shareAudio() {
-        val intent = note?.let { vm.shareIntent(it.key) } ?: return
-        try { context.startActivity(intent) } catch (_: ActivityNotFoundException) { }
-    }
-    fun shareText() {
-        if (note == null) return
+    fun share(intent: Intent?) {
         try {
-            context.startActivity(vm.shareTextIntent(note.title, transcript))
+            context.startActivity(intent ?: return)
         } catch (_: ActivityNotFoundException) {
         } catch (e: RuntimeException) {
             if (e.cause is TransactionTooLargeException) vm.showShareTooLong() else throw e
         }
     }
+    fun shareAudio() = share(note?.let { vm.shareIntent(it.key) })
+    fun shareText() = share(note?.let { vm.shareTextIntent(it.title, transcript) })
+    fun shareBoth() = share(note?.let { vm.shareIntent(it.key, it.title, transcript) })
     TopAppBar(
         title = { },
         navigationIcon = {
@@ -563,6 +562,7 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, au
                 DropdownMenu(expanded = shareOpen, onDismissRequest = { shareOpen = false }) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.share_text)) }, onClick = { shareOpen = false; shareText() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.share_audio)) }, onClick = { shareOpen = false; shareAudio() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.share_both)) }, onClick = { shareOpen = false; shareBoth() })
                 }
             }
             IconButton(onClick = { if (note?.starred == true) vm.showStarredHint() else deleteOpen = true }, enabled = note != null) { Icon(Icons.Filled.Delete, stringResource(R.string.delete)) }
