@@ -1,6 +1,26 @@
 package app.jotter
 
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.unit.Dp
+import app.jotter.core.Panes
+import app.jotter.ui.GoldText
 
 import android.app.Activity
 import android.view.WindowManager
@@ -108,6 +128,14 @@ import androidx.compose.foundation.layout.width
 
 private enum class Screen { Main, Record, Detail, Settings, SettingsPage, Trash }
 
+/** How long the right pane takes to fade from one thing to the next (note, recording, settings). */
+private const val PANE_FADE_MS = 180
+
+/**
+ * The whole app. A phone shows one thing at a time: the list, a note, the recording, the settings. A window from
+ * [Panes.TWO_PANES_FROM] dp on (tablet, unfolded foldable, phone held sideways) keeps the list on the left, as the Windows app
+ * does, and shows everything else to its right.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JotterApp(vm: MainViewModel) {
@@ -115,7 +143,14 @@ fun JotterApp(vm: MainViewModel) {
     val drive by vm.drive.state.collectAsState()
     val online by vm.online.collectAsState()
     val refreshing by vm.refreshing.collectAsState()
-    var screen by rememberSaveable { mutableStateOf(Screen.Main) }
+    val windowWidth = LocalConfiguration.current.screenWidthDp
+    val panes = Panes.twoPanes(windowWidth)
+    val listWidth = Panes.listWidth(windowWidth).dp
+    // Wide enough for the settings categories and the chosen page side by side.
+    val settingsBeside = Panes.settingsSideBySide(windowWidth)
+    var stored by rememberSaveable { mutableStateOf(Screen.Main) }
+    // Beside the list there is always room for the chosen note: it shows wherever a phone would show the list alone.
+    val screen = if (panes && stored == Screen.Main && state.selectedKey != null) Screen.Detail else stored
     // Lives outside the screens, so the list is where it was after coming back from a note.
     val listState = rememberLazyListState()
     var page by rememberSaveable { mutableStateOf(SettingsPage.Tuning) }
@@ -134,17 +169,20 @@ fun JotterApp(vm: MainViewModel) {
         state.message?.let { snackbar.showSnackbar(it); vm.consumeMessage() }
     }
     // A deleted note clears the selection: leave the detail screen.
-    LaunchedEffect(state.selectedKey) { if (state.selectedKey == null && screen == Screen.Detail) screen = Screen.Main }
+    LaunchedEffect(state.selectedKey) { if (state.selectedKey == null && screen == Screen.Detail) stored = Screen.Main }
 
     ScreenBehaviour(vm, state.settings)
 
-    // A running recording has the screen to itself; when it ends (saved or discarded), back to the list.
+    // A running recording has the screen (beside the list: the right pane) to itself; when it ends (saved or discarded), back
+    // to the list, or beside it to the note that was open.
     val recording by Recorder.state.collectAsState()
     val recorder = rememberRecordStarter(vm.player)
     LaunchedEffect(recording.active) {
-        if (recording.active) { if (screen == Screen.Main || screen == Screen.Detail) screen = Screen.Record }
-        else if (screen == Screen.Record) screen = Screen.Main
+        if (recording.active) { if (screen == Screen.Main || screen == Screen.Detail) stored = Screen.Record }
+        else if (screen == Screen.Record) stored = Screen.Main
     }
+    // Beside the list the settings and the recording take the note's place: nothing keeps playing unseen there either.
+    LaunchedEffect(panes, screen) { if (panes && screen != Screen.Detail) vm.player.pause() }
 
     // Both the toolbar and system Back leave the same editor. Keep its draft across settings visits. The draft belongs to the
     // note that is open, not to its name: a rename (by hand, or to the title found for it) must not throw the typed text away.
@@ -169,7 +207,7 @@ fun JotterApp(vm: MainViewModel) {
                 screen == Screen.Detail && draft != null -> vm.launch.value = null
                 state.notes.any { it.key == wanted.key } -> {
                     vm.select(wanted.key)
-                    screen = Screen.Detail
+                    stored = Screen.Detail
                     vm.launch.value = null
                 }
                 // Renamed or deleted since the widget was drawn: the list is what there is to show.
@@ -179,7 +217,9 @@ fun JotterApp(vm: MainViewModel) {
         }
     }
     var confirmDiscard by remember { mutableStateOf(false) }
-    LaunchedEffect(state.selectedKey) { if (state.selectedKey == null) { draft = null; confirmDiscard = false } }
+    // The note to open once the typed text of the open one is discarded; null when the question came from going back.
+    var openAfterDiscard by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.selectedKey) { if (state.selectedKey == null) { draft = null; confirmDiscard = false; openAfterDiscard = null } }
     LaunchedEffect(state.transcript) { if (draft == state.transcript) draft = null }
     fun back() {
         // Back while a note from a widget still waits for the list: to where the app was (the list after a fresh start).
@@ -188,16 +228,27 @@ fun JotterApp(vm: MainViewModel) {
             // The player lives on the note's screen: nothing keeps playing unseen.
             Screen.Detail -> {
                 if (draft != null && draft != state.transcript) {
+                    openAfterDiscard = null
                     confirmDiscard = true
                     return
                 }
                 vm.player.pause()
                 vm.select(null)
-                screen = Screen.Main
+                stored = Screen.Main
             }
-            Screen.SettingsPage -> { screen = pageReturn; pageReturn = Screen.Settings }
-            Screen.Trash -> screen = trashReturn
-            else -> screen = Screen.Main
+            // Side by side, the categories are no step of their own to go back to.
+            Screen.SettingsPage -> if (settingsBeside && pageReturn == Screen.Settings) stored = Screen.Main else { stored = pageReturn; pageReturn = Screen.Settings }
+            Screen.Trash -> stored = trashReturn
+            else -> stored = Screen.Main
+        }
+    }
+    // A tap in the list. Beside the note the list stays in reach while text is typed: that text is not dropped without asking.
+    fun open(key: String) {
+        val unsaved = draft != null && draft != state.transcript
+        when {
+            unsaved && key == state.selectedKey -> stored = Screen.Detail
+            unsaved -> { openAfterDiscard = key; confirmDiscard = true }
+            else -> { draft = null; vm.select(key); stored = Screen.Detail }
         }
     }
     BackHandler(enabled = screen != Screen.Main || opening != null) { back() }
@@ -205,99 +256,186 @@ fun JotterApp(vm: MainViewModel) {
 
     if (confirmDiscard) {
         AlertDialog(
-            onDismissRequest = { confirmDiscard = false },
+            onDismissRequest = { confirmDiscard = false; openAfterDiscard = null },
             title = { Text(stringResource(R.string.discard_transcript_changes)) },
             confirmButton = {
-                TextButton(onClick = { confirmDiscard = false; draft = null; back() }) {
+                TextButton(
+                    onClick = {
+                        val next = openAfterDiscard
+                        confirmDiscard = false
+                        openAfterDiscard = null
+                        draft = null
+                        if (next != null) { vm.select(next); stored = Screen.Detail } else back()
+                    },
+                ) {
                     Text(stringResource(R.string.discard))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.keep_editing)) }
+                TextButton(onClick = { confirmDiscard = false; openAfterDiscard = null }) { Text(stringResource(R.string.keep_editing)) }
             },
         )
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
-        topBar = {
-            Column {
-                when (shown) {
-                    Screen.Record -> { }
-                    Screen.Main -> NotesTopBar(
-                        count = if (listLoading) null else state.notes.size,
-                        query = query,
-                        onQuery = { query = it },
-                        sort = sort,
-                        onSort = { sort = it },
-                        cloud = CloudIndicator.of(drive, online),
-                        refreshing = refreshing,
-                        onRefresh = { vm.refreshNowAsync() },
-                        onCloud = { page = SettingsPage.Files; screen = Screen.SettingsPage },
-                        onProcess = if (state.cloudReady) { { vm.refresh(process = true) } } else null,
-                        onTrash = { trashReturn = Screen.Main; screen = Screen.Trash },
-                        onSettings = { screen = Screen.Settings },
-                    )
-                    Screen.Detail -> NoteTopBar(detail, vm, audioMark = drive.audio[detail.selected?.fileName]?.letters.orEmpty(), onBack = { back() })
-                    else -> TopAppBar(
-                        title = {
-                            Text(
-                                when (shown) {
-                                    Screen.Settings -> stringResource(R.string.settings)
-                                    Screen.SettingsPage -> SettingsTitle(page)
-                                    else -> stringResource(R.string.recently_deleted)
-                                },
-                            )
-                        },
-                        navigationIcon = {
-                            IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-                        },
-                    )
-                }
-                if (shown == Screen.Main || shown == Screen.Detail) ProcessingBar(state.status)
-            }
-        },
-        bottomBar = { if (shown == Screen.Detail) PlayerBar(vm.player, working = state.audioBusy) },
-    ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            when (shown) {
-                Screen.Main -> Box(Modifier.fillMaxSize()) {
-                    Column(Modifier.fillMaxSize()) {
-                        FolderHints(state, onSettings = { page = SettingsPage.Files; screen = Screen.SettingsPage })
-                        NotesList(state, vm, listLoading, query.orEmpty(), sort, listState, onOpen = { draft = null; vm.select(it); screen = Screen.Detail })
-                    }
-                    Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
-                            RecordNotices(recorder.denied, Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp))
-                        }
-                        Spacer(Modifier.size(12.dp))
-                        RecordButton(recording.active, onClick = { if (recording.active) screen = Screen.Record else recorder.start() })
-                    }
-                }
-                Screen.Record -> RecordScreen()
-                Screen.Detail -> NoteDetail(
-                    detail, vm, if (opening != null) detail.transcript else draft ?: state.transcript,
-                    // Nothing is typed into a note that is not there yet.
-                    onEdit = { text -> if (opening == null) draft = text.takeUnless { it == state.transcript } },
-                    audioMark = drive.audio[detail.selected?.fileName]?.letters.orEmpty(),
-                    onCloudSettings = { page = SettingsPage.Cloud; pageReturn = Screen.Detail; screen = Screen.SettingsPage },
-                    // Until the list is read the note has only the name the widget gave.
-                    pendingTitle = opening?.key?.let { if (NoteNaming.isAlreadyNamed(it)) NoteNaming.titleOf(it) else it }.orEmpty(),
+    // The pieces both layouts are made of.
+    val listBar: @Composable (Dp?) -> Unit = { paneWidth ->
+        NotesTopBar(
+            count = if (listLoading) null else state.notes.size,
+            query = query,
+            onQuery = { query = it },
+            sort = sort,
+            onSort = { sort = it },
+            cloud = CloudIndicator.of(drive, online),
+            refreshing = refreshing,
+            onRefresh = { vm.refreshNowAsync() },
+            onCloud = { page = SettingsPage.Files; stored = Screen.SettingsPage },
+            onProcess = if (state.cloudReady) { { vm.refresh(process = true) } } else null,
+            onTrash = { trashReturn = Screen.Main; stored = Screen.Trash },
+            onSettings = { stored = Screen.Settings },
+            paneWidth = paneWidth,
+        )
+    }
+    // Beside a running recording the list steps back, and its record button makes room for the recording's own buttons.
+    val besideRecording = panes && shown == Screen.Record
+    val listAlpha by animateFloatAsState(if (besideRecording) 0.45f else 1f, tween(PANE_FADE_MS), label = "list")
+    val list = @Composable {
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().alpha(listAlpha)) {
+                FolderHints(state, onSettings = { page = SettingsPage.Files; stored = Screen.SettingsPage })
+                NotesList(
+                    state, vm, listLoading, query.orEmpty(), sort, listState,
+                    inPane = panes,
+                    selectedKey = if (shown == Screen.Detail) detail.selectedKey else null,
+                    onOpen = { open(it) },
                 )
-                Screen.Settings -> SettingsHome(onOpen = { page = it; screen = Screen.SettingsPage })
-                Screen.SettingsPage -> when (page) {
-                    SettingsPage.Tuning -> TuningSettings(state, vm)
-                    SettingsPage.Processing -> ProcessingSettings(state, vm)
-                    SettingsPage.Files -> FilesSettings(
-                        state, vm,
-                        onTrash = { trashReturn = Screen.SettingsPage; screen = Screen.Trash },
-                    )
-                    SettingsPage.Advanced -> AdvancedSettings(state, vm)
-                    SettingsPage.Cloud -> CloudSettings(state, vm)
-                    SettingsPage.About -> AboutScreen()
-                    SettingsPage.ReleaseNotes -> ReleaseNotesScreen()
+            }
+            Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh.takeIf { panes } ?: MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
+                    RecordNotices(recorder.denied, Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp))
                 }
-                Screen.Trash -> TrashScreen(state, vm)
+                Spacer(Modifier.size(12.dp))
+                AnimatedVisibility(!besideRecording, enter = fadeIn(tween(PANE_FADE_MS)), exit = fadeOut(tween(PANE_FADE_MS))) {
+                    RecordButton(recording.active, onClick = { if (recording.active) stored = Screen.Record else recorder.start() })
+                }
+            }
+        }
+    }
+    val settingsPage: @Composable (SettingsPage) -> Unit = { which ->
+        when (which) {
+            SettingsPage.Tuning -> TuningSettings(state, vm)
+            SettingsPage.Processing -> ProcessingSettings(state, vm)
+            SettingsPage.Files -> FilesSettings(
+                state, vm,
+                onTrash = { trashReturn = Screen.SettingsPage; stored = Screen.Trash },
+            )
+            SettingsPage.Advanced -> AdvancedSettings(state, vm)
+            SettingsPage.Cloud -> CloudSettings(state, vm)
+            SettingsPage.About -> AboutScreen()
+            SettingsPage.ReleaseNotes -> ReleaseNotesScreen()
+        }
+    }
+    // What stands above everything but the list: the note's actions, or a title with the way back.
+    val topBar: @Composable (Screen) -> Unit = { which ->
+        when (which) {
+            Screen.Record, Screen.Main -> { }
+            // Beside the list there is nothing to go back to.
+            Screen.Detail -> NoteTopBar(detail, vm, audioMark = drive.audio[detail.selected?.fileName]?.letters.orEmpty(), onBack = if (panes) null else { { back() } })
+            else -> {
+                val categoriesBeside = settingsBeside && which != Screen.Trash
+                TopAppBar(
+                    title = {
+                        Text(
+                            when {
+                                which == Screen.Trash -> stringResource(R.string.recently_deleted)
+                                which == Screen.Settings || categoriesBeside -> stringResource(R.string.settings)
+                                else -> SettingsTitle(page)
+                            },
+                        )
+                    },
+                    navigationIcon = {
+                        if (!categoriesBeside) IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+                    },
+                    actions = {
+                        if (categoriesBeside) {
+                            IconButton(onClick = { pageReturn = Screen.Settings; stored = Screen.Main }) { Icon(Icons.Filled.Close, stringResource(R.string.close)) }
+                        }
+                    },
+                )
+            }
+        }
+    }
+    val content: @Composable (Screen) -> Unit = { which ->
+        when (which) {
+            // Only beside the list: no note is open.
+            Screen.Main -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (!listLoading && state.notes.isNotEmpty()) Text(stringResource(R.string.select_note), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Screen.Record -> RecordScreen()
+            Screen.Detail -> NoteDetail(
+                detail, vm, if (opening != null) detail.transcript else draft ?: state.transcript,
+                // Nothing is typed into a note that is not there yet.
+                onEdit = { text -> if (opening == null) draft = text.takeUnless { it == state.transcript } },
+                audioMark = drive.audio[detail.selected?.fileName]?.letters.orEmpty(),
+                onCloudSettings = { page = SettingsPage.Cloud; pageReturn = Screen.Detail; stored = Screen.SettingsPage },
+                // Until the list is read the note has only the name the widget gave.
+                pendingTitle = opening?.key?.let { if (NoteNaming.isAlreadyNamed(it)) NoteNaming.titleOf(it) else it }.orEmpty(),
+                roomy = panes,
+            )
+            Screen.Settings, Screen.SettingsPage -> when {
+                settingsBeside -> Row(Modifier.fillMaxSize()) {
+                    SettingsHome(Modifier.width(300.dp).fillMaxHeight(), selected = page, onOpen = { page = it; stored = Screen.SettingsPage })
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Crossfade(page, Modifier.weight(1f).fillMaxHeight(), animationSpec = tween(PANE_FADE_MS), label = "settings") { settingsPage(it) }
+                }
+                which == Screen.Settings -> SettingsHome(Modifier.fillMaxSize(), onOpen = { page = it; stored = Screen.SettingsPage })
+                else -> settingsPage(page)
+            }
+            Screen.Trash -> TrashScreen(state, vm)
+        }
+    }
+
+    if (panes) {
+        val pane = MaterialTheme.colorScheme.surfaceContainer
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
+            containerColor = pane,
+            // Each pane keeps clear of the system bars itself.
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        ) { padding ->
+            Row(Modifier.padding(padding).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+                Scaffold(
+                    modifier = Modifier.width(listWidth).fillMaxHeight(),
+                    containerColor = pane,
+                    topBar = {
+                        Column {
+                            listBar(listWidth)
+                            ProcessingBar(state.status)
+                        }
+                    },
+                ) { inner -> Box(Modifier.padding(inner).fillMaxSize()) { list() } }
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                // The right side fades from one thing to the next; from note to note only the text changes.
+                Crossfade(shown, Modifier.weight(1f).fillMaxHeight(), animationSpec = tween(PANE_FADE_MS), label = "pane") { which ->
+                    Scaffold(
+                        topBar = { topBar(which) },
+                        bottomBar = { if (which == Screen.Detail) PlayerBar(vm.player, working = state.audioBusy) },
+                    ) { inner -> Box(Modifier.padding(inner).fillMaxSize()) { content(which) } }
+                }
+            }
+        }
+    } else {
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbar) },
+            topBar = {
+                Column {
+                    if (shown == Screen.Main) listBar(null) else topBar(shown)
+                    if (shown == Screen.Main || shown == Screen.Detail) ProcessingBar(state.status)
+                }
+            },
+            bottomBar = { if (shown == Screen.Detail) PlayerBar(vm.player, working = state.audioBusy) },
+        ) { padding ->
+            Box(Modifier.padding(padding).fillMaxSize()) {
+                if (shown == Screen.Main) list() else content(shown)
             }
         }
     }
@@ -342,10 +480,10 @@ private fun FolderHints(state: UiState, onSettings: () -> Unit) {
     }
 }
 
-/** Back, and what can be done with the open note: transcribe again, info, share, delete. */
+/** Back (not beside the list, where [onBack] is null), and what can be done with the open note: transcribe again, star, info, share, delete. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NoteTopBar(state: UiState, vm: MainViewModel, audioMark: String, onBack: () -> Unit) {
+private fun NoteTopBar(state: UiState, vm: MainViewModel, audioMark: String, onBack: (() -> Unit)?) {
     val context = LocalContext.current
     val note = state.selected
     var deleteOpen by remember { mutableStateOf(false) }
@@ -353,7 +491,7 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, audioMark: String, onB
     TopAppBar(
         title = { },
         navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+            if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
         },
         actions = {
             // Transcribing again needs the cloud service: without it (switched off, or no usable key) the action is not offered.
@@ -432,7 +570,7 @@ private fun AudioLine(state: UiState, vm: MainViewModel, audioMark: String) {
             if (i > 0) Text("  ·  ", style = style, color = muted, modifier = Modifier.align(Alignment.CenterVertically))
             if (action == null) Text(text, style = style, color = muted, modifier = Modifier.align(Alignment.CenterVertically))
             else Text(
-                text, style = style, color = if (state.audioBusy) muted else Gold,
+                text, style = style, color = if (state.audioBusy) muted else GoldText,
                 modifier = Modifier.align(Alignment.CenterVertically).clickable(enabled = !state.audioBusy) { run(action) },
             )
         }
@@ -463,6 +601,8 @@ private fun NoteDetail(
     audioMark: String, onCloudSettings: () -> Unit,
     /** Shown as the title while the note itself is not known yet. */
     pendingTitle: String = "",
+    /** Beside the list on a tablet: wider margins, and lines that do not run across the whole screen. */
+    roomy: Boolean = false,
 ) {
     val note = state.selected
     var renameOpen by remember { mutableStateOf(false) }
@@ -479,7 +619,7 @@ private fun NoteDetail(
     val transcriptLabel = stringResource(R.string.transcript)
     val transcriptStyle = TextStyle(fontFamily = Serif, fontSize = 18.sp, lineHeight = 28.sp, color = MaterialTheme.colorScheme.onSurface)
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = if (roomy) 32.dp else 20.dp)) {
         Text(meta, style = MaterialTheme.typography.bodySmall, color = muted)
         AudioLine(state, vm, audioMark)
         Text(
@@ -515,7 +655,7 @@ private fun NoteDetail(
         BasicTextField(
             value = text,
             onValueChange = onEdit,
-            modifier = Modifier.fillMaxWidth().weight(1f).semantics { contentDescription = transcriptLabel },
+            modifier = Modifier.widthIn(max = if (roomy) 760.dp else Dp.Unspecified).fillMaxWidth().weight(1f).semantics { contentDescription = transcriptLabel },
             textStyle = transcriptStyle,
             cursorBrush = SolidColor(Gold),
             decorationBox = { field ->

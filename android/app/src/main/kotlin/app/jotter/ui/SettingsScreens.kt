@@ -1,6 +1,19 @@
 package app.jotter.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import app.jotter.core.AppTheme
 import android.os.Build
+import app.jotter.core.OldRecordings
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.animation.AnimatedVisibility
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -104,28 +117,35 @@ import java.time.format.FormatStyle
 /** Where the settings screens lead to. */
 enum class SettingsPage { Tuning, Processing, Files, Advanced, Cloud, About, ReleaseNotes }
 
-/** The settings categories. */
+/**
+ * The settings categories. With [selected] they stand beside the page they open (wide tablets): the open one is marked and
+ * the arrows are left out.
+ */
 @Composable
-fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        CategoryRow(Icons.Filled.Tune, R.string.settings_tuning, R.string.settings_tuning_summary) { onOpen(SettingsPage.Tuning) }
-        CategoryRow(Icons.Filled.GraphicEq, R.string.settings_processing, R.string.settings_processing_summary) { onOpen(SettingsPage.Processing) }
-        CategoryRow(Icons.Filled.Folder, R.string.settings_files, R.string.settings_files_summary) { onOpen(SettingsPage.Files) }
-        CategoryRow(Icons.Filled.Cloud, R.string.settings_cloud, R.string.settings_cloud_summary) { onOpen(SettingsPage.Cloud) }
-        CategoryRow(Icons.Filled.Build, R.string.settings_advanced, R.string.settings_advanced_summary) { onOpen(SettingsPage.Advanced) }
-        CategoryRow(Icons.Filled.Info, R.string.settings_about, R.string.settings_about_summary) { onOpen(SettingsPage.About) }
-        CategoryRow(Icons.AutoMirrored.Filled.ListAlt, R.string.release_notes, R.string.release_notes_summary) { onOpen(SettingsPage.ReleaseNotes) }
+fun SettingsHome(modifier: Modifier = Modifier, selected: SettingsPage? = null, onOpen: (SettingsPage) -> Unit) {
+    val beside = selected != null
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = if (beside) 8.dp else 0.dp)) {
+        CategoryRow(Icons.Filled.Tune, R.string.settings_tuning, R.string.settings_tuning_summary, beside, selected == SettingsPage.Tuning) { onOpen(SettingsPage.Tuning) }
+        CategoryRow(Icons.Filled.GraphicEq, R.string.settings_processing, R.string.settings_processing_summary, beside, selected == SettingsPage.Processing) { onOpen(SettingsPage.Processing) }
+        CategoryRow(Icons.Filled.Folder, R.string.settings_files, R.string.settings_files_summary, beside, selected == SettingsPage.Files) { onOpen(SettingsPage.Files) }
+        CategoryRow(Icons.Filled.Cloud, R.string.settings_cloud, R.string.settings_cloud_summary, beside, selected == SettingsPage.Cloud) { onOpen(SettingsPage.Cloud) }
+        CategoryRow(Icons.Filled.Build, R.string.settings_advanced, R.string.settings_advanced_summary, beside, selected == SettingsPage.Advanced) { onOpen(SettingsPage.Advanced) }
+        CategoryRow(Icons.Filled.Info, R.string.settings_about, R.string.settings_about_summary, beside, selected == SettingsPage.About) { onOpen(SettingsPage.About) }
+        CategoryRow(Icons.AutoMirrored.Filled.ListAlt, R.string.release_notes, R.string.release_notes_summary, beside, selected == SettingsPage.ReleaseNotes) { onOpen(SettingsPage.ReleaseNotes) }
     }
 }
 
 @Composable
-private fun CategoryRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: Int, summary: Int, onClick: () -> Unit) {
+private fun CategoryRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: Int, summary: Int, beside: Boolean, selected: Boolean, onClick: () -> Unit) {
+    // The mark fades from one category to the next.
+    val mark by animateColorAsState(SelectedRow.copy(alpha = if (selected) 1f else 0f), label = "category")
     ListItem(
         headlineContent = { Text(stringResource(title)) },
         supportingContent = { Text(stringResource(summary)) },
-        leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
-        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
-        modifier = Modifier.clickable(onClick = onClick),
+        leadingContent = { Icon(icon, null, tint = Gold) },
+        trailingContent = if (beside) null else { { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) } },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clip(RoundedCornerShape(if (beside) 12.dp else 0.dp)).background(mark).clickable(onClick = onClick),
     )
 }
 
@@ -254,6 +274,59 @@ fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit) {
             }
         }
 
+        // "Delete old recordings": the period and what happens to them fade in under the switch.
+        SwitchRow(stringResource(R.string.delete_old), s.deleteOld) { v -> vm.setDeleteOld(v, s.deleteOldValue, s.deleteOldUnit) }
+        AnimatedVisibility(s.deleteOld) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.delete_old_than), Modifier.weight(1f))
+                    NumberPill(s.deleteOldValue, 1..OldRecordings.maxValue(s.deleteOldUnit), stringResource(R.string.delete_old_than), commitOnLeave = true) { n ->
+                        vm.setDeleteOld(true, n, s.deleteOldUnit)
+                    }
+                    Choice(null, s.deleteOldUnit, OldRecordings.UNITS.map { it to unitName(it) }) { u -> vm.setDeleteOld(true, s.deleteOldValue, u) }
+                }
+                // What happens with the options as they are right now.
+                Text(
+                    stringResource(
+                        when {
+                            drive.signedIn && s.trash -> R.string.delete_old_note_drive_trash
+                            drive.signedIn -> R.string.delete_old_note_drive_forever
+                            s.trash -> R.string.delete_old_note_trash
+                            else -> R.string.delete_old_note_forever
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        state.oldAsk?.let { ask ->
+            val period = pluralStringResource(
+                when (ask.unit) {
+                    OldRecordings.WEEKS -> R.plurals.period_weeks
+                    OldRecordings.MONTHS -> R.plurals.period_months
+                    OldRecordings.YEARS -> R.plurals.period_years
+                    else -> R.plurals.period_days
+                },
+                ask.value, ask.value,
+            )
+            val what = stringResource(
+                when {
+                    drive.signedIn && s.trash -> R.string.delete_old_ask_drive_trash
+                    drive.signedIn -> R.string.delete_old_ask_drive_forever
+                    s.trash -> R.string.delete_old_ask_trash
+                    else -> R.string.delete_old_ask_forever
+                },
+            )
+            val kept = if (ask.starred > 0) "\n\n" + pluralStringResource(R.plurals.delete_old_starred, ask.starred, ask.starred) else ""
+            AlertDialog(
+                onDismissRequest = { vm.answerDeleteOld(false) },
+                title = { Text(stringResource(R.string.delete_old)) },
+                text = { Text(pluralStringResource(R.plurals.delete_old_ask, ask.count, ask.count, period) + " " + what + kept) },
+                confirmButton = { TextButton(onClick = { vm.answerDeleteOld(true) }) { Text(pluralStringResource(R.plurals.delete_old_yes, ask.count, ask.count)) } },
+                dismissButton = { TextButton(onClick = { vm.answerDeleteOld(false) }) { Text(stringResource(R.string.cancel)) } },
+            )
+        }
+
         HorizontalDivider()
         DriveSection(vm)
 
@@ -296,6 +369,15 @@ fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit) {
 fun AdvancedSettings(state: UiState, vm: MainViewModel) {
     val s = state.settings
     Page {
+        Choice(
+            stringResource(R.string.theme), s.theme,
+            listOf(
+                AppTheme.SYSTEM to stringResource(R.string.theme_system),
+                AppTheme.LIGHT to stringResource(R.string.theme_light),
+                AppTheme.DARK to stringResource(R.string.theme_dark),
+            ),
+        ) { v -> vm.updateSettings { it.copy(theme = v) } }
+        HorizontalDivider()
         SwitchRow(stringResource(R.string.dim_screen), s.dimScreen, stringResource(R.string.dim_screen_note)) { v -> vm.updateSettings { it.copy(dimScreen = v) } }
         SwitchRow(stringResource(R.string.audio_loss_check), s.audioLossCheck, stringResource(R.string.audio_loss_note)) { v -> vm.updateSettings { it.copy(audioLossCheck = v) } }
         SwitchRow(stringResource(R.string.background_playback), s.backgroundPlayback, stringResource(R.string.background_playback_note)) { v -> vm.updateSettings { it.copy(backgroundPlayback = v) } }
@@ -477,7 +559,8 @@ fun SwitchRow(label: String, checked: Boolean, supporting: String? = null, enabl
             Text(label)
             if (supporting != null) Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked, onChange, enabled = enabled)
+        // The gold of the record button in both themes; the knob takes the color of the page.
+        Switch(checked, onChange, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = Gold, checkedThumbColor = MaterialTheme.colorScheme.surface))
     }
 }
 
@@ -487,12 +570,14 @@ private const val DISABLED = 0.45f
 /**
  * A whole number in the pill look of [Choice]: minus and plus at the ends, the number in between can also be typed.
  * Empty or out of [range] while typing changes nothing; leaving the field shows the stored value again.
+ * With [commitOnLeave] a typed number is taken only when the field is left or the keyboard's Done is pressed.
  */
 @Composable
-private fun NumberPill(value: Int, range: IntRange, label: String, onChange: (Int) -> Unit) {
+private fun NumberPill(value: Int, range: IntRange, label: String, commitOnLeave: Boolean = false, onChange: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var text by remember(value) { mutableStateOf(value.toString()) }
     var focused by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     Surface(
         shape = RoundedCornerShape(50),
         color = colors.surfaceContainerHigh,
@@ -506,14 +591,24 @@ private fun NumberPill(value: Int, range: IntRange, label: String, onChange: (In
                 value = text,
                 onValueChange = { v ->
                     text = v.filter { it.isDigit() }.take(range.last.toString().length)
-                    text.toIntOrNull()?.takeIf { it in range }?.let(onChange)
+                    if (!commitOnLeave) text.toIntOrNull()?.takeIf { it in range }?.let(onChange)
                 },
                 modifier = Modifier.width(48.dp)
-                    .onFocusChanged { f -> focused = f.isFocused; if (!f.isFocused) text = value.toString() }
+                    .onFocusChanged { f ->
+                        val left = focused && !f.isFocused
+                        focused = f.isFocused
+                        if (!f.isFocused) {
+                            // With commitOnLeave a typed number counts only now, as a whole ("14" is not first "1").
+                            val typed = text.toIntOrNull()?.coerceIn(range)
+                            text = value.toString()
+                            if (commitOnLeave && left && typed != null && typed != value) onChange(typed)
+                        }
+                    }
                     .semantics { contentDescription = label },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface, textAlign = TextAlign.Center),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = if (commitOnLeave) ImeAction.Done else ImeAction.Default),
+                keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
                 cursorBrush = SolidColor(colors.primary),
             )
             IconButton(onClick = { onChange((value + 1).coerceIn(range)) }, enabled = value < range.last, modifier = Modifier.size(40.dp)) {
@@ -588,6 +683,7 @@ fun Choice(
 private fun unitName(u: String) = when (u) {
     "weeks" -> stringResource(R.string.unit_weeks)
     "months" -> stringResource(R.string.unit_months)
+    "years" -> stringResource(R.string.unit_years)
     else -> stringResource(R.string.unit_days)
 }
 

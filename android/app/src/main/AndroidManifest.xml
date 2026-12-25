@@ -22,8 +22,10 @@
         android:localeConfig="@xml/locales_config"
         android:theme="@style/Theme.Jotter">
 
+        <!-- uiMode: a change of the system's light/dark theme fades in the running app instead of restarting the screen. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="uiMode"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

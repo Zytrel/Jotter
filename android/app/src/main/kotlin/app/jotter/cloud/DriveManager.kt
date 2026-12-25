@@ -13,12 +13,16 @@ import app.jotter.core.DriveListingCache
 import app.jotter.core.DriveSync
 import app.jotter.core.DriveSyncReport
 import app.jotter.core.LocalFile
+import app.jotter.core.OldRecordings
+import app.jotter.core.OldRule
 import app.jotter.core.ReadMarks
+import app.jotter.core.SyncEntry
 import app.jotter.core.sync
 import app.jotter.data.WatchReturn
 import app.jotter.data.Stars
 import app.jotter.data.TranscriptSources
 import app.jotter.data.NoteStore
+import app.jotter.data.OldCleaner
 import app.jotter.data.SettingsStore
 import app.jotter.data.SyncedAudio
 import app.jotter.data.UnreadTracker
@@ -80,6 +84,42 @@ class DriveManager private constructor(private val app: Application) {
     /** Emits when a run changed the audio folder (downloads, renames, removals): the note list has to be read again. */
     val localChanges: SharedFlow<Unit> = _localChanges.asSharedFlow()
 
+    private val _settingsChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** Emits when a run took over "Delete old recordings" as another device set it: whoever shows the settings reads them again. */
+    val settingsChanged: SharedFlow<Unit> = _settingsChanged.asSharedFlow()
+
+    /** The time stamp of the "Delete old recordings" setting that was last compared with Drive; -1 = not yet. */
+    private var oldRuleChecked = -1L
+    /** The run that just ended removed old recordings: they still have to go to the Drive trash. */
+    private var oldRemoved = false
+
+    /**
+     * "Delete old recordings", after a sync that went through (the stars are current then): first the setting itself, which
+     * the devices share through a property of the Drive folder, then, once a day, the clean-up. True when recordings went.
+     */
+    private fun cleanOld(api: DriveApi, folder: String, noteStore: NoteStore, driveRead: Boolean, known: Collection<SyncEntry>): Boolean {
+        val settings = SettingsStore(app)
+        var s = settings.load()
+        val local = OldRule(s.deleteOld, s.deleteOldValue, s.deleteOldUnit, s.deleteOldAt)
+        if (driveRead || oldRuleChecked != local.at) {
+            // Null: Drive holds a value this version cannot read (a newer app wrote it). It is left alone and nothing is deleted.
+            val rule = OldRule.sync(api, folder, local) ?: return false
+            if (rule != local) {
+                s = settings.load().copy(deleteOld = rule.on, deleteOldValue = rule.value, deleteOldUnit = rule.unit, deleteOldAt = rule.at)
+                settings.save(s)
+                OldCleaner.dueNow(app)
+                _settingsChanged.tryEmit(Unit)
+            }
+            oldRuleChecked = rule.at
+        }
+        if (!s.deleteOld || !OldCleaner.isDue(app)) return false
+        // Only what Drive has as it is here goes: a recording that could not go up yet stays until it has, so whatever this
+        // removes is in the trash of Drive at least (on this phone it may be gone for good). No listing: nothing this time.
+        val files = runCatching { noteStore.fileStamps() }.getOrNull() ?: return false
+        val waiting = OldRecordings.notOnDrive(files, known)
+        return OldCleaner.run(app, noteStore, s) { it in waiting } > 0
+    }
+
     init { if (store.enabled) schedule() }
 
     /** Starts the sign-in. Returns the consent screen to launch, or null when access was already granted and is now active. */
@@ -140,7 +180,14 @@ class DriveManager private constructor(private val app: Application) {
             _state.update { it.copy(syncing = true, error = null) }
             try {
                 if (fresh) seen.drop()
-                val report = withContext(Dispatchers.IO) { run(store, toTrash, keepOriginals) }
+                var report = withContext(Dispatchers.IO) { run(store, toTrash, keepOriginals) }
+                if (oldRemoved) {
+                    // Old recordings went here: one more run brings that to Drive, the list and a watch follow.
+                    oldRemoved = false
+                    report = withContext(Dispatchers.IO) { run(store, toTrash, keepOriginals) }
+                    _localChanges.tryEmit(Unit)
+                    WatchReturn.request(app)
+                }
                 this.store.lastSync = System.currentTimeMillis()
                 val marks = withContext(Dispatchers.IO) { audio() }
                 _state.update { it.copy(syncing = false, error = null, needsSignIn = false, lastSync = this.store.lastSync, audio = marks) }
@@ -184,6 +231,7 @@ class DriveManager private constructor(private val app: Application) {
         val dotsCleared = unread.applyRead(ReadMarks.sync(api, folder, unread.opened(), listing))
         TranscriptSources(app).sync(api, listing)
         val starsChanged = Stars(app).sync(api, listing)
+        if (cleanOld(api, folder, noteStore, look?.known == null, entries.values)) oldRemoved = true
         if (look != null && api.writes == 0) seen.keep(folder, look, listing)   // what this sync changed on Drive is not in its listing
         if (starsChanged) WatchReturn.request(app)   // a star set on another device shows on the watch too
         return if (dotsCleared || starsChanged) report.copy(dotsCleared = true) else report

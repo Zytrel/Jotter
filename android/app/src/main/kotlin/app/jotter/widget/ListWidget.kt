@@ -131,9 +131,10 @@ class ListWidgetProvider : AppWidgetProvider() {
 
         /** Background, colors and what a tap does. Also used for the preview on the settings screen. */
         fun frame(context: Context, views: RemoteViews, options: ListWidgetOptions) {
-            val skin = WidgetSkin(context, options.theme)
-            skin.tint(views, R.id.widget_bg) { it.bg }
-            views.setInt(R.id.widget_bg, "setImageAlpha", Widgets.alpha(options.transparency))
+            val skin = WidgetSkin(context, options.theme, options.background)
+            views.setImageViewResource(android.R.id.background, Widgets.panel(options.corners))
+            skin.tint(views, android.R.id.background) { it.bg }
+            views.setInt(android.R.id.background, "setImageAlpha", Widgets.alpha(options.transparency))
             skin.tint(views, R.id.widget_feather) { it.gold }
             skin.text(views, R.id.widget_name) { it.ink }
             skin.text(views, R.id.widget_empty) { it.muted }
@@ -215,7 +216,7 @@ class ListWidgetRows(
     private val taps: Boolean = true,
 ) {
     private val layout = WidgetList.effectiveLayout(options.layout, heightDp)
-    private val skin = WidgetSkin(context, options.theme)
+    private val skin = WidgetSkin(context, options.theme, options.background)
     private val locale: Locale = context.resources.configuration.locales[0]
     private val zone: ZoneId = ZoneId.systemDefault()
     private val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)

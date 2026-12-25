@@ -48,10 +48,14 @@ class TileStartActivity : ComponentActivity() {
             finish()
             return
         }
+        // The tile is on screen now and stays there, so the recording keeps the screen on for it.
+        if (!Recording.state.value.recording) Recording.startingFromTile(true)
         RecorderService.start(this)
         lifecycleScope.launch {
             // Stay until the service has the microphone. A failed start shows on the tile, so give up after a moment.
             withTimeoutOrNull(START_TIMEOUT_MS) { Recording.state.first { it.recording } }
+            // A start that never came must not keep the screen on for a later recording from the app.
+            if (!Recording.state.value.recording) Recording.startingFromTile(false)
             finish()
         }
     }

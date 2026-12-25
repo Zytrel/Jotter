@@ -49,6 +49,45 @@
     <string name="unit_days">Tage</string>
     <string name="unit_weeks">Wochen</string>
     <string name="unit_months">Monate</string>
+    <string name="unit_years">Jahre</string>
+    <string name="delete_old">Alte Aufnahmen löschen</string>
+    <string name="delete_old_than">Älter als</string>
+    <string name="delete_old_note_trash">Ältere Aufnahmen und ihre Transkripte kommen nach „Zuletzt gelöscht“. Aufnahmen mit Stern bleiben.</string>
+    <string name="delete_old_note_forever">Ältere Aufnahmen und ihre Transkripte werden endgültig gelöscht. Aufnahmen mit Stern bleiben.</string>
+    <string name="delete_old_note_drive_trash">Ältere Aufnahmen und ihre Transkripte kommen nach „Zuletzt gelöscht“ und in den Papierkorb von Google Drive, auf allen deinen Geräten. Die Frist ist auf allen Geräten gleich. Aufnahmen mit Stern bleiben.</string>
+    <string name="delete_old_note_drive_forever">Ältere Aufnahmen und ihre Transkripte werden auf diesem Handy gelöscht und kommen in den Papierkorb von Google Drive, auf allen deinen Geräten. Die Frist ist auf allen Geräten gleich. Aufnahmen mit Stern bleiben.</string>
+    <plurals name="delete_old_ask">
+        <item quantity="one">%1$d Aufnahme ist älter als %2$s.</item>
+        <item quantity="other">%1$d Aufnahmen sind älter als %2$s.</item>
+    </plurals>
+    <string name="delete_old_ask_trash">Sie kommen jetzt samt Transkript nach „Zuletzt gelöscht“.</string>
+    <string name="delete_old_ask_forever">Sie werden jetzt samt Transkript endgültig gelöscht.</string>
+    <string name="delete_old_ask_drive_trash">Sie kommen jetzt samt Transkript nach „Zuletzt gelöscht“ und in den Papierkorb von Google Drive. Das gilt für alle deine Geräte.</string>
+    <string name="delete_old_ask_drive_forever">Sie werden jetzt samt Transkript auf diesem Handy gelöscht und kommen in den Papierkorb von Google Drive. Das gilt für alle deine Geräte.</string>
+    <plurals name="delete_old_starred">
+        <item quantity="one">%d Aufnahme mit Stern bleibt.</item>
+        <item quantity="other">%d Aufnahmen mit Stern bleiben.</item>
+    </plurals>
+    <plurals name="delete_old_yes">
+        <item quantity="one">%d Aufnahme löschen</item>
+        <item quantity="other">%d Aufnahmen löschen</item>
+    </plurals>
+    <plurals name="period_days">
+        <item quantity="one">%d Tag</item>
+        <item quantity="other">%d Tage</item>
+    </plurals>
+    <plurals name="period_weeks">
+        <item quantity="one">%d Woche</item>
+        <item quantity="other">%d Wochen</item>
+    </plurals>
+    <plurals name="period_months">
+        <item quantity="one">%d Monat</item>
+        <item quantity="other">%d Monate</item>
+    </plurals>
+    <plurals name="period_years">
+        <item quantity="one">%d Jahr</item>
+        <item quantity="other">%d Jahre</item>
+    </plurals>
     <string name="group_today">Heute</string>
     <string name="group_yesterday">Gestern</string>
     <string name="group_week">Diese Woche</string>
@@ -151,7 +190,7 @@
     <string name="settings_cloud">Transkriptions-Clouddienst</string>
     <string name="settings_cloud_summary">Anbieter, API-Schlüssel, Modelle, Sprache, Titel</string>
     <string name="settings_advanced">Erweitert und Fehlersuche</string>
-    <string name="settings_advanced_summary">Bildschirm, Audiofokus, Anrufe, Wiedergabe</string>
+    <string name="settings_advanced_summary">Design, Bildschirm, Audiofokus, Anrufe, Wiedergabe</string>
     <string name="settings_about">Über Jotter</string>
     <string name="settings_about_summary">Version, Lizenz, Mitwirkende</string>
     <string name="about_version">Version %1$s</string>
@@ -285,11 +324,18 @@
     <string name="widget_layout_app">Wie die App</string>
     <string name="widget_layout_transcript">Mit Transkript</string>
     <string name="widget_layout_hint">Je eine Zeile, wie in der App mit Zeit und Dauer, oder mit dem Anfang des Transkripts. Ein flaches Widget zeigt statt „Wie die App“ die kompakten Zeilen.</string>
-    <string name="widget_colors">Widget-Farben</string>
+    <string name="widget_colors">Hintergrundfarbe</string>
     <string name="widget_colors_system">System</string>
     <string name="widget_colors_light">Hell</string>
     <string name="widget_colors_dark">Dunkel</string>
-    <string name="widget_colors_hint">System folgt dem Handy. Nimm, was auf deinem Hintergrundbild gut lesbar ist.</string>
+    <string name="widget_colors_custom">Eigene</string>
+    <string name="widget_colors_hint">System folgt dem Handy. Bei einer eigenen Farbe passen sich Schrift und Symbole an.</string>
+    <string name="widget_color_field">Sättigung und Helligkeit</string>
+    <string name="widget_color_hue">Farbton</string>
+    <string name="widget_color_code">Farbcode</string>
+    <string name="widget_corners">Runde Ecken</string>
+    <string name="widget_corners_value">%1$d dp</string>
+    <string name="widget_corners_round">Rund</string>
     <string name="widget_transparency">Transparenz des Hintergrunds</string>
     <string name="widget_transparency_value">%1$d %%</string>
     <string name="widget_add">Widget hinzufügen</string>
@@ -306,4 +352,9 @@
     <string name="drive_poll_off">Aus</string>
     <string name="drive_poll_1h">1 Stunde</string>
     <string name="drive_poll_3h">3 Stunden</string>
+    <string name="theme">Design</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Hell</string>
+    <string name="theme_dark">Dunkel</string>
+    <string name="select_note">Wähle eine Aufnahme aus der Liste.</string>
 </resources>

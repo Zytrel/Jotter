@@ -39,17 +39,20 @@ class RecordWidgetProvider : AppWidgetProvider() {
         fun views(context: Context, options: RecordWidgetOptions, state: RecorderState): RemoteViews {
             val tile = options.shape == WidgetShape.Tile
             val views = RemoteViews(context.packageName, if (tile) R.layout.widget_record_tile else R.layout.widget_record_button)
-            val skin = WidgetSkin(context, options.theme)
+            val skin = WidgetSkin(context, options.theme, options.background)
 
             views.setViewVisibility(R.id.widget_button, if (state.active) View.GONE else View.VISIBLE)
             views.setViewVisibility(R.id.widget_running, if (state.active) View.VISIBLE else View.GONE)
             Widgets.micButton(context, views, R.id.widget_button, options.color)
 
             if (tile) {
-                skin.tint(views, R.id.widget_bg) { it.bg }
-                views.setInt(R.id.widget_bg, "setImageAlpha", Widgets.alpha(options.transparency))
-                // While a recording runs the feather makes room: the time and the stop button fill the tile.
-                views.setViewVisibility(R.id.widget_feather, if (options.feather && !state.active) View.VISIBLE else View.GONE)
+                views.setImageViewResource(android.R.id.background, Widgets.tile(options.corners))
+                skin.tint(views, android.R.id.background) { it.bg }
+                views.setInt(android.R.id.background, "setImageAlpha", Widgets.alpha(options.transparency))
+                // While a recording runs the feather makes room: the time and the stop button fill the tile. A round
+                // tile has no corner for it.
+                val feather = options.feather && !state.active && !options.round
+                views.setViewVisibility(R.id.widget_feather, if (feather) View.VISIBLE else View.GONE)
                 skin.tint(views, R.id.widget_feather) { it.gold }
                 // The time on top, sized to fit into the tile (64 dp across) also once it shows hours; the stop button below.
                 Widgets.runningTime(views, R.id.widget_time, state)

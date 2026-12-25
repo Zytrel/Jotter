@@ -155,6 +155,7 @@ sealed class FakeView : IMainView
     public bool CanPlay { get; set; }
     public bool CanSkip { get; set; }
     public bool CanRetranscribe { get; set; }
+    public bool CanDelete { get; set; }
     public bool CanInfo { get; set; }
     public float[]? WavePeaks { get; set; }
     public bool WaveWorking { get; set; }
@@ -185,7 +186,7 @@ sealed class FakeView : IMainView
     public Task<Answer> AskAsync(string text, Ask buttons = Ask.Ok, string title = "Jotter", bool owned = true) { Asked.Add(text); return Task.FromResult(Answer(text)); }
     public readonly List<string> DiscardAsked = new();
     public Task<bool> ConfirmDiscardAsync(string question) { DiscardAsked.Add(question); return Task.FromResult(Discard); }
-    public Task<(bool Yes, bool DontAskAgain)> ConfirmAsync(string title, string text, string yes, string no) { Confirmed.Add(text); return Task.FromResult(Confirm); }
+    public Task<(bool Yes, bool DontAskAgain)> ConfirmAsync(string title, string text, string yes, string no, bool remember = true) { Confirmed.Add(text); return Task.FromResult(Confirm); }
     public Task<(UpdateChoice Choice, bool DontShowAgain)> OfferUpdateAsync(UpdateInfo update, bool canInstall, string? note) => Task.FromResult((UpdateChoice.Later, false));
     public Task ShowNoteInfoAsync(IReadOnlyList<(string Label, string Value)> rows) { Info = rows; return Task.CompletedTask; }
     public Task<Settings?> EditSettingsAsync(SettingsRequest request) => Task.FromResult(EditSettings(request));

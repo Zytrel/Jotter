@@ -6,22 +6,25 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
-## 1.2.0-Alpha1 (2026-12-24)
+## 1.2.0-Alpha2 (2026-12-25)
 
 ### Neu
 
+- Windows und Android: „Alte Aufnahmen löschen“, standardmäßig aus. Aufnahmen, die älter sind als die gewählte Frist (1 Tag bis 3 Jahre), werden samt Transkript so entfernt wie beim Löschen von Hand; Aufnahmen mit Stern bleiben immer. Mit Google Drive gilt die Einstellung auf allen deinen Geräten.
 - Windows: die Feder im Tray blendet golden auf und ab, solange im Hintergrund Aufnahmen verarbeitet werden; der Tooltip zeigt, welche gerade dran ist.
 - Android: ein Widget für den Startbildschirm, das aufnimmt. Ein Tipp startet eine Aufnahme, ohne die App zu öffnen, der nächste Tipp stoppt und speichert sie.
 - Android: ein Widget für den Startbildschirm mit deinen Aufnahmen als scrollbare Liste. Ein Tipp öffnet eine Aufnahme in Jotter.
 - Windows und Android: Wie oft Jotter in Google Drive nachsieht, lässt sich in den Google-Drive-Einstellungen wählen: solange Jotter offen ist (1 bis 10 Minuten oder nur manuell) und im Tray bzw. im Hintergrund (bis „Aus“). Eigene Änderungen gehen weiterhin sofort hoch.
 - Uhr: „Kompletter Sync“ in den Einstellungen der Uhr, standardmäßig aus. Die Uhr listet dann jede Aufnahme der Handy-App mit Titel und Transkript und holt das Audio, wenn du eine abspielst. Löschst du eine Aufnahme auf der Uhr, wird sie nach einer Rückfrage auch in der Handy-App gelöscht. „Von der Uhr löschen“ räumt dann nur das Audio wieder von der Uhr.
 - Uhr: In der Handy-App markierte Aufnahmen zeigen ihren Stern auf der Uhr und lassen sich dort nicht löschen.
-- Android: Jedes Widget hat eigene Einstellungen mit Vorschau: Kachel oder Knopf, Feder, Aufnahme- und Stopp-Knopf je in Gold, Rot oder dunkel, Listen-Layout, helle oder dunkle Farben und wie durchsichtig der Hintergrund ist.
+- Android: Jedes Widget hat eigene Einstellungen mit Vorschau: Kachel oder Knopf, Feder, Aufnahme- und Stopp-Knopf je in Gold, Rot oder dunkel, Listen-Layout, heller, dunkler oder eigener Hintergrund, wie rund die Ecken sind und wie durchsichtig der Hintergrund ist.
+- Android: Auf Tablets, aufgeklappten Foldables und einem quer gehaltenen Handy bleibt die Liste links stehen, die Notiz mit ihrem Player steht daneben, wie in der Windows-App. Eine Aufnahme und die Einstellungen öffnen sich rechts; schmale Fenster behalten die Handy-Ansicht.
+- Android: ein helles Design. „Design“ unter Einstellungen > Erweitert und Fehlersuche wählt System, Hell oder Dunkel; wer Jotter schon nutzt, behält Dunkel, bis er etwas anderes wählt.
 
 ### Geändert
 
 - Windows: Das Programm hinter dem Fenster ist jetzt vom Fenster selbst getrennt, als Vorbereitung für Linux. Aussehen und Bedienung bleiben gleich.
-- Windows: Jeder Eintrag der Notizliste hat hinter dem Stern einen eigenen Löschen-Knopf, solange die Maus darüber ist. Notizen mit Stern zeigen keinen. Der Löschen-Knopf über der Notiz entfällt.
+- Windows: Jeder Eintrag der Notizliste hat hinter dem Stern einen eigenen Löschen-Knopf, solange die Maus darüber ist. Notizen mit Stern zeigen keinen.
 - Windows: Der Schalter Auto-Transkription zeigt keinen langen Text mehr, wenn die Maus darauf steht.
 - Windows: Ein bearbeitetes Transkript oder ein bearbeiteter Titel wird wie in Android mit „Änderungen speichern“ (oder Strg+S) gespeichert, nicht mehr von selbst. Jotter fragt nach, bevor ungespeicherte Änderungen verloren gehen.
 - Android: Solange die App offen ist, sieht sie wie Windows alle 2 Minuten in Google Drive nach. Änderungen von anderen Geräten erscheinen so, ohne die App zu verlassen. Gibt es in Drive nichts Neues, ist das nur eine kleine Anfrage.
@@ -29,6 +32,8 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Die Liste der Aufnahmen ist beim Start der App sofort da, statt sich erst nach einem Moment zu füllen. Was sich bei geschlossener App geändert hat, erscheint einen Moment später.
 - Uhr: Mit „Kompletter Sync“ und vielen Aufnahmen baut sich die Liste nach einer Änderung schneller neu auf, zum Beispiel beim Schließen des Players.
 - Uhr: Mit „Kompletter Sync“ schickt das Handy Titel und Transkripte vieler Aufnahmen gebündelt in wenigen Nachrichten statt einzeln, die erste Liste kommt dadurch schneller an. Braucht die neue Handy- und Uhr-App; ist nur eine von beiden aktualisiert, läuft es wie bisher.
+- Uhr: Der Mülleimer neben dem Aufnahmeknopf ist wieder golden, in der App und auf der Kachel; rot ist er nur dort, wo nachgefragt wird.
+- Windows und Android: Die Balken der Wellenform sind sanft schattiert: in der Mitte voll, nach oben und unten laufen sie aus. Leise Stellen bleiben so sichtbar wie bisher.
 
 ### Behoben
 

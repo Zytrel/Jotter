@@ -57,10 +57,19 @@ data class JotterSettings(
     /** Deleted recordings go to the "Recently deleted" folder first. */
     val trash: Boolean = true,
     val trashDays: Int = 30,
+    /** Remove recordings older than [deleteOldValue] [deleteOldUnit] (starred ones stay). Shared between the devices through Drive ([app.jotter.core.OldRule]). */
+    val deleteOld: Boolean = false,
+    val deleteOldValue: Int = 1,
+    /** One of [app.jotter.core.OldRecordings.UNITS]; 1 day to 3 years in all. */
+    val deleteOldUnit: String = app.jotter.core.OldRecordings.YEARS,
+    /** When the user last changed the three values above (epoch millis); 0 = never on this phone. */
+    val deleteOldAt: Long = 0,
     /** Keep a ".nomedia" file in the audio folder so gallery and music apps skip it. */
     val hideFromMedia: Boolean = true,
 
     // Advanced and troubleshooting
+    /** The look of the app: one of [app.jotter.core.AppTheme.ALL] (follow the system, light or dark). */
+    val theme: String = app.jotter.core.AppTheme.SYSTEM,
     /** Dim the screen while recording or playing. */
     val dimScreen: Boolean = false,
     /** Warn when a recording picks up no sound or comes out shorter than it ran. */
@@ -150,7 +159,13 @@ class SettingsStore(context: Context) {
         trimSilence = prefs.getBoolean("trimSilence", false),
         trash = prefs.getBoolean("trash", true),
         trashDays = prefs.getInt("trashDays", 30).coerceIn(1, 365),
+        deleteOld = prefs.getBoolean("deleteOld", false) && app.jotter.core.OldRecordings.isValid(prefs.getInt("deleteOldValue", 1), prefs.getString("deleteOldUnit", null) ?: app.jotter.core.OldRecordings.YEARS),
+        deleteOldUnit = prefs.getString("deleteOldUnit", null)?.takeIf { it in app.jotter.core.OldRecordings.UNITS } ?: app.jotter.core.OldRecordings.YEARS,
+        deleteOldValue = app.jotter.core.OldRecordings.clamp(prefs.getInt("deleteOldValue", 1), prefs.getString("deleteOldUnit", null)?.takeIf { it in app.jotter.core.OldRecordings.UNITS } ?: app.jotter.core.OldRecordings.YEARS),
+        deleteOldAt = prefs.getLong("deleteOldAt", 0),
         hideFromMedia = prefs.getBoolean("hideFromMedia", true),
+        // The app was dark only before it had a theme: whoever has settings from then keeps the dark look until they choose.
+        theme = app.jotter.core.AppTheme.stored(prefs.getString("theme", null), hadSettings = prefs.all.isNotEmpty()),
         dimScreen = prefs.getBoolean("dimScreen", false),
         audioLossCheck = prefs.getBoolean("audioLossCheck", true),
         backgroundPlayback = prefs.getBoolean("backgroundPlayback", true),
@@ -194,7 +209,12 @@ class SettingsStore(context: Context) {
             .putBoolean("trimSilence", s.trimSilence)
             .putBoolean("trash", s.trash)
             .putInt("trashDays", s.trashDays)
+            .putBoolean("deleteOld", s.deleteOld)
+            .putInt("deleteOldValue", s.deleteOldValue)
+            .putString("deleteOldUnit", s.deleteOldUnit)
+            .putLong("deleteOldAt", s.deleteOldAt)
             .putBoolean("hideFromMedia", s.hideFromMedia)
+            .putString("theme", s.theme)
             .putBoolean("dimScreen", s.dimScreen)
             .putBoolean("audioLossCheck", s.audioLossCheck)
             .putBoolean("backgroundPlayback", s.backgroundPlayback)

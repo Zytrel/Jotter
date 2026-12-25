@@ -87,6 +87,8 @@ public partial class MainWindow : Window, IMainView
         TranscriptSaveBtn.Content = TitleSaveBtn.Content = Strings.Get("SaveChanges");
         RestoreAudio.ToolTip = Strings.Get("RestoreAudio");
         System.Windows.Automation.AutomationProperties.SetName(RestoreAudio, Strings.Get("RestoreAudio"));
+        DeleteBtn.ToolTip = Strings.Get("Delete");
+        System.Windows.Automation.AutomationProperties.SetName(DeleteBtn, Strings.Get("Delete"));
         BackBtn.ToolTip = Strings.Get("Back5"); ForwardBtn.ToolTip = Strings.Get("Forward5");
         SpeedBtn.ToolTip = Strings.Get("PlaybackSpeed");
         System.Windows.Automation.AutomationProperties.SetName(SpeedBtn, Strings.Get("PlaybackSpeed"));
@@ -518,6 +520,7 @@ public partial class MainWindow : Window, IMainView
     bool IMainView.CanPlay { set => PlayBtn.IsEnabled = value; }
     bool IMainView.CanSkip { set => BackBtn.IsEnabled = ForwardBtn.IsEnabled = SpeedBtn.IsEnabled = value; }
     bool IMainView.CanRetranscribe { set => RetranscribeBtn.IsEnabled = value; }
+    bool IMainView.CanDelete { set => DeleteBtn.IsEnabled = value; }
     bool IMainView.CanInfo { set => InfoBtn.IsEnabled = value; }
     float[]? IMainView.WavePeaks { get => Wave.Peaks; set => Wave.Peaks = value; }
     bool IMainView.WaveWorking { set => Wave.Working = value; }
@@ -547,6 +550,8 @@ public partial class MainWindow : Window, IMainView
     void TranscriptSave_Click(object sender, RoutedEventArgs e) => presenter.SaveTranscriptEdit();
     async void Retranscribe_Click(object sender, RoutedEventArgs e) => await presenter.RetranscribeSelectedAsync();
     async void Info_Click(object sender, RoutedEventArgs e) => await presenter.ShowInfoAsync();
+    async void Delete_Click(object sender, RoutedEventArgs e) => await presenter.DeleteSelectedAsync();
+
     /// <summary>The bin of a list entry.</summary>
     async void RowDelete_Click(object sender, RoutedEventArgs e)
     {
@@ -712,9 +717,9 @@ public partial class MainWindow : Window, IMainView
 
     Task<bool> IMainView.ConfirmDiscardAsync(string error) => Task.FromResult(JotterMessage.ConfirmDiscard(this, error));
 
-    Task<(bool Yes, bool DontAskAgain)> IMainView.ConfirmAsync(string title, string text, string yes, string no)
+    Task<(bool Yes, bool DontAskAgain)> IMainView.ConfirmAsync(string title, string text, string yes, string no, bool remember)
     {
-        var dlg = new ConfirmWindow(title, text, yes, no).OwnedBy(this);
+        var dlg = new ConfirmWindow(title, text, yes, no, remember).OwnedBy(this);
         var answer = dlg.ShowDialog() == true;
         return Task.FromResult((answer, dlg.DontAskAgain));
     }

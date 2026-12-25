@@ -86,6 +86,13 @@ public class Settings
     public int BackupPruneValue { get; set; } = 90;
     /// <summary>"days", "weeks" or "months".</summary>
     public string BackupPruneUnit { get; set; } = "days";
+    /// <summary>Move notes older than DeleteOldValue DeleteOldUnit to the trash (starred ones stay). Off by default. Shared between the devices through Drive (<see cref="OldRule"/>).</summary>
+    public bool DeleteOld { get; set; } = false;
+    public int DeleteOldValue { get; set; } = 1;
+    /// <summary>"days", "weeks", "months" or "years"; 1 day to 3 years in all.</summary>
+    public string DeleteOldUnit { get; set; } = OldRecordings.Years;
+    /// <summary>When the user last changed the three values above (Unix milliseconds); 0 = never on this PC.</summary>
+    public long DeleteOldAt { get; set; }
     /// <summary>True once the "this is an alpha, back up your folder" notice was shown (only on the very first start).</summary>
     public bool AlphaNoticeShown { get; set; }
     /// <summary>Settings file generation; used to apply changed defaults once to existing files.</summary>

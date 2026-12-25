@@ -13,6 +13,7 @@ import app.jotter.cloud.DriveManager
 import app.jotter.core.ApiProvider
 import app.jotter.core.CloudFailure
 import app.jotter.core.NoteNaming
+import app.jotter.core.OldRecordings
 import app.jotter.core.OutageWatch
 import app.jotter.core.PeakStore
 import app.jotter.data.TranscriptSources
@@ -87,6 +88,9 @@ sealed interface Status {
     data class Working(val done: Int, val total: Int) : Status
 }
 
+/** The setting the user asked for and what it would remove right now. */
+data class OldAsk(val on: Boolean, val value: Int, val unit: String, val count: Int, val starred: Int)
+
 data class UiState(
     val settings: JotterSettings = JotterSettings(),
     val hasKey: Boolean = false,
@@ -112,6 +116,8 @@ data class UiState(
     val audio: NoteAudio? = null,
     /** An audio action (or Restore) runs on the open note. */
     val audioBusy: Boolean = false,
+    /** "Delete old recordings" was switched on or its period shortened: the question before that counts. */
+    val oldAsk: OldAsk? = null,
 ) {
     val selected get() = notes.firstOrNull { it.key == selectedKey }
 
@@ -197,6 +203,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { Recorder.saved.drop(1).collect { refresh(process = true) } }
         // The Drive sync changed the folder (download, rename, removal): read it again.
         // Only the list: what the sync brought needs no second sync right behind it.
+        // Another device changed "Delete old recordings": the settings on screen follow.
+        viewModelScope.launch {
+            drive.settingsChanged.collect {
+                val stored = settingsStore.load()
+                _state.update { it.copy(settings = it.settings.copy(deleteOld = stored.deleteOld, deleteOldValue = stored.deleteOldValue, deleteOldUnit = stored.deleteOldUnit, deleteOldAt = stored.deleteOldAt)) }
+            }
+        }
         viewModelScope.launch { drive.localChanges.collect { _state.update { it.copy(listStale = true) }; refresh(process = false, sync = false) } }
         // Back online after a failed Drive run: try again right away, so the cloud icon does not stay red until the next change.
         viewModelScope.launch { online.drop(1).collect { if (it && drive.enabled && drive.state.value.error != null) driveSync() } }
@@ -311,13 +324,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     lastPrune = System.currentTimeMillis()
                     withContext(Dispatchers.IO) { runCatching { store.pruneBackups(s.backupPruneValue, s.backupPruneUnit, keep = copiesToKeep(store)) } }
                 }
+                // With "Delete old recordings" on, what the clean-up takes next is not edited or transcribed first: it is left
+                // as it is, and the clean-up is asked for (right below, or with Drive after the next sync).
+                val old = if (process) app.jotter.data.OldCleaner.leaves(getApplication(), s, all) else emptySet()
+                // "Delete old recordings" without Drive: once a day, right after the setting changed and for what was just left.
+                // With Drive the sync does it, after it went through (see DriveManager.cleanOld).
+                if (s.deleteOld && !drive.enabled && app.jotter.data.OldCleaner.isDue(getApplication())) {
+                    val removed = withContext(Dispatchers.IO) { runCatching { app.jotter.data.OldCleaner.run(getApplication(), store, s) }.getOrDefault(0) }
+                    if (removed > 0) {
+                        readNotes(store)
+                        withContext(Dispatchers.IO) { unread.sync(s.folderUri, all.map { it.baseName }) }
+                        publish(all)
+                        watchSync()   // the copies a watch kept go too
+                    }
+                }
                 // A recording that something else wrote a moment ago may still be growing: it waits, for the processing and
                 // for the cloud alike (a note that got its title first would never be processed, and half a file is no note).
                 val waiting = if (process) stillWritten(all) else emptySet()
-                if (process && autoProcess(store, waiting)) worked = true
+                val leave = waiting + old
+                if (process && autoProcess(store, leave)) worked = true
                 if (process && _state.value.cloudReady) {
                     silent.keepOnly(all)
-                    fun pending() = all.filter { (!it.named || it.transcript == null) && it.baseName !in waiting && !knownSilent(it) }
+                    fun pending() = all.filter { (!it.named || it.transcript == null) && it.baseName !in leave && !knownSilent(it) }
                     // A recording that went to Drive unfinished (the service was away then) may have got its title and transcript from
                     // another device meanwhile: look there first, so it is neither transcribed a second time nor left with two names.
                     if (drive.enabled && pending().isNotEmpty()) {
@@ -587,6 +615,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun select(key: String?) {
+        app.jotter.data.OldCleaner.openNote = key
         analysisJob?.cancel()
         if (key == null) { openOwed = null; _state.update { it.copy(selectedKey = null, transcript = "", audio = null) }; return }
         unread.markRead(key)
@@ -918,6 +947,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         getApplication<Application>().contentResolver.takePersistableUriPermission(uri, flags)
         updateSettings { it.copy(folderUri = uri.toString()) }
         refresh(process = true)
+    }
+
+    /**
+     * The switch, the number or the unit of "Delete old recordings" was changed. When more would go than before (switched on,
+     * or a shorter period) and recordings are that old already, the user is asked first, with their number ([UiState.oldAsk]).
+     */
+    fun setDeleteOld(on: Boolean, value: Int, unit: String) {
+        val s = _state.value.settings
+        val period = OldRecordings.clamp(value, unit)
+        if (on == s.deleteOld && period == s.deleteOldValue && unit == s.deleteOldUnit) return
+        val stricter = on && (!s.deleteOld || OldRecordings.isShorter(period, unit, s.deleteOldValue, s.deleteOldUnit, java.time.LocalDateTime.now()))
+        if (!stricter) { applyDeleteOld(on, period, unit); return }
+        viewModelScope.launch {
+            val found = withContext(Dispatchers.IO) { runCatching { store()?.let { app.jotter.data.OldCleaner.find(it, period, unit, stars) } } }
+            val failure = found.exceptionOrNull()
+            // Without a count nobody can say what would go: the setting stays as it was.
+            if (failure != null) { _state.update { it.copy(message = failure.message ?: failure.javaClass.simpleName) }; return@launch }
+            val old = found.getOrNull()
+            if (old != null && old.old.isNotEmpty()) _state.update { it.copy(oldAsk = OldAsk(on, period, unit, old.old.size, old.starred)) }
+            else applyDeleteOld(on, period, unit)
+        }
+    }
+
+    /** The answer to [UiState.oldAsk]. */
+    fun answerDeleteOld(yes: Boolean) {
+        val asked = _state.value.oldAsk ?: return
+        _state.update { it.copy(oldAsk = null) }
+        if (yes) applyDeleteOld(asked.on, asked.value, asked.unit)
+    }
+
+    private fun applyDeleteOld(on: Boolean, value: Int, unit: String) {
+        // The change counts as the newest for all devices and takes effect right away.
+        updateSettings { it.copy(deleteOld = on, deleteOldValue = value, deleteOldUnit = unit, deleteOldAt = maxOf(System.currentTimeMillis(), it.deleteOldAt + 1)) }
+        app.jotter.data.OldCleaner.dueNow(getApplication())
+        if (drive.enabled) driveSync() else refresh(process = false, sync = false)
     }
 
     fun updateSettings(change: (JotterSettings) -> JotterSettings) {

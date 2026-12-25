@@ -158,6 +158,25 @@ object Widgets {
 
     const val DISC_MARGIN_DP = 4
 
+    /** The picture of the list widget's background for the setting "Round corners". */
+    fun panel(corners: Int) = if (corners < 0) R.drawable.widget_panel else PANELS[step(corners, LIST_CORNERS_MAX)]
+
+    /** The picture of the tile for the setting "Round corners". */
+    fun tile(corners: Int) = if (corners < 0) R.drawable.widget_tile else TILES[step(corners, TILE_CORNERS_MAX)]
+
+    private fun step(corners: Int, max: Int) = (corners.coerceIn(0, max) + CORNERS_STEP / 2) / CORNERS_STEP
+
+    private val PANELS = intArrayOf(
+        R.drawable.widget_panel_r0, R.drawable.widget_panel_r4, R.drawable.widget_panel_r8, R.drawable.widget_panel_r12,
+        R.drawable.widget_panel_r16, R.drawable.widget_panel_r20, R.drawable.widget_panel_r24, R.drawable.widget_panel_r28,
+        R.drawable.widget_panel_r32,
+    )
+    private val TILES = intArrayOf(
+        R.drawable.widget_tile_r0, R.drawable.widget_tile_r4, R.drawable.widget_tile_r8, R.drawable.widget_tile_r12,
+        R.drawable.widget_tile_r16, R.drawable.widget_tile_r20, R.drawable.widget_tile_r24, R.drawable.widget_tile_r28,
+        R.drawable.widget_tile_r32, R.drawable.widget_tile_r36, R.drawable.widget_tile_r40,
+    )
+
     /**
      * The time of the running recording: the home screen counts it on by itself, nothing is redrawn every second. In the
      * layouts it has digits of one width (a monospace font), so that it does not twitch while it counts.

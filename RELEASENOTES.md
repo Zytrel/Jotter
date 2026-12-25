@@ -6,22 +6,25 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
-## 1.2.0-Alpha1 (2026-12-24)
+## 1.2.0-Alpha2 (2026-12-25)
 
 ### New
 
+- Windows and Android: "Delete old recordings", off by default. Recordings older than the period you choose (1 day to 3 years) are removed with their transcripts the way a deletion by hand goes; starred recordings always stay. With Google Drive the setting is the same on all your devices.
 - Windows: the feather in the tray fades to gold and back while recordings are processed in the background; its tooltip says which one is on.
 - Android: a home screen widget that records. A tap starts a recording without opening the app, the next tap stops and saves it.
 - Android: a home screen widget with your recordings as a list that scrolls. A tap opens a recording in Jotter.
 - Windows and Android: how often Jotter looks at Google Drive can be set in the Google Drive settings: while Jotter is open (1 to 10 minutes or only by hand) and in the tray or in the background (up to "Off"). Your own changes still go up right away.
 - Watch: "Full sync" in the watch settings, off by default. The watch then lists every recording of the phone app with title and transcript and fetches the audio when you play one. Deleting a recording on the watch deletes it in the phone app too, after a question that says so. "Delete on watch" then only clears the audio from the watch again.
 - Watch: recordings starred in the phone app show their star on the watch and cannot be deleted there.
-- Android: each widget has its own settings with a preview: tile or button, feather, record and stop button each in gold, red or dark, list layout, light or dark colors and how see-through the background is.
+- Android: each widget has its own settings with a preview: tile or button, feather, record and stop button each in gold, red or dark, list layout, a light, dark or your own background color, how round the corners are and how see-through the background is.
+- Android: on tablets, unfolded foldables and a phone held sideways the list stays on the left and the note with its player stands beside it, as in the Windows app. A recording and the settings open on the right; narrow windows keep the phone layout.
+- Android: a light theme. "Theme" under Settings > Advanced and troubleshooting chooses System, Light or Dark; if you already use Jotter, it stays dark until you choose.
 
 ### Changed
 
 - Windows: the program behind the window is now separate from the window itself, as preparation for Linux. Nothing looks or works differently.
-- Windows: every entry of the note list has its own delete button after the star while the mouse is over it. Starred notes show none. The delete button above the note is gone.
+- Windows: every entry of the note list has its own delete button after the star while the mouse is over it. Starred notes show none.
 - Windows: the Auto-transcribe switch no longer shows a long text when the mouse rests on it.
 - Windows: an edited transcript or title is saved with "Save changes" (or Ctrl+S), as on Android, and no longer by itself. Jotter asks before unsaved edits are lost.
 - Android: while the app is open it looks at Google Drive every 2 minutes, like Windows, so changes from other devices show without leaving the app. With nothing new on Drive this is one small request.
@@ -29,6 +32,8 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: the list of recordings is there right away when the app starts, instead of filling in after a moment. What changed while the app was closed shows a moment later.
 - Watch: with "Full sync" and many recordings, the list is rebuilt faster after a change, for example when the player closes.
 - Watch: with "Full sync", the phone sends titles and transcripts of many recordings bundled in a few messages instead of one per recording, so the first listing arrives faster. Needs the new phone and watch app; with only one of them updated it works as before.
+- Watch: the bin beside the record button is gold again, in the app and on the tile; it is red only where it asks to be confirmed.
+- Windows and Android: the bars of the waveform are softly shaded: full in the middle, fading out towards the top and bottom. Quiet parts stay as visible as before.
 
 ### Fixed
 

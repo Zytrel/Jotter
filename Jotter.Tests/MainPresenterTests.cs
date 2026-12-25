@@ -128,7 +128,7 @@ public class MainPresenterTests : IDisposable
         Assert.Equal("Call the dentist tomorrow.", view.TranscriptText);
         Assert.Equal("2026-12-03  ·  05:05  ·  1:15", view.MetaText);
         Assert.Equal(TimeSpan.FromSeconds(75), view.Total);
-        Assert.True(view.CanPlay && view.CanSkip && view.CanInfo && view.CanRetranscribe);
+        Assert.True(view.CanPlay && view.CanSkip && view.CanDelete && view.CanInfo && view.CanRetranscribe);
         // The outline of the recording is measured in the background.
         await TestUi.Until(() => view.WavePeaks != null, "the waveform is shown");
         Assert.NotNull(view.AudioActions);
@@ -948,5 +948,102 @@ public class MainPresenterTests : IDisposable
         Assert.Equal(folder, Saved().Folder);
         p.OpenFolder();
         Assert.Equal([folder], platform.Opened);
+    });
+
+    // ---- Delete old recordings ----
+
+    const string Ancient = "2020-01-05 0900 - Ancient", Ancient2 = "2020-02-05 0900 - Ancient too";
+
+    Func<SettingsRequest, Settings?> SwitchDeleteOld(bool on, int value = 1, string unit = "years") => request =>
+    {
+        var changed = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(request.Current))!;
+        changed.DeleteOld = on; changed.DeleteOldValue = value; changed.DeleteOldUnit = unit;
+        return changed;
+    };
+
+    [Fact] public void Switching_delete_old_on_asks_with_the_number_and_then_removes_them() => ui.Run(async () =>
+    {
+        Note(Ancient); Note(Ancient2); Note(Milk);
+        var recent = DateTime.Now.AddHours(-2).ToString("yyyy-MM-dd HHmm") + " - Recent";
+        Note(recent);
+        var p = await StartAsync();
+        Assert.Contains(Ancient, view.Notes);                 // off by default: the start removes nothing
+        view.SelectedNote = Ancient;                           // open, but nothing in work: it goes too
+        await p.ToggleStarAsync(Milk);                         // recorded in 2026, old for a one-day period only
+        view.EditSettings = SwitchDeleteOld(true, 1, "days");
+        await p.OpenSettingsAsync(false);
+        await TestUi.Until(() => view.Notes.SequenceEqual([recent, Milk]) || view.Notes.SequenceEqual([Milk, recent]), "the old recordings are gone");
+        var question = Assert.Single(view.Confirmed);
+        Assert.Contains("2 ", question);
+        Assert.Contains("1 ", question.Split('\n')[^1]);       // the starred one is named as kept
+        Assert.True(Saved().DeleteOld);
+        Assert.True(Saved().DeleteOldAt > 0);
+        Assert.True(File.Exists(Path.Combine(folder, Milk + ".m4a")));
+    });
+
+    [Fact] public void Cancelling_the_question_keeps_delete_old_off_and_every_recording() => ui.Run(async () =>
+    {
+        Note(Ancient); Note(Milk);
+        var p = await StartAsync();
+        view.Confirm = (false, false);
+        view.EditSettings = SwitchDeleteOld(true);
+        await p.OpenSettingsAsync(false);
+        Assert.Single(view.Confirmed);
+        Assert.False(Saved().DeleteOld);
+        Assert.Equal(0, Saved().DeleteOldAt);
+        Assert.Contains(Ancient, view.Notes);
+    });
+
+    [Fact] public void A_longer_period_and_switching_off_do_not_ask() => ui.Run(async () =>
+    {
+        Note(Milk);
+        settings.DeleteOld = true; settings.DeleteOldValue = 2; settings.DeleteOldUnit = "years"; settings.DeleteOldAt = 5;
+        var p = await StartAsync();
+        view.EditSettings = SwitchDeleteOld(true, 3, "years");
+        await p.OpenSettingsAsync(false);
+        view.EditSettings = SwitchDeleteOld(false, 3, "years");
+        await p.OpenSettingsAsync(false);
+        Assert.Empty(view.Confirmed);
+        Assert.False(Saved().DeleteOld);
+        Assert.Equal(3, Saved().DeleteOldValue);
+    });
+
+    [Fact] public void With_delete_old_on_the_start_removes_old_recordings_but_not_the_starred_one() => ui.Run(async () =>
+    {
+        Note(Ancient); Note(Ancient2); Note(Milk);
+        settings.DeleteOld = true; settings.DeleteOldValue = 3; settings.DeleteOldUnit = "years"; settings.DeleteOldAt = 5;
+        new Stars(Path.Combine(data, "stars.json")).Set(Ancient2, true);
+        await StartAsync();
+        await TestUi.Until(() => !view.Notes.Contains(Ancient), "the old recording is gone");
+        Assert.Contains(Ancient2, view.Notes);
+        Assert.Contains(Milk, view.Notes);
+        Assert.Empty(view.Confirmed);
+    });
+
+    [Fact] public void An_old_recording_goes_without_ever_getting_its_transcript() => ui.Run(async () =>
+    {
+        const string raw = "2020-03-05 0900", untitledNew = "2026-12-24 0900";
+        Note(raw, transcript: null); Note(Ancient, transcript: null); Note(untitledNew, transcript: null);
+        settings.DeleteOld = true; settings.DeleteOldValue = 3; settings.DeleteOldUnit = "years"; settings.DeleteOldAt = 5;
+        await StartAsync();
+        await TestUi.Until(() => !view.Notes.Contains(raw) && !view.Notes.Contains(Ancient), "the old recordings are gone");
+        Assert.Contains(untitledNew, view.Notes);
+        Assert.False(File.Exists(Path.Combine(folder, raw + ".txt")));
+    });
+
+    [Fact] public void With_Drive_out_of_reach_nothing_is_removed() => ui.Run(async () =>
+    {
+        Note(Ancient);
+        WithDrive();
+        settings.DeleteOld = true; settings.DeleteOldValue = 1; settings.DeleteOldUnit = "years"; settings.DeleteOldAt = 5;
+        Note(Milk);
+        var p = await StartAsync();
+        var before = view.DriveSyncs;
+        view.SelectedNote = Milk;
+        view.Type("Buy oat milk.");
+        Assert.True(p.SaveTranscriptEdit());                   // any sync: it fails, so the stars may be out of date
+        await SyncedAfter(before);
+        Assert.Contains(Ancient, view.Notes);
+        Assert.True(File.Exists(Path.Combine(folder, Ancient + ".m4a")));
     });
 }

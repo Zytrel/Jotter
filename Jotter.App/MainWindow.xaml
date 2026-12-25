@@ -416,7 +416,7 @@
                   <Button Grid.Column="2" Style="{StaticResource StarButton}" Click="Star_Click"
                           ToolTip="{Binding Converter={x:Static local:NoteRow.StarTip}}"
                           AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.StarTip}}"/>
-                  <!-- Delete, right of the star. The only bin of a note: the note page has none. -->
+                  <!-- Delete, right of the star. Asks like the bin of the note page. -->
                   <Button Grid.Column="3" Style="{StaticResource RowDeleteButton}" Click="RowDelete_Click"
                           ToolTip="{Binding Converter={x:Static local:NoteRow.DeleteTip}}"
                           AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.DeleteTip}}"/>
@@ -444,6 +444,10 @@
         <Grid MaxWidth="760" Margin="48,26,48,14">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <DockPanel>
+            <Button x:Name="DeleteBtn" DockPanel.Dock="Right" Style="{StaticResource DangerIconButton}" Width="32" Height="32" Margin="6,0,0,0" Click="Delete_Click">
+              <Path Stroke="{Binding Foreground, ElementName=DeleteBtn}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                    Data="M1,3.5 H13 M4.8,3.5 V1 H9.2 V3.5 M2.6,3.5 L3.4,14 H10.6 L11.4,3.5 M5.6,6.5 V11 M8.4,6.5 V11"/>
+            </Button>
             <Button x:Name="RetranscribeBtn" DockPanel.Dock="Right" AutomationProperties.Name="{Binding Text, ElementName=RetranscribeText}" Style="{StaticResource GhostButton}" Click="Retranscribe_Click">
               <StackPanel Orientation="Horizontal">
                 <Path Stroke="{Binding Foreground, ElementName=RetranscribeBtn}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
