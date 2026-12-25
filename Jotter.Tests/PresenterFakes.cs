@@ -176,6 +176,12 @@ sealed class FakeView : IMainView
     public void ShowSeek(TimeSpan position, TimeSpan total) { Position = position; Total = total; }
     public void ShowSpeed(double speed) => Speed = speed;
 
+    // ---- Recording ----
+    public RecordingView? Recording;
+    public (string Time, float[] Levels, string Storage) Level;
+    public void ShowRecording(RecordingView? recording) => Recording = recording;
+    public void ShowRecordingLevel(string time, float[] levels, string storageLeft) => Level = (time, levels, storageLeft);
+
     // ---- Questions and dialogs ----
     public readonly List<string> Asked = new();
     public Func<string, Answer> Answer = _ => Desktop.Answer.Ok;
@@ -215,6 +221,8 @@ sealed class FakePlatform(string dataDir) : IDesktopPlatform
     public GpuInfo? Gpu => null;
     public IGpuBackend GpuBackend { get; } = new NoCard();
     public IAudioLab AudioLab => Lab;
+    public readonly FakeRecorder Mic = new();
+    public IAudioRecorder Recorder => Mic;
     public HostLauncher ModelHelper => _ =>
     {
         HelperStarts++;
@@ -256,6 +264,49 @@ sealed class FakeLab(string dataDir) : IAudioLab
         return new([0.1f, 0.6f, 0.3f], 1, null);
     }
     public AudioProperties ReadProperties(string path) => new("aac", 64000, 44100, 1);
+}
+
+/// <summary>Microphones that hear what the test says.</summary>
+sealed class FakeRecorder : IAudioRecorder
+{
+    public List<Microphone> All = [new("usb", "USB microphone")];
+    public readonly List<FakeMicrophone> Opened = new();
+    public bool Awake;
+    /// <summary>What goes wrong while encoding.</summary>
+    public Action<string>? Encoding;
+    public (string? Default, IReadOnlyList<Microphone> All) Microphones() => (All.FirstOrDefault()?.Name, All);
+    public IMicrophoneCapture Open(string microphoneId, int sampleRate)
+    {
+        if (All.Count == 0 || (microphoneId.Length > 0 && All.All(m => m.Id != microphoneId))) throw new InvalidOperationException("No such microphone");
+        var m = new FakeMicrophone(microphoneId, sampleRate);
+        Opened.Add(m);
+        return m;
+    }
+    public void EncodeM4a(string wav, string target, int bitRate)
+    {
+        Encoding?.Invoke(target);
+        File.WriteAllText(target, $"{RawWav.Length(wav).TotalSeconds:0.0} s at {bitRate}");
+    }
+    public void KeepAwake(bool on) => Awake = on;
+}
+
+sealed class FakeMicrophone(string id, int sampleRate) : IMicrophoneCapture
+{
+    public string Id => id;
+    public int SampleRate => sampleRate;
+    public bool Started, Disposed;
+    public event Action<ReadOnlyMemory<byte>>? Data;
+    public event Action<Exception?>? Ended;
+    public void Start() => Started = true;
+    public void Dispose() => Disposed = true;
+    /// <summary>Half as loud as possible, or silence.</summary>
+    public void Hear(double seconds, short loud = 16384)
+    {
+        var sound = new byte[(int)(seconds * sampleRate) * 2];
+        for (var i = 0; i < sound.Length; i += 2) BitConverter.TryWriteBytes(sound.AsSpan(i), loud);
+        Data?.Invoke(sound);
+    }
+    public void Unplug() => Ended?.Invoke(new InvalidOperationException("Device gone"));
 }
 
 sealed class FakePlayer : IAudioPlayer

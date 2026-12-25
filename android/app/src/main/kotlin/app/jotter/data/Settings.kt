@@ -46,8 +46,6 @@ data class JotterSettings(
     val sampleRate: Int = SoundQuality.Medium.sampleRate,
     /** Encoder bitrate in bits per second, one of [BIT_RATES]. Set by a [SoundQuality] level or on its own. */
     val bitRate: Int = SoundQuality.Medium.bitRate,
-    /** "m4a" (AAC) or "ogg" (Opus, Android 10+). */
-    val format: String = "m4a",
 
     // Processing of new recordings: off by default on the phone (it is slow there); each step can also be run by hand from the note view
     /** Turn down short thumps (record button, knocks) before normalizing and trimming. */
@@ -100,8 +98,6 @@ data class JotterSettings(
     val quality get() = SoundQuality.entries.firstOrNull { it.sampleRate == sampleRate && it.bitRate == bitRate }
 }
 
-val FORMATS = listOf("m4a", "ogg")
-
 /**
  * What the microphone records for. MediaRecorder cannot attach the audio effects itself, so each preset picks the source whose
  * processing the platform applies: speech tuning with noise handling, a far-field setup with gain control, or the raw signal.
@@ -122,16 +118,19 @@ enum class MicPreset(val id: String) {
 val SAMPLE_RATES = listOf(16_000, 22_050, 32_000, 44_100, 48_000)
 val BIT_RATES = listOf(24_000, 32_000, 48_000, 64_000, 96_000, 128_000, 160_000, 192_000)
 
-/** Quick picks for the sample rate and the AAC/Opus bitrate of a recording (mono); both can also be set on their own. */
+/** Quick picks for the sample rate and the AAC bitrate of a recording (mono); both can also be set on their own. */
 enum class SoundQuality(val id: String, val sampleRate: Int, val bitRate: Int) {
     High("high", 48_000, 160_000),
     Medium("medium", 44_100, 128_000),
-    Low("low", 32_000, 64_000);
+    Low("low", 32_000, 96_000);
 
     companion object {
         fun fromId(id: String?) = entries.firstOrNull { it.id == id }
     }
 }
+
+/** Generation of the [SoundQuality] levels in the stored settings: 2 since Low has 96 instead of 64 kbps. */
+private const val LEVELS = 2
 
 /** Plain settings in SharedPreferences. Never holds an API key. */
 class SettingsStore(context: Context) {
@@ -157,8 +156,8 @@ class SettingsStore(context: Context) {
         micPreset = MicPreset.fromId(prefs.getString("micPreset", null)) ?: legacyPreset(),
         // Stored values stay as they are; without them a recording starts at the Medium level.
         sampleRate = prefs.getInt("sampleRate", SoundQuality.Medium.sampleRate).takeIf { it in SAMPLE_RATES } ?: SoundQuality.Medium.sampleRate,
-        bitRate = prefs.getInt("bitRate", SoundQuality.Medium.bitRate).takeIf { it in BIT_RATES } ?: SoundQuality.Medium.bitRate,
-        format = prefs.getString("format", "m4a")?.takeIf { it in FORMATS } ?: "m4a",
+        bitRate = if (hadOldLow()) SoundQuality.Low.bitRate
+        else prefs.getInt("bitRate", SoundQuality.Medium.bitRate).takeIf { it in BIT_RATES } ?: SoundQuality.Medium.bitRate,
         declickAudio = prefs.getBoolean("declickAudio", false),
         normalizeAudio = prefs.getBoolean("normalizeAudio", false),
         trimSilence = prefs.getBoolean("trimSilence", false),
@@ -181,6 +180,9 @@ class SettingsStore(context: Context) {
         drivePollOpen = app.jotter.core.DrivePolls.open(prefs.getInt("drivePollOpen", app.jotter.core.DrivePolls.OPEN_DEFAULT)),
         drivePollBackground = app.jotter.core.DrivePolls.background(prefs.getInt("drivePollBackground", app.jotter.core.DrivePolls.BACKGROUND_DEFAULT)),
     )
+
+    /** Set to Low while that level still was 32 kHz with 64 kbps: it stays Low and takes the new bitrate, instead of turning into "Custom". */
+    private fun hadOldLow() = prefs.getInt("levels", 1) < LEVELS && prefs.getInt("sampleRate", 0) == 32_000 && prefs.getInt("bitRate", 0) == 64_000
 
     /** Before the presets there were a source list and two effect switches: the nearest preset to what was set. */
     private fun legacyPreset() = when (prefs.getString("micSource", "mic")) {
@@ -205,7 +207,8 @@ class SettingsStore(context: Context) {
             .putString("micPreset", s.micPreset.id)
             .putInt("sampleRate", s.sampleRate)
             .putInt("bitRate", s.bitRate)
-            .putString("format", s.format)
+            .putInt("levels", LEVELS)
+            .remove("format")   // recordings were AAC or Opus once; they are always .m4a now
             .putBoolean("declickAudio", s.declickAudio)
             .putBoolean("normalizeAudio", s.normalizeAudio)
             .putBoolean("trimSilence", s.trimSilence)

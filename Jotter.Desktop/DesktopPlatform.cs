@@ -16,6 +16,7 @@ public interface IDesktopPlatform
     /// <summary>The graphics card runtime for the local models.</summary>
     IGpuBackend GpuBackend { get; }
     IAudioLab AudioLab { get; }
+    IAudioRecorder Recorder { get; }
     /// <summary>Starts the process that runs the local models.</summary>
     HostLauncher ModelHelper { get; }
     IAudioTools CreateAudioTools(bool declick = false);

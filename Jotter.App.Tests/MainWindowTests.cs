@@ -724,7 +724,7 @@ public class MainWindowTests(WpfApp app)
         });
         Ui.Click(w.SettingsBtn);
         await opened.Done();
-        Assert.Equal(8, pages);
+        Assert.Equal(9, pages);
         Assert.Equal(Visibility.Collapsed, w.Scrim.Visibility);
         Assert.False(Theme.IsDark);
         Assert.Equal("de", Strings.Language);
@@ -954,6 +954,131 @@ public class MainWindowTests(WpfApp app)
                 Shot(dlg, list, Path.Combine(shots, $"drive-settings-{theme}-{language}-tray-list.png"));
             tray.IsDropDownOpen = false;
             dlg.Close();
+        }
+    });
+
+    // ---- Recording ----
+
+    [Fact] public void The_record_button_records_a_note_and_the_page_says_how_far_it_is() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist);
+        s.Settings.RecordBitRate = 160_000;
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        await Ui.Settle();
+        Assert.Equal(Visibility.Collapsed, w.RecordPage.Visibility);
+        Ui.Click(w.RecordBtn);
+        await Ui.Until(() => w.RecordPage.Opacity == 1 && w.RecordBtn.Opacity == 0, "the recording page has faded in and the button is gone");
+        s.Platform.Recorder.Speak(6);
+        await Ui.Until(() => w.RecordTime.Text == "00:06", "the time runs");
+        Assert.Equal(Strings.Get("Recording"), w.RecordState.Text);
+        Ui.Click(w.RecordPauseBtn);
+        Assert.Equal(Strings.Get("RecordingPaused"), w.RecordState.Text);
+        Ui.Click(w.RecordPauseBtn);
+        Assert.Equal([Dentist + ".txt", Dentist + ".wav"], s.Files());   // nothing in the audio folder while it runs
+        Ui.Click(w.RecordStopBtn);
+        await Ui.Until(() => s.Files().Length == 3 && w.RecordPage.Visibility == Visibility.Collapsed && w.RecordBtn.Opacity == 1, "the recording is saved and the page has faded out", 30);
+        var file = Path.Combine(s.Folder, s.Files().Single(f => f.EndsWith(".m4a")));
+        Assert.Equal(Path.GetFileNameWithoutExtension(file), w.NotesList.SelectedItem);
+        using (var reader = new NAudio.Wave.MediaFoundationReader(file))
+        {
+            Assert.InRange(reader.TotalTime.TotalSeconds, 5.9, 6.3);
+            Assert.Equal((44_100, 1), (reader.WaveFormat.SampleRate, reader.WaveFormat.Channels));
+        }
+        Assert.Equal(160_000, RecordingFormat.NearestBitRate(AudioTools.BitRateOf(file)));
+        Assert.Empty(Directory.GetFiles(Path.Combine(s.Data, "recording")));
+    });
+
+    [Fact] public void The_bin_of_the_recording_page_asks_first() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        var w = await s.Start();
+        Ui.Click(w.RecordBtn);
+        await Ui.Until(() => w.RecordPage.Opacity == 1, "the recording page has faded in");
+        s.Platform.Recorder.Speak(2);
+        var asked = "";
+        var question = Ui.Expect<ConfirmWindow>(d => { asked = string.Join(" ", Ui.Texts(d)); Ui.Click(Ui.ButtonWith(d, Strings.Get("DiscardChanges"))); });
+        Ui.Click(w.RecordDiscardBtn);
+        await question.Done();
+        Assert.Contains(Strings.Get("DiscardRecording"), asked);
+        await Ui.Until(() => w.RecordPage.Visibility == Visibility.Collapsed, "the page is gone");
+        Assert.Empty(s.Files());
+    });
+
+    [Fact] public void The_sound_quality_sets_both_values_and_becomes_custom_when_one_is_changed() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        var w = await s.Start();
+        var opened = Ui.Expect<SettingsWindow>(d =>
+        {
+            d.ShowPage(2); d.UpdateLayout();
+            ComboBox quality = Ui.Field<ComboBox>(d, "QualityBox"), rate = Ui.Field<ComboBox>(d, "SampleRateBox"), bits = Ui.Field<ComboBox>(d, "BitRateBox");
+            string Picked(ComboBox box) => (string)((ComboBoxItem)box.SelectedItem).Tag;
+            Assert.Equal(("medium", "44100", "128000"), (Picked(quality), Picked(rate), Picked(bits)));
+            Ui.Choose(quality, "high");
+            Assert.Equal(("48000", "160000"), (Picked(rate), Picked(bits)));
+            Ui.Choose(bits, "192000");
+            Assert.Equal("custom", Picked(quality));
+            Assert.Contains(SettingsForm.SizeNote(192_000), Ui.Texts(d));
+            Ui.Click(d.OkBtn);
+        });
+        Ui.Click(w.SettingsBtn);
+        await opened.Done();
+        Assert.Equal((48_000, 192_000), (s.Saved().RecordSampleRate, s.Saved().RecordBitRate));
+    });
+
+    /// <summary>Editing a recording (loudness) encodes it again: at the bitrate it had, not at a fixed one.</summary>
+    [Fact] public void An_edited_recording_keeps_its_bitrate() => app.Run(() =>
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(app.Root, "bitrate-" + Guid.NewGuid().ToString("N")[..8])).FullName;
+        foreach (var bitRate in new[] { 96_000, 160_000 })
+        {
+            string wav = Path.Combine(dir, bitRate + ".wav"), file = Path.Combine(dir, bitRate + ".m4a");
+            Wav.WriteTone(wav, 8, 44_100);
+            new WindowsRecorder().EncodeM4a(wav, file, bitRate);
+            var before = File.ReadAllBytes(file);
+            new AudioTools().NormalizeInPlace(file);
+            Assert.NotEqual(before, File.ReadAllBytes(file));
+            Assert.Equal(bitRate, RecordingFormat.NearestBitRate(AudioTools.BitRateOf(file)));
+        }
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Pictures of the main window, the recording page and the pages "Files" and "Tuning", for looking at.</summary>
+    [Fact] public void The_recording_page_is_drawn_in_both_themes() => app.Run(async () =>
+    {
+        var shots = Environment.GetEnvironmentVariable("JOTTER_UITEST_SHOTS") is { Length: > 0 } dir ? dir : Path.Combine(app.Root, "screenshots");
+        Directory.CreateDirectory(shots);
+        foreach (var (theme, language) in new[] { ("dark", "en"), ("light", "de") })
+        {
+            using var s = new Session(app);
+            s.Settings.Theme = theme; s.Settings.UiLanguage = language;
+            Theme.Apply(theme); Strings.Language = language;
+            s.Note(Dentist); s.Note(Milk);
+            var w = await s.Start();
+            w.NotesList.SelectedItem = Dentist;
+            await Ui.Settle();
+            Shot(w, (FrameworkElement)w.Content, Path.Combine(shots, $"main-{theme}-{language}.png"));
+            Ui.Click(w.RecordBtn);
+            await Ui.Until(() => w.RecordPage.Opacity == 1 && w.RecordBtn.Opacity == 0, "the recording page has faded in");
+            s.Platform.Recorder.Speak(42);
+            await Ui.Until(() => w.RecordTime.Text == "00:42", "the time runs");
+            await Ui.Settle();
+            Shot(w, (FrameworkElement)w.Content, Path.Combine(shots, $"recording-{theme}-{language}.png"));
+            Ui.Click(w.RecordStopBtn);
+            await Ui.Until(() => w.RecordPage.Visibility == Visibility.Collapsed, "the recording is saved", 30);
+            var opened = Ui.Expect<SettingsWindow>(d =>
+            {
+                foreach (var (page, name) in new[] { (1, "files"), (2, "tuning") })
+                {
+                    d.ShowPage(page); d.UpdateLayout();
+                    Shot(d, (FrameworkElement)d.Content, Path.Combine(shots, $"settings-{name}-{theme}-{language}.png"));
+                }
+                Ui.Click(d.CancelBtn);
+            });
+            Ui.Click(w.SettingsBtn);
+            await opened.Done();
         }
     });
 

@@ -10,7 +10,6 @@ import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.media.MediaCodecList
 import android.media.MediaMetadataRetriever
 import android.media.MediaRecorder
 import android.os.Build
@@ -105,24 +104,18 @@ class RecordingService : Service() {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), type)
             shown = true
             settings = SettingsStore(this).load()
-            val opus = useOpus(settings)
             val dir = File(filesDir, "recording").apply { mkdirs() }
-            val target = File(dir, "${System.currentTimeMillis()}.${if (opus) "ogg" else "m4a"}")
+            val target = File(dir, "${System.currentTimeMillis()}.m4a")
             Recorder.inUse += target.name   // before the file exists: it is never taken for a leftover
             file = target
             @Suppress("DEPRECATION")
             val next = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else MediaRecorder()
             recorder = next
             next.setAudioSource(audioSource(settings))
-            if (opus && Build.VERSION.SDK_INT >= 29) {
-                next.setOutputFormat(MediaRecorder.OutputFormat.OGG)
-                next.setAudioEncoder(MediaRecorder.AudioEncoder.OPUS)
-            } else {
-                next.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                next.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            }
+            next.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            next.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             next.setAudioChannels(1)
-            next.setAudioSamplingRate(if (opus) opusRate(settings.sampleRate) else settings.sampleRate)
+            next.setAudioSamplingRate(settings.sampleRate)
             next.setAudioEncodingBitRate(settings.bitRate)
             next.setOutputFile(target.absolutePath)
             next.prepare()
@@ -146,15 +139,6 @@ class RecordingService : Service() {
             Recorder.state.value = RecorderState()
         }
     }
-
-    /** Opus needs Android 10; without an encoder in the device's list the recording is made in AAC. */
-    private fun useOpus(s: JotterSettings): Boolean {
-        if (s.format != "ogg" || Build.VERSION.SDK_INT < 29) return false
-        return MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { c -> c.isEncoder && c.supportedTypes.any { it.equals("audio/opus", true) } }
-    }
-
-    /** Opus in MediaRecorder takes 8, 12, 16, 24 or 48 kHz: the nearest one at or above the chosen rate. */
-    private fun opusRate(rate: Int) = listOf(8_000, 12_000, 16_000, 24_000, 48_000).firstOrNull { it >= rate } ?: 48_000
 
     /** The source behind a [MicPreset]; MediaRecorder applies the platform's processing for that source. */
     private fun audioSource(s: JotterSettings) = when (s.micPreset) {
