@@ -29,12 +29,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import app.jotter.CloudState
 import app.jotter.core.NoteInfo
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.DropdownMenu
@@ -45,8 +43,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,8 +57,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
@@ -83,11 +84,11 @@ import app.jotter.MainViewModel
 import app.jotter.NoteItem
 import app.jotter.R
 import app.jotter.UiState
+import app.jotter.core.NoteFilter
 import app.jotter.core.NoteSearch
 import app.jotter.core.Panes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
@@ -104,14 +105,12 @@ enum class SortOrder(val label: Int, val comparator: Comparator<NoteItem>) {
     Size(R.string.sort_size, compareByDescending { it.size ?: 0L }),
 }
 
-/** The app's name and the number of recordings, with search and sorting; [query] is null while the search field is closed. */
+/** The app's name and the number of recordings, with sorting, Drive and the menu. Search and filters stand below, see [NotesFilterRow]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotesTopBar(
     /** Null while the folder is still being read. */
     count: Int?,
-    query: String?,
-    onQuery: (String?) -> Unit,
     sort: SortOrder,
     onSort: (SortOrder) -> Unit,
     cloud: CloudIndicator?,
@@ -125,54 +124,37 @@ fun NotesTopBar(
     /** Width of the list's pane where the list stands beside the note (tablet); null on a phone, where it has the screen. */
     paneWidth: Dp? = null,
 ) {
-    // In a pane there is less room: sorting moves into the menu, and the feather only shows where it fits.
+    // In a pane there is less room: the feather only shows where it fits.
     val inPane = paneWidth != null
     val feather = paneWidth == null || paneWidth >= Panes.FEATHER_FROM.dp
     val paneColor = MaterialTheme.colorScheme.surfaceContainer
     var sortOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
-    val focus = remember { FocusRequester() }
 
     TopAppBar(
         colors = if (inPane) TopAppBarDefaults.topAppBarColors(containerColor = paneColor, scrolledContainerColor = paneColor) else TopAppBarDefaults.topAppBarColors(),
         title = {
-            if (query == null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (feather) {
-                        Icon(painterResource(R.drawable.ic_stat_feather), null, Modifier.size(26.dp), tint = Gold)
-                        Spacer(Modifier.size(10.dp))
-                    }
-                    Column {
-                        Text(stringResource(R.string.app_name), maxLines = 1)
-                        if (count != null) {
-                            Text(
-                                pluralStringResource(R.plurals.recordings, count, count),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (feather) {
+                    Icon(painterResource(R.drawable.ic_stat_feather), null, Modifier.size(26.dp), tint = Gold)
+                    Spacer(Modifier.size(10.dp))
+                }
+                Column {
+                    Text(stringResource(R.string.app_name), maxLines = 1)
+                    if (count != null) {
+                        Text(
+                            pluralStringResource(R.plurals.recordings, count, count),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
-            } else {
-                LaunchedEffect(Unit) { focus.requestFocus() }
-                TextField(
-                    value = query,
-                    onValueChange = onQuery,
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                    placeholder = { Text(stringResource(R.string.search)) },
-                    singleLine = true,
-                    colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
-                )
             }
         },
         actions = {
-            IconButton(onClick = { onQuery(if (query == null) "" else null) }) {
-                if (query == null) Icon(Icons.Filled.Search, stringResource(R.string.search))
-                else Icon(Icons.Filled.Close, stringResource(R.string.close_search))
-            }
-            if (!inPane) Box {
+            Box {
                 IconButton(onClick = { sortOpen = true }) { Icon(Icons.AutoMirrored.Filled.Sort, stringResource(R.string.sort)) }
                 DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
                     SortOrder.entries.forEach { order ->
@@ -194,22 +176,6 @@ fun NotesTopBar(
                     }
                     DropdownMenuItem(text = { Text(stringResource(R.string.recently_deleted)) }, onClick = { moreOpen = false; onTrash() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { moreOpen = false; onSettings() })
-                    if (inPane) {
-                        HorizontalDivider()
-                        Text(
-                            stringResource(R.string.sort),
-                            Modifier.padding(start = 12.dp, top = 10.dp, bottom = 4.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        SortOrder.entries.forEach { order ->
-                            DropdownMenuItem(
-                                text = { Text(stringResource(order.label)) },
-                                trailingIcon = { if (order == sort) Icon(Icons.Filled.Check, null) },
-                                onClick = { moreOpen = false; onSort(order) },
-                            )
-                        }
-                    }
                 }
             }
         },
@@ -320,16 +286,21 @@ private fun dayGroup(day: LocalDate, today: LocalDate, firstDayOfWeek: DayOfWeek
 @Composable
 fun NotesList(
     state: UiState, vm: MainViewModel, loading: Boolean, query: String, sort: SortOrder, listState: LazyListState,
+    unreadOnly: Boolean, starredOnly: Boolean,
+    /** The note that stays listed although the filters do not let it through: the open one beside the list. */
+    keepKey: String?,
     /** The list stands beside the open note (tablet): rows are set in a little and [selectedKey] is marked. */
     inPane: Boolean = false,
     selectedKey: String? = null,
     onOpen: (String) -> Unit,
 ) {
     if (!state.settings.folderSet || state.folderLost) return
-    val notes = remember(state.notes, query, sort) {
+    val notes = remember(state.notes, query, sort, unreadOnly, starredOnly, keepKey) {
         // Every word must be in the name (which holds the title); case and accents do not matter, as in the Windows app.
         val terms = NoteSearch.terms(query)
-        state.notes.filter { NoteSearch.matches(it.fileName, terms) }.sortedWith(sort.comparator)
+        state.notes.filter {
+            NoteFilter.shows(it.unread, it.starred, open = it.key == keepKey, unreadOnly, starredOnly) && NoteSearch.matches(it.fileName, terms)
+        }.sortedWith(sort.comparator)
     }
     // A list that is at the top stays there when recordings are added: the LazyColumn would otherwise keep the old first item
     // in view and leave the new ones above it. Also covers recordings added while another screen was open.
@@ -353,11 +324,22 @@ fun NotesList(
     }
 
     if (notes.isEmpty() && (!loading || slow)) {
-        Text(
-            stringResource(if (loading) R.string.working else if (state.notes.isEmpty()) R.string.no_notes else R.string.no_matches),
-            Modifier.padding(20.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        val noStars = starredOnly && state.notes.none { it.starred }
+        Column(Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
+            Text(
+                stringResource(
+                    when {
+                        loading -> R.string.working
+                        state.notes.isEmpty() -> R.string.no_notes
+                        noStars -> R.string.no_starred
+                        unreadOnly && state.notes.none { it.unread } -> R.string.no_unread
+                        else -> R.string.no_matches
+                    },
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!loading && state.notes.isNotEmpty() && noStars) StarHint()
+        }
     }
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -384,6 +366,30 @@ fun NotesList(
 }
 
 private const val WORKING_AFTER_MS = 300L
+
+/** How to star a recording; the star in the sentence is drawn as the button looks. */
+@Composable
+private fun StarHint() {
+    val hint = stringResource(R.string.no_starred_hint)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Text(
+        buildAnnotatedString {
+            append(hint.substringBefore(STAR))
+            appendInlineContent("star", STAR)
+            append(hint.substringAfter(STAR))
+        },
+        Modifier.padding(top = 4.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = muted,
+        inlineContent = mapOf(
+            "star" to InlineTextContent(Placeholder(1.2.em, 1.2.em, PlaceholderVerticalAlign.TextCenter)) {
+                Icon(Icons.Outlined.StarOutline, null, Modifier.fillMaxSize(), tint = muted)
+            },
+        ),
+    )
+}
+
+private const val STAR = "☆"
 
 @Composable
 private fun GroupHeading(text: String) {

@@ -6,6 +6,17 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
+## Unreleased
+
+### Neu
+
+- Windows: Ein Stern hinter „Ungelesen“ zeigt nur Notizen mit Stern. Er lässt sich mit „Ungelesen“ und der Suche kombinieren.
+- Android: Suche, „Ungelesen“ und ein Stern für markierte Aufnahmen stehen in einer Zeile über der Liste, auf Handy und Tablet. Alle drei lassen sich kombinieren.
+
+### Geändert
+
+- Android: Auf Tablets hat die Sortierung oben wieder einen eigenen Knopf.
+
 ## 1.2.0-Alpha2 (2026-12-25)
 
 ### Neu

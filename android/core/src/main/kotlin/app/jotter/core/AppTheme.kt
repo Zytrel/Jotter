@@ -40,11 +40,20 @@ object Panes {
     const val PLAYER_ROW_FROM = 560
     /** The list's top bar has room for the feather beside the name from this width on. */
     const val FEATHER_FROM = 340
+    /** Below this width of the list (at normal font size) its filter row shortens: see [shortFilters]. */
+    private const val FULL_FILTERS_FROM = 340
 
     fun twoPanes(windowWidth: Int) = windowWidth >= TWO_PANES_FROM
 
     /** Width of the list pane: two fifths of the window, within limits that keep both sides usable. */
     fun listWidth(windowWidth: Int) = (windowWidth * 2 / 5).coerceIn(LIST_MIN, LIST_MAX)
+
+    /**
+     * Whether the row above a list of this width has too little room for the search field beside "Unread 12" and the star.
+     * "Unread" then shows only its dot and the number, and while typing the field takes the room of the filters that are off.
+     * A larger font needs more room.
+     */
+    fun shortFilters(listWidth: Int, fontScale: Float) = listWidth / fontScale < FULL_FILTERS_FROM
 
     /** Width left for the note, the recording or the settings (the hairline between the panes not counted). */
     fun detailWidth(windowWidth: Int) = windowWidth - listWidth(windowWidth)

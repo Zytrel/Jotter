@@ -100,6 +100,8 @@ public partial class MainWindow : Window, IMainView
         System.Windows.Automation.AutomationProperties.SetName(SearchBox, Strings.Get("SearchHint"));
         System.Windows.Automation.AutomationProperties.SetName(TitleBox, Strings.Get("NoteTitle"));
         System.Windows.Automation.AutomationProperties.SetName(TranscriptBox, Strings.Get("Transcript"));
+        StarFilter.ToolTip = Strings.Get("StarredOnly");
+        System.Windows.Automation.AutomationProperties.SetName(StarFilter, Strings.Get("StarredOnly"));
         NoResults.Text = Strings.Get("NoNotesFound");
         EmptyText.Text = Strings.Get("NoNoteSelected");
         UpdateThemeButton();
@@ -400,6 +402,7 @@ public partial class MainWindow : Window, IMainView
     string? IMainView.SelectedNote { get => NotesList.SelectedItem as string; set => NotesList.SelectedItem = value; }
     string IMainView.SearchText => SearchBox.Text;
     bool IMainView.UnreadOnly => UnreadFilter.IsChecked == true;
+    bool IMainView.StarredOnly => StarFilter.IsChecked == true;
 
     // What the list shows. Its entries are changed one by one: handing the list box a new list builds every entry anew, takes the
     // selection away and closes the open note for a moment, which showed as a flicker.
@@ -523,7 +526,7 @@ public partial class MainWindow : Window, IMainView
 
     // The open note is always read. It only stays in the filtered list when it was opened from that list, not when the filter
     // is switched on over it: "Unread 0" used to show the open note all the same.
-    void UnreadFilter_Click(object sender, RoutedEventArgs e) => presenter.ApplyFilter(keepOpen: false);
+    void ListFilter_Click(object sender, RoutedEventArgs e) => presenter.ApplyFilter(keepOpen: false);
 
     // ---- The open note ----
 

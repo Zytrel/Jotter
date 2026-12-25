@@ -136,7 +136,12 @@
     <string name="recording_channel">Recording</string>
     <string name="play">Play</string>
     <string name="search">Search</string>
-    <string name="close_search">Close search</string>
+    <string name="clear_search">Clear search</string>
+    <string name="unread_count">Unread %1$d</string>
+    <string name="starred_only">Starred recordings only</string>
+    <string name="no_unread">No unread recordings.</string>
+    <string name="no_starred">No starred recordings.</string>
+    <string name="no_starred_hint">Open a recording and tap ☆ to star it.</string>
     <string name="no_matches">No recordings match.</string>
     <string name="sort">Sort</string>
     <string name="sort_newest">Newest first</string>

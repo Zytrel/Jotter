@@ -6,6 +6,17 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
+## Unreleased
+
+### New
+
+- Windows: a star behind "Unread" shows starred notes only. It works together with "Unread" and the search.
+- Android: search, "Unread" and a star for starred recordings only stand in one row above the list, on phones and tablets. They work together.
+
+### Changed
+
+- Android: on tablets sorting has its own button at the top again.
+
 ## 1.2.0-Alpha2 (2026-12-25)
 
 ### New
