@@ -21,7 +21,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Geändert
 
-- Android: Das Logo auf dem Startbildschirm ist auf Tablets größer.
+- Android: Das Logo auf dem Startbildschirm ist auf Tablets etwas größer.
 - Android: Eine neue Aufnahme steht sofort in der Liste, auch während Jotter abgleicht oder eine andere transkribiert.
 - Windows: Neue Aufnahmen im Ordner stehen nach etwa einer Sekunde in der Liste statt erst nach 15.
 - Windows und Android: Eine geöffnete Notiz verliert ihren grünen Punkt schneller auch auf deinen anderen Geräten.
