@@ -153,6 +153,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var all: List<Note> = emptyList()
     /** The folder [all] was read from. */
     private var allFolder = ""
+    /** Counts the listings of the folder in the order they began; [readShown] is the one [all] comes from. */
+    private var reads = 0
+    private var readShown = 0
     /**
      * False from the start of the app until its folder has been read: the list on screen is then the one kept from the last
      * time ([ListCache]) and [all] is still empty, so nothing can be done with a recording yet.
@@ -200,7 +203,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         checkCloud()
         refresh(process = true)
         // A recording from the watch was stored: list and process it.
-        viewModelScope.launch { WearProcessWorker.received.collect { refresh(process = true) } }
+        viewModelScope.launch { WearProcessWorker.received.collect { showArrived(); refresh(process = true) } }
         // "Full sync" on the watch: a recording deleted there was deleted here too.
         viewModelScope.launch {
             WatchEraser.erased.collect { key ->
@@ -210,7 +213,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         // A recording made on the phone was saved: list and process it.
-        viewModelScope.launch { Recorder.saved.drop(1).collect { refresh(process = true) } }
+        viewModelScope.launch { Recorder.saved.drop(1).collect { showArrived(); refresh(process = true) } }
         // The Drive sync changed the folder (download, rename, removal): read it again.
         // Only the list: what the sync brought needs no second sync right behind it.
         // Another device changed "Delete old recordings" or the Google Docs option: the settings on screen follow.
@@ -305,7 +308,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var looked = false
             // Something else is processing (a recording from the watch in the background): the kept list would stay without its
             // files until that is done. Read the folder once without waiting; the run below reads it again when its turn comes.
-            if (!listRead && lock.isLocked) firstLook()
+            if (!listRead && lock.isLocked) look()
             lock.withLock {
                 val s = _state.value.settings
                 if (!s.folderSet) { all = emptyList(); allFolder = s.folderUri; listRead = true; publish(emptyList()); return@withLock }
@@ -355,10 +358,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // for the cloud alike (a note that got its title first would never be processed, and half a file is no note).
                 val waiting = if (process) stillWritten(all) else emptySet()
                 val leave = waiting + old
+                // A recording that is stored while this run is busy shows in the list at once (see [look]), but belongs to the next
+                // run: here it would get its title without its audio having been processed.
+                val mine = all.mapTo(HashSet()) { it.baseName }
                 if (process && autoProcess(store, leave)) worked = true
                 if (process && _state.value.cloudReady) {
                     silent.keepOnly(all)
-                    fun pending() = all.filter { (!it.named || it.transcript == null) && it.baseName !in leave && !knownSilent(it) }
+                    fun pending() = all.filter { (!it.named || it.transcript == null) && it.baseName !in leave && (it.named || it.baseName in mine) && !knownSilent(it) }
                     // A recording that went to Drive unfinished (the service was away then) may have got its title and transcript from
                     // another device meanwhile: look there first, so it is neither transcribed a second time nor left with two names.
                     if (drive.enabled && pending().isNotEmpty()) {
@@ -371,6 +377,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                     if (runPipeline(store, pending())) worked = true
+                    if (all.any { !it.named && it.baseName !in mine }) rerun = true
                 }
                 if (waiting.isNotEmpty()) processLater()
             }
@@ -385,20 +392,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * The folder as it is right now, for the list that was kept from the last start. Only reads: nothing is processed, cleaned
-     * up or synced. Does nothing when the folder cannot be read; the refresh that follows says so.
+     * A recording was just stored in the folder. When a Drive sync or a processing run is busy, the refresh that takes care of
+     * the recording waits for it, which can take a while: the list shows the recording right away all the same.
      */
-    private suspend fun firstLook() {
+    private fun showArrived() {
+        if (lock.isLocked || job?.isActive == true) viewModelScope.launch { look() }
+    }
+
+    /**
+     * Shows the folder as it is right now, without waiting for what is processing or syncing. Only reads: nothing is processed,
+     * cleaned up or synced. Does nothing when the folder cannot be read; the refresh that follows says so.
+     */
+    private suspend fun look() {
         val s = _state.value.settings
         if (!s.folderSet) return
         val store = withContext(Dispatchers.IO) { store() } ?: return
+        val started = ++reads
         val notes = withContext(Dispatchers.IO) { runCatching { store.list() }.getOrNull() } ?: return
-        // The folder was changed or read while this was listing: that is the newer state.
-        if (listRead || store.treeUri != _state.value.settings.folderUri) return
-        all = notes
-        allFolder = store.treeUri
-        listRead = true
-        withContext(Dispatchers.IO) { unread.sync(allFolder, notes.map { it.baseName }) }
+        // The length of the new recording first, so that its row appears complete. With many new ones the list comes first.
+        val fresh = notes.filter { info.cached(it) == null }
+        if (fresh.size <= 3) withContext(Dispatchers.IO) { fresh.forEach { runCatching { info.read(it) } } }
+        if (store.treeUri != _state.value.settings.folderUri || !take(store, notes, started)) return
+        // Only adds: a run may be renaming a recording at this moment, and its old name must not be forgotten before that is noted.
+        withContext(Dispatchers.IO) { unread.arrived(store.treeUri, notes.map { it.baseName }) }
         publish(all)
     }
 
@@ -531,18 +547,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun readNotes(store: NoteStore) {
-        all = withContext(Dispatchers.IO) {
-            store.list().also { notes ->
-                // What was remembered about recordings that are gone goes with them, or both stores only ever grow.
-                // An empty list is more likely a folder that cannot be read right now: nothing is forgotten for it.
-                if (notes.isNotEmpty()) {
-                    info.keepOnly(notes)
-                    peaks.keepOnly(notes.map(::peakStamp))
-                }
-            }
+        val started = ++reads
+        val notes = withContext(Dispatchers.IO) { store.list() }
+        if (!take(store, notes, started)) return
+        // What was remembered about recordings that are gone goes with them, or both stores only ever grow.
+        // An empty list is more likely a folder that cannot be read right now: nothing is forgotten for it.
+        if (notes.isNotEmpty()) withContext(Dispatchers.IO) {
+            info.keepOnly(notes)
+            peaks.keepOnly(notes.map(::peakStamp))
         }
+    }
+
+    /**
+     * [notes] is the folder now, unless a listing that began later is already shown: a slower, older one would make a recording
+     * that has just appeared vanish again for a moment.
+     */
+    private fun take(store: NoteStore, notes: List<Note>, started: Int): Boolean {
+        if (started < readShown && allFolder == store.treeUri) return false
+        readShown = started
+        all = notes
         allFolder = store.treeUri
         listRead = true
+        return true
     }
 
     private fun publish(notes: List<Note>) {

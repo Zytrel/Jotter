@@ -28,6 +28,16 @@ class UnreadTracker(context: Context) {
         prefs.edit().putString("folder", folder).putStringSet("known", known).putStringSet("unread", unread).putStringSet("opened", opened).apply()
     }
 
+    /** Like [sync] for a look at the folder while a run may be renaming notes in it: new names light up, none is forgotten. */
+    @Synchronized
+    fun arrived(folder: String, names: Collection<String>) {
+        if (prefs.getString("folder", null) != folder) return   // seen for the first time: that is for [sync]
+        val known = prefs.getStringSet("known", emptySet()).orEmpty()
+        val new = names.filter { it !in known }
+        if (new.isEmpty()) return
+        prefs.edit().putStringSet("known", known + new).putStringSet("unread", prefs.getStringSet("unread", emptySet()).orEmpty() + new).apply()
+    }
+
     @Synchronized
     fun markRead(name: String) {
         val unread = prefs.getStringSet("unread", emptySet()).orEmpty().toMutableSet()
@@ -51,12 +61,16 @@ class UnreadTracker(context: Context) {
         return changedUnread
     }
 
-    /** A note the app renamed keeps its state. */
+    /** A note the app renamed keeps its state, also when the new name was listed (and lit up as new) before this was noted. */
     @Synchronized
     fun rename(old: String, new: String) {
+        val wasKnown = old in prefs.getStringSet("known", emptySet()).orEmpty()
+        val editor = prefs.edit()
         for (key in listOf("known", "unread", "opened")) {
             val set = prefs.getStringSet(key, emptySet()).orEmpty().toMutableSet()
-            if (set.remove(old)) { set.add(new); prefs.edit().putStringSet(key, set).apply() }
+            if (set.remove(old)) set.add(new) else if (wasKnown) set.remove(new)
+            editor.putStringSet(key, set)
         }
+        editor.apply()
     }
 }
