@@ -10,7 +10,6 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Changed
 
-- Windows and Android: With Google Drive, the date a recording was made is kept with it from the first upload on. The info window and "Delete old recordings" use it, also after a rename; recordings already on Drive get theirs bit by bit.
 - Windows: the refresh button also takes up recordings that still wait for their transcript, even after "Cancel", as long as Auto-transcribe is on.
 - Android: the switch "Send edited audio back to the watch" is gone. A watch that keeps its recordings ("Delete after sync" off on the watch) now gets edited audio by itself, like title and transcript.
 
