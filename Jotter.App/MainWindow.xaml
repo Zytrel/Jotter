@@ -466,6 +466,8 @@
             <Button x:Name="TitleSaveBtn" DockPanel.Dock="Left" Style="{StaticResource SaveButton}" Height="24" Padding="10,0" FontSize="12" Margin="16,0,0,9" VerticalAlignment="Bottom" Click="TitleSave_Click"/>
           </DockPanel>
           <Border Grid.Row="2" Width="44" Height="2" CornerRadius="1" Background="{DynamicResource Gold}" HorizontalAlignment="Left" Margin="0,12,0,16"/>
+          <!-- Behind the text: the dotted lines under corrections, which a click accepts. -->
+          <local:TranscriptMarks x:Name="Marks" Grid.Row="3" LineBrush="{DynamicResource Gold}"/>
           <TextBox x:Name="TranscriptBox" Grid.Row="3" Style="{StaticResource PageText}" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                    FontFamily="{StaticResource Serif}" FontSize="18" Block.LineHeight="29" VerticalContentAlignment="Top"
                    TextChanged="Transcript_Changed"/>

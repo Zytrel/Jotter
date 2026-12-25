@@ -56,6 +56,17 @@ class SharedCoreTest {
             assertEquals(str(c["expect"]), Annotations.strip(str(c["text"])!!))
     }
 
+    @org.junit.jupiter.api.Test fun unclearPassages() {
+        for (c in SharedCases.file("annotations.json").getValue("unclear").jsonArray.map { it.jsonObject }) {
+            var text = str(c["text"])!!
+            val found = UnclearPassages.find(text)
+            assertEquals(c.getValue("passages").jsonArray.map { it.jsonObject }.map { str(it["passage"]) to str(it["keep"]) },
+                found.map { text.substring(it.start, it.end) to it.keep }, str(c["case"]))
+            for (p in found.asReversed()) text = text.replaceRange(p.start, p.end, p.keep)
+            assertEquals(str(c["accepted"]), text, str(c["case"]))
+        }
+    }
+
     @org.junit.jupiter.api.Test fun titleRules() {
         val all = SharedCases.file("titles.json")
         for (c in all.getValue("clean").jsonArray.map { it.jsonObject })

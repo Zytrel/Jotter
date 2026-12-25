@@ -47,6 +47,11 @@ jobs:
         env:
           JOTTER_UITEST_SHOTS: ${{ runner.temp }}/jotter-window-screenshots
 
+      - name: TEMP print pictures
+        if: runner.os == 'Windows' && always()
+        shell: bash
+        run: for t in dark light; do echo "@@$t"; base64 -w 1000 "$RUNNER_TEMP/jotter-window-screenshots/transcript-marks-$t.png"; echo "@@end"; done
+
       # Pictures of dialogs as the tests drew them, for a look without a Windows PC at hand.
       - name: Keep the window pictures (Windows)
         if: runner.os == 'Windows' && always()

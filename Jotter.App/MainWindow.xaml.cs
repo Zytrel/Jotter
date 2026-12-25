@@ -24,6 +24,7 @@ public partial class MainWindow : Window, IMainView
         ApplyListWidth(presenter.ListWidth);
         SizeChanged += (_, _) => { ListColumn.MaxWidth = MaxListWidth(); if (ListColumn.ActualWidth > MaxListWidth()) ApplyListWidth(MaxListWidth()); };
         NoWhiteFlash.Apply(this);
+        Marks.Attach(TranscriptBox);
         IsVisibleChanged += (_, _) => UpdateAnimations();
         StateChanged += (_, _) => UpdateAnimations();
         presenter.Init();
