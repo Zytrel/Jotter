@@ -3,6 +3,9 @@ package app.jotter.core
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.concurrent.CancellationException
 
 /** A file in the local audio folder: size and modified time are how local changes are noticed. */
@@ -32,6 +35,8 @@ data class SyncEntry(
      * upload is resumed (the original on Drive is no newer version that wins over the edit here).
      */
     val uploadingOriginal: String = "",
+    /** The recording date fixed on Drive (see [RecordedDate]), as Drive has it; "" until it has one. */
+    val recorded: String = "",
 ) {
     val remoteUnknown get() = remoteSize < 0
 
@@ -40,7 +45,7 @@ data class SyncEntry(
     fun remoteChanged(r: RemoteFile) =
         if (md5.isNotEmpty() && r.md5.isNotEmpty()) md5 != r.md5 else r.size != remoteSize || r.modified != remoteModified
 
-    fun withRemote(r: RemoteFile) = copy(name = r.name, md5 = r.md5, remoteSize = r.size, remoteModified = r.modified, audioMark = r.audioMark, audioOrigin = r.audioOrigin, sha256 = r.sha256, noteId = r.noteId.ifEmpty { noteId })
+    fun withRemote(r: RemoteFile) = copy(name = r.name, md5 = r.md5, remoteSize = r.size, remoteModified = r.modified, audioMark = r.audioMark, audioOrigin = r.audioOrigin, sha256 = r.sha256, noteId = r.noteId.ifEmpty { noteId }, recorded = r.recorded.ifEmpty { recorded })
     fun withLocal(f: LocalFile) = copy(localSize = f.size, localModified = f.modified)
 }
 
@@ -107,7 +112,12 @@ class DriveSync(
     private val log: (String) -> Unit = {},
     private val problems: MutableMap<String, String> = mutableMapOf(),
     private val stars: StarStore? = null,
+    /** The clock and the time zone of this device; other ones in the tests. */
+    private val now: () -> Long = System::currentTimeMillis,
+    private val zone: ZoneId = ZoneId.systemDefault(),
 ) {
+    private fun here(millis: Long): LocalDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), zone)
+
     private fun starred(file: String) = stars?.isStarred(file.substringBeforeLast('.')) == true
 
     /**
@@ -194,15 +204,13 @@ class DriveSync(
             }
         }
         val remoteIndex = remoteFiles.indices.associateBy { remoteFiles[it].id }
-        var idsChanged = false
+        var learned = false
         for (r in remoteFiles) {
             val e = state[r.id] ?: continue
-            if (r.noteId.isNotEmpty() && e.noteId != r.noteId) {
-                state[r.id] = e.copy(noteId = r.noteId)
-                idsChanged = true
-            }
+            val current = e.copy(noteId = r.noteId.ifEmpty { e.noteId }, recorded = r.recorded.ifEmpty { e.recorded })
+            if (current != e) { state[r.id] = current; learned = true }
         }
-        if (idsChanged) saveSoon()
+        if (learned) saveSoon()
 
         // Drive files that could not be settled in this run (such as a rename), and the local files that belong to them: neither is
         // uploaded nor trashed until a later run settles it. Without this, a missing old name looked like a deletion here, and the
@@ -438,6 +446,15 @@ class DriveSync(
         // only if the removed file and its replacement have identical content.
         val localNames = localFiles.map { it.name.lowercase() }.toSet()
         val removedEdits = remoteFiles.filter { it.audioMark.isNotEmpty() && it.name.lowercase() !in localNames }.groupBy { it.size }
+        // A file renamed here in a way that is no new title (another date in the name) goes up as a new one, and the old one to the
+        // trash: it is still the same recording, so the date fixed for it goes along. Told by size, time and type.
+        fun typeOf(name: String) = name.substringAfterLast('.', "").lowercase()
+        val renamedAway = state.entries.filter { (id, e) -> e.recorded.isNotEmpty() && id in remoteIndex && e.name.lowercase() !in localNames }
+            .groupBy({ (_, e) -> Triple(e.localSize, e.localModified, typeOf(e.name)) }) { it.value.recorded }
+        val withAudio = localFiles.filterNot { NoteIds.isTranscript(it.name) }.mapTo(hashSetOf()) { it.name.substringBeforeLast('.').lowercase() }
+        fun dateFor(f: LocalFile): String? = renamedAway[Triple(f.size, f.modified, typeOf(f.name))]?.singleOrNull()
+            // A transcript only holds the date when there is no recording.
+            ?: if (NoteIds.isTranscript(f.name) && f.name.substringBeforeLast('.').lowercase() in withAudio) null else RecordedDate.toFix(f.name, f.modified.takeIf { it > 0 }?.let(::here), here(now()))
         var waiting = false   // a new local file could not go up yet
         for (f in localFiles.sortedBy { it.name }) {
             if (f.name.lowercase() in tracked || f.name.lowercase() in heldNames) continue
@@ -476,16 +493,17 @@ class DriveSync(
             val props = property ?: local.audioMark(f.name)
             val origin = originToKeep(f.name, props)
             val original = origin?.let { local.originalOf(f.name) }
+            val recorded = dateFor(f)
             var created: RemoteFile
             if (origin != null && original != null) {
                 // Edited before its first upload: the original goes up first and is kept as a version, then the edit goes on top.
                 // The file is remembered as changed here in between, so a cut-short run resumes with the edit (see uploadingOriginal).
-                created = remote.create(folderId, f.name, mime, null, note) { original() }
+                created = remote.create(folderId, f.name, mime, null, note, recorded = recorded) { original() }
                 state[created.id] = SyncEntry(f.name, noteId = note, uploadingOriginal = origin).withRemote(created); saveNow()
                 val kept = keep(created, origin)
                 created = remote.updateContent(created.id, mime, props, EditTime.value(f)) { local.open(f.name) }.let { if (kept != null) it.copy(originRevision = kept) else it }
             } else {
-                created = remote.create(folderId, f.name, mime, props, note, EditTime.value(f)) { local.open(f.name) }
+                created = remote.create(folderId, f.name, mime, props, note, EditTime.value(f), recorded) { local.open(f.name) }
                 if (origin != null) keep(created, origin)?.let { created = created.copy(originRevision = it) }
             }
             // Use the pre-upload stamp so a later edit stays pending.
@@ -535,7 +553,32 @@ class DriveSync(
                 log("Drive: moved to the Drive trash: ${e.name}"); saveSoon()
             }
         }
+        fixDates(remoteFiles)
         return DriveSyncReport(down, up, renamed, removed, trashed, paired = paired, originals = originals)
+    }
+
+    /**
+     * Fixes the recording date of notes that went up before it was kept on Drive, a few per sync (see [RecordedDate.PER_SYNC]). The
+     * first value counts: a date Drive has is never written over, also not one that cannot be read here, and Drive is asked again
+     * right before writing because another device may have been faster. What this run uploaded has its date already.
+     */
+    private fun fixDates(remoteFiles: List<RemoteFile>) {
+        val withRecording = remoteFiles.filterNot { NoteIds.isTranscript(it.name) }.mapTo(hashSetOf()) { it.noteId }
+        var left = RecordedDate.PER_SYNC
+        for (r in remoteFiles) {
+            val e = state[r.id] ?: continue
+            if (r.recorded.isNotEmpty() || NoteIds.isTranscript(r.name) && r.noteId in withRecording) continue
+            val value = e.recorded.ifEmpty { RecordedDate.toFix(r.name, r.edited.takeIf { it > 0 }?.let(::here), here(r.created)) } ?: continue
+            if (left-- == 0) return
+            try {
+                val there = remote.property(r.id, RecordedDate.PROPERTY)?.ifEmpty { null }
+                if (there == null) remote.setProperty(r.id, RecordedDate.PROPERTY, value)
+                update(r.id, e.copy(recorded = there ?: value))
+            } catch (ex: java.io.IOException) {
+                log("Drive: the recording date of ${r.name} could not be kept, trying again next time (${ex.message})")
+                return
+            }
+        }
     }
 
     /**

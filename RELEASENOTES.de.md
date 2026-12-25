@@ -10,10 +10,13 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Neu
 
+- Windows: Ein Stern hinter „Ungelesen“ zeigt nur Notizen mit Stern. Er lässt sich mit „Ungelesen“ und der Suche kombinieren.
+- Android: Suche, „Ungelesen“ und ein Stern für markierte Aufnahmen stehen in einer Zeile über der Liste, auf Handy und Tablet. Alle drei lassen sich kombinieren.
 - Android: Teilen in einer Notiz kann jetzt Titel und Transkript als Text verschicken, zum Beispiel an Google Keep, oder wie bisher die Audiodatei.
 
 ### Geändert
 
+- Android: Auf Tablets hat die Sortierung oben wieder einen eigenen Knopf.
 - Windows: Der Aktualisieren-Knopf stößt auch noch offene Transkriptionen an, auch nach „Abbrechen“, solange Auto-Transkription an ist.
 - Android: Der Schalter „Bearbeitete Aufnahmen zurück auf die Uhr“ ist weg. Eine Uhr, die ihre Aufnahmen behält („Nach Sync löschen“ an der Uhr aus), bekommt bearbeitetes Audio jetzt von selbst, wie Titel und Transkript.
 

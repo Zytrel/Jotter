@@ -57,8 +57,9 @@ public sealed record OldRule(bool On, int Value, string Unit, long At)
 }
 
 /// <summary>
-/// Optional clean-up of old notes. Off by default; nothing is ever removed unless the user enables it. The age is the recording
-/// time in the note's name (a sync or a rename changes the file's time); only a name without one falls back to the file's time.
+/// Optional clean-up of old notes. Off by default; nothing is ever removed unless the user enables it. The age is the
+/// recording date fixed on Drive (<see cref="RecordedDate"/>), else the recording time in the note's name (a sync or a rename changes
+/// the file's time); only a name without one falls back to the file's time.
 /// Starred notes always stay; whether a recording has its transcript or title yet makes no difference. What is removed goes the
 /// way a deletion by hand goes (<see cref="NoteFiles.Delete"/>).
 /// </summary>
@@ -88,8 +89,15 @@ public static class OldRecordings
     public static bool IsShorter(int value, string unit, int thanValue, string thanUnit, DateTime now) =>
         Cutoff(value, unit, now) is { } a && (Cutoff(thanValue, thanUnit, now) is not { } b || a > b);
 
-    /// <summary>When the note was recorded: the time in its name, else the time of its file.</summary>
-    public static DateTime RecordedAt(string name, DateTime fileTime) => NoteNaming.RecordedAt(name) ?? fileTime;
+    /// <summary>
+    /// When the note was recorded, for its age: the date fixed on Drive (<paramref name="stored"/>), else the time in its name, else
+    /// the time of its file. A later date in the name beats the fixed one: a note that shows a recent date is never deleted as old.
+    /// </summary>
+    public static DateTime RecordedAt(string name, DateTime fileTime, DateTime? stored = null)
+    {
+        var named = NoteNaming.RecordedAt(name);
+        return stored is { } s ? named > s ? named.Value : s : named ?? fileTime;
+    }
 
     /// <param name="Old">The notes to remove, by name.</param>
     /// <param name="Starred">How many old notes stay because they are starred.</param>
@@ -98,9 +106,9 @@ public static class OldRecordings
     /// <summary>
     /// The notes of the folder that are older than the cutoff, also recordings that have no transcript or title yet. Left out:
     /// starred notes (counted) and whatever <paramref name="skip"/> names (the note in work, what Drive does not have yet).
-    /// Throws when the stars cannot be read: then nothing may be removed.
+    /// Throws when the stars cannot be read: then nothing may be removed. <paramref name="stored"/>: <see cref="DriveSync.RecordedDates"/>.
     /// </summary>
-    public static Found Find(string folder, DateTime cutoff, Func<string, bool> isStarred, Func<string, bool>? skip = null)
+    public static Found Find(string folder, DateTime cutoff, Func<string, bool> isStarred, Func<string, bool>? skip = null, Func<string, DateTime?>? stored = null)
     {
         var old = new List<string>();
         var starred = 0;
@@ -113,7 +121,7 @@ public static class OldRecordings
             var text = byName[name].FirstOrDefault(f => Path.GetExtension(f).Equals(".txt", StringComparison.OrdinalIgnoreCase));
             if ((audio ?? text) is not { } file) continue;
             DateTime recorded;
-            try { recorded = RecordedAt(name, File.GetLastWriteTime(file)); }
+            try { recorded = RecordedAt(name, File.GetLastWriteTime(file), stored?.Invoke(name)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
             if (recorded >= cutoff) continue;
             if (isStarred(name)) { starred++; continue; }
@@ -127,12 +135,12 @@ public static class OldRecordings
     /// For a run: true for a file of a note that the clean-up takes at its next turn (older than the cutoff, not starred). Such a
     /// recording is not transcribed first. False when that cannot be said (the file is gone, the stars cannot be read).
     /// </summary>
-    public static bool IsOld(string path, DateTime cutoff, Func<string, bool> isStarred)
+    public static bool IsOld(string path, DateTime cutoff, Func<string, bool> isStarred, Func<string, DateTime?>? stored = null)
     {
         try
         {
             var name = Path.GetFileNameWithoutExtension(path);
-            return File.Exists(path) && RecordedAt(name, File.GetLastWriteTime(path)) < cutoff && !isStarred(name);
+            return File.Exists(path) && RecordedAt(name, File.GetLastWriteTime(path), stored?.Invoke(name)) < cutoff && !isStarred(name);
         }
         catch (Exception ex) { Log.Error("Old recordings: the age could not be read: " + path, ex); return false; }
     }

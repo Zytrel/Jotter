@@ -13,7 +13,7 @@ public class SharedDriveSyncTests
     public static TheoryData<string, int, string> Scenarios => Of("drive-sync.json", "scenarios");
 
     /// <summary>The scenario clock: whole seconds after this moment. Every step, and every change the sync makes on Drive, is one tick later.</summary>
-    static readonly DateTime Epoch = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+    static readonly DateTime Epoch = new(2026, 12, 24, 0, 0, 0, DateTimeKind.Utc);
 
     sealed class Clock { public long Now = 100; public DateTime Tick() => Epoch.AddSeconds(++Now); }
 
@@ -78,9 +78,10 @@ public class SharedDriveSyncTests
             File.WriteAllText(destPath, data);
             return Task.CompletedTask;
         }
-        public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, CancellationToken ct = default)
+        public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, string? recorded = null, CancellationToken ct = default)
         {
             var item = Put(name, File.ReadAllText(localPath), noteId);
+            item.Meta = item.Meta with { Recorded = recorded };
             Uploaded(item, localPath);
             if (LoseAnswer is { } lost) { LoseAnswer = null; lost(item); throw new IOException("answer lost"); }
             Once(ref AfterUpload);
@@ -130,6 +131,15 @@ public class SharedDriveSyncTests
             return Task.CompletedTask;
         }
         public Task<string?> GetStarAsync(string fileId, CancellationToken ct = default) => Task.FromResult(Items.Single(i => i.Meta.Id == fileId).Meta.Star);
+        public Task<string?> GetPropertyAsync(string fileId, string key, CancellationToken ct = default) =>
+            Task.FromResult(key == RecordedDate.Property ? Get(fileId).Meta.Recorded : throw new NotSupportedException(key));
+        public Task SetPropertyAsync(string fileId, string key, string value, CancellationToken ct = default)
+        {
+            if (key != RecordedDate.Property) throw new NotSupportedException(key);
+            var item = Get(fileId);
+            item.Meta = item.Meta with { Recorded = value, Modified = clock.Tick() };
+            return Task.CompletedTask;
+        }
         public Task MarkReadAsync(string fileId, CancellationToken ct = default)
         {
             var item = Get(fileId);
@@ -193,10 +203,13 @@ public class SharedDriveSyncTests
                         if (Str(step["as"]) is { } alias) aliases[alias] = item;
                         Edited(item, step);
                         if (Str(step["star"]) is { } star) item.Meta = item.Meta with { Star = star };
+                        if (Str(step["recorded"]) is { } date) item.Meta = item.Meta with { Recorded = date };
+                        if (step["edited"]?.GetValue<long>() is { } at) item.Meta = item.Meta with { Edited = Epoch.AddSeconds(at) };
                         break;
                     case "change":
                         drive.Change(aliases[Str(step["file"])!], Str(step["name"]), Str(step["content"]));
                         Edited(aliases[Str(step["file"])!], step);
+                        if (Str(step["recorded"]) is { } fix) aliases[Str(step["file"])!].Meta = aliases[Str(step["file"])!].Meta with { Recorded = fix };
                         break;
                     case "trash": aliases[Str(step["file"])!].Trashed = true; break;
                     default: throw new InvalidDataException("Unknown drive step " + op);
@@ -233,7 +246,7 @@ public class SharedDriveSyncTests
         async Task Sync(Device dev)
         {
             var stars = dev.Stars();
-            await new DriveSync(drive, "folder", dev.Dir, dev.State, stars: stars).SyncAsync();
+            await new DriveSync(drive, "folder", dev.Dir, dev.State, stars: stars) { UtcNow = () => Epoch.AddSeconds(clock.Now), Zone = TimeZoneInfo.Utc }.SyncAsync();
             await stars.SyncAsync(drive, await drive.ListAsync("folder"));
         }
 
@@ -273,7 +286,7 @@ public class SharedDriveSyncTests
     {
         var sb = new StringBuilder();
         foreach (var i in drive.Items.Where(i => !i.Trashed).OrderBy(i => i.Meta.Id, StringComparer.Ordinal))
-            sb.AppendLine($"drive {i.Meta.Id} {i.Meta.Name} {i.Data} {i.Meta.Modified.Ticks} {i.Meta.NoteId}");
+            sb.AppendLine($"drive {i.Meta.Id} {i.Meta.Name} {i.Data} {i.Meta.Modified.Ticks} {i.Meta.NoteId} {i.Meta.Recorded}");
         foreach (var (name, dev) in devices)
             foreach (var p in Directory.GetFiles(dev.Dir).Order(StringComparer.Ordinal))
                 sb.AppendLine($"{name} {Path.GetFileName(p)} {File.ReadAllText(p)} {File.GetLastWriteTimeUtc(p).Ticks}");
@@ -307,6 +320,15 @@ public class SharedDriveSyncTests
             var sync = new DriveSync(drive, "folder", dev.Dir, dev.State);
             Assert.Equal(Map(expect["problems"]?[name]), Sorted(dev.Files().Keys.Where(f => sync.ProblemOf(dev.PathOf(f)) != null).ToDictionary(f => f, f => sync.ProblemOf(dev.PathOf(f))!)));
         }
+
+        if (expect["recorded"] is JsonObject recorded)
+            foreach (var (name, date) in recorded) Assert.Equal((name, Str(date)), (name, live.Single(i => i.Meta.Name == name).Meta.Recorded));
+        if (expect["dates"] is JsonObject dates)
+            foreach (var (name, notesOf) in dates)
+            {
+                var known = new DriveSync(drive, "folder", devices[name].Dir, devices[name].State).RecordedDates();
+                foreach (var (note, date) in notesOf!.AsObject()) Assert.Equal((note, Str(date)), (note, known(note) is { } t ? RecordedDate.Encode(t) : null));
+            }
 
         if (expect["starred"] is JsonObject starred)
             foreach (var (name, dev) in devices)

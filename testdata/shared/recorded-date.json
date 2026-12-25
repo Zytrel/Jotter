@@ -1,0 +1,171 @@
+{
+ "about": "The recording date fixed on Drive (RecordedDate.cs / RecordedDate.kt) and the age it gives a note (OldRecordings).",
+ "decode": [
+  {
+   "value": "2026-12-25T01:39",
+   "expected": "2026-12-25T01:39"
+  },
+  {
+   "value": "2026-02-30T01:39",
+   "expected": null
+  },
+  {
+   "value": "2026-12-25T24:00",
+   "expected": null
+  },
+  {
+   "value": "2026-12-25 01:39",
+   "expected": null
+  },
+  {
+   "value": "2026-12-25T01:39:20",
+   "expected": null
+  },
+  {
+   "value": "2|2026-12-25T01:39",
+   "expected": null
+  },
+  {
+   "value": "1970-01-01T00:00",
+   "expected": null
+  },
+  {
+   "value": "",
+   "expected": null
+  },
+  {
+   "value": null,
+   "expected": null
+  }
+ ],
+ "toFix": [
+  {
+   "case": "the date in the name counts, not the time of the file",
+   "file": "2026-12-21 0503 - Idee.m4a",
+   "changed": "2026-12-25T09:00",
+   "latest": "2026-12-25T10:00",
+   "expected": "2026-12-21T05:03"
+  },
+  {
+   "case": "a name in the former format",
+   "file": "2026-12-21 0503h (2) - Idee.m4a",
+   "changed": null,
+   "latest": "2026-12-25T10:00",
+   "expected": "2026-12-21T05:03"
+  },
+  {
+   "case": "a recorder's name",
+   "file": "Recording 2026-12-05 15-52.m4a",
+   "changed": null,
+   "latest": "2026-12-25T10:00",
+   "expected": "2026-12-05T15:52"
+  },
+  {
+   "case": "a date in the title is not the recording date",
+   "file": "2026-12-21 0503 - Trip 2019-05-01 10-30.m4a",
+   "changed": null,
+   "latest": "2026-12-25T10:00",
+   "expected": "2026-12-21T05:03"
+  },
+  {
+   "case": "a recording without a date takes the time of its file",
+   "file": "Interview.m4a",
+   "changed": "2025-06-01T12:30",
+   "latest": "2026-12-25T10:00",
+   "expected": "2025-06-01T12:30"
+  },
+  {
+   "case": "nothing known, nothing fixed",
+   "file": "Interview.m4a",
+   "changed": null,
+   "latest": "2026-12-25T10:00",
+   "expected": null
+  },
+  {
+   "case": "a transcript with a date in its name",
+   "file": "2026-12-21 0503 - Idee.txt",
+   "changed": "2026-12-25T09:00",
+   "latest": "2026-12-25T10:00",
+   "expected": "2026-12-21T05:03"
+  },
+  {
+   "case": "the time of a transcript is not the recording date",
+   "file": "Interview.txt",
+   "changed": "2025-06-01T12:30",
+   "latest": "2026-12-25T10:00",
+   "expected": null
+  },
+  {
+   "case": "a clock that was not set",
+   "file": "1970-01-01 0003.m4a",
+   "changed": "2026-12-25T09:00",
+   "latest": "2026-12-25T10:00",
+   "expected": null
+  },
+  {
+   "case": "a file time that was not set",
+   "file": "Interview.m4a",
+   "changed": "1980-01-01T00:00",
+   "latest": "2026-12-25T10:00",
+   "expected": null
+  },
+  {
+   "case": "a date after the upload",
+   "file": "2027-06-01 0900 - Idee.m4a",
+   "changed": null,
+   "latest": "2026-12-25T10:00",
+   "expected": null
+  },
+  {
+   "case": "a few hours after the upload can be the time zone",
+   "file": "2026-12-25 2200 - Idee.m4a",
+   "changed": null,
+   "latest": "2026-12-25T10:00",
+   "expected": "2026-12-25T22:00"
+  },
+  {
+   "case": "no real date in the name",
+   "file": "2026-13-45 0900 - Idee.m4a",
+   "changed": null,
+   "latest": "2026-12-25T10:00",
+   "expected": null
+  }
+ ],
+ "age": [
+  {
+   "case": "the fixed date counts before the file's time",
+   "name": "Interview",
+   "fileTime": "2026-12-20T12:00",
+   "stored": "2025-06-01T12:30",
+   "expected": "2025-06-01T12:30"
+  },
+  {
+   "case": "the fixed date counts before an earlier date in the name",
+   "name": "2019-05-01 0900 - Idee",
+   "fileTime": "2026-12-20T12:00",
+   "stored": "2026-12-21T05:03",
+   "expected": "2026-12-21T05:03"
+  },
+  {
+   "case": "a later date in the name keeps the note",
+   "name": "2026-12-21 0503 - Idee",
+   "fileTime": "2026-12-20T12:00",
+   "stored": "2019-05-01T09:00",
+   "expected": "2026-12-21T05:03"
+  },
+  {
+   "case": "without a fixed date the name counts",
+   "name": "2026-12-21 0503 - Idee",
+   "fileTime": "2026-12-20T12:00",
+   "stored": null,
+   "expected": "2026-12-21T05:03"
+  },
+  {
+   "case": "without a date anywhere the file's time counts",
+   "name": "Interview",
+   "fileTime": "2026-12-20T12:00",
+   "stored": null,
+   "expected": "2026-12-20T12:00"
+  }
+ ]
+}

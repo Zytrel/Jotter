@@ -258,6 +258,22 @@ public class MainWindowTests(WpfApp app)
         Assert.Same(star, s.Star(Dentist));
     });
 
+    [Fact] public void The_star_behind_unread_shows_starred_notes_only() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist); s.Note(Milk);
+        var w = await s.Start();
+        Assert.Equal(Strings.Get("StarredOnly"), w.StarFilter.ToolTip);
+        Assert.True(w.UnreadFilter.TranslatePoint(new Point(), w).X < w.StarFilter.TranslatePoint(new Point(), w).X);
+        Ui.Click(s.Star(Dentist), mustBeVisible: false);
+        await Ui.Until(() => NoteRows.IsStarred(Dentist), "the star is set");
+        Ui.Click(w.StarFilter);
+        Assert.True(w.StarFilter.IsChecked);
+        Assert.Equal([Dentist], s.Listed());
+        Ui.Click(w.StarFilter);
+        Assert.Equal([Milk, Dentist], s.Listed());
+    });
+
     [Fact] public void A_star_protects_a_note_from_deleting() => app.Run(async () =>
     {
         using var s = new Session(app);
@@ -812,6 +828,32 @@ public class MainWindowTests(WpfApp app)
         Assert.False(File.Exists(Path.Combine(s.Data, "settings.json")));   // nothing was changed, nothing is written
     });
 
+    [Fact] public void The_online_services_page_opens_the_help_for_API_keys() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        var w = await s.Start();
+        var texts = new List<string>();
+        var opened = Ui.Expect<SettingsWindow>(d =>
+        {
+            for (var i = 0; i < d.Nav.Items.Count; i++) { d.ShowPage(i); d.UpdateLayout(); }
+            var link = Ui.All<System.Windows.Documents.Hyperlink>(d).Single(l => l.Inlines.OfType<System.Windows.Documents.Run>().Any(r => r.Text == Strings.Get("KeyHelpTitle")));
+            var help = Ui.Expect<ApiKeyHelpWindow>(x =>
+            {
+                x.UpdateLayout();
+                Assert.Same(d, x.Owner);
+                texts = [.. Ui.Texts(x), .. Ui.All<System.Windows.Documents.Hyperlink>(x).SelectMany(l => l.Inlines.OfType<System.Windows.Documents.Run>()).Select(r => r.Text)];
+                Ui.Click(Ui.All<Button>(x).First(b => b.IsCancel));
+            });
+            link.DoClick();
+            help.AssertAnswered();
+            Ui.Click(d.CancelBtn);
+        });
+        Ui.Click(w.SettingsBtn);
+        await opened.Done();
+        Assert.Equal(["Groq", "Google Gemini", "OpenAI", "Anthropic", "AssemblyAI", "Deepgram"], texts.Where(t => ApiKeyHelp.Entries.Any(e => e.Name == t)));
+        Assert.All(ApiKeyHelp.Entries, e => { Assert.Contains(e.Text, texts); Assert.Contains(e.Shown, texts); });
+    });
+
     // ---- Google Drive settings ----
 
     static DriveSettings SignedInDrive() => new() { Enabled = true, RefreshTokenProtected = "token", TokenClientId = "my-client", FolderId = "folder", AccountHint = "jotter.user@gmail.com" };
@@ -912,6 +954,27 @@ public class MainWindowTests(WpfApp app)
                 Shot(dlg, list, Path.Combine(shots, $"drive-settings-{theme}-{language}-tray-list.png"));
             tray.IsDropDownOpen = false;
             dlg.Close();
+        }
+    });
+
+    /// <summary>Pictures of the help for API keys, kept like those of the Drive dialog.</summary>
+    [Fact] public void The_help_for_API_keys_is_drawn_in_both_themes() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        await s.Start();
+        var shots = Environment.GetEnvironmentVariable("JOTTER_UITEST_SHOTS") is { Length: > 0 } dir ? dir : Path.Combine(app.Root, "screenshots");
+        Directory.CreateDirectory(shots);
+        foreach (var (theme, language) in new[] { ("dark", "en"), ("light", "en"), ("dark", "de") })
+        {
+            Theme.Apply(theme); Strings.Language = language;
+            var help = new ApiKeyHelpWindow();
+            help.Show();
+            await Ui.Until(() => help.IsLoaded, "the help is shown");
+            await Ui.Settle();
+            var file = Path.Combine(shots, $"api-key-help-{theme}-{language}.png");
+            Shot(help, (FrameworkElement)help.Content, file);
+            Assert.True(new FileInfo(file).Length > 2000, "the picture of the help is empty");
+            help.Close();
         }
     });
 

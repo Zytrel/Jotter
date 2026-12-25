@@ -2,7 +2,7 @@ using Jotter.Core;
 
 namespace Jotter.Desktop;
 
-// The list of notes: what is in the folder, what the search and the "Unread" filter leave of it, and the marks of the entries.
+// The list of notes: what is in the folder, what the search and the filters ("Unread", the star) leave of it, and the marks of the entries.
 public sealed partial class MainPresenter
 {
     /// <summary>Redraws the list entries (gold "new" dots, tooltip language) without touching the selection.</summary>
@@ -34,6 +34,7 @@ public sealed partial class MainPresenter
             return;
         }
         RefreshRows();
+        if (view.StarredOnly) ApplyFilter();   // the note may have to leave the list (or come back)
         SyncSoon();
     }
 
@@ -43,7 +44,7 @@ public sealed partial class MainPresenter
 
     string AudioPath(string name) => NoteFiles.FindAudio(folder, name) ?? throw new FileNotFoundException("No recording for " + name);
 
-    // The list shows the notes that pass the search box and the "Unread" filter; allNames is everything in the folder.
+    // The list shows the notes that pass the search box and the filters; allNames is everything in the folder.
     List<string> allNames = new();
     string listedFolder = "";
     readonly Dictionary<string, (DateTime Written, string Text)> searchTexts = new();   // transcripts read for the search, by note name
@@ -154,8 +155,9 @@ public sealed partial class MainPresenter
     }
 
     /// <summary>
-    /// The notes that match the search text (in the title or in the transcript) and, with the filter on, are unread. The note
-    /// that is open stays listed even when it was just read, so it does not vanish under the cursor.
+    /// The notes that match the search text (in the title or in the transcript) and, with a filter on, are unread or starred
+    /// (with both on: unread and starred). The note that is open stays listed even when it was just read or lost its star, so
+    /// it does not vanish under the cursor.
     /// </summary>
     List<string> Filtered(List<string> names, string? keep)
     {
@@ -163,8 +165,9 @@ public sealed partial class MainPresenter
         // redesign had replaced this with one plain substring, so "kleingeld automat" or "munze" found nothing.
         var terms = NoteSearch.Terms(view.SearchText);
         var unreadOnly = view.UnreadOnly;
-        if (terms.Length == 0 && !unreadOnly) return names;
-        return names.Where(n => (!unreadOnly || unread.IsUnread(n) || n == keep) && NoteSearch.Matches(n, () => TranscriptOf(n), terms)).ToList();
+        var starredOnly = view.StarredOnly;
+        if (terms.Length == 0 && !unreadOnly && !starredOnly) return names;
+        return names.Where(n => (n == keep || (!unreadOnly || unread.IsUnread(n)) && (!starredOnly || IsStarred(n))) && NoteSearch.Matches(n, () => TranscriptOf(n), terms)).ToList();
     }
 
     /// <summary>The transcript of a note for the search: the text box for the shown note (it may hold unsaved edits), otherwise the .txt, read again only when it changed.</summary>
@@ -183,8 +186,8 @@ public sealed partial class MainPresenter
         catch { return ""; }
     }
 
-    /// <summary>Applies the search box and the "Unread" filter to the notes that are already known (no new look at the folder).</summary>
-    /// <param name="keepOpen">false when the user switches the filter: it then shows the unread notes only, also when the open note is not one of them.</param>
+    /// <summary>Applies the search box and the filters to the notes that are already known (no new look at the folder).</summary>
+    /// <param name="keepOpen">false when the user switches a filter: it then shows the matching notes only, also when the open note is not one of them.</param>
     public void ApplyFilter(bool keepOpen = true)
     {
         var sel = Selected;
@@ -200,7 +203,7 @@ public sealed partial class MainPresenter
     /// <summary>"Unread 3" on the filter, and the "nothing found" text when a search or the filter leaves the list empty.</summary>
     void UpdateListHeader()
     {
-        var filtering = view.SearchText.Trim().Length > 0 || view.UnreadOnly;
+        var filtering = view.SearchText.Trim().Length > 0 || view.UnreadOnly || view.StarredOnly;
         view.ShowListHeader(allNames.Count(unread.IsUnread), filtering && (listed?.Count ?? 0) == 0);
     }
 

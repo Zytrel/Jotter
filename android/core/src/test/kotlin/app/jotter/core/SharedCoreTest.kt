@@ -75,6 +75,17 @@ class SharedCoreTest {
             assertEquals(bool(c["expect"]), TextTasks.isUsableTitle(str(c["title"])!!, str(c["transcript"])!!), str(c["case"]))
     }
 
+    @org.junit.jupiter.api.Test fun recordedDate() {
+        val all = SharedCases.file("recorded-date.json")
+        fun cases(section: String) = all.getValue(section).jsonArray.map { it.jsonObject }
+        fun at(e: kotlinx.serialization.json.JsonElement?) = str(e)?.let(java.time.LocalDateTime::parse)
+        val utc = java.time.ZoneOffset.UTC
+        for (c in cases("decode")) assertEquals(str(c["expected"]), RecordedDate.decode(str(c["value"]))?.let(RecordedDate::encode), str(c["value"]))
+        for (c in cases("toFix")) assertEquals(str(c["expected"]), RecordedDate.toFix(str(c["file"])!!, at(c["changed"]), at(c["latest"])!!), str(c["case"]))
+        for (c in cases("age"))
+            assertEquals(at(c["expected"]), OldRecordings.recordedAt(str(c["name"])!!, at(c["fileTime"])!!.toInstant(utc).toEpochMilli(), utc, at(c["stored"])), str(c["case"]))
+    }
+
     @org.junit.jupiter.api.Test fun starRules() {
         val all = SharedCases.file("stars.json")
         fun cases(section: String) = all.getValue(section).jsonArray.map { it.jsonObject }

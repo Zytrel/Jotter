@@ -2,7 +2,7 @@
 
 # Jotter für Android (Alpha)
 
-Native Kotlin-App (Jetpack Compose) in [`android/`](../android). Mobil gibt es nur Cloud: Aufnahmen werden zur Transkription und Titelerzeugung an einen OpenAI-kompatiblen Anbieter (Groq, OpenAI oder einen eigenen Endpunkt) gesendet. Nur Debug-Builds, signiert mit dem gemeinsamen öffentlichen Debug-Schlüssel in [`signing/`](../signing).
+Native Kotlin-App (Jetpack Compose) in [`android/`](../android). Mobil gibt es nur Cloud: Aufnahmen werden zur Transkription und Titelerzeugung an Online-Anbieter gesendet, getrennt wählbar (Groq, Google Gemini, OpenAI, Anthropic nur für Titel, AssemblyAI und Deepgram nur für Transkription, oder ein eigener OpenAI-kompatibler Endpunkt). Nur Debug-Builds, signiert mit dem gemeinsamen öffentlichen Debug-Schlüssel in [`signing/`](../signing).
 
 ## Was die App kann
 
@@ -16,7 +16,7 @@ Native Kotlin-App (Jetpack Compose) in [`android/`](../android). Mobil gibt es n
 - Standardmäßig Englisch, Deutsch verfügbar (Systemsprache oder Android-Einstellung "Sprache pro App").
 - Aufnahmen der Wear-OS-App kommen über das Protokoll in [wear-protocol.de.md](wear-protocol.de.md) an.
 
-Noch nicht: andere Anbieter als OpenAI-kompatible, lokale Transkription.
+Noch nicht: lokale Transkription.
 
 ## Bauen und installieren
 

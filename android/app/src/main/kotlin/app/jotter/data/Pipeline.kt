@@ -3,10 +3,11 @@ package app.jotter.data
 import app.jotter.R
 import app.jotter.core.TranscriptSource
 import app.jotter.core.Annotations
+import app.jotter.core.ApiClient
+import app.jotter.core.ApiProvider
 import app.jotter.core.HeuristicTitle
 import app.jotter.core.LongAudio
 import app.jotter.core.NoteNaming
-import app.jotter.core.OpenAiCompatClient
 import app.jotter.core.PhantomText
 
 sealed interface Outcome {
@@ -19,15 +20,30 @@ class MissingKeyException : Exception("No API key set. Open the settings and ent
 
 /** One recording through the cloud pipeline: transcribe, delete if there is no speech, title, rename, write the transcript. */
 class Pipeline(private val context: android.content.Context, private val settings: JotterSettings, private val secrets: SecretStore) {
-    private val endpoint = settings.endpoint(secrets)
-    private val client by lazy { OpenAiCompatClient(endpoint) }
+    private val endpoint = settings.endpoint(secrets, settings.provider)
+    private val client by lazy { ApiClient(endpoint) }
+
+    /**
+     * Writes titles and repairs capitals. Null when its provider has no key yet: the recording then gets a plain title. With titles
+     * from the provider switched off, the text goes to no other service than the one that made it.
+     */
+    private val textClient by lazy {
+        val same = settings.textProvider == settings.provider
+        when {
+            same && settings.provider.texts -> client
+            same || !settings.aiTitles -> null
+            settings.textProvider == ApiProvider.CUSTOM && settings.customUrl.isBlank() -> null
+            settings.textProvider != ApiProvider.CUSTOM && !secrets.hasKey(settings.textProvider) -> null
+            else -> ApiClient(settings.endpoint(secrets, settings.textProvider))
+        }
+    }
 
     fun process(store: NoteStore, note: Note, allowDeleteWithoutSpeech: Boolean, renameToTitle: Boolean = true): Outcome {
         if (endpoint.key.isBlank() && !endpoint.baseUrl.contains("localhost")) throw MissingKeyException()
         // A recording the service does not take in one upload goes to it in pieces; the recording itself stays as it is.
         var text = Annotations.strip(
-            if (store.sizeOf(note) <= MAX_BYTES) client.transcribe(store.readAudio(note), note.fileName, store.mimeOf(note), settings.language)
-            else LongAudio.join(AudioEditor(context, store).inPieces(note, MAX_BYTES) { piece ->
+            if (store.sizeOf(note) <= settings.provider.maxUploadBytes) client.transcribe(store.readAudio(note), note.fileName, store.mimeOf(note), settings.language)
+            else LongAudio.join(AudioEditor(context, store).inPieces(note, settings.provider.maxUploadBytes) { piece ->
                 client.transcribe(piece.readBytes(), "part.m4a", "audio/mp4", settings.language)
             })
         )
@@ -43,11 +59,11 @@ class Pipeline(private val context: android.content.Context, private val setting
             return Outcome.DeletedNoSpeech
         }
 
-        text = client.restore(text)   // Whisper sometimes answers all lowercase without punctuation
+        textClient?.let { text = it.restore(text) }   // Whisper sometimes answers all lowercase without punctuation
 
         // What made the transcript, noted under the name the note ends up with.
         fun remember(name: String) = TranscriptSources(context).set(TranscriptSources.key(name, text.toByteArray(Charsets.UTF_8)),
-            TranscriptSource(true, settings.provider.displayName, endpoint.transcribeModel), dirty = true)
+            TranscriptSource(true, settings.provider.displayName, endpoint.transcribeModel.ifEmpty { "default" }), dirty = true)
 
         if (!renameToTitle) {
             store.writeTranscript(note.baseName, note.transcript, text)
@@ -55,7 +71,7 @@ class Pipeline(private val context: android.content.Context, private val setting
             return Outcome.Renamed(note.baseName, note.baseName)
         }
 
-        val title = (if (settings.aiTitles) runCatching { client.title(text) }.getOrNull() else null) ?: HeuristicTitle.generate(text)
+        val title = (if (settings.aiTitles) runCatching { textClient?.title(text) }.getOrNull() else null) ?: HeuristicTitle.generate(text)
         val others = store.existingBaseNames().filter { it != note.baseName }
         val newBase = NoteNaming.renamedFor(note.baseName, title, others, store.fallbackTime(note))
 
@@ -70,9 +86,6 @@ class Pipeline(private val context: android.content.Context, private val setting
     }
 
     companion object {
-        /** The largest recording sent in one upload: Groq and OpenAI take 25 MB, the rest of the request needs room too. */
-        const val MAX_BYTES = 24_000_000L
-
         fun isNoSpeech(text: String) = Annotations.isNoSpeech(text)
     }
 }

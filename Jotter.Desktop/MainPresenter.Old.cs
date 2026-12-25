@@ -22,7 +22,7 @@ public sealed partial class MainPresenter
         var stricter = wanted.DeleteOld && (!before.On || OldRecordings.IsShorter(wanted.DeleteOldValue, wanted.DeleteOldUnit, before.Value, before.Unit, now));
         if (!stricter || OldRecordings.Cutoff(wanted.DeleteOldValue, wanted.DeleteOldUnit, now) is not { } cutoff) return true;
         OldRecordings.Found found;
-        try { found = await Task.Run(() => OldRecordings.Find(wanted.Folder, cutoff, stars.IsStarred)); }
+        try { found = await Task.Run(() => OldRecordings.Find(wanted.Folder, cutoff, stars.IsStarred, stored: RecordedDates(wanted, wanted.Folder))); }
         catch (Exception ex)
         {
             // Without the stars nobody can say what would go: the setting stays as it was.
@@ -34,6 +34,10 @@ public sealed partial class MainPresenter
         var (yes, _) = await view.ConfirmAsync(Strings.Get("DeleteOld"), OldQuestion(found, wanted), OldCount("DeleteOldYes", found.Old.Count), Strings.Get("Cancel"), remember: false);
         return yes;
     }
+
+    /// <summary>The recording dates fixed on Drive, as the last sync saw them; null without Drive.</summary>
+    static Func<string, DateTime?>? RecordedDates(Settings s, string dir) =>
+        s.Drive.Usable ? new DriveSync(null!, s.Drive.FolderId, dir).RecordedDates() : null;
 
     static string OldCount(string key, int n, string period = "") => Strings.Get(n == 1 ? key + "One" : key, n, period);
 
@@ -83,9 +87,12 @@ public sealed partial class MainPresenter
     /// For a run: which files belong to notes that the clean-up takes at its next turn. They are neither processed (nothing is
     /// transcribed only to be removed right after) nor held back from Drive. Null while the option is off.
     /// </summary>
-    Func<string, bool>? GoesAsOld() =>
-        settings.DeleteOld && OldRecordings.Cutoff(settings.DeleteOldValue, settings.DeleteOldUnit, DateTime.Now) is { } cutoff
-            ? path => OldRecordings.IsOld(path, cutoff, stars.IsStarred) : null;
+    Func<string, bool>? GoesAsOld()
+    {
+        if (!settings.DeleteOld || OldRecordings.Cutoff(settings.DeleteOldValue, settings.DeleteOldUnit, DateTime.Now) is not { } cutoff) return null;
+        var dates = RecordedDates(settings, folder);
+        return path => OldRecordings.IsOld(path, cutoff, stars.IsStarred, dates);
+    }
 
     /// <summary>
     /// Moves the notes that are older than the period to the trash and returns how many went, whether they have a transcript
@@ -117,7 +124,8 @@ public sealed partial class MainPresenter
             {
                 // With Drive only what is there as it is here: a recording that could not go up yet stays until it has.
                 var waiting = driveFolder == null ? null : OldRecordings.NotOnDrive(dir, new DriveSync(null!, driveFolder, dir).SyncedCheck());
-                return OldRecordings.Find(dir, cutoff, stars.IsStarred, n => busy != null && FileNames.Same(n, busy) || waiting?.Invoke(n) == true);
+                return OldRecordings.Find(dir, cutoff, stars.IsStarred, n => busy != null && FileNames.Same(n, busy) || waiting?.Invoke(n) == true,
+                    RecordedDates(settings, dir));
             });
             if (found.Old.Count == 0 || folder != dir || Ending) return 0;
             if (open != null && found.Old.Any(n => FileNames.Same(n, open))) { StopPlayback(); ReleaseAudioProbes(); }   // as before a deletion by hand
