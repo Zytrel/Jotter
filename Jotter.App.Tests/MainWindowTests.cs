@@ -1213,6 +1213,30 @@ public class MainWindowTests(WpfApp app)
         await LastIsClear(names[1]);
     });
 
+    /// <summary>The waveform draws frames only while the bars run, and never while it cannot be seen.</summary>
+    [Fact] public void The_recording_waveform_rests_in_a_pause_and_out_of_sight() => app.Run(async () =>
+    {
+        var meter = new LevelMeter { Width = 400, Height = 64 };
+        var window = new Window { Content = meter, Width = 500, Height = 200, ShowInTaskbar = false, ShowActivated = false };
+        window.Show();
+        try
+        {
+            await Ui.Until(() => meter.IsVisible, "the waveform is shown");
+            meter.Show([0.1f, 0.2f, 0.1f], 3, animate: true);
+            Assert.True(meter.Moving);
+            await Ui.Until(() => !meter.Moving, "the bars have run in and stand still");
+            meter.Show([0.1f, 0.2f, 0.1f], 3, animate: true);   // the same again: a pause
+            Assert.False(meter.Moving);
+            meter.Show([0.1f, 0.2f, 0.1f, 0.3f], 4, animate: true);
+            Assert.True(meter.Moving);
+            meter.Visibility = Visibility.Hidden;
+            Assert.False(meter.Moving);
+            meter.Show([0.1f, 0.2f, 0.1f, 0.3f, 0.3f], 5, animate: true);
+            Assert.False(meter.Moving);
+        }
+        finally { window.Close(); }
+    });
+
     /// <summary>Pictures of the main window, the recording page and the pages "Files" and "Tuning", for looking at.</summary>
     [Fact] public void The_recording_page_is_drawn_in_both_themes() => app.Run(async () =>
     {

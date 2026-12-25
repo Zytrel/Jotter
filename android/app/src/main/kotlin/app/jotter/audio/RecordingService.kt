@@ -210,7 +210,7 @@ class RecordingService : Service() {
                 if (Recorder.state.value.paused) continue
                 val level = (r.maxAmplitude / 32767f).coerceIn(0f, 1f)
                 checkSound(level)
-                Recorder.state.update { it.copy(elapsedMs = it.elapsedMs + passed, levels = (it.levels + level).takeLast(LEVELS)) }
+                Recorder.state.update { it.copy(elapsedMs = it.elapsedMs + passed, levels = (it.levels + level).takeLast(LEVELS), levelCount = it.levelCount + 1) }
             }
         }
     }
@@ -339,7 +339,7 @@ class RecordingService : Service() {
         const val ACTION_DISCARD = "app.jotter.record.DISCARD"
         private const val CHANNEL = "recording"
         private const val NOTIFICATION_ID = 1
-        private const val LEVELS = 100
+        private const val LEVELS = 140   // as many bars as the widest recording page shows
         private const val SILENT_TICKS = 100
         private const val LOSS_TOLERANCE_MS = 3_000L
         private const val TAG = "JotterRecorder"

@@ -21,6 +21,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Changed
 
+- Windows and Android: the waveform while recording looks like the one in the player. Quiet speech shows clearly, and the bars run evenly instead of jumping.
 - Windows and Android: recordings are made in stereo when the microphone delivers it. Loudness is adjusted for both channels together.
 - Android: the logo on the start screen is slightly larger on tablets.
 - Android: a new recording shows in the list right away, also while Jotter syncs or transcribes another one.

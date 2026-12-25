@@ -166,7 +166,7 @@ public sealed class RecordingSession : IDisposable
     readonly object gate = new();
     readonly List<float> levels = new();
     long written, queued;   // bytes of sound
-    int peak, peakSamples, silentLevels;
+    int peak, peakSamples, silentLevels, levelCount;
     volatile bool paused, closing;
     int ended;
 
@@ -202,7 +202,10 @@ public sealed class RecordingSession : IDisposable
     public TimeSpan Elapsed => TimeSpan.FromSeconds(Interlocked.Read(ref queued) / (double)bytesPerSecond);
 
     /// <summary>The loudest moment of each tenth of a second on any channel, 0 to 1, newest last.</summary>
-    public float[] Levels { get { lock (gate) return levels.ToArray(); } }
+    public float[] Levels => LevelsSoFar.Levels;
+
+    /// <summary>The last levels, and how many there were since the start.</summary>
+    public (float[] Levels, int Count) LevelsSoFar { get { lock (gate) return (levels.ToArray(), levelCount); } }
 
     /// <summary>Exact silence for ten seconds: a muted or blocked microphone, not a quiet room.</summary>
     public bool Silent { get { lock (gate) return silentLevels >= 10_000 / LevelMs; } }
@@ -227,6 +230,7 @@ public sealed class RecordingSession : IDisposable
                 peak = Math.Max(peak, Math.Abs((int)BinaryPrimitives.ReadInt16LittleEndian(piece.AsSpan(i))));
                 if (++peakSamples < sampleRate * LevelMs / 1000 * channels) continue;
                 levels.Add(Math.Min(1f, peak / 32767f));
+                levelCount++;
                 if (levels.Count > LevelsKept) levels.RemoveAt(0);
                 silentLevels = peak == 0 ? silentLevels + 1 : 0;
                 peak = peakSamples = 0;

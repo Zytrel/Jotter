@@ -21,6 +21,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Geändert
 
+- Windows und Android: Die Wellenform beim Aufnehmen sieht aus wie die im Player. Leise Sprache ist gut zu sehen, und die Balken laufen gleichmäßig statt zu springen.
 - Windows und Android: Aufnahmen werden in Stereo gemacht, wenn das Mikrofon Stereo liefert. Die Lautstärke wird für beide Kanäle gemeinsam angepasst.
 - Android: Das Logo auf dem Startbildschirm ist auf Tablets etwas größer.
 - Android: Eine neue Aufnahme steht sofort in der Liste, auch während Jotter abgleicht oder eine andere transkribiert.

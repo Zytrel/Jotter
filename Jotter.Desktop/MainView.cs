@@ -133,7 +133,7 @@ public interface IMainView
     void ShowRecording(RecordingView? recording);
     /// <summary>Ten times a second while a recording runs.</summary>
     /// <param name="levels">The loudest moment of each tenth of a second, 0 to 1, newest last.</param>
-    void ShowRecordingLevel(string time, float[] levels, string storageLeft);
+    void ShowRecordingLevel(string time, float[] levels, int levelCount, string storageLeft);
 
     // ---- Questions and dialogs ----
 
