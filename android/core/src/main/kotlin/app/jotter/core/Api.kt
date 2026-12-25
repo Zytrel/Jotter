@@ -1,11 +1,13 @@
 package app.jotter.core
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -16,22 +18,44 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.util.Base64
 import java.util.concurrent.TimeUnit
 
-/** Providers that speak the OpenAI HTTP API (the mobile prototype supports these; the desktop app has more). */
-enum class ApiProvider(val id: String, val displayName: String, val defaultUrl: String, val transcribeModel: String, val textModel: String) {
+/**
+ * The online services, in the order the settings show them (free tier first, the own server last; same order as the desktop app).
+ * An empty model means that a service cannot do the task, or that it picks the model itself (AssemblyAI).
+ */
+enum class ApiProvider(
+    val id: String, val displayName: String, val defaultUrl: String, val transcribeModel: String, val textModel: String,
+    val transcribes: Boolean = true, val texts: Boolean = true,
+) {
     // OpenAI retires whisper-1 (2027-02-26) and gpt-4o-mini (2027-01-14); Groq no longer offers llama-3.1-8b-instant to new keys.
-    OPENAI("openai", "OpenAI", "https://api.openai.com/v1", "gpt-transcribe", "gpt-6-luna"),
     GROQ("groq", "Groq", "https://api.groq.com/openai/v1", "whisper-large-v3-turbo", "qwen/qwen3.8-27b"),
+    GEMINI("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-3.5-flash-lite", "gemini-3.5-flash-lite"),
+    OPENAI("openai", "OpenAI", "https://api.openai.com/v1", "gpt-transcribe", "gpt-6-luna"),
+    ANTHROPIC("anthropic", "Anthropic", "https://api.anthropic.com", "", "claude-haiku-5-5", transcribes = false),
+    ASSEMBLYAI("assemblyai", "AssemblyAI", "https://api.assemblyai.com/v2", "", "", texts = false),
+    DEEPGRAM("deepgram", "Deepgram", "https://api.deepgram.com/v1", "nova-3", "", texts = false),
     CUSTOM("custom", "OpenAI-compatible (custom)", "https://", "whisper-1", "gpt-4o-mini");
 
+    /**
+     * The largest recording sent in one upload. Groq and OpenAI take 25 MB, and the rest of the request needs room too; the
+     * others take more, but a piece is held in memory. Gemini takes 20 MB for the whole request, with the audio as base64.
+     */
+    val maxUploadBytes: Long get() = if (this == GEMINI) 14_000_000L else 24_000_000L
+
     companion object {
+        /** An unknown id means Groq, the default; the order above has no say in it. */
         fun fromId(id: String): ApiProvider = entries.firstOrNull { it.id == id } ?: GROQ
     }
 }
 
 /** Connection data for one backend. The key lives in memory only while a request runs; it is never logged. */
-data class ApiEndpoint(val baseUrl: String, val key: String, val transcribeModel: String, val textModel: String) {
+data class ApiEndpoint(
+    val baseUrl: String, val key: String, val transcribeModel: String, val textModel: String,
+    val provider: ApiProvider = ApiProvider.CUSTOM,
+) {
     fun url(path: String): okhttp3.HttpUrl {
         val u = baseUrl.trim().toHttpUrl()
         require(u.isHttps) { "The API endpoint must use https." }
@@ -48,13 +72,25 @@ data class ApiEndpoint(val baseUrl: String, val key: String, val transcribeModel
 
 class ApiException(message: String, val code: Int = 0) : IOException(message)
 
-/** Speech-to-text and titles over an OpenAI-compatible API. Blocking: call from a background dispatcher. */
-class OpenAiCompatClient(
+/**
+ * Speech-to-text and titles from any [ApiProvider]; the requests are the same as in the desktop app (Jotter.Core Api.cs).
+ * Blocking: call from a background dispatcher.
+ */
+class ApiClient(
     private val endpoint: ApiEndpoint,
     private val http: OkHttpClient = defaultHttp(),
+    private val pollMs: Long = 2000,
 ) {
-    /** [audio] is sent as it is (m4a/mp3/wav/ogg/flac are accepted by OpenAI and Groq, up to 25 MB; a longer recording comes in pieces, see [LongAudio]). */
-    fun transcribe(audio: ByteArray, fileName: String, mime: String, language: String = "auto"): String {
+    /** [audio] is sent as it is (every provider takes m4a/mp3/wav/ogg/flac), up to [ApiProvider.maxUploadBytes]; a longer recording comes in pieces, see [LongAudio]. */
+    fun transcribe(audio: ByteArray, fileName: String, mime: String, language: String = "auto"): String = when (endpoint.provider) {
+        ApiProvider.GEMINI -> transcribeGemini(audio, mime, language)
+        ApiProvider.DEEPGRAM -> transcribeDeepgram(audio, mime, language)
+        ApiProvider.ASSEMBLYAI -> transcribeAssemblyAi(audio, language)
+        ApiProvider.ANTHROPIC -> throw ApiException("Anthropic does not offer speech-to-text.")
+        else -> transcribeOpenAi(audio, fileName, mime, language)
+    }
+
+    private fun transcribeOpenAi(audio: ByteArray, fileName: String, mime: String, language: String): String {
         val form = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file", fileName, audio.toRequestBody(mime.toMediaType()))
             .addFormDataPart("model", endpoint.transcribeModel)
@@ -67,6 +103,63 @@ class OpenAiCompatClient(
         val body = send(request("audio/transcriptions").post(form.build()), "Transcription API")
         return parseObject(body)["text"]?.jsonPrimitive?.contentOrNull?.trim()
             ?: throw ApiException("Transcription API returned no text.")
+    }
+
+    /** The audio goes inline to generateContent with the instruction to transcribe it. */
+    private fun transcribeGemini(audio: ByteArray, mime: String, language: String): String {
+        val hint = if (language == "auto") "" else " The language is most likely '$language'."
+        val payload = buildJsonObject {
+            put("contents", buildJsonArray {
+                add(buildJsonObject {
+                    put("role", "user")
+                    put("parts", buildJsonArray {
+                        add(buildJsonObject { put("text", "Transcribe this audio recording verbatim in its original language. Answer with the transcript text only, without comments.$hint") })
+                        add(buildJsonObject {
+                            put("inline_data", buildJsonObject {
+                                put("mime_type", if (mime == "audio/mp4") "audio/m4a" else mime)   // Gemini's name for the same format
+                                put("data", Base64.getEncoder().encodeToString(audio))
+                            })
+                        })
+                    })
+                })
+            })
+        }
+        val body = send(request("models/${endpoint.transcribeModel}:generateContent").post(json(payload)), "Gemini API")
+        return geminiText(parseObject(body))?.trim() ?: throw ApiException("Gemini returned no text.")
+    }
+
+    /** The plain audio as the request body. Every request opts out of the model improvement program (mip_opt_out). */
+    private fun transcribeDeepgram(audio: ByteArray, mime: String, language: String): String {
+        val url = endpoint.url("listen").newBuilder()
+            .addQueryParameter("model", endpoint.transcribeModel)
+            .addQueryParameter("smart_format", "true")
+            .addQueryParameter("mip_opt_out", "true")
+            .apply { if (language == "auto") addQueryParameter("detect_language", "true") else addQueryParameter("language", language) }
+            .build()
+        val body = send(request("listen").url(url).post(audio.toRequestBody(mime.toMediaType())), "Deepgram API")
+        return parseObject(body).obj("results")?.first("channels")?.first("alternatives")?.text("transcript")?.trim()
+            ?: throw ApiException("Deepgram returned no transcript.")
+    }
+
+    /** Uploads the audio, starts a transcript job and asks for it until it is done. */
+    private fun transcribeAssemblyAi(audio: ByteArray, language: String): String {
+        val upload = send(request("upload").post(audio.toRequestBody("application/octet-stream".toMediaType())), "AssemblyAI upload")
+        val audioUrl = parseObject(upload).text("upload_url") ?: throw ApiException("AssemblyAI returned no upload URL.")
+        val job = buildJsonObject {
+            put("audio_url", audioUrl)
+            if (language == "auto") put("language_detection", true) else put("language_code", language)
+            if (endpoint.transcribeModel.isNotEmpty()) put("speech_models", buildJsonArray { add(endpoint.transcribeModel) })
+        }
+        val id = parseObject(send(request("transcript").post(json(job)), "AssemblyAI")).text("id") ?: throw ApiException("AssemblyAI returned no job id.")
+        repeat(MAX_POLLS) {
+            val state = parseObject(send(request("transcript/$id").get(), "AssemblyAI"))
+            when (state.text("status")) {
+                "completed" -> return state.text("text")?.trim().orEmpty()
+                "error" -> throw ApiException("AssemblyAI: " + endpoint.safe(state.text("error") ?: "transcription failed"))
+            }
+            Thread.sleep(pollMs)
+        }
+        throw InterruptedIOException("AssemblyAI did not finish in time.")   // counts as a timeout
     }
 
     /** A short title, or null when the model fails or answers nonsense (the caller then uses [HeuristicTitle]). */
@@ -94,27 +187,46 @@ class OpenAiCompatClient(
     }
 
     private fun ask(system: String, user: String, maxTokens: Int, what: String): String? {
-        val payload = chatBody(endpoint.textModel, system, user, maxTokens)
-        val body = send(request("chat/completions").post(payload.toString().toRequestBody("application/json".toMediaType())), what)
-        return parseObject(body)["choices"]?.jsonArray?.firstOrNull()?.jsonObject
-            ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
+        val model = endpoint.textModel
+        return when (endpoint.provider) {
+            ApiProvider.ANTHROPIC -> anthropicText(parseObject(send(request("v1/messages").post(json(anthropicBody(model, system, user, maxTokens))), what)))
+            ApiProvider.GEMINI -> geminiText(parseObject(send(request("models/$model:generateContent").post(json(geminiBody(model, system, user, maxTokens))), what)))
+            ApiProvider.ASSEMBLYAI, ApiProvider.DEEPGRAM -> throw ApiException("${endpoint.provider.displayName} does not offer text generation.")
+            else -> parseObject(send(request("chat/completions").post(json(chatBody(model, system, user, maxTokens))), what))
+                .first("choices")?.obj("message")?.text("content")
+        }
     }
 
-    /** Every model this key may use; fails with code 401 when the provider rejects the key. Only the key is sent. */
-    fun modelIds(): List<String> = ModelCatalog.ids(send(request("models").get(), "Model list"))
+    /**
+     * Every model this key may use; fails with code 401 when the provider rejects the key. Only the key is sent. Only for
+     * providers with a list ([ModelCatalog.canList]).
+     */
+    fun modelIds(): List<String> =
+        ModelCatalog.ids(send(request(if (endpoint.provider == ApiProvider.ANTHROPIC) "v1/models" else "models").get(), "Model list"))
 
     private fun request(path: String): Request.Builder {
         val b = Request.Builder().url(endpoint.url(path)).header("User-Agent", USER_AGENT)
-        if (endpoint.key.isNotEmpty()) b.header("Authorization", "Bearer ${endpoint.key}")
-        return b
+        if (endpoint.provider == ApiProvider.ANTHROPIC) b.header("anthropic-version", "2023-06-01")
+        if (endpoint.key.isEmpty()) return b
+        return when (endpoint.provider) {
+            ApiProvider.GEMINI -> b.header("x-goog-api-key", endpoint.key)
+            ApiProvider.ANTHROPIC -> b.header("x-api-key", endpoint.key)
+            ApiProvider.ASSEMBLYAI -> b.header("Authorization", endpoint.key)
+            ApiProvider.DEEPGRAM -> b.header("Authorization", "Token ${endpoint.key}")
+            else -> b.header("Authorization", "Bearer ${endpoint.key}")
+        }
     }
+
+    private fun json(payload: JsonObject) = payload.toString().toRequestBody("application/json".toMediaType())
 
     private fun send(req: Request.Builder, what: String): String {
         http.newCall(req.build()).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {
                 val hint = if (resp.code == 403) " Hint: 403 usually means the provider or a VPN/proxy in front of it blocks this connection." else ""
-                throw ApiException("$what returned ${resp.code}: ${endpoint.safe(body)}$hint", resp.code)
+                // Gemini answers a wrong key with 400; everywhere else (and for everyone who asks here) that is 401.
+                val code = if (resp.code == 400 && endpoint.provider == ApiProvider.GEMINI && body.contains("API_KEY_INVALID")) 401 else resp.code
+                throw ApiException("$what returned ${resp.code}: ${endpoint.safe(body)}$hint", code)
             }
             return body
         }
@@ -140,6 +252,61 @@ class OpenAiCompatClient(
                 add(buildJsonObject { put("role", "user"); put("content", user) })
             })
         }
+
+        /** Room for the thinking of models that count it against the token limit. Only a limit: a short answer still ends by itself. */
+        private const val THINKING_ROOM = 4000
+        private val THINKING_CAN_BE_DISABLED = Regex("^claude-(haiku-5.*|(sonnet|opus)-5(-\\d{8})?)$")
+
+        /**
+         * Current Anthropic models refuse a temperature and think before they answer unless told not to, which would use up the
+         * short limit of a title. How to switch that off depends on the model; those that always think get low effort and room.
+         * Same rule as the desktop app (ApiTextClient.AnthropicBody).
+         */
+        fun anthropicBody(model: String, system: String, user: String, maxTokens: Int): JsonObject = buildJsonObject {
+            val m = model.lowercase()
+            val off = when {
+                THINKING_CAN_BE_DISABLED.matches(m) -> "disabled"
+                m.startsWith("claude-sonnet-5-5") -> "between_tools"
+                else -> null
+            }
+            put("model", model)
+            put("max_tokens", if (off != null) maxTokens else maxTokens + THINKING_ROOM)
+            put("system", system)
+            if (off != null) put("thinking", buildJsonObject { put("type", off) })
+            else if (listOf("claude-opus-5", "claude-sonnet-5", "claude-fable-5").any { m.startsWith(it) }) put("output_config", buildJsonObject { put("effort", "low") })
+            put("messages", buildJsonArray { add(buildJsonObject { put("role", "user"); put("content", user) }) })
+        }
+
+        /**
+         * Thinking counts against maxOutputTokens, so there is room for it; the 3.x Flash models think at length by default and
+         * get the low level (Flash-Lite thinks the least by default). Same rule as the desktop app (ApiTextClient.GeminiBody).
+         */
+        fun geminiBody(model: String, system: String, user: String, maxTokens: Int): JsonObject = buildJsonObject {
+            fun text(t: String) = buildJsonArray { add(buildJsonObject { put("text", t) }) }
+            put("systemInstruction", buildJsonObject { put("parts", text(system)) })
+            put("contents", buildJsonArray { add(buildJsonObject { put("role", "user"); put("parts", text(user)) }) })
+            put("generationConfig", buildJsonObject {
+                put("maxOutputTokens", maxTokens + THINKING_ROOM)
+                if (model.startsWith("gemini-3", ignoreCase = true) && !model.contains("lite", ignoreCase = true)) put("thinkingConfig", buildJsonObject { put("thinkingLevel", "low") })
+            })
+        }
+
+        /** All text parts of a Gemini answer without the thoughts; null when there is none. */
+        private fun geminiText(root: JsonObject): String? =
+            root.first("candidates")?.obj("content")?.list("parts").orEmpty()
+                .filter { it.text("thought") != "true" }.mapNotNull { it.text("text") }.takeIf { it.isNotEmpty() }?.joinToString("")
+
+        /** The text blocks of an Anthropic answer; blocks with the model's thinking can come before them. */
+        private fun anthropicText(root: JsonObject): String? =
+            root.list("content").filter { it.text("type") == "text" }.mapNotNull { it.text("text") }.takeIf { it.isNotEmpty() }?.joinToString("")
+
+        private fun JsonObject.obj(name: String): JsonObject? = this[name] as? JsonObject
+        private fun JsonObject.list(name: String): List<JsonObject> = (this[name] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        private fun JsonObject.first(name: String): JsonObject? = list(name).firstOrNull()
+        private fun JsonObject.text(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull
+
+        /** About 10 minutes at the default interval. */
+        private const val MAX_POLLS = 300
 
         const val USER_AGENT = "Jotter/1.0 (+https://github.com/Zytrel/Jotter)"
         fun defaultHttp(): OkHttpClient = OkHttpClient.Builder()

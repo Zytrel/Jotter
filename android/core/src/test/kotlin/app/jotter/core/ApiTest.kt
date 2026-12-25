@@ -39,14 +39,14 @@ class ApiTest {
     }
 
     @Test fun chatBodyUsesTheFieldsTheModelAccepts() {
-        val luna = OpenAiCompatClient.chatBody("gpt-6-luna", "s", "u", 24)
+        val luna = ApiClient.chatBody("gpt-6-luna", "s", "u", 24)
         assertEquals("24", luna["max_completion_tokens"].toString())
         assertEquals("\"none\"", luna["reasoning_effort"].toString())
         assertFalse(luna.containsKey("max_tokens"))
-        val o4 = OpenAiCompatClient.chatBody("o4-mini", "s", "u", 24)
+        val o4 = ApiClient.chatBody("o4-mini", "s", "u", 24)
         assertTrue(o4.containsKey("max_completion_tokens"))
         assertFalse(o4.containsKey("temperature"))
-        val qwen = OpenAiCompatClient.chatBody("qwen/qwen3.8-27b", "s", "u", 24)
+        val qwen = ApiClient.chatBody("qwen/qwen3.8-27b", "s", "u", 24)
         assertEquals("24", qwen["max_tokens"].toString())
         assertTrue(qwen.containsKey("temperature"))
     }
@@ -67,9 +67,9 @@ class ApiTest {
     }
 
     @Test fun builtInModelsCoverTheDefaults() {
-        for (p in listOf(ApiProvider.OPENAI, ApiProvider.GROQ)) {
-            assertTrue(p.transcribeModel in ModelCatalog.known(p, transcription = true))
-            assertTrue(p.textModel in ModelCatalog.known(p, transcription = false))
+        for (p in ApiProvider.entries - ApiProvider.CUSTOM) {
+            if (p.transcribeModel.isNotEmpty()) assertTrue(p.transcribeModel in ModelCatalog.known(p, transcription = true))
+            if (p.textModel.isNotEmpty()) assertTrue(p.textModel in ModelCatalog.known(p, transcription = false))
         }
     }
 }

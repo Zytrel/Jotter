@@ -54,7 +54,7 @@ public sealed class SettingsForm
     public static (string Code, string Label)[] SpeechModels => new[] { ("auto", Strings.Get("ModelAuto")) }.Concat(WhisperModels.All.Select(m => (m.Id, Strings.Get("Model." + m.Id)))).ToArray();
     public static (string Code, string Label)[] Devices => [("auto", Strings.Get("DeviceAuto")), ("gpu", Strings.Get("DeviceGpu")), ("cpu", Strings.Get("DeviceCpu"))];
 
-    public static (string Code, string Label)[] SampleRates => RecordingFormat.SampleRates.Select(r => (r.ToString(), (r / 1000.0).ToString("0.#") + " kHz")).ToArray();
+    public static (string Code, string Label)[] SampleRates => RecordingFormat.SampleRates.Select(r => (r.ToString(), (r / 1000.0).ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo(Strings.Language == "de" ? "de" : "en")) + " kHz")).ToArray();
     public static (string Code, string Label)[] BitRates => RecordingFormat.BitRates.Select(b => (b.ToString(), b / 1000 + " kbps")).ToArray();
     /// <summary>The levels of the sound quality, and "Custom" while the two values below match none of them.</summary>
     public static (string Code, string Label)[] SoundLevels(string level) =>

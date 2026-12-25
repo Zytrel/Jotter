@@ -75,16 +75,16 @@ The **Re-transcribe** button creates the transcript of the selected note again (
 
 ## API providers (optional, off by default)
 
-Settings, page "Online services": you can use an online provider instead of the local models, separately for transcription and for titles/corrections. Each provider has its own endpoint, models and key (shown for the one you pick), with defaults you can override; a small **?** next to each property explains it on hover (what it is, cost / free tier, privacy).
+Settings, page "Online services": you can use an online provider instead of the local models, separately for transcription and for titles/corrections. Each provider has its own endpoint, models and key (shown for the one you pick), with defaults you can override; a small **?** next to each property explains it on hover (what it is, cost / free tier, privacy). "How to get API keys" on that page lists the providers with a link to the page that creates the key.
 
 | Provider | Transcription | Titles/corrections | Notes |
 |---|---|---|---|
-| OpenAI | yes (`gpt-transcribe`) | yes (`gpt-6-luna`) | OpenAI-compatible API |
 | Groq | yes (`whisper-large-v3-turbo`) | yes (`qwen/qwen3.8-27b`) | OpenAI-compatible API |
 | Google Gemini | yes (`gemini-3.5-flash-lite`) | yes (`gemini-3.5-flash-lite`) | audio sent inline |
-| Deepgram | yes (`nova-3`) | no | transcription only |
-| AssemblyAI | yes (provider default model) | no | upload, then polling |
+| OpenAI | yes (`gpt-transcribe`) | yes (`gpt-6-luna`) | OpenAI-compatible API |
 | Anthropic | no (no speech-to-text) | yes (`claude-haiku-5-5`) | titles/corrections only |
+| AssemblyAI | yes (provider default model) | no | upload, then polling |
+| Deepgram | yes (`nova-3`) | no | transcription only |
 | Custom OpenAI-compatible | yes | yes | e.g. Azure OpenAI (paste the full deployment URL), LM Studio, Ollama |
 
 Defaults for endpoints and models can change over time; they are only presets and can be overwritten. Switching a provider on asks for confirmation: the audio (transcription) or the transcript text (titles/corrections) is then sent to that provider, and free tiers may use data to improve the provider's products. API keys are stored encrypted with Windows DPAPI for your user and are never logged. Only `https` endpoints are accepted (`http` only for localhost). If an API call fails, Jotter uses the local model and shows a warning. API transcripts have no "unclear word" marks. Long notes may exceed provider upload limits (then the local model is used).

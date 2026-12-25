@@ -74,16 +74,16 @@ Der Button **Retranskribieren** erzeugt das Transkript der gewählten Notiz neu 
 
 ## API-Anbieter (optional, standardmäßig aus)
 
-Einstellungen, Seite "Online-Dienste": Du kannst statt der lokalen Modelle einen Online-Anbieter nutzen, getrennt für die Transkription und für Titel/Korrekturen. Jeder Anbieter hat eigene Angaben (Endpunkt, Modelle, Schlüssel; angezeigt für den gewählten) mit Voreinstellungen, die du überschreiben kannst; ein kleines **?** neben jeder Eigenschaft erklärt sie beim Darüberfahren kurz (was es ist, was es kostet bzw. Gratis-Tarif, was mit den Daten passiert).
+Einstellungen, Seite "Online-Dienste": Du kannst statt der lokalen Modelle einen Online-Anbieter nutzen, getrennt für die Transkription und für Titel/Korrekturen. Jeder Anbieter hat eigene Angaben (Endpunkt, Modelle, Schlüssel; angezeigt für den gewählten) mit Voreinstellungen, die du überschreiben kannst; ein kleines **?** neben jeder Eigenschaft erklärt sie beim Darüberfahren kurz (was es ist, was es kostet bzw. Gratis-Tarif, was mit den Daten passiert). „So bekommst du API-Schlüssel“ auf dieser Seite listet die Anbieter mit einem Link zu der Seite, die den Schlüssel erstellt.
 
 | Anbieter | Transkription | Titel/Korrekturen | Hinweise |
 |---|---|---|---|
-| OpenAI | ja (`gpt-transcribe`) | ja (`gpt-6-luna`) | OpenAI-kompatible API |
 | Groq | ja (`whisper-large-v3-turbo`) | ja (`qwen/qwen3.8-27b`) | OpenAI-kompatible API |
 | Google Gemini | ja (`gemini-3.5-flash-lite`) | ja (`gemini-3.5-flash-lite`) | Audio wird direkt mitgesendet |
-| Deepgram | ja (`nova-3`) | nein | nur Transkription |
-| AssemblyAI | ja (Standardmodell des Anbieters) | nein | Upload, danach Abfrage des Ergebnisses |
+| OpenAI | ja (`gpt-transcribe`) | ja (`gpt-6-luna`) | OpenAI-kompatible API |
 | Anthropic | nein (keine Spracherkennung) | ja (`claude-haiku-5-5`) | nur Titel/Korrekturen |
+| AssemblyAI | ja (Standardmodell des Anbieters) | nein | Upload, danach Abfrage des Ergebnisses |
+| Deepgram | ja (`nova-3`) | nein | nur Transkription |
 | Eigener OpenAI-kompatibler Server | ja | ja | z. B. Azure OpenAI (vollständige Deployment-URL einfügen), LM Studio, Ollama |
 
 Standard-Endpunkte und -Modelle können sich mit der Zeit ändern; es sind nur Voreinstellungen, die du überschreiben kannst. Beim Einschalten eines Anbieters wird nachgefragt: Das Audio (Transkription) bzw. der Transkripttext (Titel/Korrekturen) wird dann an diesen Anbieter gesendet, und Gratis-Tarife dürfen Daten teils zur Produktverbesserung nutzen. API-Schlüssel werden mit Windows DPAPI für deinen Benutzer verschlüsselt gespeichert und nie geloggt. Es sind nur `https`-Endpunkte erlaubt (`http` nur für localhost). Schlägt ein API-Aufruf fehl, nutzt Jotter das lokale Modell und zeigt eine Warnung. API-Transkripte haben keine Markierungen für unklare Wörter. Lange Notizen können die Upload-Grenzen der Anbieter überschreiten (dann wird das lokale Modell genutzt).

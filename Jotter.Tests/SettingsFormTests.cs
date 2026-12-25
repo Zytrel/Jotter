@@ -76,6 +76,7 @@ public class SettingsFormTests
     {
         Assert.Equal(["high", "medium", "low"], SettingsForm.SoundLevels("low").Select(l => l.Code));
         Assert.Equal("custom", SettingsForm.SoundLevels("custom").Last().Code);
+        Assert.Equal(["44.1 kHz", "48 kHz"], SettingsForm.SampleRates.Select(r => r.Label).Order());
     }
 
     [Theory]
@@ -314,4 +315,16 @@ public class SettingsFormTests
 
 /// <summary>Tests that register a secret store do not run next to each other: there is one store for the whole program.</summary>
 [CollectionDefinition(Name)]
-public class SecretStoreCollection { public const string Name = "Secret store"; }
+public class SecretStoreCollection { public const string Name = "Secret store"; 
+    [Fact] public void The_key_help_covers_every_online_provider_in_order()
+    {
+        Assert.Equal(ApiProviders.All.Where(p => p.Provider != ApiProvider.Custom).Select(p => p.Id), ApiKeyHelp.Entries.Select(e => e.Id));
+        foreach (var e in ApiKeyHelp.Entries)
+        {
+            Assert.StartsWith("https://" + e.Shown.Split('/')[0], e.Url);
+            Assert.NotEqual("KeyHelp." + e.Id, e.Text);
+            Assert.NotEmpty(e.Label);
+        }
+        Assert.Equal(["groq", "gemini"], ApiKeyHelp.Entries.Where(e => e.Free).Select(e => e.Id));
+    }
+}
