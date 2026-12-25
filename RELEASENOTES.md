@@ -42,6 +42,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 ### Fixed
 
 - Windows: the settings open right away again instead of after a second or more.
+- Windows: saving an edited transcript no longer fails when the file is in use for a moment. If it cannot be saved, a message says so and the text stays.
 - Android: a second recording from the widget or the watch that arrives while the first one is being worked on is now processed (volume, silence, clicks) before it is transcribed, too.
 - Windows: titles and corrections from Anthropic and the larger Gemini models could fail or come back empty.
 

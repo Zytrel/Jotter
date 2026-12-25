@@ -80,6 +80,22 @@ public class FileSafetyTests : IDisposable
         Assert.Equal("old", File.ReadAllText(p));
     }
 
+    /// <summary>Only Windows refuses to replace a file that is open.</summary>
+    [Fact] public async Task Atomic_write_waits_for_a_reader_and_gives_up_without_loss()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var p = Path.Combine(dir, "note.txt");
+        File.WriteAllText(p, "old");
+        var reader = File.OpenRead(p);
+        var release = Task.Run(async () => { await Task.Delay(200); reader.Dispose(); });
+        AtomicFile.WriteAllText(p, "new");
+        await release;
+        Assert.Equal("new", File.ReadAllText(p));
+        using (File.OpenRead(p)) Assert.ThrowsAny<Exception>(() => AtomicFile.WriteAllText(p, "newer"));
+        Assert.Equal("new", File.ReadAllText(p));
+        Assert.Equal([p], Directory.GetFiles(dir));
+    }
+
     [Fact] public void Broken_file_is_kept_as_copy()
     {
         var p = Path.Combine(dir, "settings.json");

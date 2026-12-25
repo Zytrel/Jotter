@@ -524,6 +524,24 @@ public class MainPresenterTests : IDisposable
         Assert.Equal("Other words.", Text("2026-12-03 0505 - Two"));
     });
 
+    [Fact] public void A_transcript_that_cannot_be_saved_stays_in_the_text_and_the_user_is_told() => ui.Run(async () =>
+    {
+        Note(Dentist, "Call the dentis.");
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        view.Type("Call the dentist.");
+        var txt = Path.Combine(folder, Dentist + ".txt");
+        File.Delete(txt);
+        Directory.CreateDirectory(txt);   // nothing can be written there
+        Assert.False(p.SaveTranscriptEdit());
+        Assert.Contains(Strings.Get("TranscriptNotSaved"), view.Asked);
+        Assert.Equal("Call the dentist.", view.TranscriptText);
+        Assert.True(view.TranscriptSaveVisible);
+        Directory.Delete(txt);
+        Assert.True(p.SaveTranscriptEdit());
+        Assert.Equal("Call the dentist.", Text(Dentist));
+    });
+
     [Fact] public void A_saved_transcript_goes_to_Drive_right_away() => ui.Run(async () =>
     {
         WithDrive();
