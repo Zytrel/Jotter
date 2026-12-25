@@ -40,6 +40,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Fixed
 
+- Android: a second recording from the widget or the watch that arrives while the first one is being worked on is now processed (volume, silence, clicks) before it is transcribed, too.
 - Windows: titles and corrections from Anthropic and the larger Gemini models could fail or come back empty.
 
 ## 1.2.0-Alpha2 (2026-12-25)

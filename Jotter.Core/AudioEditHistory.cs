@@ -182,7 +182,29 @@ public sealed class AudioEditHistory(string directory)
         Directory.CreateDirectory(directory);
         AtomicFile.WriteAllText(Receipt(encoded, digest), JsonSerializer.Serialize(edit));
         if (edit is { Original: { } o, OriginalHash: { } h }) Known(h, o);
-        File.Move(encoded, path, overwrite: true);
+        Replace(encoded, path, sourceHash);
+    }
+
+    /// <summary>How long an edited recording waits for its place while something reads the recording.</summary>
+    static readonly TimeSpan ReplaceWait = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Windows refuses to replace a file that anything has open (the player, a virus scanner, a sync program). That passes, but
+    /// a new recording gets only this one chance to be processed before its transcript is made: so it is tried again for a while.
+    /// </summary>
+    static void Replace(string encoded, string path, string sourceHash)
+    {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        for (var first = true; ; first = false)
+        {
+            if (!first && Hash(path) != sourceHash) throw new IOException("The recording changed during processing.");
+            try { File.Move(encoded, path, overwrite: true); return; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && waited.Elapsed < ReplaceWait && File.Exists(encoded) && File.Exists(path))
+            {
+                if (first) Log.Info($"The recording is in use, waiting to replace it ({ex.Message}): {path}");
+                Thread.Sleep(200);
+            }
+        }
     }
 
     /// <summary>Record an action that left the audio as it was: the recording was already at the target loudness

@@ -8,7 +8,7 @@ public sealed class NAudioPlayer : IAudioPlayer
 {
     public TimeSpan Duration(string path)
     {
-        using var reader = new MediaFoundationReader(path);
+        using var reader = RecordingReader.Open(path);
         return reader.TotalTime;
     }
 

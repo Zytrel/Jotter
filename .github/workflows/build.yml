@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022]
+        os: [windows-latest, ubuntu-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -38,12 +38,12 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
       - name: Test
-        run: echo skipped
+        run: dotnet test Jotter.Tests -c Release
 
       # The real windows of the Windows app, opened and used by tests (see Jotter.App.Tests).
       - name: Test the windows (Windows)
         if: runner.os == 'Windows'
-        run: dotnet test Jotter.App.Tests -c Release --filter "FullyQualifiedName~probe|FullyQualifiedName~made_here" --logger "console;verbosity=normal"
+        run: dotnet test Jotter.App.Tests -c Release --logger "console;verbosity=normal"
         env:
           JOTTER_UITEST_SHOTS: ${{ runner.temp }}/jotter-window-screenshots
 

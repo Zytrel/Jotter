@@ -60,7 +60,7 @@ public class AudioTools : IAudioTools
 
     static ThumpGains? FindThumps(string path, Func<bool> cancelled)
     {
-        using var reader = new MediaFoundationReader(path);
+        using var reader = RecordingReader.Open(path);
         var sp = reader.ToSampleProvider();
         int channels = Math.Max(1, sp.WaveFormat.Channels), rate = sp.WaveFormat.SampleRate;
         int windowFrames = Math.Max(1, (int)(rate * ClickFilter.Window));
@@ -174,7 +174,7 @@ public class AudioTools : IAudioTools
 
     static AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, ThumpGains? thumps)
     {
-        using var reader = new MediaFoundationReader(path);
+        using var reader = RecordingReader.Open(path);
         var sp = reader.ToSampleProvider();
         int channels = Math.Max(1, sp.WaveFormat.Channels);
         int windowFrames = Math.Max(1, (int)(sp.WaveFormat.SampleRate * SilenceTrim.Window));
