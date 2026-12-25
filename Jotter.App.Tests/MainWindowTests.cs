@@ -198,6 +198,22 @@ public class MainWindowTests(WpfApp app)
         Assert.Same(star, s.Star(Dentist));
     });
 
+    [Fact] public void The_star_behind_unread_shows_starred_notes_only() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist); s.Note(Milk);
+        var w = await s.Start();
+        Assert.Equal(Strings.Get("StarredOnly"), w.StarFilter.ToolTip);
+        Assert.True(w.UnreadFilter.TranslatePoint(new Point(), w).X < w.StarFilter.TranslatePoint(new Point(), w).X);
+        Ui.Click(s.Star(Dentist), mustBeVisible: false);
+        await Ui.Until(() => NoteRows.IsStarred(Dentist), "the star is set");
+        Ui.Click(w.StarFilter);
+        Assert.True(w.StarFilter.IsChecked);
+        Assert.Equal([Dentist], s.Listed());
+        Ui.Click(w.StarFilter);
+        Assert.Equal([Milk, Dentist], s.Listed());
+    });
+
     [Fact] public void A_star_protects_a_note_from_deleting() => app.Run(async () =>
     {
         using var s = new Session(app);
