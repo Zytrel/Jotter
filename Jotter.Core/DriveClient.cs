@@ -410,7 +410,8 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
         start.Headers.Add("X-Upload-Content-Type", mime);
         using var init = await SendAsync(method, url, start, ct);
         var session = init.Headers.Location ?? throw new IOException("Google Drive did not return an upload address.");
-        await using var file = File.OpenRead(localPath);
+        // A transcript is read at once: open for the whole upload, it could not be replaced by an edit the user saves meanwhile.
+        await using Stream file = NoteIds.IsTranscript(localPath) ? new MemoryStream(await File.ReadAllBytesAsync(localPath, ct)) : File.OpenRead(localPath);
         var content = new StreamContent(file);
         content.Headers.ContentType = new MediaTypeHeaderValue(mime);
         // The session URL carries its own authorization; a plain PUT, no retry of the stream.

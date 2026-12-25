@@ -54,7 +54,7 @@ public sealed partial class MainPresenter
     public async Task SaveEditsAsync()
     {
         if (!TitleDirty) { SaveTranscriptEdit(); return; }
-        SaveTranscript();
+        if (!SaveTranscript()) await TellNotSavedAsync();
         await CommitRenameAsync();   // ends with the sync
     }
 
@@ -65,10 +65,13 @@ public sealed partial class MainPresenter
     public bool SaveTranscriptEdit()
     {
         if (!transcriptDirty) return true;
-        if (!SaveTranscript()) return false;
+        if (!SaveTranscript()) { _ = TellNotSavedAsync(); return false; }
         _ = SyncNowAsync();
         return true;
     }
+
+    /// <summary>The status line alone is overwritten by the next step of a run, so a failed save is said in a message too.</summary>
+    Task TellNotSavedAsync() => view.AskAsync(Strings.Get("TranscriptNotSaved"));
 
     /// <summary>
     /// Before the open note is left or replaced: asks whether edits that were not saved may go. True when there are none
