@@ -26,7 +26,7 @@ public static class ClickFilter
 
     /// <summary>
     /// Gain per window (1 = untouched, null = no thump found). <paramref name="rms"/> is the RMS of each
-    /// <see cref="Window"/> of the first channel, <paramref name="meanStep"/> the mean absolute difference between
+    /// <see cref="Window"/> of all channels mixed, <paramref name="meanStep"/> the mean absolute difference between
     /// neighbouring samples in the same window, which rises with the pitch of the sound.
     /// </summary>
     public static float[]? Gains(IReadOnlyList<float> rms, IReadOnlyList<float> meanStep, int sampleRate)

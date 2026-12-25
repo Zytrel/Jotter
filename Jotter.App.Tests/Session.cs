@@ -141,10 +141,11 @@ sealed class TestRecorder : IAudioRecorder
 {
     readonly WindowsRecorder windows = new();
     public readonly List<FakeMicrophone> Opened = new();
+    public int Channels = 1;
     public (string? Default, IReadOnlyList<Microphone> All) Microphones() => ("USB microphone", [new("usb", "USB microphone")]);
     public IMicrophoneCapture Open(string microphoneId, int sampleRate)
     {
-        var m = new FakeMicrophone(microphoneId, sampleRate);
+        var m = new FakeMicrophone(microphoneId, sampleRate, Channels);
         Opened.Add(m);
         return m;
     }

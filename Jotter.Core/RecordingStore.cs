@@ -64,17 +64,18 @@ public sealed class RecordingStore(string dir)
         if (new FileInfo(wav).Length <= RawWav.HeaderSize || RawWav.Length(wav) < TimeSpan.FromMilliseconds(100)) { File.Delete(wav); return null; }
         var (start, bitRate) = Parse(wav);
         var encoded = Path.ChangeExtension(wav, ".m4a");
-        var source = encoded;
+        var extension = ".m4a";
         try { File.Delete(encoded); recorder.EncodeM4a(wav, encoded, bitRate); }
-        catch (Exception ex) { Log.Error("Encoding the recording failed, saving it as .wav: " + wav, ex); source = wav; }
+        catch (Exception ex) { Log.Error("Encoding the recording failed, saving it as .wav: " + wav, ex); extension = ".wav"; }
         var arriving = Path.Combine(audioFolder, Path.GetFileNameWithoutExtension(wav) + Arriving);
         try
         {
-            File.Copy(source, arriving, overwrite: true);
+            if (extension == ".m4a") File.Copy(encoded, arriving, overwrite: true);
+            else using (var sound = new RawSound(wav)) sound.SaveWav(arriving);
             using (var f = new FileStream(arriving, FileMode.Open, FileAccess.Write)) f.Flush(flushToDisk: true);
             File.SetLastWriteTime(arriving, File.GetLastWriteTime(wav));   // when it was recorded, also when it is saved a day later
-            var name = MoveIn(arriving, audioFolder, start, Path.GetExtension(source));
-            Log.Info($"Recording saved: {name}{Path.GetExtension(source)}");
+            var name = MoveIn(arriving, audioFolder, start, extension);
+            Log.Info($"Recording saved: {name}{extension}");
             // It is safe now. A raw file that cannot be deleted would come back as a second note at the next start.
             try { File.Delete(wav); } catch (Exception ex) { Log.Error("Deleting the raw recording failed: " + wav, ex); }
             return name;

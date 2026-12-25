@@ -41,7 +41,7 @@ The UI shows the list of notes grouped by date (Today, Yesterday, This week, Thi
 - Three status lights (GPU, CPU, Cloud) show which part is working and show a red x on failure.
 - Backups of original recordings, with an optional automatic prune period.
 - Tray icon with optional background watching, start minimized and autostart with Windows.
-- Record button over the note list: records with a microphone of your choice; the recording becomes a new note. Sound quality and microphone are in the settings under Tuning. If Jotter or the computer stops meanwhile, what was recorded is saved at the next start.
+- Record button over the note list: records with a microphone of your choice, in stereo when it delivers it; the recording becomes a new note. Sound quality and microphone are in the settings under Tuning. If Jotter or the computer stops meanwhile, what was recorded is saved at the next start.
 - Editable transcript, unread indicator (green dot) for new notes, audio position bar, Re-transcribe, Rename and Delete.
 - Search box above the list (Ctrl+F): filters the notes by date, time, title and transcript text; every word must match, case and accents do not matter.
 - Dark, light or system theme; English and German interface.

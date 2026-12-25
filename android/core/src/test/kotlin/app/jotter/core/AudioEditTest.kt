@@ -41,6 +41,44 @@ class AudioEditTest {
         assertTrue(PhantomText.hasSound(AudioAnalyzer.levels(Samples(rate, 1, recording(thump = false)))))
     }
 
+    /** Two channels from one function per side. */
+    private fun stereo(left: ShortArray, right: ShortArray) = ShortArray(left.size * 2) { if (it % 2 == 0) left[it / 2] else right[it / 2] }
+
+    @Test fun aRecordingIsMeasuredTheSameOnWhicheverSideTheVoiceIs() {
+        val voice = recording()
+        val quiet = ShortArray(voice.size)
+        val left = Samples(rate, 2, stereo(voice, quiet))
+        val right = Samples(rate, 2, stereo(quiet, voice))
+        val mono = assertNotNull(AudioAnalyzer.analyze(Samples(rate, 1, voice), null))
+        for (src in listOf(left, right)) {
+            assertEquals(mono.keep, assertNotNull(AudioAnalyzer.analyze(src, null)).keep)
+            assertTrue(PhantomText.hasSound(AudioAnalyzer.levels(src)))
+            assertEquals(1, assertNotNull(AudioAnalyzer.findThumps(src)).count)
+        }
+        // The same on both sides is measured like the mono recording.
+        assertEquals(mono, AudioAnalyzer.analyze(Samples(rate, 2, stereo(voice, voice)), null))
+    }
+
+    @Test fun bothChannelsGetTheSameGain() {
+        val out = ShortArray(4)
+        assertEquals(4, AudioEditFilter(2, rate, null, 2.0, null).filter(shortArrayOf(100, -30, 7, 0), 4, out))
+        assertEquals(listOf<Short>(200, -60, 14, 0), out.toList())
+    }
+
+    @Test fun twoChannelsThatAreReallyOneAreFound() {
+        val tone = ShortArray(rate) { (8000 * sin(2 * PI * 440 * it / rate)).toInt().toShort() }
+        val other = ShortArray(rate) { (8000 * sin(2 * PI * 660 * it / rate)).toInt().toShort() }
+        val none = ShortArray(rate)
+        fun check(left: ShortArray, right: ShortArray) = StereoCheck().apply { add(stereo(left, right)) }
+        assertEquals(StereoSound.Stereo to false, check(tone, other).let { it.result to it.harmful })
+        assertEquals(StereoSound.Left to true, check(tone, none).let { it.result to it.harmful })
+        assertEquals(StereoSound.Right to true, check(none, tone).let { it.result to it.harmful })
+        assertEquals(StereoSound.Left to false, check(tone, tone).let { it.result to it.harmful })
+        val upsideDown = ShortArray(rate) { (-tone[it]).toShort() }
+        assertEquals(StereoSound.Left to true, check(tone, upsideDown).let { it.result to it.harmful })
+        assertTrue(check(none, none).let { it.silent && !it.harmful })
+    }
+
     @Test fun flagsMatchTheDriveMarkOfTheWindowsApp() {
         assertEquals("NTD", AudioFlags(normalized = true, trimmed = true, declicked = true).letters)
         assertEquals("ND:ABCD", AudioFlags.mark(AudioFlags(normalized = true, declicked = true), "abcd"))

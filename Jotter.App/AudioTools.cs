@@ -17,13 +17,36 @@ public class AudioTools : IAudioTools
     {
         using var reader = new MediaFoundationReader(path);
         ISampleProvider sp = reader.ToSampleProvider();
-        if (sp.WaveFormat.Channels > 1) sp = new MultiplexingSampleProvider(new[] { sp }, 1); // keep the first channel only
+        if (sp.WaveFormat.Channels > 1) sp = new MonoMix(sp);
         sp = new WdlResamplingSampleProvider(sp, 16000);
         // 16 kHz mono 16-bit is 32000 bytes per second: sized up front, the stream does not grow by doubling (up to twice the memory).
         var ms = new MemoryStream((int)Math.Min(int.MaxValue / 2, 4096 + reader.TotalTime.TotalSeconds * 32000));
         WaveFileWriter.WriteWavFileToStream(ms, new SampleToWaveProvider16(sp));
         ms.Position = 0;
         return ms;
+    }
+
+    /// <summary>All channels mixed into one: a voice is heard wherever it stands.</summary>
+    sealed class MonoMix(ISampleProvider source) : ISampleProvider
+    {
+        readonly int channels = source.WaveFormat.Channels;
+        float[] all = [];
+        public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(source.WaveFormat.SampleRate, 1);
+        public int Read(float[] buffer, int offset, int count)
+        {
+            if (all.Length < count * channels) all = new float[count * channels];
+            var frames = source.Read(all, 0, count * channels) / channels;
+            for (var i = 0; i < frames; i++) buffer[offset + i] = Mixed(all, i * channels, channels);
+            return frames;
+        }
+    }
+
+    static float Mixed(float[] samples, int frame, int channels)
+    {
+        if (channels == 1) return samples[frame];
+        float sum = 0;
+        for (var c = 0; c < channels; c++) sum += samples[frame + c];
+        return sum / channels;
     }
 
     /// <summary>Normalizes to about -20 dBFS RMS while keeping peaks below -1 dBFS.</summary>
@@ -49,7 +72,7 @@ public class AudioTools : IAudioTools
             if (cancelled()) return null;
             for (int i = 0; i + channels <= n; i += channels)
             {
-                var v = buf[i];
+                var v = Mixed(buf, i, channels);
                 sum += v * v; step += Math.Abs(v - previous); previous = v;
                 if (++inWindow == windowFrames) { rms.Add((float)Math.Sqrt(sum / inWindow)); steps.Add((float)(step / inWindow)); sum = step = 0; inWindow = 0; }
             }
@@ -158,16 +181,16 @@ public class AudioTools : IAudioTools
         long totalFrames = Math.Max(1, (long)(reader.TotalTime.TotalSeconds * sp.WaveFormat.SampleRate));
         var peaks = new float[slices];
         int capacity = (int)(totalFrames / windowFrames) + 1;
-        // Per window: the loudness of the first channel (for the trim), and the squares, sample count and peak of all channels (for the gain).
+        // Per window: the loudness of the loudest channel (for the trim), and the squares, sample count and peak of all channels (for the gain).
         var windows = new List<float>(capacity);
         var squares = new List<double>(capacity);
         var samples = new List<int>(capacity);
         var windowPeaks = new List<float>(capacity);
-        double windowSum = 0, allSum = 0; float windowPeak = 0; long frame = 0; int inWindow = 0;
+        double allSum = 0; var windowSums = new double[channels]; float windowPeak = 0; long frame = 0; int inWindow = 0;
         void Close()
         {
-            windows.Add((float)Math.Sqrt(windowSum / inWindow)); squares.Add(allSum); samples.Add(inWindow * channels); windowPeaks.Add(windowPeak);
-            windowSum = allSum = 0; windowPeak = 0; inWindow = 0;
+            windows.Add((float)Math.Sqrt(windowSums.Max() / inWindow)); squares.Add(allSum); samples.Add(inWindow * channels); windowPeaks.Add(windowPeak);
+            Array.Clear(windowSums); allSum = 0; windowPeak = 0; inWindow = 0;
         }
         var buf = new float[16384 * channels];
         for (int n; (n = sp.Read(buf, 0, buf.Length)) > 0;)
@@ -175,13 +198,12 @@ public class AudioTools : IAudioTools
             if (cancelled()) return null;
             for (int i = 0; i + channels <= n; i += channels, frame++)
             {
-                float raw = Math.Abs(buf[i]);
+                float raw = 0;
+                for (int c = 0; c < channels; c++) raw = Math.Max(raw, Math.Abs(buf[i + c]));
                 int slice = (int)Math.Min(slices - 1, frame * slices / totalFrames);
                 if (raw > peaks[slice]) peaks[slice] = raw;
                 var g = thumps == null ? 1 : ClickFilter.GainAt(thumps.Gains, frame, thumps.WindowFrames);
-                for (int c = 0; c < channels; c++) { var v = buf[i + c] * g; allSum += v * v; var a = Math.Abs(v); if (a > windowPeak) windowPeak = a; }
-                var first = buf[i] * g;
-                windowSum += first * first;
+                for (int c = 0; c < channels; c++) { var v = buf[i + c] * g; allSum += v * v; windowSums[c] += v * v; var a = Math.Abs(v); if (a > windowPeak) windowPeak = a; }
                 if (++inWindow == windowFrames) Close();
             }
         }

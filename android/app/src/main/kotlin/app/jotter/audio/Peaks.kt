@@ -71,7 +71,8 @@ object Peaks {
                         while (f < frames) {
                             val us = info.presentationTimeUs + f * 1_000_000L / rate
                             val slice = (us * slices / durationUs).toInt().coerceIn(0, slices - 1)
-                            val level = abs(pcm.get(first + f * channels).toInt()) / 32768f
+                            var level = 0f   // the loudest channel
+                            for (c in 0 until channels) level = maxOf(level, abs(pcm.get(first + f * channels + c).toInt()) / 32768f)
                             if (level > peaks[slice]) peaks[slice] = level
                             f += 4
                         }

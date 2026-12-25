@@ -270,6 +270,7 @@ sealed class FakeLab(string dataDir) : IAudioLab
 sealed class FakeRecorder : IAudioRecorder
 {
     public List<Microphone> All = [new("usb", "USB microphone")];
+    public int Channels = 1;
     public readonly List<FakeMicrophone> Opened = new();
     public bool Awake;
     /// <summary>What goes wrong while encoding.</summary>
@@ -278,20 +279,22 @@ sealed class FakeRecorder : IAudioRecorder
     public IMicrophoneCapture Open(string microphoneId, int sampleRate)
     {
         if (All.Count == 0 || (microphoneId.Length > 0 && All.All(m => m.Id != microphoneId))) throw new InvalidOperationException("No such microphone");
-        var m = new FakeMicrophone(microphoneId, sampleRate);
+        var m = new FakeMicrophone(microphoneId, sampleRate, Channels);
         Opened.Add(m);
         return m;
     }
     public void EncodeM4a(string wav, string target, int bitRate)
     {
         Encoding?.Invoke(target);
-        File.WriteAllText(target, $"{RawWav.Length(wav).TotalSeconds:0.0} s at {bitRate}");
+        File.WriteAllText(target, $"{RawWav.Length(wav).TotalSeconds:0.0} s at {bitRate}{(Stereo(wav) ? " in stereo" : "")}");
     }
+    static bool Stereo(string wav) { using var sound = new RawSound(wav); return sound.Channels == 2; }
     public void KeepAwake(bool on) => Awake = on;
 }
 
-sealed class FakeMicrophone(string id, int sampleRate) : IMicrophoneCapture
+sealed class FakeMicrophone(string id, int sampleRate, int channels = 1) : IMicrophoneCapture
 {
+    public int Channels => channels;
     public string Id => id;
     public int SampleRate => sampleRate;
     public bool Started, Disposed;
@@ -299,11 +302,15 @@ sealed class FakeMicrophone(string id, int sampleRate) : IMicrophoneCapture
     public event Action<Exception?>? Ended;
     public void Start() => Started = true;
     public void Dispose() => Disposed = true;
-    /// <summary>Half as loud as possible, or silence.</summary>
-    public void Hear(double seconds, short loud = 16384)
+    /// <summary>Half as loud as possible, or silence; the same on all channels.</summary>
+    public void Hear(double seconds, short loud = 16384) => Hear(seconds, (_, _) => loud);
+    /// <summary>A sample for each moment and channel.</summary>
+    public void Hear(double seconds, Func<int, int, short> sample)
     {
-        var sound = new byte[(int)(seconds * sampleRate) * 2];
-        for (var i = 0; i < sound.Length; i += 2) BitConverter.TryWriteBytes(sound.AsSpan(i), loud);
+        var frames = (int)(seconds * sampleRate);
+        var sound = new byte[frames * channels * 2];
+        for (var i = 0; i < frames; i++)
+            for (var c = 0; c < channels; c++) BitConverter.TryWriteBytes(sound.AsSpan((i * channels + c) * 2), sample(i, c));
         Data?.Invoke(sound);
     }
     public void Unplug() => Ended?.Invoke(new InvalidOperationException("Device gone"));

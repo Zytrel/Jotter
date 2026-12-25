@@ -1,7 +1,8 @@
 namespace Jotter.Core;
 
 /// <summary>
-/// Sample rate and bitrate of recordings made on this computer: always mono AAC (.m4a), as on Android. The lists hold what the
+/// Sample rate and bitrate of recordings made on this computer: always AAC (.m4a), in stereo when the microphone
+/// delivers it, as on Android. The lists hold what the
 /// AAC encoder of Windows takes (44.1 and 48 kHz; 96, 128, 160 and 192 kbps).
 /// </summary>
 public static class RecordingFormat
