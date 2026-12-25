@@ -57,6 +57,12 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     /// </summary>
     public Func<string, bool>? HoldNew { get; init; }
 
+    /// <summary>
+    /// Another audio folder was chosen since the last sync that went through (see <see cref="DriveSettings.IsOtherFolder"/>). The state
+    /// kept for it can be old, so a file that is not there is no removal: it comes down again instead of going to the Drive trash.
+    /// </summary>
+    public bool FolderChanged { get; init; }
+
     /// <summary>The clock and the time zone of this computer; other ones in the tests.</summary>
     public Func<DateTime> UtcNow { get; init; } = () => DateTime.UtcNow;
     public TimeZoneInfo Zone { get; init; } = TimeZoneInfo.Local;
@@ -414,6 +420,16 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             remote[index] = remote[index] with { Name = renamed.Name };
             e.Name = names[0];   // the stamps stay: a change on either side is still seen
             SaveState(state);
+        }
+
+        // Another audio folder: what is missing in it was not deleted. Without its link the pull below brings the file. After the
+        // renames above, so that a file that got its title here is still known as the same one.
+        foreach (var (id, e) in FolderChanged ? state.Files.ToList() : [])
+        {
+            if (held.Contains(id) || File.Exists(Path.Combine(localDir, e.Name))) continue;
+            state.Files.Remove(id);
+            SaveSoon(state);
+            Log.Info($"Drive: {e.Name} is not in the newly chosen folder; it comes from Drive again");
         }
 
         async Task<bool> DownloadAsync(DriveFile file, string path, (long, long)? before, DriveSyncEntry? synced = null)

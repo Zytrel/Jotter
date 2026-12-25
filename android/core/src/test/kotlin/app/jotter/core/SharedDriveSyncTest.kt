@@ -155,10 +155,17 @@ class SharedDriveSyncTest {
         override fun move(oldName: String, newName: String) { data.remove(oldName.lowercase())?.let { data[newName.lowercase()] = it } }
     }
 
-    private inner class Device(clock: Clock) {
+    private inner class Device(private val clock: Clock) {
         val stars = SharedStars()
-        val folder = SharedFolder(clock)
-        val state = linkedMapOf<String, SyncEntry>()
+        /** The audio folder in use, and the sync state of each folder (on Android [SyncFolders] keeps them apart). */
+        var folder = SharedFolder(clock)
+        var state = linkedMapOf<String, SyncEntry>()
+        var folderChanged = false
+        private val folders = mutableMapOf("audio" to (folder to state))
+        fun useFolder(name: String) {
+            val (f, s) = folders.getOrPut(name) { SharedFolder(clock) to linkedMapOf() }
+            folder = f; state = s; folderChanged = true
+        }
         val problems = mutableMapOf<String, String>()
     }
 
@@ -213,6 +220,7 @@ class SharedDriveSyncTest {
                     "rename" -> assertTrue(folder.rename(str(step["from"])!!, str(step["to"])!!) != null, "rename ${step["from"]}")
                     "delete" -> folder.remove(str(step["name"])!!)
                     "star" -> deviceOf(step).stars.set(str(step["name"])!!, step["on"]!!.jsonPrimitive.boolean)
+                    "useFolder" -> deviceOf(step).useFolder(str(step["name"])!!)
                     "loseState" -> deviceOf(step).state.clear()
                     else -> error("Unknown local step $op")
                 }
@@ -223,7 +231,8 @@ class SharedDriveSyncTest {
         drive.play = { steps -> steps.forEach { apply(it.jsonObject) } }
 
         fun sync(d: Device) {
-            DriveSync(drive, d.folder, "F", d.state, {}, problems = d.problems, stars = d.stars, now = { clock.millis }, zone = java.time.ZoneOffset.UTC).run()
+            DriveSync(drive, d.folder, "F", d.state, {}, problems = d.problems, stars = d.stars, now = { clock.millis }, zone = java.time.ZoneOffset.UTC, folderChanged = d.folderChanged).run()
+            d.folderChanged = false
             d.stars.sync(drive, drive.list("F"))
         }
 

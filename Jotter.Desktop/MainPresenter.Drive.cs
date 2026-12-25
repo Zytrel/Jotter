@@ -87,11 +87,17 @@ public sealed partial class MainPresenter
             var api = driveClient(d, lab.History);
             var sync = new DriveSync(api, d.FolderId, folder, audioHistory: lab.History, stars: stars,
                 backup: settings.OriginalsInDrive ? OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, folder) : null)   // without it, originals stay on this PC only
-                { HoldNew = holdNew };
+                { HoldNew = holdNew, FolderChanged = d.IsOtherFolder(folder) };
+            var synced = d.SyncKey(folder);
             // Nothing new on Drive since the last sync: that sync's listing is still right, and Drive is not asked for it again.
             var look = await driveSeen.LookAsync(api, d.FolderId, token);
             var (report, listing) = await Task.Run(() => sync.SyncWithListingAsync(token, look.Known));
             uploadsHeld = report.Held > 0;
+            if (settings.Drive.LastSynced != synced)
+            {
+                settings.Drive.LastSynced = synced;
+                try { SaveSettings(); } catch (Exception ex) { Log.Error("Settings could not be saved", ex); }
+            }
             // Another device recorded a new edit status for the open recording (same audio), or its original arrived: show it.
             if (report.Marked + report.Originals > 0 && analyzedNote is { } marked && marked == Selected && NoteFiles.FindAudio(folder, marked) is { } markedPath)
             {

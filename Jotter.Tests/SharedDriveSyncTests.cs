@@ -148,8 +148,12 @@ public class SharedDriveSyncTests
         }
     }
 
-    sealed record Device(string Dir, string State)
+    sealed record Device(string Root, string State)
     {
+        /// <summary>The audio folder in use.</summary>
+        public string Dir { get; private set; } = Path.Combine(Root, "audio");
+        public bool FolderChanged;
+        public void UseFolder(string name) { Dir = Directory.CreateDirectory(Path.Combine(Root, name)).FullName; FolderChanged = true; }
         public string PathOf(string name) => Path.Combine(Dir, name);
         public Stars Stars() => new(State + "-stars.json");
         public Dictionary<string, string> Files() => Directory.GetFiles(Dir).ToDictionary(p => Path.GetFileName(p), File.ReadAllText);
@@ -177,7 +181,7 @@ public class SharedDriveSyncTests
         var aliases = new Dictionary<string, SharedDrive.Item>();
         var devices = (scenario["devices"] is JsonArray d ? Strings(d) : ["A"]).ToDictionary(n => n, n =>
         {
-            var dev = new Device(Path.Combine(root, n, "audio"), Path.Combine(root, n, "state"));
+            var dev = new Device(Path.Combine(root, n), Path.Combine(root, n, "state"));
             Directory.CreateDirectory(dev.Dir);
             return dev;
         });
@@ -234,6 +238,7 @@ public class SharedDriveSyncTests
                     case "rename": File.Move(dev.PathOf(Str(step["from"])!), dev.PathOf(Str(step["to"])!)); break;
                     case "delete": File.Delete(dev.PathOf(Str(step["name"])!)); break;
                     case "star": dev.Stars().Set(Str(step["name"])!, step["on"]!.GetValue<bool>()); break;
+                    case "useFolder": dev.UseFolder(Str(step["name"])!); break;
                     case "loseState": Directory.Delete(dev.State, true); break;
                     default: throw new InvalidDataException("Unknown local step " + lop);
                 }
@@ -246,7 +251,8 @@ public class SharedDriveSyncTests
         async Task Sync(Device dev)
         {
             var stars = dev.Stars();
-            await new DriveSync(drive, "folder", dev.Dir, dev.State, stars: stars) { UtcNow = () => Epoch.AddSeconds(clock.Now), Zone = TimeZoneInfo.Utc }.SyncAsync();
+            await new DriveSync(drive, "folder", dev.Dir, dev.State, stars: stars) { UtcNow = () => Epoch.AddSeconds(clock.Now), Zone = TimeZoneInfo.Utc, FolderChanged = dev.FolderChanged }.SyncAsync();
+            dev.FolderChanged = false;
             await stars.SyncAsync(drive, await drive.ListAsync("folder"));
         }
 

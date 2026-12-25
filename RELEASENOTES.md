@@ -13,6 +13,10 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: a recording saved while others are being transcribed goes to Google Drive when it is finished, with its transcript and title, not first as recorded.
 - Android: when a recording does not start in stereo with a microphone twice in a row, Jotter remembers it and records in mono with it right away.
 
+### Fixed
+
+- Windows and Android: after choosing another folder for the recordings, Jotter gets all notes from Google Drive into it. On Android the new folder stayed empty, and the notes on Drive could end up in the trash.
+
 ## 1.2.1-Alpha1 (2026-12-25)
 
 ### New

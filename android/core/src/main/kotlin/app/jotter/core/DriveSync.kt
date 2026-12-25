@@ -115,6 +115,11 @@ class DriveSync(
     /** The clock and the time zone of this device; other ones in the tests. */
     private val now: () -> Long = System::currentTimeMillis,
     private val zone: ZoneId = ZoneId.systemDefault(),
+    /**
+     * Another audio folder was chosen since the last sync that went through (see [SyncFolders]). What [state] knows of it can be old or
+     * about another folder, so a file that is not there is no removal: it comes down again instead of going to the Drive trash.
+     */
+    private val folderChanged: Boolean = false,
 ) {
     private fun here(millis: Long): LocalDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), zone)
 
@@ -317,6 +322,14 @@ class DriveSync(
             remoteFiles[index] = r.copy(name = moved.name)
             state[id] = e.copy(name = now.name); saveNow()
             log("Drive: renamed ${e.name} to ${now.name}")
+        }
+
+        // Another audio folder: what is missing in it was not deleted. Without its link the pull below brings the file. After the
+        // renames above, so that a file that got its title here is still known as the same one.
+        if (folderChanged) for ((id, e) in state.toList()) {
+            if (id in held || local.stat(e.name) != null) continue
+            state.remove(id); saveSoon()
+            log("Drive: ${e.name} is not in the newly chosen folder; it comes from Drive again")
         }
 
         // Names of the synced files here (kept up to date below), so an untracked Drive file is checked against them in one step.
