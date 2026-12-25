@@ -6,14 +6,17 @@ namespace Jotter.App;
 /// <summary>
 /// A yes/no question in Jotter's theme (light/dark) with a "Don't ask again" box, used instead of the Windows MessageBox
 /// where the answer can be remembered. DialogResult true = the first (default) button.
+/// With a third answer (<c>other</c>), <see cref="Other"/> tells that one apart; DialogResult is true for it as well.
 /// </summary>
 public sealed class ConfirmWindow : Window
 {
     /// <summary>True only when a button was clicked with "Don't ask again" ticked (closing with X or Esc remembers nothing).</summary>
     public bool DontAskAgain { get; private set; }
+    /// <summary>The third answer was chosen.</summary>
+    public bool Other { get; private set; }
     readonly CheckBox dontAsk = new() { Content = Strings.Get("DontAskAgain"), Margin = new Thickness(0, 14, 0, 0) };
 
-    public ConfirmWindow(string title, string message, string yes, string no, bool remember = true)
+    public ConfirmWindow(string title, string message, string yes, string no, bool remember = true, string? other = null)
     {
         Title = title;
         Width = 420; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false;
@@ -37,6 +40,13 @@ public sealed class ConfirmWindow : Window
             return b;
         }
         buttons.Children.Add(Make(yes, true));
+        if (other != null)
+        {
+            var b = Make(other, true);
+            b.IsDefault = false;
+            b.Click += (_, _) => Other = true;
+            buttons.Children.Add(b);
+        }
         buttons.Children.Add(Make(no, false));
         panel.Children.Add(buttons);
         Content = panel;

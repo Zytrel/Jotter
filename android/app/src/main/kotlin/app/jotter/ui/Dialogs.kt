@@ -1,5 +1,6 @@
 package app.jotter.ui
 
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -31,6 +32,23 @@ fun DeleteDialog(title: String, toTrash: Boolean, onDismiss: () -> Unit, onDelet
         title = { Text(stringResource(R.string.delete)) },
         text = { Text(stringResource(if (toTrash) R.string.delete_to_trash_confirm else R.string.delete_confirm, title)) },
         confirmButton = { TextButton(onClick = { onDismiss(); onDelete() }) { Text(stringResource(R.string.delete)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** "Save transcripts as Google Docs" is switched off: what happens to the docs that are there? Cancel leaves the option on. */
+@Composable
+fun DocsOffDialog(onDismiss: () -> Unit, onOff: (trash: Boolean) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.drive_docs)) },
+        text = { Text(stringResource(R.string.drive_docs_off)) },
+        confirmButton = {
+            Row {
+                TextButton(onClick = { onDismiss(); onOff(true) }) { Text(stringResource(R.string.delete)) }
+                TextButton(onClick = { onDismiss(); onOff(false) }) { Text(stringResource(R.string.drive_docs_keep)) }
+            }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

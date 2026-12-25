@@ -14,6 +14,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +31,8 @@ import app.jotter.core.DrivePolls
 fun DriveSection(vm: MainViewModel) {
     val d by vm.drive.state.collectAsState()
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r -> vm.driveConsentResult(r.data) }
+
+    var askDocs by rememberSaveable { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.drive_title), style = MaterialTheme.typography.titleMedium)
@@ -58,7 +63,8 @@ fun DriveSection(vm: MainViewModel) {
                 vm.updateSettings { it.copy(drivePollBackground = v.toInt()) }
             }
             Text(stringResource(R.string.drive_poll_background_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SwitchRow(stringResource(R.string.drive_docs), s.driveDocs, stringResource(R.string.drive_docs_note)) { vm.setDriveDocs(it) }
+            SwitchRow(stringResource(R.string.drive_docs), s.driveDocs, stringResource(R.string.drive_docs_note)) { if (it) vm.setDriveDocs(true) else askDocs = true }
+            if (askDocs) DocsOffDialog({ askDocs = false }) { trash -> vm.setDriveDocs(false, trash) }
         } else {
             Button(onClick = { vm.driveSignIn { sender -> consent.launch(IntentSenderRequest.Builder(sender).build()) } }) { Text(stringResource(R.string.drive_sign_in)) }
         }

@@ -286,6 +286,8 @@ public class DriveSettings
     public bool Docs { get; set; }
     /// <summary>When the user last changed <see cref="Docs"/> on any device (Unix milliseconds); 0 = never.</summary>
     public long DocsAt { get; set; }
+    /// <summary>With the change of <see cref="DocsAt"/> the docs were to be deleted: kept here until a sync has brought it to Drive.</summary>
+    public bool DocsTrash { get; set; }
 
     public const int DefaultPollMinutes = 2;
     /// <summary>What the settings offer, in their order; 0 is "Manual only" and "Off".</summary>

@@ -105,10 +105,10 @@ public sealed partial class MainPresenter
     /// <summary>"Save transcripts as Google Docs": the docs follow the transcripts this sync found on Drive; the option itself is shared with the other devices.</summary>
     async Task SyncDocsAsync(IDriveDocs api, string folderId, List<DriveFile> listing, CancellationToken ct)
     {
-        var local = new DocsRule(settings.Drive.Docs, settings.Drive.DocsAt);
+        var local = new DocsRule(settings.Drive.Docs, settings.Drive.DocsAt, settings.Drive.DocsTrash);
         var rule = await Task.Run(() => transcriptDocs.SyncAsync(api, folderId, listing, local, ct));
         if (rule.At <= settings.Drive.DocsAt) return;   // also when the user changed it here meanwhile
-        (settings.Drive.Docs, settings.Drive.DocsAt) = (rule.On, rule.At);
+        (settings.Drive.Docs, settings.Drive.DocsAt, settings.Drive.DocsTrash) = (rule.On, rule.At, false);
         try { SaveSettings(); } catch (Exception ex) { Log.Error("Settings could not be saved", ex); }
         Log.Info($"\"Save transcripts as Google Docs\" taken over from another device: {(rule.On ? "on" : "off")}");
     }

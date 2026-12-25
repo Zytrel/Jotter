@@ -8,7 +8,8 @@ namespace Jotter.Core;
 /// comes with the listing of the "Jotter" folder and costs no request of its own. <paramref name="At"/> is when the user last
 /// changed it (Unix milliseconds, 0 = never on this device); between devices the last change wins. android/core DocsRule does the same.
 /// </summary>
-public sealed record DocsRule(bool On, long At)
+/// <param name="Trash">Switched off here with the wish that the docs go to the Drive trash (see <see cref="TranscriptDocs.TrashProperty"/>). Never read from Drive.</param>
+public sealed record DocsRule(bool On, long At, bool Trash = false)
 {
     public string Encode() => (On ? "1|" : "0|") + At.ToString(CultureInfo.InvariantCulture);
 
@@ -39,6 +40,8 @@ public interface IDriveDocs : IDriveApi
 /// checksum writes it again, only another name renames it.</item>
 /// <item>Two devices at the same moment can make two: the older one stays, the other goes to the Drive trash.</item>
 /// <item>The note is gone from Drive: the doc goes to the Drive trash.</item>
+/// <item>Switched off, the docs stay, unless the user asked to delete them. That wish is kept on Drive until it is done, so that
+/// any device can finish it, and only until then: a doc the user takes back out of the trash stays.</item>
 /// <item>Files in the folder that carry no note id are not Jotter's and are never touched. A doc that was moved out of the
 /// folder is the user's own.</item>
 /// </list>
@@ -50,6 +53,8 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
     public const string FolderName = "Transcripts";
     /// <summary>On the folder of the docs: marks it (the user may rename it) and holds the <see cref="DocsRule"/>.</summary>
     public const string FolderProperty = "jotterDocs";
+    /// <summary>On the folder of the docs: the time of the <see cref="DocsRule"/> that switched the option off and wants the docs gone, then "|1" (to do) or "|0" (done).</summary>
+    public const string TrashProperty = "jotterDocsTrash";
     /// <summary>On a doc: the MD5 checksum of the transcript file it was made from.</summary>
     public const string DocProperty = "jotterDocOf";
     public const string DocMime = "application/vnd.google-apps.document";
@@ -78,7 +83,20 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
         if (now() < pausedUntil) return rule;
         try
         {
-            if (folder != null && rule.At > shared!.At) await api.SetPropertyAsync(folder.Id, FolderProperty, rule.Encode(), ct);
+            if (folder != null && rule.At > shared!.At)
+            {
+                // The wish first: with the option alone on Drive, a failure in between would leave the docs for good.
+                var trash = !rule.On && rule.Trash;
+                if (trash) await api.SetPropertyAsync(folder.Id, TrashProperty, TrashMark(rule, true), ct);
+                await api.SetPropertyAsync(folder.Id, FolderProperty, rule.Encode(), ct);
+                if (trash) await TrashAllAsync(api, folder.Id, rule, ct);
+            }
+            else if (folder != null && !rule.On && folder.DocsTrash == TrashMark(rule, true))
+            {
+                // Begun here or on another device. The option may have been switched on again after this sync read the folder.
+                var latest = FolderIn(await api.ListAsync(folderId, ct));
+                if (latest?.Id == folder.Id && latest.DocsMark == folder.DocsMark && latest.DocsTrash == folder.DocsTrash) await TrashAllAsync(api, folder.Id, rule, ct);
+            }
             if (rule.On) await WriteAsync(api, folderId, folder, listing, rule, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -90,6 +108,30 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
     /// <summary>The folder of the docs; the oldest when there are several.</summary>
     static DriveFile? FolderIn(IEnumerable<DriveFile> listing) =>
         listing.Where(f => f.IsFolder && f.DocsMark != null).OrderBy(f => f.Created).ThenBy(f => f.Id, StringComparer.Ordinal).FirstOrDefault();
+
+    static string TrashMark(DocsRule rule, bool toDo) => rule.At.ToString(CultureInfo.InvariantCulture) + (toDo ? "|1" : "|0");
+
+    static bool IsOurs(DriveFile f) => f.MimeType == DocMime && f.NoteId != null && f.DocOf != null;
+
+    /// <summary>Every doc of Jotter in the folder goes to the Drive trash. What does not work stays to do, for this or another device.</summary>
+    async Task TrashAllAsync(IDriveDocs api, string docsFolderId, DocsRule rule, CancellationToken ct)
+    {
+        int trashed = 0, failures = 0;
+        foreach (var d in (await api.ListAsync(docsFolderId, ct)).Where(IsOurs))
+        {
+            ct.ThrowIfCancellationRequested();
+            try { await api.TrashAsync(d.Id, ct); trashed++; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (DriveAuthException) { throw; }
+            catch (Exception ex)
+            {
+                Failed(d.Name + " could not be moved to the Drive trash", ex);
+                if (++failures == MaxFailures) break;
+            }
+        }
+        Log.Info($"Google Docs: switched off, {trashed} moved to the Drive trash{(failures == 0 ? "" : ", more to do")}");
+        if (failures == 0) await api.SetPropertyAsync(docsFolderId, TrashProperty, TrashMark(rule, false), ct);
+    }
 
     void Failed(string what, Exception ex)
     {
@@ -110,13 +152,14 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
             folder = FolderIn(await api.ListAsync(folderId, ct)) ?? made;
             if (folder.Id != made.Id) await api.TrashAsync(made.Id, ct);
         }
-        var state = folder.Id + "\n" + string.Join('\n', wanted.Select(w => $"{w.NoteId}|{w.Md5}|{w.Name}"));
+        var state = $"{folder.Id}|{rule.At}\n" + string.Join('\n', wanted.Select(w => $"{w.NoteId}|{w.Md5}|{w.Name}"));
         if (state == done) return;
 
         var docs = await OneEachAsync(api, folder.Id, ct);
         await TrashOrphansAsync(api, folderId, docs, wanted, ct);
 
-        int writes = 0, failures = 0, created = 0;
+        int writes = 0, failures = 0;
+        var created = new List<string>();
         var complete = true;
         foreach (var w in wanted)
         {
@@ -128,8 +171,8 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
             try
             {
                 if (doc != null && doc.DocOf == w.Md5) { await api.RenameAsync(doc.Id, w.Name, ct); continue; }
-                await api.WriteDocAsync(doc?.Id, folder.Id, w.Name, Html(await ReadAsync(api, w.FileId, ct)), w.NoteId, w.Md5, ct);
-                if (doc == null) created++;
+                var written = await api.WriteDocAsync(doc?.Id, folder.Id, w.Name, Html(await ReadAsync(api, w.FileId, ct)), w.NoteId, w.Md5, ct);
+                if (doc == null) created.Add(written.Id);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (DriveAuthException) { throw; }
@@ -140,7 +183,17 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
                 if (++failures == MaxFailures) break;
             }
         }
-        if (created > 0) await OneEachAsync(api, folder.Id, ct);   // another device may have made the same ones meanwhile
+        if (created.Count > 0)
+        {
+            // Another device may have switched the option off and deleted the docs meanwhile: the new ones go as well.
+            var latest = FolderIn(await api.ListAsync(folderId, ct));
+            if (latest?.Id == folder.Id && DocsRule.Decode(latest.DocsMark) is { On: false } off && (latest.DocsTrash == TrashMark(off, true) || latest.DocsTrash == TrashMark(off, false)))
+            {
+                foreach (var id in created) await api.TrashAsync(id, ct);
+                return;
+            }
+            await OneEachAsync(api, folder.Id, ct);   // another device may have made the same ones meanwhile
+        }
         if (writes > 0) Log.Info($"Google Docs: {writes - failures} brought up to date{(complete ? "" : ", more to do")}");
         if (complete) done = state;
     }
@@ -149,7 +202,7 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
     static async Task<Dictionary<string, DriveFile>> OneEachAsync(IDriveDocs api, string docsFolderId, CancellationToken ct)
     {
         var docs = new Dictionary<string, DriveFile>();
-        foreach (var d in (await api.ListAsync(docsFolderId, ct)).Where(f => f.MimeType == DocMime && f.NoteId != null && f.DocOf != null)
+        foreach (var d in (await api.ListAsync(docsFolderId, ct)).Where(IsOurs)
                      .OrderBy(f => f.Created).ThenBy(f => f.Id, StringComparer.Ordinal))
             if (!docs.TryAdd(d.NoteId!, d)) await api.TrashAsync(d.Id, ct);
         return docs;
