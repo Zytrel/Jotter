@@ -103,6 +103,20 @@ public class SharedCoreTests
     }
 
     [Fact]
+    public void Unclear_passages()
+    {
+        foreach (var c in SharedCases.Load("annotations.json")["unclear"]!.AsArray())
+        {
+            var text = (string)c!["text"]!;
+            var found = UnclearPassages.Find(text);
+            Assert.Equal(c["passages"]!.AsArray().Select(p => ((string)p!["passage"]!, (string)p["keep"]!)),
+                found.Select(p => (text.Substring(p.Start, p.Length), p.Keep)));
+            foreach (var p in Enumerable.Reverse(found)) text = text[..p.Start] + p.Keep + text[p.End..];
+            Assert.Equal((string)c["accepted"]!, text);
+        }
+    }
+
+    [Fact]
     public void Title_rules()
     {
         var all = SharedCases.Load("titles.json");

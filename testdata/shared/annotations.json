@@ -9,5 +9,22 @@
   { "case": "German mark inside an annotation", "text": "[(„Musik“?)] ((„Gelächter“?))", "expect": "" },
   { "case": "English mark inside an annotation", "text": "[(“Music”?)] ((“Laughter”?))", "expect": "" },
   { "case": "spoken quotation marks stay", "text": "Er sagte „Hallo“ und “bye” und \"ciao\".", "expect": "Er sagte „Hallo“ und “bye” und \"ciao\"." }
+ ],
+ "unclear": [
+  {"case": "correction", "text": "Wegen der Montagsrunde („Montagsrunte“?) voll.", "passages": [{"passage": "Montagsrunde („Montagsrunte“?)", "keep": "Montagsrunde"}], "accepted": "Wegen der Montagsrunde voll."},
+  {"case": "English marks", "text": "Move it to Monday (“Mundy”?).", "passages": [{"passage": "Monday (“Mundy”?)", "keep": "Monday"}], "accepted": "Move it to Monday."},
+  {"case": "straight marks of older transcripts", "text": "Ich rufe den Zahnarzt (\"Zahnartzt\"?) an.", "passages": [{"passage": "Zahnarzt (\"Zahnartzt\"?)", "keep": "Zahnarzt"}], "accepted": "Ich rufe den Zahnarzt an."},
+  {"case": "not corrected: the heard word stays", "text": "Mit Frau („Kowalke“?) sprechen.", "passages": [{"passage": "(„Kowalke“?)", "keep": "Kowalke"}], "accepted": "Mit Frau Kowalke sprechen."},
+  {"case": "one word heard as one, corrected to two", "text": "Die Mind Sim („MindSim“?) starten.", "passages": [{"passage": "Mind Sim („MindSim“?)", "keep": "Mind Sim"}], "accepted": "Die Mind Sim starten."},
+  {"case": "two words heard, one meant", "text": "Am Donnerstag („Donners Tag“?) frei.", "passages": [{"passage": "Donnerstag („Donners Tag“?)", "keep": "Donnerstag"}], "accepted": "Am Donnerstag frei."},
+  {"case": "without brackets", "text": "Kauf Brot \"Brod\"? und Milch.", "passages": [{"passage": "Brot \"Brod\"?", "keep": "Brot"}], "accepted": "Kauf Brot und Milch."},
+  {"case": "a question that ends with a quotation is no mark", "text": "Sagte sie wirklich \"morgen\"? Ja.", "passages": [], "accepted": "Sagte sie wirklich \"morgen\"? Ja."},
+  {"case": "several, one right after the other", "text": "Brot („Brod“?) („Milsch“?) und Käse („Kese“?).", "passages": [{"passage": "Brot („Brod“?)", "keep": "Brot"}, {"passage": "(„Milsch“?)", "keep": "Milsch"}, {"passage": "Käse („Kese“?)", "keep": "Käse"}], "accepted": "Brot Milsch und Käse."},
+  {"case": "a sentence end before the mark is no correction", "text": "Es ist Montag. („Montage“?) kosten viel.", "passages": [{"passage": "(„Montage“?)", "keep": "Montage"}], "accepted": "Es ist Montag. Montage kosten viel."},
+  {"case": "a line break before the mark is no correction", "text": "Montag\n(„Montage“?) kosten viel.", "passages": [{"passage": "(„Montage“?)", "keep": "Montage"}], "accepted": "Montag\nMontage kosten viel."},
+  {"case": "a short word before is no correction", "text": "Fahr in („im“?) Regen.", "passages": [{"passage": "(„im“?)", "keep": "im"}], "accepted": "Fahr in im Regen."},
+  {"case": "a number", "text": "Um („15“?) Uhr.", "passages": [{"passage": "(„15“?)", "keep": "15"}], "accepted": "Um 15 Uhr."},
+  {"case": "punctuation before the correction stays", "text": "Die „Runde („Runde“?) beginnt.", "passages": [{"passage": "Runde („Runde“?)", "keep": "Runde"}], "accepted": "Die „Runde beginnt."},
+  {"case": "nothing marked", "text": "Ganz normaler Text (mit Klammern).", "passages": [], "accepted": "Ganz normaler Text (mit Klammern)."}
  ]
 }
