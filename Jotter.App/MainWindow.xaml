@@ -600,7 +600,7 @@
           </StackPanel>
           <!-- Always takes its room, so nothing jumps when a warning comes or goes -->
           <TextBlock x:Name="RecordWarning" Height="40" Margin="0,14,0,8" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource Danger}"/>
-          <local:LevelMeter x:Name="RecordLevels" Height="64" QuietBrush="{DynamicResource GoldQuiet}" LoudBrush="{DynamicResource Gold}" LineBrush="{DynamicResource Wave}"/>
+          <local:LevelMeter x:Name="RecordLevels" Height="64" QuietBrush="{DynamicResource GoldQuiet}" LoudBrush="{DynamicResource Gold}" EmptyBrush="{DynamicResource Wave}"/>
           <TextBlock x:Name="RecordStorage" Margin="0,16,0,0" FontSize="12" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center"/>
           <Grid Width="330" Margin="0,30,0,8">
             <Button x:Name="RecordDiscardBtn" Style="{StaticResource RimButton}" HorizontalAlignment="Left" Click="RecordDiscard_Click">

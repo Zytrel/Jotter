@@ -8,12 +8,9 @@ import android.os.StatFs
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.RepeatMode
-import kotlin.math.sqrt
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -48,16 +45,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import app.jotter.data.SettingsStore
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -71,11 +74,14 @@ import app.jotter.R
 import app.jotter.audio.AudioPlayer
 import app.jotter.audio.Recorder
 import app.jotter.audio.RecordWarning
+import app.jotter.core.LiveWave
 import app.jotter.core.NoteNaming
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
+import kotlin.math.ceil
 
 /** Starts a recording; [denied] is true after the microphone permission was refused. */
 class RecordStarter(val denied: Boolean, val start: () -> Unit)
@@ -193,7 +199,7 @@ fun RecordScreen() {
         }
         Spacer(Modifier.weight(1f))
         RecordNotices(denied = false)
-        Levels(state.levels)
+        Levels(state.levels, state.levelCount)
         if (storageMinutes >= 0) {
             Text(
                 if (storageMinutes >= 120) stringResource(R.string.storage_left_hours, (storageMinutes / 60).toInt())
@@ -260,41 +266,56 @@ private fun RecordingDot(running: Boolean) {
 }
 
 /**
- * The microphone level of the last seconds as bars like the player's: tinted by loudness, newest at the right, sliding
- * left smoothly between the 100 ms samples. A flat line while nothing is recorded. It only redraws this canvas.
+ * The waveform of the running recording: bars like the player's, newest at the right, running to the left evenly
+ * ([LiveWave]). Where nothing was recorded yet, the bars are low and grey. A frame redraws this canvas and nothing else;
+ * while the bars stand still or the screen is off, there are no frames.
  */
 @Composable
-private fun Levels(levels: List<Float>) {
-    val slide = remember { Animatable(1f) }
-    // The bars change together with the start of the slide: drawn on their own, they would show one frame a step too far left.
-    var shown by remember { mutableStateOf(levels) }
-    LaunchedEffect(levels) {
-        slide.snapTo(0f)
-        shown = levels
-        slide.animateTo(1f, tween(100, easing = LinearEasing))
+private fun Levels(levels: List<Float>, count: Int) {
+    val heard by rememberUpdatedState(levels to count)
+    val live = remember { LiveWave().apply { jump(count, levels, levels.size) } }
+    var frame by remember { mutableIntStateOf(0) }
+    var bars by remember { mutableIntStateOf(1) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            var last = withFrameNanos { it }
+            do {
+                val now = withFrameNanos { it }
+                val moving = live.advance(heard.second, heard.first, bars, (now - last) / 1e9f)
+                last = now
+                frame++
+            } while (moving)
+            val seen = heard.second
+            snapshotFlow { heard.second }.first { it != seen }
+        }
     }
-    val line = Wave
+    val step = with(LocalDensity.current) { 4.dp.toPx() }
+    val empty = Wave
     val quiet = GoldQuiet
     val gold = Gold
-    Canvas(Modifier.fillMaxWidth().height(64.dp).waveFade(used = 0.85f)) {
-        val middle = size.height / 2
-        val step = 4.dp.toPx()
+    Canvas(Modifier.fillMaxWidth().height(64.dp).onSizeChanged { bars = ceil(it.width / step).toInt() }.waveFade(used = 0.85f)) {
+        frame   // read here, so a new frame draws again
+        val (shown, total) = heard
         val gap = 1.5.dp.toPx()
         val radius = CornerRadius(1.5.dp.toPx())
-        val shift = (1f - slide.value) * step
-        drawLine(line, Offset(0f, middle), Offset(size.width, middle), strokeWidth = 2.dp.toPx())
-        shown.forEachIndexed { i, level ->
-            val right = size.width - (shown.size - 1 - i) * step + shift
-            if (right < 0f) return@forEachIndexed
-            // A microphone level is small next to a full scale: the root lifts the quiet speech.
-            val loud = sqrt(level.coerceIn(0f, 1f))
-            val h = maxOf(3.dp.toPx(), loud * size.height * 0.85f)
+        val first = total - shown.size   // the number of the oldest level that is known
+        var n = ceil(live.position).toInt() - 1
+        while (true) {
+            // Bar n has fully run in once the position is n + 1.
+            val x = size.width - ((live.position - n) * step).toFloat() + gap / 2
+            val middle = x + (step - gap) / 2
+            if (middle <= 0f) break
+            val part = LiveWave.atEnd(minOf(middle, size.width - middle) / step)
+            val level = shown.getOrNull(n - first)
+            val height = if (level != null) live.height(level) else LiveWave.LOWEST
+            val h = maxOf(3.dp.toPx(), height * size.height * 0.85f) * part
             drawRoundRect(
-                color = lerp(quiet, gold, loud),
-                topLeft = Offset(right - (step - gap), middle - h / 2),
+                color = if (level != null) lerp(quiet, gold, height) else empty,
+                topLeft = Offset(x, (size.height - h) / 2),
                 size = Size(step - gap, h),
                 cornerRadius = radius,
             )
+            n--
         }
     }
 }

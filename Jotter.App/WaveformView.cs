@@ -62,7 +62,7 @@ public sealed class WaveformView : FrameworkElement
     /// <summary>The quietest played bars; null leaves all of them in <see cref="PlayedBrush"/>.</summary>
     public Brush? PlayedQuietBrush { get => (Brush?)GetValue(PlayedQuietBrushProperty); set => SetValue(PlayedQuietBrushProperty, value); }
 
-    const double Step = 5, Gap = 2;   // one bar every 5 px, 2 px apart
+    internal const double Step = 5, Gap = 2;   // one bar every 5 px, 2 px apart
 
     const int Shades = 16;            // steps between the quiet and the loud color
     Brush[]? barShades, playedShades;

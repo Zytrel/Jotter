@@ -784,7 +784,7 @@ public partial class MainWindow : Window, IMainView
         UpdateRecordPulse();
         if (was == on) return;
         // The page fades in over the open note, the list steps back and takes no clicks; the record button fades out.
-        if (on) { RecordLevels.Show([], false); RecordPage.Visibility = Visibility.Visible; }
+        if (on) { RecordLevels.Show([], 0, false); RecordPage.Visibility = Visibility.Visible; }
         ListContent.IsHitTestVisible = RecordBtn.IsHitTestVisible = RecordBtn.Focusable = !on;
         RecordPage.IsHitTestVisible = on;
         System.Windows.Input.KeyboardNavigation.SetTabNavigation(ListContent, on ? System.Windows.Input.KeyboardNavigationMode.None : System.Windows.Input.KeyboardNavigationMode.Continue);
@@ -809,12 +809,12 @@ public partial class MainWindow : Window, IMainView
         RecordDot.BeginAnimation(OpacityProperty, on ? new DoubleAnimation(1, 0.35, TimeSpan.FromMilliseconds(550)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever } : null);
     }
 
-    void IMainView.ShowRecordingLevel(string time, float[] levels, string storageLeft)
+    void IMainView.ShowRecordingLevel(string time, float[] levels, int levelCount, string storageLeft)
     {
         if (!Showing) return;
         RecordTime.Text = time;
         RecordStorage.Text = storageLeft;
-        RecordLevels.Show(levels, Animated);
+        RecordLevels.Show(levels, levelCount, Animated);
     }
 
     // ---- Questions and dialogs ----

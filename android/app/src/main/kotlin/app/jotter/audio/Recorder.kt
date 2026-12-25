@@ -11,6 +11,8 @@ data class RecorderState(
     val elapsedMs: Long = 0,
     /** The latest microphone levels, 0..1, oldest first. */
     val levels: List<Float> = emptyList(),
+    /** How many levels there were since the start. */
+    val levelCount: Int = 0,
     /** Start of the running recording, epoch millis. */
     val startedAt: Long = 0,
 )

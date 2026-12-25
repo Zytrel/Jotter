@@ -180,7 +180,7 @@ sealed class FakeView : IMainView
     public RecordingView? Recording;
     public (string Time, float[] Levels, string Storage) Level;
     public void ShowRecording(RecordingView? recording) => Recording = recording;
-    public void ShowRecordingLevel(string time, float[] levels, string storageLeft) => Level = (time, levels, storageLeft);
+    public void ShowRecordingLevel(string time, float[] levels, int levelCount, string storageLeft) => Level = (time, levels, storageLeft);
 
     // ---- Questions and dialogs ----
     public readonly List<string> Asked = new();

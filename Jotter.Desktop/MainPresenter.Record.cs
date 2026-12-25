@@ -88,7 +88,8 @@ public sealed partial class MainPresenter
             storageLeft = left.TotalHours >= 2 ? Strings.Get("StorageHours", (int)left.TotalHours) : Strings.Get("StorageMinutes", (int)left.TotalMinutes);
         }
         ShowRecording(r.Paused ? RecordingState.Paused : RecordingState.Running, r);
-        view.ShowRecordingLevel(RecordingTime(r.Elapsed), r.Levels, storageLeft);
+        var (levels, count) = r.LevelsSoFar;
+        view.ShowRecordingLevel(RecordingTime(r.Elapsed), levels, count, storageLeft);
     }
 
     void ShowRecording(RecordingState state, RecordingSession r)
