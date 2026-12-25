@@ -234,6 +234,7 @@ public class MainWindowTests(WpfApp app)
         // Without the mouse over the entry it is not drawn, but it keeps its room: the title must not move when it shows up.
         Assert.Equal(Visibility.Hidden, bin.Visibility);
         Assert.Equal(Strings.Get("Delete"), bin.ToolTip);
+        Assert.True(RowBin.GetRoomOpen(bin));
         // The star comes first, the bin after it.
         Assert.True(s.Star(Milk).TranslatePoint(new Point(), w).X < bin.TranslatePoint(new Point(), w).X);
         var asked = "";
@@ -250,6 +251,9 @@ public class MainWindowTests(WpfApp app)
         // A star keeps the bin away, and a click that still arrives is answered with a hint.
         Ui.Click(s.Star(Dentist), mustBeVisible: false);
         await Ui.Until(() => NoteRows.IsStarred(Dentist), "the star is set");
+        // Its room closes too, so the star sits at the right edge of the entry.
+        await Ui.Until(() => !RowBin.GetRoomOpen(s.Bin(Dentist)), "the room of the bin closes");
+        Assert.Equal(Visibility.Hidden, s.Bin(Dentist).Visibility);
         var told = Ui.Expect<JotterMessage>(d => Ui.Click(Ui.ButtonWith(d, Strings.Get("Ok"))));
         Ui.Click(s.Bin(Dentist), mustBeVisible: false);
         await told.Done();
