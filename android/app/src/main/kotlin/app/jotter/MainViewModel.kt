@@ -1020,7 +1020,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         _state.update { it.copy(settings = next, hasKey = secrets.hasKey(next.provider)) }
         if (next.folderUri != before.folderUri) _state.update { it.copy(notes = emptyList(), folderSince = System.currentTimeMillis()) }
-        if (next.watchReturn && !before.watchReturn) WatchReturn.request(getApplication())
         if (next.useCloud != before.useCloud || next.provider != before.provider || next.customUrl != before.customUrl) checkCloud(thenProcess = true)
     }
 

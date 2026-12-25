@@ -70,7 +70,7 @@ The menu entry "Recordings" (only there while recordings are on the watch) lists
 
 ## Edited recordings back to the watch
 
-Off by default: **Send edited audio back to the watch** in the phone's Advanced settings. It replaces the copy the watch kept (**Delete after sync** off) when the phone's file of that recording no longer has the content the watch holds, whether it was edited on the phone or elsewhere and arrived through Drive.
+There is no switch for this on the phone: whether a watch keeps recordings is the watch's own setting. The phone replaces the copy the watch kept (**Delete after sync** off) when the phone's file of that recording no longer has the content the watch holds, whether it was edited on the phone or elsewhere and arrived through Drive.
 
 The phone remembers each recording's `id`, watch node, audio folder, file name (following renames) and the SHA-256 of the audio on the watch. It sends audio only when the watch requests it.
 
@@ -78,7 +78,7 @@ The link follows the folder where the recording was saved, including recordings 
 
 Everything in this section and the next goes only to a watch that is in reach and declares the capability `jotter_watch_copies` (`CapabilityClient.getCapability("jotter_watch_copies", FILTER_REACHABLE)`). An older watch app does not answer these messages, and a watch out of reach cannot: without the check the phone would read and send everything again each time it looks. The phone also remembers what it worked out for a file (the audio's SHA-256, the text's payload) with the file's size and time, so a look reads only files that changed.
 
-The phone gets in touch with the watch only for a real difference. It looks after a title, transcript or audio changed on the phone (a watch recording was processed, an edit in the app, a Drive sync that brought a recording, name or transcript), when the option above is switched on, and when the watch asks with `check`; not at the start of the app, on a refresh of the list or after a Drive sync without such a change. A look first compares one listing of the audio folder with what the watches confirmed. While that shows no difference, it ends there: no search for the watch, no message.
+The phone gets in touch with the watch only for a real difference. It looks after a title, transcript or audio changed on the phone (a watch recording was processed, an edit in the app, a Drive sync that brought a recording, name or transcript), and when the watch asks with `check`; not at the start of the app, on a refresh of the list or after a Drive sync without such a change. A look first compares one listing of the audio folder with what the watches confirmed. While that shows no difference, it ends there: no search for the watch, no message.
 
 | Path | Direction | Kind | Payload |
 |---|---|---|---|

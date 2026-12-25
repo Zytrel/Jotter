@@ -12,6 +12,10 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 - Android: Share on a note can now send title and transcript as text, for example to Google Keep, or the audio file as before.
 
+### Changed
+
+- Android: the switch "Send edited audio back to the watch" is gone. A watch that keeps its recordings ("Delete after sync" off on the watch) now gets edited audio by itself, like title and transcript.
+
 ## 1.2.0-Alpha2 (2026-12-25)
 
 ### New
