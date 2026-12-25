@@ -191,7 +191,7 @@
     <string name="settings_cloud">Transcription Cloud Service</string>
     <string name="settings_cloud_summary">Provider, API key, models, language, titles</string>
     <string name="settings_advanced">Advanced and troubleshooting</string>
-    <string name="settings_advanced_summary">Screen, audio focus, calls, playback</string>
+    <string name="settings_advanced_summary">Theme, screen, audio focus, calls, playback</string>
     <string name="settings_about">About Jotter</string>
     <string name="settings_about_summary">Version, license, credits</string>
     <string name="about_version">Version %1$s</string>
@@ -346,4 +346,9 @@
     <string name="drive_poll_off">Off</string>
     <string name="drive_poll_1h">1 hour</string>
     <string name="drive_poll_3h">3 hours</string>
+    <string name="theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="select_note">Choose a recording from the list.</string>
 </resources>

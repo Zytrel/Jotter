@@ -65,8 +65,14 @@ import androidx.compose.ui.unit.dp
 import app.jotter.R
 import app.jotter.audio.AudioPlayer
 import app.jotter.core.WaveMotion
+import app.jotter.core.Panes
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.unit.Dp
 
-/** The player under a note: position, seek bar, 5 second skips, speed. While [working] (the recording is being edited) the wave moves. */
+/**
+ * The player under a note: position, seek bar, 5 second skips, speed.
+ * While [working] (the recording is being edited) the wave moves. In two rows on a phone, in one where there is room.
+ */
 @Composable
 fun PlayerBar(player: AudioPlayer, working: Boolean = false) {
     val state by player.state.collectAsState()
@@ -87,47 +93,83 @@ fun PlayerBar(player: AudioPlayer, working: Boolean = false) {
     val timeWidth = remember(total.length, timeStyle, density) {
         with(density) { (0..9).maxOf { digit -> measurer.measure(total.replace(Regex("[0-9]"), digit.toString()), timeStyle).size.width }.toDp() }
     }
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 14.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(formatDuration(state.positionMs.toLong()), Modifier.width(timeWidth), style = timeStyle, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
-                Waveform(
-                    peaks = state.peaks ?: if (working) lastPeaks[0] else null,
-                    progress = if (state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else 0f,
-                    enabled = loaded,
-                    working = working,
-                    onSeek = { player.seekTo((it * state.durationMs).toInt()) },
-                    modifier = Modifier.weight(1f).height(48.dp).padding(horizontal = 12.dp).semantics { contentDescription = positionLabel },
+    val position = @Composable {
+        Text(formatDuration(state.positionMs.toLong()), Modifier.width(timeWidth), style = timeStyle, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
+    }
+    val length = @Composable {
+        Text(total, Modifier.width(timeWidth), style = timeStyle, color = muted, maxLines = 1, softWrap = false, textAlign = TextAlign.End)
+    }
+    val wave: @Composable (Modifier) -> Unit = { place ->
+        Waveform(
+            peaks = state.peaks ?: if (working) lastPeaks[0] else null,
+            progress = if (state.durationMs > 0) state.positionMs.toFloat() / state.durationMs else 0f,
+            enabled = loaded,
+            working = working,
+            onSeek = { player.seekTo((it * state.durationMs).toInt()) },
+            modifier = place.height(48.dp).padding(horizontal = 12.dp).semantics { contentDescription = positionLabel },
+        )
+    }
+    val speed = @Composable {
+        TextButton(onClick = { speedOpen = true }, enabled = loaded, modifier = Modifier.semantics { contentDescription = speedLabel }) {
+            Text(speedText(state.speed))
+        }
+        DropdownMenu(expanded = speedOpen, onDismissRequest = { speedOpen = false }) {
+            AudioPlayer.SPEEDS.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(speedText(option)) },
+                    trailingIcon = { if (option == state.speed) Icon(Icons.Filled.Check, null) },
+                    onClick = { speedOpen = false; player.setSpeed(option) },
                 )
-                Text(total, Modifier.width(timeWidth), style = timeStyle, color = muted, maxLines = 1, softWrap = false, textAlign = TextAlign.End)
             }
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(64.dp)) {
-                    TextButton(onClick = { speedOpen = true }, enabled = loaded, modifier = Modifier.semantics { contentDescription = speedLabel }) {
-                        Text(speedText(state.speed))
+        }
+    }
+    val back = @Composable {
+        IconButton(onClick = { player.skip(-5000) }, enabled = loaded) { Icon(Icons.Filled.Replay5, stringResource(R.string.back_5)) }
+    }
+    val forward = @Composable {
+        IconButton(onClick = { player.skip(5000) }, enabled = loaded) { Icon(Icons.Filled.Forward5, stringResource(R.string.forward_5)) }
+    }
+    // Same button as for recording; the ring pulses only while sound plays (no frames are drawn in the background).
+    val play: @Composable (Dp) -> Unit = { size ->
+        GoldButton(
+            icon = if (state.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+            description = stringResource(if (state.playing) R.string.pause else R.string.play),
+            onClick = { player.toggle() },
+            size = size,
+            pulse = state.playing,
+            enabled = loaded,
+        )
+    }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            if (maxWidth >= Panes.PLAYER_ROW_FROM.dp) {
+                // Wide enough (tablet): everything in one row, as in the Windows app.
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    back()
+                    play(56.dp)
+                    forward()
+                    Spacer(Modifier.width(12.dp))
+                    position()
+                    wave(Modifier.weight(1f))
+                    length()
+                    Spacer(Modifier.width(4.dp))
+                    Box { speed() }
+                }
+            } else {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 14.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        position()
+                        wave(Modifier.weight(1f))
+                        length()
                     }
-                    DropdownMenu(expanded = speedOpen, onDismissRequest = { speedOpen = false }) {
-                        AudioPlayer.SPEEDS.forEach { speed ->
-                            DropdownMenuItem(
-                                text = { Text(speedText(speed)) },
-                                trailingIcon = { if (speed == state.speed) Icon(Icons.Filled.Check, null) },
-                                onClick = { speedOpen = false; player.setSpeed(speed) },
-                            )
-                        }
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(64.dp)) { speed() }
+                        back()
+                        play(64.dp)
+                        forward()
+                        Spacer(Modifier.width(64.dp))
                     }
                 }
-                IconButton(onClick = { player.skip(-5000) }, enabled = loaded) { Icon(Icons.Filled.Replay5, stringResource(R.string.back_5)) }
-                // Same button as for recording; the ring pulses only while sound plays (no frames are drawn in the background).
-                GoldButton(
-                    icon = if (state.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    description = stringResource(if (state.playing) R.string.pause else R.string.play),
-                    onClick = { player.toggle() },
-                    size = 64.dp,
-                    pulse = state.playing,
-                    enabled = loaded,
-                )
-                IconButton(onClick = { player.skip(5000) }, enabled = loaded) { Icon(Icons.Filled.Forward5, stringResource(R.string.forward_5)) }
-                Spacer(Modifier.width(64.dp))
             }
         }
     }
@@ -141,7 +183,10 @@ private fun speedText(speed: Float) = speed.toString().removeSuffix(".0") + "x"
  */
 @Composable
 private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSeek: (Float) -> Unit, modifier: Modifier = Modifier, working: Boolean = false) {
-    val played = MaterialTheme.colorScheme.primary
+    val played = Gold
+    val playedQuiet = GoldQuiet
+    val wave = Wave
+    val waveLoud = WaveLoud
     val seek by rememberUpdatedState(onSeek)
     val active by rememberUpdatedState(enabled)
     // Bars grow from the flat placeholder to their height once the outline is decoded, instead of jumping.
@@ -192,7 +237,7 @@ private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSe
             if (moving > 0f) level = WaveMotion.level(level, i, at, moving)
             val h = maxOf(3.dp.toPx(), level * size.height * 0.85f)
             drawRoundRect(
-                color = if ((i + 0.5f) / bars <= progress) lerp(GoldQuiet, played, loudness) else lerp(Wave, WaveLoud, loudness),
+                color = if ((i + 0.5f) / bars <= progress) lerp(playedQuiet, played, loudness) else lerp(wave, waveLoud, loudness),
                 topLeft = Offset(i * (barWidth + gap), (size.height - h) / 2),
                 size = Size(barWidth, h),
                 cornerRadius = radius,

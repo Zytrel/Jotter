@@ -59,6 +59,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import app.jotter.data.SettingsStore
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -174,7 +176,9 @@ fun RecordScreen() {
     val name = NoteNaming.placeholderName(LocalDateTime.ofInstant(Instant.ofEpochMilli(startedAt), ZoneId.systemDefault()), emptyList())
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
-    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    // On a tablet the time, the level and the buttons stay together in the middle instead of spreading over the whole pane.
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Column(Modifier.fillMaxHeight().widthIn(max = 520.dp).fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
         Text(name, style = MaterialTheme.typography.bodyMedium, color = muted, textAlign = TextAlign.Center)
         Text(formatDuration(state.elapsedMs), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"))   // digits of one width: the time does not wobble
@@ -217,6 +221,7 @@ fun RecordScreen() {
             }
         }
     }
+    }
 
     if (confirmDiscard && state.active) {
         AlertDialog(
@@ -257,13 +262,16 @@ private fun Levels(levels: List<Float>) {
         shown = levels
         slide.animateTo(1f, tween(100, easing = LinearEasing))
     }
+    val line = Wave
+    val quiet = GoldQuiet
+    val gold = Gold
     Canvas(Modifier.fillMaxWidth().height(64.dp)) {
         val middle = size.height / 2
         val step = 4.dp.toPx()
         val gap = 1.5.dp.toPx()
         val radius = CornerRadius(1.5.dp.toPx())
         val shift = (1f - slide.value) * step
-        drawLine(Wave, Offset(0f, middle), Offset(size.width, middle), strokeWidth = 2.dp.toPx())
+        drawLine(line, Offset(0f, middle), Offset(size.width, middle), strokeWidth = 2.dp.toPx())
         shown.forEachIndexed { i, level ->
             val right = size.width - (shown.size - 1 - i) * step + shift
             if (right < 0f) return@forEachIndexed
@@ -271,7 +279,7 @@ private fun Levels(levels: List<Float>) {
             val loud = sqrt(level.coerceIn(0f, 1f))
             val h = maxOf(3.dp.toPx(), loud * size.height * 0.85f)
             drawRoundRect(
-                color = lerp(GoldQuiet, Gold, loud),
+                color = lerp(quiet, gold, loud),
                 topLeft = Offset(right - (step - gap), middle - h / 2),
                 size = Size(step - gap, h),
                 cornerRadius = radius,

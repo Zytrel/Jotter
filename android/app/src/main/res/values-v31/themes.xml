@@ -1,8 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The launch screen follows the system until the app has told Android its own theme (MainActivity, setSplashScreenTheme). -->
+    <color name="jotter_launch">#F6F6F7</color>
     <style name="Theme.Jotter" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/jotter_background</item>
-        <item name="android:windowSplashScreenBackground">@color/jotter_background</item>
+        <item name="android:windowBackground">@color/jotter_launch</item>
+        <item name="android:windowSplashScreenBackground">@color/jotter_launch</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+    </style>
+    <!-- The launch screen for the "Light" and "Dark" theme settings, whatever the system is set to. -->
+    <style name="Theme.Jotter.Launch.Light" parent="Theme.Jotter">
+        <item name="android:windowSplashScreenBackground">#F6F6F7</item>
+    </style>
+    <style name="Theme.Jotter.Launch.Dark" parent="Theme.Jotter">
+        <item name="android:windowSplashScreenBackground">#1B1D20</item>
     </style>
 </resources>
