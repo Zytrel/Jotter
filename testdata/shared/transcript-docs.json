@@ -678,7 +678,7 @@
    "option": "0|7"
   },
   {
-   "case": "switched off to delete before any doc was made: nothing",
+   "case": "switched off, and no folder of the docs: the option stands on the Jotter folder for a device that still has it on",
    "local": "0|7|trash",
    "folder": null,
    "files": [
@@ -690,7 +690,7 @@
     ]
    ],
    "docs": [],
-   "expect": [],
+   "expect": ["read option", "set main 0|7"],
    "again": [],
    "option": "0|7"
   },
@@ -991,7 +991,7 @@
     "check trash mark",
     "trash D100"
    ],
-   "again": [],
+   "again": ["read option"],
    "option": "0|7"
   },
   {
@@ -1050,7 +1050,7 @@
     "list docs",
     "check option"
    ],
-   "again": [],
+   "again": ["read option"],
    "option": "0|7"
   },
   {
