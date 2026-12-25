@@ -10,7 +10,8 @@ public sealed record SettingsChoices(
     bool BackupOriginals, bool OriginalsInDrive, bool BackupPrune, string BackupPruneValue, string BackupPruneUnit,
     bool DeleteOld, string DeleteOldValue, string DeleteOldUnit,
     string SpeechLanguage, string WhisperModel, string WhisperDevice, bool UseLlm, bool CheckModelUpdates,
-    bool CheckForUpdates, string UpdateChannel, bool AutoUpdate, bool UpdatePopup);
+    bool CheckForUpdates, string UpdateChannel, bool AutoUpdate, bool UpdatePopup,
+    string Microphone, int RecordSampleRate, int RecordBitRate);
 
 /// <summary>Which groups of controls can be used with the switches as they are; the others are greyed out.</summary>
 public sealed record SettingsEnabled(bool TrayOptions, bool CloseWhileBusy, bool UpdateOptions, bool AutoUpdate, bool BackupOptions, bool PruneOptions);
@@ -35,6 +36,8 @@ public sealed class SettingsForm
         TrimSilence = current.TrimSilence, DeclickAudio = current.DeclickAudio, StartInTray = current.StartInTray,
         BackupOriginals = current.BackupOriginals, OriginalsInDrive = current.OriginalsInDrive, BackupFolder = current.BackupFolder,
         BackupPrune = current.BackupPrune, BackupPruneValue = current.BackupPruneValue, BackupPruneUnit = current.BackupPruneUnit,
+        Microphone = current.Microphone, MicrophoneName = current.MicrophoneName,
+        RecordSampleRate = RecordingFormat.ValidSampleRate(current.RecordSampleRate), RecordBitRate = RecordingFormat.ValidBitRate(current.RecordBitRate),
         DeleteOld = current.DeleteOld, DeleteOldValue = current.DeleteOldValue, DeleteOldUnit = current.DeleteOldUnit, DeleteOldAt = current.DeleteOldAt,
         CheckForUpdates = current.CheckForUpdates, AutoUpdate = current.AutoUpdate, UpdateChannel = current.UpdateChannel, UpdatePopup = current.UpdatePopup,
     };
@@ -50,6 +53,27 @@ public sealed class SettingsForm
     public static (string Code, string Label)[] SpeechLanguages => Settings.SpeechLanguages.Select(l => (l.Code, Strings.Language == "de" ? l.De : l.En)).ToArray();
     public static (string Code, string Label)[] SpeechModels => new[] { ("auto", Strings.Get("ModelAuto")) }.Concat(WhisperModels.All.Select(m => (m.Id, Strings.Get("Model." + m.Id)))).ToArray();
     public static (string Code, string Label)[] Devices => [("auto", Strings.Get("DeviceAuto")), ("gpu", Strings.Get("DeviceGpu")), ("cpu", Strings.Get("DeviceCpu"))];
+
+    public static (string Code, string Label)[] SampleRates => RecordingFormat.SampleRates.Select(r => (r.ToString(), (r / 1000.0).ToString("0.#") + " kHz")).ToArray();
+    public static (string Code, string Label)[] BitRates => RecordingFormat.BitRates.Select(b => (b.ToString(), b / 1000 + " kbps")).ToArray();
+    /// <summary>The levels of the sound quality, and "Custom" while the two values below match none of them.</summary>
+    public static (string Code, string Label)[] SoundLevels(string level) =>
+        RecordingFormat.Levels.Select(l => l.Id).Concat(level == RecordingFormat.Custom ? [RecordingFormat.Custom] : Array.Empty<string>()).Select(id => (id, Strings.Get("Quality." + id))).ToArray();
+    public static string SizeNote(int bitRate) => Strings.Get("QualityDetail", RecordingFormat.MegabytesPerHour(bitRate));
+
+    IReadOnlyList<Microphone> connected = [];
+
+    /// <summary>The default microphone, all that are connected, and the chosen one also while it is not.</summary>
+    public (string Code, string Label)[] Microphones(IAudioRecorder recorder)
+    {
+        string? standard = null;
+        try { (standard, connected) = recorder.Microphones(); }
+        catch (Exception ex) { Log.Error("Listing the microphones failed", ex); }
+        var items = new List<(string, string)> { ("", standard == null ? Strings.Get("MicrophoneNone") : Strings.Get("MicrophoneDefault", standard)) };
+        items.AddRange(connected.Select(m => (m.Id, m.Name)));
+        if (Result.Microphone.Length > 0 && connected.All(m => m.Id != Result.Microphone)) items.Add((Result.Microphone, Strings.Get("MicrophoneGone", Result.MicrophoneName)));
+        return items.ToArray();
+    }
 
     // ---- The controls as the dialog opens ----
 
@@ -127,6 +151,9 @@ public sealed class SettingsForm
         Result.NormalizeAudio = c.NormalizeAudio;
         Result.TrimSilence = c.TrimSilence;
         Result.DeclickAudio = c.DeclickAudio;
+        Result.MicrophoneName = c.Microphone.Length == 0 ? "" : connected.FirstOrDefault(m => m.Id == c.Microphone)?.Name ?? Result.MicrophoneName;
+        Result.Microphone = c.Microphone;
+        Result.RecordSampleRate = c.RecordSampleRate; Result.RecordBitRate = c.RecordBitRate;
         Result.CheckModelUpdates = c.CheckModelUpdates;
         Result.CheckForUpdates = c.CheckForUpdates;
         Result.UpdateChannel = c.UpdateChannel;

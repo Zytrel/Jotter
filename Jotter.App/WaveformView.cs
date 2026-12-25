@@ -93,7 +93,8 @@ public sealed class WaveformView : FrameworkElement
         return brush;
     }
 
-    static Brush[] Ramp(Brush quiet, Brush loud, double height)
+    /// <summary>The steps from a quiet to a loud color, each shaded over <paramref name="height"/>; also for the level of a running recording.</summary>
+    internal static Brush[] Ramp(Brush quiet, Brush loud, double height)
     {
         var ramp = new Brush[Shades];
         for (int i = 0; i < Shades; i++)

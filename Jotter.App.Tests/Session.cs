@@ -112,6 +112,9 @@ sealed class TestPlatform : IDesktopPlatform
     public GpuInfo? Gpu => null;
     public IGpuBackend GpuBackend { get; } = new NoCard();
     public IAudioLab AudioLab => windows.AudioLab;
+    /// <summary>A microphone that hears what the test says; the files are encoded by the real Windows encoder.</summary>
+    public readonly TestRecorder Recorder = new();
+    IAudioRecorder IDesktopPlatform.Recorder => Recorder;
     public HostLauncher ModelHelper => _ =>
     {
         HelperStarts++;
@@ -130,6 +133,30 @@ sealed class TestPlatform : IDesktopPlatform
         public bool PreferCpu(GpuInfo? gpu) => true;
         public bool HasRoom(long neededMb) => true;
         public void PrepareTextModel() { }
+    }
+}
+
+/// <summary>Records without a real microphone, and encodes the way Jotter does under Windows.</summary>
+sealed class TestRecorder : IAudioRecorder
+{
+    readonly WindowsRecorder windows = new();
+    public readonly List<FakeMicrophone> Opened = new();
+    public (string? Default, IReadOnlyList<Microphone> All) Microphones() => ("USB microphone", [new("usb", "USB microphone")]);
+    public IMicrophoneCapture Open(string microphoneId, int sampleRate)
+    {
+        var m = new FakeMicrophone(microphoneId, sampleRate);
+        Opened.Add(m);
+        return m;
+    }
+    public void EncodeM4a(string wav, string target, int bitRate) => windows.EncodeM4a(wav, target, bitRate);
+    public void KeepAwake(bool on) { }
+
+    /// <summary>Something like speech for the level display: louder and quieter, with breaks.</summary>
+    public void Speak(int seconds)
+    {
+        var random = new Random(3);
+        for (var i = 0; i < seconds * 10; i++)
+            Opened[^1].Hear(0.1, (short)(Math.Abs(Math.Sin(i / 7.0)) * random.Next(4000, 26000) + 200));
     }
 }
 
@@ -154,13 +181,21 @@ static class Wav
 {
     public static void Write(string path, int seconds)
     {
-        const int rate = 16000;
+        var random = new Random(7);
+        Write(path, seconds, 16000, _ => (short)random.Next(-20, 21));   // about -64 dBFS
+    }
+
+    /// <summary>A quiet tone, for tests that edit the sound and do not play it.</summary>
+    public static void WriteTone(string path, int seconds, int rate) =>
+        Write(path, seconds, rate, i => (short)(1500 * Math.Sin(2 * Math.PI * 440 * i / rate)));
+
+    static void Write(string path, int seconds, int rate, Func<int, short> sample)
+    {
         var samples = rate * seconds;
         using var w = new BinaryWriter(File.Create(path));
         w.Write("RIFF"u8); w.Write(36 + samples * 2); w.Write("WAVE"u8);
         w.Write("fmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16);
         w.Write("data"u8); w.Write(samples * 2);
-        var random = new Random(7);
-        for (var i = 0; i < samples; i++) w.Write((short)random.Next(-20, 21));   // about -64 dBFS
+        for (var i = 0; i < samples; i++) w.Write(sample(i));
     }
 }

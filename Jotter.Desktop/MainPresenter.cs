@@ -39,6 +39,7 @@ public sealed partial class MainPresenter
         redo = new(In("cloud-redo.json"));
         noSpeech = new(In("no-speech.json") ?? NoSpeechMemory.DefaultFile);
         heardStore = new(In("heard.json") ?? HeardStore.DefaultFile);
+        recordings = new(In("recording") ?? RecordingStore.DefaultDir);
     }
 
     readonly string? settingsFile;   // null: where the app keeps its settings
@@ -228,6 +229,7 @@ public sealed partial class MainPresenter
         settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
         var declickChanged = settings.DeclickAudio != r.DeclickAudio;
         settings.DeclickAudio = r.DeclickAudio;
+        settings.Microphone = r.Microphone; settings.MicrophoneName = r.MicrophoneName; settings.RecordSampleRate = r.RecordSampleRate; settings.RecordBitRate = r.RecordBitRate;
         var channelChanged = settings.UpdateChannel != r.UpdateChannel;
         settings.CheckForUpdates = r.CheckForUpdates; settings.AutoUpdate = r.AutoUpdate; settings.UpdateChannel = r.UpdateChannel; settings.UpdatePopup = r.UpdatePopup;
         if (channelChanged) { settings.LastUpdateCheck = DateTime.MinValue; update = null; settings.PendingUpdate = null; }   // another channel: look again
@@ -250,6 +252,7 @@ public sealed partial class MainPresenter
             StopPlayback(); SetTranscript(null, "");
             try { RefreshList(); } catch (Exception ex) { Log.Error("Listing the new folder failed", ex); }   // never show the old folder's notes for the new folder
             _ = ScanAndProcessAsync();
+            if (folderChanged) _ = RecoverRecordingsAsync();   // what could not be saved in the old one
         }
     }
 
@@ -298,12 +301,13 @@ public sealed partial class MainPresenter
         if (tray == null || closed) return;
         var working = scanning && !syncOnly;
         var tip = trayNewNotes ? Strings.Get("TrayNewNotes") : "Jotter";
+        if (recording != null) tip += (trayNewNotes ? ", " : " - ") + Strings.Get("Recording");
         if (working)
         {
             // What a click started says so itself; an automatic run says which recording is on, and when its audio is edited.
             var counted = curTotal > 1 && curIndex >= 1 && curIndex <= curTotal;
             var audio = lights.Activity == ProgressKind.Normalizing;
-            tip += (trayNewNotes ? ", " : " - ") + (trayWork != null ? Strings.Get(trayWork)
+            tip += (trayNewNotes || recording != null ? ", " : " - ") + (trayWork != null ? Strings.Get(trayWork)
                 : counted ? Strings.Get(audio ? "TrayAudioCount" : "TrayWorkingCount", curIndex, curTotal)
                 : Strings.Get(audio ? "TrayAudio" : "TrayWorking"));
         }
@@ -365,7 +369,8 @@ public sealed partial class MainPresenter
         UpdateDrivePoll();   // the tray has its own time
         ScheduleModelRelease();
         if (settings.CloseAction == "background") _ = ScanAndProcessAsync();   // files that arrived before hiding
-        if (!trayTipShown)
+        if (recording != null) tray.ShowHint("Jotter", Strings.Get("TrayHintRecording"));   // every time: nobody should forget it
+        else if (!trayTipShown)
         {
             trayTipShown = true;
             tray.ShowHint("Jotter", Strings.Get(settings.CloseAction == "background" ? "TrayHintBackground" : "TrayHint"));
@@ -383,6 +388,8 @@ public sealed partial class MainPresenter
         quitting = exiting = true;
         StopWatching();
         runCts?.Cancel();
+        // Saving a long recording can take a moment. What is not saved by then comes at the next start.
+        await Task.WhenAny(FinishRecordingAsync(), Task.Delay(TimeSpan.FromSeconds(20)));
         for (var i = 0; scanning && i < 200; i++) await Task.Delay(100);
         view.CloseWindow();
         if (quitting) view.ShutdownApp();
@@ -401,7 +408,7 @@ public sealed partial class MainPresenter
             UpdateWatching();
             return false;
         }
-        if (exiting || settings.CloseAction == "exit") return true;
+        if (exiting || settings.CloseAction == "exit") { if (!quitting) await FinishRecordingAsync(); return true; }
         if (settings.CloseAction == "tray" && scanning && !await ConfirmCloseWhileBusyAsync())
             return false;   // user wants to wait; paused mode would otherwise hide while work is running
         return !HideToTray();
@@ -488,6 +495,7 @@ public sealed partial class MainPresenter
             if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); await PickFolderAsync(); return; }
         }
         UpdateWatching();
+        _ = RecoverRecordingsAsync();
         await ScanAndProcessAsync();
         await CheckModelUpdatesAsync();
     }
@@ -496,6 +504,7 @@ public sealed partial class MainPresenter
     public void Closed()
     {
         closed = true; drivePoll?.Stop(); syncSoon?.Stop(); StopWatching(); notifyTimer?.Stop(); releaseTimer?.Stop(); pruneTimer?.Stop(); updateTimer?.Stop();
+        DropRecording();
         StopPlayback(); tray?.Dispose();
         runCts?.Cancel();   // a run in progress stops instead of taking the ended helper for a crashed one
         updateCts?.Cancel();
@@ -515,6 +524,7 @@ public sealed partial class MainPresenter
         StopPlayback();
         SetTranscript(null, "");
         UpdateWatching();
+        _ = RecoverRecordingsAsync();
         await ScanAndProcessAsync();
     }
 }

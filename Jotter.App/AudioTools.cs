@@ -225,6 +225,7 @@ public class AudioTools : IAudioTools
         if (gain == 1 && keep == null && thumps == null) return;
 
         var tmp = path + ".tmp" + ext;
+        var bitRate = RecordingFormat.NearestBitRate(ext == ".wav" ? null : BitRateOf(source));   // an edit keeps the sound quality of the recording
         try
         {
             using (var reader = new MediaFoundationReader(source))   // closed before the recording is replaced
@@ -240,12 +241,18 @@ public class AudioTools : IAudioTools
                     // are brought to the next of the two; they used to fail here and stayed unedited.
                     int rate = sp.WaveFormat.SampleRate;
                     if (rate != 44100 && rate != 48000) sp = new WdlResamplingSampleProvider(sp, 44100 % rate == 0 ? 44100 : 48000);
-                    MediaFoundationEncoder.EncodeToAac(new SampleToWaveProvider16(sp), tmp, 96000);
+                    MediaFoundationEncoder.EncodeToAac(new SampleToWaveProvider16(sp), tmp, bitRate);
                 }
             }
             History.Commit(path, tmp, gain != 1, keep != null, backupPath, declicked: declick);
             Log.Info($"Audio edited ({(gain != 1 ? $"gain {gain:0.00}" : "no gain")}{(keep is { } kk ? $", kept {kk.Start:0.00}–{kk.End:0.00} s" : "")}{(thumps != null ? $", {thumps.Count} thump(s) turned down" : "")}{(source != path ? ", from the original" : "")}): {path}");
         }
         finally { if (File.Exists(tmp)) File.Delete(tmp); }
+    }
+
+    internal static long? BitRateOf(string path)
+    {
+        try { return WindowsAudioProperties.Read(path).BitsPerSecond; }
+        catch (Exception ex) { Log.Error("Reading the bitrate failed for " + path, ex); return null; }
     }
 }
