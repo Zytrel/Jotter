@@ -68,6 +68,7 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
     readonly Func<DateTime> now = utcNow ?? (() => DateTime.UtcNow);
     string? done;            // the transcripts as they were when every doc was right
     DateTime pausedUntil;
+    string? noted;           // the "off" that is known to stand on the "Jotter" folder (see NoteOffAsync)
 
     sealed record Wanted(string FileId, string NoteId, string Name, string Md5);
 
@@ -109,16 +110,31 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
                     {
                         if (DocsRule.Decode(text) is not { } last) return local;   // written by a newer version
                         if (last.At > rule.At) rule = last;
-                        if (!rule.On) return rule;
+                        if (!rule.On) { noted = folderId + "|" + rule.At; return rule; }
                     }
                 }
                 rule = await WriteAsync(api, folderId, folder, wanted, rule, ct);
             }
+            else if (folder == null) await NoteOffAsync(api, folderId, rule, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (DriveAuthException) { throw; }
         catch (Exception ex) { Failed("the docs could not be brought up to date", ex); }
         return rule;
+    }
+
+    /// <summary>
+    /// Switched off, and there is no folder of the docs that says so: the user may have deleted it by hand. Then the option goes on
+    /// the "Jotter" folder. Otherwise a device that was away since before would make folder and docs again with its old "on", and
+    /// where the option was never touched that would count. Asked once per app run.
+    /// </summary>
+    async Task NoteOffAsync(IDriveDocs api, string folderId, DocsRule rule, CancellationToken ct)
+    {
+        var key = folderId + "|" + rule.At;
+        if (rule.At == 0 || noted == key) return;
+        var text = await api.GetPropertyAsync(folderId, FolderProperty, ct);
+        if (text == null || DocsRule.Decode(text) is { } there && there.At < rule.At) await api.SetPropertyAsync(folderId, FolderProperty, rule.Encode(), ct);
+        noted = key;
     }
 
     /// <summary>The folder of the docs; the oldest when there are several.</summary>
@@ -157,6 +173,7 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
         if (rest.Count > 0) { await api.SetPropertyAsync(docsFolderId, TrashProperty, TrashMark(rule, false), ct); return; }
         // The option first: a device that still has it on finds it there, instead of making folder and docs again.
         await api.SetPropertyAsync(folderId, FolderProperty, rule.Encode(), ct);
+        noted = folderId + "|" + rule.At;
         await api.TrashAsync(docsFolderId, ct);
         Log.Info("Google Docs: the empty folder went to the Drive trash too");
     }

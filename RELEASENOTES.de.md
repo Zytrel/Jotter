@@ -16,6 +16,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 ### Behoben
 
 - Windows und Android: Nach der Wahl eines anderen Ordners für die Aufnahmen holt Jotter alle Notizen aus Google Drive dorthin. Auf Android blieb der neue Ordner leer, und die Notizen auf Drive konnten im Papierkorb landen.
+- Windows und Android: „Transkripte als Google Docs ablegen“ bleibt nach dem Ausschalten aus, auch wenn du den Ordner „Transcripts“ auf Google Drive von Hand gelöscht hast.
 
 ## 1.2.1-Alpha1 (2026-12-25)
 

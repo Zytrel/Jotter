@@ -56,6 +56,8 @@ class TranscriptDocs(private val log: (String) -> Unit = {}, private val now: ()
     /** The transcripts as they were when every doc was right. */
     private var done: String? = null
     private var pausedUntil = 0L
+    /** The "off" that is known to stand on the "Jotter" folder (see [noteOff]). */
+    private var noted: String? = null
 
     private class Wanted(val fileId: String, val noteId: String, val name: String, val md5: String)
 
@@ -90,13 +92,27 @@ class TranscriptDocs(private val log: (String) -> Unit = {}, private val now: ()
                     if (text != null) {
                         val last = DocsRule.decode(text) ?: return local   // written by a newer version
                         if (last.at > rule.at) rule = last
-                        if (!rule.on) return rule
+                        if (!rule.on) { noted = "$folderId|${rule.at}"; return rule }
                     }
                 }
                 rule = write(api, folderId, folder, wanted, rule)
-            }
+            } else if (folder == null) noteOff(api, folderId, rule)
         } catch (e: Exception) { failed("the docs could not be brought up to date", e) }
         return rule
+    }
+
+    /**
+     * Switched off, and there is no folder of the docs that says so: the user may have deleted it by hand. Then the option goes on
+     * the "Jotter" folder. Otherwise a device that was away since before would make folder and docs again with its old "on", and
+     * where the option was never touched that would count. Asked once per app run.
+     */
+    private fun noteOff(api: DocsDrive, folderId: String, rule: DocsRule) {
+        val key = "$folderId|${rule.at}"
+        if (rule.at == 0L || noted == key) return
+        val text = api.property(folderId, FOLDER_PROPERTY)
+        val there = DocsRule.decode(text)
+        if (text == null || there != null && there.at < rule.at) api.setProperty(folderId, FOLDER_PROPERTY, rule.encode())
+        noted = key
     }
 
     /**
@@ -119,6 +135,7 @@ class TranscriptDocs(private val log: (String) -> Unit = {}, private val now: ()
         if (rest.isNotEmpty()) { api.setProperty(docsFolderId, TRASH_PROPERTY, trashMark(rule, false)); return }
         // The option first: a device that still has it on finds it there, instead of making folder and docs again.
         api.setProperty(folderId, FOLDER_PROPERTY, rule.encode())
+        noted = "$folderId|${rule.at}"
         api.trash(docsFolderId)
         log("Google Docs: the empty folder went to the Drive trash too")
     }

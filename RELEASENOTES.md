@@ -16,6 +16,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 ### Fixed
 
 - Windows and Android: after choosing another folder for the recordings, Jotter gets all notes from Google Drive into it. On Android the new folder stayed empty, and the notes on Drive could end up in the trash.
+- Windows and Android: "Save transcripts as Google Docs" stays off once you switch it off, also when you deleted the folder "Transcripts" on Google Drive by hand.
 
 ## 1.2.1-Alpha1 (2026-12-25)
 
