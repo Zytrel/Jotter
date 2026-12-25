@@ -223,8 +223,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             drive.settingsChanged.collect {
                 val stored = settingsStore.load()
-                _state.update { it.copy(settings = it.settings.copy(deleteOld = stored.deleteOld, deleteOldValue = stored.deleteOldValue, deleteOldUnit = stored.deleteOldUnit, deleteOldAt = stored.deleteOldAt,
-                    driveDocs = stored.driveDocs, driveDocsAt = stored.driveDocsAt, driveDocsTrash = stored.driveDocsTrash)) }
+                _state.update { it.copy(settings = it.settings.withShared(stored)) }
             }
         }
         viewModelScope.launch { drive.localChanges.collect { _state.update { it.copy(listStale = true) }; refresh(process = false, sync = false) } }
@@ -1077,7 +1076,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateSettings(change: (JotterSettings) -> JotterSettings) {
-        val before = _state.value.settings
+        // A sync may have taken over a shared setting from another device a moment ago: saving must not bring back the old value.
+        val before = _state.value.settings.withShared(settingsStore.load())
         val next = change(before)
         settingsStore.save(next)
         if (next.drivePollOpen != before.drivePollOpen && shown) onScreen(true)

@@ -113,6 +113,20 @@ public class DriveSyncTests : IDisposable
         d.Items[id] = (item.Meta with { Name = name ?? item.Meta.Name, Size = data.Length, Md5 = md5, Modified = when ?? item.Meta.Modified.AddSeconds(1) }, data, false);
     }
 
+    [Fact]
+    public void Another_audio_folder_than_the_last_synced_one_is_noticed()
+    {
+        var a = Path.Combine(Path.GetTempPath(), "jotter-a");
+        var b = Path.Combine(Path.GetTempPath(), "jotter-b");
+        var d = new DriveSettings { FolderId = "folder" };
+        Assert.False(d.IsOtherFolder(a));   // never synced
+        d.LastSynced = d.SyncKey(a);
+        Assert.False(d.IsOtherFolder(a + Path.DirectorySeparatorChar));
+        Assert.True(d.IsOtherFolder(b));
+        d.FolderId = "another";
+        Assert.True(d.IsOtherFolder(a));
+    }
+
     [Fact] public async Task A_change_from_another_device_is_seen_before_a_transcript_is_replaced_here()
     {
         var d = new FakeDrive();

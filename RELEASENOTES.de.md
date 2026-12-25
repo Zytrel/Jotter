@@ -13,6 +13,10 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: Eine Aufnahme, die gespeichert wird, während andere transkribiert werden, geht erst fertig nach Google Drive, mit Transkript und Titel, nicht zuerst so, wie sie aufgenommen wurde.
 - Android: Startet eine Aufnahme mit einem Mikrofon zweimal nacheinander nicht in Stereo, merkt sich Jotter das und nimmt damit gleich in Mono auf.
 
+### Behoben
+
+- Windows und Android: Nach der Wahl eines anderen Ordners für die Aufnahmen holt Jotter alle Notizen aus Google Drive dorthin. Auf Android blieb der neue Ordner leer, und die Notizen auf Drive konnten im Papierkorb landen.
+
 ## 1.2.1-Alpha1 (2026-12-25)
 
 ### Neu

@@ -180,6 +180,7 @@ public sealed partial class MainPresenter
     void TakeDrive(DriveSettings drive)
     {
         if (settings.Drive.DocsAt > drive.DocsAt) (drive.Docs, drive.DocsAt, drive.DocsTrash) = (settings.Drive.Docs, settings.Drive.DocsAt, settings.Drive.DocsTrash);
+        drive.LastSynced = settings.Drive.LastSynced;   // so does what a sync noted meanwhile
         settings.Drive = drive;
     }
 

@@ -102,6 +102,13 @@ data class JotterSettings(
     /** Originals go to Drive (and come from there) only when they are kept here too. */
     val keepsOriginalsInDrive get() = backupOriginals && originalsInDrive
 
+    /** These settings with what the devices share through Drive as [stored] has it, unless it was changed here later. */
+    fun withShared(stored: JotterSettings): JotterSettings {
+        val s = if (stored.deleteOldAt < deleteOldAt) this
+        else copy(deleteOld = stored.deleteOld, deleteOldValue = stored.deleteOldValue, deleteOldUnit = stored.deleteOldUnit, deleteOldAt = stored.deleteOldAt)
+        return if (stored.driveDocsAt < driveDocsAt) s else s.copy(driveDocs = stored.driveDocs, driveDocsAt = stored.driveDocsAt, driveDocsTrash = stored.driveDocsTrash)
+    }
+
     /** The level whose sample rate and bitrate are set, or null when the two were adjusted by hand ("Custom"). */
     val quality get() = SoundQuality.entries.firstOrNull { it.sampleRate == sampleRate && it.bitRate == bitRate }
 }

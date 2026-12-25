@@ -241,6 +241,8 @@ class DriveManager private constructor(private val app: Application) {
             is AuthResult.Consent -> throw SignInNeeded()
         }
         val api = DriveApi({ token })
+        store.useFolder(noteStore.treeUri)
+        val folderChanged = store.folderChanged
         val entries = store.entries()
         var folder = store.folderId
         // Nothing new on Drive since the last sync: that sync's listing is still right and Drive is not asked for it again.
@@ -252,12 +254,14 @@ class DriveManager private constructor(private val app: Application) {
             store.folderId = folder
             entries.clear()
             store.saveEntries(entries)
+            store.forgetOtherFolders()
             look = null
         }
         val problems = store.problems.toMutableMap()
         val (report, listed) = try {
-            DriveSync(api, SafLocalFolder(app, noteStore, toTrash, keepOriginals), folder, entries, { store.saveEntries(entries) }, problems = problems, stars = Stars(app)).runWithListing(look?.known)
+            DriveSync(api, SafLocalFolder(app, noteStore, toTrash, keepOriginals), folder, entries, { store.saveEntries(entries) }, problems = problems, stars = Stars(app), folderChanged = folderChanged).runWithListing(look?.known)
         } finally { if (problems != store.problems) store.problems = problems }
+        if (folderChanged) store.folderSettled()
         val listing = listed ?: api.list(folder)   // the sync changed files on Drive: ask once for both steps below
         // Notes opened here are marked on Drive; notes opened on another device lose their dot here.
         val unread = UnreadTracker(app)

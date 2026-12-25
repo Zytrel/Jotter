@@ -114,7 +114,7 @@ Steps:
 - `{"local": "put", "name": n, "content": c, "device": d, "keepTime": true}`: a file written on a device (new or changed).
   `keepTime` keeps the file's time, as a tool does that keeps size and time.
 - `{"local": "rename", "from": a, "to": b}`, `{"local": "delete", "name": n}`, `{"local": "loseState"}` (the sync state of
-  the device is lost), `{"local": "star", "name": n, "on": true, "device": d}` (the note is starred or unstarred there; `name`
+  the device is lost), `{"local": "useFolder", "name": f}` (another audio folder is chosen; the first one is `audio`), `{"local": "star", "name": n, "on": true, "device": d}` (the note is starred or unstarred there; `name`
   without extension). A `put` on Drive can carry `"star": value`, `"recorded": value` (the recording date fixed on Drive, also
   on a `change`) and `"edited": t` (the edit time its upload recorded, a clock value). A sync also exchanges the stars.
 - `{"sync": d}`: one sync run on that device. Optional: `duringDownload` / `afterUpload` (steps played once, while the next

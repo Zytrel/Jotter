@@ -289,6 +289,13 @@ public class DriveSettings
     /// <summary>With the change of <see cref="DocsAt"/> the docs were to be deleted: kept here until a sync has brought it to Drive.</summary>
     public bool DocsTrash { get; set; }
 
+    /// <summary>The audio folder and the Drive folder of the last sync that went through; "" = none yet.</summary>
+    public string LastSynced { get; set; } = "";
+    /// <summary>What <see cref="LastSynced"/> is for this audio folder.</summary>
+    public string SyncKey(string audioFolder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(audioFolder)) + "|" + FolderId;
+    /// <summary>Another audio folder than this one was synced last (see <see cref="DriveSync.FolderChanged"/>).</summary>
+    public bool IsOtherFolder(string audioFolder) => LastSynced.Length > 0 && !LastSynced.Equals(SyncKey(audioFolder), StringComparison.OrdinalIgnoreCase);
+
     public const int DefaultPollMinutes = 2;
     /// <summary>What the settings offer, in their order; 0 is "Manual only" and "Off".</summary>
     public static readonly IReadOnlyList<int> PollOpenChoices = [1, 2, 5, 10, 0];

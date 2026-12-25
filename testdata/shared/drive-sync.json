@@ -165,6 +165,70 @@
       }
     },
     {
+      "case": "another audio folder that is empty gets every note from Drive, and nothing goes to the trash",
+      "why": "the notes that are missing in it were not deleted, also not once the first file has arrived there",
+      "devices": ["A", "B"],
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded", "as": "a"},
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.txt", "content": "transcript", "as": "t"},
+        {"sync": "A"},
+        {"sync": "B"},
+        {"local": "useFolder", "name": "new", "device": "A"},
+        {"drive": "put", "name": "2026-12-22 0900 - Neu.m4a", "content": "another"},
+        {"sync": "A"},
+        {"sync": "B"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "recorded", "2026-12-21 0503 - Idee.txt": "transcript", "2026-12-22 0900 - Neu.m4a": "another"},
+        "local": {
+          "A": {"2026-12-21 0503 - Idee.m4a": "recorded", "2026-12-21 0503 - Idee.txt": "transcript", "2026-12-22 0900 - Neu.m4a": "another"},
+          "B": {"2026-12-21 0503 - Idee.m4a": "recorded", "2026-12-21 0503 - Idee.txt": "transcript", "2026-12-22 0900 - Neu.m4a": "another"}
+        },
+        "files": {"a": "2026-12-21 0503 - Idee.m4a", "t": "2026-12-21 0503 - Idee.txt"}
+      }
+    },
+    {
+      "case": "back in an audio folder used earlier, its old files follow Drive and what is missing comes down again",
+      "why": "changed, renamed and deleted elsewhere meanwhile: the old files are neither uploaded over the newer ones nor as new notes; a file taken out of the folder while another one was in use was not deleted",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.txt", "content": "transcript", "as": "changed"},
+        {"drive": "put", "name": "2026-12-21 0600 - Alt.txt", "content": "to rename", "as": "renamed"},
+        {"drive": "put", "name": "2026-12-21 0700 - Weg.txt", "content": "to delete", "as": "deleted"},
+        {"drive": "put", "name": "2026-12-21 0800 - Fort.txt", "content": "taken out", "as": "missing"},
+        {"sync": "A"},
+        {"local": "delete", "name": "2026-12-21 0800 - Fort.txt"},
+        {"local": "useFolder", "name": "new"},
+        {"sync": "A"},
+        {"drive": "change", "file": "changed", "content": "corrected"},
+        {"drive": "change", "file": "renamed", "name": "2026-12-21 0600 - Neu.txt"},
+        {"drive": "trash", "file": "deleted"},
+        {"local": "useFolder", "name": "audio"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.txt": "corrected", "2026-12-21 0600 - Neu.txt": "to rename", "2026-12-21 0800 - Fort.txt": "taken out"},
+        "local": {"A": {"2026-12-21 0503 - Idee.txt": "corrected", "2026-12-21 0600 - Neu.txt": "to rename", "2026-12-21 0800 - Fort.txt": "taken out"}},
+        "files": {"missing": "2026-12-21 0800 - Fort.txt"}
+      }
+    },
+    {
+      "case": "after the first sync in another audio folder, a delete there goes to the Drive trash as always",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.txt", "content": "transcript", "as": "a"},
+        {"drive": "put", "name": "other.txt", "content": "another note"},
+        {"sync": "A"},
+        {"local": "useFolder", "name": "new"},
+        {"sync": "A"},
+        {"local": "delete", "name": "2026-12-21 0503 - Idee.txt"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"other.txt": "another note"},
+        "local": {"A": {"other.txt": "another note"}},
+        "trashed": ["a"]
+      }
+    },
+    {
       "case": "a file trashed on Drive is removed here when unchanged",
       "steps": [
         {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded", "as": "a"},
