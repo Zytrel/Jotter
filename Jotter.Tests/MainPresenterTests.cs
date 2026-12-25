@@ -128,7 +128,7 @@ public class MainPresenterTests : IDisposable
         Assert.Equal("Call the dentist tomorrow.", view.TranscriptText);
         Assert.Equal("2026-12-03  ·  05:05  ·  1:15", view.MetaText);
         Assert.Equal(TimeSpan.FromSeconds(75), view.Total);
-        Assert.True(view.CanPlay && view.CanSkip && view.CanInfo && view.CanRetranscribe);
+        Assert.True(view.CanPlay && view.CanSkip && view.CanDelete && view.CanInfo && view.CanRetranscribe);
         // The outline of the recording is measured in the background.
         await TestUi.Until(() => view.WavePeaks != null, "the waveform is shown");
         Assert.NotNull(view.AudioActions);
@@ -526,6 +526,34 @@ public class MainPresenterTests : IDisposable
         await p.DeleteRowAsync(Milk);
         Assert.Single(view.Confirmed);   // not asked a second time
         Assert.Empty(Files());
+    });
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Deleting_another_note_leaves_the_open_one_as_it_is(bool rebuilds) => ui.Run(async () =>
+    {
+        const string bread = "2026-12-05 0700 - Bread";
+        Note(Dentist, "Call the dentist."); Note(Milk); Note(bread);
+        view.RebuildsList = rebuilds;   // the window may clear the selection when its list changes, or keep it
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        await TestUi.Until(() => view.WavePeaks != null, "the waveform is shown");
+        var drawn = view.RowsRedrawn;
+        File.WriteAllText(Path.Combine(folder, Dentist + ".txt"), "Call the dentist on Monday.");   // written meanwhile
+        await p.DeleteRowAsync(bread);
+        Assert.Equal([Milk, Dentist], view.Notes);
+        Assert.Equal(Dentist, view.SelectedNote);
+        Assert.True(view.NoteOpen && view.CanDelete && view.CanPlay);
+        Assert.Equal("Dentist call", view.TitleText);
+        Assert.Equal("Call the dentist on Monday.", view.TranscriptText);
+        await TestUi.Until(() => view.WavePeaks != null, "the waveform is shown");
+        Assert.Equal(drawn, view.RowsRedrawn);   // no mark of the other entries changed
+
+        // The recording of the open note goes away together with another note: its page is one without a player now.
+        File.Delete(Path.Combine(folder, Dentist + ".m4a"));
+        await p.DeleteRowAsync(Milk);
+        Assert.Equal(Dentist, view.SelectedNote);
+        Assert.False(view.CanPlay);
+        Assert.Null(view.WavePeaks);
     });
 
     [Fact] public void Renaming_changes_only_the_title_and_takes_star_and_edits_along() => ui.Run(async () =>

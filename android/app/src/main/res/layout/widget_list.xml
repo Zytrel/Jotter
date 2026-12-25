@@ -5,10 +5,13 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
+    <!-- Named and clipped as Android 12 asks of a widget that rounds its own corners: the home screen then leaves them
+         alone, and "Round corners" also goes below the 16dp it would cut otherwise. -->
     <ImageView
-        android:id="@+id/widget_bg"
+        android:id="@android:id/background"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:clipToOutline="true"
         android:importantForAccessibility="no"
         android:scaleType="fitXY"
         android:src="@drawable/widget_panel"

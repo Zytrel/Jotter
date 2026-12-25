@@ -395,7 +395,9 @@ public sealed partial class MainPresenter
         try
         {
             total = platform.AudioPlayer.Duration(AudioPath(name));
+            var drawn = NoteRows.Durations.TryGetValue(name, out var known) && known == total;
             NoteRows.Durations[name] = total;
+            if (!drawn) RefreshRows();   // its entry shows the length too
             meta.Add(AudioTime.Format(total));
         }
         catch { /* duration is optional */ }
@@ -404,6 +406,7 @@ public sealed partial class MainPresenter
     }
 
     bool askingToLeave;
+    bool shownOrphan;   // the open note is a transcript without a recording
 
     /// <summary>Another note was chosen in the list (or none): shows it, after asking about edits of the one before that were not saved.</summary>
     public void SelectionChanged()
@@ -432,7 +435,7 @@ public sealed partial class MainPresenter
         }
         if (name != null && IsVisible && unread.MarkRead(name)) RefreshDots();   // opening a note clears its dot
         StopPlayback();   // position and length belong to the selected note
-        var orphan = name != null && !HasAudio(name);   // transcript without a recording: read-only, can only be deleted
+        var orphan = shownOrphan = name != null && !HasAudio(name);   // transcript without a recording: read-only, can only be deleted
         view.CanPlay = view.CanSkip = name != null && !orphan;
         view.CanRetranscribe = name != null;   // for transcript-only notes: title from the text
         CanDelete = view.CanInfo = name != null;
@@ -517,7 +520,10 @@ public sealed partial class MainPresenter
 
     /// <summary>Whether the open note can be deleted right now: not while it is being re-transcribed or replaced.</summary>
     bool canDelete;
-    bool CanDelete { set => canDelete = value; }   // nothing to show: the bin of the entry stays and ignores the click
+    bool CanDelete { set { canDelete = value; view.CanDelete = value; } }
+
+    /// <summary>The bin above the note: deletes the open note.</summary>
+    public Task DeleteSelectedAsync() => Selected is { } name ? DeleteAsync(name) : Task.CompletedTask;
 
     /// <summary>The bin of a list entry: deletes that note, which need not be the open one.</summary>
     public Task DeleteRowAsync(string name) => name == Selected && !canDelete ? Task.CompletedTask : DeleteAsync(name);
@@ -546,7 +552,7 @@ public sealed partial class MainPresenter
                 try { SaveSettings(); } catch (Exception ex) { Log.Error("Settings could not be saved", ex); }
             }
         }
-        StopPlayback(); ReleaseAudioProbes();   // the list is set anew below, which ends playback of any note
+        StopPlayback(); ReleaseAudioProbes();   // deleting ends playback, of any note
         try
         {
             NoteFiles.Delete(folder, name, stars);

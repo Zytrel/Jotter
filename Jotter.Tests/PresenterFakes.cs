@@ -131,7 +131,9 @@ sealed class FakeView : IMainView
             Presenter.SelectionChanged();
         }
     }
-    public void SetNotes(List<string> names) { Notes = names; SelectedNote = null; }
+    /// <summary>The window builds its list anew now and then (another day, many changes), which clears the selection.</summary>
+    public bool RebuildsList;
+    public void SetNotes(List<string> names) { Notes = names; if (RebuildsList || selected == null || !names.Contains(selected)) SelectedNote = null; }
     public void RefreshRows() => RowsRedrawn++;
     public void ShowListHeader(int unread, bool nothingFound) { Unread = unread; NothingFound = nothingFound; }
 
@@ -155,6 +157,7 @@ sealed class FakeView : IMainView
     public bool CanPlay { get; set; }
     public bool CanSkip { get; set; }
     public bool CanRetranscribe { get; set; }
+    public bool CanDelete { get; set; }
     public bool CanInfo { get; set; }
     public float[]? WavePeaks { get; set; }
     public bool WaveWorking { get; set; }

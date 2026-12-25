@@ -17,12 +17,14 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows und Android: Wie oft Jotter in Google Drive nachsieht, lässt sich in den Google-Drive-Einstellungen wählen: solange Jotter offen ist (1 bis 10 Minuten oder nur manuell) und im Tray bzw. im Hintergrund (bis „Aus“). Eigene Änderungen gehen weiterhin sofort hoch.
 - Uhr: „Kompletter Sync“ in den Einstellungen der Uhr, standardmäßig aus. Die Uhr listet dann jede Aufnahme der Handy-App mit Titel und Transkript und holt das Audio, wenn du eine abspielst. Löschst du eine Aufnahme auf der Uhr, wird sie nach einer Rückfrage auch in der Handy-App gelöscht. „Von der Uhr löschen“ räumt dann nur das Audio wieder von der Uhr.
 - Uhr: In der Handy-App markierte Aufnahmen zeigen ihren Stern auf der Uhr und lassen sich dort nicht löschen.
-- Android: Jedes Widget hat eigene Einstellungen mit Vorschau: Kachel oder Knopf, Feder, Aufnahme- und Stopp-Knopf je in Gold, Rot oder dunkel, Listen-Layout, helle oder dunkle Farben und wie durchsichtig der Hintergrund ist.
+- Android: Jedes Widget hat eigene Einstellungen mit Vorschau: Kachel oder Knopf, Feder, Aufnahme- und Stopp-Knopf je in Gold, Rot oder dunkel, Listen-Layout, heller, dunkler oder eigener Hintergrund, wie rund die Ecken sind und wie durchsichtig der Hintergrund ist.
+- Android: Auf Tablets, aufgeklappten Foldables und einem quer gehaltenen Handy bleibt die Liste links stehen, die Notiz mit ihrem Player steht daneben, wie in der Windows-App. Eine Aufnahme und die Einstellungen öffnen sich rechts; schmale Fenster behalten die Handy-Ansicht.
+- Android: ein helles Design. „Design“ unter Einstellungen > Erweitert und Fehlersuche wählt System, Hell oder Dunkel; wer Jotter schon nutzt, behält Dunkel, bis er etwas anderes wählt.
 
 ### Geändert
 
 - Windows: Das Programm hinter dem Fenster ist jetzt vom Fenster selbst getrennt, als Vorbereitung für Linux. Aussehen und Bedienung bleiben gleich.
-- Windows: Jeder Eintrag der Notizliste hat hinter dem Stern einen eigenen Löschen-Knopf, solange die Maus darüber ist. Notizen mit Stern zeigen keinen. Der Löschen-Knopf über der Notiz entfällt.
+- Windows: Jeder Eintrag der Notizliste hat hinter dem Stern einen eigenen Löschen-Knopf, solange die Maus darüber ist. Notizen mit Stern zeigen keinen, ihr Stern sitzt am rechten Rand.
 - Windows: Der Schalter Auto-Transkription zeigt keinen langen Text mehr, wenn die Maus darauf steht.
 - Windows: Ein bearbeitetes Transkript oder ein bearbeiteter Titel wird wie in Android mit „Änderungen speichern“ (oder Strg+S) gespeichert, nicht mehr von selbst. Jotter fragt nach, bevor ungespeicherte Änderungen verloren gehen.
 - Android: Solange die App offen ist, sieht sie wie Windows alle 2 Minuten in Google Drive nach. Änderungen von anderen Geräten erscheinen so, ohne die App zu verlassen. Gibt es in Drive nichts Neues, ist das nur eine kleine Anfrage.
@@ -31,12 +33,17 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Uhr: Mit „Kompletter Sync“ und vielen Aufnahmen baut sich die Liste nach einer Änderung schneller neu auf, zum Beispiel beim Schließen des Players.
 - Uhr: Mit „Kompletter Sync“ schickt das Handy Titel und Transkripte vieler Aufnahmen gebündelt in wenigen Nachrichten statt einzeln, die erste Liste kommt dadurch schneller an. Braucht die neue Handy- und Uhr-App; ist nur eine von beiden aktualisiert, läuft es wie bisher.
 - Uhr: Der Mülleimer neben dem Aufnahmeknopf ist wieder golden, in der App und auf der Kachel; rot ist er nur dort, wo nachgefragt wird.
+- Windows und Android: Die Balken der Wellenform sind sanft schattiert: in der Mitte voll, nach oben und unten laufen sie aus. Leise Stellen bleiben so sichtbar wie bisher.
+- Uhr: Am Ende einer Aufnahme läuft der Ring im Player oben weich aus, statt zurückzuspringen.
+- Uhr: Kommt das Audio vom Handy, geht der kreisende Ring beim Start der Wiedergabe fließend in den Positionsring über, statt zu verschwinden.
+- Android: Die Knöpfe für 5 Sekunden zurück und vor im Player sind grau wie die Symbole oben in der Notiz.
 
 ### Behoben
 
 - Windows und Android: Titel kommen nicht mehr als zusammengeklebte Wörter wie „WearAndroidListSync“, in einer anderen Sprache als die Notiz oder als Aufzählung ihres ganzen Inhalts. Vorhandene Titel bleiben, wie sie sind.
 - Windows: Aufnahmen, die du löschst, während sie noch auf ihr Transkript warten, beenden den Lauf nicht mehr mit einem Fehler. Sie werden ausgelassen und nur im Log vermerkt.
 - Windows: Das Fenster mit den Google-Drive-Einstellungen blitzt beim Öffnen nicht mehr weiß auf.
+- Windows: Das Fenster blitzt beim ersten Start von Jotter nicht mehr weiß auf.
 - Windows: das normale Tray-Symbol blitzt beim goldenen Blenden der Feder nicht mehr auf; auch die Symbole mit dem grünen Punkt haben wieder saubere Kanten.
 - Windows: Ein Transkript, das ein anderes Programm geöffnet hält, beendet Jotter beim Auswählen der Notiz nicht mehr. Es erscheint, sobald es lesbar ist.
 - Windows: Die Statuszeile zeigt sofort „aus“, wenn Auto-Transkription während eines Laufs abgeschaltet wird.
@@ -46,6 +53,8 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: Die geöffnete Notiz bleibt offen, wenn sie zwischendurch einen anderen Namen bekommt, durch einen Lauf oder von einem anderen Gerät. Was du in ihr getippt hast, bleibt und lässt sich speichern. Bisher schloss sich die Seite, und Getipptes ließ sich nicht mehr speichern.
 - Android: Die Aufnahmen werden nicht mehr alle ungelesen, nachdem der Audio-Ordner einen Moment lang nicht lesbar war.
 - Android: Eine Aufnahme von der Uhr oder vom Handy, die gerade in den Audio-Ordner geschrieben wird, wenn die App endet, hinterlässt dort keine angeschnittene Datei mehr und taucht danach auch nicht doppelt auf.
+- Uhr: Die Rückfrage beim Ausschalten von „Kompletter Sync“ hat jetzt ein X zum Abbrechen. Bisher schalteten beide Knöpfe ihn aus, und Aufnahmen verschwanden so oder so von der Uhr.
+- Windows: Die Notizliste flackert nicht mehr, wenn eine Aufnahme gelöscht wird, dazukommt oder umbenannt wird, und die offene Notiz bleibt dabei unverändert.
 
 ## 1.1.4-Alpha2 (2026-12-24)
 

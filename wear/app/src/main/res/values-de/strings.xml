@@ -66,9 +66,8 @@
     <string name="transcript">Transkript</string>
     <string name="fetching_audio">Wird vom Handy geholt…</string>
     <string name="fetch_failed">Handy nicht erreichbar</string>
-    <string name="full_sync_off_question">Kompletter Sync aus</string>
-    <string name="full_sync_off_text">Aufnahmen von der Uhr entfernen? In der Handy-App bleibt alles.</string>
-    <string name="keep_on_watch">Auf der Uhr behalten</string>
+    <string name="full_sync_off_question">Kompletten Sync ausschalten?</string>
+    <string name="full_sync_off_text">Die Aufnahmen werden von der Uhr entfernt. In der Handy-App bleibt alles.</string>
     <string name="remove_from_watch">Von der Uhr entfernen</string>
     <string name="status_on_phone">Auf dem Handy</string>
     <string name="starred">Markiert</string>

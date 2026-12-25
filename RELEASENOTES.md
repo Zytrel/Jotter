@@ -17,12 +17,14 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows and Android: how often Jotter looks at Google Drive can be set in the Google Drive settings: while Jotter is open (1 to 10 minutes or only by hand) and in the tray or in the background (up to "Off"). Your own changes still go up right away.
 - Watch: "Full sync" in the watch settings, off by default. The watch then lists every recording of the phone app with title and transcript and fetches the audio when you play one. Deleting a recording on the watch deletes it in the phone app too, after a question that says so. "Delete on watch" then only clears the audio from the watch again.
 - Watch: recordings starred in the phone app show their star on the watch and cannot be deleted there.
-- Android: each widget has its own settings with a preview: tile or button, feather, record and stop button each in gold, red or dark, list layout, light or dark colors and how see-through the background is.
+- Android: each widget has its own settings with a preview: tile or button, feather, record and stop button each in gold, red or dark, list layout, a light, dark or your own background color, how round the corners are and how see-through the background is.
+- Android: on tablets, unfolded foldables and a phone held sideways the list stays on the left and the note with its player stands beside it, as in the Windows app. A recording and the settings open on the right; narrow windows keep the phone layout.
+- Android: a light theme. "Theme" under Settings > Advanced and troubleshooting chooses System, Light or Dark; if you already use Jotter, it stays dark until you choose.
 
 ### Changed
 
 - Windows: the program behind the window is now separate from the window itself, as preparation for Linux. Nothing looks or works differently.
-- Windows: every entry of the note list has its own delete button after the star while the mouse is over it. Starred notes show none. The delete button above the note is gone.
+- Windows: every entry of the note list has its own delete button after the star while the mouse is over it. Starred notes show none, their star sits at the right edge.
 - Windows: the Auto-transcribe switch no longer shows a long text when the mouse rests on it.
 - Windows: an edited transcript or title is saved with "Save changes" (or Ctrl+S), as on Android, and no longer by itself. Jotter asks before unsaved edits are lost.
 - Android: while the app is open it looks at Google Drive every 2 minutes, like Windows, so changes from other devices show without leaving the app. With nothing new on Drive this is one small request.
@@ -31,12 +33,17 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Watch: with "Full sync" and many recordings, the list is rebuilt faster after a change, for example when the player closes.
 - Watch: with "Full sync", the phone sends titles and transcripts of many recordings bundled in a few messages instead of one per recording, so the first listing arrives faster. Needs the new phone and watch app; with only one of them updated it works as before.
 - Watch: the bin beside the record button is gold again, in the app and on the tile; it is red only where it asks to be confirmed.
+- Windows and Android: the bars of the waveform are softly shaded: full in the middle, fading out towards the top and bottom. Quiet parts stay as visible as before.
+- Watch: at the end of a recording the ring in the player softly runs out at the top instead of jumping back.
+- Watch: while the audio comes from the phone, the circling ring now flows into the position ring when playback starts instead of vanishing.
+- Android: the buttons for 5 seconds back and forward in the player are grey like the icons at the top of the note.
 
 ### Fixed
 
 - Windows and Android: titles no longer come out as glued-together words like "WearAndroidListSync", in another language than the note or as a list of everything in it. Titles you already have stay as they are.
 - Windows: recordings you delete while they still wait for their transcript no longer end the run with an error. They are left out and only noted in the log.
 - Windows: the Google Drive settings window no longer flashes white when it opens.
+- Windows: the window no longer flashes white when Jotter is started for the first time.
 - Windows: the usual tray icon no longer flashes up while the feather fades to gold; the icons with the green dot have clean edges again.
 - Windows: a transcript that another program holds open no longer ends Jotter when you choose the note. It shows as soon as it can be read.
 - Windows: the status line says "off" right away when Auto-transcribe is switched off during a run.
@@ -46,6 +53,8 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: the note you have open stays open when it gets another name meanwhile, from a run or from another device. What you typed in it stays and can be saved. Until now the page closed, and typed changes could no longer be saved.
 - Android: the recordings no longer all turn unread after the audio folder could not be read for a moment.
 - Android: a recording from the watch or from the phone that is being written into the audio folder when the app ends no longer leaves a cut-off file there, and it does not show up twice afterwards.
+- Watch: the question when switching "Full sync" off has an X that cancels. Until now both buttons switched it off and recordings left the watch either way.
+- Windows: the note list no longer flickers when a recording is deleted, added or renamed, and the open note stays as it is meanwhile.
 
 ## 1.1.4-Alpha2 (2026-12-24)
 

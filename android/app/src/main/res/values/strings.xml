@@ -191,7 +191,7 @@
     <string name="settings_cloud">Transcription Cloud Service</string>
     <string name="settings_cloud_summary">Provider, API key, models, language, titles</string>
     <string name="settings_advanced">Advanced and troubleshooting</string>
-    <string name="settings_advanced_summary">Screen, audio focus, calls, playback</string>
+    <string name="settings_advanced_summary">Theme, screen, audio focus, calls, playback</string>
     <string name="settings_about">About Jotter</string>
     <string name="settings_about_summary">Version, license, credits</string>
     <string name="about_version">Version %1$s</string>
@@ -325,11 +325,18 @@
     <string name="widget_layout_app">Like the app</string>
     <string name="widget_layout_transcript">With transcript</string>
     <string name="widget_layout_hint">One line each, as in the app with time and duration, or with the start of the transcript. A low widget shows the compact rows in place of “Like the app”.</string>
-    <string name="widget_colors">Widget colors</string>
+    <string name="widget_colors">Background color</string>
     <string name="widget_colors_system">System</string>
     <string name="widget_colors_light">Light</string>
     <string name="widget_colors_dark">Dark</string>
-    <string name="widget_colors_hint">System follows the phone. Pick the one that reads well on your wallpaper.</string>
+    <string name="widget_colors_custom">Custom</string>
+    <string name="widget_colors_hint">System follows the phone. With a color of your own, text and symbols adapt to it.</string>
+    <string name="widget_color_field">Saturation and brightness</string>
+    <string name="widget_color_hue">Hue</string>
+    <string name="widget_color_code">Color code</string>
+    <string name="widget_corners">Round corners</string>
+    <string name="widget_corners_value">%1$d dp</string>
+    <string name="widget_corners_round">Round</string>
     <string name="widget_transparency">Background transparency</string>
     <string name="widget_transparency_value">%1$d %%</string>
     <string name="widget_add">Add widget</string>
@@ -346,4 +353,9 @@
     <string name="drive_poll_off">Off</string>
     <string name="drive_poll_1h">1 hour</string>
     <string name="drive_poll_3h">3 hours</string>
+    <string name="theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="select_note">Choose a recording from the list.</string>
 </resources>

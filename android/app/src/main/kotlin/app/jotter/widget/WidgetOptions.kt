@@ -26,9 +26,9 @@ enum class ButtonColor(val id: String) {
     }
 }
 
-/** Light or dark text and background; System follows the phone. */
+/** Light or dark text and background, System follows the phone; or a background of the person's own with text to match. */
 enum class WidgetTheme(val id: String) {
-    System("system"), Light("light"), Dark("dark");
+    System("system"), Light("light"), Dark("dark"), Custom("custom");
 
     companion object {
         fun fromId(id: String?) = entries.firstOrNull { it.id == id } ?: System
@@ -37,6 +37,19 @@ enum class WidgetTheme(val id: String) {
 
 /** How see-through a widget's background is when nothing else was chosen, in percent. */
 const val DEFAULT_TRANSPARENCY = 25
+
+/** The background of [WidgetTheme.Custom] until a color was picked: the one of the dark widgets. */
+const val DEFAULT_BACKGROUND = 0xFF1B1D20.toInt()
+
+/**
+ * "Round corners" was never touched: the corners are the ones the widgets always had (the list those of the system, the
+ * tile 22dp). Otherwise the setting is a radius in dp, in steps of [CORNERS_STEP].
+ */
+const val DEFAULT_CORNERS = -1
+const val CORNERS_STEP = 4
+const val LIST_CORNERS_MAX = 32
+/** At this value the tile is a circle. */
+const val TILE_CORNERS_MAX = 40
 
 data class RecordWidgetOptions(
     val shape: WidgetShape = WidgetShape.Tile,
@@ -49,7 +62,14 @@ data class RecordWidgetOptions(
     /** Of the tile's background, 0 (solid) to 100 (only the content is left). */
     val transparency: Int = DEFAULT_TRANSPARENCY,
     val theme: WidgetTheme = WidgetTheme.System,
-)
+    /** The tile's color with [WidgetTheme.Custom]. */
+    val background: Int = DEFAULT_BACKGROUND,
+    /** The tile's corners in dp, up to [TILE_CORNERS_MAX]; [DEFAULT_CORNERS] for the ones it always had. */
+    val corners: Int = DEFAULT_CORNERS,
+) {
+    /** The tile is a circle: there is no corner left for the feather. */
+    val round get() = corners >= TILE_CORNERS_MAX
+}
 
 data class ListWidgetOptions(
     val layout: WidgetLayout = WidgetLayout.App,
@@ -60,6 +80,10 @@ data class ListWidgetOptions(
     /** Of the background, 0 (solid) to 100 (only the content is left). */
     val transparency: Int = DEFAULT_TRANSPARENCY,
     val theme: WidgetTheme = WidgetTheme.System,
+    /** The background's color with [WidgetTheme.Custom]. */
+    val background: Int = DEFAULT_BACKGROUND,
+    /** The corners in dp, up to [LIST_CORNERS_MAX]; [DEFAULT_CORNERS] for the ones the system gives widgets. */
+    val corners: Int = DEFAULT_CORNERS,
 )
 
 /** The settings of every widget on the home screen, each under the id the home screen gave it. */
@@ -76,6 +100,8 @@ class WidgetStore(context: Context) {
         stop = stop(id),
         transparency = prefs.getInt("$id.transparency", DEFAULT_TRANSPARENCY).coerceIn(0, 100),
         theme = WidgetTheme.fromId(prefs.getString("$id.theme", null)),
+        background = prefs.getInt("$id.background", DEFAULT_BACKGROUND),
+        corners = prefs.getInt("$id.corners", DEFAULT_CORNERS),
     )
 
     fun save(id: Int, o: RecordWidgetOptions) = prefs.edit()
@@ -85,6 +111,8 @@ class WidgetStore(context: Context) {
         .putString("$id.stop", o.stop.id)
         .putInt("$id.transparency", o.transparency.coerceIn(0, 100))
         .putString("$id.theme", o.theme.id)
+        .putInt("$id.background", o.background)
+        .putInt("$id.corners", o.corners)
         .apply()
 
     fun list(id: Int) = ListWidgetOptions(
@@ -93,6 +121,8 @@ class WidgetStore(context: Context) {
         stop = stop(id),
         transparency = prefs.getInt("$id.transparency", DEFAULT_TRANSPARENCY).coerceIn(0, 100),
         theme = WidgetTheme.fromId(prefs.getString("$id.theme", null)),
+        background = prefs.getInt("$id.background", DEFAULT_BACKGROUND),
+        corners = prefs.getInt("$id.corners", DEFAULT_CORNERS),
     )
 
     fun save(id: Int, o: ListWidgetOptions) = prefs.edit()
@@ -101,6 +131,8 @@ class WidgetStore(context: Context) {
         .putString("$id.stop", o.stop.id)
         .putInt("$id.transparency", o.transparency.coerceIn(0, 100))
         .putString("$id.theme", o.theme.id)
+        .putInt("$id.background", o.background)
+        .putInt("$id.corners", o.corners)
         .apply()
 
     /** A widget set up before the stop button had a look of its own keeps the one of its record button. */

@@ -81,7 +81,7 @@ public interface IMainView
     // ---- The list ----
 
     string? SelectedNote { get; set; }
-    /// <summary>Shows these notes (grouped by day). Replacing the list clears the selection.</summary>
+    /// <summary>Shows these notes (grouped by day). The selected note may stay selected when it is among them; otherwise the selection is cleared.</summary>
     void SetNotes(List<string> names);
     /// <summary>Draws the entries again (marks, lengths, language); the selection stays.</summary>
     void RefreshRows();
@@ -110,6 +110,7 @@ public interface IMainView
     /// <summary>The ±5 s buttons and the speed button.</summary>
     bool CanSkip { set; }
     bool CanRetranscribe { set; }
+    bool CanDelete { set; }
     bool CanInfo { set; }
     /// <summary>The loudness outline of the recording; null while it is not measured.</summary>
     float[]? WavePeaks { get; set; }

@@ -73,6 +73,7 @@ public sealed partial class MainPresenter
             if (sel == open || sel == null) sel = renamed;
         }
         var unreadBefore = unread.Count;
+        var marksBefore = listed?.Distinct().ToDictionary(n => n, Marks);   // "Note.m4a" beside "Note.wav" is listed twice
         var dotsChanged = unread.Sync(folder, allNames);
         if (!IsVisible && unread.Count > unreadBefore) SetBadge(true);   // new notes while hidden in the tray
         if (sel != null && IsVisible && unread.MarkRead(sel)) dotsChanged = true;   // the note on screen is not "new" any more
@@ -83,13 +84,7 @@ public sealed partial class MainPresenter
         if (listed is { } current && current.SequenceEqual(names))
         {
             if (dotsChanged) RefreshDots();
-            // Same notes as shown: re-setting the list would stop playback and reload the transcript (caret jumps) after every
-            // processed file. Only pick up a transcript that was written meanwhile for the shown note.
-            if (sel != null && shownNote == sel && !transcriptDirty && ReadTranscript(sel) is { } text)
-            {
-                if (text != view.TranscriptText) SetTranscript(sel, text);
-                if (unreadableNote == sel) { unreadableNote = null; view.TranscriptReadOnly = false; }   // it can be read now
-            }
+            if (sel != null) PickUpTranscript(sel);
             UpdateHeader();
             UpdateListHeader();
             StartDurationScan(names);
@@ -98,10 +93,34 @@ public sealed partial class MainPresenter
         NoteRows.IsUnread = unread.IsUnread;
         NoteRows.IsStarred = IsStarred;
         SetNotes(names);
-        if (sel != null && names.Contains(sel)) view.SelectedNote = sel;
+        // The entries that stayed are not drawn anew: only when a mark of one of them changed.
+        if (marksBefore != null && names.Any(n => marksBefore.TryGetValue(n, out var marks) && marks != Marks(n))) RefreshRows();
+        if (sel != null && names.Contains(sel))
+        {
+            if (Selected != sel) view.SelectedNote = sel;
+            else if (shownNote != sel || HasAudio(sel) == shownOrphan) SelectionChanged();   // the page is empty (another folder), or the recording came or went
+            else
+            {
+                PickUpTranscript(sel);
+                if (!shownOrphan) LoadPeaks(sel);   // deleting another note stops a waveform that is still being read
+            }
+        }
         UpdateHeader();
         UpdateListHeader();
         StartDurationScan(names);
+    }
+
+    (bool Unread, NoteStatus? Status) Marks(string name) => (unread.IsUnread(name), NoteRows.Statuses.TryGetValue(name, out var s) ? s : null);
+
+    /// <summary>
+    /// Shows a transcript that was written meanwhile for the open note. Nothing else of the page is touched: choosing the note
+    /// again would stop playback and reload the transcript (the caret jumps) after every processed file.
+    /// </summary>
+    void PickUpTranscript(string name)
+    {
+        if (shownNote != name || transcriptDirty || ReadTranscript(name) is not { } text) return;
+        if (text != view.TranscriptText) SetTranscript(name, text);
+        if (unreadableNote == name) { unreadableNote = null; view.TranscriptReadOnly = false; }   // it can be read now
     }
 
     /// <summary>The open note was renamed by something else: its boxes belong to the new name, and what is typed in them stays.</summary>
@@ -126,7 +145,7 @@ public sealed partial class MainPresenter
     void SetNotes(List<string> names)
     {
         listed = names;
-        // Replacing the list clears the selection. With edits that were not saved the page stays as it is meanwhile:
+        // The window may clear the selection here. With edits that were not saved the page stays as it is meanwhile:
         // a look at the folder must neither ask about them nor take them away (RefreshList selects the note again).
         var keepPage = EditsPending;
         if (keepPage) refreshingDots = true;

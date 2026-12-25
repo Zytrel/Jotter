@@ -1,0 +1,59 @@
+package app.jotter.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class AppThemeTest {
+    @Test
+    fun `an installation from the dark-only time stays dark`() {
+        assertEquals(AppTheme.DARK, AppTheme.stored(null, hadSettings = true))
+    }
+
+    @Test
+    fun `a fresh installation follows the system`() {
+        assertEquals(AppTheme.SYSTEM, AppTheme.stored(null, hadSettings = false))
+    }
+
+    @Test
+    fun `a saved choice wins and an unknown one does not count`() {
+        assertEquals(AppTheme.LIGHT, AppTheme.stored(AppTheme.LIGHT, hadSettings = true))
+        assertEquals(AppTheme.SYSTEM, AppTheme.stored(AppTheme.SYSTEM, hadSettings = true))
+        assertEquals(AppTheme.DARK, AppTheme.stored("sepia", hadSettings = true))
+        assertEquals(AppTheme.SYSTEM, AppTheme.stored("sepia", hadSettings = false))
+    }
+
+    @Test
+    fun `only the system choice looks at the system`() {
+        assertTrue(AppTheme.isDark(AppTheme.DARK, systemDark = false))
+        assertFalse(AppTheme.isDark(AppTheme.LIGHT, systemDark = true))
+        assertTrue(AppTheme.isDark(AppTheme.SYSTEM, systemDark = true))
+        assertFalse(AppTheme.isDark(AppTheme.SYSTEM, systemDark = false))
+    }
+}
+
+class PanesTest {
+    @Test
+    fun `phones and narrow windows keep one pane`() {
+        assertFalse(Panes.twoPanes(360))
+        assertFalse(Panes.twoPanes(599))
+        assertTrue(Panes.twoPanes(600))
+    }
+
+    @Test
+    fun `the list takes two fifths within its limits`() {
+        assertEquals(280, Panes.listWidth(600))
+        assertEquals(320, Panes.listWidth(800))
+        assertEquals(360, Panes.listWidth(1280))
+        assertEquals(920, Panes.detailWidth(1280))
+    }
+
+    @Test
+    fun `settings stand side by side only where the right pane is wide`() {
+        assertFalse(Panes.settingsSideBySide(800))
+        assertTrue(Panes.settingsSideBySide(1280))
+        assertTrue(Panes.settingsSideBySide(1000))
+        assertFalse(Panes.settingsSideBySide(500))
+    }
+}

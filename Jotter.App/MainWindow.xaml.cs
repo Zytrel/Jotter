@@ -87,6 +87,8 @@ public partial class MainWindow : Window, IMainView
         TranscriptSaveBtn.Content = TitleSaveBtn.Content = Strings.Get("SaveChanges");
         RestoreAudio.ToolTip = Strings.Get("RestoreAudio");
         System.Windows.Automation.AutomationProperties.SetName(RestoreAudio, Strings.Get("RestoreAudio"));
+        DeleteBtn.ToolTip = Strings.Get("Delete");
+        System.Windows.Automation.AutomationProperties.SetName(DeleteBtn, Strings.Get("Delete"));
         BackBtn.ToolTip = Strings.Get("Back5"); ForwardBtn.ToolTip = Strings.Get("Forward5");
         SpeedBtn.ToolTip = Strings.Get("PlaybackSpeed");
         System.Windows.Automation.AutomationProperties.SetName(SpeedBtn, Strings.Get("PlaybackSpeed"));
@@ -399,16 +401,43 @@ public partial class MainWindow : Window, IMainView
     string IMainView.SearchText => SearchBox.Text;
     bool IMainView.UnreadOnly => UnreadFilter.IsChecked == true;
 
-    /// <summary>Shows these notes, grouped by day (today, yesterday, earlier).</summary>
+    // What the list shows. Its entries are changed one by one: handing the list box a new list builds every entry anew, takes the
+    // selection away and closes the open note for a moment, which showed as a flicker.
+    System.Collections.ObjectModel.ObservableCollection<string>? shown;
+    (DateTime Day, string Language) shownOn;   // what the headings were made for
+    const int MostSingleChanges = 50;          // more at once (another folder, a search): a new list is quicker
+
+    /// <summary>Shows these notes, grouped by day (today, yesterday, earlier). Entries that stay are not touched.</summary>
     void IMainView.SetNotes(List<string> names)
     {
-        var view = System.Windows.Data.CollectionViewSource.GetDefaultView(names);
-        if (view.GroupDescriptions.Count == 0) view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription(null, NoteRow.Group));
         // A list that is at the top stays there, so new recordings are in view; a list scrolled further down is left alone.
         var scroller = ScrollerOf(NotesList);
         var atTop = scroller is { VerticalOffset: < 1 };
-        NotesList.ItemsSource = names;
+        if (!ChangeNotes(names)) ReplaceNotes(new(names));
         if (atTop) scroller!.ScrollToTop();
+    }
+
+    /// <summary>Takes out and puts in single entries. False when the list has to be built anew.</summary>
+    bool ChangeNotes(List<string> names)
+    {
+        if (shown == null || shownOn != (DateTime.Today, Strings.Language)) return false;   // after midnight "Today" is "Yesterday"
+        var (had, wanted) = (shown.ToHashSet(), names.ToHashSet());
+        if (had.Count(n => !wanted.Contains(n)) + wanted.Count(n => !had.Contains(n)) > MostSingleChanges) return false;
+        if (!shown.Where(wanted.Contains).SequenceEqual(names.Where(had.Contains))) return false;   // another order
+        // The open note goes: the page is told before the list changes, not in the middle of it.
+        if (NotesList.SelectedItem is string open && !wanted.Contains(open)) NotesList.SelectedItem = null;
+        for (var i = shown.Count - 1; i >= 0; i--) if (!wanted.Contains(shown[i])) shown.RemoveAt(i);
+        for (var i = 0; i < names.Count; i++) if (!had.Contains(names[i])) shown.Insert(i, names[i]);
+        return true;
+    }
+
+    void ReplaceNotes(System.Collections.ObjectModel.ObservableCollection<string> names)
+    {
+        var view = System.Windows.Data.CollectionViewSource.GetDefaultView(names);
+        if (view.GroupDescriptions.Count == 0) view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription(null, NoteRow.Group));
+        shown = names;
+        shownOn = (DateTime.Today, Strings.Language);
+        NotesList.ItemsSource = names;
     }
 
     static ScrollViewer? ScrollerOf(DependencyObject parent)
@@ -518,6 +547,7 @@ public partial class MainWindow : Window, IMainView
     bool IMainView.CanPlay { set => PlayBtn.IsEnabled = value; }
     bool IMainView.CanSkip { set => BackBtn.IsEnabled = ForwardBtn.IsEnabled = SpeedBtn.IsEnabled = value; }
     bool IMainView.CanRetranscribe { set => RetranscribeBtn.IsEnabled = value; }
+    bool IMainView.CanDelete { set => DeleteBtn.IsEnabled = value; }
     bool IMainView.CanInfo { set => InfoBtn.IsEnabled = value; }
     float[]? IMainView.WavePeaks { get => Wave.Peaks; set => Wave.Peaks = value; }
     bool IMainView.WaveWorking { set => Wave.Working = value; }
@@ -547,6 +577,8 @@ public partial class MainWindow : Window, IMainView
     void TranscriptSave_Click(object sender, RoutedEventArgs e) => presenter.SaveTranscriptEdit();
     async void Retranscribe_Click(object sender, RoutedEventArgs e) => await presenter.RetranscribeSelectedAsync();
     async void Info_Click(object sender, RoutedEventArgs e) => await presenter.ShowInfoAsync();
+    async void Delete_Click(object sender, RoutedEventArgs e) => await presenter.DeleteSelectedAsync();
+
     /// <summary>The bin of a list entry.</summary>
     async void RowDelete_Click(object sender, RoutedEventArgs e)
     {

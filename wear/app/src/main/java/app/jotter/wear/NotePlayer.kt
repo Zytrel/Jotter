@@ -33,6 +33,10 @@ class NotePlayer(context: Context, private val file: File) {
     var failed by mutableStateOf(false)
         private set
 
+    /** The recording was played to its end and has not been started again since. */
+    var finished by mutableStateOf(false)
+        private set
+
     private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
@@ -68,6 +72,7 @@ class NotePlayer(context: Context, private val file: File) {
             p.start()
             playing = true
             failed = false
+            finished = false
         } catch (e: Exception) {
             fail()
         }
@@ -80,6 +85,7 @@ class NotePlayer(context: Context, private val file: File) {
             p.setDataSource(file.absolutePath)
             p.setOnCompletionListener {
                 stopped()
+                finished = true
                 positionMs = 0L   // the next start begins at the beginning again
             }
             p.setOnErrorListener { _, _, _ -> fail(); true }

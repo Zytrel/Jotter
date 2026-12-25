@@ -1,0 +1,53 @@
+package app.jotter.core
+
+/** The "Theme" setting of the phone app: follow the system, or always light or dark. */
+object AppTheme {
+    const val SYSTEM = "system"
+    const val LIGHT = "light"
+    const val DARK = "dark"
+    val ALL = listOf(SYSTEM, LIGHT, DARK)
+
+    /**
+     * The theme for what the settings hold: the [saved] choice when there is a valid one. Without one, an installation that
+     * already [hadSettings] is from the time the app was dark only and stays dark; a fresh one follows the system.
+     */
+    fun stored(saved: String?, hadSettings: Boolean): String = when {
+        saved in ALL -> saved!!
+        hadSettings -> DARK
+        else -> SYSTEM
+    }
+
+    /** Whether [theme] is the dark look while the system itself is dark or not ([systemDark]). */
+    fun isDark(theme: String, systemDark: Boolean) = when (theme) {
+        DARK -> true
+        LIGHT -> false
+        else -> systemDark
+    }
+}
+
+/**
+ * Where the app shows the list and the open note side by side (tablets, unfolded foldables, a phone held sideways) and how the
+ * room is shared. All sizes in dp of the app's window, so a split screen or a folded foldable gets the phone layout.
+ */
+object Panes {
+    /** From this window width on there are two panes. */
+    const val TWO_PANES_FROM = 600
+    private const val LIST_MIN = 280
+    private const val LIST_MAX = 360
+    /** The settings show their categories and the chosen page side by side when the right pane is at least this wide. */
+    private const val SETTINGS_SIDE_BY_SIDE_FROM = 640
+    /** The player has its buttons and the waveform in one row, as in the Windows app, when it is at least this wide. */
+    const val PLAYER_ROW_FROM = 560
+    /** The list's top bar has room for the feather beside the name from this width on. */
+    const val FEATHER_FROM = 340
+
+    fun twoPanes(windowWidth: Int) = windowWidth >= TWO_PANES_FROM
+
+    /** Width of the list pane: two fifths of the window, within limits that keep both sides usable. */
+    fun listWidth(windowWidth: Int) = (windowWidth * 2 / 5).coerceIn(LIST_MIN, LIST_MAX)
+
+    /** Width left for the note, the recording or the settings (the hairline between the panes not counted). */
+    fun detailWidth(windowWidth: Int) = windowWidth - listWidth(windowWidth)
+
+    fun settingsSideBySide(windowWidth: Int) = twoPanes(windowWidth) && detailWidth(windowWidth) >= SETTINGS_SIDE_BY_SIDE_FROM
+}

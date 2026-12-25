@@ -1,5 +1,12 @@
 package app.jotter.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import app.jotter.core.AppTheme
 import android.os.Build
 import app.jotter.core.OldRecordings
 import androidx.compose.ui.text.input.ImeAction
@@ -110,28 +117,35 @@ import java.time.format.FormatStyle
 /** Where the settings screens lead to. */
 enum class SettingsPage { Tuning, Processing, Files, Advanced, Cloud, About, ReleaseNotes }
 
-/** The settings categories. */
+/**
+ * The settings categories. With [selected] they stand beside the page they open (wide tablets): the open one is marked and
+ * the arrows are left out.
+ */
 @Composable
-fun SettingsHome(onOpen: (SettingsPage) -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        CategoryRow(Icons.Filled.Tune, R.string.settings_tuning, R.string.settings_tuning_summary) { onOpen(SettingsPage.Tuning) }
-        CategoryRow(Icons.Filled.GraphicEq, R.string.settings_processing, R.string.settings_processing_summary) { onOpen(SettingsPage.Processing) }
-        CategoryRow(Icons.Filled.Folder, R.string.settings_files, R.string.settings_files_summary) { onOpen(SettingsPage.Files) }
-        CategoryRow(Icons.Filled.Cloud, R.string.settings_cloud, R.string.settings_cloud_summary) { onOpen(SettingsPage.Cloud) }
-        CategoryRow(Icons.Filled.Build, R.string.settings_advanced, R.string.settings_advanced_summary) { onOpen(SettingsPage.Advanced) }
-        CategoryRow(Icons.Filled.Info, R.string.settings_about, R.string.settings_about_summary) { onOpen(SettingsPage.About) }
-        CategoryRow(Icons.AutoMirrored.Filled.ListAlt, R.string.release_notes, R.string.release_notes_summary) { onOpen(SettingsPage.ReleaseNotes) }
+fun SettingsHome(modifier: Modifier = Modifier, selected: SettingsPage? = null, onOpen: (SettingsPage) -> Unit) {
+    val beside = selected != null
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = if (beside) 8.dp else 0.dp)) {
+        CategoryRow(Icons.Filled.Tune, R.string.settings_tuning, R.string.settings_tuning_summary, beside, selected == SettingsPage.Tuning) { onOpen(SettingsPage.Tuning) }
+        CategoryRow(Icons.Filled.GraphicEq, R.string.settings_processing, R.string.settings_processing_summary, beside, selected == SettingsPage.Processing) { onOpen(SettingsPage.Processing) }
+        CategoryRow(Icons.Filled.Folder, R.string.settings_files, R.string.settings_files_summary, beside, selected == SettingsPage.Files) { onOpen(SettingsPage.Files) }
+        CategoryRow(Icons.Filled.Cloud, R.string.settings_cloud, R.string.settings_cloud_summary, beside, selected == SettingsPage.Cloud) { onOpen(SettingsPage.Cloud) }
+        CategoryRow(Icons.Filled.Build, R.string.settings_advanced, R.string.settings_advanced_summary, beside, selected == SettingsPage.Advanced) { onOpen(SettingsPage.Advanced) }
+        CategoryRow(Icons.Filled.Info, R.string.settings_about, R.string.settings_about_summary, beside, selected == SettingsPage.About) { onOpen(SettingsPage.About) }
+        CategoryRow(Icons.AutoMirrored.Filled.ListAlt, R.string.release_notes, R.string.release_notes_summary, beside, selected == SettingsPage.ReleaseNotes) { onOpen(SettingsPage.ReleaseNotes) }
     }
 }
 
 @Composable
-private fun CategoryRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: Int, summary: Int, onClick: () -> Unit) {
+private fun CategoryRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: Int, summary: Int, beside: Boolean, selected: Boolean, onClick: () -> Unit) {
+    // The mark fades from one category to the next.
+    val mark by animateColorAsState(SelectedRow.copy(alpha = if (selected) 1f else 0f), label = "category")
     ListItem(
         headlineContent = { Text(stringResource(title)) },
         supportingContent = { Text(stringResource(summary)) },
-        leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
-        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
-        modifier = Modifier.clickable(onClick = onClick),
+        leadingContent = { Icon(icon, null, tint = Gold) },
+        trailingContent = if (beside) null else { { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) } },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clip(RoundedCornerShape(if (beside) 12.dp else 0.dp)).background(mark).clickable(onClick = onClick),
     )
 }
 
@@ -355,6 +369,15 @@ fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit) {
 fun AdvancedSettings(state: UiState, vm: MainViewModel) {
     val s = state.settings
     Page {
+        Choice(
+            stringResource(R.string.theme), s.theme,
+            listOf(
+                AppTheme.SYSTEM to stringResource(R.string.theme_system),
+                AppTheme.LIGHT to stringResource(R.string.theme_light),
+                AppTheme.DARK to stringResource(R.string.theme_dark),
+            ),
+        ) { v -> vm.updateSettings { it.copy(theme = v) } }
+        HorizontalDivider()
         SwitchRow(stringResource(R.string.dim_screen), s.dimScreen, stringResource(R.string.dim_screen_note)) { v -> vm.updateSettings { it.copy(dimScreen = v) } }
         SwitchRow(stringResource(R.string.audio_loss_check), s.audioLossCheck, stringResource(R.string.audio_loss_note)) { v -> vm.updateSettings { it.copy(audioLossCheck = v) } }
         SwitchRow(stringResource(R.string.background_playback), s.backgroundPlayback, stringResource(R.string.background_playback_note)) { v -> vm.updateSettings { it.copy(backgroundPlayback = v) } }
@@ -536,7 +559,8 @@ fun SwitchRow(label: String, checked: Boolean, supporting: String? = null, enabl
             Text(label)
             if (supporting != null) Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked, onChange, enabled = enabled)
+        // The gold of the record button in both themes; the knob takes the color of the page.
+        Switch(checked, onChange, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = Gold, checkedThumbColor = MaterialTheme.colorScheme.surface))
     }
 }
 

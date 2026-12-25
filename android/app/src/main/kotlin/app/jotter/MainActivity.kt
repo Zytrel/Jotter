@@ -8,7 +8,16 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import android.content.res.Resources
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import app.jotter.core.AppTheme
 import app.jotter.ui.JotterTheme
+import app.jotter.ui.isDarkTheme
 import app.jotter.widget.Widgets
 
 class MainActivity : ComponentActivity() {
@@ -40,10 +49,33 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Always dark, so the system bar icons stay light.
-        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         if (savedInstanceState == null) takeLaunch(intent)
-        setContent { JotterTheme { JotterApp(vm) } }
+        setContent {
+            val state by vm.state.collectAsState()
+            val theme = state.settings.theme
+            val dark = isDarkTheme(theme)
+            // The icons of the system bars are light on dark and dark on light; the window behind the app has the app's color,
+            // so nothing else shows through while it is resized or turned.
+            DisposableEffect(dark) {
+                val bars = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(bars, bars)
+                window.setBackgroundDrawable(ColorDrawable(if (dark) DARK_WINDOW else LIGHT_WINDOW))
+                onDispose { }
+            }
+            // The next start shows its launch screen in the chosen theme (Android 12 and later; Android remembers it).
+            LaunchedEffect(theme) {
+                if (Build.VERSION.SDK_INT >= 31) {
+                    splashScreen.setSplashScreenTheme(
+                        when (theme) {
+                            AppTheme.LIGHT -> R.style.Theme_Jotter_Launch_Light
+                            AppTheme.DARK -> R.style.Theme_Jotter_Launch_Dark
+                            else -> Resources.ID_NULL   // follows the system
+                        },
+                    )
+                }
+            }
+            JotterTheme(theme) { JotterApp(vm) }
+        }
     }
 
     override fun onStart() {
@@ -54,3 +86,7 @@ class MainActivity : ComponentActivity() {
         vm.onScreen(true)   // from here on a look at Drive every 2 minutes
     }
 }
+
+// The backgrounds of the two themes (ui/Theme.kt), for the window behind the app.
+private const val DARK_WINDOW = 0xFF1B1D20.toInt()
+private const val LIGHT_WINDOW = 0xFFF6F6F7.toInt()
