@@ -26,6 +26,30 @@ object WatchErase {
         Request(id, OffsetDateTime.parse(o["startedAt"]!!.jsonPrimitive.content).toLocalDateTime())
     }.getOrNull()
 
+    /**
+     * A request as the phone notes it until it is carried out: when it came and from which watch. One the phone cannot carry
+     * out yet ([Step.Wait]) stays noted. The watch says it again while it still stands, and the note is then written anew; one
+     * that was not said again for [NOTED_MS] does not stand any more. Without that limit a deletion the watch has given up
+     * or forgotten (its app was set up anew) would be carried out weeks later, by the next request for another recording.
+     */
+    data class Noted(val at: Long, val node: String, val request: Request) {
+        fun stands(now: Long) = now - at <= NOTED_MS
+    }
+
+    const val NOTED_MS = 24 * 60 * 60 * 1000L
+
+    /** What is kept for a request with this [payload] that came from [node] at [at]. */
+    fun note(at: Long, node: String, payload: String) = "$at\n$node\n$payload"
+
+    /** Reads what [note] wrote for the request [id]; null for anything else. */
+    fun noted(id: String, value: String): Noted? {
+        val parts = value.split('\n', limit = 3)
+        if (parts.size != 3) return null
+        val at = parts[0].toLongOrNull() ?: return null
+        val request = parse(parts[2])?.takeIf { it.id == id } ?: return null
+        return Noted(at, parts[1], request)
+    }
+
     enum class Step {
         /** Delete the file [WatchCopy.name], the way a deletion by hand in the app does. */
         Delete,

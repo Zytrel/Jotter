@@ -40,6 +40,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: the note list no longer jerks when you click a star.
 - Windows: the waveform of a note now also shows while Jotter is transcribing. Until now it only appeared after the run.
 - Windows: a transcript saved with "Save changes" and a new title for a note without recording go to Google Drive right away, also with "Manual only". They used to wait for the next look at Drive.
+- Android: the recordings no longer all turn unread after the audio folder could not be read for a moment.
 
 ## 1.1.4-Alpha2 (2026-12-24)
 

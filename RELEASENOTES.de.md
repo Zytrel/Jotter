@@ -40,6 +40,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: Die Notizliste zuckt beim Klick auf einen Stern nicht mehr.
 - Windows: Die Wellenform einer Notiz erscheint jetzt auch, während Jotter transkribiert. Bisher kam sie erst nach dem Durchlauf.
 - Windows: Ein mit „Änderungen speichern“ gespeichertes Transkript und ein neuer Titel für eine Notiz ohne Aufnahme gehen sofort zu Google Drive, auch bei „Nur manuell“. Bisher warteten sie auf den nächsten Blick in Drive.
+- Android: Die Aufnahmen werden nicht mehr alle ungelesen, nachdem der Audio-Ordner einen Moment lang nicht lesbar war.
 
 ## 1.1.4-Alpha2 (2026-12-24)
 

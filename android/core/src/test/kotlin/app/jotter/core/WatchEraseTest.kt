@@ -3,7 +3,9 @@ package app.jotter.core
 import java.time.LocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class WatchEraseTest {
     private val request = WatchErase.Request("3f2b7c0e-6c1f", LocalDateTime.of(2026, 12, 24, 9, 2, 41))
@@ -19,6 +21,24 @@ class WatchEraseTest {
         assertNull(WatchErase.parse("""{"v":1,"id":"../x","startedAt":"2026-12-24T09:02:41+01:00"}"""))
         assertNull(WatchErase.parse("""{"v":1,"id":"3f2b7c0e-6c1f","startedAt":"yesterday"}"""))
         assertNull(WatchErase.parse("3f2b7c0e-6c1f"))
+    }
+
+    @Test fun aRequestIsNotedWithItsTimeAndItsWatch() {
+        val payload = """{"v":1,"id":"3f2b7c0e-6c1f","startedAt":"2026-12-24T09:02:41+01:00"}"""
+        val value = WatchErase.note(1_000, "watch", payload)
+        assertEquals(WatchErase.Noted(1_000, "watch", request), WatchErase.noted(request.id, value))
+        assertNull(WatchErase.noted("another-id-1", value))            // noted under an id it is not for
+        assertNull(WatchErase.noted(request.id, "watch\n$payload"))     // without its time
+        assertNull(WatchErase.noted(request.id, "soon\nwatch\n$payload"))
+        assertNull(WatchErase.noted(request.id, "1000\nwatch\nnothing"))
+    }
+
+    @Test fun aRequestTheWatchDidNotSayAgainForADayDoesNotStand() {
+        val noted = WatchErase.Noted(1_000_000, "watch", request)
+        assertTrue(noted.stands(1_000_000))
+        assertTrue(noted.stands(1_000_000 + WatchErase.NOTED_MS))
+        assertFalse(noted.stands(1_000_001 + WatchErase.NOTED_MS))
+        assertTrue(noted.stands(999_000))   // the clock was set back a little: it came just now
     }
 
     @Test fun theRecordingTheWatchDeletedIsDeletedHere() {
