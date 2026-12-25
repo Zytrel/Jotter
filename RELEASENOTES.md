@@ -8,10 +8,6 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ## Unreleased
 
-### Changed
-
-- Watch: at the end of a recording the ring in the player softly runs out at the top instead of jumping back.
-
 ### Fixed
 
 - Windows: the note list no longer flickers when a recording is deleted, added or renamed, and the open note stays as it is meanwhile.
@@ -44,6 +40,8 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Watch: with "Full sync", the phone sends titles and transcripts of many recordings bundled in a few messages instead of one per recording, so the first listing arrives faster. Needs the new phone and watch app; with only one of them updated it works as before.
 - Watch: the bin beside the record button is gold again, in the app and on the tile; it is red only where it asks to be confirmed.
 - Windows and Android: the bars of the waveform are softly shaded: full in the middle, fading out towards the top and bottom. Quiet parts stay as visible as before.
+- Watch: at the end of a recording the ring in the player softly runs out at the top instead of jumping back.
+- Watch: while the audio comes from the phone, the circling ring now flows into the position ring when playback starts instead of vanishing.
 
 ### Fixed
 
