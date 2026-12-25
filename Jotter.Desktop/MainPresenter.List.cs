@@ -50,7 +50,8 @@ public sealed partial class MainPresenter
     readonly Dictionary<string, (DateTime Written, string Text)> searchTexts = new();   // transcripts read for the search, by note name
     List<string>? listed;   // the notes the list shows
 
-    void RefreshList()
+    /// <param name="readLengths">false while new recordings may still be being written: their length is read with the next look at the folder.</param>
+    void RefreshList(bool readLengths = true)
     {
         var sel = Selected;
         if (!AudioFolder.IsUsable(folder))
@@ -88,7 +89,7 @@ public sealed partial class MainPresenter
             if (sel != null) PickUpTranscript(sel);
             UpdateHeader();
             UpdateListHeader();
-            StartDurationScan(names);
+            if (readLengths) StartDurationScan(names);
             return;
         }
         NoteRows.IsUnread = unread.IsUnread;
@@ -108,7 +109,7 @@ public sealed partial class MainPresenter
         }
         UpdateHeader();
         UpdateListHeader();
-        StartDurationScan(names);
+        if (readLengths) StartDurationScan(names);
     }
 
     (bool Unread, NoteStatus? Status) Marks(string name) => (unread.IsUnread(name), NoteRows.Statuses.TryGetValue(name, out var s) ? s : null);

@@ -696,6 +696,65 @@ public class MainPresenterTests : IDisposable
         Assert.Equal([Milk], view.Notes);   // the open note does not vanish under the cursor
     });
 
+    TestTimer ArrivedTimer => ui.Timer(TimeSpan.FromSeconds(1));
+
+    [Fact] public void A_new_recording_in_the_folder_is_listed_at_once_and_processed_only_after_the_quiet_time() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        await StartAsync();
+        Note("2026-12-05 0900", transcript: null);
+        await TestUi.Until(() => ArrivedTimer.IsEnabled, "the new recording to be noticed");
+        ArrivedTimer.Fire();
+        Assert.Equal(["2026-12-05 0900", Dentist], view.Notes);
+        Assert.False(ArrivedTimer.IsEnabled);
+        Assert.True(ui.Timer(TimeSpan.FromSeconds(15)).IsEnabled);   // the processing still waits
+        Assert.Contains("2026-12-05 0900.m4a", Files());
+    });
+
+    [Fact] public void A_new_recording_is_listed_while_a_run_transcribes_another_one() => ui.Run(async () =>
+    {
+        var heard = new TaskCompletionSource();
+        var asked = false;
+        platform.Helper = () => new HostedModelTests.FakeHost(async (_, _, _) =>
+        {
+            asked = true;
+            await heard.Task;
+            return new HostMessage { Op = "result", Text = "Call the dentist tomorrow morning.", Model = nameof(GgmlType.Small) };
+        });
+        settings.AutoTranscribe = true;
+        Note("2026-12-03 0505", transcript: null);
+        var run = Create().LoadedAsync();
+        await TestUi.Until(() => asked, "the transcription to begin");
+        Note("2026-12-05 0900", transcript: null);
+        await TestUi.Until(() => ArrivedTimer.IsEnabled, "the new recording to be noticed");
+        // The first one may have started the timer too: until the second one was noticed, the look finds nothing of it.
+        await TestUi.Until(() => { ArrivedTimer.Fire(); return view.Notes.Contains("2026-12-05 0900"); }, "the new recording in the list");
+        Assert.False(run.IsCompleted);
+        heard.SetResult();
+        await run;
+    });
+
+    [Fact] public void A_Drive_sync_lists_what_it_brings_at_its_end() => ui.Run(async () =>
+    {
+        WithDrive();
+        Note(Dentist);
+        var p = await StartAsync();
+        var gate = new TaskCompletionSource<string>();
+        slowDrive = gate.Task;
+        var run = p.ScanAndProcessAsync();
+        await TestUi.Until(() => view.DriveBusy, "the sync to begin");
+        Note(Milk);
+        await TestUi.Until(() => ArrivedTimer.IsEnabled, "the new recording to be noticed");
+        ArrivedTimer.Fire();
+        Assert.Equal([Dentist], view.Notes);
+        Assert.True(ArrivedTimer.IsEnabled);   // looks again
+        gate.SetResult("token");
+        await run;
+        ArrivedTimer.Fire();
+        Assert.Equal([Milk, Dentist], view.Notes);
+        Assert.False(ArrivedTimer.IsEnabled);
+    });
+
     [Fact] public void The_star_filter_shows_starred_notes_and_goes_with_the_other_filters() => ui.Run(async () =>
     {
         Note(Dentist, "Ask about the appointment.");

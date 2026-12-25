@@ -290,7 +290,7 @@ public sealed partial class MainPresenter
             onStart: (index, total, path) => { curIndex = index; curTotal = total; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Transcribing)); },
             onNewProcessed: _ => { if (!IsVisible) { hiddenProcessed++; SetBadge(true); } },
             onError: _ => MarkFailed(),
-            afterEach: RefreshList,
+            afterEach: () => RefreshList(),
             collect: svc.Collect,
             onFinishStart: (index, total, path) => { curIndex = index; curTotal = total; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Titling)); },
             kept: heardStore);

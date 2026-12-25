@@ -53,6 +53,8 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             if (isRetry) _received.tryEmit(Unit)
             return Result.success()
         }
+        // The list widgets show the new recording now, not only after its transcription and the Drive sync.
+        if (!isRetry) runCatching { WidgetNotes.refresh(applicationContext) }
         // The view model also lives while the app is minimized and reacts to [received] too: the lock keeps the two from
         // processing (and paying for) the same recording at once, and what is listed below is what the other one left.
         return processLock.withLock { process() }.also {
