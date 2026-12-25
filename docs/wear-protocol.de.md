@@ -70,7 +70,7 @@ Der Menüeintrag "Aufnahmen" (nur vorhanden, solange Aufnahmen auf der Uhr liege
 
 ## Bearbeitete Aufnahmen zurück auf die Uhr
 
-Standardmäßig aus: **Bearbeitete Aufnahmen zurück auf die Uhr** in den erweiterten Einstellungen am Handy. Ersetzt wird die Kopie, die die Uhr behalten hat (**Nach Sync löschen** aus), wenn die Datei dieser Aufnahme am Handy nicht mehr den Inhalt hat, der auf der Uhr liegt, egal ob sie am Handy bearbeitet wurde oder die Änderung über Drive kam.
+Am Handy gibt es dafür keinen Schalter: Ob eine Uhr Aufnahmen behält, stellt man an der Uhr ein. Ersetzt wird die Kopie, die die Uhr behalten hat (**Nach Sync löschen** aus), wenn die Datei dieser Aufnahme am Handy nicht mehr den Inhalt hat, der auf der Uhr liegt, egal ob sie am Handy bearbeitet wurde oder die Änderung über Drive kam.
 
 Das Handy merkt sich zu jeder empfangenen Aufnahme die `id`, den Uhr-Knoten, den Audioordner, den Dateinamen samt Umbenennungen und die SHA-256-Prüfsumme der Aufnahme auf der Uhr. Es sendet das Audio erst, wenn die Uhr danach fragt.
 
@@ -78,7 +78,7 @@ Die Zuordnung gilt für den Ordner, in dem das Handy die Aufnahme speichert. Das
 
 Alles aus diesem und dem nächsten Abschnitt geht nur an eine Uhr, die erreichbar ist und die Capability `jotter_watch_copies` deklariert (`CapabilityClient.getCapability("jotter_watch_copies", FILTER_REACHABLE)`). Eine ältere Uhr-App beantwortet diese Nachrichten nicht, eine Uhr außer Reichweite kann es nicht: Ohne die Prüfung würde das Handy bei jedem Nachsehen alles neu lesen und senden. Das Handy merkt sich außerdem, was es zu einer Datei ermittelt hat (SHA-256 des Audios, Inhalt der Textnachricht), zusammen mit Größe und Zeit der Datei, und liest beim Nachsehen nur Dateien, die sich geändert haben.
 
-Das Handy meldet sich nur bei einem echten Unterschied bei der Uhr. Es sieht nach, wenn sich am Handy Titel, Transkript oder Audio geändert haben (eine Uhr-Aufnahme wurde verarbeitet, eine Bearbeitung in der App, ein Drive-Abgleich, der eine Aufnahme, einen Namen oder ein Transkript gebracht hat), wenn die Option oben eingeschaltet wird und wenn die Uhr mit `check` darum bittet; nicht beim Start der App, beim Aktualisieren der Liste oder nach einem Drive-Abgleich ohne solche Änderung. Beim Nachsehen vergleicht es zuerst eine Auflistung des Audioordners mit dem, was die Uhren bestätigt haben. Zeigt die keinen Unterschied, endet es dort: keine Suche nach der Uhr, keine Nachricht.
+Das Handy meldet sich nur bei einem echten Unterschied bei der Uhr. Es sieht nach, wenn sich am Handy Titel, Transkript oder Audio geändert haben (eine Uhr-Aufnahme wurde verarbeitet, eine Bearbeitung in der App, ein Drive-Abgleich, der eine Aufnahme, einen Namen oder ein Transkript gebracht hat) und wenn die Uhr mit `check` darum bittet; nicht beim Start der App, beim Aktualisieren der Liste oder nach einem Drive-Abgleich ohne solche Änderung. Beim Nachsehen vergleicht es zuerst eine Auflistung des Audioordners mit dem, was die Uhren bestätigt haben. Zeigt die keinen Unterschied, endet es dort: keine Suche nach der Uhr, keine Nachricht.
 
 | Pfad | Richtung | Art | Inhalt |
 |---|---|---|---|

@@ -82,8 +82,6 @@ data class JotterSettings(
     val pauseOthersPlaying: Boolean = true,
     /** Ask other apps to pause their audio while recording. */
     val pauseOthersRecording: Boolean = false,
-    /** Send an edited recording back to the watch when the watch kept it ([WatchReturn]). */
-    val watchReturn: Boolean = false,
     /** How often the app looks at Google Drive while it is on screen, in minutes; 0 = only when asked (see [app.jotter.core.DrivePolls]). */
     val drivePollOpen: Int = app.jotter.core.DrivePolls.OPEN_DEFAULT,
     /** How often it syncs with Google Drive in the background, in minutes; 0 = not at all. */
@@ -173,7 +171,6 @@ class SettingsStore(context: Context) {
         pauseOnCall = prefs.getBoolean("pauseOnCall", true),
         pauseOthersPlaying = prefs.getBoolean("pauseOthersPlaying", true),
         pauseOthersRecording = prefs.getBoolean("pauseOthersRecording", false),
-        watchReturn = prefs.getBoolean("watchReturn", false),
         drivePollOpen = app.jotter.core.DrivePolls.open(prefs.getInt("drivePollOpen", app.jotter.core.DrivePolls.OPEN_DEFAULT)),
         drivePollBackground = app.jotter.core.DrivePolls.background(prefs.getInt("drivePollBackground", app.jotter.core.DrivePolls.BACKGROUND_DEFAULT)),
     )
@@ -222,7 +219,6 @@ class SettingsStore(context: Context) {
             .putBoolean("pauseOnCall", s.pauseOnCall)
             .putBoolean("pauseOthersPlaying", s.pauseOthersPlaying)
             .putBoolean("pauseOthersRecording", s.pauseOthersRecording)
-            .putBoolean("watchReturn", s.watchReturn)
             .putInt("drivePollOpen", s.drivePollOpen)
             .putInt("drivePollBackground", s.drivePollBackground)
             .apply()
