@@ -40,6 +40,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows und Android: Titel kommen nicht mehr als zusammengeklebte Wörter wie „WearAndroidListSync“, in einer anderen Sprache als die Notiz oder als Aufzählung ihres ganzen Inhalts. Vorhandene Titel bleiben, wie sie sind.
 - Windows: Aufnahmen, die du löschst, während sie noch auf ihr Transkript warten, beenden den Lauf nicht mehr mit einem Fehler. Sie werden ausgelassen und nur im Log vermerkt.
 - Windows: Das Fenster mit den Google-Drive-Einstellungen blitzt beim Öffnen nicht mehr weiß auf.
+- Windows: Das Fenster blitzt beim ersten Start von Jotter nicht mehr weiß auf.
 - Windows: das normale Tray-Symbol blitzt beim goldenen Blenden der Feder nicht mehr auf; auch die Symbole mit dem grünen Punkt haben wieder saubere Kanten.
 - Windows: Ein Transkript, das ein anderes Programm geöffnet hält, beendet Jotter beim Auswählen der Notiz nicht mehr. Es erscheint, sobald es lesbar ist.
 - Windows: Die Statuszeile zeigt sofort „aus“, wenn Auto-Transkription während eines Laufs abgeschaltet wird.
