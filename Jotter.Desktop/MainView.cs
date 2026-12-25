@@ -110,6 +110,7 @@ public interface IMainView
     /// <summary>The ±5 s buttons and the speed button.</summary>
     bool CanSkip { set; }
     bool CanRetranscribe { set; }
+    bool CanDelete { set; }
     bool CanInfo { set; }
     /// <summary>The loudness outline of the recording; null while it is not measured.</summary>
     float[]? WavePeaks { get; set; }

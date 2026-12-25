@@ -128,7 +128,7 @@ public class MainPresenterTests : IDisposable
         Assert.Equal("Call the dentist tomorrow.", view.TranscriptText);
         Assert.Equal("2026-12-03  ·  05:05  ·  1:15", view.MetaText);
         Assert.Equal(TimeSpan.FromSeconds(75), view.Total);
-        Assert.True(view.CanPlay && view.CanSkip && view.CanInfo && view.CanRetranscribe);
+        Assert.True(view.CanPlay && view.CanSkip && view.CanDelete && view.CanInfo && view.CanRetranscribe);
         // The outline of the recording is measured in the background.
         await TestUi.Until(() => view.WavePeaks != null, "the waveform is shown");
         Assert.NotNull(view.AudioActions);
