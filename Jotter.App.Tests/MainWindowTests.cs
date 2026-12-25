@@ -234,9 +234,11 @@ public class MainWindowTests(WpfApp app)
         var guarded = Run(200);
         TranscriptMarks.AlwaysWalk = true;
         Run(5);
+        (TranscriptMarks.ProbeMs, TranscriptMarks.WalkMs, TranscriptMarks.Short, TranscriptMarks.Long) = (0, 0, 0, 0);
         var walked = Run(40);
         TranscriptMarks.AlwaysWalk = false;
-        Assert.Fail($"MEASURED per layout pass in microseconds: no marks {plain:0.0}, 8 marks ({inSight} in sight) left where they are {guarded:0.0}, placed anew {walked:0.0}");
+        var detail = $"probes {TranscriptMarks.ProbeMs / 40:0.00} ms, walk {TranscriptMarks.WalkMs / 40:0.00} ms, on one line {TranscriptMarks.Short / 40}, wrapping {TranscriptMarks.Long / 40}, box {w.TranscriptBox.ActualWidth:0}x{w.TranscriptBox.ActualHeight:0}, ends {TranscriptMarks.Seen}";
+        Assert.Fail($"MEASURED per layout pass in microseconds: no marks {plain:0.0}, 8 marks ({inSight} in sight) left where they are {guarded:0.0}, placed anew {walked:0.0}; {detail}");
     });
 
     [Fact] public void A_transcript_held_by_another_program_does_not_end_the_app() => app.Run(async () =>

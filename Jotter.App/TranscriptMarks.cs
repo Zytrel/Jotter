@@ -127,6 +127,7 @@ public sealed class TranscriptMarks : FrameworkElement
     const int AskAgainAfter = 250;
 
     internal static bool AlwaysWalk;   // TEMPORARY, for one measurement on the CI
+    internal static double ProbeMs, WalkMs; internal static int Short, Long; internal static string Seen = "";
 
     /// <summary>How often the passages were placed anew (for the tests).</summary>
     internal int Walks { get; private set; }
@@ -147,6 +148,7 @@ public sealed class TranscriptMarks : FrameworkElement
         var now = Environment.TickCount64;
         if (!AlwaysWalk && scene == placedIn && now - askedAt < AskAgainAfter) return;
         askedAt = now;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var ends = new List<Ends>(passages.Count);
         foreach (var p in passages)
         {
@@ -157,6 +159,8 @@ public sealed class TranscriptMarks : FrameworkElement
         if (!AlwaysWalk && scene == placedIn && ends.SequenceEqual(placedEnds)) return;
         (placedIn, placedEnds) = (scene, ends);
         Walks++;
+        ProbeMs += clock.Elapsed.TotalMilliseconds; clock.Restart();
+        Seen = string.Join(" | ", ends.Select(e => $"{e.First.Top:0.#},{e.First.X:0.#},{e.First.Height:0.#} > {e.Last.Top:0.#},{e.Last.X:0.#},{e.Last.Height:0.#}"));
 
         var placed = new List<Piece>();
         for (var i = 0; i < ends.Count; i++)
@@ -166,7 +170,8 @@ public sealed class TranscriptMarks : FrameworkElement
             var (from, last) = ends[i];
             if (from.Top > box.ActualHeight) break;
             // On one line, as most are: where it begins and ends says it all.
-            if (Math.Abs(last.Top - from.Top) <= 1 && !char.IsWhiteSpace(text[p.End - 1])) { Add(i, from, last); continue; }
+            if (Math.Abs(last.Top - from.Top) <= 1 && !char.IsWhiteSpace(text[p.End - 1])) { Add(i, from, last); Short++; continue; }
+            Long++;
             var to = from;
             for (var c = p.Start; c < p.End; c++)
             {
@@ -178,6 +183,7 @@ public sealed class TranscriptMarks : FrameworkElement
             }
             Add(i, from, to);
         }
+        WalkMs += clock.Elapsed.TotalMilliseconds;
         if (placed.SequenceEqual(pieces)) return;
         pieces = placed;
         Draw();
