@@ -59,6 +59,8 @@ data class JotterSettings(
     /** Deleted recordings go to the "Recently deleted" folder first. */
     val trash: Boolean = true,
     val trashDays: Int = 30,
+    /** Ask before a note is deleted by hand. "Don't ask again" in that question switches this off. */
+    val confirmDelete: Boolean = true,
     /** Remove recordings older than [deleteOldValue] [deleteOldUnit] (starred ones stay). Shared between the devices through Drive ([app.jotter.core.OldRule]). */
     val deleteOld: Boolean = false,
     val deleteOldValue: Int = 1,
@@ -169,6 +171,7 @@ class SettingsStore(context: Context) {
         trimSilence = prefs.getBoolean("trimSilence", false),
         trash = prefs.getBoolean("trash", true),
         trashDays = prefs.getInt("trashDays", 30).coerceIn(1, 365),
+        confirmDelete = prefs.getBoolean("confirmDelete", true),
         deleteOld = prefs.getBoolean("deleteOld", false) && app.jotter.core.OldRecordings.isValid(prefs.getInt("deleteOldValue", 1), prefs.getString("deleteOldUnit", null) ?: app.jotter.core.OldRecordings.YEARS),
         deleteOldUnit = prefs.getString("deleteOldUnit", null)?.takeIf { it in app.jotter.core.OldRecordings.UNITS } ?: app.jotter.core.OldRecordings.YEARS,
         deleteOldValue = app.jotter.core.OldRecordings.clamp(prefs.getInt("deleteOldValue", 1), prefs.getString("deleteOldUnit", null)?.takeIf { it in app.jotter.core.OldRecordings.UNITS } ?: app.jotter.core.OldRecordings.YEARS),
@@ -223,6 +226,7 @@ class SettingsStore(context: Context) {
             .putBoolean("trimSilence", s.trimSilence)
             .putBoolean("trash", s.trash)
             .putInt("trashDays", s.trashDays)
+            .putBoolean("confirmDelete", s.confirmDelete)
             .putBoolean("deleteOld", s.deleteOld)
             .putInt("deleteOldValue", s.deleteOldValue)
             .putString("deleteOldUnit", s.deleteOldUnit)
