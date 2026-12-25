@@ -29,6 +29,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: the list of recordings is there right away when the app starts, instead of filling in after a moment. What changed while the app was closed shows a moment later.
 - Watch: with "Full sync" and many recordings, the list is rebuilt faster after a change, for example when the player closes.
 - Watch: with "Full sync", the phone sends titles and transcripts of many recordings bundled in a few messages instead of one per recording, so the first listing arrives faster. Needs the new phone and watch app; with only one of them updated it works as before.
+- Watch: the bin beside the record button is gold again, in the app and on the tile; it is red only where it asks to be confirmed.
 
 ### Fixed
 

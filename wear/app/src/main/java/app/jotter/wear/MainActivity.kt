@@ -686,7 +686,8 @@ private fun MainContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            SideButton(R.drawable.ic_delete_outline, R.string.discard, danger = true) { confirmDiscard = true }
+            // Gold like its neighbours; the bin turns red only where it asks to be confirmed.
+            SideButton(R.drawable.ic_delete_outline, R.string.discard) { confirmDiscard = true }
             RoundButton(
                 if (state.paused) R.drawable.ic_play else R.drawable.ic_pause,
                 if (state.paused) R.string.resume else R.string.pause,
@@ -775,7 +776,7 @@ private fun RoundButton(icon: Int, description: Int, size: Int, iconSize: Int, p
 
 /**
  * The small buttons beside the big one and under a question, made like the player's volume buttons: a dark disc with a fine
- * rim and a soft shadow that sinks a little when pressed. [danger] is for throwing something away: rim and icon in a quiet red.
+ * rim and a soft shadow that sinks a little when pressed. [danger] is for confirming that something is thrown away: rim and icon in a quiet red.
  */
 @Composable
 private fun SideButton(icon: Int, description: Int, danger: Boolean = false, onClick: () -> Unit) {
@@ -807,7 +808,7 @@ private fun SideButton(icon: Int, description: Int, danger: Boolean = false, onC
         Icon(
             painter = painterResource(icon),
             contentDescription = null,
-            modifier = Modifier.size(if (danger) 20.dp else 22.dp),
+            modifier = Modifier.size(if (icon == R.drawable.ic_delete_outline) 20.dp else 22.dp),
             tint = if (danger) Discard else GoldText,
         )
     }
