@@ -29,12 +29,13 @@ object OldCleaner {
     /** The setting changed: the next opportunity is taken, not the one a day later. */
     fun dueNow(context: Context) = prefs(context).edit().remove(LAST).apply()
 
-    private fun entries(notes: List<Note>) = notes.map { OldRecordings.Entry(it.baseName, it.modifiedAt) }
+    private fun entries(notes: List<Note>, dates: Map<String, LocalDateTime>) =
+        notes.map { OldRecordings.Entry(it.baseName, it.modifiedAt, dates[it.baseName.lowercase()]) }
 
-    /** The recordings a period of [value] [unit] would remove now; null when that period is not usable. */
-    fun find(store: NoteStore, value: Int, unit: String, stars: Stars): OldRecordings.Found? {
+    /** The recordings a period of [value] [unit] would remove now; null when that period is not usable. [dates]: see DriveManager.recordedDates. */
+    fun find(store: NoteStore, value: Int, unit: String, stars: Stars, dates: Map<String, LocalDateTime>): OldRecordings.Found? {
         val cutoff = OldRecordings.cutoff(value, unit, LocalDateTime.now()) ?: return null
-        return OldRecordings.find(entries(store.list()), cutoff, stars::isStarred)
+        return OldRecordings.find(entries(store.list(), dates), cutoff, stars::isStarred)
     }
 
     @Volatile private var left: Set<String> = emptySet()
@@ -44,11 +45,11 @@ object OldCleaner {
      * takes at its next turn. They are left as they are (nothing is transcribed only to be removed right after), and the
      * clean-up is asked for at the next opportunity. Empty while the option is off.
      */
-    fun leaves(context: Context, settings: JotterSettings, notes: List<Note>): Set<String> {
+    fun leaves(context: Context, settings: JotterSettings, notes: List<Note>, dates: () -> Map<String, LocalDateTime>): Set<String> {
         if (!settings.deleteOld) return emptySet()
         val cutoff = OldRecordings.cutoff(settings.deleteOldValue, settings.deleteOldUnit, LocalDateTime.now()) ?: return emptySet()
         val stars = Stars(context)
-        val old = OldRecordings.find(entries(notes.filter { !it.named || it.transcript == null }), cutoff, stars::isStarred).old.toSet()
+        val old = OldRecordings.find(entries(notes.filter { !it.named || it.transcript == null }, dates()), cutoff, stars::isStarred).old.toSet()
         if (old.isNotEmpty() && old != left) dueNow(context)   // once for these, not at every look at the folder
         left = old
         return old
@@ -58,14 +59,14 @@ object OldCleaner {
      * Removes the old recordings and returns how many went. With Drive, call only right after a sync that went through, so
      * that the stars and the shared setting are current, and with [skip] for what Drive does not have yet.
      */
-    fun run(context: Context, store: NoteStore, settings: JotterSettings, skip: (String) -> Boolean = { false }): Int {
+    fun run(context: Context, store: NoteStore, settings: JotterSettings, dates: Map<String, LocalDateTime>, skip: (String) -> Boolean = { false }): Int {
         if (!settings.deleteOld) return 0
         val cutoff = OldRecordings.cutoff(settings.deleteOldValue, settings.deleteOldUnit, LocalDateTime.now()) ?: return 0
         val stars = Stars(context)
         val open = openNote
         val notes = store.list()
         val growing = NoteStore.stillWritten(notes)   // something else is still writing it into the folder
-        val found = OldRecordings.find(entries(notes), cutoff, stars::isStarred) { it == open || it in growing || skip(it) }
+        val found = OldRecordings.find(entries(notes, dates), cutoff, stars::isStarred) { it == open || it in growing || skip(it) }
         prefs(context).edit().putLong(LAST, System.currentTimeMillis()).apply()
         if (found.old.isEmpty()) return 0
         val byName = notes.associateBy { it.baseName }

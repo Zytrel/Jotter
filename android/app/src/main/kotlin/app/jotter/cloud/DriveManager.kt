@@ -16,6 +16,7 @@ import app.jotter.core.LocalFile
 import app.jotter.core.OldRecordings
 import app.jotter.core.OldRule
 import app.jotter.core.ReadMarks
+import app.jotter.core.RecordedDate
 import app.jotter.core.SyncEntry
 import app.jotter.core.sync
 import app.jotter.data.WatchReturn
@@ -117,7 +118,7 @@ class DriveManager private constructor(private val app: Application) {
         // removes is in the trash of Drive at least (on this phone it may be gone for good). No listing: nothing this time.
         val files = runCatching { noteStore.fileStamps() }.getOrNull() ?: return false
         val waiting = OldRecordings.notOnDrive(files, known)
-        return OldCleaner.run(app, noteStore, s) { it in waiting } > 0
+        return OldCleaner.run(app, noteStore, s, RecordedDate.byNote(known)) { it in waiting } > 0
     }
 
     init { if (store.enabled) schedule() }
@@ -159,6 +160,9 @@ class DriveManager private constructor(private val app: Application) {
         val entries = store.entries().values
         return files.all { f -> entries.any { it.name.equals(f.name, ignoreCase = true) && !it.localChanged(f) } }
     }
+
+    /** The recording dates fixed on Drive as the last sync saw them, by note name in lower case; none while Drive is off. */
+    fun recordedDates(): Map<String, java.time.LocalDateTime> = if (store.enabled) RecordedDate.byNote(store.entries().values) else emptyMap()
 
     /** Why the last sync could not settle the note of this file (see [DriveSync.problemOf]); null when it could, or while Drive is off. */
     fun problemOf(file: String): String? = if (store.enabled) DriveSync.problemOf(store.problems, file) else null

@@ -56,6 +56,19 @@ public class OldRecordingsTests : IDisposable
         Assert.Equal([old], found.Old);
     }
 
+    [Fact] public void The_date_fixed_on_Drive_counts_before_name_and_file()
+    {
+        var old = Note("Interview", fileTime: Now);                                      // downloaded today, recorded long ago
+        Note("Memo", fileTime: new DateTime(2020, 1, 1));                                // the other way round
+        Note("2026-12-20 0900 - Corrected", fileTime: Now);                              // the name shows a recent date: it stays
+        var dates = new Dictionary<string, DateTime> { [old] = new(2025, 1, 10), ["Memo"] = new(2026, 12, 20), ["2026-12-20 0900 - Corrected"] = new(2020, 1, 1) };
+        DateTime? Stored(string n) => dates.TryGetValue(n, out var d) ? d : null;
+        var cutoff = OldRecordings.Cutoff(1, "years", Now)!.Value;
+        Assert.Equal([old], OldRecordings.Find(dir, cutoff, stars.IsStarred, stored: Stored).Old);
+        Assert.True(OldRecordings.IsOld(Path.Combine(dir, "Interview.m4a"), cutoff, stars.IsStarred, Stored));
+        Assert.False(OldRecordings.IsOld(Path.Combine(dir, "Memo.m4a"), cutoff, stars.IsStarred, Stored));
+    }
+
     [Fact] public void A_date_in_the_title_does_not_make_a_note_old()
     {
         var name = Note("2026-12-20 0900 - Trip 2019-05-01 10-30");
@@ -180,7 +193,7 @@ public class OldRecordingsTests : IDisposable
         public Task SetPropertyAsync(string fileId, string key, string value, CancellationToken ct = default) { Value = value; Sets++; return Task.CompletedTask; }
         public Task<List<DriveFile>> ListAsync(string folderId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task DownloadAsync(string fileId, string destPath, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<DriveFile> CreateAsync(string folderId, string name, string localPath, string? noteId = null, string? recorded = null, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<DriveFile> UpdateContentAsync(string fileId, string localPath, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<DriveFile> RenameAsync(string fileId, string newName, CancellationToken ct = default) => throw new NotSupportedException();
         public Task TrashAsync(string fileId, CancellationToken ct = default) => throw new NotSupportedException();

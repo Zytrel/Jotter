@@ -26,7 +26,13 @@ import kotlin.test.assertTrue
  */
 class SharedDriveSyncTest {
     /** The scenario clock: every step, and every change the sync makes on Drive or in a folder, is one tick later. */
-    private class Clock { var now = 100L; fun tick() = ++now }
+    private class Clock {
+        private var now = 100L
+        val millis get() = at(now)
+        fun tick(): Long { now++; return millis }
+        /** The clock value [n] as a time: whole seconds after the same moment as in SharedDriveSyncTests.cs. */
+        fun at(n: Long) = java.time.Instant.parse("2026-12-24T00:00:00Z").toEpochMilli() + n * 1000
+    }
 
     private fun hex(algorithm: String, data: String) = MessageDigest.getInstance(algorithm).digest(data.toByteArray()).toHexString()
 
@@ -56,7 +62,7 @@ class SharedDriveSyncTest {
 
         fun put(name: String, data: String, noteId: String?, created: Long? = null): Item {
             val t = clock.tick()
-            val item = Item(content(RemoteFile("f${++next}", name, DriveSyncRules.mimeOf(name), 0, "", created ?: t, t, noteId = noteId.orEmpty()), data), data)
+            val item = Item(content(RemoteFile("f${++next}", name, DriveSyncRules.mimeOf(name), 0, "", created?.let(clock::at) ?: t, t, noteId = noteId.orEmpty()), data), data)
             items += item
             return item
         }
@@ -78,8 +84,9 @@ class SharedDriveSyncTest {
             once({ duringDownload }) { duringDownload = null }
             sink.write(data.toByteArray())
         }
-        override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, edited: String?, content: () -> InputStream): RemoteFile {
+        override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, edited: String?, recorded: String?, content: () -> InputStream): RemoteFile {
             val item = put(name, content().readBytes().decodeToString(), noteId)
+            item.file = item.file.copy(recorded = recorded.orEmpty())
             uploaded(item, edited)
             loseAnswer?.let { lost -> loseAnswer = null; lost(item); throw java.io.IOException("answer lost") }
             once({ afterUpload }) { afterUpload = null }
@@ -97,6 +104,14 @@ class SharedDriveSyncTest {
         override fun trash(id: String) { items.filter { it.file.id == id }.forEach { it.trashed = true } }
         override fun setStar(id: String, value: String) { get(id).let { it.file = it.file.copy(star = value) } }
         override fun star(id: String) = items.single { it.file.id == id }.file.star
+        override fun property(id: String, key: String): String? {
+            check(key == RecordedDate.PROPERTY)
+            return get(id).file.recorded.ifEmpty { null }
+        }
+        override fun setProperty(id: String, key: String, value: String) {
+            check(key == RecordedDate.PROPERTY)
+            get(id).let { it.file = it.file.copy(recorded = value, modified = clock.tick()) }
+        }
         override fun markRead(id: String) { get(id).let { it.file = it.file.copy(read = true, modified = clock.tick()) } }
         override fun setNoteId(id: String, noteId: String) { get(id).let { it.file = it.file.copy(noteId = noteId) } }
         override fun keepOriginal(id: String, revision: String, originSha256: String) {
@@ -172,8 +187,13 @@ class SharedDriveSyncTest {
                         str(step["as"])?.let { aliases[it] = item }
                         edited(item, step)
                         str(step["star"])?.let { item.file = item.file.copy(star = it) }
+                        str(step["recorded"])?.let { item.file = item.file.copy(recorded = it) }
+                        step["edited"]?.jsonPrimitive?.long?.let { item.file = item.file.copy(edited = clock.at(it)) }
                     }
-                    "change" -> aliases.getValue(str(step["file"])!!).let { drive.change(it, str(step["name"]), str(step["content"])); edited(it, step) }
+                    "change" -> aliases.getValue(str(step["file"])!!).let { 
+                        drive.change(it, str(step["name"]), str(step["content"])); edited(it, step)
+                        str(step["recorded"])?.let { date -> it.file = it.file.copy(recorded = date) }
+                    }
                     "trash" -> aliases.getValue(str(step["file"])!!).trashed = true
                     else -> error("Unknown drive step $op")
                 }
@@ -203,7 +223,7 @@ class SharedDriveSyncTest {
         drive.play = { steps -> steps.forEach { apply(it.jsonObject) } }
 
         fun sync(d: Device) {
-            DriveSync(drive, d.folder, "F", d.state, {}, problems = d.problems, stars = d.stars).run()
+            DriveSync(drive, d.folder, "F", d.state, {}, problems = d.problems, stars = d.stars, now = { clock.millis }, zone = java.time.ZoneOffset.UTC).run()
             d.stars.sync(drive, drive.list("F"))
         }
 
@@ -236,7 +256,7 @@ class SharedDriveSyncTest {
     }
 
     private fun snapshot(drive: SharedDrive, devices: Map<String, Device>) = buildString {
-        for (i in drive.items.filter { !it.trashed }.sortedBy { it.file.id }) appendLine("drive ${i.file.id} ${i.file.name} ${i.data} ${i.file.modified} ${i.file.noteId}")
+        for (i in drive.items.filter { !it.trashed }.sortedBy { it.file.id }) appendLine("drive ${i.file.id} ${i.file.name} ${i.data} ${i.file.modified} ${i.file.noteId} ${i.file.recorded}")
         for ((name, d) in devices) for (n in d.folder.data.keys.sorted()) appendLine("$name $n ${d.folder.data[n]} ${d.folder.times[n]}")
     }
 
@@ -265,6 +285,11 @@ class SharedDriveSyncTest {
             assertEquals(map(kept?.get(name)), sorted(d.folder.kept), "kept aside on $name")
             val problems = d.folder.data.keys.mapNotNull { f -> DriveSync.problemOf(d.problems, f)?.let { f to it } }.toMap()
             assertEquals(map(expect["problems"]?.jsonObject?.get(name)), sorted(problems), "problems on $name")
+        }
+        expect["recorded"]?.jsonObject?.forEach { (name, date) -> assertEquals(str(date).orEmpty(), live.single { it.file.name == name }.file.recorded, name) }
+        expect["dates"]?.jsonObject?.forEach { (name, notes) ->
+            val known = RecordedDate.byNote(devices.getValue(name).state.values)
+            notes.jsonObject.forEach { (note, date) -> assertEquals(str(date), known[note.lowercase()]?.let(RecordedDate::encode), "$note on $name") }
         }
         expect["starred"]?.jsonObject?.let { starred ->
             for ((name, d) in devices) {

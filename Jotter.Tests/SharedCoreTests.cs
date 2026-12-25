@@ -113,6 +113,19 @@ public class SharedCoreTests
     }
 
     [Fact]
+    public void Recorded_date()
+    {
+        var all = SharedCases.Load("recorded-date.json");
+        DateTime? At(JsonNode? n) => n == null ? null : Time(n);
+        foreach (var c in all["decode"]!.AsArray())
+            Assert.Equal(((string?)c!["value"], (string?)c["expected"]), ((string?)c["value"], RecordedDate.Decode((string?)c["value"]) is { } t ? RecordedDate.Encode(t) : null));
+        foreach (var c in all["toFix"]!.AsArray())
+            Assert.Equal(((string)c!["case"]!, (string?)c["expected"]), ((string)c["case"]!, RecordedDate.ToFix((string)c["file"]!, At(c["changed"]), Time(c["latest"]))));
+        foreach (var c in all["age"]!.AsArray())
+            Assert.Equal(((string)c!["case"]!, Time(c["expected"])), ((string)c["case"]!, OldRecordings.RecordedAt((string)c["name"]!, Time(c["fileTime"]), At(c["stored"]))));
+    }
+
+    [Fact]
     public void Stars_rules()
     {
         var all = SharedCases.Load("stars.json");

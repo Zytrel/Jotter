@@ -50,7 +50,7 @@ private class FakeDrive : RemoteDrive {
         duringDownload?.invoke()
         sink.write(items.getValue(id).data.toByteArray())
     }
-    override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, edited: String?, content: () -> InputStream): RemoteFile {
+    override fun create(folderId: String, name: String, mime: String, audio: AudioProps?, noteId: String?, edited: String?, recorded: String?, content: () -> InputStream): RemoteFile {
         calls += "create $name"
         val id = put(name, content().readBytes().decodeToString())
         val item = items.getValue(id)

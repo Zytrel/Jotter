@@ -357,14 +357,16 @@ public sealed partial class MainPresenter
             Add("InfoDuration", duration > TimeSpan.Zero ? AudioTime.Format(duration) : null);
         }
         Add("InfoSize", file.Exists ? NoteInfo.Size(file.Length, culture) : null);
-        Add("InfoRecorded", NoteNaming.Parts(name) is { } p ? $"{p.Date} {p.Time[..2]}:{p.Time[2..]}" : null);
+        // The date fixed on Drive with the first upload, else the one in the name, else the time of the file.
+        var sync = driveFolder == null ? null : new DriveSync(null!, driveFolder, dir);
+        var recorded = sync?.RecordedDates()(name) ?? NoteNaming.RecordedAt(name) ?? (file.Exists ? file.LastWriteTime : null);
+        Add("InfoRecorded", recorded?.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture));
         var txt = Path.Combine(dir, name + ".txt");
         if (SourceKey(txt) is { } key && sources.Get(key).Source is { } by)
             Add("InfoTranscription", $"{Strings.Get(by.Cloud ? "InfoCloud" : by.Fallback ? "InfoFallback" : "InfoLocal")} · {by.Details}");
         Add("InfoProcessing", processing ?? HistoryLine(audio));
-        if (driveFolder != null)
+        if (sync != null)
         {
-            var sync = new DriveSync(null!, driveFolder, dir);
             var files = new[] { audio, File.Exists(txt) ? txt : null }.OfType<string>().ToList();
             Add("InfoSync", files.Select(sync.ProblemOf).FirstOrDefault(p => p != null) is { } problem
                 ? $"{Strings.Get("InfoSyncFailed")} · {Strings.Get(problem == DriveSync.NameProblem ? "InfoSyncName" : "InfoSyncFile")}"

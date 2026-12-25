@@ -337,11 +337,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // With "Delete old recordings" on, what the clean-up takes next is not edited or transcribed first: it is left
                 // as it is, and the clean-up is asked for (right below, or with Drive after the next sync).
-                val old = if (process) app.jotter.data.OldCleaner.leaves(getApplication(), s, all) else emptySet()
+                val old = if (process) app.jotter.data.OldCleaner.leaves(getApplication(), s, all, drive::recordedDates) else emptySet()
                 // "Delete old recordings" without Drive: once a day, right after the setting changed and for what was just left.
                 // With Drive the sync does it, after it went through (see DriveManager.cleanOld).
                 if (s.deleteOld && !drive.enabled && app.jotter.data.OldCleaner.isDue(getApplication())) {
-                    val removed = withContext(Dispatchers.IO) { runCatching { app.jotter.data.OldCleaner.run(getApplication(), store, s) }.getOrDefault(0) }
+                    val removed = withContext(Dispatchers.IO) { runCatching { app.jotter.data.OldCleaner.run(getApplication(), store, s, drive.recordedDates()) }.getOrDefault(0) }
                     if (removed > 0) {
                         readNotes(store)
                         withContext(Dispatchers.IO) { unread.sync(s.folderUri, all.map { it.baseName }) }
@@ -988,7 +988,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val stricter = on && (!s.deleteOld || OldRecordings.isShorter(period, unit, s.deleteOldValue, s.deleteOldUnit, java.time.LocalDateTime.now()))
         if (!stricter) { applyDeleteOld(on, period, unit); return }
         viewModelScope.launch {
-            val found = withContext(Dispatchers.IO) { runCatching { store()?.let { app.jotter.data.OldCleaner.find(it, period, unit, stars) } } }
+            val found = withContext(Dispatchers.IO) { runCatching { store()?.let { app.jotter.data.OldCleaner.find(it, period, unit, stars, drive.recordedDates()) } } }
             val failure = found.exceptionOrNull()
             // Without a count nobody can say what would go: the setting stays as it was.
             if (failure != null) { _state.update { it.copy(message = failure.message ?: failure.javaClass.simpleName) }; return@launch }
