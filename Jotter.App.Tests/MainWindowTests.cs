@@ -734,6 +734,35 @@ public class MainWindowTests(WpfApp app)
         }
     });
 
+    [Fact] public void A_window_comes_up_only_once_something_is_drawn_in_it() => app.Run(async () =>
+    {
+        // At a cold start the window was shown before WPF had put its first picture into it: white for about 100 ms.
+        const int cloaked = 14;
+        static bool Hidden(IntPtr h) { Assert.Equal(0, DwmGetWindowAttribute(h, cloaked, out var v, sizeof(int))); return v != 0; }
+        Window Make(string text)
+        {
+            var w = new Window { Width = 400, Height = 300, ShowActivated = false, Background = System.Windows.Media.Brushes.Black, Foreground = System.Windows.Media.Brushes.White, Content = new TextBlock { Text = text } };
+            NoWhiteFlash.Apply(w);
+            return w;
+        }
+        Window full = Make("Jotter"), empty = Make("");
+        try
+        {
+            var (h, e) = (new System.Windows.Interop.WindowInteropHelper(full).Handle, new System.Windows.Interop.WindowInteropHelper(empty).Handle);
+            Assert.True(Hidden(h));
+            full.Show(); empty.Show();
+            await Ui.Until(() => !Hidden(h), "the drawn window", 4);   // sooner than the fallback after 5 s
+            Assert.False(NoWhiteFlash.IsBlank(h));
+            await Task.Delay(500);
+            Assert.True(NoWhiteFlash.IsBlank(e));
+            Assert.True(Hidden(e));
+            await Ui.Until(() => !Hidden(e), "the fallback: no window stays hidden for good", 10);
+        }
+        finally { full.Close(); empty.Close(); }
+    });
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
+
     /// <summary>
     /// Pictures of the Drive dialog as it is drawn, for looking at (dark, light, German), written to JOTTER_UITEST_SHOTS
     /// (the CI keeps them as "window-screenshots") or below the folder of this test run.
