@@ -147,4 +147,17 @@ class WatchCopyTest {
         assertFalse(starred.mayHaveNews("folder-a", 10, 5, 12, 5, audio = false, starred = true))
         assertTrue(starred.mayHaveNews("folder-a", 10, 5, 12, 5, audio = false))
     }
+
+    @Test fun aDeletedRecordingWhoseFileIsBackIsTheWatchsWhenItIsThatRecording() {
+        // What the watch lists without audio is the file of that name: nothing is read to say so.
+        val listed = saved.copy(sha = "", deleted = 1_000)
+        assertTrue(listed.isBack { error("must not read the file") })
+        // Audio the watch holds: only the same audio is that recording.
+        val held = saved.copy(deleted = 1_000)
+        assertTrue(held.isBack { "ab" })
+        assertFalse(held.isBack { "ef" })
+        assertFalse(held.isBack { "" })
+        // Only ever asked for one that was deleted.
+        assertFalse(saved.isBack { "ab" })
+    }
 }

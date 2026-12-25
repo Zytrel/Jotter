@@ -79,6 +79,15 @@ class WatchCopies(private val context: Context) {
     /** The recording came back from "Recently deleted" before the watch was told: nothing is deleted there. */
     fun restored(folder: String, name: String) = change({ it.wasDeletedAs(folder, name) }) { it.copy(deleted = 0, stamp = "", textStamp = "") }
 
+    /**
+     * The deleted recording's file is here again and is what the watch has ([WatchCopy.isBack]): its entry goes on, and the
+     * watch is told title, transcript, time and length anew. Forgetting the entry instead left a watch with "Full sync" with
+     * two entries for the recording, the old one without a way to its audio.
+     */
+    fun revived(id: String) = update(id) {
+        if (it.isDeleted) it.copy(deleted = 0, stamp = "", fileSha = "", textStamp = "", textSha = "", started = "", durationMs = 0) else it
+    }
+
     /** Deletions that no watch answered for a long time (an older watch app does not) are given up. */
     fun expire(now: Long = System.currentTimeMillis()) = synchronized(LOCK) { all().filter { it.deletionExpired(now) }.forEach { forget(it.id) } }
 
