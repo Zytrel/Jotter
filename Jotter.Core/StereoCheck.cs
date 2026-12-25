@@ -38,6 +38,22 @@ public sealed class StereoCheck
         }
     }
 
+    /// <summary>The verdict with its reason for the log: how far the weaker channel and the difference lie below the sound.</summary>
+    public string Report
+    {
+        get
+        {
+            if (left + right == 0) return "both channels are silent, saved as mono";
+            var verdict = Result == StereoSound.Stereo ? "saved in stereo"
+                : Math.Min(left, right) <= Math.Max(left, right) * Dead ? $"only the {(Result == StereoSound.Left ? "left" : "right")} channel has sound, saved as mono"
+                : "both channels carry the same sound, saved as mono";
+            return FormattableString.Invariant($"{verdict} (right against left {Db(right, left)}, difference {Db(difference, left + right)}, sum {Db(sum, left + right)})");
+        }
+    }
+
+    static string Db(double part, double whole) =>
+        part == 0 ? "silent" : whole == 0 ? "only" : FormattableString.Invariant($"{10 * Math.Log10(part / whole):0.0} dB");
+
     /// <summary>
     /// Brings the sound of a device with any number of channels to two: one goes to both sides, more are mixed alternately to
     /// the left and the right (microphone arrays have no fixed sides).

@@ -95,7 +95,11 @@ public sealed class WindowsRecorder : IAudioRecorder
 
     public void EncodeM4a(string wav, string target, int bitRate)
     {
-        using (var sound = new RawSound(wav)) MediaFoundationEncoder.EncodeToAac(new Pcm(sound), target, bitRate);
+        using (var sound = new RawSound(wav))
+        {
+            Log.Info($"The microphone gave {(sound.Report is { } r ? "two channels: " + r : "one channel")}");
+            MediaFoundationEncoder.EncodeToAac(new Pcm(sound), target, bitRate);
+        }
         // The raw recording is deleted on the strength of this file, so it has to hold all of it.
         TimeSpan length, wanted = RawWav.Length(wav);
         using (var reader = new MediaFoundationReader(target)) length = reader.TotalTime;
