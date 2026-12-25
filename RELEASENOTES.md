@@ -8,10 +8,6 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ## 1.2.1-Alpha1 (2026-12-25)
 
-### New
-
-- Windows and Android: "Save transcripts as Google Docs" in the Google Drive settings, off by default. Every transcript is also kept as a Google Doc in the folder "Transcripts" inside "Jotter" and follows changes, new titles and deletions. The setting is the same on all your devices; edits made in the document do not come back to Jotter.
-
 ### Changed
 
 - Windows: the refresh button also takes up recordings that still wait for their transcript, even after "Cancel", as long as Auto-transcribe is on.
