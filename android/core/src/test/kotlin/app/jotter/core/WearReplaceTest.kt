@@ -29,5 +29,7 @@ class WearReplaceTest {
             """{"v":1,"id":"abc","title":"T","text":"x","startedAt":"2026-12-24T09:02:00+01:00","durationMs":4000}""",
             WearReplace.textPayload("abc", "T", "x", "2026-12-24T09:02:00+01:00", 4000),
         )
+        // A star is only said when it is set.
+        assertEquals("""{"v":1,"id":"abc","title":"T","text":"x","star":true}""", WearReplace.textPayload("abc", "T", "x", starred = true))
     }
 }

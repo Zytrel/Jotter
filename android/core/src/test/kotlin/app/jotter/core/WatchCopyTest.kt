@@ -138,4 +138,13 @@ class WatchCopyTest {
         assertEquals("2026-12-24T09:02:00+01:00", WatchCopy.startedOf("2026-12-24 0902 - Shopping list.m4a", 0, zone))
         assertEquals("2026-07-01T12:00:00+02:00", WatchCopy.startedOf("Interview.mp3", 1_782_900_000_000, zone))
     }
+
+    @Test fun aStarSetOrTakenAwayIsNews() {
+        val same = saved.copy(sha = "CD", textWant = "t1", textSha = "t1")
+        assertFalse(same.mayHaveNews("folder-a", 10, 5, 12, 5, audio = false))
+        assertTrue(same.mayHaveNews("folder-a", 10, 5, 12, 5, audio = false, starred = true))
+        val starred = same.copy(textStamp = same.textStampOf(12, 5, starred = true))
+        assertFalse(starred.mayHaveNews("folder-a", 10, 5, 12, 5, audio = false, starred = true))
+        assertTrue(starred.mayHaveNews("folder-a", 10, 5, 12, 5, audio = false))
+    }
 }

@@ -26,6 +26,8 @@ data class PendingNote(val header: NoteHeader, val audio: File, val meta: File, 
 data class WatchNote(
     val id: String, val startedAt: OffsetDateTime, val durationMs: Long, val sent: Boolean, val audio: File,
     val title: String = "", val transcriptAt: Long = 0L, val hasAudio: Boolean = true,
+    /** Starred in the phone app: it cannot be deleted, here neither. */
+    val starred: Boolean = false,
 ) {
     val hasTranscript get() = transcriptAt != 0L
 }
@@ -78,7 +80,7 @@ class NoteStore internal constructor(
      */
     private val texts = HashMap<String, ListedText?>()
 
-    private class ListedText(val title: String, val transcriptAt: Long)
+    private class ListedText(val title: String, val transcriptAt: Long, val starred: Boolean)
 
     init {
         dir.mkdirs()
@@ -183,13 +185,15 @@ class NoteStore internal constructor(
     val mirrors: Boolean get() = !deleteAfterSync() && fullSync()
 
     /**
-     * Deletes a recording from the watch for good. False when it is just being sent. With [mirrors] the phone is to delete it
+     * Deletes a recording from the watch for good. False when it is just being sent or starred. With [mirrors] the phone is to delete it
      * too ([erasures]). Only this, the user's own deletion, is ever passed on: not a recording cleared away after its time, and
      * not one the phone asked to delete.
      */
     fun delete(id: String): Boolean {
         synchronized(QUEUE) {
             if (_sending.value == id) return false
+            // A starred recording is protected: the list offers no deletion for it, and none gets through here.
+            if (!queued(id).exists() && listedText(id)?.starred == true) return false
             if (mirrors) noteErasure(id)
             // The audio first: should this be cut short, a sidecar alone is harmless.
             remove(id)
@@ -317,7 +321,7 @@ class NoteStore internal constructor(
                         keep(json.put("startedAt", update.startedAt).put("durationMs", update.durationMs))
                 }
             }
-            write(textFile(id), JSONObject().put("title", update.title).put("text", update.text))
+            write(textFile(id), JSONObject().put("title", update.title).put("text", update.text).put("star", update.starred))
             texts.remove(id)
         }
         if (soon) refreshSoon() else refresh()
@@ -436,7 +440,7 @@ class NoteStore internal constructor(
         if (texts.containsKey(id)) return texts[id]
         val file = textFile(id)
         val text = if (!file.exists()) null else runCatching { JSONObject(file.readText()) }.getOrNull()?.let {
-            ListedText(it.optString("title"), if (it.optString("text").isEmpty()) 0L else file.lastModified().coerceAtLeast(1L))
+            ListedText(it.optString("title"), if (it.optString("text").isEmpty()) 0L else file.lastModified().coerceAtLeast(1L), it.optBoolean("star"))
         }
         texts[id] = text
         return text
@@ -454,7 +458,7 @@ class NoteStore internal constructor(
         val text = listedText(header.id)
         return WatchNote(
             header.id, OffsetDateTime.parse(header.startedAt), header.durationMs, sent, audio(header.id),
-            text?.title.orEmpty(), text?.transcriptAt ?: 0L, audio(header.id).exists(),
+            text?.title.orEmpty(), text?.transcriptAt ?: 0L, audio(header.id).exists(), sent && text?.starred == true,
         )
     }
 

@@ -27,15 +27,18 @@ object WearReplace {
 
     /**
      * [startedAt] and [durationMs] only for a watch with "Full sync" ([MIRROR_PATH]): with them it can list a recording it
-     * does not have. Another watch ignores them.
+     * does not have. Another watch ignores them. [starred]: the recording is protected from deletion; the watch shows the star
+     * and offers no deletion for it.
      */
-    fun textPayload(id: String, title: String, text: String, startedAt: String = "", durationMs: Long = 0): String {
+    fun textPayload(id: String, title: String, text: String, startedAt: String = "", durationMs: Long = 0, starred: Boolean = false): String {
         val cut = if (text.length <= MAX_TEXT) text else text.take(MAX_TEXT).trimEnd { it.isHighSurrogate() } + "…"
         val fields = mutableMapOf("v" to JsonPrimitive(1), "id" to JsonPrimitive(id), "title" to JsonPrimitive(title), "text" to JsonPrimitive(cut))
         if (startedAt.isNotEmpty()) {
             fields["startedAt"] = JsonPrimitive(startedAt)
             fields["durationMs"] = JsonPrimitive(durationMs)
         }
+        // Only said when set, so that nothing is sent anew for recordings without a star.
+        if (starred) fields["star"] = JsonPrimitive(true)
         return JsonObject(fields).toString()
     }
 

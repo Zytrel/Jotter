@@ -67,11 +67,12 @@ object WatchReturn {
             val settings = settings(app)
             if (!settings.folderSet) return Result.success()
             val copies = WatchCopies(app).apply { expire() }
+            val stars = Stars(app)
             val store = NoteStore(app, settings.folderUri).takeIf { it.available } ?: return Result.success()
             // First what one folder listing tells, without reading a file: while the watches have what is here, they are not
             // looked for and nothing is sent.
             val mirroring = copies.mirroring()
-            val due = runCatching { withNews(copies, store, settings.watchReturn, mirroring) }.getOrElse { return Result.success() }
+            val due = runCatching { withNews(copies, store, settings.watchReturn, mirroring, stars) }.getOrElse { return Result.success() }
             if (due.isEmpty()) return Result.success()
             // Only for watches that are in reach and answer: one out of reach, or an older watch app, would otherwise have every
             // transcript read and sent again with each look. They are asked at the next change, or when the watch app is opened
@@ -125,7 +126,7 @@ object WatchReturn {
                         copy = copy.copy(started = WatchCopy.startedOf(copy.name, file.modified, java.time.ZoneId.systemDefault()), durationMs = durationOf(file.file))
                         copies.described(copy.id, copy.started, copy.durationMs)
                     }
-                    textMessage(store, copies, copy, files[copy.name.substringBeforeLast('.') + ".txt"], mirrored)?.let { messages += it }
+                    textMessage(store, copies, copy, files[copy.name.substringBeforeLast('.') + ".txt"], mirrored, stars)?.let { messages += it }
                     // Nothing is offered to a watch that lists the recording without audio: it asks when it is played.
                     if (!settings.watchReturn || !copy.holdsAudio) continue
                     val stamp = "${file.size}|${file.modified}"
@@ -144,7 +145,7 @@ object WatchReturn {
         }
 
         /** The watches that may not have what is here now ([WatchCopy.mayHaveNews]). */
-        private fun withNews(copies: WatchCopies, store: NoteStore, audio: Boolean, mirroring: Set<String>): Set<String> {
+        private fun withNews(copies: WatchCopies, store: NoteStore, audio: Boolean, mirroring: Set<String>, stars: Stars): Set<String> {
             val all = copies.all()
             // A deletion the watch has not confirmed yet.
             val nodes = all.filter { it.isDeleted }.mapTo(HashSet()) { it.node }
@@ -161,26 +162,29 @@ object WatchReturn {
             return known.filter { copy ->
                 val file = files[copy.name] ?: return@filter false
                 val transcript = files[copy.name.substringBeforeLast('.') + ".txt"]
-                copy.mayHaveNews(store.treeUri, file.size, file.modified, transcript?.size, transcript?.modified, audio)
+                val starred = stars.isStarred(copy.name.substringBeforeLast('.'))
+                copy.mayHaveNews(store.treeUri, file.size, file.modified, transcript?.size, transcript?.modified, audio, starred)
             }.mapTo(nodes) { it.node }
         }
 
         /** The title and transcript for the watch when it does not have them as they are now. */
-        private fun textMessage(store: NoteStore, copies: WatchCopies, copy: WatchCopy, transcript: NoteStore.Entry?, mirrored: Boolean): Message? {
+        private fun textMessage(store: NoteStore, copies: WatchCopies, copy: WatchCopy, transcript: NoteStore.Entry?, mirrored: Boolean, stars: Stars): Message? {
             val base = copy.name.substringBeforeLast('.')
             // The title is part of the name, the text is the transcript file: while neither changed, the payload is the one
             // worked out before. (A provider that gives no time for a file cannot say so.)
-            val stamp = copy.textStampOf(transcript?.size, transcript?.modified)
+            val starred = stars.isStarred(base)
+            val stamp = copy.textStampOf(transcript?.size, transcript?.modified, starred)
             val unchanged = stamp == copy.textStamp && transcript?.modified != 0L
             if (unchanged && copy.textWant.equals(copy.textSha, ignoreCase = true)) return null
             val title = if (NoteNaming.isAlreadyNamed(base)) NoteNaming.titleOf(base) else ""
             // A listed transcript that cannot be read is not a deletion. Retry it without clearing the watch.
             val text = if (transcript == null) "" else runCatching { store.transcriptBytes(transcript.file) }
                 .getOrNull()?.toString(Charsets.UTF_8)?.removePrefix("\uFEFF")?.trim() ?: return null
-            val payload = if (mirrored) WearReplace.textPayload(copy.id, title, text, copy.started, copy.durationMs) else WearReplace.textPayload(copy.id, title, text)
+            val payload = if (mirrored) WearReplace.textPayload(copy.id, title, text, copy.started, copy.durationMs, starred)
+            else WearReplace.textPayload(copy.id, title, text, starred = starred)
             // Nothing to say yet; once something was sent, its removal is news too. A watch that lists everything is told
             // of the recording itself, also while it has neither title nor transcript.
-            val want = if (!mirrored && title.isEmpty() && text.isEmpty() && copy.textSha.isEmpty()) "" else sha256(payload)
+            val want = if (!mirrored && !starred && title.isEmpty() && text.isEmpty() && copy.textSha.isEmpty()) "" else sha256(payload)
             if (stamp != copy.textStamp || want != copy.textWant) copies.textSeen(copy.id, stamp, want)
             return if (want.equals(copy.textSha, ignoreCase = true)) null else Message(copy.node, WearReplace.TEXT_PATH, payload)
         }

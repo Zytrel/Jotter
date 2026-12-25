@@ -43,7 +43,7 @@
     <string name="delete_sent_question">Delete from watch?</string>
     <string name="delete_sent_text">Already sent to your phone. Only the copy on the watch is deleted.</string>
     <string name="delete_everywhere_question">Delete everywhere?</string>
-    <string name="delete_everywhere_text">Also deleted in the phone app and wherever it syncs. Starred ones stay there.</string>
+    <string name="delete_everywhere_text">Also deleted in the phone app and wherever it syncs.</string>
     <string name="full_sync">Full sync</string>
     <string name="full_sync_note">Mirrors the phone app</string>
     <string name="delete_on_watch">Delete on watch</string>
@@ -67,8 +67,9 @@
     <string name="fetching_audio">Loading from phone…</string>
     <string name="fetch_failed">Phone not reachable</string>
     <string name="full_sync_off_question">Full sync off</string>
-    <string name="full_sync_off_text">Remove the recordings from the watch too? The phone app keeps everything.</string>
+    <string name="full_sync_off_text">Remove the recordings from the watch? The phone app keeps everything.</string>
     <string name="keep_on_watch">Keep on watch</string>
     <string name="remove_from_watch">Remove from watch</string>
     <string name="status_on_phone">On phone</string>
+    <string name="starred">Starred</string>
 </resources>

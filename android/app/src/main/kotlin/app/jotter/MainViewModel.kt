@@ -662,6 +662,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleStar(key: String) {
         stars.set(key, !stars.isStarred(key))
         publishItems(all)
+        watchSync()   // a watch that lists the recording shows the star and offers no deletion for it
         driveSync(settle = true)   // stars often come several in a row
     }
 

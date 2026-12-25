@@ -3,6 +3,12 @@ package app.jotter.wear
 import android.Manifest
 import android.content.Intent
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.produceState
@@ -65,6 +71,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -1035,14 +1042,15 @@ private fun NoteRow(note: WatchNote, today: LocalDate, canDelete: Boolean, modif
                 .weight(1f)
                 .fillMaxHeight()
                 .clickable(role = Role.Button, onClick = onOpen)
-                .padding(start = 14.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = 14.dp, top = 6.dp, end = if (note.starred) 14.dp else 0.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
-                note.title.ifEmpty { stringResource(R.string.untitled) },
+                starredTitle(note.title.ifEmpty { stringResource(R.string.untitled) }, note.starred),
                 style = MaterialTheme.typography.button,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                inlineContent = starInline(14),
             )
             val color = if (note.sent) MaterialTheme.colors.onSurfaceVariant else GoldText
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1061,7 +1069,8 @@ private fun NoteRow(note: WatchNote, today: LocalDate, canDelete: Boolean, modif
                 )
             }
         }
-        Box(
+        // Starred in the phone app: protected, so the row has no bin and the title gets its room.
+        if (!note.starred) Box(
             modifier = Modifier
                 .width(48.dp)
                 .fillMaxHeight()
@@ -1219,9 +1228,12 @@ private fun NotePage(note: WatchNote, player: NotePlayer, fetch: AudioFetch, sli
                 }
             }
         }
+        // While the audio is coming from the phone, a comet circles the rim where the position will run afterwards. Nothing
+        // around the play button moves or grows, so it never touches the buttons beside it.
+        if (fetch.running && !note.hasAudio) FetchRing()
         // Room for the transcript mark below.
         Column(Modifier.padding(bottom = if (hasTranscript) 12.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            PlayerTitle(note.title.ifEmpty { noteLabel(context, note.startedAt) })
+            PlayerTitle(note.title.ifEmpty { noteLabel(context, note.startedAt) }, note.starred)
             Spacer(Modifier.height(5.dp))
             // Everything a little smaller on watches smaller than the Pixel Watch, so that the buttons stay clear of the ring.
             val small = LocalConfiguration.current.screenWidthDp < 210
@@ -1235,7 +1247,6 @@ private fun NotePage(note: WatchNote, player: NotePlayer, fetch: AudioFetch, sli
                     if (player.playing) R.string.pause else R.string.play,
                     if (small) 58 else 68,
                     if (small) 30 else 34,
-                    pulse = fetch.running,
                     onClick = { if (note.hasAudio) player.toggle() else fetch.running = true },
                 )
                 VolumeButton(R.drawable.ic_volume_up, R.string.louder, small, volume.state.canRaise) { volume.step(louder = true) }
@@ -1286,16 +1297,18 @@ private fun NotePage(note: WatchNote, player: NotePlayer, fetch: AudioFetch, sli
  * is too long would show large for a frame.
  */
 @Composable
-private fun PlayerTitle(title: String) {
+private fun PlayerTitle(title: String, starred: Boolean = false) {
     val style = MaterialTheme.typography.title3
     val measurer = rememberTextMeasurer()
     val measured = LocalTextStyle.current.merge(style)
     val width = with(LocalDensity.current) { (LocalConfiguration.current.screenWidthDp.dp - 72.dp).roundToPx() }
-    var small by remember(title, width, measured) {
-        mutableStateOf(measurer.measure(title, measured, constraints = Constraints(maxWidth = width.coerceAtLeast(0))).lineCount > 1)
+    // The star in front takes about the room of a wide letter and a space.
+    val asShown = if (starred) "W $title" else title
+    var small by remember(asShown, width, measured) {
+        mutableStateOf(measurer.measure(asShown, measured, constraints = Constraints(maxWidth = width.coerceAtLeast(0))).lineCount > 1)
     }
     Text(
-        title,
+        starredTitle(title, starred),
         modifier = Modifier.padding(horizontal = 36.dp),
         style = if (small) style.copy(fontSize = 13.sp, lineHeight = 16.sp) else style,
         color = GoldText,
@@ -1303,6 +1316,28 @@ private fun PlayerTitle(title: String) {
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         onTextLayout = { if (!small && it.lineCount > 1) small = true },
+        inlineContent = starInline(if (small) 12 else 15),
+    )
+}
+
+private const val STAR = "star"
+
+/** [title] with the star of a recording that is starred in the phone app in front, where it is never cut off. */
+private fun starredTitle(title: String, starred: Boolean): AnnotatedString = buildAnnotatedString {
+    if (starred) {
+        appendInlineContent(STAR, "*")
+        append(" ")
+    }
+    append(title)
+}
+
+@Composable
+private fun starInline(size: Int): Map<String, InlineTextContent> {
+    val label = stringResource(R.string.starred)
+    return mapOf(
+        STAR to InlineTextContent(Placeholder(size.sp, size.sp, PlaceholderVerticalAlign.TextCenter)) {
+            Icon(painterResource(R.drawable.ic_star), contentDescription = label, modifier = Modifier.fillMaxSize(), tint = Gold)
+        },
     )
 }
 
@@ -1639,6 +1674,30 @@ private fun KeepDaysPage() {
                 label = { Text(keepDaysLabel(days)) },
                 toggleControl = { Icon(ToggleChipDefaults.radioIcon(days == keepDays), null) },
             )
+        }
+    }
+}
+
+/** A short comet going round the rim, fading in: the audio is on its way from the phone. */
+@Composable
+private fun FetchRing() {
+    val turn by rememberInfiniteTransition(label = "fetch").animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing)),
+        label = "turn",
+    )
+    val shown = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { shown.animateTo(1f, tween(300)) }
+    Canvas(Modifier.fillMaxSize().padding(4.dp)) {
+        val width = 4.dp.toPx()
+        val part = 0.22f
+        val comet = Brush.sweepGradient(0f to Gold.copy(alpha = 0f), 0.6f * part to Gold.copy(alpha = 0.5f), part to GoldHigh)
+        rotate(turn - 90f) {
+            drawArc(comet, 0f, 360f * part, useCenter = false, alpha = shown.value, style = Stroke(width))
+            val tip = 2.0 * PI * part
+            val r = size.minDimension / 2
+            drawCircle(GoldHigh, width / 2, center + Offset(r * cos(tip).toFloat(), r * sin(tip).toFloat()), alpha = shown.value)
         }
     }
 }

@@ -440,4 +440,27 @@ class NoteListTest {
         assertEquals(TextUpdate("ab-1", "T", "x", "2026-12-20T09:02:00+01:00", 4_000), TextUpdate.parse(line))
         assertEquals(null, TextUpdate.parse(line.replace("2026-12-20T09:02:00+01:00", "soon"))?.startedAt)
     }
+
+    @Test
+    fun aStarredRecordingCannotBeDeletedHere() {
+        fullSync = true
+        record("a")
+        store.acknowledge("a")
+        assertTrue(store.setText(TextUpdate("a", "Keep", "", starred = true)))
+        assertTrue(store.notes.value.single().starred)
+        assertFalse(store.delete("a"))
+        assertEquals(listOf("a"), ids())
+        assertTrue(store.erasures().isEmpty())
+        // The star was taken away in the phone app.
+        assertTrue(store.setText(TextUpdate("a", "Keep", "")))
+        assertFalse(store.notes.value.single().starred)
+        assertTrue(store.delete("a"))
+        assertEquals(listOf("a"), store.erasures().map { it.id })
+    }
+
+    @Test
+    fun aTextMessageMaySayThatTheRecordingIsStarred() {
+        assertTrue(TextUpdate.parse("""{"v":1,"id":"ab-1","title":"T","text":"x","star":true}""")!!.starred)
+        assertFalse(TextUpdate.parse("""{"v":1,"id":"ab-1","title":"T","text":"x"}""")!!.starred)
+    }
 }
