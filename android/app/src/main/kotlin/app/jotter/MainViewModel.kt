@@ -171,6 +171,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var syncOwed = false
     /** A Drive sync waits for its turn: it takes along every change made until it starts. */
     private var syncWaiting = false
+    /** The wait for more changes of the same kind before a sync (see [driveSync]). */
+    private var settleJob: Job? = null
     private var infoJob: Job? = null
     private val cloudJobs = HashMap<ApiProvider, Job>()
     private val info = AudioInfoCache(app)
@@ -613,11 +615,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Opening a note clears its dot, here and (when it had one) soon on the other devices. */
+    private fun markRead(key: String) {
+        if (unread.markRead(key)) driveSync(settle = READ_SETTLE_MS)
+    }
+
     /** Puts a note into the player; with [start] it plays right away and counts as read. */
     fun play(key: String, start: Boolean = true) {
         val note = all.firstOrNull { it.baseName == key } ?: return
         if (start) {
-            unread.markRead(key)
+            markRead(key)
             publishItems(all)
         }
         player.load(key, if (note.named) NoteNaming.titleOf(key) else key, note.audio.uri, start, peakStamp(note))
@@ -625,7 +632,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Opens a note in the player without starting it; opening counts as reading it. */
     fun load(key: String) {
-        unread.markRead(key)
+        markRead(key)
         publishItems(all)
         play(key, start = false)
     }
@@ -667,7 +674,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         app.jotter.data.OldCleaner.openNote = key
         analysisJob?.cancel()
         if (key == null) { openOwed = null; _state.update { it.copy(selectedKey = null, transcript = "", audio = null) }; return }
-        unread.markRead(key)
+        markRead(key)
         // Opened from the list kept from the last start: its files are known once the folder has been read (see settleOpen).
         openOwed = key.takeIf { !listRead }
         _state.update { it.copy(selectedKey = key, transcript = "", audio = if (it.selectedKey == key) it.audio else null) }
@@ -824,7 +831,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         stars.set(key, !stars.isStarred(key))
         publishItems(all)
         watchSync()   // a watch that lists the recording shows the star and offers no deletion for it
-        driveSync(settle = true)   // stars often come several in a row
+        driveSync(settle = STAR_SETTLE_MS)   // stars often come several in a row
     }
 
     fun delete(key: String) {
@@ -889,17 +896,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Mirrors the audio folder with Google Drive, if the user signed in to Google. Waits for a running refresh or processing run.
-     * With [settle] it first waits a moment for more of the same change, so that these go up together.
+     * With [settle] (milliseconds) it first waits for more of the same change, so that these go up together; every further
+     * change starts the wait again.
      */
-    fun driveSync(settle: Boolean = false) {
+    fun driveSync(settle: Long = 0) {
+        settleJob?.cancel()   // what waited so far goes with this one
+        settleJob = null
         // Several changes in a row (stars, a rename, a refresh) while a run or a sync is busy: one sync for all of them, not one each.
         if (!drive.enabled || syncWaiting) return
+        if (settle > 0) {
+            settleJob = viewModelScope.launch {
+                kotlinx.coroutines.delay(settle)
+                settleJob = null   // from here on it is a sync like any other, not to be cancelled by the next change
+                driveSync()
+            }
+            return
+        }
         syncWaiting = true
         viewModelScope.launch {
-            try {
-                if (settle) kotlinx.coroutines.delay(SYNC_SETTLE_MS)
-                lock.lock()
-            } catch (e: kotlinx.coroutines.CancellationException) { syncWaiting = false; throw e }
+            try { lock.lock() } catch (e: kotlinx.coroutines.CancellationException) { syncWaiting = false; throw e }
             try {
                 syncWaiting = false   // a change from here on is not seen by this sync any more: it gets the next one
                 val store = withContext(Dispatchers.IO) { store() } ?: return@launch
@@ -921,7 +936,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         pollJob?.cancel()
         pollJob = null
         shown = visible
-        if (!visible) return
+        if (!visible) {
+            // A star or an opened note still waits for its sync. Off screen Android may stop the app before that, so the
+            // background worker brings it to Drive.
+            if (settleJob?.isActive == true) {
+                settleJob?.cancel()
+                settleJob = null
+                drive.syncInBackground()
+            }
+            return
+        }
         val every = _state.value.settings.drivePollOpen * 60_000L
         if (every <= 0) return   // "Manual only"
         pollJob = viewModelScope.launch {
@@ -1104,7 +1128,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val PURGE_EVERY_MS = 60L * 60 * 1000
         /** How long a sync after a star waits for the next star. */
-        const val SYNC_SETTLE_MS = 2000L
+        const val STAR_SETTLE_MS = 2000L
+        /** The same after a note was opened for the first time: looking through several new notes takes longer. */
+        const val READ_SETTLE_MS = 5000L
         /** How long a recording written by another app is left alone: it may still be growing. */
         const val SETTLE_MS = NoteStore.SETTLE_MS
     }
