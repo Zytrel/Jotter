@@ -14,6 +14,7 @@ import com.google.android.gms.wearable.WearableListenerService
 class PhoneListenerService : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
         if (event.path == Protocol.TEXT_PATH) return takeText(event)
+        if (event.path == Protocol.TEXTS_PATH) return takeTexts(event)
         if (event.path == Protocol.MIRRORED_PATH) return WatchSettings.get(this).setMirrorTold(String(event.data, Charsets.UTF_8).trim())
         val id = String(event.data, Charsets.UTF_8).trim()
         // An empty payload is the answer to an optional ping, not an ack.
@@ -35,11 +36,18 @@ class PhoneListenerService : WearableListenerService() {
     private fun takeText(event: MessageEvent) {
         val update = TextUpdate.parse(String(event.data, Charsets.UTF_8)) ?: return
         if (NoteStore.get(this).setText(update, soon = true)) {
-            val sha = java.security.MessageDigest.getInstance("SHA-256").digest(event.data).joinToString("") { "%02x".format(it) }
-            reply(event.sourceNodeId, Protocol.TEXTED_PATH, "${update.id} $sha")
+            reply(event.sourceNodeId, Protocol.TEXTED_PATH, "${update.id} ${TextBatch.sha256(event.data)}")
         } else if (!NoteStore.get(this).awaitsErase(update.id)) {
             reply(event.sourceNodeId, Protocol.GONE_PATH, update.id)
         }
+    }
+
+    /** Many at once, one answer for all of them. The list is drawn anew once, shortly after the last one ([NoteStore.setText]). */
+    private fun takeTexts(event: MessageEvent) {
+        val items = TextBatch.parse(String(event.data, Charsets.UTF_8)) ?: return
+        val store = NoteStore.get(this)
+        val answer = TextBatch.answer(items, take = { store.setText(it, soon = true) }, silent = store::awaitsErase)
+        if (answer.isNotEmpty()) reply(event.sourceNodeId, Protocol.TEXTS_DONE_PATH, answer)
     }
 
     override fun onChannelOpened(channel: ChannelClient.Channel) {

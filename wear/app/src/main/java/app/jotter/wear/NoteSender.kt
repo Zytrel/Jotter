@@ -23,6 +23,10 @@ object Protocol {
     const val TEXT_PATH = "/jotter/text/v1"
     const val TEXTED_PATH = "/jotter/texted/v1"
 
+    /** Phone to watch: several [TEXT_PATH] payloads in one message, answered with one [TEXTS_DONE_PATH] ([TextBatch]). */
+    const val TEXTS_PATH = "/jotter/texts/v1"
+    const val TEXTS_DONE_PATH = "/jotter/textsdone/v1"
+
     /** Phone to watch: the recording was deleted there, so the copy kept here goes too. Answered with [GONE_PATH]. */
     const val DELETE_PATH = "/jotter/delete/v1"
 
