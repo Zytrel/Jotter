@@ -1059,7 +1059,7 @@ public class MainWindowTests(WpfApp app)
         double Bottom(FrameworkElement e, double height) => e.TranslatePoint(new Point(0, height), w).Y;
         var button = w.RecordBtn.TranslatePoint(new Point(0, 0), w);
         // At the top: entries are drawn, and can be clicked, down to the status bar on both sides of the button.
-        Assert.Equal(Bottom(list, list.ActualHeight), Bottom(scroller, scroller.ViewportHeight), 0);
+        Assert.InRange(Bottom(list, list.ActualHeight) - Bottom(scroller, scroller.ViewportHeight), 0, 2);   // the list has a hairline of its own
         Assert.True(Bottom(list, list.ActualHeight) >= button.Y + w.RecordBtn.ActualHeight + 17, "the list reaches below the button");
         bool OnRow(Point p)
         {
