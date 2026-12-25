@@ -18,6 +18,8 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Uhr: „Kompletter Sync“ in den Einstellungen der Uhr, standardmäßig aus. Die Uhr listet dann jede Aufnahme der Handy-App mit Titel und Transkript und holt das Audio, wenn du eine abspielst. Löschst du eine Aufnahme auf der Uhr, wird sie nach einer Rückfrage auch in der Handy-App gelöscht. „Von der Uhr löschen“ räumt dann nur das Audio wieder von der Uhr.
 - Uhr: In der Handy-App markierte Aufnahmen zeigen ihren Stern auf der Uhr und lassen sich dort nicht löschen.
 - Android: Jedes Widget hat eigene Einstellungen mit Vorschau: Kachel oder Knopf, Feder, Aufnahme- und Stopp-Knopf je in Gold, Rot oder dunkel, Listen-Layout, heller, dunkler oder eigener Hintergrund, wie rund die Ecken sind und wie durchsichtig der Hintergrund ist.
+- Android: Auf Tablets, aufgeklappten Foldables und einem quer gehaltenen Handy bleibt die Liste links stehen, die Notiz mit ihrem Player steht daneben, wie in der Windows-App. Eine Aufnahme und die Einstellungen öffnen sich rechts; schmale Fenster behalten die Handy-Ansicht.
+- Android: ein helles Design. „Design“ unter Einstellungen > Erweitert und Fehlersuche wählt System, Hell oder Dunkel; wer Jotter schon nutzt, behält Dunkel, bis er etwas anderes wählt.
 
 ### Geändert
 

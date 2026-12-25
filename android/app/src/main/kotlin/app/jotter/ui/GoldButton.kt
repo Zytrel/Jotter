@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 private val GoldHigh = Color(0xFFF0CB7A)
+private val GoldMid = Color(0xFFE0B050)
 private val GoldLow = Color(0xFFC4903A)
 private val OnGold = Color(0xFF1B1D20)
 
@@ -65,17 +66,18 @@ fun GoldButton(
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
+        val gold = Gold
         Canvas(Modifier.fillMaxSize()) {
             val c = center
             val r = size.toPx() / 2 * press
             val ring = r + 4.dp.toPx()
-            drawCircle(Gold.copy(alpha = 0.35f), ring, c, style = Stroke(1.dp.toPx()))
+            drawCircle(gold.copy(alpha = 0.35f), ring, c, style = Stroke(1.dp.toPx()))
             wave?.value?.let { w ->
-                drawCircle(Gold.copy(alpha = 0.5f * (1f - w)), ring + 2.dp.toPx() * w, c, style = Stroke(2.dp.toPx() * (1f - w) + 0.5.dp.toPx()))
+                drawCircle(gold.copy(alpha = 0.5f * (1f - w)), ring + 2.dp.toPx() * w, c, style = Stroke(2.dp.toPx() * (1f - w) + 0.5.dp.toPx()))
             }
             val shadow = c + Offset(0f, 3.dp.toPx())
             drawCircle(Brush.radialGradient(listOf(Color(0x66000000), Color.Transparent), shadow, r + 5.dp.toPx()), r + 5.dp.toPx(), shadow)
-            drawCircle(Brush.verticalGradient(listOf(GoldHigh, Gold, GoldLow), c.y - r, c.y + r), r, c)
+            drawCircle(Brush.verticalGradient(listOf(GoldHigh, GoldMid, GoldLow), c.y - r, c.y + r), r, c)
             drawCircle(
                 Brush.verticalGradient(listOf(Color(0xAAFFF0C8), Color(0x00FFF0C8), Color(0x33000000)), c.y - r, c.y + r),
                 r - 0.75.dp.toPx(),

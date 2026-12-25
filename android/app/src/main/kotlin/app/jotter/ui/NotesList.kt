@@ -84,6 +84,13 @@ import app.jotter.NoteItem
 import app.jotter.R
 import app.jotter.UiState
 import app.jotter.core.NoteSearch
+import app.jotter.core.Panes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.Dp
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -115,24 +122,35 @@ fun NotesTopBar(
     onProcess: (() -> Unit)?,
     onTrash: () -> Unit,
     onSettings: () -> Unit,
+    /** Width of the list's pane where the list stands beside the note (tablet); null on a phone, where it has the screen. */
+    paneWidth: Dp? = null,
 ) {
+    // In a pane there is less room: sorting moves into the menu, and the feather only shows where it fits.
+    val inPane = paneWidth != null
+    val feather = paneWidth == null || paneWidth >= Panes.FEATHER_FROM.dp
+    val paneColor = MaterialTheme.colorScheme.surfaceContainer
     var sortOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
 
     TopAppBar(
+        colors = if (inPane) TopAppBarDefaults.topAppBarColors(containerColor = paneColor, scrolledContainerColor = paneColor) else TopAppBarDefaults.topAppBarColors(),
         title = {
             if (query == null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_stat_feather), null, Modifier.size(26.dp), tint = Gold)
-                    Spacer(Modifier.size(10.dp))
+                    if (feather) {
+                        Icon(painterResource(R.drawable.ic_stat_feather), null, Modifier.size(26.dp), tint = Gold)
+                        Spacer(Modifier.size(10.dp))
+                    }
                     Column {
-                        Text(stringResource(R.string.app_name))
+                        Text(stringResource(R.string.app_name), maxLines = 1)
                         if (count != null) {
                             Text(
                                 pluralStringResource(R.plurals.recordings, count, count),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -154,7 +172,7 @@ fun NotesTopBar(
                 if (query == null) Icon(Icons.Filled.Search, stringResource(R.string.search))
                 else Icon(Icons.Filled.Close, stringResource(R.string.close_search))
             }
-            Box {
+            if (!inPane) Box {
                 IconButton(onClick = { sortOpen = true }) { Icon(Icons.AutoMirrored.Filled.Sort, stringResource(R.string.sort)) }
                 DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
                     SortOrder.entries.forEach { order ->
@@ -176,6 +194,22 @@ fun NotesTopBar(
                     }
                     DropdownMenuItem(text = { Text(stringResource(R.string.recently_deleted)) }, onClick = { moreOpen = false; onTrash() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { moreOpen = false; onSettings() })
+                    if (inPane) {
+                        HorizontalDivider()
+                        Text(
+                            stringResource(R.string.sort),
+                            Modifier.padding(start = 12.dp, top = 10.dp, bottom = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        SortOrder.entries.forEach { order ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(order.label)) },
+                                trailingIcon = { if (order == sort) Icon(Icons.Filled.Check, null) },
+                                onClick = { moreOpen = false; onSort(order) },
+                            )
+                        }
+                    }
                 }
             }
         },
@@ -284,7 +318,13 @@ private fun dayGroup(day: LocalDate, today: LocalDate, firstDayOfWeek: DayOfWeek
 /** The recordings under Today / Yesterday / This week / This month / This year / Older (no headings when not sorted by time). A tap opens a note. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NotesList(state: UiState, vm: MainViewModel, loading: Boolean, query: String, sort: SortOrder, listState: LazyListState, onOpen: (String) -> Unit) {
+fun NotesList(
+    state: UiState, vm: MainViewModel, loading: Boolean, query: String, sort: SortOrder, listState: LazyListState,
+    /** The list stands beside the open note (tablet): rows are set in a little and [selectedKey] is marked. */
+    inPane: Boolean = false,
+    selectedKey: String? = null,
+    onOpen: (String) -> Unit,
+) {
     if (!state.settings.folderSet || state.folderLost) return
     val notes = remember(state.notes, query, sort) {
         // Every word must be in the name (which holds the title); case and accents do not matter, as in the Windows app.
@@ -336,7 +376,7 @@ fun NotesList(state: UiState, vm: MainViewModel, loading: Boolean, query: String
                     item(key = "\u0000$group", contentType = "group") { GroupHeading(stringResource(group)) }
                 }
                 item(key = note.key, contentType = "note") {
-                    NoteRow(note, timeOnly = group == R.string.group_today || group == R.string.group_yesterday, cloud = state.cloudReady, onOpen = { onOpen(note.key) })
+                    NoteRow(note, timeOnly = group == R.string.group_today || group == R.string.group_yesterday, cloud = state.cloudReady, inPane = inPane, selected = inPane && note.key == selectedKey, onOpen = { onOpen(note.key) })
                 }
             }
         }
@@ -360,7 +400,7 @@ private fun GroupHeading(text: String) {
  * Without [cloud] (service off or no usable key) a recording is just a recording: nothing about waiting for transcription.
  */
 @Composable
-private fun NoteRow(note: NoteItem, timeOnly: Boolean, cloud: Boolean, onOpen: () -> Unit) {
+private fun NoteRow(note: NoteItem, timeOnly: Boolean, cloud: Boolean, inPane: Boolean, selected: Boolean, onOpen: () -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     val date = remember(note.recordedAt, locale, timeOnly) {
         val format = if (timeOnly) DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT) else DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
@@ -375,8 +415,12 @@ private fun NoteRow(note: NoteItem, timeOnly: Boolean, cloud: Boolean, onOpen: (
         note.size?.let { NoteInfo.size(it, locale) },
     ).joinToString("  ·  ")
 
+    // The mark moves softly from one recording to the next.
+    val mark by animateColorAsState(SelectedRow.copy(alpha = if (selected) 1f else 0f), label = "selected")
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 8.dp, end = 20.dp, top = 11.dp, bottom = 11.dp),
+        (if (inPane) Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)).background(mark) else Modifier.fillMaxWidth())
+            .clickable(onClick = onOpen)
+            .padding(start = if (inPane) 4.dp else 8.dp, end = if (inPane) 12.dp else 20.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
