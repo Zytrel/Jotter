@@ -57,17 +57,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: TEMPORARY print pictures
-        if: runner.os == 'Windows' && always()
-        shell: pwsh
-        run: |
-          Get-ChildItem "$env:RUNNER_TEMP/jotter-window-screenshots" -Include main-list*.png -Recurse | ForEach-Object {
-            Write-Output "PIC-BEGIN $($_.Name)"
-            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
-            for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Output ("PIC " + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) }
-            Write-Output "PIC-END"
-          }
-
       # The shared Avalonia UI must compile on Windows and Linux.
       - name: Build Avalonia UI
         run: dotnet build Jotter.Avalonia -c Release
