@@ -8,12 +8,14 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ## 1.2.1-Alpha1 (2026-12-25)
 
+### New
+
+- Android: Share on a note can now send title and transcript as text, for example to Google Keep, or the audio file as before.
+
 ### Changed
 
+- Windows: the refresh button also takes up recordings that still wait for their transcript, even after "Cancel", as long as Auto-transcribe is on.
 - Android: the switch "Send edited audio back to the watch" is gone. A watch that keeps its recordings ("Delete after sync" off on the watch) now gets edited audio by itself, like title and transcript.
-- Android: recordings are always saved as .m4a; the Opus format is gone, because Jotter for Windows cannot process it. Opus recordings you already have can still be played.
-- Android: the sound quality "Low" uses 96 instead of 64 kbps.
-- Android: the buttons beside the pause button while recording have a thin gold rim, and an outlined bin discards the recording instead of an X.
 
 ## 1.2.0-Alpha2 (2026-12-25)
 
