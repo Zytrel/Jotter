@@ -127,18 +127,20 @@ public sealed class TranscriptMarks : FrameworkElement
     const int AskAgainAfter = 250;
 
     internal static bool AlwaysWalk;   // TEMPORARY, for one measurement on the CI
-    internal static double ProbeMs, WalkMs; internal static int Short, Long; internal static string Seen = "";
 
     /// <summary>How often the passages were placed anew (for the tests).</summary>
     internal int Walks { get; private set; }
 
+    /// <summary>The lines under the passages, as they are drawn (for the tests).</summary>
+    internal IEnumerable<(int Passage, Rect Area)> Lines => pieces.Select(p => (p.Passage, p.Area));
+
     /// <summary>
-    /// Asks the text box where the passages are now: a passage may wrap, and the line functions of the WPF text box
-    /// (GetCharacterIndexFromLineIndex) give wrong starts from the third line on, so one that wraps is asked letter by letter.
-    /// This runs after every layout pass of the window, and a recording that plays or runs causes one with each frame, while
-    /// every answer of the text box costs a good part of a millisecond. So nothing is asked while text, size and scroll position
-    /// are the same (only a few times a second, in case something else moved the text), and the passages are only placed
-    /// anew when one of them begins or ends somewhere else.
+    /// Asks the text box where the passages are now. The line functions of the WPF text box (GetCharacterIndexFromLineIndex)
+    /// give wrong starts from the third line on, so the box is asked for the places of single letters, and every such answer
+    /// costs a good part of a millisecond. This runs after every layout pass of the window, and a recording that plays or
+    /// runs causes one with each frame. So nothing is asked while text, size and scroll position are the same (only a few
+    /// times a second, in case something else moved the text), and the passages are only placed anew when one of them
+    /// begins or ends somewhere else.
     /// </summary>
     void Place()
     {
@@ -148,7 +150,6 @@ public sealed class TranscriptMarks : FrameworkElement
         var now = Environment.TickCount64;
         if (!AlwaysWalk && scene == placedIn && now - askedAt < AskAgainAfter) return;
         askedAt = now;
-        var clock = System.Diagnostics.Stopwatch.StartNew();
         var ends = new List<Ends>(passages.Count);
         foreach (var p in passages)
         {
@@ -159,31 +160,17 @@ public sealed class TranscriptMarks : FrameworkElement
         if (!AlwaysWalk && scene == placedIn && ends.SequenceEqual(placedEnds)) return;
         (placedIn, placedEnds) = (scene, ends);
         Walks++;
-        ProbeMs += clock.Elapsed.TotalMilliseconds; clock.Restart();
-        Seen = string.Join(" | ", ends.Select(e => $"{e.First.Top:0.#},{e.First.X:0.#},{e.First.Height:0.#} > {e.Last.Top:0.#},{e.Last.X:0.#},{e.Last.Height:0.#}"));
 
         var placed = new List<Piece>();
         for (var i = 0; i < ends.Count; i++)
         {
             if (ends[i].Hidden) continue;
-            var p = passages[i];
-            var (from, last) = ends[i];
-            if (from.Top > box.ActualHeight) break;
-            // On one line, as most are: where it begins and ends says it all.
-            if (Math.Abs(last.Top - from.Top) <= 1 && !char.IsWhiteSpace(text[p.End - 1])) { Add(i, from, last); Short++; continue; }
-            Long++;
-            var to = from;
-            for (var c = p.Start; c < p.End; c++)
-            {
-                if (char.IsWhiteSpace(text[c])) continue;   // the space a line wraps at stays without a line
-                var left = box.GetRectFromCharacterIndex(c);
-                if (left.IsEmpty) continue;
-                if (Math.Abs(left.Top - from.Top) > 1) { Add(i, from, to); from = left; }
-                to = box.GetRectFromCharacterIndex(c, true);
-            }
-            Add(i, from, to);
+            if (ends[i].First.Top > box.ActualHeight) break;
+            var at = placed.Count;
+            if (LineByLine(i, ends[i])) continue;
+            placed.RemoveRange(at, placed.Count - at);
+            LetterByLetter(i, ends[i].First);
         }
-        WalkMs += clock.Elapsed.TotalMilliseconds;
         if (placed.SequenceEqual(pieces)) return;
         pieces = placed;
         Draw();
@@ -191,6 +178,64 @@ public sealed class TranscriptMarks : FrameworkElement
         void Add(int passage, Rect from, Rect to)
         {
             if (!to.IsEmpty && to.X > from.X) placed.Add(new(passage, new Rect(from.X, from.Y, to.X - from.X, from.Height)));
+        }
+
+        bool SameLine(Rect a, Rect b) => Math.Abs(a.Top - b.Top) <= 1;
+
+        // One piece per line the passage stands on, from its first to its last letter there (the space a line wraps at stays
+        // without a line). Most passages stand on one line: begin and end say it all. In one that wraps, the first letter of
+        // the next line is found by halving, because a letter further on never stands higher. False when a letter in between
+        // has no place yet.
+        bool LineByLine(int passage, Ends e)
+        {
+            var p = passages[passage];
+            var (c, from) = (p.Start, e.First);
+            while (true)
+            {
+                var (on, next, onNext) = (c, p.End, Rect.Empty);   // the last letter known on this line, the first known on another one
+                if (!SameLine(e.Last, from))
+                {
+                    next = p.End - 1;
+                    while (next - on > 1)
+                    {
+                        var middle = (on + next) / 2;
+                        var there = box.GetRectFromCharacterIndex(middle);
+                        if (there.IsEmpty) return false;
+                        if (SameLine(there, from)) on = middle; else (next, onNext) = (middle, there);
+                    }
+                }
+                var end = next - 1;
+                while (end >= c && char.IsWhiteSpace(text[end])) end--;
+                if (end >= c)
+                {
+                    var to = end == p.End - 1 ? e.Last : box.GetRectFromCharacterIndex(end, true);
+                    if (to.IsEmpty) return false;
+                    Add(passage, from, to);
+                }
+                var begin = next;
+                while (begin < p.End && char.IsWhiteSpace(text[begin])) begin++;
+                if (begin >= p.End) return true;
+                if (begin <= c) return false;   // the box gave places that fit no order of lines
+                from = begin == next && !onNext.IsEmpty ? onNext : box.GetRectFromCharacterIndex(begin);
+                if (from.IsEmpty) return false;
+                c = begin;
+            }
+        }
+
+        // The same, asking every letter: also right where some letters have no place yet.
+        void LetterByLetter(int passage, Rect first)
+        {
+            var p = passages[passage];
+            var (from, to) = (first, first);
+            for (var c = p.Start; c < p.End; c++)
+            {
+                if (char.IsWhiteSpace(text[c])) continue;
+                var left = box.GetRectFromCharacterIndex(c);
+                if (left.IsEmpty) continue;
+                if (!SameLine(left, from)) { Add(passage, from, to); from = left; }
+                to = box.GetRectFromCharacterIndex(c, true);
+            }
+            Add(passage, from, to);
         }
     }
 

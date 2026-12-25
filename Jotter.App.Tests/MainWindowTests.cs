@@ -207,6 +207,63 @@ public class MainWindowTests(WpfApp app)
         await Ui.Until(() => w.Marks.Walks > walks && w.Marks.PointOf(0) is { } moved && moved != first, "the lines follow the larger letters");
     });
 
+    [Fact] public void The_lines_under_marked_passages_fit_their_letters_also_across_line_ends() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        const string sentence = "Dann haben wir über die Planung für das nächste Quartal gesprochen, und Herr Kowalke („Kowalge“?) meinte, dass die Zahlen aus der Montagsrunde („Montagsrunte“?) noch nicht stimmen. ";
+        s.Note(Dentist, string.Concat(Enumerable.Repeat(sentence, 4)).TrimEnd());
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        await Ui.Until(() => w.Marks.Passages.Count == 8 && w.Marks.PointOf(0) != null, "the marked note shows");
+        var box = w.TranscriptBox;
+
+        // What asking for the place of every single letter gives: on each line of a passage, one line from its first to its last letter there.
+        List<(int Passage, Rect Area)> ByLetter()
+        {
+            var lines = new List<(int, Rect)>();
+            var text = box.Text;
+            for (var i = 0; i < w.Marks.Passages.Count; i++)
+            {
+                var p = w.Marks.Passages[i];
+                var (first, last) = (box.GetRectFromCharacterIndex(p.Start), box.GetRectFromCharacterIndex(p.End - 1, true));
+                if (first.IsEmpty || last.IsEmpty || last.Bottom < 0) continue;
+                if (first.Top > box.ActualHeight) break;
+                var (from, to) = (first, first);
+                void Add() { if (!to.IsEmpty && to.X > from.X) lines.Add((i, new Rect(from.X, from.Y, to.X - from.X, from.Height))); }
+                for (var c = p.Start; c < p.End; c++)
+                {
+                    if (char.IsWhiteSpace(text[c])) continue;
+                    var left = box.GetRectFromCharacterIndex(c);
+                    if (left.IsEmpty) continue;
+                    if (Math.Abs(left.Top - from.Top) > 1) { Add(); from = left; }
+                    to = box.GetRectFromCharacterIndex(c, true);
+                }
+                Add();
+            }
+            return lines;
+        }
+        static string Show(IEnumerable<(int Passage, Rect Area)> lines) => string.Join(" | ", lines.Select(l => $"{l.Passage}: {l.Area.X:0.#},{l.Area.Y:0.#} {l.Area.Width:0.#}x{l.Area.Height:0.#}"));
+        bool Fits()
+        {
+            var (drawn, letters) = (w.Marks.Lines.ToList(), ByLetter());
+            return drawn.Count == letters.Count && drawn.Zip(letters).All(x => x.First.Passage == x.Second.Passage
+                && Math.Abs(x.First.Area.X - x.Second.Area.X) < 0.01 && Math.Abs(x.First.Area.Y - x.Second.Area.Y) < 0.01
+                && Math.Abs(x.First.Area.Width - x.Second.Area.Width) < 0.01 && Math.Abs(x.First.Area.Height - x.Second.Area.Height) < 0.01);
+        }
+
+        // In narrower windows the passages wrap at other places, some of them twice.
+        var wrapped = 0;
+        foreach (var width in new[] { w.Width, 1000, 900, 820 })
+        {
+            w.Width = width;
+            await Ui.Settle();
+            try { await Ui.Until(Fits, "the lines fit the letters", seconds: 5); }
+            catch (TimeoutException) { Assert.Fail($"Window {width} wide, box {box.ActualWidth:0}: drawn {Show(w.Marks.Lines)}; by letter {Show(ByLetter())}"); }
+            wrapped = Math.Max(wrapped, w.Marks.Lines.GroupBy(l => l.Passage).Max(g => g.Count()));
+        }
+        Assert.True(wrapped >= 2, "No passage wrapped: this test checked nothing");
+    });
+
     // TEMPORARY, removed before the merge: what the walk through the letters costs per layout pass, read from the CI log.
     [Fact] public void MEASURE_marks() => app.Run(async () =>
     {
@@ -234,11 +291,9 @@ public class MainWindowTests(WpfApp app)
         var guarded = Run(200);
         TranscriptMarks.AlwaysWalk = true;
         Run(5);
-        (TranscriptMarks.ProbeMs, TranscriptMarks.WalkMs, TranscriptMarks.Short, TranscriptMarks.Long) = (0, 0, 0, 0);
         var walked = Run(40);
         TranscriptMarks.AlwaysWalk = false;
-        var detail = $"probes {TranscriptMarks.ProbeMs / 40:0.00} ms, walk {TranscriptMarks.WalkMs / 40:0.00} ms, on one line {TranscriptMarks.Short / 40}, wrapping {TranscriptMarks.Long / 40}, box {w.TranscriptBox.ActualWidth:0}x{w.TranscriptBox.ActualHeight:0}, ends {TranscriptMarks.Seen}";
-        Assert.Fail($"MEASURED per layout pass in microseconds: no marks {plain:0.0}, 8 marks ({inSight} in sight) left where they are {guarded:0.0}, placed anew {walked:0.0}; {detail}");
+        Assert.Fail($"MEASURED per layout pass in microseconds: no marks {plain:0.0}, 8 marks ({inSight} in sight) left where they are {guarded:0.0}, placed anew {walked:0.0}");
     });
 
     [Fact] public void A_transcript_held_by_another_program_does_not_end_the_app() => app.Run(async () =>
