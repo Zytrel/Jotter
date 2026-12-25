@@ -51,6 +51,10 @@ data class RemoteFile(
      * [modified] is the time of the upload and also moves with every mark set on the file, so it says little about the age of the content.
      */
     val edited: Long = 0,
+    /** On the folder of the Google Docs: the shared option (property [TranscriptDocs.FOLDER_PROPERTY]). */
+    val docsMark: String = "",
+    /** On a Google Doc made by Jotter: the transcript it was made from (property [TranscriptDocs.DOC_PROPERTY]). */
+    val docOf: String = "",
     /** When the note was recorded, as fixed with the first upload (property [RecordedDate.PROPERTY]); as Drive has it, also when this version cannot read it. */
     val recorded: String = "",
 ) {
@@ -127,7 +131,7 @@ class DriveApi(
     private val token: () -> String,
     private val baseUrl: String = "https://www.googleapis.com",
     private val http: OkHttpClient = OkHttpClient.Builder().callTimeout(10, TimeUnit.MINUTES).readTimeout(2, TimeUnit.MINUTES).build(),
-) : RemoteDrive, DriveChanges {
+) : DocsDrive, DriveChanges {
     private val json = Json { ignoreUnknownKeys = true }
 
     /**
@@ -231,6 +235,32 @@ class DriveApi(
             .addPart(streaming(mime, content))
             .build()
         return upload(Request.Builder().url("$baseUrl/upload/drive/v3/files?uploadType=multipart&fields=$FILE_FIELDS").post(body))
+    }
+
+    override fun createMarkedFolder(parentId: String, name: String, key: String, value: String): RemoteFile {
+        val meta = buildJsonObject {
+            put("name", name)
+            put("mimeType", FOLDER_MIME)
+            put("parents", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(parentId)) })
+            put("properties", buildJsonObject { put(key, value) })
+        }
+        return sendFile(Request.Builder().url("$baseUrl/drive/v3/files?fields=$FILE_FIELDS").post(meta.toString().toRequestBody(JSON_MEDIA)))
+    }
+
+    /** Sends HTML with the type of a Google Doc: Drive converts it (allowed with drive.file, like any file of the app). */
+    override fun writeDoc(docId: String?, folderId: String, name: String, html: String, noteId: String, docOf: String): RemoteFile {
+        val meta = buildJsonObject {
+            put("name", name)
+            put("mimeType", TranscriptDocs.DOC_MIME)
+            if (docId == null) put("parents", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive(folderId)) })
+            put("properties", buildJsonObject { put(NoteIds.PROPERTY, noteId); put(TranscriptDocs.DOC_PROPERTY, docOf) })
+        }
+        val body = MultipartBody.Builder().setType("multipart/related".toMediaType())
+            .addPart(meta.toString().toRequestBody(JSON_MEDIA))
+            .addPart(html.toRequestBody("text/html; charset=utf-8".toMediaType()))
+            .build()
+        val url = "$baseUrl/upload/drive/v3/files" + (if (docId == null) "" else "/$docId") + "?uploadType=multipart&fields=$FILE_FIELDS"
+        return upload(Request.Builder().url(url).let { if (docId == null) it.post(body) else it.patch(body) })
     }
 
     /** Replaces the content of an uploaded file. */
@@ -349,6 +379,8 @@ class DriveApi(
             headRevision = str("headRevisionId"),
             source = o["properties"]?.jsonObject?.get(TranscriptSource.PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
             originRevision = o["properties"]?.jsonObject?.get(ORIGIN_REVISION_PROPERTY)?.jsonPrimitive?.contentOrNull?.takeIf { REVISION.matches(it) }.orEmpty(),
+            docsMark = o["properties"]?.jsonObject?.get(TranscriptDocs.FOLDER_PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
+            docOf = o["properties"]?.jsonObject?.get(TranscriptDocs.DOC_PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
             star = o["properties"]?.jsonObject?.get(Star.PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
             recorded = o["properties"]?.jsonObject?.get(RecordedDate.PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
             edited = EditTime.parse(o["properties"]?.jsonObject?.get(EditTime.PROPERTY)?.jsonPrimitive?.contentOrNull, str("size").toLongOrNull() ?: 0L, time("modifiedTime")),

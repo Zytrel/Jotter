@@ -58,6 +58,7 @@ fun DriveSection(vm: MainViewModel) {
                 vm.updateSettings { it.copy(drivePollBackground = v.toInt()) }
             }
             Text(stringResource(R.string.drive_poll_background_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SwitchRow(stringResource(R.string.drive_docs), s.driveDocs, stringResource(R.string.drive_docs_note)) { vm.setDriveDocs(it) }
         } else {
             Button(onClick = { vm.driveSignIn { sender -> consent.launch(IntentSenderRequest.Builder(sender).build()) } }) { Text(stringResource(R.string.drive_sign_in)) }
         }

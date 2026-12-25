@@ -1,0 +1,210 @@
+using System.Globalization;
+using System.Text;
+
+namespace Jotter.Core;
+
+/// <summary>
+/// The option "Save transcripts as Google Docs" as the devices share it: a property of the Drive folder that holds the docs, so it
+/// comes with the listing of the "Jotter" folder and costs no request of its own. <paramref name="At"/> is when the user last
+/// changed it (Unix milliseconds, 0 = never on this device); between devices the last change wins. android/core DocsRule does the same.
+/// </summary>
+public sealed record DocsRule(bool On, long At)
+{
+    public string Encode() => (On ? "1|" : "0|") + At.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Null for anything this version does not understand; such a value is neither followed nor written over.</summary>
+    public static DocsRule? Decode(string? text) =>
+        text?.Split('|') is [var on, var at] && on is "0" or "1"
+        && long.TryParse(at, NumberStyles.None, CultureInfo.InvariantCulture, out var ms) && ms > 0 ? new(on == "1", ms) : null;
+}
+
+/// <summary>What <see cref="TranscriptDocs"/> needs from Google Drive on top of the sync.</summary>
+public interface IDriveDocs : IDriveApi
+{
+    /// <summary>A new folder with one custom property.</summary>
+    Task<DriveFile> CreateMarkedFolderAsync(string parentId, string name, string key, string value, CancellationToken ct = default);
+    /// <summary>
+    /// Makes a Google Doc from the HTML (<paramref name="docId"/> null), or replaces name and content of that doc; its address stays.
+    /// <paramref name="noteId"/> goes into <see cref="NoteIds.Property"/>, <paramref name="docOf"/> into <see cref="TranscriptDocs.DocProperty"/>.
+    /// </summary>
+    Task<DriveFile> WriteDocAsync(string? docId, string folderId, string name, string html, string noteId, string docOf, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Optional: every transcript also as a Google Doc, in the folder "Transcripts" inside the Drive folder "Jotter". One way only:
+/// the doc follows the transcript on Drive, whichever device wrote that, and an edit in the doc is written over by the next
+/// change of the transcript. Same rules as the Android app (TranscriptDocs.kt), so it does not matter which device does it:
+/// <list type="bullet">
+/// <item>One doc per note, found by the note id. It remembers the checksum of the transcript it was made from; only another
+/// checksum writes it again, only another name renames it.</item>
+/// <item>Two devices at the same moment can make two: the older one stays, the other goes to the Drive trash.</item>
+/// <item>The note is gone from Drive: the doc goes to the Drive trash.</item>
+/// <item>Files in the folder that carry no note id are not Jotter's and are never touched. A doc that was moved out of the
+/// folder is the user's own.</item>
+/// </list>
+/// The docs lie in a sub-folder because the sync lists only the files directly in "Jotter": no version of Jotter takes them for notes.
+/// Keep one instance per app run: with the same transcripts as after the last pass it asks Drive nothing.
+/// </summary>
+public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
+{
+    public const string FolderName = "Transcripts";
+    /// <summary>On the folder of the docs: marks it (the user may rename it) and holds the <see cref="DocsRule"/>.</summary>
+    public const string FolderProperty = "jotterDocs";
+    /// <summary>On a doc: the MD5 checksum of the transcript file it was made from.</summary>
+    public const string DocProperty = "jotterDocOf";
+    public const string DocMime = "application/vnd.google-apps.document";
+    /// <summary>The most docs one sync writes: with many old transcripts the rest follows with the next syncs, and new recordings need not wait.</summary>
+    public const int MaxWrites = 25;
+    /// <summary>After a failure Drive is left alone for this long, so that a doc that cannot be written does not cause traffic with every sync.</summary>
+    public static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(10);
+    const int MaxFailures = 3;
+
+    readonly Func<DateTime> now = utcNow ?? (() => DateTime.UtcNow);
+    string? done;            // the transcripts as they were when every doc was right
+    DateTime pausedUntil;
+
+    sealed record Wanted(string FileId, string NoteId, string Name, string Md5);
+
+    /// <summary>
+    /// Call after the file sync, with its listing. Returns the option as it counts now (maybe taken over from another device).
+    /// A failure is logged and tried again later; it never makes the sync fail.
+    /// </summary>
+    public async Task<DocsRule> SyncAsync(IDriveDocs api, string folderId, IReadOnlyList<DriveFile> listing, DocsRule local, CancellationToken ct = default)
+    {
+        var folder = FolderIn(listing);
+        var shared = DocsRule.Decode(folder?.DocsMark);
+        if (folder != null && shared == null) return local;   // written by a newer version
+        var rule = shared != null && shared.At > local.At ? shared : local;
+        if (now() < pausedUntil) return rule;
+        try
+        {
+            if (folder != null && rule.At > shared!.At) await api.SetPropertyAsync(folder.Id, FolderProperty, rule.Encode(), ct);
+            if (rule.On) await WriteAsync(api, folderId, folder, listing, rule, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (DriveAuthException) { throw; }
+        catch (Exception ex) { Failed("the docs could not be brought up to date", ex); }
+        return rule;
+    }
+
+    /// <summary>The folder of the docs; the oldest when there are several.</summary>
+    static DriveFile? FolderIn(IEnumerable<DriveFile> listing) =>
+        listing.Where(f => f.IsFolder && f.DocsMark != null).OrderBy(f => f.Created).ThenBy(f => f.Id, StringComparer.Ordinal).FirstOrDefault();
+
+    void Failed(string what, Exception ex)
+    {
+        pausedUntil = now() + RetryAfter;
+        Log.Error("Google Docs: " + what, ex);
+    }
+
+    async Task WriteAsync(IDriveDocs api, string folderId, DriveFile? folder, IReadOnlyList<DriveFile> listing, DocsRule rule, CancellationToken ct)
+    {
+        var wanted = listing.Where(f => !f.IsFolder && !f.IsGoogleDoc && NoteIds.IsTranscript(f.Name) && f.NoteId != null && f.Md5.Length > 0)
+            .GroupBy(f => f.NoteId!).Select(g => g.OrderBy(f => f.Created).ThenBy(f => f.Id, StringComparer.Ordinal).First())
+            .Select(f => new Wanted(f.Id, f.NoteId!, Path.GetFileNameWithoutExtension(f.Name), f.Md5)).OrderBy(w => w.Name, StringComparer.Ordinal).ToList();
+        if (folder == null)
+        {
+            if (wanted.Count == 0) return;
+            var made = await api.CreateMarkedFolderAsync(folderId, FolderName, FolderProperty, rule.Encode(), ct);
+            // Another device may have made one at the same moment: both look again, and the older one counts for both.
+            folder = FolderIn(await api.ListAsync(folderId, ct)) ?? made;
+            if (folder.Id != made.Id) await api.TrashAsync(made.Id, ct);
+        }
+        var state = folder.Id + "\n" + string.Join('\n', wanted.Select(w => $"{w.NoteId}|{w.Md5}|{w.Name}"));
+        if (state == done) return;
+
+        var docs = await OneEachAsync(api, folder.Id, ct);
+        await TrashOrphansAsync(api, folderId, docs, wanted, ct);
+
+        int writes = 0, failures = 0, created = 0;
+        var complete = true;
+        foreach (var w in wanted)
+        {
+            ct.ThrowIfCancellationRequested();
+            docs.TryGetValue(w.NoteId, out var doc);
+            if (doc != null && doc.DocOf == w.Md5 && doc.Name == w.Name) continue;
+            if (writes == MaxWrites) { complete = false; break; }
+            writes++;
+            try
+            {
+                if (doc != null && doc.DocOf == w.Md5) { await api.RenameAsync(doc.Id, w.Name, ct); continue; }
+                await api.WriteDocAsync(doc?.Id, folder.Id, w.Name, Html(await ReadAsync(api, w.FileId, ct)), w.NoteId, w.Md5, ct);
+                if (doc == null) created++;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (DriveAuthException) { throw; }
+            catch (Exception ex)
+            {
+                complete = false;
+                Failed(w.Name + " could not be written", ex);
+                if (++failures == MaxFailures) break;
+            }
+        }
+        if (created > 0) await OneEachAsync(api, folder.Id, ct);   // another device may have made the same ones meanwhile
+        if (writes > 0) Log.Info($"Google Docs: {writes - failures} brought up to date{(complete ? "" : ", more to do")}");
+        if (complete) done = state;
+    }
+
+    /// <summary>Jotter's docs in the folder by note id. A second doc of a note goes to the trash; every device keeps the same one, the oldest.</summary>
+    static async Task<Dictionary<string, DriveFile>> OneEachAsync(IDriveDocs api, string docsFolderId, CancellationToken ct)
+    {
+        var docs = new Dictionary<string, DriveFile>();
+        foreach (var d in (await api.ListAsync(docsFolderId, ct)).Where(f => f.MimeType == DocMime && f.NoteId != null && f.DocOf != null)
+                     .OrderBy(f => f.Created).ThenBy(f => f.Id, StringComparer.Ordinal))
+            if (!docs.TryAdd(d.NoteId!, d)) await api.TrashAsync(d.Id, ct);
+        return docs;
+    }
+
+    /// <summary>
+    /// Docs whose note is gone go to the Drive trash. The folder is read again first: the note may have come from another device
+    /// after this sync read it. A note that only has no transcript right now keeps its doc, and an empty folder looks more like a
+    /// read problem than like "everything was deleted" (the rule of the sync).
+    /// </summary>
+    static async Task TrashOrphansAsync(IDriveDocs api, string folderId, Dictionary<string, DriveFile> docs, List<Wanted> wanted, CancellationToken ct)
+    {
+        var known = wanted.Select(w => w.NoteId).ToHashSet();
+        var orphans = docs.Values.Where(d => !known.Contains(d.NoteId!)).ToList();
+        if (orphans.Count == 0) return;
+        var there = (await api.ListAsync(folderId, ct)).Where(f => !f.IsFolder && !f.IsGoogleDoc && DriveSync.IsSupported(f.Name)).ToList();
+        if (there.Count == 0) return;
+        var notes = there.Select(f => f.NoteId).ToHashSet();
+        foreach (var d in orphans.Where(d => !notes.Contains(d.NoteId))) await api.TrashAsync(d.Id, ct);
+    }
+
+    /// <summary>The transcript as it is on Drive, not the local file: that one may already be changed again.</summary>
+    static async Task<string> ReadAsync(IDriveDocs api, string fileId, CancellationToken ct)
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), "jotter-doc-" + Guid.NewGuid().ToString("N") + ".txt");
+        try
+        {
+            await api.DownloadAsync(fileId, tmp, ct);
+            return await File.ReadAllTextAsync(tmp, ct);
+        }
+        finally { try { File.Delete(tmp); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
+    }
+
+    /// <summary>
+    /// The transcript as HTML for Drive's conversion: one paragraph per line. Everything outside ASCII is written as a character
+    /// reference, so that no guess about the encoding can spoil an umlaut.
+    /// </summary>
+    public static string Html(string text)
+    {
+        var html = new StringBuilder("<html><body style=\"font-family:Arial;font-size:11pt\">");
+        foreach (var line in text.TrimStart('\uFEFF').ReplaceLineEndings("\n").TrimEnd('\n').Split('\n'))
+        {
+            html.Append("<p>");
+            if (line.Trim().Length == 0) html.Append("<br>");
+            else foreach (var r in line.EnumerateRunes())
+                switch (r.Value)
+                {
+                    case '&': html.Append("&amp;"); break;
+                    case '<': html.Append("&lt;"); break;
+                    case '>': html.Append("&gt;"); break;
+                    case < 128: html.Append((char)r.Value); break;
+                    default: html.Append("&#").Append(r.Value.ToString(CultureInfo.InvariantCulture)).Append(';'); break;
+                }
+            html.Append("</p>");
+        }
+        return html.Append("</body></html>").ToString();
+    }
+}

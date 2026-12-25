@@ -15,6 +15,10 @@ public record DriveFile(string Id, string Name, string MimeType, long Size, stri
     public string? Source { get; init; }
     /// <summary>The star of the note (see <see cref="Jotter.Core.Star.Property"/>).</summary>
     public string? Star { get; init; }
+    /// <summary>On the folder of the Google Docs: the shared option (see <see cref="TranscriptDocs.FolderProperty"/>).</summary>
+    public string? DocsMark { get; init; }
+    /// <summary>On a Google Doc made by Jotter: the transcript it was made from (see <see cref="TranscriptDocs.DocProperty"/>).</summary>
+    public string? DocOf { get; init; }
     /// <summary>When the note was recorded, as fixed with the first upload (see <see cref="RecordedDate.Property"/>); as Drive has it, also when this version cannot read it.</summary>
     public string? Recorded { get; init; }
     /// <summary>SHA-256 of the content as Drive computed it (upper-case hex); "" when Drive gave none.</summary>
@@ -100,7 +104,7 @@ public interface IDriveApi
 }
 
 /// <summary>Google Drive REST API v3 over plain HttpClient (no extra packages).</summary>
-public class DriveClient(Func<CancellationToken, Task<string>> accessToken, HttpClient? http = null, string baseUrl = "https://www.googleapis.com") : IDriveApi, IDriveChanges
+public class DriveClient(Func<CancellationToken, Task<string>> accessToken, HttpClient? http = null, string baseUrl = "https://www.googleapis.com") : IDriveDocs, IDriveChanges
 {
     public AudioEditHistory? AudioHistory { get; init; }
     const string Fields = "id,name,mimeType,size,md5Checksum,sha256Checksum,headRevisionId,createdTime,modifiedTime,properties";
@@ -195,6 +199,10 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
             && source.ValueKind == JsonValueKind.String ? source.GetString() : null,
         Star = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(Jotter.Core.Star.Property, out var star)
             && star.ValueKind == JsonValueKind.String ? star.GetString() : null,
+        DocsMark = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(TranscriptDocs.FolderProperty, out var docsMark)
+            && docsMark.ValueKind == JsonValueKind.String ? docsMark.GetString() : null,
+        DocOf = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(TranscriptDocs.DocProperty, out var docOf)
+            && docOf.ValueKind == JsonValueKind.String ? docOf.GetString() : null,
         Recorded = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(RecordedDate.Property, out var recorded)
             && recorded.ValueKind == JsonValueKind.String ? recorded.GetString() : null,
         Sha256 = f.TryGetProperty("sha256Checksum", out var sha) ? (sha.GetString() ?? "").ToUpperInvariant() : "",
@@ -273,6 +281,32 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
     {
         var meta = JsonSerializer.Serialize(new { name, mimeType = DriveFile.FolderMime, parents = new[] { parentId } });
         using var r = await SendAsync(HttpMethod.Post, $"{baseUrl}/drive/v3/files?fields={Q(Fields)}&supportsAllDrives=true", new StringContent(meta, Encoding.UTF8, "application/json"), ct);
+        return Parse(JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct)).RootElement);
+    }
+
+    public async Task<DriveFile> CreateMarkedFolderAsync(string parentId, string name, string key, string value, CancellationToken ct = default)
+    {
+        var meta = JsonSerializer.Serialize(new { name, mimeType = DriveFile.FolderMime, parents = new[] { parentId }, properties = new Dictionary<string, string> { [key] = value } });
+        using var r = await SendAsync(HttpMethod.Post, $"{baseUrl}/drive/v3/files?fields={Q(Fields)}&supportsAllDrives=true", new StringContent(meta, Encoding.UTF8, "application/json"), ct);
+        return Parse(JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct)).RootElement);
+    }
+
+    /// <summary>Sends HTML with the type of a Google Doc: Drive converts it (allowed with drive.file, like any file of the app).</summary>
+    public async Task<DriveFile> WriteDocAsync(string? docId, string folderId, string name, string html, string noteId, string docOf, CancellationToken ct = default)
+    {
+        var meta = new Dictionary<string, object>
+        {
+            ["name"] = name, ["mimeType"] = TranscriptDocs.DocMime,
+            ["properties"] = new Dictionary<string, string> { [NoteIds.Property] = noteId, [TranscriptDocs.DocProperty] = docOf },
+        };
+        if (docId == null) meta["parents"] = new[] { folderId };
+        var body = new MultipartContent("related")
+        {
+            new StringContent(JsonSerializer.Serialize(meta), Encoding.UTF8, "application/json"),
+            new StringContent(html, Encoding.UTF8, "text/html"),
+        };
+        using var r = await SendAsync(docId == null ? HttpMethod.Post : HttpMethod.Patch,
+            $"{baseUrl}/upload/drive/v3/files{(docId == null ? "" : "/" + Q(docId))}?uploadType=multipart&fields={Q(Fields)}&supportsAllDrives=true", body, ct);
         return Parse(JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct)).RootElement);
     }
 
