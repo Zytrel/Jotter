@@ -117,6 +117,7 @@ public sealed partial class MainPresenter
     async Task SyncNowAsync()
     {
         if (!settings.Drive.Usable) return;
+        syncSoon?.Stop();   // what still waited to go up goes with this sync
         if (scanning) { syncWanted = true; return; }
         string? warning;
         try { warning = await SyncRunAsync(); }
@@ -124,22 +125,33 @@ public sealed partial class MainPresenter
         if (warning != null) ShowDriveWarning(warning);
     }
 
-    IUiTimer? syncSoon;
+    /// <summary>How long a sync waits for the next star, and for the next note that is opened for the first time (looking through new notes takes longer).</summary>
+    static readonly TimeSpan StarWait = TimeSpan.FromSeconds(2), ReadWait = TimeSpan.FromSeconds(5);
+
+    IUiTimer? syncSoon;   // starSoon or readSoon, whichever was started last
+    IUiTimer? starSoon, readSoon;
 
     /// <summary>
-    /// Like <see cref="SyncNowAsync"/>, for a change that often comes several times in a row (stars): the sync waits a moment
-    /// for the next one, so that they go up together instead of with one sync each.
+    /// Like <see cref="SyncNowAsync"/>, for a change that often comes several times in a row (stars, notes that were read): the
+    /// sync waits a moment for the next one, so that they go up together instead of with one sync each.
     /// </summary>
-    void SyncSoon()
+    void SyncSoon(ref IUiTimer? timer, TimeSpan wait)
     {
         if (!settings.Drive.Usable) return;
-        if (syncSoon == null)
+        if (timer == null)
         {
-            syncSoon = ui.CreateTimer(TimeSpan.FromSeconds(2));
-            syncSoon.Tick += (_, _) => { syncSoon.Stop(); _ = SyncNowAsync(); };
+            timer = ui.CreateTimer(wait);
+            timer.Tick += (_, _) => _ = SyncNowAsync();   // stops the timer
         }
-        syncSoon.Stop(); syncSoon.Start();   // every further change starts the wait again
+        syncSoon?.Stop();   // every further change starts the wait again
+        syncSoon = timer;
+        syncSoon.Start();
     }
+
+    void SyncStarSoon() => SyncSoon(ref starSoon, StarWait);
+
+    /// <summary>A note was opened for the first time: its dot goes out on the other devices too.</summary>
+    void SyncReadSoon() => SyncSoon(ref readSoon, ReadWait);
 
     /// <summary>
     /// A run that only syncs with Drive. Changes made by hand while it is on the way (<see cref="syncWanted"/>) get one sync together

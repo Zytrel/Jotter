@@ -5,7 +5,9 @@ import android.content.Intent
 import android.content.IntentSender
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import app.jotter.core.DocsRule
@@ -273,10 +275,23 @@ class DriveManager private constructor(private val app: Application) {
         WorkManager.getInstance(app).enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
+    /**
+     * One sync by the background worker as soon as there is a network connection, also when the app is closed meanwhile. For a
+     * change made right before the app left the screen. One that is already running may have missed the change: this one follows it.
+     */
+    fun syncInBackground() {
+        if (!store.enabled) return
+        val request = OneTimeWorkRequestBuilder<DriveSyncWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(app).enqueueUniqueWork(WORK_NAME_ONCE, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+    }
+
     private fun unschedule() { WorkManager.getInstance(app).cancelUniqueWork(WORK_NAME) }
 
     companion object {
         private const val WORK_NAME = "drive-sync"
+        private const val WORK_NAME_ONCE = "drive-sync-once"
 
         @Volatile private var instance: DriveManager? = null
 

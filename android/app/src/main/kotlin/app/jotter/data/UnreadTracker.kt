@@ -12,8 +12,7 @@ class UnreadTracker(context: Context) {
     fun isUnread(name: String) = name in prefs.getStringSet("unread", emptySet()).orEmpty()
 
     /** Call with the names currently listed. */
-    @Synchronized
-    fun sync(folder: String, names: Collection<String>) {
+    fun sync(folder: String, names: Collection<String>): Unit = synchronized(LOCK) {
         val first = prefs.getString("folder", null) != folder
         // A folder that cannot be read right now lists nothing. That forgets nothing: otherwise every note would count as new
         // at the next listing that works, and all of them would light up. (After the last note was deleted, the names that
@@ -29,8 +28,7 @@ class UnreadTracker(context: Context) {
     }
 
     /** Like [sync] for a look at the folder while a run may be renaming notes in it: new names light up, none is forgotten. */
-    @Synchronized
-    fun arrived(folder: String, names: Collection<String>) {
+    fun arrived(folder: String, names: Collection<String>): Unit = synchronized(LOCK) {
         if (prefs.getString("folder", null) != folder) return   // seen for the first time: that is for [sync]
         val known = prefs.getStringSet("known", emptySet()).orEmpty()
         val new = names.filter { it !in known }
@@ -38,32 +36,30 @@ class UnreadTracker(context: Context) {
         prefs.edit().putStringSet("known", known + new).putStringSet("unread", prefs.getStringSet("unread", emptySet()).orEmpty() + new).apply()
     }
 
-    @Synchronized
-    fun markRead(name: String) {
+    /** Returns true if the note was unread. */
+    fun markRead(name: String): Boolean = synchronized(LOCK) {
         val unread = prefs.getStringSet("unread", emptySet()).orEmpty().toMutableSet()
-        if (unread.remove(name)) {
-            val opened = prefs.getStringSet("opened", emptySet()).orEmpty() + name
-            prefs.edit().putStringSet("unread", unread).putStringSet("opened", opened).apply()
-        }
+        if (!unread.remove(name)) return false
+        val opened = prefs.getStringSet("opened", emptySet()).orEmpty() + name
+        prefs.edit().putStringSet("unread", unread).putStringSet("opened", opened).apply()
+        true
     }
 
     /** Notes opened on this device (to be marked as read on Drive). */
     fun opened(): Set<String> = prefs.getStringSet("opened", emptySet()).orEmpty().toSet()
 
     /** Notes that are read on another device: no dot any more, and they never light up when they arrive here. Returns true if a dot went away. */
-    @Synchronized
-    fun applyRead(names: Collection<String>): Boolean {
+    fun applyRead(names: Collection<String>): Boolean = synchronized(LOCK) {
         val known = prefs.getStringSet("known", emptySet()).orEmpty().toMutableSet()
         val unread = prefs.getStringSet("unread", emptySet()).orEmpty().toMutableSet()
         val changedUnread = unread.removeAll(names.toSet())
         val added = known.addAll(names)
         if (changedUnread || added) prefs.edit().putStringSet("known", known).putStringSet("unread", unread).apply()
-        return changedUnread
+        changedUnread
     }
 
     /** A note the app renamed keeps its state, also when the new name was listed (and lit up as new) before this was noted. */
-    @Synchronized
-    fun rename(old: String, new: String) {
+    fun rename(old: String, new: String): Unit = synchronized(LOCK) {
         val wasKnown = old in prefs.getStringSet("known", emptySet()).orEmpty()
         val editor = prefs.edit()
         for (key in listOf("known", "unread", "opened")) {
@@ -72,5 +68,10 @@ class UnreadTracker(context: Context) {
             editor.putStringSet(key, set)
         }
         editor.apply()
+    }
+
+    private companion object {
+        /** One for all instances: the app, the Drive sync and the background workers each have their own on the same store, and a note opened during a sync must not get lost. */
+        val LOCK = Any()
     }
 }
