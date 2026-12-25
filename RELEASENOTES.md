@@ -18,6 +18,8 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 - Windows and Android: the providers are listed in a new order, the ones with a free tier first. Your chosen provider stays.
 - Windows: Deepgram is told with every request not to use the audio to improve its models.
+- Windows: the refresh button also takes up recordings that still wait for their transcript, even after "Cancel", as long as Auto-transcribe is on.
+- Android: the switch "Send edited audio back to the watch" is gone. A watch that keeps its recordings ("Delete after sync" off on the watch) now gets edited audio by itself, like title and transcript.
 
 ### Fixed
 

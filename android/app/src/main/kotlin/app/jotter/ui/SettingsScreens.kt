@@ -386,7 +386,6 @@ fun AdvancedSettings(state: UiState, vm: MainViewModel) {
         SwitchRow(stringResource(R.string.pause_on_call), s.pauseOnCall, stringResource(R.string.pause_on_call_note)) { v -> vm.updateSettings { it.copy(pauseOnCall = v) } }
         SwitchRow(stringResource(R.string.pause_others_playing), s.pauseOthersPlaying, stringResource(R.string.pause_others_playing_note)) { v -> vm.updateSettings { it.copy(pauseOthersPlaying = v) } }
         SwitchRow(stringResource(R.string.pause_others_recording), s.pauseOthersRecording, stringResource(R.string.pause_others_recording_note)) { v -> vm.updateSettings { it.copy(pauseOthersRecording = v) } }
-        SwitchRow(stringResource(R.string.watch_return), s.watchReturn, stringResource(R.string.watch_return_note)) { v -> vm.updateSettings { it.copy(watchReturn = v) } }
     }
 }
 

@@ -18,6 +18,8 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 - Windows und Android: Die Anbieter stehen in neuer Reihenfolge, die mit Gratis-Tarif zuerst. Dein gewählter Anbieter bleibt.
 - Windows: Deepgram bekommt mit jeder Anfrage gesagt, das Audio nicht zur Verbesserung der Modelle zu nutzen.
+- Windows: Der Aktualisieren-Knopf stößt auch noch offene Transkriptionen an, auch nach „Abbrechen“, solange Auto-Transkription an ist.
+- Android: Der Schalter „Bearbeitete Aufnahmen zurück auf die Uhr“ ist weg. Eine Uhr, die ihre Aufnahmen behält („Nach Sync löschen“ an der Uhr aus), bekommt bearbeitetes Audio jetzt von selbst, wie Titel und Transkript.
 
 ### Behoben
 
