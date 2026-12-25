@@ -103,6 +103,16 @@ public class SharedCoreTests
     }
 
     [Fact]
+    public void Title_rules()
+    {
+        var all = SharedCases.Load("titles.json");
+        foreach (var c in all["clean"]!.AsArray())
+            Assert.Equal((string?)c!["expect"], TextTasks.CleanTitle((string)c["raw"]!));
+        foreach (var c in all["usable"]!.AsArray())
+            Assert.True(c!["expect"]!.GetValue<bool>() == TextTasks.IsUsableTitle((string)c["title"]!, (string)c["transcript"]!), (string)c["case"]!);
+    }
+
+    [Fact]
     public void Stars_rules()
     {
         var all = SharedCases.Load("stars.json");

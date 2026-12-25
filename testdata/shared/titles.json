@@ -1,0 +1,26 @@
+{
+ "about": "Titles a model wrote (TextTasks): cleaning the raw answer, and the check that turns down answers no person would write. See README.md.",
+ "clean": [
+  { "raw": "\"Kratzen verstärkt Juckreiz.\"", "expect": "Kratzen verstärkt Juckreiz" },
+  { "raw": "Title: Backup anstoßen\nExtra", "expect": "Backup anstoßen" },
+  { "raw": "dkms-los-schicken", "expect": "Dkms los schicken", "why": "a slug becomes words again" },
+  { "raw": "E-Mail-Adresse ändern", "expect": "E-Mail-Adresse ändern", "why": "hyphens inside a title with spaces stay" },
+  { "raw": "  ", "expect": null },
+  { "raw": "[ ]", "expect": null }
+ ],
+ "usable": [
+  { "case": "glued words", "title": "WearAndroidListSyncOptimizeSync", "transcript": "Änderung für Wear und Android. Die Liste in Android zwischenspeichern, sodass sie beim Start sofort geladen werden kann. Laden bevor das Fenster angezeigt wird. Bei Wear einen kompletten Sync optional machen.", "expect": false },
+  { "case": "glued words inside a title", "title": "Änderung AndroidListeSpeichern", "transcript": "Die Liste in Android zwischenspeichern.", "expect": false },
+  { "case": "normal German title", "title": "Android Liste zwischenspeichern", "transcript": "Die Liste in Android zwischenspeichern.", "expect": true },
+  { "case": "names with one capital inside", "title": "GitHub OneDrive WhatsApp PowerPoint YouTube iPhone", "transcript": "notizen sichern und teilen", "expect": true },
+  { "case": "short names with two capitals inside", "title": "LaTeX und JavaScript", "transcript": "x", "expect": true, "why": "under 12 letters is never called glued" },
+  { "case": "long German compound", "title": "Donaudampfschifffahrtsgesellschaft anrufen", "transcript": "x", "expect": true },
+  { "case": "all capitals", "title": "DKMS REGISTRIERUNG ABSCHICKEN", "transcript": "x", "expect": true },
+  { "case": "long glued name the note itself has", "title": "MySuperCoolApp testen", "transcript": "Ich will morgen MySuperCoolApp testen.", "expect": true },
+  { "case": "the same name when the note does not have it", "title": "MySuperCoolApp testen", "transcript": "Ich will morgen die App testen.", "expect": false },
+  { "case": "eight words", "title": "Eins zwei drei vier fünf sechs sieben acht", "transcript": "x", "expect": true },
+  { "case": "the whole note as a list", "title": "Änderung für Wear Android Liste zwischenspeichern sofort laden Wear Sync optional", "transcript": "x", "expect": false },
+  { "case": "letters of another script", "title": "Test 123 an测试", "transcript": "Test 123 dann", "expect": false },
+  { "case": "a note in that script", "title": "测试笔记", "transcript": "这是一个测试笔记。", "expect": true }
+ ]
+}

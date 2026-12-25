@@ -3,7 +3,7 @@ package app.jotter.core
 /** Title helpers shared by all backends. Prompts match the desktop app. */
 object TextTasks {
     const val TITLE_PROMPT =
-        "You write short titles for voice notes. Answer with the title only: 3 to 7 words separated by spaces, in the same language as the note, normal spelling and capitalisation, no quotes, no hyphens between the words, no trailing period."
+        "You write short titles for voice notes. Answer with the title only: 2 to 6 words that name the main topic, written in the language of the note (a German note gets a German title, an English note an English one). Write normal words with spaces between them and normal capitalisation; never join words together. No quotes, no trailing period. If the note covers several things, name only the most important one."
 
     const val RESTORE_PROMPT =
         "You restore capitalization and punctuation in speech-to-text transcripts that are written in lowercase without punctuation. " +
@@ -75,11 +75,34 @@ object TextTasks {
         return if (first.any { it.isUpperCase() }) fixed else fixed.replaceFirstChar { it.uppercase() }
     }
 
+    /**
+     * False for an answer that is no title a person would write: words glued together ("WearAndroidListSyncOptimizeSync"),
+     * more than eight words (the model listed the whole note), or letters of a script the note does not use. A glued word
+     * the note itself contains is a name and fine, and so are short names like "GitHub", "OneDrive" or "WhatsApp".
+     * Same rule as the desktop app (Jotter.Core TextTasks.IsUsableTitle).
+     */
+    fun isUsableTitle(title: String, transcript: String): Boolean {
+        val words = title.split(' ').filter { it.isNotEmpty() }
+        if (words.size > 8) return false
+        for (w in words) {
+            val humps = (1 until w.length).count { w[it - 1].isLowerCase() && w[it].isUpperCase() }
+            if (humps >= 2 && w.length >= 12 && w !in transcript) return false
+        }
+        return title.none(::isEastAsian) || transcript.any(::isEastAsian)
+    }
+
+    private fun isEastAsian(c: Char) = c >= '\u2E80' && c.isLetter()
+
     fun cleanTitle(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
         val quotes = charArrayOf('"', '„', '“', '”', '\'', '.', ' ')
         var line = raw.lines().first { it.isNotBlank() }.trim().trim(*quotes)
         if (line.startsWith("Title:", ignoreCase = true)) line = line.substring(6).trim().trim('"')
+        // Small models sometimes answer with a slug ("dkms-los-schicken"): turn it back into words.
+        if (' ' !in line && line.count { it == '-' || it == '_' } >= 2) {
+            line = line.split('-', '_').filter { it.isNotEmpty() }.joinToString(" ")
+            line = line.replaceFirstChar { it.uppercase() }
+        }
         return if (line.length in 3..90 && line.any { it.isLetterOrDigit() }) line else null
     }
 }
