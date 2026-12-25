@@ -64,7 +64,9 @@ Beide Apps müssen dieselbe **Application-ID** nutzen (`app.jotter` auf dem Hand
 - **Nach Sync löschen** (Standard: an). Aus: Nach dem Ack des Handys entfernt die Uhr die Notiz aus ihrer Warteschlange, behält aber die Audiodatei. Die obigen Ack-Regeln bleiben unverändert.
 - **Von der Uhr löschen** (nie oder nach 1, 7 oder 30 Tagen; Standard: nie; nur sichtbar, solange "Nach Sync löschen" aus ist). Entfernt eine behaltene Aufnahme so viele Tage nach dem Ack des Handys. Aufnahmen, die das Handy noch nicht bestätigt hat, werden nie automatisch entfernt.
 
-Der Menüeintrag "Aufnahmen" (nur vorhanden, solange Audio auf der Uhr liegt) listet die wartenden und die behaltenen Aufnahmen zum Abspielen und Löschen. Vor dem Löschen einer wartenden wird gewarnt, weil sie nirgends sonst liegt; eine Aufnahme, die gerade gesendet wird, lässt sich nicht löschen. Das Handy erfährt nichts vom Löschen.
+- **Kompletter Sync** (Standard: aus; direkt unter "Nach Sync löschen", ausgegraut, solange das an ist). Die Uhr listet jede Aufnahme der Handy-App, siehe "Kompletter Sync" unten.
+
+Der Menüeintrag "Aufnahmen" (nur vorhanden, solange Aufnahmen auf der Uhr liegen) listet die wartenden und die behaltenen Aufnahmen zum Abspielen und Löschen. Vor dem Löschen einer wartenden wird gewarnt, weil sie nirgends sonst liegt; eine Aufnahme, die gerade gesendet wird, lässt sich nicht löschen. Das Handy erfährt vom Löschen nur bei "Kompletter Sync".
 
 ## Bearbeitete Aufnahmen zurück auf die Uhr
 
@@ -96,13 +98,38 @@ Wird eine Aufnahme in der Handy-App gelöscht, von Hand oder weil keine Sprache 
 
 Nur ein solches Löschen zählt. Fehlt eine Datei aus einem anderen Grund (Ordner nicht lesbar oder gewechselt, Datei außerhalb von Jotter entfernt, ein Duplikat, das der Abgleich weggeräumt hat), bleibt die Kopie auf der Uhr. Kommt die Aufnahme aus "Zuletzt gelöscht" zurück, bevor die Uhr es erfahren hat, wird nichts gelöscht. Ein Löschen, das binnen 30 Tagen keine Uhr bestätigt hat (eine ältere Uhr-App kennt die Nachricht nicht), wird aufgegeben.
 
+## Kompletter Sync
+
+Ein Schalter in den Uhr-Einstellungen, standardmäßig aus, nur wählbar, solange "Nach Sync löschen" aus ist. Damit spiegelt die Uhr die Liste der Handy-App: jede Aufnahme des Audio-Ordners, auch am Handy aufgenommene oder über Drive gekommene, mit Titel und Transkript. Audio wird nicht vorab kopiert. Die Uhr holt es, wenn eine Aufnahme abgespielt wird.
+
+| Pfad | Richtung | Art | Inhalt |
+|---|---|---|---|
+| `/jotter/mirror/v1` | Uhr an Handy | Nachricht | `1` oder `0`: die Option ist an oder aus |
+| `/jotter/mirrored/v1` | Handy an Uhr | Nachricht | dasselbe `1` oder `0` |
+| `/jotter/fetch/v1` | Uhr an Handy | Nachricht | `id`: das Audio dieser Aufnahme jetzt senden |
+| `/jotter/dropped/v1` | Uhr an Handy | Nachricht | `id`, als Antwort auf ein Angebot: hier gelistet, aber ohne Audio |
+| `/jotter/erase/v1` | Uhr an Handy | Nachricht | `{"v":1,"id":…,"startedAt":…}`: diese Aufnahme wurde auf der Uhr von Hand gelöscht |
+| `/jotter/erased/v1` | Handy an Uhr | Nachricht | `id`: zur Kenntnis genommen |
+
+**Einschalten.** Die Uhr sagt `mirror` `1`, bis das Handy antwortet (nach der Änderung, beim Öffnen der Uhr-App, wenn das Handy in Reichweite kommt). Von da an trägt jeder Blick des Handys (siehe "Bearbeitete Aufnahmen zurück auf die Uhr": nur nach einer echten Änderung oder wenn die Uhr mit `check` fragt) auch jede Audiodatei des Ordners ein, die diese Uhr noch nicht listet, die neuesten zuerst, unter einer neuen id, und sendet ihre Text-Nachricht mit zwei weiteren Feldern, `startedAt` und `durationMs`. Eine Uhr mit eingeschalteter Option listet aus so einer Nachricht eine Aufnahme, die sie nicht hat, ohne Audio; eine Text-Nachricht ohne diese Felder für eine unbekannte Aufnahme wird weiter mit `gone` beantwortet. Kommt `mirror` `1` erneut, sendet das Handy alle Titel und Transkripte neu, so bekommt eine Uhr mit neu installierter App ihre Liste zurück.
+
+Auf diesem Weg kommen Aufnahmen nur dazu. Aus einer Aufnahme, die auf einer Seite fehlt, wird nie etwas geschlossen: Eine leere Uhr, ein nicht lesbarer oder gewechselter Audio-Ordner oder eine Neuinstallation löscht nie etwas. Löschungen gehen nur als ausdrückliche Nachrichten `delete` (Handy an Uhr) und `erase` (Uhr an Handy).
+
+**Audio.** Für eine Aufnahme, die die Uhr ohne Audio listet, bietet das Handy nichts an. Spielt man sie ab, sendet die Uhr `fetch`, und das Handy schickt das Audio über `/jotter/replace/v1`, egal was "Bearbeitetes Audio zurück an die Uhr senden" sagt; die Uhr bestätigt wie üblich mit `replaced`. Eine Uhr, die ein Angebot für eine Aufnahme bekommt, deren Audio sie nicht hält, antwortet `dropped`, und das Handy bietet nicht weiter an.
+
+**Von der Uhr löschen** (nach 1, 7 oder 30 Tagen) bleibt wählbar. Beim kompletten Sync räumt es nur das Audio weg; die Aufnahme bleibt in der Liste, und das Audio kommt beim Abspielen wieder. Die Frist zählt ab dem Ack des Handys oder ab dem letzten Holen des Audios bzw. dem letzten Öffnen der Aufnahme. Das ist Aufräumen und wird dem Handy nie gemeldet. Aufnahmen, die das Handy noch nicht bestätigt hat, werden nie angefasst.
+
+**Löschen auf der Uhr.** Nur ein Löschen von Hand in der Liste der Uhr wird weitergegeben, nach einer Rückfrage, die das sagt. Die Uhr merkt es sich (`<id>.gone`) und sagt `erase`, bis das Handy mit `erased` antwortet, höchstens 30 Tage lang. Bis dahin beantwortet sie für diese id weder ein Angebot noch einen Text mit `gone`, damit das Handy die Datei nicht aus den Augen verliert. Das Handy löscht genau die Datei, die es mit dieser id verknüpft hat, auf dem Weg eines Löschens von Hand in der App: in "Zuletzt gelöscht", sofern das nicht abgeschaltet ist, und von dort über Drive zu den anderen Geräten. Es behält die Datei und antwortet trotzdem `erased`, wenn die Aufnahme einen Stern hat, wenn sie zu einem anderen Audio-Ordner gehört oder nie einer Datei zugeordnet wurde, oder wenn der Dateiname eine andere Zeit trägt als `startedAt`. Eine behaltene Aufnahme mit Stern steht beim nächsten Blick wieder auf der Uhr. Solange die Aufnahme noch im Eingang des Handys wartet oder der Ordner nicht lesbar ist, antwortet das Handy nicht, und die Uhr fragt erneut.
+
+**Ausschalten.** Die Uhr fragt, ob die Aufnahmen auch von der Uhr weg sollen. In beiden Fällen behält die Handy-App alles, Aufnahmen ohne Audio verlassen die Liste der Uhr, und noch nicht gesendete Aufnahmen bleiben. Die Uhr sagt `mirror` `0`, und das Handy vergisst, was es dort ohne Audio gelistet hat. Das Einschalten von "Nach Sync löschen" beendet den kompletten Sync genauso, ohne die Rückfrage.
+
 ## Titel und Transkripte
 
 Zu jeder Aufnahme, die die Uhr noch hat, schickt das Handy Titel und Transkript, egal ob auch Audio zurückgeht. Sie sind klein und gehen deshalb ohne vorheriges Angebot als Nachricht raus. Hat die Uhr die Aufnahme nicht mehr, antwortet sie mit `gone`.
 
 | Pfad | Richtung | Art | Inhalt |
 |---|---|---|---|
-| `/jotter/text/v1` | Handy an Uhr | Nachricht | `{"v":1,"id":…,"title":…,"text":…}`; beide dürfen leer sein, `text` wird bei 30000 Zeichen gekürzt |
+| `/jotter/text/v1` | Handy an Uhr | Nachricht | `{"v":1,"id":…,"title":…,"text":…}`; beide dürfen leer sein, `text` wird bei 30000 Zeichen gekürzt. Für eine Uhr mit komplettem Sync zusätzlich `"startedAt"` (ISO-8601 mit Offset) und `"durationMs"` |
 | `/jotter/texted/v1` | Uhr an Handy | Nachricht | `id sha256` der empfangenen Nachricht; das Handy sendet neu, wenn sich sein Inhalt ändert |
 
 ## Auf dem Handy öffnen (Uhr-Menü)
