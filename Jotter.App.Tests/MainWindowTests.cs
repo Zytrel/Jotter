@@ -1376,6 +1376,52 @@ public class MainWindowTests(WpfApp app)
         }
     });
 
+    /// <summary>The notice about an empty Google account asks only with a question, and "Not now" is a no.</summary>
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, false, false)]
+    public void The_notice_about_missing_Gemini_credit_answers(bool ask, bool click, bool expected) => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        var w = await s.Start();
+        var question = ask ? Strings.Get("GeminiCreditAsk", Strings.Get("FallbackTaskTranscription")) : null;
+        var opened = Ui.Expect<GeminiCreditWindow>(d =>
+        {
+            d.UpdateLayout();
+            Assert.Same(w, d.Owner);
+            var texts = Ui.Texts(d).ToList();
+            Assert.Contains(Strings.Get("GeminiCreditWhy"), texts);
+            Assert.Contains(Strings.Get("GeminiCreditStep3"), texts);
+            Assert.Equal(ask, question != null && texts.Contains(question));
+            Assert.Equal(ask ? 2 : 1, Ui.All<Button>(d).Count());
+            Ui.Click(Ui.All<Button>(d).First(b => click ? b.IsDefault : b.IsCancel));
+        });
+        Assert.Equal(expected, await ((IMainView)w).ShowGeminiCreditAsync(question));
+        opened.AssertAnswered();
+    });
+
+    /// <summary>Pictures of that notice, kept like those of the Drive dialog.</summary>
+    [Fact] public void The_notice_about_missing_Gemini_credit_is_drawn_in_both_themes() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        await s.Start();
+        var shots = Environment.GetEnvironmentVariable("JOTTER_UITEST_SHOTS") is { Length: > 0 } dir ? dir : Path.Combine(app.Root, "screenshots");
+        Directory.CreateDirectory(shots);
+        foreach (var (theme, language, ask) in new[] { ("dark", "de", true), ("light", "en", true), ("dark", "en", false) })
+        {
+            Theme.Apply(theme); Strings.Language = language;
+            var notice = new GeminiCreditWindow(ask ? Strings.Get("GeminiCreditAsk", Strings.Get("FallbackTaskTranscription")) : null);
+            notice.Show();
+            await Ui.Until(() => notice.IsLoaded, "the notice is shown");
+            await Ui.Settle();
+            var file = Path.Combine(shots, $"gemini-credit-{theme}-{language}.png");
+            Shot(notice, (FrameworkElement)notice.Content, file);
+            Assert.True(new FileInfo(file).Length > 2000, "the picture of the notice is empty");
+            notice.Close();
+        }
+    });
+
     /// <summary>Draws a part of a window into a PNG at twice its size, on the window's background.</summary>
     static void Shot(Window window, FrameworkElement part, string file)
     {

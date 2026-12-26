@@ -75,7 +75,10 @@ data class NoteItem(val key: String, val title: String, val named: Boolean, val 
     val cloud: CloudState,
     /** Starred notes cannot be deleted. */
     val starred: Boolean = false,
-)
+) {
+    /** The Google account behind the Gemini key is empty: explained in plain words instead of [error]. */
+    val noGeminiCredit get() = error != null && CloudFailure.noGeminiCredit(error)
+}
 
 /** What a tap on a home screen widget wants from the app. */
 sealed interface Launch {

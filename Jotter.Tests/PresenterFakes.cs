@@ -193,6 +193,9 @@ sealed class FakeView : IMainView
     public string? PickedFolder;
 
     public Task<Answer> AskAsync(string text, Ask buttons = Ask.Ok, string title = "Jotter", bool owned = true) { Asked.Add(text); return Task.FromResult(Answer(text)); }
+    public readonly List<string?> CreditShown = new();
+    public bool CreditAnswer;
+    public Task<bool> ShowGeminiCreditAsync(string? question) { CreditShown.Add(question); return Task.FromResult(CreditAnswer); }
     public readonly List<string> DiscardAsked = new();
     public Task<bool> ConfirmDiscardAsync(string question) { DiscardAsked.Add(question); return Task.FromResult(Discard); }
     public Task<(bool Yes, bool DontAskAgain)> ConfirmAsync(string title, string text, string yes, string no, bool remember = true) { Confirmed.Add(text); return Task.FromResult(Confirm); }

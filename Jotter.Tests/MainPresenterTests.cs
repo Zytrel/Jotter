@@ -1269,6 +1269,62 @@ public class MainPresenterTests : IDisposable
         Assert.Contains(view.Info!, r => r.Label == Strings.Get("InfoTranscription") && r.Value.StartsWith(Strings.Get("InfoLocal")));
     });
 
+    /// <summary>A Google whose billing account is empty: every request is answered with status 402.</summary>
+    static async Task RefuseForCreditAsync(System.Net.Sockets.TcpListener google)
+    {
+        const string body = """{"error":{"code":402,"message":"Your prepayment credits are depleted.","status":"RESOURCE_EXHAUSTED"}}""";
+        try
+        {
+            while (true)
+            {
+                using var client = await google.AcceptTcpClientAsync();
+                using var reader = new StreamReader(client.GetStream());
+                var length = 0;
+                while (await reader.ReadLineAsync() is { Length: > 0 } line)
+                    if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)) length = int.Parse(line[15..]);
+                var rest = new char[length];
+                await reader.ReadBlockAsync(rest);   // all ASCII, so characters are bytes
+                await client.GetStream().WriteAsync(System.Text.Encoding.ASCII.GetBytes(
+                    $"HTTP/1.1 402 Payment Required\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"));
+            }
+        }
+        catch (Exception ex) when (ex is System.Net.Sockets.SocketException or ObjectDisposedException) { /* the test is over */ }
+    }
+
+    [Theory]
+    [InlineData("ask", true, true)]
+    [InlineData("ask", false, false)]
+    [InlineData("always", false, true)]
+    [InlineData("never", false, false)]
+    public void Missing_Gemini_credit_is_explained_and_the_local_model_stands_in_only_if_wanted(string mode, bool yes, bool transcribed) => ui.Run(async () =>
+    {
+        var google = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        google.Start();
+        var answering = RefuseForCreditAsync(google);
+        try
+        {
+            settings.Api.TranscribeEnabled = true;
+            settings.Api.TranscribeProvider = "gemini";
+            settings.Api.For("gemini").Endpoint = $"http://localhost:{((System.Net.IPEndPoint)google.LocalEndpoint).Port}";
+            settings.FallbackMode = mode;
+            settings.AutoTranscribe = true;
+            view.CreditAnswer = yes;
+            platform.Helper = () => Hears("Call the dentist tomorrow morning.");
+            Note("2026-12-03 0505", transcript: null);
+            Note("2026-12-04 0505", transcript: null);
+            await StartAsync();
+            await TestUi.Until(() => view.CreditShown.Count > 0, "the explanation");
+            // Once for the whole run, and with a question only when the settings leave it open.
+            var question = mode == "ask" ? Strings.Get("GeminiCreditAsk", Strings.Get("FallbackTaskTranscription")) : null;
+            Assert.Equal([question], view.CreditShown);
+            Assert.Empty(view.Asked);
+            Assert.Equal(transcribed ? 2 : 0, Files().Count(f => f.EndsWith(".txt")));
+            Assert.Contains(Strings.Get("GeminiCreditTitle"), view.Strip[^1]);
+            Assert.DoesNotContain("402", view.Strip[^1]);
+        }
+        finally { google.Stop(); await answering; }
+    });
+
     [Fact] public void A_failed_run_stays_visible_and_Retry_runs_it_again() => ui.Run(async () =>
     {
         File.WriteAllText(Path.Combine(folder, "Recording 7.m4a"), "audio");

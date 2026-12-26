@@ -94,8 +94,10 @@ class SharedCoreTest {
     }
 
     @org.junit.jupiter.api.Test fun cloudFailure() {
-        for (c in SharedCases.file("cloud-failure.json").getValue("status").jsonArray.map { it.jsonObject })
+        for (c in SharedCases.file("cloud-failure.json").getValue("status").jsonArray.map { it.jsonObject }) {
             assertEquals(str(c["expect"]), CloudFailure.ofStatus(int(c["status"]), str(c["body"])!!).name)
+            assertEquals(str(c["noGeminiCredit"]) == "true", CloudFailure.noGeminiCredit("Gemini API returned ${int(c["status"])}: ${str(c["body"])}"))
+        }
         assertEquals(CloudFailure.Offline, CloudFailure.of(java.net.UnknownHostException("api")))
         assertEquals(CloudFailure.Busy, CloudFailure.of(java.net.SocketTimeoutException()))
         assertEquals(CloudFailure.Rejected, CloudFailure.of(ApiException("Transcription API returned no text.")))

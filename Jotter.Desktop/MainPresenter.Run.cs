@@ -261,7 +261,7 @@ public sealed partial class MainPresenter
     {
         if (errors > 0 || warnings.Count > 0)
         {
-            phaseText = errors > 0 ? Strings.Get("DoneWithErrors", errors, lastError) : Strings.Get("DoneWithWarnings", warnings[^1]);
+            phaseText = errors > 0 ? Strings.Get("DoneWithErrors", errors, Plain(lastError)) : Strings.Get("DoneWithWarnings", Plain(warnings[^1]));
             view.StripDone(phaseText, errors > 0 && retryAction != null);
         }
         else { stripOpen = false; view.StripDone(null, false); }

@@ -19,9 +19,16 @@ enum class CloudFailure(val passes: Boolean) {
     Rejected(false);
 
     companion object {
+        /**
+         * Google's answer when the prepaid billing account behind a Gemini key is empty; [error] is the answer or a message that
+         * contains it. Google does not switch such a key to the free tier, so the user needs to know what to do. The status was
+         * 429 until September 2026 and is 402 since.
+         */
+        fun noGeminiCredit(error: String): Boolean = error.contains("prepayment credits", ignoreCase = true)
+
         /** [body] is the answer of the service: some name an empty account "too many requests". */
         fun ofStatus(status: Int, body: String): CloudFailure = when {
-            status == 429 && body.contains("insufficient_quota", ignoreCase = true) -> Account
+            status == 429 && (body.contains("insufficient_quota", ignoreCase = true) || noGeminiCredit(body)) -> Account
             // Groq's answer to an address it does not serve (VPN exit): the key is fine.
             status == 403 && body.contains("check your network settings", ignoreCase = true) -> Offline
             status == 401 || status == 402 || status == 403 -> Account

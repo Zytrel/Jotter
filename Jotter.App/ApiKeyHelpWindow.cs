@@ -76,7 +76,7 @@ public sealed class ApiKeyHelpWindow : Window
         return block;
     }
 
-    static void Open(string url)
+    internal static void Open(string url)
     {
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
         catch (Exception ex) { Log.Error("Opening a link failed", ex); }

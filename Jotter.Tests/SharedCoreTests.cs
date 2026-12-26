@@ -77,7 +77,10 @@ public class SharedCoreTests
     public void Cloud_failure()
     {
         foreach (var c in SharedCases.Load("cloud-failure.json")["status"]!.AsArray())
+        {
             Assert.Equal((string?)c!["expect"], CloudFailures.OfStatus((int)c["status"]!, (string)c["body"]!).ToString());
+            Assert.Equal((bool?)c["noGeminiCredit"] ?? false, CloudFailures.NoGeminiCredit($"Gemini API returned {c["status"]}: {c["body"]}"));
+        }
     }
 
     [Fact]

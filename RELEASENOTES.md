@@ -6,6 +6,12 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
+## Unreleased
+
+### New
+
+- Windows and Android: when Google Gemini has no credit left, Jotter explains it in plain words, with the steps to the free tier and a link to Google AI Studio.
+
 ## 1.2.1-Alpha2 (2026-12-25)
 
 ### Changed
