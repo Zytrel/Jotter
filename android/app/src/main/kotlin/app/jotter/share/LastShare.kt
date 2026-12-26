@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import app.jotter.R
 
 /** What of a note goes to another app. The names are stored, see [LastShare]. */
-enum class ShareKind(@StringRes val label: Int) { Text(R.string.share_text), Audio(R.string.share_audio), Both(R.string.share_both) }
+enum class ShareKind(@param:StringRes val label: Int) { Text(R.string.share_text), Audio(R.string.share_audio), Both(R.string.share_both) }
 
 /** The app a note was last shared with, what it got, and its name and icon as the phone shows them. */
 class ShareTarget(val component: ComponentName, val kind: ShareKind, val label: String, val icon: ImageBitmap)

@@ -279,11 +279,14 @@ public class DriveSyncTests : IDisposable
         File.WriteAllText(later, "audio");   // not gone up yet
         var synced = Sync(d).SyncedCheck();
         Assert.True(synced(up));
+        Assert.Equal(OperatingSystem.IsWindows(), synced(Path.Combine(dir, Path.GetFileName(up).ToUpperInvariant())));
         Assert.False(synced(later));
         Assert.False(synced(Path.Combine(dir, "Nothing.m4a")));
         File.WriteAllText(up, "edited since the sync");
         Assert.False(synced(up));
         Assert.False(Sync(d).IsSynced(up));
+        File.Delete(up);
+        Assert.False(synced(up));
     }
 
     [Fact] public async Task New_recordings_are_downloaded_with_drive_times()

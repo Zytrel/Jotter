@@ -177,7 +177,8 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         return path =>
         {
             var name = Path.GetFileName(path);
-            return known[name].Any(e => File.Exists(path) && !LocalChanged(e, path));
+            if (!known.Contains(name) || StampIfPresent(path) is not { } stamp) return false;
+            return known[name].Any(e => stamp == (e.LocalLength, e.LocalWriteTicks));
         };
     }
 
