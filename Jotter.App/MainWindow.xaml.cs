@@ -831,6 +831,9 @@ public partial class MainWindow : Window, IMainView
         });
     }
 
+    Task<bool> IMainView.ShowGeminiCreditAsync(string? question) =>
+        Task.FromResult(new GeminiCreditWindow(question).OwnedBy(this).ShowDialog() == true);
+
     Task<bool> IMainView.ConfirmDiscardAsync(string error) => Task.FromResult(JotterMessage.ConfirmDiscard(this, error));
 
     Task<(bool Yes, bool DontAskAgain)> IMainView.ConfirmAsync(string title, string text, string yes, string no, bool remember)

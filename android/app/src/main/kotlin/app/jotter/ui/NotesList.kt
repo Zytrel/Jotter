@@ -444,7 +444,7 @@ private fun NoteRow(note: NoteItem, timeOnly: Boolean, cloud: Boolean, inPane: B
             )
             Text(meta, Modifier.padding(top = 2.dp), style = small, color = muted)
             if (!note.named && cloud) Text(stringResource(R.string.not_processed), style = small, color = muted)
-            note.error?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+            note.error?.let { Text(if (note.noGeminiCredit) stringResource(R.string.credit_gemini_title) else it, style = small, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis) }
         }
         // Only what needs attention gets an icon: a finished recording has none.
         val waiting = cloud && note.cloud == CloudState.Pending

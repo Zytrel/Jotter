@@ -22,13 +22,20 @@ public static class CloudFailures
 {
     public static bool Passes(this CloudFailure f) => f is CloudFailure.Offline or CloudFailure.Busy;
 
+    /// <summary>
+    /// Google's answer when the prepaid billing account behind a Gemini key is empty. It does not switch such a key to the free
+    /// tier, so the user needs to know what to do. The status was 429 until September 2026 and is 402 since.
+    /// </summary>
+    /// <param name="error">The answer, or an error message that contains it.</param>
+    public static bool NoGeminiCredit(string error) => error.Contains("prepayment credits", StringComparison.OrdinalIgnoreCase);
+
     /// <param name="body">The answer of the service: some name an empty account "too many requests".</param>
     public static CloudFailure OfStatus(int status, string body)
     {
         bool Says(string s) => body.Contains(s, StringComparison.OrdinalIgnoreCase);
         return status switch
         {
-            429 when Says("insufficient_quota") => CloudFailure.Account,
+            429 when Says("insufficient_quota") || NoGeminiCredit(body) => CloudFailure.Account,
             // Groq's answer to an address it does not serve (VPN exit): the key is fine.
             403 when Says("check your network settings") => CloudFailure.Offline,
             401 or 402 or 403 => CloudFailure.Account,

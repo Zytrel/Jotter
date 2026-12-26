@@ -8,6 +8,10 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ## Unreleased
 
+### New
+
+- Windows and Android: when Google Gemini has no credit left, Jotter explains it in plain words, with the steps to the free tier and a link to Google AI Studio.
+
 ### Changed
 
 - Windows and Android: Re-transcribe first does the audio processing that is switched on but missing on this recording, for example Trim silence. Recordings you restored stay as they are, and so do those that could not be restored afterwards.

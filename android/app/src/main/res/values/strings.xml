@@ -41,6 +41,16 @@
     <string name="key_help_anthropic">Text only (titles and corrections), no transcription. Buy credits first, then pay per use.</string>
     <string name="key_help_assemblyai">Transcription only. Pay per use once the free credit is used up. On the free plan your audio may be used to train its models, without a way to opt out.</string>
     <string name="key_help_deepgram">Transcription only. Pay per use once the free credit is used up.</string>
+    <string name="credit_gemini_title">Google Gemini: no credit left</string>
+    <string name="credit_gemini_card">No transcript yet: Google Gemini has no credit left.</string>
+    <string name="credit_gemini_help">What to do</string>
+    <string name="credit_gemini_why">Google refuses your API key because the billing account behind it has no credit left. Google does not switch to the free tier by itself.</string>
+    <string name="credit_gemini_free">How to use the free tier</string>
+    <string name="credit_gemini_step1">In Google AI Studio, create a new project without a billing account.</string>
+    <string name="credit_gemini_step2">Create a new API key in that project.</string>
+    <string name="credit_gemini_step3">Paste the key into Jotter under \"Provider access\".</string>
+    <string name="credit_gemini_pay">Or add credit to the billing account. Your current key then works again.</string>
+    <string name="open_settings">Open settings</string>
     <string name="provider">Provider</string>
     <string name="endpoint">Endpoint URL (https)</string>
     <string name="api_key">API key</string>

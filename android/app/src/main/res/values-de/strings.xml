@@ -40,6 +40,16 @@
     <string name="key_help_anthropic">Nur Text (Titel und Korrekturen), keine Transkription. Erst Guthaben kaufen, dann Bezahlung nach Verbrauch.</string>
     <string name="key_help_assemblyai">Nur Transkription. Nach dem Startguthaben Bezahlung nach Verbrauch. Im Gratis-Tarif darf dein Audio zum Training der Modelle genutzt werden, abschalten lässt sich das dort nicht.</string>
     <string name="key_help_deepgram">Nur Transkription. Nach dem Startguthaben Bezahlung nach Verbrauch.</string>
+    <string name="credit_gemini_title">Google Gemini: kein Guthaben mehr</string>
+    <string name="credit_gemini_card">Noch kein Transkript: Google Gemini hat kein Guthaben mehr.</string>
+    <string name="credit_gemini_help">Was tun?</string>
+    <string name="credit_gemini_why">Google lehnt deinen API-Schlüssel ab, weil das Rechnungskonto dahinter kein Guthaben mehr hat. Google wechselt nicht von selbst in den Gratis-Tarif.</string>
+    <string name="credit_gemini_free">So nutzt du den Gratis-Tarif</string>
+    <string name="credit_gemini_step1">Lege in Google AI Studio ein neues Projekt ohne Rechnungskonto an.</string>
+    <string name="credit_gemini_step2">Erstelle in diesem Projekt einen neuen API-Schlüssel.</string>
+    <string name="credit_gemini_step3">Füge ihn in Jotter unter \"Anbieter-Zugang\" ein.</string>
+    <string name="credit_gemini_pay">Oder lade das Rechnungskonto auf. Dann funktioniert dein jetziger Schlüssel wieder.</string>
+    <string name="open_settings">Einstellungen</string>
     <string name="provider">Anbieter</string>
     <string name="endpoint">Endpunkt-URL (https)</string>
     <string name="api_key">API-Schlüssel</string>

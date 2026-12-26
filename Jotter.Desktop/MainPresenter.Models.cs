@@ -82,11 +82,36 @@ public sealed partial class MainPresenter
         ui.Post(async () =>
         {
             view.ShowWindow(activate: false);
-            var yes = await view.AskAsync(Strings.Get("FallbackQuestion", Strings.Get(task == "text" ? "FallbackTaskText" : "FallbackTaskTranscription"), error), Ask.YesNo) == Answer.Yes;
+            var name = Strings.Get(task == "text" ? "FallbackTaskText" : "FallbackTaskTranscription");
+            var yes = CloudFailures.NoGeminiCredit(error)
+                ? await view.ShowGeminiCreditAsync(Strings.Get("GeminiCreditAsk", name))
+                : await view.AskAsync(Strings.Get("FallbackQuestion", name, error), Ask.YesNo) == Answer.Yes;
             tcs.SetResult(yes);
         });
         return tcs.Task;
     }
+
+    bool creditTold;
+
+    /// <summary>
+    /// The settings already say whether the local model stands in, so nothing is asked. But an empty Google account does not pass
+    /// by itself: it is explained, once per start of Jotter. The run does not wait for it.
+    /// </summary>
+    Task<bool> FallbackBySetting(bool allowed, string error)
+    {
+        if (CloudFailures.NoGeminiCredit(error))
+            ui.Post(async () =>
+            {
+                if (creditTold) return;
+                creditTold = true;
+                view.ShowWindow(activate: false);
+                await view.ShowGeminiCreditAsync(null);
+            });
+        return Task.FromResult(allowed);
+    }
+
+    /// <summary>An error or warning as the strip shows it: an empty Google account in plain words instead of Google's answer.</summary>
+    static string Plain(string message) => CloudFailures.NoGeminiCredit(message) ? Strings.Get("GeminiCreditTitle") : message;
 
     /// <summary>Asks whether a damaged/unloadable model file may be deleted and downloaded again. Runs on the UI thread.</summary>
     Task<bool> AskRepair(string path, string reason)
@@ -217,7 +242,8 @@ public sealed partial class MainPresenter
         Log.Info(api.TranscribeEnabled ? $"Transcription backend: online ({api.TranscribeProvider}); local {modelId} on {device} is used only as fallback (mode {settings.FallbackMode})" : $"Transcription backend: local {modelId} on {device}");
         var policy = new FallbackPolicy(settings.FallbackMode switch
         {
-            "always" => (_, _) => Task.FromResult(true),
+            "always" when !onlineOnly => (_, error) => FallbackBySetting(true, error),
+            "never" when !onlineOnly => (_, error) => FallbackBySetting(false, error),
             "never" => (_, _) => Task.FromResult(false),
             _ when onlineOnly => (_, _) => Task.FromResult(true),   // only titles and corrections are left to stand in for
             _ => AskFallback

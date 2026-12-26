@@ -20,6 +20,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.Dp
 import app.jotter.core.Panes
+import app.jotter.ui.GeminiCreditCard
 import app.jotter.ui.GoldText
 
 import android.app.Activity
@@ -731,7 +732,8 @@ private fun NoteDetail(
             style = MaterialTheme.typography.headlineSmall,
         )
         Box(Modifier.padding(top = 14.dp, bottom = 14.dp).size(width = 40.dp, height = 2.dp).background(Gold))
-        note?.error?.let { Text(it, Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        if (note?.noGeminiCredit == true) GeminiCreditCard(onCloudSettings)
+        else note?.error?.let { Text(it, Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         // Why this note has no transcript yet, as a card that leads to where it is fixed.
         val keyProblem = when {
             note == null || note.named || !state.settings.useCloud || state.settings.provider == ApiProvider.CUSTOM -> null

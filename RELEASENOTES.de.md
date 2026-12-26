@@ -8,6 +8,10 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ## Unreleased
 
+### Neu
+
+- Windows und Android: Hat Google Gemini kein Guthaben mehr, erklärt Jotter das in einfachen Worten, mit den Schritten zum Gratis-Tarif und einem Link zu Google AI Studio.
+
 ### Geändert
 
 - Windows und Android: Retranskribieren holt zuerst die Audioverarbeitung nach, die eingeschaltet ist, bei dieser Aufnahme aber fehlt, zum Beispiel das Kürzen der Stille. Wiederhergestellte Aufnahmen bleiben, wie sie sind, ebenso solche, die sich danach nicht wiederherstellen ließen.

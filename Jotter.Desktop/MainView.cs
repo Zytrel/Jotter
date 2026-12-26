@@ -139,6 +139,9 @@ public interface IMainView
 
     /// <param name="owned">False: the question does not belong to the window (it may be hidden in the tray).</param>
     Task<Answer> AskAsync(string text, Ask buttons = Ask.Ok, string title = "Jotter", bool owned = true);
+    /// <summary>Explains that the Google account behind the Gemini key has no credit left, and how to get to the free tier.</summary>
+    /// <param name="question">Whether the local model may stand in (true = yes); null when there is nothing to ask.</param>
+    Task<bool> ShowGeminiCreditAsync(string? question);
     /// <summary>The question before edits are lost ("Discard" / "Keep editing"): true = discard them.</summary>
     Task<bool> ConfirmDiscardAsync(string question);
     /// <summary>A question with "Don't ask again" (left out when <paramref name="remember"/> is false). Yes = the first button.</summary>
