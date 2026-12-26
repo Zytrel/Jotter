@@ -258,6 +258,7 @@
    "expect": [
     "list docs",
     "list folder",
+    "check option",
     "trash D2"
    ],
    "again": [],
@@ -355,7 +356,7 @@
    ],
    "expect": ["list docs", "list folder"],
    "removeBeforeAgain": "A1",
-   "again": ["list docs", "list folder", "trash D1"],
+   "again": ["list docs", "list folder", "check option", "trash D1"],
    "option": "1|5"
   },
   {
@@ -377,6 +378,30 @@
    ],
    "again": [],
    "option": "1|5"
+  },
+  {
+   "case": "switched off with keep after this sync read the folder: even a doc without a note stays",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [["T2", "Tax.txt", "n2", "bb"]],
+   "docs": [["D1", "Milk", "n1", "aa"], ["D2", "Tax", "n2", "bb"]],
+   "offMeanwhile": ["0|7", null],
+   "early": true,
+   "expect": ["list docs", "list folder", "check option"],
+   "again": [],
+   "option": "0|7"
+  },
+  {
+   "case": "switched off with keep after this sync read the folder: even a duplicate stays",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [["T1", "Milk.txt", "n1", "aa"]],
+   "docs": [["D1", "Milk", "n1", "aa"], ["D2", "Milk", "n1", "aa"]],
+   "offMeanwhile": ["0|7", null],
+   "early": true,
+   "expect": ["list docs", "check option"],
+   "again": [],
+   "option": "0|7"
   },
   {
    "case": "two docs of one note: the older one stays",
@@ -406,6 +431,7 @@
    ],
    "expect": [
     "list docs",
+    "check option",
     "trash D2"
    ],
    "again": [],
@@ -436,6 +462,7 @@
     "write new 2026-12-03 0505 - Milk",
     "check option",
     "list docs",
+    "check option",
     "trash D100"
    ],
    "again": [],

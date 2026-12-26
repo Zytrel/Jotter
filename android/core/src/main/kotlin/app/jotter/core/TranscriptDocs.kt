@@ -172,9 +172,6 @@ class TranscriptDocs(private val log: (String) -> Unit = {}, private val now: ()
         if (state == done) return rule
         done = null // A partial write also invalidates the previous successful snapshot.
 
-        val docs = oneEach(api, folder.id)
-        trashOrphans(api, folderId, docs, wanted)
-
         var writes = 0; var failures = 0
         val created = mutableListOf<String>()
         var complete = true
@@ -183,7 +180,14 @@ class TranscriptDocs(private val log: (String) -> Unit = {}, private val now: ()
             current = DocsRule.decode(api.property(folder.id, FOLDER_PROPERTY))
             return current?.on == true
         }
+        // A device may have switched off mirroring and chosen to keep the docs since the listing was read.
+        fun trashIfOn(id: String) {
+            if (current?.on == true && stillOn()) api.trash(id)
+        }
+        val docs = oneEach(api, folder.id, ::trashIfOn)
+        if (current?.on == true) trashOrphans(api, folderId, docs, wanted, ::trashIfOn)
         for (w in wanted) {
+            if (current?.on != true) break
             val doc = docs[w.noteId]
             if (doc != null && doc.docOf == w.md5 && doc.name == w.name) continue
             if (writes == MAX_WRITES) { complete = false; break }
@@ -212,17 +216,18 @@ class TranscriptDocs(private val log: (String) -> Unit = {}, private val now: ()
             log("Google Docs: switched off on another device meanwhile, stopped")
             return if (latest != null && latest.at > rule.at) latest else rule
         }
-        if (created.isNotEmpty()) oneEach(api, folder.id)   // another device may have made the same ones meanwhile
+        if (created.isNotEmpty()) oneEach(api, folder.id, ::trashIfOn)   // another device may have made the same ones meanwhile
+        if (current?.on != true) return current?.takeIf { it.at > rule.at } ?: rule
         if (writes > 0) log("Google Docs: ${writes - failures} brought up to date" + if (complete) "" else ", more to do")
         if (complete) done = state
         return rule
     }
 
     /** Jotter's docs in the folder by note id. A second doc of a note goes to the trash; every device keeps the same one, the oldest. */
-    private fun oneEach(api: DocsDrive, docsFolderId: String): Map<String, RemoteFile> {
+    private fun oneEach(api: DocsDrive, docsFolderId: String, trash: (String) -> Unit): Map<String, RemoteFile> {
         val docs = LinkedHashMap<String, RemoteFile>()
         for (d in api.list(docsFolderId).filter(::isOurs).sortedWith(oldestFirst))
-            if (docs.putIfAbsent(d.noteId, d) != null) api.trash(d.id)
+            if (docs.putIfAbsent(d.noteId, d) != null) trash(d.id)
         return docs
     }
 
@@ -231,13 +236,13 @@ class TranscriptDocs(private val log: (String) -> Unit = {}, private val now: ()
      * after this sync read it. A note that only has no transcript right now keeps its doc, and an empty folder looks more like a
      * read problem than like "everything was deleted" (the rule of the sync).
      */
-    private fun trashOrphans(api: DocsDrive, folderId: String, docs: Map<String, RemoteFile>, wanted: List<Wanted>) {
+    private fun trashOrphans(api: DocsDrive, folderId: String, docs: Map<String, RemoteFile>, wanted: List<Wanted>, trash: (String) -> Unit) {
         val known = wanted.mapTo(HashSet()) { it.noteId }
         val orphans = docs.values.filter { it.noteId !in known }
         if (orphans.isEmpty()) return
         val notes = notesIn(api.list(folderId))
         if (notes.isEmpty()) return
-        for (d in orphans) if (d.noteId !in notes) api.trash(d.id)
+        for (d in orphans) if (d.noteId !in notes) trash(d.id)
     }
 
     companion object {
