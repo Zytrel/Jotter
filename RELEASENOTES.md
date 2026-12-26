@@ -15,6 +15,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 ### Changed
 
 - Windows and Android: Re-transcribe first does the audio processing that is switched on but missing on this recording, for example Trim silence. Recordings you restored stay as they are, and so do those that could not be restored afterwards.
+- Windows and Android: the click filter also takes out the pop a watch's microphone makes as a recording starts, so the silence before the first word is trimmed there too.
 
 ### Fixed
 

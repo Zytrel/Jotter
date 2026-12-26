@@ -2,6 +2,7 @@ package app.jotter.core
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -66,6 +67,43 @@ class ClickFilterTest {
         assertNull(gains(s))
         add(s, 1.5, 0.03, 100.0, 0.9)       // a hard knock: far above it
         assertNotNull(gains(s))
+    }
+
+    /** A watch: nothing at all at first, then the low bump of its microphone, swinging out for a good third of a second. */
+    private fun watchStart(): FloatArray {
+        val s = noise(3.0, 0.00003)
+        val from = (0.145 * rate).toInt()
+        s.fill(0f, 0, from)
+        for (i in 0 until (0.4 * rate).toInt())
+            s[from + i] += (0.012 * exp(-i / (0.08 * rate)) * sin(2 * PI * 40 * i / rate)).toFloat()
+        return s
+    }
+
+    @Test fun thePopOfAMicrophoneThatIsSwitchedOnIsTurnedDown() {
+        val s = watchStart()
+        add(s, 2.0, 0.8, 1800.0, 0.004)     // quiet speech, far below the level of a thump
+        val g = assertNotNull(gains(s))
+        assertTrue(g[(0.16 / ClickFilter.WINDOW).toInt()] < 0.1f)
+        for (i in 0 until (0.14 / ClickFilter.WINDOW).toInt()) assertEquals(1f, g[i])
+        for (i in (0.65 / ClickFilter.WINDOW).toInt() until g.size) assertEquals(1f, g[i])
+        // What is left of it is as loud as the noise after it: nothing a silence trim would take for a word.
+        val (rms, _) = measure(s)
+        for (i in 0 until (0.65 / ClickFilter.WINDOW).toInt()) assertTrue(rms[i] * g[i] < 0.00005f, "window $i")
+    }
+
+    @Test fun aWordSpokenAsTheRecordingStartsIsLeftAlone() {
+        val word = noise(3.0, 0.0003)
+        word.fill(0f, 0, (0.145 * rate).toInt())
+        add(word, 0.16, 0.3, 900.0, 0.01)   // "Yes." at once, then a pause
+        assertNull(gains(word))
+
+        val talk = watchStart()
+        add(talk, 0.3, 2.5, 1500.0, 0.01)   // talking from the start: the pop is no louder than the speech
+        assertNull(gains(talk))
+
+        val running = noise(3.0, 0.0003)    // no silence at the start: the microphone was on already
+        add(running, 0.145, 0.3, 40.0, 0.012)
+        assertNull(gains(running))
     }
 
     @Test fun theGainFadesBetweenWindowCentres() {

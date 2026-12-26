@@ -524,9 +524,12 @@ public class MainWindowTests(WpfApp app)
     });
 
     /// <summary>
-    /// A watch records 16 kHz mono (Data/watch-16k-mono.m4a: 2 s of silence, 2.5 s of sound, 1.5 s of silence). Read through a
-    /// file handle of our own, Windows takes such a recording for 32 kHz stereo until the first samples: everything was measured
+    /// A watch records 16 kHz mono (Data/watch-16k-mono.m4a: 2 s of silence, 2.5 s of quiet sound, 1.5 s of silence). Read through
+    /// a file handle of our own, Windows takes such a recording for 32 kHz stereo until the first samples: everything was measured
     /// at a quarter of its length, and "Trim silence" found nothing to cut.
+    /// The recording also starts as those of a watch do: nothing at all for 0.145 s, then the low pop of the microphone coming on,
+    /// swinging out for half a second. In so quiet a recording it sounds as long as a short word: the silence up to the first
+    /// word stayed until the click filter took the pop out.
     /// </summary>
     [Fact] public void A_16_kHz_recording_of_a_watch_is_measured_at_its_real_length_and_trimmed() => app.Run(() =>
     {
@@ -548,6 +551,9 @@ public class MainWindowTests(WpfApp app)
 
         var measured = AudioTools.Analyze(path, 39, () => false, declick: true, findThumps: true)!;
         Assert.True(measured.Keep is { Start: > 1.3 and < 1.9, End: > 4.6 and < 5.2 }, $"The part to keep is {measured.Keep}");
+        Assert.True(measured.Thumps > 0, "The pop of the microphone is found");
+        var unfiltered = AudioTools.Analyze(path, 39, () => false)!;
+        Assert.True(unfiltered.Keep is { Start: 0 }, $"Without the click filter the pop counts as a word: {unfiltered.Keep}");
 
         new AudioTools { Declick = true }.EditInPlace(path, normalize: true, trim: true);
         Assert.True(AudioTools.History.Read(path) is { Trimmed: true });

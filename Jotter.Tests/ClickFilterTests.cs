@@ -73,6 +73,49 @@ public class ClickFilterTests
         Assert.NotNull(Gains(s));
     }
 
+    /// <summary>A watch: nothing at all at first, then the low bump of its microphone, swinging out for a good third of a second.</summary>
+    static float[] WatchStart()
+    {
+        var s = Noise(3, 0.00003);
+        Array.Clear(s, 0, (int)(0.145 * Rate));
+        int from = (int)(0.145 * Rate);
+        for (int i = 0; i < (int)(0.4 * Rate); i++)
+            s[from + i] += (float)(0.012 * Math.Exp(-i / (0.08 * Rate)) * Math.Sin(2 * Math.PI * 40 * i / Rate));
+        return s;
+    }
+
+    [Fact]
+    public void The_pop_of_a_microphone_that_is_switched_on_is_turned_down()
+    {
+        var s = WatchStart();
+        Add(s, 2.0, 0.8, 1800, 0.004);          // quiet speech, far below the level of a thump
+        var gains = Gains(s)!;
+        Assert.NotNull(gains);
+        Assert.True(gains[(int)(0.16 / ClickFilter.Window)] < 0.1f);
+        Assert.All(gains.Take((int)(0.14 / ClickFilter.Window)), g => Assert.Equal(1f, g));
+        Assert.All(gains.Skip((int)(0.65 / ClickFilter.Window)), g => Assert.Equal(1f, g));
+        // What is left of it is as loud as the noise after it: nothing a silence trim would take for a word.
+        var (rms, _) = Measure(s);
+        for (int i = 0; i < (int)(0.65 / ClickFilter.Window); i++) Assert.True(rms[i] * gains[i] < 0.00005f, $"window {i}");
+    }
+
+    [Fact]
+    public void A_word_spoken_as_the_recording_starts_is_left_alone()
+    {
+        var word = Noise(3, 0.0003);
+        Array.Clear(word, 0, (int)(0.145 * Rate));
+        Add(word, 0.16, 0.3, 900, 0.01);        // "Yes." at once, then a pause
+        Assert.Null(Gains(word));
+
+        var talk = WatchStart();
+        Add(talk, 0.3, 2.5, 1500, 0.01);        // talking from the start: the pop is no louder than the speech
+        Assert.Null(Gains(talk));
+
+        var running = Noise(3, 0.0003);         // no silence at the start: the microphone was on already
+        Add(running, 0.145, 0.3, 40, 0.012);
+        Assert.Null(Gains(running));
+    }
+
     [Fact]
     public void The_gain_fades_between_window_centres()
     {

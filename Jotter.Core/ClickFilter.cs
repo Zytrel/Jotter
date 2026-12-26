@@ -6,6 +6,7 @@ namespace Jotter.Core;
 /// the normalizing gain (peaks stay below -1 dBFS) and fools the silence trim into keeping only the thump.
 /// Speech is left alone: a thump must be short, far louder than its surroundings and low in pitch,
 /// while consonants are high and syllables last longer.
+/// The pop of a microphone that is switched on is turned down as well (<see cref="MicrophoneStart"/>).
 /// </summary>
 public static class ClickFilter
 {
@@ -23,6 +24,10 @@ public static class ClickFilter
     public const float MinLevel = 0.02f;
     /// <summary>The estimated frequency of a thump stays below this; consonant bursts are far higher.</summary>
     public const double MaxFrequency = 350;
+    /// <summary>Below this RMS (-80 dBFS) the microphone is not on yet.</summary>
+    public const float Silent = 1e-4f;
+    /// <summary>This long after it was switched on a microphone has settled.</summary>
+    public const double StartLength = 0.5;
 
     /// <summary>
     /// Gain per window (1 = untouched, null = no thump found). <paramref name="rms"/> is the RMS of each
@@ -34,14 +39,14 @@ public static class ClickFilter
         int n = rms.Count;
         if (n == 0 || meanStep.Count != n) return null;
         int context = (int)Math.Round(Context / Window), maxWindows = (int)Math.Round(MaxLength / Window);
+        var gains = MicrophoneStart(rms, meanStep, sampleRate);
         bool any = false;
         for (int i = 0; i < n && !any; i++) any = rms[i] > MinLevel;
-        if (!any) return null;   // nothing loud enough to be a thump
+        if (!any) return gains;   // nothing loud enough to be a thump
         var median = Medians(rms, context);
         float Median(int i) => median[i];
         bool Loud(int i) => rms[i] > MinLevel && rms[i] > EventRatio * Median(i);
 
-        float[]? gains = null;
         for (int i = 0; i < n; i++)
         {
             if (!Loud(i)) continue;
@@ -67,6 +72,39 @@ public static class ClickFilter
             }
             i = end;
         }
+        return gains;
+    }
+
+    /// <summary>
+    /// The pop of a microphone that is switched on, turned down to what is heard after it; null when the recording has none.
+    /// A watch delivers nothing at all for the first moment of a recording, then a low bump that swings out for up to half a
+    /// second. It is too quiet to be a thump by the rules above, but in a quiet recording it sounded as long as a short word, and
+    /// the silence before the first word was not trimmed. It counts when the recording starts with silence, the sound after it
+    /// has faded within <see cref="StartLength"/>, stands out by <see cref="EventRatio"/> and is low in pitch. A word spoken at
+    /// once is higher, and speech that goes on is the level it would be measured against: both stay as they are.
+    /// </summary>
+    static float[]? MicrophoneStart(IReadOnlyList<float> rms, IReadOnlyList<float> meanStep, int sampleRate)
+    {
+        int n = rms.Count, span = (int)Math.Round(StartLength / Window), context = (int)Math.Round(Context / Window);
+        int on = 0;
+        while (on < n && rms[on] < Silent) on++;
+        if (on == 0 || on + span + context > n) return null;
+        // What is heard once it has settled: the median of the quarter second after it.
+        var after = new float[context];
+        for (int i = 0; i < context; i++) after[i] = rms[on + span + i];
+        Array.Sort(after);
+        var background = Math.Max(1e-5f, after[context / 2]);
+        int end = on + span;
+        while (end > on && rms[end - 1] <= 2 * background) end--;
+        double sumRms = 0, sumStep = 0; float max = 0;
+        for (int i = on; i < end; i++)
+        {
+            if (rms[i] <= 2 * background) continue;   // the pitch of what stands out, not of the noise in between
+            sumRms += rms[i]; sumStep += meanStep[i]; max = Math.Max(max, rms[i]);
+        }
+        if (max < EventRatio * background || sumStep / sumRms * sampleRate / 5.66 >= MaxFrequency) return null;
+        var gains = Enumerable.Repeat(1f, n).ToArray();
+        for (int i = on; i < end; i++) gains[i] = Math.Min(1f, background / Math.Max(rms[i], 1e-9f));
         return gains;
     }
 

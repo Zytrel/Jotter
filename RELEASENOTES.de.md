@@ -15,6 +15,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 ### Geändert
 
 - Windows und Android: Retranskribieren holt zuerst die Audioverarbeitung nach, die eingeschaltet ist, bei dieser Aufnahme aber fehlt, zum Beispiel das Kürzen der Stille. Wiederhergestellte Aufnahmen bleiben, wie sie sind, ebenso solche, die sich danach nicht wiederherstellen ließen.
+- Windows und Android: Der Klickfilter entfernt auch den Klick, mit dem das Mikrofon der Uhr am Anfang einer Aufnahme angeht; so wird auch dort die Stille vor dem ersten Wort gekürzt.
 
 ### Behoben
 

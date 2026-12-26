@@ -100,7 +100,7 @@ class AudioEdits(context: Context) {
     companion object {
         private const val SEEN = "_seen"
         /** Raised whenever the measuring rules (thumps, loudness, silence) change, so older results are not used any more. */
-        private const val ANALYSIS_VERSION = 2
+        private const val ANALYSIS_VERSION = 3
 
         fun sha256(file: File): String {
             val sha = MessageDigest.getInstance("SHA-256")

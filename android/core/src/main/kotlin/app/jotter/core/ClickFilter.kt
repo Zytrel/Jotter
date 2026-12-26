@@ -8,6 +8,7 @@ import kotlin.math.roundToInt
  * Finds short, low thumps such as the press of the record button or a knock against the phone, so they can be turned down
  * before normalizing and trimming. Same rules and constants as ClickFilter in the Windows app: both apps must agree on
  * what counts as a thump. Speech is left alone: a thump must be short, far louder than its surroundings and low in pitch.
+ * The pop of a microphone that is switched on is turned down as well ([microphoneStart]).
  */
 object ClickFilter {
     /** Length of one analysis window in seconds. */
@@ -24,6 +25,10 @@ object ClickFilter {
     const val MIN_LEVEL = 0.02f
     /** The estimated frequency of a thump stays below this; consonant bursts are far higher. */
     const val MAX_FREQUENCY = 350.0
+    /** Below this RMS (-80 dBFS) the microphone is not on yet. */
+    const val SILENT = 1e-4f
+    /** This long after it was switched on a microphone has settled. */
+    const val START_LENGTH = 0.5
 
     /**
      * Gain per window (1 = untouched, null = no thump found). [rms] is the RMS of each [WINDOW] of all channels mixed,
@@ -34,12 +39,12 @@ object ClickFilter {
         if (n == 0 || meanStep.size != n) return null
         val context = (CONTEXT / WINDOW).roundToInt()
         val maxWindows = (MAX_LENGTH / WINDOW).roundToInt()
-        if (rms.none { it > MIN_LEVEL }) return null   // nothing loud enough to be a thump
+        var gains: FloatArray? = microphoneStart(rms, meanStep, sampleRate)
+        if (rms.none { it > MIN_LEVEL }) return gains   // nothing loud enough to be a thump
         val median = medians(rms, context)
         fun median(i: Int) = median[i]
         fun loud(i: Int) = rms[i] > MIN_LEVEL && rms[i] > EVENT_RATIO * median(i)
 
-        var gains: FloatArray? = null
         var i = 0
         while (i < n) {
             if (!loud(i)) { i++; continue }
@@ -66,6 +71,39 @@ object ClickFilter {
             }
             i = end + 1
         }
+        return gains
+    }
+
+    /**
+     * The pop of a microphone that is switched on, turned down to what is heard after it; null when the recording has none.
+     * A watch delivers nothing at all for the first moment of a recording, then a low bump that swings out for up to half a
+     * second. It is too quiet to be a thump by the rules above, but in a quiet recording it sounded as long as a short word, and
+     * the silence before the first word was not trimmed. It counts when the recording starts with silence, the sound after it
+     * has faded within [START_LENGTH], stands out by [EVENT_RATIO] and is low in pitch. A word spoken at once is higher, and
+     * speech that goes on is the level it would be measured against: both stay as they are. Same as in the Windows app.
+     */
+    private fun microphoneStart(rms: FloatArray, meanStep: FloatArray, sampleRate: Int): FloatArray? {
+        val n = rms.size
+        val span = (START_LENGTH / WINDOW).roundToInt()
+        val context = (CONTEXT / WINDOW).roundToInt()
+        var on = 0
+        while (on < n && rms[on] < SILENT) on++
+        if (on == 0 || on + span + context > n) return null
+        // What is heard once it has settled: the median of the quarter second after it.
+        val after = rms.copyOfRange(on + span, on + span + context).also { it.sort() }
+        val background = max(1e-5f, after[context / 2])
+        var end = on + span
+        while (end > on && rms[end - 1] <= 2 * background) end--
+        var sumRms = 0.0
+        var sumStep = 0.0
+        var peak = 0f
+        for (k in on until end) {
+            if (rms[k] <= 2 * background) continue   // the pitch of what stands out, not of the noise in between
+            sumRms += rms[k]; sumStep += meanStep[k]; peak = max(peak, rms[k])
+        }
+        if (peak < EVENT_RATIO * background || sumStep / sumRms * sampleRate / 5.66 >= MAX_FREQUENCY) return null
+        val gains = FloatArray(n) { 1f }
+        for (k in on until end) gains[k] = min(1f, background / max(rms[k], 1e-9f))
         return gains
     }
 
