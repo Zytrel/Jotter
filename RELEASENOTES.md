@@ -6,7 +6,7 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
-## Unreleased
+## 1.2.1-Alpha2 (2026-12-26)
 
 ### New
 
@@ -14,24 +14,18 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Changed
 
+- Windows: a recording saved while others are being transcribed goes to Google Drive when it is finished, with its transcript and title, not first as recorded.
+- Android: when a recording does not start in stereo with a microphone twice in a row, Jotter remembers it and records in mono with it right away.
 - Windows and Android: Re-transcribe first does the audio processing that is switched on but missing on this recording, for example Trim silence. Recordings you restored stay as they are, and so do those that could not be restored afterwards.
 - Windows and Android: the click filter also takes out the pop a watch's microphone makes as a recording starts, so the silence before the first word is trimmed there too.
 
 ### Fixed
 
-- Windows: recordings from a watch get their silence trimmed and their thumps removed again; both were left out lately.
-
-## 1.2.1-Alpha2 (2026-12-25)
-
-### Changed
-
-- Windows: a recording saved while others are being transcribed goes to Google Drive when it is finished, with its transcript and title, not first as recorded.
-- Android: when a recording does not start in stereo with a microphone twice in a row, Jotter remembers it and records in mono with it right away.
-
-### Fixed
-
 - Windows and Android: after choosing another folder for the recordings, Jotter gets all notes from Google Drive into it. On Android the new folder stayed empty, and the notes on Drive could end up in the trash.
 - Windows and Android: "Save transcripts as Google Docs" stays off once you switch it off, also when you deleted the folder "Transcripts" on Google Drive by hand.
+- Windows: recordings from a watch get their silence trimmed and their thumps removed again; both were left out lately.
+- Windows and Android: "Delete old recordings" waits until the setting on Google Drive could be read again. Before, it could go by an older one.
+- Windows and Android: when a transcript is deleted first and its recording later, the Google Doc now goes to the trash too.
 
 ## 1.2.1-Alpha1 (2026-12-25)
 

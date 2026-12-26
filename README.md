@@ -71,7 +71,7 @@ Download `Jotter-Setup-v<version>-Release.exe` from the [Releases](https://githu
 
 ## Re-transcribe
 
-The **Re-transcribe** button creates the transcript of the selected note again (and runs the correction), makes a new title and renames the recording and its transcript to match (the date and time in the name stay; older name formats are converted to the current one). The audio itself is not touched. If no speech is found, the old transcript and the name are kept. Named recordings that only lack a transcript still get just the transcript, without renaming.
+The **Re-transcribe** button creates the transcript of the selected note again (and runs the correction), makes a new title and renames the recording and its transcript to match (the date and time in the name stay; older name formats are converted to the current one). Audio processing that is switched on but missing on this recording (for example trimming silence) is done first; restored recordings stay as they are. If no speech is found, the old transcript and the name are kept. Named recordings that only lack a transcript still get just the transcript, without renaming.
 
 ## API providers (optional, off by default)
 

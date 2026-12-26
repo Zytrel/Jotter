@@ -6,7 +6,7 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
-## Unreleased
+## 1.2.1-Alpha2 (2026-12-26)
 
 ### Neu
 
@@ -14,24 +14,18 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Geändert
 
+- Windows: Eine Aufnahme, die gespeichert wird, während andere transkribiert werden, geht erst fertig nach Google Drive, mit Transkript und Titel, nicht zuerst so, wie sie aufgenommen wurde.
+- Android: Startet eine Aufnahme mit einem Mikrofon zweimal nacheinander nicht in Stereo, merkt sich Jotter das und nimmt damit gleich in Mono auf.
 - Windows und Android: Retranskribieren holt zuerst die Audioverarbeitung nach, die eingeschaltet ist, bei dieser Aufnahme aber fehlt, zum Beispiel das Kürzen der Stille. Wiederhergestellte Aufnahmen bleiben, wie sie sind, ebenso solche, die sich danach nicht wiederherstellen ließen.
 - Windows und Android: Der Klickfilter entfernt auch den Klick, mit dem das Mikrofon der Uhr am Anfang einer Aufnahme angeht; so wird auch dort die Stille vor dem ersten Wort gekürzt.
 
 ### Behoben
 
-- Windows: Bei Aufnahmen von der Uhr wird die Stille wieder gekürzt und Klicks werden wieder entfernt; beides blieb zuletzt aus.
-
-## 1.2.1-Alpha2 (2026-12-25)
-
-### Geändert
-
-- Windows: Eine Aufnahme, die gespeichert wird, während andere transkribiert werden, geht erst fertig nach Google Drive, mit Transkript und Titel, nicht zuerst so, wie sie aufgenommen wurde.
-- Android: Startet eine Aufnahme mit einem Mikrofon zweimal nacheinander nicht in Stereo, merkt sich Jotter das und nimmt damit gleich in Mono auf.
-
-### Behoben
-
 - Windows und Android: Nach der Wahl eines anderen Ordners für die Aufnahmen holt Jotter alle Notizen aus Google Drive dorthin. Auf Android blieb der neue Ordner leer, und die Notizen auf Drive konnten im Papierkorb landen.
 - Windows und Android: „Transkripte als Google Docs ablegen“ bleibt nach dem Ausschalten aus, auch wenn du den Ordner „Transcripts“ auf Google Drive von Hand gelöscht hast.
+- Windows: Bei Aufnahmen von der Uhr wird die Stille wieder gekürzt und Klicks werden wieder entfernt; beides blieb zuletzt aus.
+- Windows und Android: „Alte Aufnahmen löschen“ wartet, bis die Einstellung auf Google Drive wieder gelesen werden konnte. Vorher konnte es nach einem älteren Stand gehen.
+- Windows und Android: Wird erst das Transkript und später die Aufnahme gelöscht, kommt jetzt auch das zugehörige Google-Dokument in den Papierkorb.
 
 ## 1.2.1-Alpha1 (2026-12-25)
 

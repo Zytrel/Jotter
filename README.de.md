@@ -70,7 +70,7 @@ Die **Android-App** in [`android/`](android) (dunkle oder helle Oberfläche, ein
 
 ## Retranskribieren
 
-Der Button **Retranskribieren** erzeugt das Transkript der gewählten Notiz neu (inklusive Korrektur), erzeugt einen neuen Titel und benennt Aufnahme und Transkript passend um (Datum und Uhrzeit im Namen bleiben; ältere Namensformate werden ins aktuelle Format gebracht). Das Audio selbst bleibt unverändert. Wird keine Sprache gefunden, bleiben das alte Transkript und der Name erhalten. Benannte Aufnahmen, denen nur das Transkript fehlt, bekommen weiterhin nur das Transkript, ohne Umbenennung.
+Der Button **Retranskribieren** erzeugt das Transkript der gewählten Notiz neu (inklusive Korrektur), erzeugt einen neuen Titel und benennt Aufnahme und Transkript passend um (Datum und Uhrzeit im Namen bleiben; ältere Namensformate werden ins aktuelle Format gebracht). Audioverarbeitung, die eingeschaltet ist, bei dieser Aufnahme aber fehlt (zum Beispiel das Kürzen der Stille), wird zuerst nachgeholt; wiederhergestellte Aufnahmen bleiben, wie sie sind. Wird keine Sprache gefunden, bleiben das alte Transkript und der Name erhalten. Benannte Aufnahmen, denen nur das Transkript fehlt, bekommen weiterhin nur das Transkript, ohne Umbenennung.
 
 ## API-Anbieter (optional, standardmäßig aus)
 
