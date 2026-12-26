@@ -523,6 +523,39 @@ public class MainWindowTests(WpfApp app)
         return Task.CompletedTask;
     });
 
+    /// <summary>
+    /// A watch records 16 kHz mono (Data/watch-16k-mono.m4a: 2 s of silence, 2.5 s of sound, 1.5 s of silence). Read through a
+    /// file handle of our own, Windows takes such a recording for 32 kHz stereo until the first samples: everything was measured
+    /// at a quarter of its length, and "Trim silence" found nothing to cut.
+    /// </summary>
+    [Fact] public void A_16_kHz_recording_of_a_watch_is_measured_at_its_real_length_and_trimmed() => app.Run(() =>
+    {
+        using var s = new Session(app);
+        var path = Path.Combine(s.Folder, "2026-12-26 0232.m4a");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Data", "watch-16k-mono.m4a"), path);
+        using (var reader = RecordingReader.Open(path))
+        {
+            Assert.Equal((16_000, 1), (reader.WaveFormat.SampleRate, reader.WaveFormat.Channels));
+            Assert.InRange(reader.TotalTime.TotalSeconds, 5.9, 6.2);
+            long bytes = 0;
+            var buffer = new byte[8192];
+            for (int n; (n = reader.Read(buffer, 0, buffer.Length)) > 0;) bytes += n;
+            Assert.InRange(bytes / 32_000.0, 5.9, 6.2);   // from the first sample on, although some were read to learn the format
+            Assert.Equal((16_000, 1), (reader.WaveFormat.SampleRate, reader.WaveFormat.Channels));
+            Assert.InRange(reader.TotalTime.TotalSeconds, 5.9, 6.2);
+        }
+        Assert.InRange(new NAudioPlayer().Duration(path).TotalSeconds, 5.9, 6.2);
+
+        var measured = AudioTools.Analyze(path, 39, () => false, declick: true, findThumps: true)!;
+        Assert.True(measured.Keep is { Start: > 1.3 and < 1.9, End: > 4.6 and < 5.2 }, $"The part to keep is {measured.Keep}");
+
+        new AudioTools { Declick = true }.EditInPlace(path, normalize: true, trim: true);
+        Assert.True(AudioTools.History.Read(path) is { Trimmed: true });
+        using var edited = new NAudio.Wave.MediaFoundationReader(path);
+        Assert.InRange(edited.TotalTime.TotalSeconds, 3, 3.7);
+        return Task.CompletedTask;
+    });
+
     [Fact] public void The_title_box_renames_the_note_with_Save_changes_or_Enter() => app.Run(async () =>
     {
         using var s = new Session(app);

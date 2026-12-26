@@ -36,6 +36,11 @@
     </PackageReference>
   </ItemGroup>
 
+  <!-- Recordings that cannot be made in a test: the encoder of Windows does not write 16 kHz. -->
+  <ItemGroup>
+    <None Include="Data\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Jotter.App\Jotter.App.csproj" />
     <ProjectReference Include="..\Jotter.Tests\Jotter.Tests.csproj" />
