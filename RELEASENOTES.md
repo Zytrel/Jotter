@@ -16,6 +16,10 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 - Windows and Android: Re-transcribe first does the audio processing that is switched on but missing on this recording, for example Trim silence. Recordings you restored stay as they are, and so do those that could not be restored afterwards.
 
+### Fixed
+
+- Windows: recordings from a watch get their silence trimmed and their thumps removed again; both were left out lately.
+
 ## 1.2.1-Alpha2 (2026-12-25)
 
 ### Changed

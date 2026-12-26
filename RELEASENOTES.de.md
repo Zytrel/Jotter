@@ -16,6 +16,10 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 - Windows und Android: Retranskribieren holt zuerst die Audioverarbeitung nach, die eingeschaltet ist, bei dieser Aufnahme aber fehlt, zum Beispiel das Kürzen der Stille. Wiederhergestellte Aufnahmen bleiben, wie sie sind, ebenso solche, die sich danach nicht wiederherstellen ließen.
 
+### Behoben
+
+- Windows: Bei Aufnahmen von der Uhr wird die Stille wieder gekürzt und Klicks werden wieder entfernt; beides blieb zuletzt aus.
+
 ## 1.2.1-Alpha2 (2026-12-25)
 
 ### Geändert
