@@ -7,7 +7,7 @@ namespace Jotter.Desktop;
 public sealed partial class MainPresenter
 {
     bool oldDue;           // a clean-up is waiting for its moment (with Drive: the next sync that went through)
-    bool oldRuleChecked;   // the shared setting was compared with Drive, and nothing changed here since
+    readonly OldRule.Cache oldRuleCache = new();
     IUiTimer? oldRetry;
 
     OldRule OldRuleHere => new(settings.DeleteOld, settings.DeleteOldValue, settings.DeleteOldUnit, settings.DeleteOldAt);
@@ -53,7 +53,6 @@ public sealed partial class MainPresenter
     void OldRuleChanged()
     {
         settings.DeleteOldAt = Math.Max(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), settings.DeleteOldAt + 1);
-        oldRuleChecked = false;
     }
 
     /// <summary>A clean-up is due (start, once a day, the setting changed). With Drive it waits for the next sync, so that the stars and the shared setting are current.</summary>
@@ -69,9 +68,8 @@ public sealed partial class MainPresenter
     /// </summary>
     async Task<bool> SyncOldRuleAsync(IDriveApi api, string folderId, bool driveChanged, CancellationToken ct)
     {
-        if (oldRuleChecked && !driveChanged) return true;
         var local = OldRuleHere;
-        if (await OldRule.SyncAsync(api, folderId, local, ct) is not { } rule) return false;
+        if (await oldRuleCache.CheckAsync(api, folderId, local, driveChanged, ct) is not { } rule || OldRuleHere != local) return false;
         if (rule != local)
         {
             (settings.DeleteOld, settings.DeleteOldValue, settings.DeleteOldUnit, settings.DeleteOldAt) = (rule.On, rule.Value, rule.Unit, rule.At);
@@ -79,7 +77,6 @@ public sealed partial class MainPresenter
             Log.Info($"\"Delete old recordings\" taken over from another device: {(rule.On ? "on" : "off")}, {rule.Value} {rule.Unit}");
             if (rule.On) oldDue = true;
         }
-        oldRuleChecked = true;
         return true;
     }
 
@@ -99,10 +96,14 @@ public sealed partial class MainPresenter
     /// yet or not. Never touches starred notes or the open note while it is played or worked on. With Drive, call only right
     /// after a sync that went through.
     /// </summary>
-    async Task<int> RemoveOldAsync()
+    async Task<int> RemoveOldAsync(string? driveFolder = null)
     {
         if (!oldDue || quitting || Ending) return 0;
+        // A local retry timer may fire after Drive was enabled. Only a verified sync can clean a Drive folder.
+        bool SameFolder() => (settings.Drive.Usable ? settings.Drive.FolderId : null) == driveFolder;
+        if (!SameFolder()) return 0;
         if (!settings.DeleteOld) { oldDue = false; return 0; }
+        var rule = OldRuleHere;
         var dir = folder;
         if (!AudioFolder.IsUsable(dir) || OldRecordings.Cutoff(settings.DeleteOldValue, settings.DeleteOldUnit, DateTime.Now) is not { } cutoff) return 0;
         if (!settings.Drive.Usable && scanning)
@@ -119,15 +120,16 @@ public sealed partial class MainPresenter
         List<string> removed;
         try
         {
-            var driveFolder = settings.Drive.Usable ? settings.Drive.FolderId : null;
             var found = await Task.Run(() =>
             {
                 // With Drive only what is there as it is here: a recording that could not go up yet stays until it has.
-                var waiting = driveFolder == null ? null : OldRecordings.NotOnDrive(dir, new DriveSync(null!, driveFolder, dir).SyncedCheck());
-                return OldRecordings.Find(dir, cutoff, stars.IsStarred, n => busy != null && FileNames.Same(n, busy) || waiting?.Invoke(n) == true,
-                    RecordedDates(settings, dir));
+                var synced = driveFolder == null ? null : new DriveSync(null!, driveFolder, dir).SyncedCheck();
+                return OldRecordings.Find(dir, cutoff, stars.IsStarred, n => busy != null && FileNames.Same(n, busy),
+                    RecordedDates(settings, dir), synced);
             });
-            if (found.Old.Count == 0 || folder != dir || Ending) return 0;
+            if (found.Old.Count == 0 || folder != dir || !SameFolder() || rule != OldRuleHere || Ending) return 0;
+            open = shownNote ?? Selected;
+            if (open != null && (EditsPending || !canDelete || playback != null)) found.Old.RemoveAll(n => FileNames.Same(n, open));
             if (open != null && found.Old.Any(n => FileNames.Same(n, open))) { StopPlayback(); ReleaseAudioProbes(); }   // as before a deletion by hand
             removed = await Task.Run(() => OldRecordings.Remove(dir, found.Old, stars));
         }

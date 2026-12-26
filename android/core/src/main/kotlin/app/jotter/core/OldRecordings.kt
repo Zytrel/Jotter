@@ -14,6 +14,20 @@ data class OldRule(val on: Boolean, val value: Int, val unit: String, val at: Lo
 
     enum class Step { None, Push, Adopt }
 
+    /** Reuse only the last successful check of this rule in this folder. */
+    class Cache {
+        private var folder: String? = null
+        private var verified: OldRule? = null
+
+        fun check(remote: RemoteDrive, folderId: String, local: OldRule, driveChanged: Boolean): OldRule? {
+            if (!driveChanged && folderId == folder && verified == local) return local
+            verified = null // A failed or unreadable refresh must revoke the previous permission to delete.
+            folder = folderId
+            verified = sync(remote, folderId, local)
+            return verified
+        }
+    }
+
     companion object {
         /** The property of the Drive folder that holds the rule. */
         const val PROPERTY = "jotterDeleteOld"
@@ -116,7 +130,7 @@ object OldRecordings {
         return files
             .filter { it.name.substringAfterLast('.', "").lowercase() in DriveSyncRules.EXTENSIONS }
             .filter { f -> byName[f.name.lowercase()].orEmpty().none { !it.localChanged(f) } }
-            .mapTo(HashSet()) { it.name.substringBeforeLast('.') }
+            .mapTo(sortedSetOf(String.CASE_INSENSITIVE_ORDER)) { it.name.substringBeforeLast('.') }
     }
 
     /** One recording of the folder, as the clean-up needs it. [stored]: the date fixed on Drive (see [RecordedDate.byNote]). */

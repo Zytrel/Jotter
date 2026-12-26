@@ -54,12 +54,13 @@ interface DocsDrive : RemoteDrive {
  */
 class TranscriptDocs(private val log: (String) -> Unit = {}, private val now: () -> Long = System::currentTimeMillis) {
     /** The transcripts as they were when every doc was right. */
-    private var done: String? = null
+    private var done: Snapshot? = null
+    private data class Snapshot(val folderId: String, val at: Long, val wanted: List<Wanted>, val notes: Set<String>)
     private var pausedUntil = 0L
     /** The "off" that is known to stand on the "Jotter" folder (see [noteOff]). */
     private var noted: String? = null
 
-    private class Wanted(val fileId: String, val noteId: String, val name: String, val md5: String)
+    private data class Wanted(val fileId: String, val noteId: String, val name: String, val md5: String)
 
     /**
      * Call after the file sync, with its listing. Returns the option as it counts now (maybe taken over from another device).
@@ -95,7 +96,7 @@ class TranscriptDocs(private val log: (String) -> Unit = {}, private val now: ()
                         if (!rule.on) { noted = "$folderId|${rule.at}"; return rule }
                     }
                 }
-                rule = write(api, folderId, folder, wanted, rule)
+                rule = write(api, folderId, folder, wanted, notesIn(listing), rule)
             } else if (folder == null) noteOff(api, folderId, rule)
         } catch (e: Exception) { failed("the docs could not be brought up to date", e) }
         return rule
@@ -145,6 +146,10 @@ class TranscriptDocs(private val log: (String) -> Unit = {}, private val now: ()
         log("Google Docs: $what (${e.message})")
     }
 
+    // A recording can keep its document alive even after the transcript is gone.
+    private fun notesIn(listing: List<RemoteFile>) = listing.asSequence()
+        .filter { !it.isFolder && !it.isGoogleDoc && DriveSyncRules.isSupported(it.name) }.mapTo(HashSet()) { it.noteId }
+
     /** The transcripts in the listing that get a doc, one per note. */
     private fun wantedIn(listing: List<RemoteFile>): List<Wanted> =
         listing.filter { !it.isFolder && !it.isGoogleDoc && NoteIds.isTranscript(it.name) && it.noteId.isNotEmpty() && it.md5.isNotEmpty() }
@@ -155,7 +160,7 @@ class TranscriptDocs(private val log: (String) -> Unit = {}, private val now: ()
      * Returns the option as it counts now. The listing of this sync can be minutes old, and another device may be deleting the docs
      * right now: Drive is asked for the option itself before every write (also when the folder is in the trash already).
      */
-    private fun write(api: DocsDrive, folderId: String, known: RemoteFile?, wanted: List<Wanted>, rule: DocsRule): DocsRule {
+    private fun write(api: DocsDrive, folderId: String, known: RemoteFile?, wanted: List<Wanted>, notes: Set<String>, rule: DocsRule): DocsRule {
         var folder = known
         if (folder == null) {
             val made = api.createMarkedFolder(folderId, FOLDER_NAME, FOLDER_PROPERTY, rule.encode())
@@ -163,8 +168,9 @@ class TranscriptDocs(private val log: (String) -> Unit = {}, private val now: ()
             folder = folderIn(api.list(folderId)) ?: made
             if (folder.id != made.id) api.trash(made.id)
         }
-        val state = "${folder.id}|${rule.at}\n" + wanted.joinToString("\n") { "${it.noteId}|${it.md5}|${it.name}" }
+        val state = Snapshot(folder.id, rule.at, wanted, notes)
         if (state == done) return rule
+        done = null // A partial write also invalidates the previous successful snapshot.
 
         val docs = oneEach(api, folder.id)
         trashOrphans(api, folderId, docs, wanted)
@@ -229,9 +235,8 @@ class TranscriptDocs(private val log: (String) -> Unit = {}, private val now: ()
         val known = wanted.mapTo(HashSet()) { it.noteId }
         val orphans = docs.values.filter { it.noteId !in known }
         if (orphans.isEmpty()) return
-        val there = api.list(folderId).filter { !it.isFolder && !it.isGoogleDoc && DriveSyncRules.isSupported(it.name) }
-        if (there.isEmpty()) return
-        val notes = there.mapTo(HashSet()) { it.noteId }
+        val notes = notesIn(api.list(folderId))
+        if (notes.isEmpty()) return
         for (d in orphans) if (d.noteId !in notes) api.trash(d.id)
     }
 

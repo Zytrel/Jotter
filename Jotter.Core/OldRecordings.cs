@@ -9,6 +9,22 @@ namespace Jotter.Core;
 /// </summary>
 public sealed record OldRule(bool On, int Value, string Unit, long At)
 {
+    /// <summary>Reuse only the last successful check of this rule in this folder.</summary>
+    public sealed class Cache
+    {
+        string? folder;
+        OldRule? verified;
+
+        public async Task<OldRule?> CheckAsync(IDriveApi api, string folderId, OldRule local, bool driveChanged, CancellationToken ct = default)
+        {
+            if (!driveChanged && folderId == folder && verified == local) return local;
+            verified = null; // A failed or unreadable refresh must revoke the previous permission to delete.
+            folder = folderId;
+            verified = await SyncAsync(api, folderId, local, ct);
+            return verified;
+        }
+    }
+
     /// <summary>The property of the Drive folder that holds the rule.</summary>
     public const string Property = "jotterDeleteOld";
 
@@ -108,17 +124,19 @@ public static class OldRecordings
     /// starred notes (counted) and whatever <paramref name="skip"/> names (the note in work, what Drive does not have yet).
     /// Throws when the stars cannot be read: then nothing may be removed. <paramref name="stored"/>: <see cref="DriveSync.RecordedDates"/>.
     /// </summary>
-    public static Found Find(string folder, DateTime cutoff, Func<string, bool> isStarred, Func<string, bool>? skip = null, Func<string, DateTime?>? stored = null)
+    public static Found Find(string folder, DateTime cutoff, Func<string, bool> isStarred, Func<string, bool>? skip = null,
+        Func<string, DateTime?>? stored = null, Func<string, bool>? synced = null)
     {
         var old = new List<string>();
         var starred = 0;
         if (!AudioFolder.IsUsable(folder)) return new(old, 0);
         var files = NoteProcessor.ListFiles(folder);
+        static bool IsText(string path) => Path.GetExtension(path).Equals(".txt", StringComparison.OrdinalIgnoreCase);
         var byName = files.ToLookup(f => Path.GetFileNameWithoutExtension(f), FileNames.Comparer);
         foreach (var name in NoteFiles.Names(files).Distinct(FileNames.Comparer))
         {
             var audio = byName[name].FirstOrDefault(NoteFiles.IsAudio);
-            var text = byName[name].FirstOrDefault(f => Path.GetExtension(f).Equals(".txt", StringComparison.OrdinalIgnoreCase));
+            var text = byName[name].FirstOrDefault(IsText);
             if ((audio ?? text) is not { } file) continue;
             DateTime recorded;
             try { recorded = RecordedAt(name, File.GetLastWriteTime(file), stored?.Invoke(name)); }
@@ -126,6 +144,8 @@ public static class OldRecordings
             if (recorded >= cutoff) continue;
             if (isStarred(name)) { starred++; continue; }
             if (skip?.Invoke(name) == true) continue;
+            // Check every part of the note against Drive using the same directory listing, including a second audio format.
+            if (synced != null && byName[name].Any(f => (NoteFiles.IsAudio(f) || IsText(f)) && !synced(f))) continue;
             old.Add(name);
         }
         return new(old, starred);
@@ -144,14 +164,6 @@ public static class OldRecordings
         }
         catch (Exception ex) { Log.Error("Old recordings: the age could not be read: " + path, ex); return false; }
     }
-
-    /// <summary>
-    /// For a clean-up with Google Drive: true for a note with a file that Drive does not have as it is here (it could not go up
-    /// yet, or it changed since the last sync). Such a note stays until it is there, so whatever a clean-up removes can still be
-    /// found in the trash of Drive. <paramref name="synced"/>: <see cref="DriveSync.SyncedCheck"/>.
-    /// </summary>
-    public static Func<string, bool> NotOnDrive(string folder, Func<string, bool> synced) => name =>
-        !new[] { NoteFiles.FindAudio(folder, name), NoteFiles.TranscriptPath(folder, name) }.OfType<string>().Where(File.Exists).All(synced);
 
     /// <summary>Removes the notes; one that cannot be removed (open in another program, starred meanwhile) stays and is logged. Returns the removed ones.</summary>
     public static List<string> Remove(string folder, IEnumerable<string> names, Stars stars)

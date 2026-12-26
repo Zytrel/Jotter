@@ -44,6 +44,7 @@ class SharedDocsTest {
         rule = docs.sync(drive, "MAIN", listing, rule)
         assertEquals(strings(c["expect"]), drive.calls.toList())
         assertEquals(str(c["option"]), rule.encode())
+        str(c["removeBeforeAgain"])?.let { id -> assertTrue(drive.main.removeAll { it.id == id }) }
         drive.calls.clear()
         rule = docs.sync(drive, "MAIN", if (isNull(newer)) drive.main.toList() else listing, rule)
         assertEquals(strings(c["again"]), drive.calls.toList())

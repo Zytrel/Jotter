@@ -94,8 +94,7 @@ class DriveManager private constructor(private val app: Application) {
     /** Emits when a run took over "Delete old recordings" or the Google Docs option as another device set it: whoever shows the settings reads them again. */
     val settingsChanged: SharedFlow<Unit> = _settingsChanged.asSharedFlow()
 
-    /** The time stamp of the "Delete old recordings" setting that was last compared with Drive; -1 = not yet. */
-    private var oldRuleChecked = -1L
+    private val oldRuleCache = OldRule.Cache()
     /** The run that just ended removed old recordings: they still have to go to the Drive trash. */
     private var oldRemoved = false
 
@@ -105,20 +104,19 @@ class DriveManager private constructor(private val app: Application) {
      */
     private fun cleanOld(api: DriveApi, folder: String, noteStore: NoteStore, driveRead: Boolean, known: Collection<SyncEntry>): Boolean {
         val settings = SettingsStore(app)
+        val local = settings.load().run { OldRule(deleteOld, deleteOldValue, deleteOldUnit, deleteOldAt) }
+        val rule = oldRuleCache.check(api, folder, local, driveRead) ?: return false
+        if (rule == local && (!rule.on || !OldCleaner.isDue(app))) return false
         var s = settings.load()
-        val local = OldRule(s.deleteOld, s.deleteOldValue, s.deleteOldUnit, s.deleteOldAt)
-        if (driveRead || oldRuleChecked != local.at) {
-            // Null: Drive holds a value this version cannot read (a newer app wrote it). It is left alone and nothing is deleted.
-            val rule = OldRule.sync(api, folder, local) ?: return false
-            if (rule != local) {
-                s = settings.load().copy(deleteOld = rule.on, deleteOldValue = rule.value, deleteOldUnit = rule.unit, deleteOldAt = rule.at)
-                settings.save(s)
-                OldCleaner.dueNow(app)
-                _settingsChanged.tryEmit(Unit)
-            }
-            oldRuleChecked = rule.at
+        // The user may have changed the rule while Drive was answering.
+        if (OldRule(s.deleteOld, s.deleteOldValue, s.deleteOldUnit, s.deleteOldAt) != local) return false
+        if (rule != local) {
+            s = s.copy(deleteOld = rule.on, deleteOldValue = rule.value, deleteOldUnit = rule.unit, deleteOldAt = rule.at)
+            settings.save(s)
+            OldCleaner.dueNow(app)
+            _settingsChanged.tryEmit(Unit)
         }
-        if (!s.deleteOld || !OldCleaner.isDue(app)) return false
+        if (!s.deleteOld) return false
         // Only what Drive has as it is here goes: a recording that could not go up yet stays until it has, so whatever this
         // removes is in the trash of Drive at least (on this phone it may be gone for good). No listing: nothing this time.
         val files = runCatching { noteStore.fileStamps() }.getOrNull() ?: return false

@@ -40,6 +40,7 @@ public class SharedDocsTests
         rule = await docs.SyncAsync(drive, "MAIN", listing, rule);
         Assert.Equal(SharedCases.Strings(c["expect"]), drive.Calls);
         Assert.Equal(Str(c["option"]), rule.Encode());
+        if (Str(c["removeBeforeAgain"]) is { } removed) Assert.Equal(1, drive.Main.RemoveAll(f => f.Id == removed));
         drive.Calls.Clear();
         rule = await docs.SyncAsync(drive, "MAIN", c["newer"] == null ? drive.Main.ToList() : listing, rule);
         Assert.Equal(SharedCases.Strings(c["again"]), drive.Calls);

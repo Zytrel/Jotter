@@ -342,6 +342,23 @@
    "option": "1|5"
   },
   {
+   "case": "the recording that kept a doc after its transcript was removed disappears on the next pass",
+   "local": "1|5",
+   "folder": "1|5",
+   "files": [
+    ["A1", "Milk.m4a", "n1", "xx"],
+    ["T2", "Tax.txt", "n2", "bb"]
+   ],
+   "docs": [
+    ["D1", "Milk", "n1", "aa"],
+    ["D2", "Tax", "n2", "bb"]
+   ],
+   "expect": ["list docs", "list folder"],
+   "removeBeforeAgain": "A1",
+   "again": ["list docs", "list folder", "trash D1"],
+   "option": "1|5"
+  },
+  {
    "case": "an empty folder trashes nothing",
    "local": "1|5",
    "folder": "1|5",

@@ -86,6 +86,7 @@ class OldRecordingsTest {
             known("other case.m4a", 10, 100),
         )
         assertEquals(setOf("Only here", "Text changed"), OldRecordings.notOnDrive(files, drive))
+        assertTrue("text CHANGED" in OldRecordings.notOnDrive(files, drive))
         assertEquals(setOf("Up", "Only here", "Text changed", "Other case"), OldRecordings.notOnDrive(files, emptyList()))
     }
 
@@ -125,6 +126,23 @@ class OldRecordingsTest {
         assertEquals(OldRule.Step.Push, OldRule.decide(mine, mine.copy(at = 100)))
         assertEquals(OldRule.Step.Adopt, OldRule.decide(mine, OldRule(false, 1, "years", 300)))   // switching off travels too
         assertEquals(OldRule.Step.None, OldRule.decide(mine, mine))
+    }
+
+    @Test fun an_unreadable_rule_still_blocks_cleanup_on_the_next_cached_pass() {
+        val cache = OldRule.Cache()
+        val mine = OldRule(true, 6, "months", 500)
+        val drive = FolderDrive().apply { value = mine.encode() }
+        assertEquals(mine, cache.check(drive, "f", mine, true))
+        drive.value = "1|6|months|900|future"
+        assertNull(cache.check(drive, "f", mine, true))
+        assertNull(cache.check(drive, "f", mine, false))
+        assertEquals(0, drive.sets)
+        drive.value = mine.encode()
+        assertEquals(mine, cache.check(drive, "f", mine, true))
+        val off = mine.copy(on = false, at = 1000)
+        drive.value = off.encode()
+        assertEquals(mine, cache.check(drive, "f", mine, false))
+        assertEquals(off, cache.check(drive, "other", mine, false))
     }
 
     @Test fun the_rule_is_shared_through_the_drive_folder() {

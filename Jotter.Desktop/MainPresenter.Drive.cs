@@ -118,7 +118,7 @@ public sealed partial class MainPresenter
             if (await Task.Run(() => stars.SyncAsync(api, listing, token))) RefreshRows();
             // "Delete old recordings": only now, with the stars and the shared setting as current as they can be. What went
             // here goes to the Drive trash with one more sync right after this one.
-            if (await SyncOldRuleAsync(api, d.FolderId, look.Known == null, token) && await RemoveOldAsync() > 0) syncWanted = true;
+            if (await SyncOldRuleAsync(api, d.FolderId, look.Known == null, token) && await RemoveOldAsync(d.FolderId) > 0) syncWanted = true;
             await SyncDocsAsync(api, d.FolderId, listing, token);
             if (api.Writes == 0) driveSeen.Keep(d.FolderId, look, listing);   // what this sync changed on Drive is not in its listing
             driveError = null;

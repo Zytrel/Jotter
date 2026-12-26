@@ -173,11 +173,11 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     /// <summary>The same question for many files, with one read of what the last sync knows.</summary>
     public Func<string, bool> SyncedCheck()
     {
-        var known = LoadState().Files.Values.ToList();
+        var known = LoadState().Files.Values.ToLookup(e => e.Name, FileNames.Comparer);
         return path =>
         {
             var name = Path.GetFileName(path);
-            return known.Any(e => FileNames.Same(e.Name, name) && File.Exists(path) && !LocalChanged(e, path));
+            return known[name].Any(e => File.Exists(path) && !LocalChanged(e, path));
         };
     }
 

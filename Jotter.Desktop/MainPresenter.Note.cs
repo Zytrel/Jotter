@@ -373,7 +373,7 @@ public sealed partial class MainPresenter
             var files = new[] { audio, File.Exists(txt) ? txt : null }.OfType<string>().ToList();
             Add("InfoSync", files.Select(sync.ProblemOf).FirstOrDefault(p => p != null) is { } problem
                 ? $"{Strings.Get("InfoSyncFailed")} · {Strings.Get(problem == DriveSync.NameProblem ? "InfoSyncName" : "InfoSyncFile")}"
-                : Strings.Get(files.All(sync.IsSynced) ? "InfoSynced" : "InfoNotSynced"));
+                : Strings.Get(files.All(sync.SyncedCheck()) ? "InfoSynced" : "InfoNotSynced"));
         }
         return rows;
     }

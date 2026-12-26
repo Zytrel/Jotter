@@ -257,7 +257,6 @@ public sealed partial class MainPresenter
         if ((oldRuleChanged || settings.Drive.DocsAt != docsBefore) && !folderChanged && !driveChanged) _ = SyncNowAsync();   // the other devices hear of it now, and with Drive the clean-up follows that sync
         if (folderChanged || driveChanged)
         {
-            oldRuleChecked = false;   // another Drive folder holds a setting of its own
             StopPlayback(); SetTranscript(null, "");
             try { RefreshList(); } catch (Exception ex) { Log.Error("Listing the new folder failed", ex); }   // never show the old folder's notes for the new folder
             _ = ScanAndProcessAsync();

@@ -47,7 +47,7 @@ Transcripts as Google Docs. `decode` and `html` are plain functions. A `passes` 
 option and mark another device sets while this one writes (`null`: it deletes the folder and leaves the option on "Jotter"), or
 with `early` between the listing and the first write. `main` is
 the option on the "Jotter" folder, left there when the docs folder was deleted. `other` is a doc another device
-makes while this one writes its first; `newer` is a file that arrives after the listing was read; `fail` names a doc that Drive refuses to write or trash. `expect`
+makes while this one writes its first. `newer` is a file that arrives after the listing was read. `removeBeforeAgain` is a file ID removed between passes. `fail` names a doc that Drive refuses to write or trash. `expect`
 is every request in order (`list folder`, `list docs`, `write <doc or new> <name>`, ...), `again` the requests of a second pass
 with nothing changed, `option` the option afterwards (`optionAgain` after the second pass, when it differs).
 

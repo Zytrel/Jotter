@@ -66,7 +66,8 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
     const int MaxFailures = 3;
 
     readonly Func<DateTime> now = utcNow ?? (() => DateTime.UtcNow);
-    string? done;            // the transcripts as they were when every doc was right
+    Snapshot? done;
+    sealed record Snapshot(string FolderId, long At, List<Wanted> Wanted, HashSet<string?> Notes);
     DateTime pausedUntil;
     string? noted;           // the "off" that is known to stand on the "Jotter" folder (see NoteOffAsync)
 
@@ -113,7 +114,7 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
                         if (!rule.On) { noted = folderId + "|" + rule.At; return rule; }
                     }
                 }
-                rule = await WriteAsync(api, folderId, folder, wanted, rule, ct);
+                rule = await WriteAsync(api, folderId, folder, wanted, NotesIn(listing), rule, ct);
             }
             else if (folder == null) await NoteOffAsync(api, folderId, rule, ct);
         }
@@ -184,6 +185,10 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
         Log.Error("Google Docs: " + what, ex);
     }
 
+    // A recording can keep its document alive even after the transcript is gone.
+    static HashSet<string?> NotesIn(IEnumerable<DriveFile> listing) =>
+        listing.Where(f => !f.IsFolder && !f.IsGoogleDoc && DriveSync.IsSupported(f.Name)).Select(f => f.NoteId).ToHashSet();
+
     /// <summary>The transcripts in the listing that get a doc, one per note.</summary>
     static List<Wanted> WantedIn(IEnumerable<DriveFile> listing) =>
         listing.Where(f => !f.IsFolder && !f.IsGoogleDoc && NoteIds.IsTranscript(f.Name) && f.NoteId != null && f.Md5.Length > 0)
@@ -194,7 +199,7 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
     /// Returns the option as it counts now. The listing of this sync can be minutes old, and another device may be deleting the docs
     /// right now: Drive is asked for the option itself before every write (also when the folder is in the trash already).
     /// </summary>
-    async Task<DocsRule> WriteAsync(IDriveDocs api, string folderId, DriveFile? folder, List<Wanted> wanted, DocsRule rule, CancellationToken ct)
+    async Task<DocsRule> WriteAsync(IDriveDocs api, string folderId, DriveFile? folder, List<Wanted> wanted, HashSet<string?> notes, DocsRule rule, CancellationToken ct)
     {
         if (folder == null)
         {
@@ -203,8 +208,9 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
             folder = FolderIn(await api.ListAsync(folderId, ct)) ?? made;
             if (folder.Id != made.Id) await api.TrashAsync(made.Id, ct);
         }
-        var state = $"{folder.Id}|{rule.At}\n" + string.Join('\n', wanted.Select(w => $"{w.NoteId}|{w.Md5}|{w.Name}"));
-        if (state == done) return rule;
+        if (done != null && done.FolderId == folder.Id && done.At == rule.At &&
+            done.Wanted.SequenceEqual(wanted) && done.Notes.SetEquals(notes)) return rule;
+        done = null; // A partial write also invalidates the previous successful snapshot.
 
         var docs = await OneEachAsync(api, folder.Id, ct);
         await TrashOrphansAsync(api, folderId, docs, wanted, ct);
@@ -249,7 +255,7 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
         }
         if (created.Count > 0) await OneEachAsync(api, folder.Id, ct);   // another device may have made the same ones meanwhile
         if (writes > 0) Log.Info($"Google Docs: {writes - failures} brought up to date{(complete ? "" : ", more to do")}");
-        if (complete) done = state;
+        if (complete) done = new Snapshot(folder.Id, rule.At, wanted, notes);
         return rule;
     }
 
@@ -273,9 +279,8 @@ public sealed class TranscriptDocs(Func<DateTime>? utcNow = null)
         var known = wanted.Select(w => w.NoteId).ToHashSet();
         var orphans = docs.Values.Where(d => !known.Contains(d.NoteId!)).ToList();
         if (orphans.Count == 0) return;
-        var there = (await api.ListAsync(folderId, ct)).Where(f => !f.IsFolder && !f.IsGoogleDoc && DriveSync.IsSupported(f.Name)).ToList();
-        if (there.Count == 0) return;
-        var notes = there.Select(f => f.NoteId).ToHashSet();
+        var notes = NotesIn(await api.ListAsync(folderId, ct));
+        if (notes.Count == 0) return;
         foreach (var d in orphans.Where(d => !notes.Contains(d.NoteId))) await api.TrashAsync(d.Id, ct);
     }
 

@@ -85,9 +85,11 @@ public class OldRecordingsTests : IDisposable
         Note("2025-01-11 0900 - Only here");
         var changed = Note("2025-01-12 0900 - Text changed since");
         var onlyText = Note("2025-01-13 0900 - Transcript only", audio: false);
-        var onDrive = new[] { up + ".m4a", up + ".txt", changed + ".m4a", onlyText + ".txt" };
-        var waiting = OldRecordings.NotOnDrive(dir, path => onDrive.Contains(Path.GetFileName(path)));
-        var found = OldRecordings.Find(dir, OldRecordings.Cutoff(1, "years", Now)!.Value, stars.IsStarred, waiting);
+        var two = Note("2025-01-14 0900 - Extra audio");
+        File.WriteAllText(Path.Combine(dir, two + ".wav"), "not uploaded");
+        var onDrive = new[] { up + ".m4a", up + ".txt", changed + ".m4a", onlyText + ".txt", two + ".m4a", two + ".txt" };
+        var found = OldRecordings.Find(dir, OldRecordings.Cutoff(1, "years", Now)!.Value, stars.IsStarred,
+            synced: path => onDrive.Contains(Path.GetFileName(path)));
         Assert.Equal([up, onlyText], found.Old.Order());
     }
 
@@ -201,6 +203,24 @@ public class OldRecordingsTests : IDisposable
         public Task KeepOriginalAsync(string fileId, string revisionId, string originSha256, CancellationToken ct = default) => throw new NotSupportedException();
         public Task DownloadRevisionAsync(string fileId, string revisionId, string destPath, CancellationToken ct = default) => throw new NotSupportedException();
         public Task MarkReadAsync(string fileId, CancellationToken ct = default) => throw new NotSupportedException();
+    }
+
+    [Fact] public async Task An_unreadable_rule_still_blocks_cleanup_on_the_next_cached_pass()
+    {
+        var cache = new OldRule.Cache();
+        var mine = new OldRule(true, 6, "months", 500);
+        var drive = new Folder { Value = mine.Encode() };
+        Assert.Equal(mine, await cache.CheckAsync(drive, "f", mine, true));
+        drive.Value = "1|6|months|900|future";
+        Assert.Null(await cache.CheckAsync(drive, "f", mine, true));
+        Assert.Null(await cache.CheckAsync(drive, "f", mine, false));
+        Assert.Equal(0, drive.Sets);
+        drive.Value = mine.Encode();
+        Assert.Equal(mine, await cache.CheckAsync(drive, "f", mine, true));
+        var off = mine with { On = false, At = 1000 };
+        drive.Value = off.Encode();
+        Assert.Equal(mine, await cache.CheckAsync(drive, "f", mine, false));
+        Assert.Equal(off, await cache.CheckAsync(drive, "other", mine, false));
     }
 
     [Fact] public async Task The_rule_is_shared_through_the_Drive_folder()
