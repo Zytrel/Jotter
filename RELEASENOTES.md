@@ -6,6 +6,12 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
+## Unreleased
+
+### Changed
+
+- Windows and Android: Re-transcribe first does the audio processing that is switched on but missing on this recording, for example Trim silence. Recordings you restored stay as they are, and so do those that could not be restored afterwards.
+
 ## 1.2.1-Alpha2 (2026-12-25)
 
 ### Changed

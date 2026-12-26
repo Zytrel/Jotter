@@ -11,6 +11,12 @@ public interface IAudioTools
     /// On failure the original must stay untouched.
     /// </summary>
     void EditInPlace(string path, bool normalize, bool trim, string? backupPath = null) { if (normalize) NormalizeInPlace(path); }
+    /// <summary>
+    /// For a note that is transcribed again: adds the edits that are switched on but missing, by the receipt of the recording.
+    /// Leaves a recording alone that the user restored, and one that could not be brought back afterwards (<paramref name="backup"/>
+    /// copies it and returns null without a backup folder). Returns whether the audio was changed.
+    /// </summary>
+    bool AddMissingEdits(string path, bool normalize, bool trim, Func<string?> backup) => false;
     /// <summary>Whether <see cref="EditInPlace"/> also turns down thumps (setting "Filter clicks"); then it has work to do with both edits off.</summary>
     bool Declick => false;
 }
@@ -167,7 +173,8 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     /// </summary>
     public async Task<Heard> HearAsync(string path, CancellationToken ct = default)
     {
-        Log.Info($"Processing {path}");
+        static string Switch(bool on) => on ? "on" : "off";
+        Log.Info($"Processing {path} (de-click {Switch(audio.Declick)}, normalize {Switch(Normalize)}, trim {Switch(Trim)})");
         // The audio edits (de-click, normalize, trim) come first, so the transcript is made from the final audio. The edit
         // keeps a receipt of what was done, so a run that is stopped later does not edit the same recording twice.
         string? backupPath = null;
@@ -324,12 +331,22 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     /// <summary>
     /// Like <see cref="RetranscribeAsync"/>, and also makes a new title and renames the recording and its transcript to
     /// "yyyy-MM-dd HHmm (n) - Title". The time (and counter, if the name already has one in this format) is kept; names in
-    /// older formats ("2026-12-06 11-35 - Recording") get the current format. Nothing changes on disk when cancelled or on failure.
+    /// older formats ("2026-12-06 11-35 - Recording") get the current format. Name and transcript stay when cancelled or on failure.
     /// </summary>
+    /// <param name="addMissingEdits">Also do what the switches ask for and the recording has not had yet, before it is transcribed (<see cref="IAudioTools.AddMissingEdits"/>).</param>
     /// <param name="mayReplace">As for <see cref="RetranscribeAsync"/>.</param>
-    public async Task<RetranscribeResult> RetranscribeAndRenameAsync(string audioPath, CancellationToken ct = default, Func<bool>? mayReplace = null)
+    public async Task<RetranscribeResult> RetranscribeAndRenameAsync(string audioPath, CancellationToken ct = default, Func<bool>? mayReplace = null, bool addMissingEdits = false)
     {
         Log.Info($"Re-transcribing and renaming {audioPath}");
+        if (addMissingEdits && (Normalize || Trim || audio.Declick))
+        {
+            await EnsureStableAsync(audioPath, ct);   // never replace a recording that is still being synced
+            ct.ThrowIfCancellationRequested();
+            report?.Invoke(new ProgressInfo(ProgressKind.Normalizing));
+            // As for a new recording: without the edits there is still a transcript to make.
+            try { audio.AddMissingEdits(audioPath, Normalize, Trim, () => backup?.Backup(audioPath)); }
+            catch (Exception ex) { Log.Error("Adding the missing audio edits failed, keeping the audio of " + audioPath, ex); }
+        }
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
         var before = Stamp(audioPath);
         string text;

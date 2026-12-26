@@ -795,7 +795,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         job = viewModelScope.launch {
             lock.withLock {
                 _state.update { it.copy(status = Status.Working(0, 1)) }
-                runOne(store, Pipeline(getApplication(), _state.value.settings, secrets), note, allowDelete = false)
+                val s = _state.value.settings
+                // What the Processing settings ask for and this recording has not had yet comes first, as for a new recording.
+                var current = note
+                if ((s.declickAudio || s.normalizeAudio || s.trimSilence) && AudioEditor.editable(note)) {
+                    player.release()   // the player lets go of the file while it is rewritten; it is loaded again below
+                    val changed = withContext(Dispatchers.IO) {
+                        runCatching { AudioEditor(getApplication(), store).autoProcess(note, s, drive.state.value.audio[note.fileName], again = true) }
+                            .onFailure { android.util.Log.w("Jotter", "Processing ${note.fileName} failed: ${it.message}") }.getOrDefault(false)
+                    }
+                    if (changed) {
+                        readNotes(store)
+                        current = all.firstOrNull { it.baseName == key } ?: note
+                    }
+                }
+                runOne(store, Pipeline(getApplication(), s, secrets), current, allowDelete = false)
                 _state.update { it.copy(status = Status.Idle) }
                 readNotes(store)
                 publish(all)

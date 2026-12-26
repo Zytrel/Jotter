@@ -1151,6 +1151,40 @@ public class MainWindowTests(WpfApp app)
         try { await reader; } catch (OperationCanceledException) { }
     }, 120);
 
+    [Fact] public void Trimming_that_was_off_at_first_is_added_when_the_note_is_transcribed_again() => app.Run(() =>
+    {
+        using var s = new Session(app);
+        var path = Path.Combine(s.Folder, "2026-12-26 0232 - Quiet recording of a watch.wav");
+        // Very quiet, as a watch records: 2 s of noise, 6 s of speech, 3 s of noise.
+        using (var file = new NAudio.Wave.WaveFileWriter(path, new NAudio.Wave.WaveFormat(16_000, 16, 1)))
+            for (var i = 0; i < 11 * 16_000; i++)
+                file.WriteSample((float)((i is > 32_000 and < 128_000 && i % 3200 < 2400 ? 0.003 : 0.0001) * Math.Sin(i * 0.1)));
+        double Seconds() { using var r = new NAudio.Wave.WaveFileReader(path); return r.TotalTime.TotalSeconds; }
+        var backup = new OriginalBackup(Path.Combine(s.Data, "originals"));
+        var tools = new AudioTools { Declick = true };
+
+        tools.EditInPlace(path, normalize: true, trim: false, backup.Backup(path));
+        Assert.True(AudioTools.History.Read(path) is { Normalized: true, Trimmed: false });
+        Assert.InRange(Seconds(), 10.9, 11.1);
+
+        Assert.True(tools.AddMissingEdits(path, true, true, () => throw new InvalidOperationException("the original is kept already")));
+        var edit = AudioTools.History.Read(path)!;
+        Assert.True(edit is { Normalized: true, Trimmed: true, Original: not null });
+        Assert.InRange(Seconds(), 6.2, 7);   // the speech with its margins
+        Assert.False(tools.AddMissingEdits(path, true, true, () => null));   // done: not encoded once more
+
+        AudioTools.History.Restore(path, edit);
+        Assert.False(tools.AddMissingEdits(path, true, true, () => null));   // the user wants the original
+        Assert.InRange(Seconds(), 10.9, 11.1);
+
+        var other = Path.Combine(s.Folder, "2026-12-26 0233 - No backup.wav");
+        Wav.Write(other, 3);
+        var bytes = File.ReadAllBytes(other);
+        Assert.False(tools.AddMissingEdits(other, true, true, () => null));   // it could not be brought back
+        Assert.Equal(bytes, File.ReadAllBytes(other));
+        return Task.CompletedTask;
+    });
+
     [Fact] public void The_bin_of_the_recording_page_asks_first() => app.Run(async () =>
     {
         using var s = new Session(app);

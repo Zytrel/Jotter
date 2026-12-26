@@ -281,20 +281,28 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
     /**
      * Applies the Processing settings to a new recording (once per content); returns true when the file was changed. What
      * another device did already (Drive says so) is not done a second time: only the missing steps are added.
+     *
+     * With [again] (Re-transcribe) a recording that was handled before gets the steps that were switched on since. One that the
+     * user restored stays as it is, and so does one that could not be brought back afterwards.
      */
-    fun autoProcess(note: Note, settings: JotterSettings, drive: SyncedAudio?): Boolean {
+    fun autoProcess(note: Note, settings: JotterSettings, drive: SyncedAudio?, again: Boolean = false): Boolean {
         if (!editable(note) || !(settings.declickAudio || settings.normalizeAudio || settings.trimSilence)) return false
         val stamp = stampOf(note)
-        if (edits.seen(stamp)) return false
+        if (!again && edits.seen(stamp)) return false
         work().use { w ->
             val digest = read(note, w)
             // A receipt of this phone: handled here before, or restored by the user, who does not want it edited again.
-            if (edits.get(digest) != null) { edits.markSeen(stamp); return false }
+            val own = edits.get(digest)
+            if (own != null && !again) { edits.markSeen(stamp); return false }
+            if (again && (if (own != null) !own.flags.any && own.original != null else edits.backupOf(digest) != null)) return false
             val edit = editOf(digest, drive)
             val done = edit?.flags ?: AudioFlags()
             val steps = AudioFlags(settings.normalizeAudio && !done.normalized, settings.trimSilence && !done.trimmed, settings.declickAudio && !done.declicked)
             if (!steps.any) { edits.markSeen(stamp); return false }
+            if (again && (if (edit == null || edit.pristine) !settings.backupOriginals else edit.originalDigest == null)) return false
             val a = prepare(w, edit, steps)
+            // Repeating only what was done before would encode the same result once more.
+            if (again && !(steps.normalized && a.gain != 1.0 || steps.trimmed && a.keep != null || steps.declicked && a.thumps != null)) return false
             // De-click counts as done once the recording was checked for thumps, also when there were none (as in the Windows
             // app): otherwise the note shows nothing about it after the processing ran.
             val flags = AudioFlags(done.normalized || steps.normalized, done.trimmed || a.keep != null, done.declicked || steps.declicked)

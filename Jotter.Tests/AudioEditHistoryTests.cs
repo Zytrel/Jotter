@@ -41,6 +41,25 @@ public sealed class AudioEditHistoryTests : IDisposable
     }
 
     [Fact]
+    public void A_restored_recording_is_known_as_such_here_and_on_another_device()
+    {
+        var history = new AudioEditHistory(Path.Combine(dir, "edits"));
+        var path = Write("a.wav", "original");
+        var backup = Write("backup.wav", "original");
+        Assert.False(history.WasRestored(path));
+        history.Commit(path, Write("b.wav", "normalized"), true, false, backup);
+        Assert.False(history.WasRestored(path));
+        history.Restore(path, history.Read(path)!);
+        Assert.True(history.WasRestored(path));
+        // Restored by another device: no receipt for the file here, but the audio is an original that was edited before.
+        var synced = Write("synced.wav", "original");
+        File.SetLastWriteTimeUtc(synced, DateTime.UtcNow.AddMinutes(-5));
+        Assert.True(history.WasRestored(synced));
+        history.Commit(path, Write("b.wav", "trimmed"), false, true, null);
+        Assert.False(history.WasRestored(path));
+    }
+
+    [Fact]
     public void An_edit_after_restore_changes_only_its_own_state_and_reuses_the_backup()
     {
         var history = new AudioEditHistory(dir);

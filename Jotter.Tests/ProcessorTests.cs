@@ -21,6 +21,41 @@ public class ProcessorTests : IDisposable
         Assert.Equal(["edit", "decode"], log);
     }
 
+    sealed class MissingEditsAudio(List<string> log, Exception? failure = null) : IAudioTools
+    {
+        public Stream DecodeTo16kWav(string path) { log.Add("decode"); return new MemoryStream(); }
+        public void NormalizeInPlace(string path) { }
+        public bool AddMissingEdits(string path, bool normalize, bool trim, Func<string?> backup)
+        {
+            log.Add($"edit {normalize} {trim} {Path.GetFileName(backup())}");
+            File.AppendAllText(path, "edited");
+            if (failure != null) throw failure;
+            return true;
+        }
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Re_transcribing_a_note_first_adds_the_edits_it_has_not_had(bool fails)
+    {
+        var log = new List<string>();
+        var path = Make("2026-12-03 0505 - Alter Titel.m4a");
+        var backup = new OriginalBackup(Path.Combine(dir, "Backup"));
+        NoteProcessor Processor(bool trim) => new(new MissingEditsAudio(log, fails ? new InvalidOperationException("codec") : null),
+            new FakeTranscriber("Etwas Text hier."), new HeuristicTitleGenerator(), backup: backup) { Normalize = false, Trim = trim };
+
+        // Only when it is asked for (the button): not for a recording without transcript, or the online redo of a local transcript.
+        await Processor(true).RetranscribeAsync(path);
+        path = (await Processor(true).RetranscribeAndRenameAsync(path)).AudioPath;
+        path = (await Processor(false).RetranscribeAndRenameAsync(path, addMissingEdits: true)).AudioPath;   // everything switched off
+        Assert.Equal(["decode", "decode", "decode"], log);
+
+        log.Clear();
+        var name = Path.GetFileName(path);
+        var result = await Processor(true).RetranscribeAndRenameAsync(path, addMissingEdits: true);
+        Assert.Equal([$"edit False True {name}", "decode"], log);
+        Assert.Equal("Etwas Text hier.", result.Text);   // also when the edit failed
+    }
+
     sealed class FakeAudio : IAudioTools
     {
         public int Normalized;

@@ -162,6 +162,17 @@ public sealed class AudioEditHistory(string directory)
         return edit with { Original = edit.OriginalHash is { } hash ? FindOriginal(hash, path) : null };
     }
 
+    /// <summary>
+    /// The user brought this recording back to its original (here, or on another device while the original is known here):
+    /// nothing may edit it again by itself.
+    /// </summary>
+    public bool WasRestored(string path)
+    {
+        if (!Directory.Exists(directory)) return false;
+        var digest = Hash(path);
+        return Load(Receipt(path, digest)) is { } edit ? !edit.Any : FindOriginal(digest, path) != null;
+    }
+
     /// <summary>Record the completed encode before publishing it. A later trim or gain change
     /// keeps the first original, never the intermediate version. The temp file has the same extension.</summary>
     public void Commit(string path, string encoded, bool normalized, bool trimmed, string? backup, bool declicked = false)

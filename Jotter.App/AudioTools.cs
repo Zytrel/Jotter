@@ -237,6 +237,7 @@ public class AudioTools : IAudioTools
         var done = History.Read(path);
         if (done != null) { normalize &= !done.Normalized; trim &= !done.Trimmed; declick &= !done.Declicked; }
         if (!normalize && !trim && !declick) return;
+        var (addNormalize, addTrim, addDeclick) = (normalize, trim, declick);
         if (done is { Any: true, Original: { } original }) { source = original; normalize |= done.Normalized; trim |= done.Trimmed; declick |= done.Declicked; }
 
         // Measuring passes first (instead of holding every sample in memory, which a long recording would need GBs for).
@@ -244,7 +245,12 @@ public class AudioTools : IAudioTools
         var a = Analyze(source, 1, () => false, thumps)!;
         var keep = trim ? a.Keep : null;
         var gain = !normalize ? 1 : keep != null ? a.GainTrimmed : a.Gain;
-        if (gain == 1 && keep == null && thumps == null) return;
+        // Only for something new: repeating what was done before would encode the same result once more.
+        if (!(addNormalize && gain != 1 || addTrim && keep != null || addDeclick && thumps != null))
+        {
+            Log.Info($"Audio left as it is, nothing to do{(addTrim ? ", no silence to cut" : "")}: {path}");
+            return;
+        }
 
         var tmp = path + ".tmp" + ext;
         var bitRate = RecordingFormat.NearestBitRate(ext == ".wav" ? null : BitRateOf(source));   // an edit keeps the sound quality of the recording
@@ -267,9 +273,23 @@ public class AudioTools : IAudioTools
                 }
             }
             History.Commit(path, tmp, gain != 1, keep != null, backupPath, declicked: declick);
-            Log.Info($"Audio edited ({(gain != 1 ? $"gain {gain:0.00}" : "no gain")}{(keep is { } kk ? $", kept {kk.Start:0.00}–{kk.End:0.00} s" : "")}{(thumps != null ? $", {thumps.Count} thump(s) turned down" : "")}{(source != path ? ", from the original" : "")}): {path}");
+            Log.Info($"Audio edited ({(gain != 1 ? $"gain {gain:0.00}" : "no gain")}{(keep is { } kk ? $", kept {kk.Start:0.00}–{kk.End:0.00} s" : trim ? ", no silence to cut" : "")}{(thumps != null ? $", {thumps.Count} thump(s) turned down" : "")}{(source != path ? ", from the original" : "")}): {path}");
         }
         finally { if (File.Exists(tmp)) File.Delete(tmp); }
+    }
+
+    public bool AddMissingEdits(string path, bool normalize, bool trim, Func<string?> backup)
+    {
+        if (!Loudness.CanNormalize(path)) return false;
+        var done = History.Read(path);
+        if ((!normalize || done?.Normalized == true) && (!trim || done?.Trimmed == true) && (!Declick || done?.Declicked == true)) return false;
+        if (History.WasRestored(path)) { Log.Info("Audio left as it is, the original was restored: " + path); return false; }
+        // The first edit keeps a copy. Later ones have the original here, or know which one another device keeps.
+        var copy = done == null || done.Unsaved ? backup() : null;
+        if (copy == null && (done == null || done.Unsaved || done.OriginalHash == null)) { Log.Info("Audio left as it is, there is no backup of it: " + path); return false; }
+        var before = File.GetLastWriteTimeUtc(path);
+        EditInPlace(path, normalize, trim, copy);
+        return File.GetLastWriteTimeUtc(path) != before;
     }
 
     internal static long? BitRateOf(string path)

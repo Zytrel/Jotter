@@ -474,7 +474,7 @@ public sealed partial class MainPresenter
         {
             await using var svc = CreateServices();
             var token = runCts!.Token;
-            var result = await Task.Run(() => svc.Proc.RetranscribeAndRenameAsync(audio, token));
+            var result = await Task.Run(() => svc.Proc.RetranscribeAndRenameAsync(audio, token, addMissingEdits: true));
             var newName = Path.GetFileNameWithoutExtension(result.AudioPath);
             editedNotes.Remove(name);
             warnings.AddRange(svc.Warnings);
@@ -493,6 +493,10 @@ public sealed partial class MainPresenter
         {
             scanning = false; runCts?.Dispose(); runCts = null;
             manualRun = false;
+            // The audio may have been edited first, also when the transcript then failed: length and waveform are read again.
+            NoteRows.Durations.TryRemove(name, out _);
+            peaksNote = null;
+            if (renamedTo == null && Selected != name) RefreshList();
             if (renamedTo != null)
             {
                 var wasSelected = Selected == name;
