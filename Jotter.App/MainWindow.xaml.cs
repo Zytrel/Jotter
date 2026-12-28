@@ -357,7 +357,7 @@ public partial class MainWindow : Window, IMainView
         CancelBtn.Visibility = Visibility.Collapsed; CancelBtn.IsEnabled = true;
         HintText.Text = hint ?? "";
         HintText.Visibility = hint != null ? Visibility.Visible : Visibility.Collapsed;
-        PhaseText.Foreground = (System.Windows.Media.Brush)FindResource("Text");
+        PhaseText.SetResourceReference(TextBlock.ForegroundProperty, "Text");   // follows a change of the theme during the run
         Bar.Visibility = Visibility.Visible; Bar.IsIndeterminate = true; Bar.Value = 0;
         ProgressStrip.Visibility = Visibility.Visible;
     }

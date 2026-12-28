@@ -19,6 +19,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 ### Behoben
 
 - Windows und Android: Eine Aufnahme, die ein zweites Mal ankommt, wird nur noch entfernt, wenn dieselbe Aufnahme sicher unter ihrem Titel erhalten bleibt.
+- Windows: Der Text über dem Fortschrittsbalken bleibt lesbar, wenn du während einer Transkription zwischen Hell und Dunkel wechselst.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 

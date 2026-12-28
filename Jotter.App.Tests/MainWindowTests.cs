@@ -736,6 +736,12 @@ public class MainWindowTests(WpfApp app)
         var w = await s.Start();
         await Ui.Until(() => w.ProgressStrip.Visibility == Visibility.Visible && w.CancelBtn.Visibility == Visibility.Visible && w.CancelBtn.IsEnabled, "the run transcribes and can be cancelled", 60);
         Assert.False(string.IsNullOrEmpty(w.PhaseText.Text));
+        // The text follows the theme when it is switched meanwhile: it used to keep the colour of the old one, light on light.
+        foreach (var theme in new[] { "light", "dark" })
+        {
+            Theme.Apply(theme);
+            Assert.Same(w.FindResource("Text"), w.PhaseText.Foreground);
+        }
         Ui.Click(w.CancelBtn);
         Assert.False(w.CancelBtn.IsEnabled);
         Assert.Equal(Strings.Get("Cancelling"), w.PhaseText.Text);
