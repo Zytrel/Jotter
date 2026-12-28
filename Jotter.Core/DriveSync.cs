@@ -501,13 +501,15 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             bool Same(string? other) => sha.Equals(other, StringComparison.OrdinalIgnoreCase);
             return byMinute[minute].FirstOrDefault(f => !held.Contains(f.Id) &&
                 (Same(f.Sha256) || Same(f.AudioOrigin) && f.OriginRevision != null && (f.OriginRevisionFor == null || Same(f.OriginRevisionFor))) &&
-                StillHere(f, state));
+                StillHere(f, sha, state));
         }
 
-        // Pull recordings before transcripts. Within each group, renames go first to free their old names.
+        // Pull recordings before transcripts. Within each group, renames go first to free their old names, and files known here come
+        // before new ones, so that a second copy is compared with the titled recording as it is on Drive now.
         var recordings = remote.Where(f => !NoteIds.IsTranscript(f.Name) && f.NoteId != null).ToDictionary(f => f.NoteId!);
         var pullOrder = remote.OrderBy(r => NoteIds.IsTranscript(r.Name))
-            .ThenByDescending(r => state.Files.TryGetValue(r.Id, out var known) && known.Name != r.Name);
+            .ThenByDescending(r => state.Files.TryGetValue(r.Id, out var known) && known.Name != r.Name)
+            .ThenByDescending(r => state.Files.ContainsKey(r.Id));
         foreach (var r in pullOrder)
         {
             ct.ThrowIfCancellationRequested();
@@ -850,17 +852,22 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     }
 
     /// <summary>
-    /// The titled file may have been replaced here and be about to overwrite the copy on Drive. Before removing
-    /// a redelivery, verify that the local file still holds the listed content, even with an unchanged size and time.
+    /// The titled file may have been replaced here and be about to overwrite the copy on Drive. Before removing a redelivery
+    /// (its digest is <paramref name="sha256"/>), read the local file: it holds the listed content, whatever its size and time
+    /// say, or it is an edit of exactly that recording whose upload keeps the original on Drive as a version.
     /// </summary>
-    bool StillHere(DriveFile file, DriveSyncState state)
+    bool StillHere(DriveFile file, string sha256, DriveSyncState state)
     {
         if (file.Sha256.Length == 0 || !state.Files.TryGetValue(file.Id, out var e) || !FileNames.Same(e.Name, file.Name)) return false;
         var path = Path.Combine(localDir, e.Name);
         try
         {
-            return StampIfPresent(path) == (e.LocalLength, e.LocalWriteTicks) &&
-                file.Sha256.Equals(Sha256Of(path), StringComparison.OrdinalIgnoreCase);
+            if (StampIfPresent(path) is not { } before) return false;
+            bool Same(string? a, string? b) => a != null && a.Equals(b, StringComparison.OrdinalIgnoreCase);
+            var holds = Same(file.Sha256, Sha256Of(path)) ||
+                Same(OriginToKeep(path)?.Origin, sha256) &&
+                (file.OriginRevision != null && Same(file.OriginRevisionFor, sha256) || file.HeadRevision.Length > 0 && Same(file.Sha256, sha256));
+            return holds && StampIfPresent(path) == before;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }

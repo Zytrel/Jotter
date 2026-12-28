@@ -110,7 +110,8 @@ Steps:
   `name` nor `content`, only a mark was set: Drive's modified time moves, the content and its edit time stay.
 - `"origin": c` on a `put` or `change`: the Drive file is an edit of content `c`, which Drive keeps as a version (not with
   `"keptOriginal": false`).
-- `{"drive": "trash", "file": alias}`: moved to the Drive trash elsewhere.
+- `{"drive": "trash", "file": alias}`: moved to the Drive trash elsewhere; `"restore"` takes it out again. Drive lists files
+  in the order they were put, so a file that is put, trashed and restored later comes before newer ones.
 - `{"local": "put", "name": n, "content": c, "device": d, "keepTime": true}`: a file written on a device (new or changed).
   `keepTime` keeps the file's time, as a tool does that keeps size and time.
 - `{"local": "rename", "from": a, "to": b}`, `{"local": "delete", "name": n}`, `{"local": "loseState"}` (the sync state of

@@ -351,17 +351,19 @@ class DriveSync(
             return candidates.firstOrNull {
                 it.id !in held &&
                     (same(it.sha256) || same(it.audioOrigin) && it.originRevision.isNotEmpty() && (it.originRevisionFor.isEmpty() || same(it.originRevisionFor))) &&
-                    stillHere(it)
+                    stillHere(it, sha)
             }
         }
         val localTexts by lazy(LazyThreadSafetyMode.NONE) {
             listed.asSequence().filter { NoteIds.isTranscript(it.name) }.mapTo(hashSetOf()) { it.name.lowercase() }
         }
 
-        // 3. Pull recordings before transcripts. Within each group, renames go first to free their old names.
+        // 3. Pull recordings before transcripts. Within each group, renames go first to free their old names, and files known here
+        //    come before new ones, so that a second copy is compared with the titled recording as it is on Drive now.
         val recordings = remoteFiles.filterNot { NoteIds.isTranscript(it.name) }.associateBy { it.noteId }
         val pullOrder = compareBy<RemoteFile> { NoteIds.isTranscript(it.name) }
             .thenByDescending { f -> state[f.id]?.let { it.name != f.name } == true }
+            .thenByDescending { it.id in state }
         for (r in remoteFiles.sortedWith(pullOrder)) {
             // Downloading the text now would occupy the name followTranscript needs on retry.
             if (NoteIds.isTranscript(r.name) && recordings[r.noteId]?.id in held) {
@@ -659,15 +661,20 @@ class DriveSync(
     }
 
     /**
-     * The titled file may have been replaced here and be about to overwrite the copy on Drive. Before removing
-     * a redelivery, verify that the local file still holds the listed content, even with an unchanged size and time.
+     * The titled file may have been replaced here and be about to overwrite the copy on Drive. Before removing a redelivery (its
+     * digest is [sha256]), read the local file: it holds the listed content, whatever its size and time say, or it is an edit of
+     * exactly that recording whose upload keeps the original on Drive as a version.
      */
-    private fun stillHere(file: RemoteFile): Boolean {
+    private fun stillHere(file: RemoteFile, sha256: String): Boolean {
         val e = state[file.id] ?: return false
         if (file.sha256.isEmpty() || e.name != file.name) return false
         return try {
-            val stamp = local.freshStat(e.name) ?: return false
-            !e.localChanged(stamp) && file.sha256.equals(hashOf(e.name, "SHA-256"), ignoreCase = true)
+            val before = local.freshStat(e.name) ?: return false
+            val holds = file.sha256.equals(hashOf(e.name, "SHA-256"), ignoreCase = true) ||
+                originToKeep(e.name, local.audioMark(e.name)).equals(sha256, ignoreCase = true) &&
+                (file.originRevision.isNotEmpty() && file.originRevisionFor.equals(sha256, ignoreCase = true) ||
+                    file.headRevision.isNotEmpty() && file.sha256.equals(sha256, ignoreCase = true))
+            holds && local.freshStat(e.name) == before
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             log("Drive: could not verify ${file.name} here, keeping both recordings (${e.message})")

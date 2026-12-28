@@ -8,6 +8,10 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ## 1.2.1-Alpha3 (2026-12-26)
 
+### Behoben
+
+- Windows und Android: Eine Aufnahme, die ein zweites Mal ankommt, wird nur noch entfernt, wenn dieselbe Aufnahme sicher unter ihrem Titel erhalten bleibt.
+
 ## 1.2.1-Alpha2 (2026-12-26)
 
 ### Neu

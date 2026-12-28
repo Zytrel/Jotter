@@ -8,6 +8,10 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ## 1.2.1-Alpha3 (2026-12-26)
 
+### Fixed
+
+- Windows and Android: a recording that arrives a second time is only removed when the same recording is certain to be kept under its title.
+
 ## 1.2.1-Alpha2 (2026-12-26)
 
 ### New

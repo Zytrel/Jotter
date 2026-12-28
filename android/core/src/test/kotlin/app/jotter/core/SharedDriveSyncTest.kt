@@ -202,6 +202,7 @@ class SharedDriveSyncTest {
                         str(step["recorded"])?.let { date -> it.file = it.file.copy(recorded = date) }
                     }
                     "trash" -> aliases.getValue(str(step["file"])!!).trashed = true
+                    "restore" -> aliases.getValue(str(step["file"])!!).trashed = false
                     else -> error("Unknown drive step $op")
                 }
                 return

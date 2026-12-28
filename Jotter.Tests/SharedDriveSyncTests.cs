@@ -216,6 +216,7 @@ public class SharedDriveSyncTests
                         if (Str(step["recorded"]) is { } fix) aliases[Str(step["file"])!].Meta = aliases[Str(step["file"])!].Meta with { Recorded = fix };
                         break;
                     case "trash": aliases[Str(step["file"])!].Trashed = true; break;
+                    case "restore": aliases[Str(step["file"])!].Trashed = false; break;
                     default: throw new InvalidDataException("Unknown drive step " + op);
                 }
                 return;

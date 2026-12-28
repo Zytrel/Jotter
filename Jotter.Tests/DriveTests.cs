@@ -897,6 +897,24 @@ public class DriveSyncTests : IDisposable
         Assert.Equal("original", File.ReadAllText(b.PathOf("note.m4a")));
     }
 
+    // The edit is not on Drive yet: the titled file there still holds the recording as it was made, and the upload of the edit keeps it.
+    [Theory, InlineData(true, true), InlineData(true, false), InlineData(false, true), InlineData(false, false)]
+    public async Task A_second_copy_of_a_recording_edited_here_goes_only_when_the_original_is_kept(bool onDrive, bool backups)
+    {
+        const string old = "2026-12-21 0503.m4a", titled = "2026-12-21 0503 - Test.m4a";
+        var a = Device.Make(stateDir, "desktop");
+        var d = new FakeDrive { History = a.History };
+        var id = d.Add(titled, "original");
+        await a.SyncAsync(d, backups);
+        a.Edit(titled, "normalized");
+        if (onDrive) d.Add(old, "original"); else File.WriteAllText(a.PathOf(old), "original");
+        await a.SyncAsync(d, backups);
+        Assert.Equal("normalized", Encoding.UTF8.GetString(d.Items[id].Data));
+        Assert.Equal(backups ? [titled] : [titled, old], d.LiveNames.Order().ToArray());
+        Assert.Equal(!backups, File.Exists(a.PathOf(old)));
+        if (backups) Assert.Equal("original", Encoding.UTF8.GetString(d.Revisions[Assert.Single(d.Kept)]));
+    }
+
     [Fact] public async Task The_original_is_fetched_only_once()
     {
         var a = Device.Make(stateDir, "desktop"); var b = Device.Make(stateDir, "phone");
