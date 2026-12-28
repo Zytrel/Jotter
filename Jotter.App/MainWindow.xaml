@@ -539,7 +539,7 @@
           <!-- The transcript in the making takes the place of the box above while the note is transcribed: same letters, muted, for reading only. -->
           <TextBox x:Name="DraftBox" Grid.Row="3" Style="{StaticResource PageText}" Foreground="{DynamicResource Muted}" IsReadOnly="True" IsUndoEnabled="False" TextWrapping="Wrap"
                    VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource Serif}" FontSize="18" Block.LineHeight="29" VerticalContentAlignment="Top" Visibility="Collapsed"/>
-          <TextBlock x:Name="DraftNote" Grid.Row="4" FontSize="12" Foreground="{DynamicResource Gold}" Margin="0,8,0,0" Visibility="Collapsed"/>
+          <TextBlock x:Name="DraftNote" Grid.Row="4" FontSize="12" Foreground="{DynamicResource Accent}" Margin="0,8,0,0" Visibility="Collapsed"/>
           <Button x:Name="TranscriptSaveBtn" Grid.Row="4" Style="{StaticResource SaveButton}" HorizontalAlignment="Right" Margin="0,8,0,0" Click="TranscriptSave_Click"/>
         </Grid>
 

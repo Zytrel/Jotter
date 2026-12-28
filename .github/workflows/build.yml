@@ -47,12 +47,6 @@ jobs:
         env:
           JOTTER_UITEST_SHOTS: ${{ runner.temp }}/jotter-window-screenshots
 
-      - name: TEMPORARY print the draft pictures
-        if: runner.os == 'Windows' && always()
-        shell: bash
-        run: |
-          for f in "$RUNNER_TEMP"/jotter-window-screenshots/draft-*.png; do echo "BEGIN $(basename "$f")"; base64 -w 4000 "$f"; echo "END"; done
-
       # Pictures of dialogs as the tests drew them, for a look without a Windows PC at hand.
       - name: Keep the window pictures (Windows)
         if: runner.os == 'Windows' && always()
