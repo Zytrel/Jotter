@@ -26,6 +26,53 @@ public sealed partial class MainPresenter
 
     bool Recording => recording != null || !saving.IsCompleted;
 
+    IDisposable? microphoneWatch;
+    bool microphoneThere = true;   // as the window starts; also when the system does not say
+    bool checkingMicrophone, checkMicrophoneAgain;
+
+    /// <summary>The record button is there while a microphone is connected, and comes and goes with it.</summary>
+    async Task WatchMicrophonesAsync()
+    {
+        try
+        {
+            var watch = await Task.Run(() => platform.Recorder.WatchMicrophones(() => ui.Post(() => _ = CheckMicrophoneAsync())));
+            microphoneWatch = watch;
+            if (closed) { StopWatchingMicrophones(); return; }
+        }
+        catch (Exception ex) { Log.Error("Microphones that come and go are not noticed", ex); }
+        await CheckMicrophoneAsync();   // after the watch began, so nothing is missed in between
+    }
+
+    /// <summary>One device often reports several changes at once: they are answered by one more look.</summary>
+    async Task CheckMicrophoneAsync()
+    {
+        if (closed) return;
+        if (checkingMicrophone) { checkMicrophoneAgain = true; return; }
+        checkingMicrophone = true;
+        try
+        {
+            do
+            {
+                checkMicrophoneAgain = false;
+                var there = true;
+                try { there = await Task.Run(platform.Recorder.HasMicrophone); }
+                catch (Exception ex) { Log.Error("Looking for a microphone failed", ex); }
+                if (closed) return;
+                if (there == microphoneThere) continue;
+                Log.Info(there ? "A microphone is connected" : "No microphone is connected");
+                view.ShowMicrophone(microphoneThere = there);
+            } while (checkMicrophoneAgain);
+        }
+        finally { checkingMicrophone = false; }
+    }
+
+    void StopWatchingMicrophones()
+    {
+        if (microphoneWatch is not { } watch) return;
+        microphoneWatch = null;
+        try { Task.Run(watch.Dispose).Wait(2000); } catch (Exception ex) { Log.Error("Ending the watch for microphones failed", ex); }
+    }
+
     /// <summary>The record button.</summary>
     public async Task StartRecordingAsync()
     {

@@ -129,6 +129,8 @@ public interface IMainView
 
     // ---- Recording ----
 
+    /// <summary>Whether a microphone is connected; without one there is no record button. Never touches the page of a running recording.</summary>
+    void ShowMicrophone(bool connected);
     /// <summary>The page of a running recording takes the place of the open note, and the list steps back; null brings both back.</summary>
     void ShowRecording(RecordingView? recording);
     /// <summary>Ten times a second while a recording runs.</summary>

@@ -6,6 +6,12 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
+## Unreleased
+
+### Geändert
+
+- Windows: Der Aufnahmeknopf ist nur da, solange ein Mikrofon angeschlossen ist. Er kommt und geht von selbst, wenn du eines ein- oder aussteckst.
+
 ## 1.2.1-Alpha3 (2026-12-26)
 
 ### Behoben

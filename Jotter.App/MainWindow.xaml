@@ -323,6 +323,7 @@
           <MultiBinding Converter="{x:Static local:LastRowRoom.Margin}">
             <Binding/>
             <Binding RelativeSource="{RelativeSource AncestorType=ListBox}"/>
+            <Binding Path="Tag" RelativeSource="{RelativeSource AncestorType=ListBox}"/>
             <Binding Path="Items.Count" RelativeSource="{RelativeSource AncestorType=ListBox}"/>
           </MultiBinding>
         </Setter.Value>
@@ -435,7 +436,7 @@
               <TextBlock x:Name="ListHeader" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}"/>
             </DockPanel>
           </DockPanel>
-          <ListBox x:Name="NotesList" Grid.Row="1" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch"
+          <ListBox x:Name="NotesList" Tag="{Binding Visibility, ElementName=RecordBtn}" Grid.Row="1" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.ScrollUnit="Pixel"
                    SelectionChanged="NotesList_SelectionChanged" PreviewKeyDown="NotesList_KeyDown" MouseDoubleClick="NotesList_DoubleClick">
             <ListBox.GroupStyle>

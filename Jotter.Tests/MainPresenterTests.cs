@@ -378,6 +378,56 @@ public class MainPresenterTests : IDisposable
         Assert.False(platform.Mic.Awake);
     });
 
+    [Fact] public void The_record_button_is_there_only_while_a_microphone_is_connected() => ui.Run(async () =>
+    {
+        platform.Mic.All.Clear();
+        await StartAsync();
+        await TestUi.Until(() => !view.RecordButton, "no button without a microphone");
+        platform.Mic.Connect(new Microphone("usb", "USB microphone"));
+        await TestUi.Until(() => view.RecordButton, "the button comes with the microphone");
+        platform.Mic.Connect(new("usb", "USB microphone"), new("built-in", "Built-in"));
+        platform.Mic.Connect(new Microphone("built-in", "Built-in"));
+        await Task.Delay(100);
+        Assert.True(view.RecordButton);   // another one is still there
+        platform.Mic.Connect();
+        await TestUi.Until(() => !view.RecordButton, "the button goes with the last microphone");
+        Assert.Empty(view.Asked);
+    });
+
+    [Fact] public void The_record_button_stays_when_the_system_does_not_say_whether_there_is_a_microphone() => ui.Run(async () =>
+    {
+        await StartAsync();
+        await TestUi.Until(() => platform.Mic.Watchers.Count == 1, "Jotter watches for microphones");
+        platform.Mic.Silent = true;
+        platform.Mic.Connect();
+        await Task.Delay(100);
+        Assert.True(view.RecordButton);
+    });
+
+    [Fact] public void Unplugging_the_only_microphone_while_recording_saves_the_recording_and_then_there_is_no_button() => ui.Run(async () =>
+    {
+        var p = await StartAsync();
+        await TestUi.Until(() => platform.Mic.Watchers.Count == 1, "Jotter watches for microphones");
+        await p.StartRecordingAsync();
+        platform.Mic.Opened[0].Hear(3);
+        platform.Mic.Connect();   // Windows reports the device before the recording ends
+        await TestUi.Until(() => !view.RecordButton, "the button is gone");
+        Assert.Equal(RecordingState.Running, view.Recording!.State);   // its page stays, with the buttons to end it
+        platform.Mic.Opened[0].Unplug();
+        await TestUi.Until(() => view.Asked.Count > 0, "Jotter says why the recording ended");
+        Assert.Equal([Strings.Get("RecordEndedMicrophone")], view.Asked);
+        Assert.Equal("3.0 s at 128000", File.ReadAllText(Path.Combine(folder, Assert.Single(Files()))));
+        Assert.False(view.RecordButton);
+    });
+
+    [Fact] public void A_closed_window_no_longer_watches_for_microphones() => ui.Run(async () =>
+    {
+        var p = await StartAsync();
+        await TestUi.Until(() => platform.Mic.Watchers.Count == 1, "Jotter watches for microphones");
+        p.Closed();
+        await TestUi.Until(() => platform.Mic.Watchers.Count == 0, "the watch ends");
+    });
+
     [Fact] public void The_chosen_microphone_and_quality_are_used_and_a_missing_one_is_replaced_visibly() => ui.Run(async () =>
     {
         settings.Microphone = "usb"; settings.MicrophoneName = "USB microphone"; settings.RecordSampleRate = 48_000; settings.RecordBitRate = 192_000;

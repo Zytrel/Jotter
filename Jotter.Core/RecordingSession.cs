@@ -24,6 +24,10 @@ public interface IAudioRecorder
 {
     /// <summary>The name of the microphone the system uses by default (null: there is none), and all that are connected.</summary>
     (string? Default, IReadOnlyList<Microphone> All) Microphones();
+    /// <summary>Whether a microphone is connected, also one that apps may not use at the moment. Quicker than <see cref="Microphones"/>.</summary>
+    bool HasMicrophone();
+    /// <summary>Says whenever a microphone may have come or gone, on any thread, until the result is disposed.</summary>
+    IDisposable WatchMicrophones(Action changed);
     /// <summary>Opens a microphone; "" = the system's default. Throws when there is none or the system does not allow it.</summary>
     IMicrophoneCapture Open(string microphoneId, int sampleRate);
     /// <summary>Encodes a raw recording (see <see cref="RawSound"/>) as .m4a. Throws when the result is not complete.</summary>
