@@ -2,6 +2,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using Jotter.Core;
 using NAudio.CoreAudioApi;
+using NAudio.CoreAudioApi.Interfaces;
 using NAudio.Wave;
 
 namespace Jotter.App;
@@ -20,6 +21,41 @@ public sealed class WindowsRecorder : IAudioRecorder
         if (devices.HasDefaultAudioEndpoint(DataFlow.Capture, Role.Console))
             using (var d = devices.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console)) standard = all.Find(m => m.Id == d.ID)?.Name ?? d.FriendlyName;
         return (standard, all);
+    }
+
+    /// <summary>One that is only blocked by the privacy settings of Windows counts: it stays active there, just opening it fails.</summary>
+    public bool HasMicrophone()
+    {
+        using var devices = new MMDeviceEnumerator();
+        return devices.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active).Count > 0;
+    }
+
+    public IDisposable WatchMicrophones(Action changed) => new Watch(changed);
+
+    /// <summary>Windows calls this on a thread of its own, which must not be held up.</summary>
+    sealed class Watch : IMMNotificationClient, IDisposable
+    {
+        readonly MMDeviceEnumerator devices = new();
+        readonly Action changed;
+
+        public Watch(Action changed)
+        {
+            this.changed = changed;
+            try { Marshal.ThrowExceptionForHR(devices.RegisterEndpointNotificationCallback(this)); }
+            catch { devices.Dispose(); throw; }
+        }
+
+        public void OnDeviceStateChanged(string deviceId, DeviceState newState) => changed();
+        public void OnDeviceAdded(string deviceId) => changed();
+        public void OnDeviceRemoved(string deviceId) => changed();
+        public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId) { }
+        public void OnPropertyValueChanged(string deviceId, PropertyKey key) { }
+
+        public void Dispose()
+        {
+            devices.UnregisterEndpointNotificationCallback(this);
+            devices.Dispose();
+        }
     }
 
     public IMicrophoneCapture Open(string microphoneId, int sampleRate)

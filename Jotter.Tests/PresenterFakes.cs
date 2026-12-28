@@ -187,6 +187,8 @@ sealed class FakeView : IMainView
     // ---- Recording ----
     public RecordingView? Recording;
     public (string Time, float[] Levels, string Storage) Level;
+    public bool RecordButton = true;
+    public void ShowMicrophone(bool connected) => RecordButton = connected;
     public void ShowRecording(RecordingView? recording) => Recording = recording;
     public void ShowRecordingLevel(string time, float[] levels, int levelCount, string storageLeft) => Level = (time, levels, storageLeft);
 
@@ -289,6 +291,13 @@ sealed class FakeRecorder : IAudioRecorder
     /// <summary>A sound driver that takes its time: the list comes when this is set.</summary>
     public readonly ManualResetEventSlim Answers = new(true);
     public (string? Default, IReadOnlyList<Microphone> All) Microphones() { Answers.Wait(TimeSpan.FromSeconds(10)); return (All.FirstOrDefault()?.Name, All); }
+    /// <summary>The sound system does not answer.</summary>
+    public bool Silent;
+    public bool HasMicrophone() => Silent ? throw new InvalidOperationException("No sound service") : All.Count > 0;
+    public readonly MicrophoneWatchers Watchers = new();
+    public IDisposable WatchMicrophones(Action changed) => Watchers.Add(changed);
+    /// <summary>These are connected now, and the system says so.</summary>
+    public void Connect(params Microphone[] now) { All = [.. now]; Watchers.Tell(); }
     public IMicrophoneCapture Open(string microphoneId, int sampleRate)
     {
         if (All.Count == 0 || (microphoneId.Length > 0 && All.All(m => m.Id != microphoneId))) throw new InvalidOperationException("No such microphone");
@@ -303,6 +312,16 @@ sealed class FakeRecorder : IAudioRecorder
     }
     static bool Stereo(string wav) { using var sound = new RawSound(wav); return sound.Channels == 2; }
     public void KeepAwake(bool on) => Awake = on;
+}
+
+/// <summary>Who wants to know when microphones come and go. As under Windows, they hear it on another thread, and several times.</summary>
+sealed class MicrophoneWatchers
+{
+    readonly List<Action> all = new();
+    public int Count { get { lock (all) return all.Count; } }
+    public IDisposable Add(Action changed) { lock (all) all.Add(changed); return new Watch(() => { lock (all) all.Remove(changed); }); }
+    public void Tell() { Action[] now; lock (all) now = [.. all]; Task.Run(() => { foreach (var a in now) for (var i = 0; i < 3; i++) a(); }).Wait(); }
+    sealed class Watch(Action end) : IDisposable { public void Dispose() => end(); }
 }
 
 sealed class FakeMicrophone(string id, int sampleRate, int channels = 1) : IMicrophoneCapture

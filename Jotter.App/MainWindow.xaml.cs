@@ -673,7 +673,7 @@ public partial class MainWindow : Window, IMainView
 
     void ClearOfRecordButton()
     {
-        if (NotesList.SelectedItem is { } chosen && RowsOf(NotesList).FirstOrDefault(r => r.Content == chosen) is { } row)
+        if (RecordBtn.Visibility == Visibility.Visible && NotesList.SelectedItem is { } chosen && RowsOf(NotesList).FirstOrDefault(r => r.Content == chosen) is { } row)
             row.BringIntoView(new Rect(0, 0, row.ActualWidth, row.ActualHeight + LastRowRoom.Height));
     }
 
@@ -784,6 +784,9 @@ public partial class MainWindow : Window, IMainView
     void RecordPause_Click(object sender, RoutedEventArgs e) => presenter.TogglePauseRecording();
     async void RecordStop_Click(object sender, RoutedEventArgs e) => await presenter.StopRecordingAsync();
     async void RecordDiscard_Click(object sender, RoutedEventArgs e) => await presenter.DiscardRecordingAsync();
+
+    // Its opacity belongs to the recording page (ShowRecording), so both can change independently.
+    void IMainView.ShowMicrophone(bool connected) => RecordBtn.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
 
     void IMainView.ShowRecording(RecordingView? recording) => ShowRecording(recording);
 

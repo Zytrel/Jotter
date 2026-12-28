@@ -1428,6 +1428,51 @@ public class MainWindowTests(WpfApp app)
         await LastIsClear(names[1]);
     });
 
+    [Fact] public void Without_a_microphone_there_is_no_record_button_and_no_room_for_it() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Platform.Recorder.Connected = false;
+        var names = Enumerable.Range(1, 28).Select(day => s.Note($"2026-11-{day:00} 0900 - Note {day}", audio: false)).ToArray();
+        var w = await s.Start();
+        await Ui.Until(() => w.RecordBtn.Visibility == Visibility.Collapsed, "the button is not there");
+        var scroller = Ui.All<ScrollViewer>(w.NotesList).First();
+        async Task<double> RoomAtTheEnd()
+        {
+            await Ui.Until(() => { scroller.ScrollToEnd(); w.NotesList.UpdateLayout(); return scroller.VerticalOffset >= scroller.ScrollableHeight - 1; }, "the list is at its end");
+            await Ui.Settle();
+            return s.Row(names[0]).Margin.Bottom;
+        }
+        Assert.Equal(0, await RoomAtTheEnd());
+        if (Environment.GetEnvironmentVariable("JOTTER_UITEST_SHOTS") is { Length: > 0 } shots)
+        {
+            Directory.CreateDirectory(shots);
+            Shot(w, (FrameworkElement)w.Content, Path.Combine(shots, "main-no-microphone.png"));
+        }
+
+        s.Platform.Recorder.Connected = true;
+        await Ui.Until(() => w.RecordBtn.Visibility == Visibility.Visible, "the button comes with the microphone");
+        Assert.Equal(LastRowRoom.Height, await RoomAtTheEnd());
+
+        // Unplugged while it records: the page keeps its buttons, and the recording is saved.
+        Ui.Click(w.RecordBtn);
+        await Ui.Until(() => w.RecordPage.Opacity == 1, "the recording page has faded in");
+        s.Platform.Recorder.Speak(2);
+        s.Platform.Recorder.Connected = false;
+        await Ui.Until(() => w.RecordBtn.Visibility == Visibility.Collapsed, "the button is gone");
+        Assert.True(w.RecordPage.IsVisible && w.RecordStopBtn.IsVisible && w.RecordStopBtn.IsEnabled);
+        Ui.Click(w.RecordStopBtn);
+        await Ui.Until(() => s.Files().Length == 29 && w.RecordPage.Visibility == Visibility.Collapsed, "the recording is saved and the page is gone", 30);
+        Assert.False(w.RecordBtn.IsVisible);
+    });
+
+    /// <summary>The real sound system of this computer; a build server has no microphone, and that is an answer too.</summary>
+    [Fact] public void Windows_says_whether_there_is_a_microphone_and_lets_Jotter_watch() => app.Run(() => Task.Run(() =>
+    {
+        var recorder = new WindowsRecorder();
+        using (recorder.WatchMicrophones(() => { }))
+            Assert.Equal(recorder.Microphones().All.Count > 0, recorder.HasMicrophone());
+    }));
+
     /// <summary>The waveform draws frames only while the bars run, and never while it cannot be seen.</summary>
     [Fact] public void The_recording_waveform_rests_in_a_pause_and_out_of_sight() => app.Run(async () =>
     {

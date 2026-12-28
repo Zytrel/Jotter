@@ -52,6 +52,7 @@ public sealed partial class MainPresenter
         Strings.Language = settings.UiLanguage;
         ApplyLanguage();
         UpdateTray();
+        _ = WatchMicrophonesAsync();
     }
 
     /// <summary>Width of the note list, as the user left it.</summary>
@@ -359,6 +360,7 @@ public sealed partial class MainPresenter
     {
         StopNotifyCheck();
         view.ShowWindow(activate: true);
+        _ = CheckMicrophoneAsync();
         UpdateWatching();
         UpdateDrivePoll();   // the open window has its own time
         _ = ScanAndProcessAsync();   // paused mode: catch up on what arrived meanwhile (no-op when nothing is new or a run is active)
@@ -513,6 +515,7 @@ public sealed partial class MainPresenter
     {
         closed = true; drivePoll?.Stop(); syncSoon?.Stop(); StopWatching(); notifyTimer?.Stop(); releaseTimer?.Stop(); pruneTimer?.Stop(); updateTimer?.Stop();
         DropRecording();
+        StopWatchingMicrophones();
         StopPlayback(); tray?.Dispose();
         runCts?.Cancel();   // a run in progress stops instead of taking the ended helper for a crashed one
         updateCts?.Cancel();

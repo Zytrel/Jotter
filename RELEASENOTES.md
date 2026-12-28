@@ -12,6 +12,10 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 - Windows: with a local speech model, the transcript already appears in the open note while it is being made. It is muted and cannot be edited until corrections and title are done.
 
+### Changed
+
+- Windows: the record button only shows while a microphone is connected. It comes and goes by itself when you plug one in or out.
+
 ### Fixed
 
 - Windows and Android: a recording that arrives a second time is only removed when the same recording is certain to be kept under its title.
