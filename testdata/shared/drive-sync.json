@@ -1128,6 +1128,66 @@
       }
     },
     {
+      "case": "a local redelivery survives when a different recording is about to replace the titled Drive copy",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded"},
+        {"sync": "A"},
+        {"local": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "different"},
+        {"local": "put", "name": "2026-12-21 0503.m4a", "content": "recorded"},
+        {"sync": "A"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "different", "2026-12-21 0503.m4a": "recorded"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "different", "2026-12-21 0503.m4a": "recorded"}}
+      }
+    },
+    {
+      "case": "a remote redelivery survives when a different recording is about to replace the titled Drive copy",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded"},
+        {"sync": "A"},
+        {"local": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "different"},
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded"},
+        {"sync": "A"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "different", "2026-12-21 0503.m4a": "recorded"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "different", "2026-12-21 0503.m4a": "recorded"}},
+        "trashed": []
+      }
+    },
+    {
+      "case": "an unchanged size and time do not prove that the local titled recording is still the same",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded"},
+        {"sync": "A"},
+        {"local": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "replaced", "keepTime": true},
+        {"local": "put", "name": "2026-12-21 0503.m4a", "content": "recorded"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "recorded", "2026-12-21 0503.m4a": "recorded"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "replaced", "2026-12-21 0503.m4a": "recorded"}}
+      }
+    },
+    {
+      "case": "a second upload with its own local transcript is a separate note",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded"},
+        {"sync": "A"},
+        {"local": "put", "name": "2026-12-21 0503.txt", "content": "different text"},
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503 - Idee.m4a": "recorded", "2026-12-21 0503.m4a": "recorded", "2026-12-21 0503.txt": "different text"},
+        "local": {"A": {"2026-12-21 0503 - Idee.m4a": "recorded", "2026-12-21 0503.m4a": "recorded", "2026-12-21 0503.txt": "different text"}},
+        "trashed": []
+      }
+    },
+    {
       "case": "a titled recording that was only renamed is recognized when it arrives again",
       "steps": [
         {"drive": "put", "name": "2026-12-21 0503 - Idee.m4a", "content": "recorded"},

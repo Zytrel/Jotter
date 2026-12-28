@@ -486,6 +486,24 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         // Names of the synced files here (kept up to date below), so an untracked Drive file is checked against them in one step.
         var syncedNames = state.Files.Values.Select(v => v.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        // A watch can send a recording again after it got a title. Only compare files from the same minute,
+        // and only read the audio if a titled candidate exists. Keep counters out of the key (e.g. "(2)").
+        static string? MinuteOf(string n) => NoteNaming.RecordingKey(Path.GetFileNameWithoutExtension(n)) is { } k ? k[..k.LastIndexOf(' ')] : null;
+        static bool Titled(string n) => NoteNaming.IsAlreadyNamed(Path.GetFileNameWithoutExtension(n));
+        ILookup<string?, DriveFile>? byMinute = null;
+        DriveFile? Redelivery(string name, Func<string> digest)
+        {
+            if (NoteIds.IsTranscript(name) || Titled(name) || MinuteOf(name) is not { } minute) return null;
+            byMinute ??= remote.Where(f => !NoteIds.IsTranscript(f.Name) && Titled(f.Name)).ToLookup(f => MinuteOf(f.Name));
+            if (!byMinute.Contains(minute)) return null;
+            var sha = digest();
+            if (sha.Length == 0) return null;
+            bool Same(string? other) => sha.Equals(other, StringComparison.OrdinalIgnoreCase);
+            return byMinute[minute].FirstOrDefault(f => !held.Contains(f.Id) &&
+                (Same(f.Sha256) || Same(f.AudioOrigin) && f.OriginRevision != null && (f.OriginRevisionFor == null || Same(f.OriginRevisionFor))) &&
+                StillHere(f, state));
+        }
+
         // Pull recordings before transcripts. Within each group, renames go first to free their old names.
         var recordings = remote.Where(f => !NoteIds.IsTranscript(f.Name) && f.NoteId != null).ToDictionary(f => f.NoteId!);
         var pullOrder = remote.OrderBy(r => NoteIds.IsTranscript(r.Name))
@@ -563,8 +581,8 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
                 if (!await DownloadAsync(r, path, before, sameStamp ? e : null)) continue;
                 Remember(e, r, path); down++;
             }
-            else if (!File.Exists(path) && Redelivery(r.Name, r.Sha256, remote) is { } first && first.Created <= r.Created &&
-                state.Files.TryGetValue(first.Id, out var kept) && File.Exists(Path.Combine(localDir, kept.Name)) &&
+            else if (!File.Exists(path) && !presentNames.Contains(NoteIds.TranscriptName(r.Name)) &&
+                Redelivery(r.Name, () => r.Sha256) is { } first && first.Created <= r.Created &&
                 !remote.Any(t => NoteIds.IsTranscript(t.Name) && t.NoteId == r.NoteId) && !Starred(r.Name) && Star.Decode(r.Star)?.On != true)
             {
                 // Another device put it up again. It is already here under its title, so the second copy does not become a note.
@@ -638,7 +656,9 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
         // trash: it is still the same recording, so the date fixed for it goes along. Told by size, time and type.
         var renamedAway = state.Files.Where(kv => kv.Value.Recorded.Length > 0 && remoteIndex.ContainsKey(kv.Key) && !File.Exists(Path.Combine(localDir, kv.Value.Name)))
             .ToLookup(kv => (kv.Value.LocalLength, kv.Value.LocalWriteTicks, Path.GetExtension(kv.Value.Name).ToLowerInvariant()), kv => kv.Value.Recorded);
-        var withAudio = Directory.EnumerateFiles(localDir).Where(NoteFiles.IsAudio).Select(p => Path.GetFileNameWithoutExtension(p)).ToHashSet(FileNames.Comparer);
+        var localFiles = Directory.EnumerateFiles(localDir).Where(p => IsSupported(p) && SafeName(Path.GetFileName(p))).OrderBy(p => p).ToList();
+        var withAudio = localFiles.Where(NoteFiles.IsAudio).Select(p => Path.GetFileNameWithoutExtension(p)).ToHashSet(FileNames.Comparer);
+        var withText = localFiles.Where(NoteIds.IsTranscript).Select(p => Path.GetFileNameWithoutExtension(p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string? DateFor(string name, string path, (long Length, long Ticks) stamp)
         {
             var before = renamedAway[(stamp.Length, stamp.Ticks, Path.GetExtension(name).ToLowerInvariant())].Take(2).ToList();
@@ -647,15 +667,17 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             return NoteIds.IsTranscript(name) && withAudio.Contains(Path.GetFileNameWithoutExtension(name)) ? null : RecordedDate.ToFix(name, Here(File.GetLastWriteTimeUtc(path)), Here(UtcNow()));
         }
         var waiting = false;   // a new local file could not go up yet
-        foreach (var path in Directory.EnumerateFiles(localDir).Where(p => IsSupported(p) && SafeName(Path.GetFileName(p))).OrderBy(p => p).ToList())
+        foreach (var path in localFiles)
         {
             ct.ThrowIfCancellationRequested();
             var name = Path.GetFileName(path);
             if (tracked.Contains(name) || heldNames.Contains(name)) continue;
             if (!Readable(path)) { waiting = true; continue; }
-            if (!Starred(name) && !File.Exists(Path.Combine(localDir, Path.ChangeExtension(name, ".txt"))) && !NoteNaming.IsAlreadyNamed(Path.GetFileNameWithoutExtension(name)) &&
-                Redelivery(name, Sha256Of(path), remote.Where(r => !held.Contains(r.Id) && File.Exists(Path.Combine(localDir, r.Name)))) is { } same)
+            var uploading = Stamp(path);
+            if (!withText.Contains(Path.GetFileNameWithoutExtension(name)) && !Starred(name) &&
+                Redelivery(name, () => Sha256Of(path)) is { } same && !File.Exists(Path.ChangeExtension(path, ".txt")))
             {
+                if (StampIfPresent(path) != uploading) { waiting = true; continue; }
                 // Handed over again by a watch or phone after it got its title: what is here already holds it.
                 try
                 {
@@ -675,7 +697,6 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
             }
             // Waiting counts like a file that could not go up: nothing is moved to the Drive trash in its place meanwhile.
             if (HoldNew?.Invoke(name) == true) { heldBack++; waiting = true; continue; }
-            var uploading = Stamp(path);
             var note = noteOfName.GetValueOrDefault(Path.GetFileNameWithoutExtension(name)) ?? NoteIds.New();
             var recorded = DateFor(name, path, uploading);
             var keep = OriginToKeep(path);
@@ -829,18 +850,19 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     }
 
     /// <summary>
-    /// The same recording handed over twice: a file without a title whose content a titled recording of the same minute holds,
-    /// as it is or as its original kept on Drive (a watch or phone delivers it again after another device edited and titled it).
-    /// Null when <paramref name="name"/> is no such second copy.
+    /// The titled file may have been replaced here and be about to overwrite the copy on Drive. Before removing
+    /// a redelivery, verify that the local file still holds the listed content, even with an unchanged size and time.
     /// </summary>
-    static DriveFile? Redelivery(string name, string sha256, IEnumerable<DriveFile> others)
+    bool StillHere(DriveFile file, DriveSyncState state)
     {
-        static string? MinuteOf(string n) => NoteNaming.RecordingKey(Path.GetFileNameWithoutExtension(n)) is { } k ? k[..k.LastIndexOf(' ')] : null;
-        static bool Titled(string n) => NoteNaming.IsAlreadyNamed(Path.GetFileNameWithoutExtension(n));
-        if (sha256.Length == 0 || NoteIds.IsTranscript(name) || Titled(name) || MinuteOf(name) is not { } minute) return null;
-        bool Same(string? other) => sha256.Equals(other, StringComparison.OrdinalIgnoreCase);
-        return others.FirstOrDefault(o => !NoteIds.IsTranscript(o.Name) && Titled(o.Name) && MinuteOf(o.Name) == minute &&
-            (Same(o.Sha256) || Same(o.AudioOrigin) && o.OriginRevision != null && (o.OriginRevisionFor == null || Same(o.OriginRevisionFor))));
+        if (file.Sha256.Length == 0 || !state.Files.TryGetValue(file.Id, out var e) || !FileNames.Same(e.Name, file.Name)) return false;
+        var path = Path.Combine(localDir, e.Name);
+        try
+        {
+            return StampIfPresent(path) == (e.LocalLength, e.LocalWriteTicks) &&
+                file.Sha256.Equals(Sha256Of(path), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
     static string Sha256Of(string path)

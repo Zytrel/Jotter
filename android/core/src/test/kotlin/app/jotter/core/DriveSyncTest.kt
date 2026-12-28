@@ -133,6 +133,37 @@ class DriveSyncTest {
     private val old = "2026-12-21 0503.m4a"
     private val titled = "2026-12-21 0503 - Test.m4a"
 
+    @Test fun noExtraReadForAnUploadWithoutATitledRecordingOfTheSameMinute() {
+        drive.put("2026-12-21 0504 - Other.m4a", "recorded")
+        sync()
+        folder.put(old, "recorded")
+        var bytesRead = 0
+        val counted = object : LocalFolder by folder {
+            override fun open(name: String): InputStream = object : java.io.FilterInputStream(folder.open(name)) {
+                override fun read(b: ByteArray, off: Int, len: Int): Int =
+                    super.read(b, off, len).also { if (name == old && it > 0) bytesRead += it }
+            }
+        }
+        assertEquals(1, DriveSync(drive, counted, "F", state, {}).run().uploaded)
+        assertEquals("recorded".length, bytesRead) // just the upload
+    }
+
+    @Test fun aRedeliveryThatChangedDuringVerificationIsNotRemovedOrUploaded() {
+        drive.put(titled, "recorded")
+        sync()
+        folder.put(old, "recorded")
+        val changing = object : LocalFolder by folder {
+            override fun open(name: String): InputStream {
+                if (name == titled) folder.put(old, "still recording")
+                return folder.open(name)
+            }
+        }
+        val report = DriveSync(drive, changing, "F", state, {}).run()
+        assertEquals(0, report.uploaded)
+        assertEquals("still recording", folder.data[old])
+        assertEquals(1, sync().uploaded)
+    }
+
     @Test fun bothDevicesRetitleAndOneNoteRemainsUnderTheDriveName() {
         val id = drive.put(old, "recorded")
         sync()
