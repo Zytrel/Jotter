@@ -11,6 +11,7 @@ public class RecordingTests : IDisposable
     readonly RecordingStore store;
     static readonly DateTime At = new(2026, 12, 25, 16, 40, 12);
     long free = 10_000_000_000;
+    int looks;   // how often the free room was looked at
 
     public RecordingTests()
     {
@@ -25,7 +26,7 @@ public class RecordingTests : IDisposable
     {
         var path = store.New(At, bitRate);
         var mic = new FakeMicrophone("", 44_100, channels);
-        return (new RecordingSession(mic, path, 44_100, At, () => free), mic);
+        return (new RecordingSession(mic, path, 44_100, At, () => { var room = free; Interlocked.Increment(ref looks); return room; }), mic);
     }
 
     string[] Files() => Directory.GetFiles(folder).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal).ToArray();
@@ -128,8 +129,7 @@ public class RecordingTests : IDisposable
         var ended = new TaskCompletionSource<Exception?>();
         r.Ended += e => ended.TrySetResult(e);
         mic.Hear(2);
-        Assert.True(SpinWait.SpinUntil(() => new FileInfo(r.Path).Length > 44_100 * 2 * 2, 5000));
-        Thread.Sleep(50);   // the look at the free room comes right after that
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref looks) > 0, 5000));   // comes after the write to the disk, which can take a while
         free = 1000;
         mic.Hear(2);
         Assert.True(ended.Task.Wait(5000));
