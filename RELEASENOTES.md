@@ -6,13 +6,11 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
-## Unreleased
+## 1.2.2-Alpha1 (2026-12-28)
 
 ### Changed
 
 - Windows: the record button only shows while a microphone is connected. It comes and goes by itself when you plug one in or out.
-
-## 1.2.1-Alpha3 (2026-12-26)
 
 ### Fixed
 
