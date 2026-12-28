@@ -1495,6 +1495,181 @@ public class MainPresenterTests : IDisposable
         lock (platform.Lab.Measured) Assert.Equal((Dentist, false), platform.Lab.Measured[^1]);
     });
 
+    // ---- The transcript in the making ----
+
+    /// <summary>A model helper that hands over its text piece by piece, as the test says, and then the whole of it.</summary>
+    sealed class Speaker
+    {
+        public readonly List<HostCallbacks> Calls = new();
+        TaskCompletionSource<string> all = new();
+        public void Say(string piece, bool first = false) => Calls[^1].TextHeard(piece, first);
+        public void Finish(string text) { var done = all; all = new(); done.SetResult(text); }
+        public IHostLink Start() => new HostedModelTests.FakeHost(async (r, _, _) => r.Op == "transcribe"
+            ? new HostMessage { Op = "result", Text = await all.Task, Model = nameof(GgmlType.Small) }
+            : new HostMessage { Op = "result", Text = "A good title" }, calls => { Calls.Add(calls); return Task.CompletedTask; });
+        /// <summary>The recording with this number (from 1) is being heard.</summary>
+        public Task Hears(int number) => TestUi.Until(() => Calls.Count >= number, $"recording {number} is being transcribed");
+    }
+
+    Task Shows(string? draft) => TestUi.Until(() => view.Draft == draft, $"the draft \"{draft}\", not \"{view.Draft}\"");
+
+    [Fact] public void A_new_recording_shows_its_transcript_while_it_is_made() => ui.Run(async () =>
+    {
+        const string name = "2026-12-05 0900";
+        Note(Dentist, "Call the dentist."); Note(name, transcript: null);
+        settings.AutoTranscribe = true;
+        var speaker = new Speaker();
+        platform.Helper = speaker.Start;
+        var run = Create().LoadedAsync();
+        await speaker.Hears(1);
+        view.SelectedNote = name;
+        Assert.Null(view.Draft);
+        speaker.Say(" [Musik] Buy milk", first: true);
+        await Shows("Buy milk");
+        speaker.Say(" on the way („home“?).");
+        await Shows("Buy milk on the way home.");
+        // It is only shown: not in the box that can be edited and saved, and nothing is written.
+        Assert.Equal("", view.TranscriptText);
+        Assert.False(view.TranscriptSaveVisible);
+        Assert.Equal(3, Files().Length);
+
+        // It stays with its note, also when more is heard while another one is open.
+        view.SelectedNote = Dentist;
+        Assert.Null(view.Draft);
+        speaker.Say(" And bread.");
+        for (var i = 0; i < 5; i++) await Task.Delay(10);
+        Assert.Null(view.Draft);
+        Assert.Equal("Call the dentist.", view.TranscriptText);
+        view.SelectedNote = name;
+        Assert.Equal("Buy milk on the way home. And bread.", view.Draft);
+
+        view.DraftOffset = 40;
+        speaker.Finish("Buy milk on the way home. And bread.");
+        await run;
+        Assert.Null(view.Draft);
+        Assert.StartsWith(name + " - ", view.SelectedNote);
+        Assert.Equal("Buy milk on the way home. And bread.", view.TranscriptText);
+        Assert.Equal(40, view.ScrolledTo);   // the place that was being read
+        Assert.Equal(view.TranscriptText, Text(view.SelectedNote!));
+    });
+
+    [Fact] public void The_next_recording_of_a_run_begins_without_the_text_of_the_last_one() => ui.Run(async () =>
+    {
+        const string first = "2026-12-05 0900", second = "2026-12-05 0901";
+        Note(first, transcript: null); Note(second, transcript: null);
+        File.SetLastWriteTime(Path.Combine(folder, first + ".m4a"), DateTime.Now.AddHours(-1));
+        settings.AutoTranscribe = true;
+        var speaker = new Speaker();
+        platform.Helper = speaker.Start;
+        var run = Create().LoadedAsync();
+        await speaker.Hears(1);
+        view.SelectedNote = second;
+        speaker.Say("Text of the first one.", first: true);
+        speaker.Finish("Text of the first one.");
+        await speaker.Hears(2);
+        Assert.DoesNotContain(view.Drafts, d => d != null);
+        speaker.Say("Text of the second one.", first: true);
+        await Shows("Text of the second one.");
+        // The card failed and the recording is heard again from its beginning.
+        speaker.Say("Second", first: true);
+        await Shows("Second");
+        speaker.Finish("Second one.");
+        await run;
+        Assert.Equal("Second one.", view.TranscriptText);
+        Assert.Null(view.Draft);
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Re_transcribe_shows_the_draft_and_gives_the_old_transcript_back_when_it_does_not_finish(bool cancel) => ui.Run(async () =>
+    {
+        Note(Dentist, "The old transcript.");
+        var speaker = new Speaker();
+        platform.Helper = speaker.Start;
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        await p.RetranscribeSelectedAsync();
+        await speaker.Hears(1);
+        Assert.Null(view.Draft);   // the old one stays until there is something new to read
+        speaker.Say("A new", first: true);
+        await Shows("A new");
+        Assert.Equal("The old transcript.", view.TranscriptText);
+        Assert.Equal("The old transcript.", Text(Dentist));
+        if (cancel) p.Cancel(); else speaker.Finish("");   // no speech: an error
+        await Shows(null);
+        Assert.Equal(Dentist, view.SelectedNote);
+        Assert.Equal("The old transcript.", view.TranscriptText);
+        Assert.Equal("The old transcript.", Text(Dentist));
+        Assert.Null(view.ScrolledTo);
+    });
+
+    [Fact] public void Re_transcribe_ends_with_the_new_transcript_at_the_place_being_read() => ui.Run(async () =>
+    {
+        Note(Dentist, "The old transcript.");
+        var speaker = new Speaker();
+        platform.Helper = speaker.Start;
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        await p.RetranscribeSelectedAsync();
+        await speaker.Hears(1);
+        speaker.Say("A new transcript", first: true);
+        await Shows("A new transcript");
+        view.DraftOffset = 25;
+        speaker.Finish("A new transcript of it.");
+        await Shows(null);
+        Assert.Equal("A new transcript of it.", view.TranscriptText);
+        Assert.Equal("A new transcript of it.", Text(view.SelectedNote!));
+        Assert.Equal(25, view.ScrolledTo);
+    });
+
+    [Fact] public void A_draft_never_covers_text_that_is_being_typed() => ui.Run(async () =>
+    {
+        const string name = "2026-12-05 0900";
+        Note(name, transcript: null);
+        settings.AutoTranscribe = true;
+        var speaker = new Speaker();
+        platform.Helper = speaker.Start;
+        var p = Create();
+        var run = p.LoadedAsync();
+        await speaker.Hears(1);
+        view.SelectedNote = name;
+        view.Type("My own words.");
+        speaker.Say("Buy milk", first: true);
+        for (var i = 0; i < 5; i++) await Task.Delay(10);
+        Assert.Null(view.Draft);
+        Assert.Equal("My own words.", view.TranscriptText);
+        p.TogglePause();
+        await run;
+        Assert.Equal("My own words.", view.TranscriptText);
+    });
+
+    [Fact] public void In_a_run_that_makes_all_titles_last_the_draft_stays_until_the_transcript_is_written() => ui.Run(async () =>
+    {
+        const string first = "2026-12-05 0900", second = "2026-12-05 0901";
+        Note(first, transcript: null); Note(second, transcript: null);
+        File.SetLastWriteTime(Path.Combine(folder, first + ".m4a"), DateTime.Now.AddHours(-1));
+        settings.AutoTranscribe = true; settings.UseLlm = true; settings.WhisperDevice = "gpu";
+        platform.Gpu = new GpuInfo("NVIDIA GeForce GTX 970", 4096);
+        var speaker = new Speaker();
+        platform.Helper = speaker.Start;
+        var run = Create().LoadedAsync();
+        await speaker.Hears(1);
+        view.SelectedNote = first;
+        speaker.Say("Text of the first one.", first: true);
+        await Shows("Text of the first one.");
+        speaker.Finish("Text of the first one.");
+        await speaker.Hears(2);
+        await Task.Delay(50);
+        Assert.Equal("Text of the first one.", view.Draft);   // no title yet, so nothing is written
+        Assert.Equal(2, Files().Length);
+        speaker.Finish("Text of the second one.");
+        await run;
+        Assert.Null(view.Draft);
+        Assert.Equal("Text of the first one.", view.TranscriptText);
+        Assert.Equal(4, Files().Length);
+    });
+
     // ---- Window, tray and settings ----
 
     [Fact] public void Closing_hides_in_the_tray_when_that_is_chosen_and_says_so_once() => ui.Run(async () =>

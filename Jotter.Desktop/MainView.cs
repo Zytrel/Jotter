@@ -100,6 +100,14 @@ public interface IMainView
     bool TitleSaveVisible { set; }
     string TranscriptText { get; set; }
     bool TranscriptReadOnly { set; }
+    /// <summary>
+    /// The transcript in the making, shown in place of the transcript box, for reading only; null brings the box back. It is never
+    /// part of <see cref="TranscriptText"/>. Usually called with the same text and more behind it: the place being read must stay.
+    /// </summary>
+    void ShowDraft(string? text);
+    /// <summary>How far the text in the making is scrolled down.</summary>
+    double DraftOffset { get; }
+    void ScrollTranscriptTo(double offset);
     /// <summary>"Save changes" below the transcript: there only while the transcript holds an edit that was not saved.</summary>
     bool TranscriptSaveVisible { set; }
     /// <summary>The cursor is in the title or the transcript.</summary>

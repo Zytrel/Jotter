@@ -7,6 +7,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Jotter.Local;
 using Jotter.Tests;
+using Whisper.net.Ggml;
 
 namespace Jotter.App.Tests;
 
@@ -664,6 +665,66 @@ public class MainWindowTests(WpfApp app)
         await info.Done();
         Assert.Contains(name + ".wav", rows);
         Assert.Contains(Strings.Get("InfoLocal"), rows);
+    }, 120);
+
+    [Fact] public void The_transcript_in_the_making_grows_in_place_of_the_old_one() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        const string old = "The old transcript („transkript“?) of this note.";
+        s.Note(Dentist, old);
+        HostCallbacks? calls = null;
+        var all = new TaskCompletionSource<HostMessage>();
+        s.Platform.Helper = () => new HostedModelTests.FakeHost((_, _, _) => all.Task, c => { calls = c; return Task.CompletedTask; });
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        await Ui.Settle();
+        Ui.Click(w.RetranscribeBtn);
+        await Ui.Until(() => calls != null, "the recording is transcribed again");
+        Assert.True(w.TranscriptBox.IsVisible);
+        Assert.Equal(Visibility.Collapsed, w.DraftBox.Visibility);
+
+        const string begin = "Heute beim Zahnarzt anrufen und den Termin verschieben, weil die Vormittage voll sind.";
+        calls!.TextHeard(begin, true);
+        await Ui.Until(() => w.DraftBox.Text == begin, "the first piece is shown");
+        Assert.True(w.DraftBox.IsVisible && w.DraftBox.IsReadOnly && w.DraftNote.IsVisible);
+        Assert.False(w.TranscriptBox.IsVisible || w.Marks.IsVisible);
+        var shots = Environment.GetEnvironmentVariable("JOTTER_UITEST_SHOTS") is { Length: > 0 } dir ? dir : Path.Combine(app.Root, "screenshots");
+        Directory.CreateDirectory(shots);
+        foreach (var (theme, language) in new[] { ("light", "en"), ("dark", "de") })
+        {
+            Theme.Apply(theme); Strings.Language = language;
+            ((IMainView)w).ApplyLanguage();
+            await Ui.Settle();
+            Shot(w, (FrameworkElement)w.Content, Path.Combine(shots, $"draft-{theme}-{language}.png"));
+        }
+
+        // More text leaves the place being read, and what is selected there, alone.
+        var text = begin;
+        void More(int pieces) { for (var i = 0; i < pieces; i++) { var piece = $"Satz {text.Length} mit einigen Worten, damit es eine lange Aufnahme wird."; text += " " + piece; calls.TextHeard(piece, false); } }
+        More(80);
+        await Ui.Until(() => w.DraftBox.Text == text, "the pieces are shown");
+        await Ui.Settle();
+        Assert.Equal(0, w.DraftBox.VerticalOffset);   // the reader is at the top: the text does not run away
+        w.DraftBox.ScrollToVerticalOffset(200);
+        w.DraftBox.Select(300, 20);
+        await Ui.Settle();
+        Assert.Equal(200, w.DraftBox.VerticalOffset, 1.0);
+        More(20);
+        await Ui.Until(() => w.DraftBox.Text == text, "more pieces are shown");
+        await Ui.Settle();
+        Assert.Equal(200, w.DraftBox.VerticalOffset, 1.0);
+        Assert.Equal((300, 20), (w.DraftBox.SelectionStart, w.DraftBox.SelectionLength));
+        Assert.Equal(old, w.TranscriptBox.Text);
+        Assert.Equal(old, s.Text(Dentist));
+
+        // The finished transcript takes over at the same place.
+        all.SetResult(new HostMessage { Op = "result", Text = text, Model = nameof(GgmlType.Small) });
+        await Ui.Until(() => w.TranscriptBox.IsVisible && w.TranscriptBox.Text == text, "the finished transcript is in its box", 30);
+        await Ui.Settle();
+        Assert.Equal(200, w.TranscriptBox.VerticalOffset, 1.0);
+        Assert.Equal("", w.DraftBox.Text);
+        Assert.False(w.DraftBox.IsVisible || w.DraftNote.IsVisible);
+        Assert.Equal(text, s.Text((string)w.NotesList.SelectedItem));
     }, 120);
 
     [Fact] public void Cancel_stops_a_run_and_leaves_the_recording_as_it_was() => app.Run(async () =>

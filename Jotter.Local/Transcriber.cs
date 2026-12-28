@@ -23,6 +23,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     readonly WhisperDevice device;
     readonly Action<string, bool>? onGpuFailed;
     readonly IGpuBackend gpuBackend;
+    readonly Action<string, bool>? onText;
     readonly List<WhisperFactory> abandoned = [];   // contexts of timed-out runs stay alive: disposing them while native code still runs could crash
     WhisperFactory? factory;
     bool usingGpu;
@@ -39,14 +40,17 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     /// <param name="device">Auto: GPU if possible, CPU if the GPU fails or hangs. Gpu: GPU only. Cpu: CPU only.</param>
     /// <param name="onGpuFailed">Called in "Auto" when Jotter uses the CPU instead, with a message; true if the graphics card hung.</param>
     /// <param name="cpuModel">Model for CPU runs when <paramref name="type"/> is too big for the CPU.</param>
+    /// <param name="onText">Called with every piece of the transcript as soon as it is heard, on a worker thread. True for the first piece of a
+    /// run: a recording can be heard a second time (on the CPU, after the card failed), and what came before does not count then.</param>
     public WhisperTranscriber(string modelDir, string language = "auto", GgmlType type = GgmlType.LargeV3Turbo, Action<ProgressInfo>? report = null,
         ModelRepairPrompt? askRepair = null, WhisperDevice device = WhisperDevice.Auto, Action<string, bool>? onGpuFailed = null,
-        IGpuBackend? gpuBackend = null, GgmlType? cpuModel = null, ModelDownload? download = null)
+        IGpuBackend? gpuBackend = null, GgmlType? cpuModel = null, ModelDownload? download = null, Action<string, bool>? onText = null)
     {
         this.report = report;
         this.askRepair = askRepair;
         this.download = download ?? ((url, path, kind, ct) => ModelDownloader.EnsureAsync(url, path, kind, report, ct));
         this.language = language;
+        this.onText = onText;
         preferred = type;
         this.cpuModel = cpuModel;
         this.modelDir = modelDir;
@@ -331,9 +335,12 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
             await using var p = f.CreateBuilder().WithLanguage(language).Build();
             var parts = new List<string>();
             await foreach (var seg in p.ProcessAsync(new MemoryStream(wavBytes), token))
+            {
                 parts.Add(seg.Tokens is { Length: > 0 } t
                     ? UnclearMarker.Render(t.Select(x => (x.Text ?? "", x.Probability)), seg.Language)
                     : seg.Text);
+                if (!token.IsCancellationRequested) onText?.Invoke(parts[^1], parts.Count == 1);   // a run given up after a hang may still wake up
+            }
             return string.Join(' ', parts);
         }, limit, ct);
         Log.Info($"Transcription finished in {sw.Elapsed.TotalSeconds:0.0} s ({text.Length} characters)");

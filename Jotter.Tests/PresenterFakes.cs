@@ -151,6 +151,14 @@ sealed class FakeView : IMainView
     /// <summary>Like a text box: every change of the text is reported, also the ones the presenter makes.</summary>
     public string TranscriptText { get => transcript; set { transcript = value; Presenter.TranscriptChanged(); } }
     public bool TranscriptReadOnly { get; set; }
+    /// <summary>The transcript in the making; null while the transcript box is shown.</summary>
+    public string? Draft;
+    /// <summary>Everything that was shown as such, in order.</summary>
+    public readonly List<string?> Drafts = new();
+    public double DraftOffset { get; set; }
+    public double? ScrolledTo;
+    public void ShowDraft(string? text) { Draft = text; Drafts.Add(text); }
+    public void ScrollTranscriptTo(double offset) => ScrolledTo = offset;
     public bool EditingText { get; set; }
     public int TranscriptFocused;
     public void FocusTranscript() => TranscriptFocused++;
@@ -221,7 +229,7 @@ sealed class FakePlatform(string dataDir) : IDesktopPlatform
 
     public IAutostart Autostart { get; } = new NoAutostart();
     public IAudioPlayer AudioPlayer => Player;
-    public GpuInfo? Gpu => null;
+    public GpuInfo? Gpu { get; set; }
     public IGpuBackend GpuBackend { get; } = new NoCard();
     public IAudioLab AudioLab => Lab;
     public readonly FakeRecorder Mic = new();

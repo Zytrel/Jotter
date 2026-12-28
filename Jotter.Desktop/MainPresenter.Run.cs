@@ -297,14 +297,17 @@ public sealed partial class MainPresenter
         heardStore.Prune();
         curTotal = todo.Count;
         var token = runCts!.Token;
-        var result = await NoteRunner.RunAsync(plan, svc.Proc, noSpeech, failedFiles, () => autoPaused || token.IsCancellationRequested || quitting || closed, token,
-            onStart: (index, total, path) => { curIndex = index; curTotal = total; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Transcribing)); },
+        string? curPath = null;
+        RunResult result;
+        try { result = await NoteRunner.RunAsync(plan, svc.Proc, noSpeech, failedFiles, () => autoPaused || token.IsCancellationRequested || quitting || closed, token,
+            onStart: (index, total, path) => { BeginDraft(curPath = path); curIndex = index; curTotal = total; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Transcribing)); },
             onNewProcessed: _ => { if (!IsVisible) { hiddenProcessed++; SetBadge(true); } },
             onError: _ => MarkFailed(),
-            afterEach: () => RefreshList(),
+            afterEach: () => FinishDraft(curPath, () => RefreshList()),
             collect: svc.Collect,
-            onFinishStart: (index, total, path) => { curIndex = index; curTotal = total; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Titling)); },
-            kept: heardStore);
+            onFinishStart: (index, total, path) => { curPath = path; curIndex = index; curTotal = total; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Titling)); },
+            kept: heardStore); }
+        finally { ClearDrafts(); }
         int errors = result.Errors; string lastError = result.LastError;
         if (timingsChanged) { timingsChanged = false; try { SaveSettings(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } }
         if (result.ModelLoadBlocked) modelLoadBlocked = true;
@@ -470,6 +473,8 @@ public sealed partial class MainPresenter
         curIndex = 1; curTotal = 1; curFile = Path.GetFileName(audio);
         ShowStrip(false); StatusKey = "Working"; SetStatus("");
         int errors = 0; string lastError = ""; var warnings = new List<string>(); string? renamedTo = null;
+        double? place = null;   // where the text in the making was being read
+        BeginDraft(audio);
         try
         {
             await using var svc = CreateServices();
@@ -479,7 +484,7 @@ public sealed partial class MainPresenter
             editedNotes.Remove(name);
             warnings.AddRange(svc.Warnings);
             if (newName != name) renamedTo = newName;   // also when another note was chosen meanwhile: the read state moves with the note
-            if (Selected == name) SetTranscript(renamedTo ?? name, result.Text);
+            if (Selected == name) { place = DraftPlace; SetTranscript(renamedTo ?? name, result.Text); }
         }
         catch (OperationCanceledException) when (cancelRequested || autoPaused || quitting || closed) { Log.Info("Re-transcribe stopped: " + audio); }
         // Deleted meanwhile (the note was no longer the open one): nothing to show, only the log.
@@ -493,6 +498,7 @@ public sealed partial class MainPresenter
         {
             scanning = false; runCts?.Dispose(); runCts = null;
             manualRun = false;
+            ClearDrafts();   // the transcript is back in its box: the new one, or the old one after an error or "Cancel"
             // The audio may have been edited first, also when the transcript then failed: length and waveform are read again.
             NoteRows.Durations.TryRemove(name, out _);
             peaksNote = null;
@@ -504,6 +510,7 @@ public sealed partial class MainPresenter
                 if (wasSelected) view.SelectedNote = renamedTo;   // the note has a new name now
             }
             SelectionChanged();
+            if (place is { } offset && Selected == (renamedTo ?? name)) view.ScrollTranscriptTo(offset);
         }
         if (cancelRequested) warnings.Clear();   // nothing to report about work the user stopped
         if (errors > 0) retryAction = () => _ = RetranscribeAsync(name);

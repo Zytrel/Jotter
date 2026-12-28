@@ -12,7 +12,8 @@ public interface IModelEngine : IDisposable
 }
 
 /// <summary>What an engine can tell or ask Jotter while it works.</summary>
-public sealed record HostCallbacks(Action<ProgressInfo> Report, ModelRepairPrompt AskRepair, Action<string, bool> GpuFailed, ModelDownload Download);
+/// <param name="TextHeard">See <see cref="WhisperTranscriber"/>.</param>
+public sealed record HostCallbacks(Action<ProgressInfo> Report, ModelRepairPrompt AskRepair, Action<string, bool> GpuFailed, ModelDownload Download, Action<string, bool> TextHeard);
 
 /// <summary>
 /// The helper process side: the local models run here, because running out of video memory can end the process inside the
@@ -49,7 +50,8 @@ public static class ModelHost
                 var done = await question.Task;
                 ct.ThrowIfCancellationRequested();
                 if (!done) throw new IOException(downloadError ?? "The model could not be downloaded.");
-            });
+            },
+            (piece, first) => Send(new() { Op = "text", Text = piece, Flag = first }));
 
         while (HostFrames.Read(input) is var (message, data))
         {
@@ -106,7 +108,7 @@ public static class ModelHost
             calls = now;
             transcriber ??= new WhisperTranscriber(r.ModelDir!, r.Language!, Enum.Parse<GgmlType>(r.Model!), p => calls.Report(p), (p, why) => calls.AskRepair(p, why), r.Device,
                 (text, hung) => calls.GpuFailed(text, hung), gpu, r.CpuModel == null ? null : Enum.Parse<GgmlType>(r.CpuModel),
-                (url, path, kind, c) => calls.Download(url, path, kind, c));
+                (url, path, kind, c) => calls.Download(url, path, kind, c), (piece, first) => calls.TextHeard(piece, first));
             var text = await transcriber.TranscribeAsync(new MemoryStream(data), ct);
             return new() { Op = "result", Text = text, UsingGpu = transcriber.UsingGpu, Model = transcriber.ActiveModel.ToString() };
         }

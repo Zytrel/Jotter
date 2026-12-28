@@ -184,6 +184,7 @@ public sealed partial class MainPresenter
             whisperKey = key;
             whisperCache = new HostedTranscriber(Helper, ModelsDir, settings.SpeechLanguage, WhisperModels.Get(modelId).Type, Report, AskRepair, device,
                 cpuModel: cpuModel == null ? null : WhisperModels.Get(cpuModel).Type,
+                onText: TextHeard,
                 onRun: () => { if (loadTextAhead) llmCache?.Preload(); },
                 makeRoom: async () =>
                 {

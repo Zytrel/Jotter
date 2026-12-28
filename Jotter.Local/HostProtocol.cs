@@ -5,12 +5,12 @@ namespace Jotter.Local;
 
 /// <summary>
 /// One message between Jotter and a model helper process. Jotter sends "transcribe", "ask", "cancel" and "answer"; the
-/// helper sends "progress", "log", "repair", "gpufailed" and finally "result" or "error".
+/// helper sends "progress", "text", "log", "repair", "gpufailed" and finally "result" or "error".
 /// </summary>
 public sealed record HostMessage
 {
     public string Op { get; init; } = "";
-    public string? Text { get; init; }          // result, log line, error or warning text, user prompt
+    public string? Text { get; init; }          // result, the next piece of a transcript, log line, error or warning text, user prompt
     public string? System { get; init; }        // system prompt
     public string? ModelDir { get; init; }
     public string? Language { get; init; }
@@ -20,7 +20,7 @@ public sealed record HostMessage
     public string? Kind { get; init; }          // log level, progress kind or error kind
     public WhisperDevice Device { get; init; }
     public int Number { get; init; }            // percent, or the most tokens of an answer
-    public bool Flag { get; init; }             // use the card, hung, yes, or "the model could not be loaded"
+    public bool Flag { get; init; }             // use the card, the first piece, hung, yes, or "the model could not be loaded"
     public bool UsingGpu { get; init; }
 }
 

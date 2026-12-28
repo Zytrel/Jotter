@@ -417,6 +417,12 @@ public sealed partial class MainPresenter
     public void SelectionChanged()
     {
         if (refreshingDots) return;
+        ShowSelection();
+        ShowDraft();
+    }
+
+    void ShowSelection()
+    {
         var name = Selected;
         // The same note again (the list was rebuilt, or it was renamed) keeps what is typed in its boxes.
         var keepEdits = name != null && name == shownNote && EditsPending;

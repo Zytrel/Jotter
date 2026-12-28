@@ -103,6 +103,8 @@ public partial class MainWindow : Window, IMainView
         System.Windows.Automation.AutomationProperties.SetName(SearchBox, Strings.Get("SearchHint"));
         System.Windows.Automation.AutomationProperties.SetName(TitleBox, Strings.Get("NoteTitle"));
         System.Windows.Automation.AutomationProperties.SetName(TranscriptBox, Strings.Get("Transcript"));
+        System.Windows.Automation.AutomationProperties.SetName(DraftBox, Strings.Get("Transcript"));
+        DraftNote.Text = Strings.Get("DraftNote");
         StarFilter.ToolTip = Strings.Get("StarredOnly");
         System.Windows.Automation.AutomationProperties.SetName(StarFilter, Strings.Get("StarredOnly"));
         NoResults.Text = Strings.Get("NoNotesFound");
@@ -553,6 +555,29 @@ public partial class MainWindow : Window, IMainView
     string IMainView.TitleText { get => TitleBox.Text; set => TitleBox.Text = value; }
     bool IMainView.TitleReadOnly { get => TitleBox.IsReadOnly; set => TitleBox.IsReadOnly = value; }
     string IMainView.TranscriptText { get => TranscriptBox.Text; set => TranscriptBox.Text = value; }
+    double IMainView.DraftOffset => DraftBox.VerticalOffset;
+
+    void IMainView.ScrollTranscriptTo(double offset)
+    {
+        TranscriptBox.UpdateLayout();   // the text may have been set a moment ago
+        TranscriptBox.ScrollToVerticalOffset(offset);
+    }
+
+    void IMainView.ShowDraft(string? text)
+    {
+        if (text == null) DraftBox.Clear();
+        else if (text.StartsWith(DraftBox.Text, StringComparison.Ordinal)) DraftBox.AppendText(text[DraftBox.Text.Length..]);   // selection and scroll position stay
+        else
+        {
+            var offset = DraftBox.VerticalOffset;
+            DraftBox.Text = text;
+            DraftBox.UpdateLayout();
+            DraftBox.ScrollToVerticalOffset(offset);
+        }
+        DraftBox.Visibility = DraftNote.Visibility = text != null ? Visibility.Visible : Visibility.Collapsed;
+        TranscriptBox.Visibility = Marks.Visibility = text != null ? Visibility.Hidden : Visibility.Visible;   // hidden, not collapsed: its scroll position stays
+    }
+
     bool IMainView.TranscriptReadOnly { set => TranscriptBox.IsReadOnly = value; }
     bool IMainView.EditingText => TranscriptBox.IsKeyboardFocusWithin || TitleBox.IsKeyboardFocusWithin;
     void IMainView.FocusTranscript() => TranscriptBox.Focus();

@@ -91,6 +91,7 @@ public static class Strings
         ["SearchHint"] = ("Search notes and transcripts", "Notizen und Transkripte durchsuchen"),
         ["NoteTitle"] = ("Title", "Titel"),
         ["Transcript"] = ("Transcript", "Transkript"),
+        ["DraftNote"] = ("Preliminary text, still in progress", "Vorläufiger Text, noch in Arbeit"),
         ["NoNotesFound"] = ("No notes found", "Keine Notizen gefunden"),
         ["NoNoteSelected"] = ("No note selected", "Keine Notiz ausgewählt"),
         ["StarredOnly"] = ("Show starred notes only", "Nur Notizen mit Stern anzeigen"),

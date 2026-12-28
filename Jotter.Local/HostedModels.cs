@@ -161,7 +161,7 @@ sealed class HostConnection(HostLauncher launch, bool cpuOnly = false) : IDispos
 /// <summary>Local Whisper in a helper process. When that dies on the graphics card, the recording is finished on the CPU.</summary>
 public sealed class HostedTranscriber(HostLauncher launch, string modelDir, string language, GgmlType type, Action<ProgressInfo>? report = null,
     ModelRepairPrompt? askRepair = null, WhisperDevice device = WhisperDevice.Auto, Action<string, bool>? onGpuFailed = null, GgmlType? cpuModel = null,
-    ModelDownload? download = null, Action? onRun = null, Func<Task>? makeRoom = null)
+    ModelDownload? download = null, Action? onRun = null, Func<Task>? makeRoom = null, Action<string, bool>? onText = null)
     : ITranscriber, IAsyncDisposable
 {
     // "CPU only" (chosen, or because the card is old or small): the helper never loads the graphics card runtime at all.
@@ -242,6 +242,7 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
     {
         if (m.Op == "gpufailed") { if (m.Flag) dropAfterRun = cardHung = true; onGpuFailed?.Invoke(m.Text!, m.Flag); }
         else if (m.Op == "progress") report?.Invoke(new ProgressInfo(Enum.Parse<ProgressKind>(m.Kind!), m.Number));
+        else if (m.Op == "text") onText?.Invoke(m.Text ?? "", m.Flag);
     }
 
     /// <summary>Takes the model out of memory; the next recording loads it again. Waits for a run that is going on.</summary>

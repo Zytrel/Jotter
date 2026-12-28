@@ -7,7 +7,7 @@ namespace Jotter.Desktop;
 /// recordings, the sync with Google Drive, playback, updates and the tray. A window implements <see cref="IMainView"/>, passes on
 /// what the user does and shows what it is told. All members run on the UI thread (<see cref="IUiThread"/>).
 /// The parts: this file (settings, header, tray, start and end), Run (runs and the progress strip), Models (local and online
-/// backends), Drive, Watch (the audio folder), List, Note (the open note and its recording), Player, Updates.
+/// backends), Drive, Watch (the audio folder), List, Note (the open note and its recording), Draft (the transcript in the making), Player, Updates.
 /// </summary>
 public sealed partial class MainPresenter
 {

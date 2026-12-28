@@ -30,6 +30,9 @@ public static class UnclearMarker
     public static string Restyle(string text, (string Open, string Close) quotes) =>
         Mark.Replace(text, m => "(" + quotes.Open + m.Groups[1].Value + quotes.Close + "?)");
 
+    /// <summary>The words as they were heard, without the marks around the unsure ones.</summary>
+    public static string Plain(string text) => Mark.Replace(text, m => m.Groups[1].Value);
+
     public static string Render(IEnumerable<(string Text, float Probability)> tokens, string? language = null, float threshold = DefaultThreshold)
     {
         var (open, close) = Quotes(language);
