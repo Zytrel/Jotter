@@ -36,8 +36,8 @@ android {
         versionCode = targetSdk!! * 10_000_000 + jotterPhoneCode
         versionName = jotterVersion.getProperty("versionName")
         buildConfigField("boolean", "SELF_UPDATE", "$selfUpdate")
-        // The speech recognition libraries: phones (32 and 64 bit) and the 64-bit emulator.
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        // The speech recognition libraries: phones (32 and 64 bit). Debug builds add the 64-bit emulator, see buildTypes.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     // Shared public debug key (see signing/README.md): phone and watch must be signed alike for the Data Layer.
@@ -64,7 +64,10 @@ android {
     }
 
     buildTypes {
-        debug { }
+        debug {
+            // For the emulator only; about 40 MB that a release APK does not need.
+            ndk { abiFilters += "x86_64" }
+        }
         release {
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }
