@@ -238,7 +238,8 @@ public class AudioTools : IAudioTools
         if (done != null) { normalize &= !done.Normalized; trim &= !done.Trimmed; declick &= !done.Declicked; }
         if (!normalize && !trim && !declick) return;
         var (addNormalize, addTrim, addDeclick) = (normalize, trim, declick);
-        if (done is { Any: true, Original: { } original }) { source = original; normalize |= done.Normalized; trim |= done.Trimmed; declick |= done.Declicked; }
+        // Not after the noise was removed on the phone: that cannot be repeated here, starting over would bring the noise back.
+        if (done is { Any: true, Denoised: false, Original: { } original }) { source = original; normalize |= done.Normalized; trim |= done.Trimmed; declick |= done.Declicked; }
 
         // Measuring passes first (instead of holding every sample in memory, which a long recording would need GBs for).
         var thumps = declick ? FindThumps(source, () => false) : null;
