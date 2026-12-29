@@ -69,7 +69,9 @@ public static class Pauses
             var next = 0;
             while (next < words.Count && words[next].StartMs < (pause.Start + pause.End - 1) / 2) next++;
             if (next == words.Count) continue;
-            int at = places[next], end = at;
+            var at = places[next];
+            if (at > 1 && text[at - 2] == '(' && "„“”\"".Contains(text[at - 1])) at -= 2;   // the mark of an unclear word
+            var end = at;
             while (end > 0 && char.IsWhiteSpace(text[end - 1])) end--;
             if (end >= 1 && end < at && ".!?…".Contains(text[end - 1])) breaks.Add((end, at));
         }

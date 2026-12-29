@@ -176,6 +176,8 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
     public bool UsingGpu { get => usingGpuFlag && host.Alive; private set => usingGpuFlag = value; }
     public SpeechModel ActiveModel { get; private set; } = device == WhisperDevice.Cpu ? cpuModel ?? type : type;
     public bool Failed => setupFailure != null;
+    /// <summary>The words of the last transcript with their times.</summary>
+    public IReadOnlyList<TimedWord> Words { get; private set; } = [];
 
     Task Download(string url, string path, ProgressKind kind, CancellationToken ct) =>
         download?.Invoke(url, path, kind, ct) ?? ModelDownloader.EnsureAsync(url, path, kind, report, ct);
@@ -219,7 +221,7 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
                 onGpuFailed?.Invoke("The graphics card failed (driver problem or not enough video memory). This recording is transcribed on the CPU.", false);
                 using var cpu = new HostConnection(launch, cpuOnly: true);
                 var result = await cpu.RequestAsync(request with { Device = WhisperDevice.Cpu }, bytes, silence, OnEvent, askRepair, Download, ct);
-                ActiveModel = Enum.Parse<SpeechModel>(result.Model!);
+                ActiveModel = Enum.Parse<SpeechModel>(result.Model!); Words = result.Words ?? [];
                 return result.Text ?? "";
             }
         }
@@ -233,7 +235,7 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
 
     string Done(HostMessage result)
     {
-        Loaded = true; UsingGpu = result.UsingGpu; ActiveModel = Enum.Parse<SpeechModel>(result.Model!);
+        Loaded = true; UsingGpu = result.UsingGpu; ActiveModel = Enum.Parse<SpeechModel>(result.Model!); Words = result.Words ?? [];
         return result.Text ?? "";
     }
 

@@ -15,6 +15,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: Parakeet v3 by NVIDIA can be chosen as the local speech model. It is much faster than Whisper on the CPU and understands 25 European languages.
 - Windows: "Remove noise" turns down hiss, hum and fans in a recording, by hand in the open note or for all new recordings (Settings > Tuning). Restore brings the original back.
 - Windows: while a recording plays, the passage being heard is highlighted in the transcript.
+- Windows: transcripts from a local speech model start a new paragraph after a longer pause.
 - Windows: longer pauses in speech are shown in the waveform.
 - Windows: add audio files with the plus above the list, or drop them on the window. They keep their name and are transcribed.
 - Windows: a deleted note can be brought back with "Undo" for a few seconds.

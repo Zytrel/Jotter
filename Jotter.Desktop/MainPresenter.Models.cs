@@ -252,9 +252,14 @@ public sealed partial class MainPresenter
 
         // The transcriber that really ran (the cloud or the local fallback) is noted for the transcript it made.
         TranscriptSource? used = null;
+        IReadOnlyList<TimedWord> words = [];   // an online service gives no times
         Exception? serviceError = null;   // why the local model stood in
         // The model and the device of the run itself, not of the settings: the helper may have gone over to the CPU.
-        void UsedLocal(TranscriptSource x) => used = x with { Model = WhisperTranscriber.Slug(s.Whisper.ActiveModel), Provider = s.Whisper.UsingGpu ? "GPU" : "CPU" };
+        void UsedLocal(TranscriptSource x)
+        {
+            used = x with { Model = WhisperTranscriber.Slug(s.Whisper.ActiveModel), Provider = s.Whisper.UsingGpu ? "GPU" : "CPU" };
+            words = s.Whisper.Words;
+        }
         ITranscriber local = new TrackedTranscriber(s.Whisper, new(false, "", modelId), UsedLocal);
         ITranscriber transcriber = local;
         // Used in place of the cloud service: noted as such, so that it can be told from a local transcript by choice.
@@ -265,7 +270,7 @@ public sealed partial class MainPresenter
             {
                 var ep = api.ToEndpoint(api.TranscribeProvider, true);
                 var cloud = new TrackedTranscriber(ApiTranscriber.Create(ep, settings.SpeechLanguage, report: Report),
-                    new(true, Jotter.Core.ApiProviders.Get(api.TranscribeProvider).Name, ep.Model.Length > 0 ? ep.Model : "default"), x => { used = x; redo.ServiceWorks(); });
+                    new(true, Jotter.Core.ApiProviders.Get(api.TranscribeProvider).Name, ep.Model.Length > 0 ? ep.Model : "default"), x => { used = x; words = []; redo.ServiceWorks(); });
                 transcriber = onlineOnly ? cloud : new FallbackTranscriber(cloud, fallback, w => { CloudFailed(false); Warn(w); }, policy, ex => serviceError = ex);
             }
             catch (Exception ex) when (!onlineOnly) { transcriber = fallback; Log.Error("API transcription is not usable", ex); CloudFailed(false); Warn("API transcription is not usable (" + ex.Message + "). Using local Whisper."); }
@@ -285,6 +290,7 @@ public sealed partial class MainPresenter
                 Normalize = settings.NormalizeAudio, Trim = settings.TrimSilence, Stars = stars,
                 // A transcript that waits for its title (collected run) keeps its own source: "used" is the one of the recording heard last.
                 HeardWith = () => used?.Encode(),
+                WordsHeard = () => words, WordTimes = wordTimes,
                 FinishingWith = source => { if (TranscriptSource.Decode(source) is { } by) used = by; },
                 TranscriptWritten = (txt, titled) =>
                 {

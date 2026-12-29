@@ -39,6 +39,7 @@ public sealed partial class MainPresenter
         sources = new(In("transcript-sources.json"));
         redo = new(In("cloud-redo.json"));
         noSpeech = new(In("no-speech.json") ?? NoSpeechMemory.DefaultFile);
+        wordTimes = new(In("word-times") ?? WordTimes.DefaultFolder);
         heardStore = new(In("heard.json") ?? HeardStore.DefaultFile);
         recordings = new(In("recording") ?? RecordingStore.DefaultDir);
         defaultFolder = In("Jotter") ?? DefaultFolder();

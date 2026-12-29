@@ -110,7 +110,7 @@ public static class ModelHost
                 (text, hung) => calls.GpuFailed(text, hung), gpu, r.CpuModel == null ? null : Enum.Parse<SpeechModel>(r.CpuModel),
                 (url, path, kind, c) => calls.Download(url, path, kind, c), (piece, first) => calls.TextHeard(piece, first));
             var text = await transcriber.TranscribeAsync(new MemoryStream(data), ct);
-            return new() { Op = "result", Text = text, UsingGpu = transcriber.UsingGpu, Model = transcriber.ActiveModel.ToString() };
+            return new() { Op = "result", Text = text, UsingGpu = transcriber.UsingGpu, Model = transcriber.ActiveModel.ToString(), Words = transcriber.Words };
         }
 
         public void Dispose() => transcriber?.DisposeAsync().AsTask().Wait();
