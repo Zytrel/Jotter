@@ -536,7 +536,7 @@ public class MainWindowTests(WpfApp app)
         Assert.Contains(folder, texts);
         Assert.True(Directory.Exists(folder));
         Assert.Equal((folder, false, true), (s.Saved().Folder, s.Saved().AutoTranscribe, s.Saved().AlphaNoticeShown));
-        Assert.Equal(folder, w.FolderText.Text);
+        Assert.EndsWith("Jotter", w.FolderText.Text);   // a long path is cut at its front
     });
 
     [Fact] public void The_passage_that_is_heard_is_marked_behind_the_text() => app.Run(async () =>
