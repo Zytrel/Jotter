@@ -126,7 +126,7 @@ public partial class MainWindow
     /// <summary>What was done and can be done with the audio: a line of text behind the date, or chips in the look "Modern".</summary>
     void ShowAudioLine()
     {
-        AudioText.Inlines.Clear();
+        AudioActions.Children.RemoveRange(0, AudioActions.Children.Count - 1);   // all but the restore button
         AudioChips.Children.Clear();
         AudioActions.Visibility = audioLine != null && !modern ? Visibility.Visible : Visibility.Collapsed;
         if (audioLine is not { } line) return;
@@ -145,13 +145,14 @@ public partial class MainWindow
         }
         foreach (var item in line.Items)
         {
-            AudioText.Inlines.Add(new System.Windows.Documents.Run("  ·  "));
             var text = new System.Windows.Documents.Run(item.Text);
-            if (item.Click is not { } click) { AudioText.Inlines.Add(text); continue; }
+            var entry = new TextBlock { TextWrapping = TextWrapping.Wrap };
+            AudioActions.Children.Insert(AudioActions.Children.Count - 1, entry);
+            if (item.Click is not { } click) { entry.Inlines.Add(text); continue; }
             var link = new System.Windows.Documents.Hyperlink(text) { TextDecorations = null, Cursor = System.Windows.Input.Cursors.Hand };
             link.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Accent");
             link.Click += (_, _) => click();
-            AudioText.Inlines.Add(link);
+            entry.Inlines.Add(link);
         }
         RestoreAudio.Visibility = line.CanRestore ? Visibility.Visible : Visibility.Collapsed;
     }

@@ -46,6 +46,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: the text above the progress bar stays readable when you switch between light and dark while Jotter is transcribing.
 - Windows: opening the window while Jotter is still starting no longer leads to the error "Object reference not set to an instance of an object".
 - Android: in an open note, the title and the transcript stay in place when the line about the audio processing gets its restore button.
+- Windows and Android: in an open note, the line about the audio processing no longer begins with a dot when it wraps.
 - Android: in the settings, a tap anywhere in a row works, also on the text: it turns a switch on or off, or opens the list of choices.
 - Android: the settings show that an API key is stored, as ****** with a line below, like on Windows.
 

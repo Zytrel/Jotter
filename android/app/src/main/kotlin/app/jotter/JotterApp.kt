@@ -34,7 +34,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import app.jotter.core.Panes
 import app.jotter.ui.GeminiCreditCard
 import app.jotter.ui.GoldText
@@ -875,23 +878,22 @@ private fun AudioLine(state: UiState, vm: MainViewModel, audioMark: String) {
                 leadingIcon = { Icon(Icons.Filled.Replay, null, Modifier.size(18.dp)) },
             )
         }
-    } else FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp), verticalArrangement = Arrangement.Center) {
-        items.forEachIndexed { i, (text, action) ->
-            if (i > 0) Text("  ·  ", style = style, color = muted, modifier = Modifier.align(Alignment.CenterVertically))
-            Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically) {
-                if (action == null) Text(text, style = style, color = muted)
-                else Text(
-                    text, style = style, color = if (state.audioBusy) muted else GoldText,
-                    modifier = Modifier.clickable(enabled = !state.audioBusy) { run(action) },
-                )
-                // Belongs to the last text, so that it never wraps into a line of its own.
-                if (i == items.lastIndex) Box(Modifier.size(AUDIO_SLOT), contentAlignment = Alignment.Center) {
-                    if (state.audioBusy) {
-                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Gold)
-                    } else if (audio?.canRestore == true) {
-                        IconButton(onClick = { vm.editAudio(null) }, modifier = Modifier.size(AUDIO_SLOT)) {
-                            Icon(Icons.Filled.Replay, stringResource(R.string.audio_restore), Modifier.size(18.dp), tint = muted)
-                        }
+    } else DotLine(items.size, Modifier.fillMaxWidth().padding(top = 2.dp)) { i ->
+        val (text, action) = items[i]
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val room = Modifier.weight(1f, fill = false)
+            if (action == null) Text(text, room, style = style, color = muted)
+            else Text(
+                text, style = style, color = if (state.audioBusy) muted else GoldText,
+                modifier = room.clickable(enabled = !state.audioBusy) { run(action) },
+            )
+            // Belongs to the last text, so that it never wraps into a line of its own.
+            if (i == items.lastIndex) Box(Modifier.size(AUDIO_SLOT), contentAlignment = Alignment.Center) {
+                if (state.audioBusy) {
+                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Gold)
+                } else if (audio?.canRestore == true) {
+                    IconButton(onClick = { vm.editAudio(null) }, modifier = Modifier.size(AUDIO_SLOT)) {
+                        Icon(Icons.Filled.Replay, stringResource(R.string.audio_restore), Modifier.size(18.dp), tint = muted)
                     }
                 }
             }
@@ -905,6 +907,48 @@ private fun AudioLine(state: UiState, vm: MainViewModel, audioMark: String) {
             confirmButton = { TextButton(onClick = { confirmOpen = false; vm.editAudio(pending, keepOriginal = true) }) { Text(stringResource(R.string.audio_edit_backup_yes)) } },
             dismissButton = { TextButton(onClick = { confirmOpen = false }) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+}
+
+/**
+ * Small entries in a line with a dot between them, wrapping where the room ends. A dot is only drawn between two entries on the
+ * same row, so no row begins or ends with one. [entry] emits exactly one element for its index.
+ */
+@Composable
+private fun DotLine(count: Int, modifier: Modifier = Modifier, entry: @Composable (Int) -> Unit) {
+    Layout(content = {
+        repeat(count) { entry(it) }
+        repeat(count - 1) { Text("  ·  ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }, modifier) { measurables, constraints ->
+        val parts = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        val entries = parts.take(count)
+        val dots = parts.drop(count)
+        val rows = mutableListOf<MutableList<Int>>()
+        var end = 0
+        entries.forEachIndexed { i, part ->
+            val next = if (i == 0) part.width else end + dots[i - 1].width + part.width
+            if (i == 0 || next > constraints.maxWidth) {
+                rows += mutableListOf(i)
+                end = part.width
+            } else {
+                rows.last() += i
+                end = next
+            }
+        }
+        val heights = rows.map { row -> row.maxOf { entries[it].height } }
+        val widest = rows.maxOfOrNull { row -> row.sumOf { entries[it].width } + row.drop(1).sumOf { dots[it - 1].width } } ?: 0
+        layout(constraints.constrainWidth(widest), constraints.constrainHeight(heights.sum())) {
+            var y = 0
+            rows.forEachIndexed { r, row ->
+                var x = 0
+                for (i in row) {
+                    // A dot that is not placed is not drawn.
+                    if (i != row.first()) dots[i - 1].let { it.placeRelative(x, y + (heights[r] - it.height) / 2); x += it.width }
+                    entries[i].let { it.placeRelative(x, y + (heights[r] - it.height) / 2); x += it.width }
+                }
+                y += heights[r]
+            }
+        }
     }
 }
 
@@ -927,11 +971,11 @@ private fun NoteDetail(
     val locale = LocalConfiguration.current.locales[0]
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val meta = remember(note?.recordedAt, note?.durationMs, locale) {
-        if (note == null) "" else listOfNotNull(
+        if (note == null) listOf("") else listOfNotNull(   // the empty line keeps its height
             DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale)
                 .format(Instant.ofEpochMilli(note.recordedAt).atZone(ZoneId.systemDefault())),
             note.durationMs?.let { formatDuration(it) },
-        ).joinToString("  ·  ")
+        )
     }
     val renameLabel = stringResource(R.string.rename)
     val transcriptLabel = stringResource(R.string.transcript)
@@ -947,11 +991,11 @@ private fun NoteDetail(
         }
         if (modern) {
             title(Modifier)
-            Text(meta, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = muted)
+            DotLine(meta.size, Modifier.padding(top = 4.dp)) { Text(meta[it], style = MaterialTheme.typography.bodySmall, color = muted) }
             AudioLine(state, vm, audioMark)
             Spacer(Modifier.size(12.dp))
         } else {
-            Text(meta, style = MaterialTheme.typography.bodySmall, color = muted)
+            DotLine(meta.size) { Text(meta[it], style = MaterialTheme.typography.bodySmall, color = muted) }
             AudioLine(state, vm, audioMark)
             title(Modifier.padding(top = 6.dp))
             Box(Modifier.padding(top = 14.dp, bottom = 14.dp).size(width = 40.dp, height = 2.dp).background(Gold))

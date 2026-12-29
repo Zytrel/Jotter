@@ -1623,7 +1623,7 @@ public class MainWindowTests(WpfApp app)
         s.Settings.BackupFolder = Path.Combine(s.Data, "originals");
         var w = await s.Start();
         w.NotesList.SelectedItem = name;
-        System.Windows.Documents.Hyperlink? Offer(string key) => w.AudioText.Inlines.OfType<System.Windows.Documents.Hyperlink>()
+        System.Windows.Documents.Hyperlink? Offer(string key) => w.AudioActions.Children.OfType<TextBlock>().SelectMany(t => t.Inlines).OfType<System.Windows.Documents.Hyperlink>()
             .FirstOrDefault(l => ((System.Windows.Documents.Run)l.Inlines.FirstInline).Text == Strings.Get(key));
         await Ui.Until(() => w.AudioActions.IsVisible && Offer("DenoiseNow") != null, "removing noise is offered");
         Offer("DenoiseNow")!.RaiseEvent(new RoutedEventArgs(System.Windows.Documents.Hyperlink.ClickEvent));
@@ -1642,6 +1642,51 @@ public class MainWindowTests(WpfApp app)
         Ui.Click(w.RestoreAudio);
         await Ui.Until(() => Offer("DenoiseNow") != null && w.AudioActions.IsEnabled, "the original is back");
         Assert.Equal(original, File.ReadAllBytes(path));
+    });
+
+    /// <summary>The dots stand between entries on the same row only, however wide the window is.</summary>
+    [Fact] public void No_row_above_the_title_begins_or_ends_with_a_dot() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist);
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        await Ui.Until(() => w.AudioActions.IsVisible, "the recording is measured", 30);
+        AudioActionItem Done(string key) => new(Strings.Get(key), null);
+        var (beside, below, wrapped) = (false, false, false);
+        AudioActionItem[] few = [Done("Normalized"), Done("Trimmed")], all = [Done("Declicked"), new(Strings.Get("DenoiseNow"), () => { }), .. few];
+        foreach (var items in new[] { few, all })
+        {
+            ((IMainView)w).ShowAudioActions(items, canRestore: true);
+            for (var width = 1500; width >= w.MinWidth; width -= 20)
+            {
+                w.Width = width;   // no wider than the screen, whatever is asked for
+                w.UpdateLayout();
+                Check(w.NoteLine); Check(w.AudioActions);
+                if (w.NoteLine.RowCount == 1 && !beside) { beside = true; Assert.Single(w.NoteLine.Dots); Picture(w, "audio-line-beside"); }
+                if (w.NoteLine.RowCount == 2 && w.AudioActions.RowCount == 1 && items == all && !below) { below = true; Assert.Empty(w.NoteLine.Dots); Picture(w, "audio-line-below"); }
+                if (w.AudioActions.RowCount > 1 && !wrapped) { wrapped = true; Assert.Empty(w.NoteLine.Dots); Picture(w, "audio-line-wrapped"); }
+            }
+        }
+        Assert.True(beside && below && wrapped, $"beside {beside}, below {below}, wrapped {wrapped}");
+
+        static void Check(DotLine line)
+        {
+            Rect Place(FrameworkElement e) => new(e.TranslatePoint(new Point(), line), e.RenderSize);
+            var all = line.Children.Cast<FrameworkElement>().Where(c => c.IsVisible).ToList();
+            var entries = all.Where(c => !DotLine.GetJoined(c)).Select(Place).ToList();
+            var found = 0;
+            for (var i = 1; i < entries.Count; i++)
+            {
+                var (a, b) = (entries[i - 1], entries[i]);
+                if (b.Left < a.Right) { Assert.Equal(0, b.Left, 1.0); continue; }   // a new row
+                found++;
+                Assert.Contains(line.Dots, d => d.X >= a.Right - 1 && d.X < b.Left && d.Y < a.Bottom && d.Y > a.Top - 2);
+            }
+            Assert.Equal(found, line.Dots.Count);
+            // The restore button never stands alone on a row.
+            foreach (var button in all.Where(DotLine.GetJoined).Select(Place)) Assert.True(button.Left >= entries[^1].Right - 1 && button.Top < entries[^1].Bottom);
+        }
     });
 
     [Fact] public void The_bin_of_the_recording_page_asks_first() => app.Run(async () =>

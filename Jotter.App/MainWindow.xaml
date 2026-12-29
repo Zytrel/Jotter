@@ -734,18 +734,19 @@
                 <TextBlock x:Name="RetranscribeText" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
-            <WrapPanel VerticalAlignment="Center" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource Muted}">
-              <TextBlock x:Name="MetaText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-              <WrapPanel x:Name="AudioActions" Visibility="Collapsed">
-                <TextBlock x:Name="AudioText" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                <Button x:Name="RestoreAudio" Style="{StaticResource IconButton}" Width="24" Height="24" Margin="4,0,0,0"
+            <!-- When it was recorded, and what was done with the audio: beside it, or on rows of its own where the room ends. -->
+            <local:DotLine x:Name="NoteLine" VerticalAlignment="Center" DotBrush="{DynamicResource Muted}" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource Muted}">
+              <TextBlock x:Name="MetaText" TextTrimming="CharacterEllipsis"/>
+              <!-- The texts stand before the button (see ShowAudioLine). -->
+              <local:DotLine x:Name="AudioActions" DotBrush="{DynamicResource Muted}" Visibility="Collapsed">
+                <Button x:Name="RestoreAudio" local:DotLine.Joined="True" Style="{StaticResource IconButton}" Width="24" Height="24" Margin="4,0,0,0"
                         Visibility="Collapsed" Click="RestoreAudio_Click">
                   <Path Width="14" Height="14" Stroke="{Binding Foreground, ElementName=RestoreAudio}" StrokeThickness="1.4"
                         StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                         Data="M2,5 A5,5 0 1 1 2.4,10.2 M2,1.8 V5 H5.2"/>
                 </Button>
-              </WrapPanel>
-            </WrapPanel>
+              </local:DotLine>
+            </local:DotLine>
           </DockPanel>
           <!-- The title is edited in place: Enter or the button behind it renames the note, Esc cancels. The box is only as wide as its text (see FitTitle). -->
           <DockPanel x:Name="TitleRow" Grid.Row="1" Margin="0,12,0,0" LastChildFill="False" SizeChanged="TitleRow_SizeChanged">
