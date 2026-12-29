@@ -444,6 +444,7 @@
     <string name="way_none_note">Nur aufnehmen.</string>
     <string name="filter_all">Alle</string>
     <string name="filter_long">Lange</string>
+    <string name="long_only">Aufnahmen ab 2 Minuten</string>
     <string name="transcribing">Wird transkribiert …</string>
     <string name="transcription_failed">Transkription fehlgeschlagen</string>
     <string name="try_again">Erneut</string>

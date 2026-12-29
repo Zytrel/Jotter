@@ -449,7 +449,7 @@ private fun EmptyList(state: UiState, loading: Boolean, unreadOnly: Boolean, sta
 private const val WORKING_AFTER_MS = 300L
 /** A quick refresh still shows its rings for a moment. */
 private const val REFRESH_SHOWN_MS = 700L
-/** From this length on a recording counts as long (filter "Long" of the modern look). */
+/** From this length on a recording counts as long (filter ">2m", "Long" in the modern look). */
 private const val LONG_MS = 120_000L
 
 /** How to star a recording; the star in the sentence is drawn as the button looks. */

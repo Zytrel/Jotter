@@ -8,6 +8,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Jotter.Local;
 using Jotter.Tests;
+using AutomationProperties = System.Windows.Automation.AutomationProperties;
 
 namespace Jotter.App.Tests;
 
@@ -98,7 +99,7 @@ public class MainWindowTests(WpfApp app)
         Assert.Contains(Ui.Texts(s.Row(Milk)), t => t.Contains("Buy milk"));
         Assert.Contains(Ui.Texts(s.Row(Dentist)), t => t.Contains("Dentist call"));
         Assert.All(new[] { w.CpuLight, w.GpuLight, w.CloudLight }, light => Assert.False(string.IsNullOrEmpty(light.ToolTip as string)));
-        Assert.Equal(Strings.Get("UnreadCount", 0), w.UnreadFilter.Content);
+        Assert.Equal(Strings.Get("UnreadCount", 0), AutomationProperties.GetName(w.UnreadFilter));
     });
 
     [Fact] public void Without_a_folder_the_window_says_what_to_do() => app.Run(async () =>
@@ -364,16 +365,16 @@ public class MainWindowTests(WpfApp app)
         using var s = new Session(app);
         s.Note(Dentist);
         var w = await s.Start();
-        Assert.Equal(Strings.Get("UnreadCount", 0), w.UnreadFilter.Content);   // what is there at the first look is not new
+        Assert.Equal(Strings.Get("UnreadCount", 0), AutomationProperties.GetName(w.UnreadFilter));   // what is there at the first look is not new
         s.Note(Milk);
         Ui.Click(w.DriveRefresh);
         await Ui.Until(() => s.Listed().SequenceEqual([Milk, Dentist]), "the new note is listed");
-        await Ui.Until(() => Equals(w.UnreadFilter.Content, Strings.Get("UnreadCount", 1)), "the new note counts as unread");
+        await Ui.Until(() => Equals(AutomationProperties.GetName(w.UnreadFilter), Strings.Get("UnreadCount", 1)), "the new note counts as unread");
         Ui.Click(w.UnreadFilter);
         Assert.True(w.UnreadFilter.IsChecked);
         Assert.Equal([Milk], s.Listed());
         w.NotesList.SelectedItem = Milk;
-        Assert.Equal(Strings.Get("UnreadCount", 0), w.UnreadFilter.Content);
+        Assert.Equal(Strings.Get("UnreadCount", 0), AutomationProperties.GetName(w.UnreadFilter));
     });
 
     // ---- Stars, deleting, renaming ----
@@ -409,6 +410,66 @@ public class MainWindowTests(WpfApp app)
         Assert.Equal([Dentist], s.Listed());
         Ui.Click(w.StarFilter);
         Assert.Equal([Milk, Dentist], s.Listed());
+    });
+
+    [Fact] public void The_long_filter_behind_the_star_shows_long_notes_only() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist); s.Note(Milk);
+        var w = await s.Start();
+        Assert.Equal(Strings.Get("FilterLongTip"), w.LongFilter.ToolTip);
+        double Left(UIElement e) => e.TranslatePoint(new Point(), w).X;
+        Assert.True(Left(w.StarFilter) < Left(w.LongFilter) && Left(w.LongFilter) < Left(w.AddAudioBtn));
+        await Ui.Until(() => NoteRows.Durations.ContainsKey(Dentist) && NoteRows.Durations.ContainsKey(Milk), "the lengths are read");
+        NoteRows.Durations[Dentist] = TimeSpan.FromMinutes(2);
+        Ui.Click(w.LongFilter);
+        Assert.True(w.LongFilter.IsChecked);
+        Assert.Equal([Dentist], s.Listed());
+        // Together with the star: both have to be true.
+        Ui.Click(w.StarFilter);
+        Assert.Empty(s.Listed());
+        Ui.Click(w.StarFilter);
+        // It is the same filter as the chip of the look "Modern".
+        Assert.True(w.LongChip.IsChecked);
+        Ui.Click(w.LongFilter);
+        Assert.Equal([Milk, Dentist], s.Listed());
+    });
+
+    [Fact] public void The_head_of_the_list_cuts_nothing_off() => app.Run(async () =>
+    {
+        foreach (var (theme, language) in new[] { ("dark", "de"), ("light", "en") })
+        {
+            using var s = new Session(app);
+            (s.Settings.Theme, s.Settings.UiLanguage) = (theme, language);
+            Theme.Apply(theme); Strings.Language = language;
+            s.Note(Dentist); s.Note(Milk);
+            var w = await s.Start();
+            foreach (var unread in new[] { 3, 128 })
+                foreach (var width in new[] { 260.0, 340, 460 })
+                {
+                    w.ListColumn.Width = new GridLength(width);
+                    ((IMainView)w).ShowListHeader(unread, false);
+                    w.UpdateLayout();
+                    var parts = new FrameworkElement[] { w.ListHeader, w.CountText, w.UnreadFilter, w.StarFilter, w.LongFilter, w.AddAudioBtn }.Where(e => e.IsVisible).ToList();
+                    for (var i = 0; i < parts.Count; i++)
+                    {
+                        var left = parts[i].TranslatePoint(new Point(), w.ListHead).X;
+                        var end = i + 1 < parts.Count ? parts[i + 1].TranslatePoint(new Point(), w.ListHead).X : w.ListHead.ActualWidth;
+                        Assert.True(left >= 0 && left + parts[i].ActualWidth <= end + 0.5, $"{parts[i].Name} at {width}, {unread} unread, {language}");
+                    }
+                    // Neither text is cut: each has the width it asks for without a limit.
+                    foreach (var text in new[] { w.ListHeader, w.UnreadText }.Where(t => t.IsVisible))
+                    {
+                        var free = new TextBlock { Text = text.Text, FontFamily = text.FontFamily, FontSize = text.FontSize, FontWeight = text.FontWeight };
+                        free.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                        Assert.True(text.ActualWidth >= free.DesiredSize.Width - 0.5, $"\"{text.Text}\" at {width}, {language}");
+                    }
+                    Assert.Equal(width > 260, w.ListHeader.IsVisible);
+                    if (width == 460) Assert.Equal(Strings.Get("UnreadCount", unread), w.UnreadText.Text);
+                    if (width == 340) Assert.Equal(unread.ToString(), w.UnreadText.Text);
+                    if (unread == 3) Picture(w, $"list-head-{theme}-{width}");
+                }
+        }
     });
 
     [Fact] public void A_star_protects_a_note_from_deleting() => app.Run(async () =>

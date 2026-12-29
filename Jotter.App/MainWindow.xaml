@@ -222,7 +222,7 @@
       </Setter>
     </Style>
 
-    <!-- Filter pill in the list header ("Unread 3"): outlined, gold outline while on. -->
+    <!-- Filter pill in the list header ("Unread 3", ">2m"): outlined, gold outline while on. -->
     <Style x:Key="PillToggle" TargetType="ToggleButton">
       <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -231,10 +231,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="ToggleButton">
             <Border x:Name="B" Height="26" Padding="10,0" CornerRadius="13" BorderThickness="1" BorderBrush="{DynamicResource Line}" Background="Transparent">
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Ellipse Width="7" Height="7" Fill="{DynamicResource Gold}" Margin="0,1,6,0" VerticalAlignment="Center"/>
-                <ContentPresenter VerticalAlignment="Center"/>
-              </StackPanel>
+              <ContentPresenter VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
@@ -628,20 +625,26 @@
         <Grid>
         <Grid x:Name="ListContent">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-          <DockPanel x:Name="ListHead" Margin="20,14,16,6">
+          <DockPanel x:Name="ListHead" Margin="20,14,16,6" SizeChanged="ListHead_SizeChanged">
             <Button x:Name="AddAudioBtn" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="26" Height="26" Margin="6,0,0,0" Click="AddAudio_Click">
               <Path x:Name="AddAudioShape" Stroke="{Binding Foreground, ElementName=AddAudioBtn}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M6,0.8 V11.2 M0.8,6 H11.2"/>
             </Button>
-            <!-- The filters of the look "Modern". "Unread" and "Starred" are the two of the look "Classic" in another shape. -->
+            <!-- The filters of the look "Modern": those of the look "Classic" in another shape. -->
             <WrapPanel x:Name="Chips" Margin="0,0,0,-7" Visibility="{DynamicResource ModernOnly}">
               <ToggleButton x:Name="AllChip" Style="{StaticResource FilterChip}" IsChecked="True" Click="AllChip_Click"/>
               <ToggleButton x:Name="UnreadChip" Style="{StaticResource FilterChip}" IsChecked="{Binding IsChecked, ElementName=UnreadFilter}" Click="Chip_Click"/>
               <ToggleButton x:Name="StarredChip" Style="{StaticResource FilterChip}" IsChecked="{Binding IsChecked, ElementName=StarFilter}" Click="Chip_Click"/>
-              <ToggleButton x:Name="LongChip" Style="{StaticResource FilterChip}" Click="Chip_Click"/>
+              <ToggleButton x:Name="LongChip" Style="{StaticResource FilterChip}" IsChecked="{Binding IsChecked, ElementName=LongFilter}" Click="Chip_Click"/>
             </WrapPanel>
+            <ToggleButton x:Name="LongFilter" DockPanel.Dock="Right" Style="{StaticResource PillToggle}" Visibility="{DynamicResource ClassicOnly}" Margin="6,0,0,0" Content="&gt;2m" Click="ListFilter_Click"/>
             <ToggleButton x:Name="StarFilter" DockPanel.Dock="Right" Style="{StaticResource StarToggle}" Visibility="{DynamicResource ClassicOnly}" Margin="6,0,0,0" Click="ListFilter_Click"/>
-            <ToggleButton x:Name="UnreadFilter" DockPanel.Dock="Right" Style="{StaticResource PillToggle}" Visibility="{DynamicResource ClassicOnly}" Margin="8,0,0,0" Click="ListFilter_Click"/>
-            <!-- In a narrow list the heading is cut short, not the number. -->
+            <ToggleButton x:Name="UnreadFilter" DockPanel.Dock="Right" Style="{StaticResource PillToggle}" Visibility="{DynamicResource ClassicOnly}" Margin="8,0,0,0" Click="ListFilter_Click">
+              <StackPanel Orientation="Horizontal">
+                <Ellipse Width="7" Height="7" Fill="{DynamicResource Gold}" Margin="0,1,6,0" VerticalAlignment="Center"/>
+                <TextBlock x:Name="UnreadText"/>
+              </StackPanel>
+            </ToggleButton>
+            <!-- What gives way in a narrow list says FitListHead. -->
             <DockPanel HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="{DynamicResource ClassicOnly}">
               <TextBlock x:Name="CountText" DockPanel.Dock="Right" FontSize="12" Margin="8,0,0,0" Foreground="{DynamicResource Muted}"/>
               <TextBlock x:Name="ListHeader" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}"/>

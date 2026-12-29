@@ -6,7 +6,6 @@ import androidx.compose.material3.HorizontalDivider
 import app.jotter.ui.RecordButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Description
@@ -409,7 +408,7 @@ fun JotterApp(vm: MainViewModel) {
                 onAll = { filter { unreadOnly = false; starredOnly = false; longOnly = false } },
                 sort = sort,
                 onSort = { sort = it },
-                short = Panes.shortFilters(paneWidth?.value?.toInt() ?: windowWidth, LocalDensity.current.fontScale),
+                listWidth = paneWidth ?: windowWidth.dp,
                 inPane = paneWidth != null,
                 backClears = screen == Screen.Main,
             )
@@ -424,7 +423,7 @@ fun JotterApp(vm: MainViewModel) {
                 FolderHints(state, onSettings = { page = SettingsPage.Files; stored = Screen.SettingsPage })
                 NotesList(
                     state, vm, listLoading, query, sort, listState,
-                    unreadOnly, starredOnly, longOnly && modern,   // only the modern look has this filter
+                    unreadOnly, starredOnly, longOnly,
                     keepKey = state.selectedKey.takeIf { panes && keepOpen },
                     inPane = panes,
                     selectedKey = if (shown == Screen.Detail) detail.selectedKey else null,
