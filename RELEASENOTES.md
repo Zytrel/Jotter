@@ -6,15 +6,6 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
-## Unreleased
-
-### New
-
-- Windows: "Benchmark…" (Settings > Transcription) shows how fast each downloaded speech model is on this PC, on the graphics card and on the CPU, and which ones are too big for the card.
-- Windows: Whisper Large v3 can be chosen as the local speech model, for graphics cards from 6 GB.
-- Android: Jotter looks for new versions by itself and can install them (Settings, Updates), with the same options as on Windows. Android has to allow it once.
-- Watch: The phone app can send a new version of the watch app to the watch. It installs there from Wear OS 4 on.
-
 ## 1.3.0-Alpha1 (2026-12-29)
 
 ### New
@@ -37,6 +28,10 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: longer pauses in speech are shown in the waveform.
 - Windows: add audio files with the plus above the list, or drop them on the window. They keep their name and are transcribed.
 - Windows: a deleted note can be brought back with "Undo" for a few seconds.
+- Windows: "Benchmark…" (Settings > Transcription) shows how fast each downloaded speech model is on this PC, on the graphics card and on the CPU, and which ones are too big for the card.
+- Windows: Whisper Large v3 can be chosen as the local speech model, for graphics cards from 6 GB.
+- Android: Jotter looks for new versions by itself and can install them (Settings, Updates), with the same options as on Windows. Android has to allow it once.
+- Watch: The phone app can send a new version of the watch app to the watch. It installs there from Wear OS 4 on.
 
 ### Changed
 

@@ -222,6 +222,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         Log.Info($"Loading Whisper model {Path.GetFileName(modelPath)} ({SizeOf(modelPath)}), requested device: {(useGpu ? "GPU" : "CPU")}");
+        if (!IsParakeet(type)) WhisperVulkan.Prepare();
         // Flash attention is switched off explicitly: it is the least tested path on older GPUs (Parakeet has no such option).
         factory = WhisperFactory.FromPath(modelPath, IsParakeet(type)
             ? new WhisperFactoryOptions { UseGpu = useGpu, ModelFamily = WhisperModelFamily.Parakeet }

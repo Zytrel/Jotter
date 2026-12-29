@@ -9,7 +9,7 @@ Jotter is licensed under the GNU General Public License, version 3 or (at your o
 | Component | License | Link |
 | --- | --- | --- |
 | Whisper.net 1.9.6 | MIT | https://github.com/sandrohanea/whisper.net |
-| Whisper.net.Runtime, Whisper.net.Runtime.Vulkan, Whisper.net.Runtime.Parakeet and Whisper.net.Runtime.Parakeet.Vulkan (native whisper.cpp / ggml builds, Windows x64 CPU and Vulkan) | MIT | https://github.com/sandrohanea/whisper.net |
+| Whisper.net.Runtime, Whisper.net.Runtime.Vulkan (1.9.0), Whisper.net.Runtime.Parakeet and Whisper.net.Runtime.Parakeet.Vulkan (native whisper.cpp / ggml builds, Windows x64 CPU and Vulkan) | MIT | https://github.com/sandrohanea/whisper.net |
 | whisper.cpp / ggml (inside the runtimes above) | MIT | https://github.com/ggml-org/whisper.cpp |
 | LLamaSharp 0.25.0 | MIT | https://github.com/SciSharp/LLamaSharp |
 | LLamaSharp.Backend.Cpu and LLamaSharp.Backend.Vulkan (native llama.cpp builds) | MIT | https://github.com/SciSharp/LLamaSharp |
