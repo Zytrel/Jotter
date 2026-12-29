@@ -94,10 +94,12 @@ public sealed partial class MainPresenter
         set
         {
             if (value && !scanningFlag) { lights.ResetFailures(); curIndex = curTotal = 0; trayWork = null; }   // a new run: forget the failures and the counts of the last one
-            if (value) ReleaseAudioProbes();   // a run renames and rewrites recordings: nothing of ours may hold them open
             bool started = value && !scanningFlag, ended = scanningFlag && !value;
             if (value != scanningFlag) syncOnly = false;   // whoever starts a run says so if it only syncs
             scanningFlag = value;
+            // A run renames and rewrites recordings: nothing of ours may hold them open. Only now that the run counts as started:
+            // while this waits, Windows lets the window handle messages (opening it, a timer), and those would start a second run.
+            if (value) ReleaseAudioProbes();
             if (!value) lights.Activity = null;
             // The end of a run also changes the status text: "off" instead of "idle" when Auto-transcribe was switched off meanwhile.
             if (ended) UpdateHeader(); else UpdateLights();
@@ -166,10 +168,10 @@ public sealed partial class MainPresenter
             return;
         }
         if (modelLoadBlocked) return;   // the model could not be loaded: no new attempt for every folder change, only after Retry, the refresh button or a settings change
+        runCts = new CancellationTokenSource();   // first: switching Auto-transcribe off or closing can come in while the next line waits
         scanning = true;
         syncOnly = true;   // until ScanCoreAsync finds recordings to process
         runWorked = syncWanted = uploadsHeld = heldForNext = false;   // what was left for a run is taken up by this one
-        runCts = new CancellationTokenSource();
         string? driveWarning = null;
         try
         {
@@ -182,7 +184,7 @@ public sealed partial class MainPresenter
                 Log.Error("Scan failed", ex);
                 ShowStrip(false);
                 retryAction = () => _ = ScanAndProcessAsync();
-                FinishStrip(1, ex.Message, Array.Empty<string>());
+                FinishStrip(1, Said(ex), Array.Empty<string>());
             }
             // Then the results (renamed audio, transcripts, removals) back. Most runs find nothing to do (this also runs every
             // 2 minutes for Drive): a second sync right after the first would only ask Drive for the same list again.
@@ -303,7 +305,7 @@ public sealed partial class MainPresenter
             onStart: (index, total, path) => { BeginDraft(curPath = path); curIndex = index; curTotal = total; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Transcribing)); },
             onNewProcessed: _ => { if (!IsVisible) { hiddenProcessed++; SetBadge(true); } },
             onError: _ => MarkFailed(),
-            afterEach: () => FinishDraft(curPath, () => RefreshList()),
+            afterEach: () => FinishDraft(curPath, () => RefreshList()), say: Said,
             collect: svc.Collect,
             onFinishStart: (index, total, path) => { curPath = path; curIndex = index; curTotal = total; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Titling)); },
             kept: heardStore); }
@@ -491,7 +493,7 @@ public sealed partial class MainPresenter
         catch (Exception ex) when (ex is not ModelLoadException && !File.Exists(audio) && Directory.Exists(folder)) { Log.Info($"Re-transcribe dropped, the recording was deleted meanwhile ({ex.Message}): {audio}"); }
         catch (Exception ex)
         {
-            errors = 1; lastError = Strings.Get("RetranscribeFailed", ex.Message); MarkFailed();
+            errors = 1; lastError = Strings.Get("RetranscribeFailed", Said(ex)); MarkFailed();
             Log.Error("Re-transcribe failed for " + audio, ex);
         }
         finally

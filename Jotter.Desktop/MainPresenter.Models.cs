@@ -113,6 +113,9 @@ public sealed partial class MainPresenter
     /// <summary>An error or warning as the strip shows it: an empty Google account in plain words instead of Google's answer.</summary>
     static string Plain(string message) => CloudFailures.NoGeminiCredit(message) ? Strings.Get("GeminiCreditTitle") : message;
 
+    /// <summary>An error for the user: a mistake in Jotter itself by its kind and place, because its message ("Object reference not set...") says nothing.</summary>
+    static string Said(Exception ex) => ProgramError.Describe(ex) is { } where ? Strings.Get("ProgramError", where) : ex.Message;
+
     /// <summary>Asks whether a damaged/unloadable model file may be deleted and downloaded again. Runs on the UI thread.</summary>
     Task<bool> AskRepair(string path, string reason)
     {

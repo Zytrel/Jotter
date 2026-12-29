@@ -344,6 +344,7 @@ public static class Strings
         ["PhaseTitling"] = ("Creating title and renaming {0}/{1}", "Erstelle Titel und benenne um {0}/{1}"),
         ["FirstStartHint"] = ("First start: the models are downloaded once. This can take a few minutes, please keep the app open.", "Erster Start: Die Modelle werden einmalig geladen. Das kann einige Minuten dauern, bitte die App geöffnet lassen."),
         ["DoneWithErrors"] = ("Finished with {0} error(s). Last: {1}", "Fertig mit {0} Fehler(n). Zuletzt: {1}"),
+        ["ProgramError"] = ("Jotter made a mistake ({0}). Details are in the log.", "In Jotter ist ein Programmfehler aufgetreten ({0}). Details stehen im Log."),
         ["OpenLog"] = ("Open log file", "Logdatei öffnen"),
         ["ApiNotice"] = ("Privacy: if you enable an API backend, the audio (transcription) or the transcript text (titles and corrections) is sent to that provider. By default everything stays on this PC.", "Datenschutz: Wenn du ein API-Backend einschaltest, wird das Audio (Transkription) bzw. der Transkripttext (Titel und Korrekturen) an diesen Anbieter gesendet. Standardmäßig bleibt alles auf diesem PC."),
         ["ApiEndpoint"] = ("Endpoint URL", "Endpunkt-URL"),
