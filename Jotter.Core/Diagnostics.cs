@@ -119,6 +119,11 @@ public static class ModelDownloader
                 }
             }
         }
+        catch (Exception ex) when (ct.IsCancellationRequested && ex is not OperationCanceledException)
+        {
+            DeletePartial(tmp);
+            throw new OperationCanceledException(ex.Message, ex, ct);   // cancelled while the connection broke: that is no failure
+        }
         catch
         {
             DeletePartial(tmp);

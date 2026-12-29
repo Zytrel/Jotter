@@ -16,7 +16,7 @@ cases for those rules as data. Both test suites read them and must give the same
 | `annotations.json` | `SharedCoreTests.Annotation_rules` | `SharedCoreTest.annotationRules` |
 | `titles.json` | `SharedCoreTests.Title_rules` | `SharedCoreTest.titleRules` |
 | `audio.json` | `SharedCoreTests.Audio_rules` | `SharedCoreTest.audioRules` |
-| `listening.json` | `SharedCoreTests.Listening_rules` | (none yet) |
+| `listening.json` | `SharedCoreTests.Listening_rules` | `SharedCoreTest.listeningRules` |
 | `transcript-docs.json` | `SharedDocsTests` | `SharedDocsTest` |
 | `drive-sync.json` | `SharedDriveSyncTests.Drive_sync` | `SharedDriveSyncTest.driveSync` |
 

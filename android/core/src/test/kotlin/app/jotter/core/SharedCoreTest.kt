@@ -13,6 +13,7 @@ import app.jotter.core.SharedCases.signal
 import app.jotter.core.SharedCases.str
 import app.jotter.core.SharedCases.strings
 import app.jotter.core.SharedCases.time
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.DynamicTest
@@ -140,6 +141,26 @@ class SharedCoreTest {
             "freeName" -> NoteIds.freeName(str(c["name"])!!, strings(c["taken"]).map { it.lowercase() }.toSet()).let { assertEquals(str(expect(c, it)), it) }
             "transcriptName" -> NoteIds.transcriptName(str(c["audio"])!!).let { assertEquals(str(expect(c, it)), it) }
             "isTranscript" -> NoteIds.isTranscript(str(c["name"])!!).let { assertEquals(bool(expect(c, it)), it) }
+            else -> fail("Unknown section $section")
+        }
+    }
+
+    @TestFactory fun listeningRules(): List<DynamicTest> = SharedCases.tests("listening.json", "pauses", "paragraphs", "follow", "timedWords") { section, c ->
+        fun words() = c.getValue("words").jsonArray.map { TimedWord(int(it.jsonArray[0]), str(it.jsonArray[1])!!) }
+        // A pause ends before its second number, as on Windows.
+        fun ranges(e: JsonElement) = e.jsonArray.map { int(it.jsonArray[0]) until int(it.jsonArray[1]) }
+        when (section) {
+            "pauses" -> Pauses.find(signal(c["levels"])).let { found -> assertEquals(ranges(expect(c, found.map { it.first to it.last + 1 })), found) }
+            "paragraphs" -> Pauses.paragraphs(str(c["text"])!!, words(), ranges(c.getValue("pauses"))).let { assertEquals(str(expect(c, it)), it) }
+            "follow" -> {
+                val text = str(c["text"])!!
+                TextFollow(text, words(), long(c["duration"])).at(int(c["at"]))?.let { text.substring(it) }.let { assertEquals(str(expect(c, it)), it) }
+            }
+            "timedWords" -> {
+                val tokens = c.getValue("tokens").jsonArray.map { it.jsonArray }
+                val joined = timedWords(tokens.map { str(it[0])!! }.toTypedArray(), tokens.map { double(it[1]).toFloat() }.toFloatArray(), int(c["offset"])).map { it.startMs to it.word }
+                assertEquals(expect(c, joined).jsonArray.map { int(it.jsonArray[0]) to str(it.jsonArray[1])!! }, joined)
+            }
             else -> fail("Unknown section $section")
         }
     }

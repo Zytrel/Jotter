@@ -80,6 +80,14 @@ public class DownloadRetryTests : IDisposable
         Assert.Equal(File3, File.ReadAllBytes(Target));
     }
 
+    [Fact] public async Task Cancel_while_the_connection_breaks_is_no_failure()
+    {
+        using var cancel = new CancellationTokenSource();
+        var server = new Server((_, _) => { cancel.Cancel(); throw new HttpRequestException("connection reset"); });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Fetch(server, cancel.Token));
+        Assert.Empty(Directory.GetFiles(dir));
+    }
+
     [Fact] public async Task Cancel_ends_a_pause_at_once()
     {
         using var cancel = new CancellationTokenSource(200);
