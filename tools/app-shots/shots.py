@@ -162,6 +162,36 @@ def function():
 
 
 
+def undo():
+    """Deleting by swipe and Undo, with and without system animations, alone in the list and among others, in both styles."""
+    notes = sorted(os.listdir("/tmp/notes"))
+    for look in ("classic", "modern"):
+        for scale in ("1", "0"):
+            for many in (False, True):
+                k = f"u-{look}-anim{scale}-{'many' if many else 'one'}"
+                adb(f"am force-stop {APP}")
+                for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+                    adb(f"settings put global {s} {scale}")
+                adb(f"rm -rf {FOLDER}/*")
+                for f in notes:
+                    if names[0] in f or many and names[1] in f or many and names[2] in f:
+                        sh([ADB, "push", "/tmp/notes/" + f, FOLDER + "/" + f])
+                adb(f"chown -R {uid} {FOLDER}", check=False)
+                prefs("jotter_welcome", '<boolean name="done" value="true" />')
+                prefs("jotter_settings", f'<string name="look">{look}</string><string name="theme">light</string><int name="levels" value="2" />')
+                adb(f"am start -W -n {APP}/.MainActivity"); time.sleep(6)
+                b = next(b for t, d, b in nodes() if t == NOTES[0][2]); y = (b[1] + b[3]) // 2
+                adb(f"input swipe 900 {y} 150 {y} 500"); time.sleep(1.5)
+                b = [b for t, d, b in nodes() if t == "Löschen"][-1]
+                adb(f"input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}")
+                time.sleep(0.7); shot(k + "-a"); time.sleep(0.9); shot(k + "-b")
+                adb("input tap 897 2216"); time.sleep(1.5); shot(k + "-c"); time.sleep(4)
+                print("UNDO", k, len([f for f in files() if NOTES[0][2] in f]), flush=True)
+                adb(f"input swipe 900 {y} 150 {y} 500"); time.sleep(1.5); tap("Löschen", last=True); time.sleep(6)
+                print("GONE", k, len([f for f in files() if NOTES[0][2] in f]), flush=True)
+    print("CRASH", adb("logcat -d -b crash", check=False).decode(errors="replace")[:4000])
+
+
 def pictures():
     for look in ("modern", "classic"):
         for theme in ("light", "dark"):
@@ -196,7 +226,7 @@ def pictures():
                 print("CRASH", k, crash[:4000])
 
 
-{"pictures": pictures, "function": function}[sys.argv[1]]()
+{"pictures": pictures, "function": function, "undo": undo}[sys.argv[1]]()
 for f in sorted(os.listdir(OUT)):
     p = f"{OUT}/{f}"
     subprocess.run(["pngquant", "--force", "--output", p, "--quality", "85-100", p])

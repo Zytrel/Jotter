@@ -5,7 +5,7 @@ on:
     branches: [claude/project-thread-h2jv5s]
 
 concurrency:
-  group: app-shots
+  group: app-shots-${{ github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [pictures, function]
+        what: [undo]
     env:
       ANDROID_AVD_HOME: /home/runner/avd
     steps:
