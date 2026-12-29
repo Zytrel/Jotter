@@ -100,8 +100,8 @@ public class MainPresenterTests : IDisposable
     // ---- One run at a time ----
 
     /// <summary>
-    /// The start of a run waits for the lengths that are being read. Under Windows, the window goes on handling messages during
-    /// that wait (Jotter.App.Tests shows it with the real dispatcher): opening the window right then started a second run next to
+    /// The start of a run waits for the lengths that are being read. Under Windows, a click on the tray icon still arrives during
+    /// that wait (Jotter.App.Tests shows it with the real icon): opening the window right then started a second run next to
     /// the first, and whichever ended first took the other's cancel token away ("Object reference not set...").
     /// </summary>
     [Fact] public void Opening_the_window_while_a_run_starts_does_not_start_a_second_one() => ui.Run(async () =>

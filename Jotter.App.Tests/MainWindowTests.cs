@@ -26,7 +26,7 @@ public class MainWindowTests(WpfApp app)
 
     // ---- One run at a time ----
 
-    /// <summary>The same as in MainPresenterTests, with the real dispatcher: it handles messages while the start of a run waits.</summary>
+    /// <summary>The same as in MainPresenterTests, with the real tray icon: Windows delivers a click on it even while the start of a run waits.</summary>
     [Fact] public void Opening_the_window_while_a_run_starts_does_not_start_a_second_one() => app.Run(async () =>
     {
         using var s = new Session(app);
@@ -40,23 +40,36 @@ public class MainWindowTests(WpfApp app)
         var p = view.Presenter = new MainPresenter(view, platform, new WpfUiThread(ui), s.Settings, s.Data,
             (_, history) => new DriveClient(_ => gate.Task, new HttpClient(new Offline())) { AudioHistory = history });
         p.Init();
+        using var tray = new NotifyIconTray();
+        tray.Activated += p.ShowFromTray;
+        var trayWindow = TrayWindow(tray);
         var openedMeanwhile = false;
         platform.Player.Reading = () =>
         {
             platform.Player.Reading = null;
             Thread.Sleep(300);   // the run starts and waits for this
-            ui.BeginInvoke(p.ShowFromTray);
+            SendNotifyMessage(trayWindow, 0x0400 + 1024, 0, 0x0202);   // what the taskbar sends for a left click
             Thread.Sleep(700);
             openedMeanwhile = view.IsVisible;
         };
         var start = p.LoadedAsync();
-        Assert.True(openedMeanwhile, "The dispatcher did nothing while the start of the run waited: this test shows nothing any more");
+        Assert.True(openedMeanwhile, "The click did not arrive while the start of the run waited: this test shows nothing any more");
         Assert.Equal(1, view.DriveSyncs);
         gate.SetResult("token");
         await start;
         Assert.DoesNotContain(view.Strip, x => x.StartsWith("problem"));
         p.Closed();
     });
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendNotifyMessageW")]
+    static extern bool SendNotifyMessage(nint window, uint message, nint wParam, nint lParam);
+
+    /// <summary>The hidden window of the tray icon, which the taskbar tells about clicks. Windows Forms keeps it to itself.</summary>
+    static nint TrayWindow(NotifyIconTray tray)
+    {
+        var icon = Ui.Field<System.Windows.Forms.NotifyIcon>(tray, "icon");
+        return Ui.Field<System.Windows.Forms.NativeWindow>(icon, "_window").Handle;
+    }
 
     sealed class Offline : HttpMessageHandler
     {
