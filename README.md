@@ -56,7 +56,7 @@ The **Android app** in [`android/`](android) (dark or light UI, one list of note
 
 - Windows x64. The installer includes the .NET runtime; only a self-built or zipped version needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
 - Optional, for GPU speed: a graphics card with a current driver (nothing else to install; otherwise Whisper runs on the CPU)
-- The first run downloads the Whisper model (by default chosen from your graphics card's video memory, e.g. "small" about 470 MB for a 4 GB card, "large-v3-turbo" about 1.6 GB for 8 GB or more) and the title/correction model (about 2 GB) once.
+- The first run downloads the Whisper model (by default chosen from your graphics card's video memory, e.g. "small" about 470 MB for a 4 GB card, "large-v3-turbo" about 1.6 GB for 8 GB or more) and the title/correction model (about 2 GB) once. Parakeet v3 by NVIDIA (about 670 MB, 25 European languages) can be chosen instead of Whisper in the settings: much faster on the CPU.
 - Debug and Release builds keep separate settings and logs (Debug: `%APPDATA%\Jotter\Debug\settings.json` and `%LOCALAPPDATA%\Jotter\Debug\jotter.log`; Release: the original files). On its first start the Debug build copies the existing settings once. Downloaded models are shared.
 
 ## Models and settings

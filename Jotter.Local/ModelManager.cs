@@ -2,7 +2,7 @@ using Jotter.Core;
 
 namespace Jotter.Local;
 
-/// <summary>A local model file that Jotter can download: one of the Whisper models or the title/correction model.</summary>
+/// <summary>A local model file that Jotter can download: one of the speech models or the title/correction model.</summary>
 public sealed record LocalModel(string Id, string FileName, string Url, ProgressKind Kind);
 
 /// <summary>Lists, deletes and re-downloads the local model files (the explicit buttons in the settings).</summary>
@@ -10,10 +10,10 @@ public static class ModelManager
 {
     public const string LlmId = "llm";
 
-    /// <summary>All models Jotter knows, Whisper models first.</summary>
+    /// <summary>All models Jotter knows, speech models first.</summary>
     public static IReadOnlyList<LocalModel> Catalog { get; } =
         WhisperModels.All
-            .Select(m => new LocalModel(m.Id, WhisperTranscriber.FileName(m.Type), WhisperTranscriber.ModelUrlBase + $"ggml-{WhisperTranscriber.Slug(m.Type)}.bin", ProgressKind.DownloadingWhisper))
+            .Select(m => new LocalModel(m.Id, WhisperTranscriber.FileName(m.Type), WhisperTranscriber.UrlOf(m.Type), ProgressKind.DownloadingWhisper))
             .Append(new LocalModel(LlmId, LocalLlm.ModelFile, LocalLlm.ModelUrl, ProgressKind.DownloadingLlm))
             .ToList();
 

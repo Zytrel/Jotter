@@ -8,8 +8,8 @@ Jotter steht unter der GNU General Public License, Version 3 oder (nach Ihrer Wa
 
 | Komponente | Lizenz | Link |
 | --- | --- | --- |
-| Whisper.net 1.8.1 | MIT | https://github.com/sandrohanea/whisper.net |
-| Whisper.net.Runtime und Whisper.net.Runtime.Vulkan (native whisper.cpp-/ggml-Builds, Windows x64 CPU und Vulkan) | MIT | https://github.com/sandrohanea/whisper.net |
+| Whisper.net 1.9.6 | MIT | https://github.com/sandrohanea/whisper.net |
+| Whisper.net.Runtime, Whisper.net.Runtime.Vulkan, Whisper.net.Runtime.Parakeet und Whisper.net.Runtime.Parakeet.Vulkan (native whisper.cpp-/ggml-Builds, Windows x64 CPU und Vulkan) | MIT | https://github.com/sandrohanea/whisper.net |
 | whisper.cpp / ggml (in den obigen Runtimes enthalten) | MIT | https://github.com/ggml-org/whisper.cpp |
 | LLamaSharp 0.25.0 | MIT | https://github.com/SciSharp/LLamaSharp |
 | LLamaSharp.Backend.Cpu und LLamaSharp.Backend.Vulkan (native llama.cpp-Builds) | MIT | https://github.com/SciSharp/LLamaSharp |
@@ -42,4 +42,5 @@ Jotter lädt diese Modelle auf Wunsch der Nutzerin oder des Nutzers von Hugging 
 | Modell | Lizenz | Link |
 | --- | --- | --- |
 | OpenAI-Whisper-Modelle (ggml-Konvertierungen von whisper.cpp) | MIT | https://huggingface.co/ggerganov/whisper.cpp |
+| NVIDIA Parakeet TDT 0.6B v3 (von ggml.ai nach ggml konvertiert und auf 8 Bit quantisiert, https://huggingface.co/ggml-org/parakeet-GGUF) | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) | https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3 |
 | Qwen2.5-3B-Instruct (GGUF) | Qwen Research License (nicht Apache-2.0; kommerzielle Nutzung braucht eine gesonderte Lizenz von Alibaba Cloud) | https://huggingface.co/Qwen/Qwen2.5-3B-Instruct |

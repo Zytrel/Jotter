@@ -20,6 +20,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: longer pauses are shown in the waveform, and a transcript made on the phone starts a new paragraph after them.
 - Android: remove noise from a recording, with a button in the note or automatically for new recordings.
 - Android: "Undo" right after deleting a recording.
+- Windows: Parakeet v3 by NVIDIA can be chosen as the local speech model. It is much faster than Whisper on the CPU and understands 25 European languages.
 
 ### Changed
 

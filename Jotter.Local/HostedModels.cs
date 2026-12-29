@@ -1,4 +1,3 @@
-using Whisper.net.Ggml;
 
 using Jotter.Core;
 
@@ -159,8 +158,8 @@ sealed class HostConnection(HostLauncher launch, bool cpuOnly = false) : IDispos
 }
 
 /// <summary>Local Whisper in a helper process. When that dies on the graphics card, the recording is finished on the CPU.</summary>
-public sealed class HostedTranscriber(HostLauncher launch, string modelDir, string language, GgmlType type, Action<ProgressInfo>? report = null,
-    ModelRepairPrompt? askRepair = null, WhisperDevice device = WhisperDevice.Auto, Action<string, bool>? onGpuFailed = null, GgmlType? cpuModel = null,
+public sealed class HostedTranscriber(HostLauncher launch, string modelDir, string language, SpeechModel type, Action<ProgressInfo>? report = null,
+    ModelRepairPrompt? askRepair = null, WhisperDevice device = WhisperDevice.Auto, Action<string, bool>? onGpuFailed = null, SpeechModel? cpuModel = null,
     ModelDownload? download = null, Action? onRun = null, Func<Task>? makeRoom = null, Action<string, bool>? onText = null)
     : ITranscriber, IAsyncDisposable
 {
@@ -175,7 +174,7 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
     bool loadedFlag, usingGpuFlag;
     public bool Loaded { get => loadedFlag && host.Alive; private set => loadedFlag = value; }
     public bool UsingGpu { get => usingGpuFlag && host.Alive; private set => usingGpuFlag = value; }
-    public GgmlType ActiveModel { get; private set; } = device == WhisperDevice.Cpu ? cpuModel ?? type : type;
+    public SpeechModel ActiveModel { get; private set; } = device == WhisperDevice.Cpu ? cpuModel ?? type : type;
     public bool Failed => setupFailure != null;
 
     Task Download(string url, string path, ProgressKind kind, CancellationToken ct) =>
@@ -220,7 +219,7 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
                 onGpuFailed?.Invoke("The graphics card failed (driver problem or not enough video memory). This recording is transcribed on the CPU.", false);
                 using var cpu = new HostConnection(launch, cpuOnly: true);
                 var result = await cpu.RequestAsync(request with { Device = WhisperDevice.Cpu }, bytes, silence, OnEvent, askRepair, Download, ct);
-                ActiveModel = Enum.Parse<GgmlType>(result.Model!);
+                ActiveModel = Enum.Parse<SpeechModel>(result.Model!);
                 return result.Text ?? "";
             }
         }
@@ -234,7 +233,7 @@ public sealed class HostedTranscriber(HostLauncher launch, string modelDir, stri
 
     string Done(HostMessage result)
     {
-        Loaded = true; UsingGpu = result.UsingGpu; ActiveModel = Enum.Parse<GgmlType>(result.Model!);
+        Loaded = true; UsingGpu = result.UsingGpu; ActiveModel = Enum.Parse<SpeechModel>(result.Model!);
         return result.Text ?? "";
     }
 

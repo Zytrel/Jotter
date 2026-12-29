@@ -64,6 +64,16 @@ public static class LongAudio
         return pieces;
     }
 
+    /// <summary>The same WAV with that much silence before and after it; unchanged when it is not a 16 kHz mono 16-bit WAV.</summary>
+    public static byte[] Pad(byte[] wav16kMono, double seconds)
+    {
+        if (Data(wav16kMono) is not var (offset, length)) return wav16kMono;
+        var silence = (int)(16000 * seconds) * 2;
+        var padded = new byte[silence + length + silence];
+        wav16kMono.AsSpan(offset, length).CopyTo(padded.AsSpan(silence));
+        return Wav(padded);
+    }
+
     /// <summary>Where the samples of a WAV start and how many bytes they are; null when there is no such chunk.</summary>
     static (int Offset, int Length)? Data(byte[] wav)
     {
