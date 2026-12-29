@@ -43,7 +43,7 @@ public sealed partial class MainPresenter
                 }
             });
         }
-        finally { adding = false; HideBar(); }
+        finally { adding = false; if (pendingDelete == null) HideBar(); }   // a note deleted meanwhile keeps its "Undo"
         if (Ending) return;
         if (names.Count > 0)
         {
@@ -53,7 +53,7 @@ public sealed partial class MainPresenter
                 if (names.Count == 1 && !EditsPending && listed?.Contains(names[0]) == true) view.SelectedNote = names[0];
                 TakeUpSaved();
             }
-            ShowBar(names.Count == 1 ? Strings.Get("AudioAddedOne") : Strings.Get("AudioAdded", names.Count));
+            if (pendingDelete == null) ShowBar(names.Count == 1 ? Strings.Get("AudioAddedOne") : Strings.Get("AudioAdded", names.Count));
         }
         if (problems.Count > 0)
             await TellAsync(Strings.Get("AddFailed", string.Join("\n", problems.Take(8)) + (problems.Count > 8 ? "\n…" : "")));

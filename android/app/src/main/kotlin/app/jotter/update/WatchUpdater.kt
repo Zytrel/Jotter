@@ -68,6 +68,7 @@ class WatchUpdater private constructor(private val app: Application) {
     private val updates = AppUpdates()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val folder = File(app.cacheDir, "update-watch")
+    /** Held from the download to the end of the sending: one update at a time, they share [folder]. */
     private val sending = Mutex()
     private var job: Job? = null
 
@@ -149,10 +150,13 @@ class WatchUpdater private constructor(private val app: Application) {
     fun sendNow() {
         val found = _state.value.found ?: return
         start {
-            _state.update { it.copy(step = WatchStep.Downloading(0)) }
-            val file = updates.download(found, folder, { !isActive }) { percent -> _state.update { it.copy(step = WatchStep.Downloading(percent)) } }
-            send(found.version, file, asked = true) { !isActive }
+            send(found.version, download(found) { !isActive }, asked = true) { !isActive }
         }
+    }
+
+    private fun download(found: AppUpdate, cancelled: () -> Boolean): File {
+        _state.update { it.copy(step = WatchStep.Downloading(0)) }
+        return updates.download(found, folder, cancelled) { percent -> _state.update { it.copy(step = WatchStep.Downloading(percent)) } }
     }
 
     /** Sends a watch app the user picked, for a version that is not on GitHub. The watch only takes one with the same signature. */
@@ -174,19 +178,22 @@ class WatchUpdater private constructor(private val app: Application) {
         if (job?.isActive == true || sending.isLocked) return
         _state.update { it.copy(error = null) }
         job = scope.launch {
-            try { work() } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            try { sending.withLock { work() } } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 Log.w(TAG, "Updating the watch failed: ${e.message}")
-                _state.update { it.copy(step = null, error = e.message ?: e.javaClass.simpleName) }
+                // "Cancel" is no error.
+                _state.update { it.copy(step = null, error = if (isActive) e.message ?: e.javaClass.simpleName else null) }
             }
         }
     }
 
     fun cancel() {
         job?.cancel()
+        WatchUpdateWorker.cancel(app)   // the page shows an automatic update too
         _state.update { it.copy(step = null) }
     }
 
-    private suspend fun send(version: String, file: File, asked: Boolean, cancelled: () -> Boolean) = sending.withLock {
+    /** Call while holding [sending]. */
+    private fun send(version: String, file: File, asked: Boolean, cancelled: () -> Boolean) {
         val updater = AppUpdater.get(app)
         updater.hold(HOLD, true)
         try {
@@ -225,10 +232,14 @@ class WatchUpdater private constructor(private val app: Application) {
     private class Unreachable(message: String) : IOException(message)
 
     /** The automatic update. True: try again later. */
-    internal suspend fun sendQuietly(cancelled: () -> Boolean): Boolean {
+    internal fun sendQuietly(cancelled: () -> Boolean): Boolean {
         val watch = _state.value.watch ?: return false
         val found = fitting() ?: return false
-        if (watch.knows(found) || !quietly(found, watch) || sending.isLocked) return false
+        if (watch.knows(found) || !quietly(found, watch) || !sending.tryLock()) return false
+        try { return sendQuietly(found, cancelled) } finally { sending.unlock() }
+    }
+
+    private fun sendQuietly(found: AppUpdate, cancelled: () -> Boolean): Boolean {
         if (store.tries >= MAX_TRIES) {   // not again and again
             store.needsTap = found.tag
             tell(found, app.getString(R.string.watch_update_tap))
@@ -236,7 +247,7 @@ class WatchUpdater private constructor(private val app: Application) {
         }
         store.tries++
         return try {
-            send(found.version, updates.download(found, folder, cancelled), asked = false, cancelled)
+            send(found.version, download(found, cancelled), asked = false, cancelled)
             false
         } catch (e: IOException) {
             failed(e)
@@ -279,7 +290,11 @@ class WatchUpdateWorker(context: Context, params: WorkerParameters) : CoroutineW
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build())
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork("update-watch", ExistingWorkPolicy.KEEP, request)
+            WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, request)
         }
+
+        fun cancel(context: Context) { WorkManager.getInstance(context).cancelUniqueWork(WORK) }
+
+        private const val WORK = "update-watch"
     }
 }

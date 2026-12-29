@@ -1254,6 +1254,29 @@ public class MainPresenterTests : IDisposable
         Assert.Equal(3, Files().Length);
     });
 
+    [Fact] public void A_note_deleted_while_files_are_added_can_be_brought_back_or_goes_in_the_end() => ui.Run(async () =>
+    {
+        Note(Milk); Note(Dentist);
+        var p = await StartAsync();
+        var when = new DateTime(2026, 12, 6, 14, 5, 0);
+        async Task DeleteWhileAdding(string file)
+        {
+            var add = p.AddAudioAsync([file]);
+            Assert.Equal(Strings.Get("AddingAudio"), view.Bar);
+            await p.DeleteRowAsync(Milk);
+            await add;
+            Assert.DoesNotContain(Milk, view.Notes);
+            Assert.Equal((Strings.Get("NoteDeleted", NoteNaming.TitleOf(Milk)), true), (view.Bar, view.BarUndo));
+        }
+        await DeleteWhileAdding(Outside("One.m4a", "1", when));
+        p.UndoDelete();
+        Assert.Contains(Milk, view.Notes);
+        await DeleteWhileAdding(Outside("Notes.docx", "nothing that can be added"));
+        UndoIsOver();
+        Assert.Null(view.Bar);
+        Assert.Empty(Files().Where(f => f.Contains(Milk)));
+    });
+
     [Fact] public void Several_files_are_added_together_and_what_is_no_audio_is_named() => ui.Run(async () =>
     {
         var p = await StartAsync();
@@ -2255,6 +2278,32 @@ public class MainPresenterTests : IDisposable
         cancel.Cancel();
         Assert.True(await second);
         Assert.Equal(1, steps.Count(s => s == BenchmarkState.Done));
+    });
+
+    [Fact] public void What_was_changed_during_the_benchmark_goes_to_Drive_at_its_end() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        WithDrive();
+        settings.WhisperDevice = "cpu";
+        var p = await StartAsync();
+        RunBenchmark? benchmark = null;
+        view.EditSettings = r => { benchmark = r.Benchmark; return null; };
+        await p.OpenSettingsAsync(false);
+        await TestUi.Until(() => !view.DriveBusy && !platform.Tray.Working, "nothing runs");
+        var models = Directory.CreateDirectory(Path.Combine(data, "models")).FullName;
+        using (var f = File.Create(Path.Combine(models, WhisperTranscriber.FileName(SpeechModel.Tiny)))) f.SetLength(WhisperTranscriber.MinBytes(SpeechModel.Tiny));
+        var hearing = new TaskCompletionSource<HostMessage>();
+        platform.Helper = () => new HostedModelTests.FakeHost((_, _, _) => hearing.Task);
+        var steps = new List<BenchmarkState>();
+        var run = benchmark!(WhisperModels.All, [WhisperDevice.Cpu], (_, _, r) => steps.Add(r.State), default);
+        await TestUi.Until(() => steps.Contains(BenchmarkState.Running), "the model is measured");
+        var before = view.DriveSyncs;
+        await p.DeleteRowAsync(Dentist);
+        UndoIsOver();
+        Assert.Equal(before, view.DriveSyncs);          // not next to the benchmark
+        hearing.SetResult(new() { Op = "result", Text = "Der Amazonas ist breit.", Model = nameof(SpeechModel.Tiny) });
+        Assert.True(await run);
+        await SyncedAfter(before);
     });
 
     [Fact] public void Cancelled_settings_change_nothing() => ui.Run(async () =>

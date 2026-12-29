@@ -173,6 +173,9 @@ public sealed partial class MainPresenter
         if (warning != null) ShowDriveWarning(warning);
     }
 
+    /// <summary>After work without a closing sync of its own (the benchmark, a model update): brings what was changed by hand meanwhile to Drive.</summary>
+    Task SyncWantedAsync() => syncWanted && !scanning && !quitting && !Ending ? SyncNowAsync() : Task.CompletedTask;
+
     /// <summary>How long a sync waits for the next star, and for the next note that is opened for the first time (looking through new notes takes longer).</summary>
     static readonly TimeSpan StarWait = TimeSpan.FromSeconds(2), ReadWait = TimeSpan.FromSeconds(5);
 

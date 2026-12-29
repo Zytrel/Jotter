@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -71,6 +72,8 @@ class AppUpdater private constructor(private val app: Application) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val folder = File(app.cacheDir, "update")
     private var installJob: Job? = null
+    /** One download at a time: they share [folder], and each removes what the other has written there. */
+    private val downloading = Mutex()
     /** What must not be cut off by an update, by name (see [hold]). */
     private val holds = ConcurrentHashMap.newKeySet<String>()
 
@@ -242,7 +245,7 @@ class AppUpdater private constructor(private val app: Application) {
         val found = _state.value.found ?: return Quiet.Done
         if (!quietly(found)) { announce(found); return Quiet.Done }
         if (onScreen) return Quiet.Done   // asked for again when the app leaves the screen
-        if (busy()) return Quiet.Busy
+        if (installJob?.isActive == true || busy()) return Quiet.Busy   // the user's own "Update now" goes on
         val file = try { download(found, cancelled) { } } catch (e: IOException) {
             Log.w(TAG, "Downloading the update failed: ${e.message}")
             return Quiet.Failed
@@ -260,7 +263,7 @@ class AppUpdater private constructor(private val app: Application) {
     private fun busy() = holds.isNotEmpty() || Recorder.state.value.active || Recorder.inUse.isNotEmpty() || WearProcessWorker.processLock.isLocked
 
     private suspend fun download(found: AppUpdate, cancelled: () -> Boolean, progress: (Int) -> Unit) = withContext(Dispatchers.IO) {
-        updates.download(found, folder, cancelled, progress)
+        downloading.withLock { updates.download(found, folder, cancelled, progress) }
     }
 
     /** Hands the app to Android, which checks that it is signed with the same key. The answer comes to [UpdateReceiver]. */
