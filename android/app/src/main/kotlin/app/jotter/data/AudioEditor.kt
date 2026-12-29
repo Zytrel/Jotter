@@ -418,6 +418,7 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
     }
 
     companion object {
-        fun editable(note: Note) = note.extension == "m4a"
+        fun editable(note: Note) = editable(note.fileName)
+        fun editable(fileName: String) = fileName.endsWith(".m4a")
     }
 }

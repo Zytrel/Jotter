@@ -37,6 +37,7 @@ import app.jotter.ui.AboutScreen
 import app.jotter.ui.AdvancedSettings
 import app.jotter.ui.ProcessingSettings
 import app.jotter.data.AudioAction
+import app.jotter.data.AudioEditor
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.filled.Replay
@@ -56,6 +57,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -638,6 +640,9 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, au
  * The audio state of the open note on its own line below the date: what was done (De-clicked, Volume normalized, Trimmed) and,
  * in gold, what can still be done (a tap runs it; with "De-click" on in Processing, Normalize and Trim filter the clicks first),
  * plus Restore once Jotter keeps the original. Until the note is measured, only the states known from Drive are shown.
+ *
+ * Measuring takes a moment, so what it adds must not move the title and the transcript below: the place of the Restore button is
+ * kept free from the start, and so is the whole line while nothing is known yet.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -665,25 +670,34 @@ private fun AudioLine(state: UiState, vm: MainViewModel, audioMark: String) {
             else -> null
         },
     )
-    if (items.isEmpty() && audio?.canRestore != true) return
+    if (items.isEmpty()) {
+        // Other formats are not edited, so nothing will come here.
+        val editable = state.selected?.let { AudioEditor.editable(it.fileName) } ?: true
+        if (editable) Spacer(Modifier.padding(top = 2.dp).height(AUDIO_SLOT))
+        return
+    }
     fun run(action: AudioAction) {
         if (vm.editLosesOriginal()) { confirm = action; confirmOpen = true } else vm.editAudio(action)
     }
     FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp), verticalArrangement = Arrangement.Center) {
         items.forEachIndexed { i, (text, action) ->
             if (i > 0) Text("  ·  ", style = style, color = muted, modifier = Modifier.align(Alignment.CenterVertically))
-            if (action == null) Text(text, style = style, color = muted, modifier = Modifier.align(Alignment.CenterVertically))
-            else Text(
-                text, style = style, color = if (state.audioBusy) muted else GoldText,
-                modifier = Modifier.align(Alignment.CenterVertically).clickable(enabled = !state.audioBusy) { run(action) },
-            )
-        }
-        if (state.audioBusy) {
-            Spacer(Modifier.size(8.dp))
-            CircularProgressIndicator(Modifier.size(14.dp).align(Alignment.CenterVertically), strokeWidth = 2.dp, color = Gold)
-        } else if (audio?.canRestore == true) {
-            IconButton(onClick = { vm.editAudio(null) }, modifier = Modifier.size(28.dp).align(Alignment.CenterVertically)) {
-                Icon(Icons.Filled.Replay, stringResource(R.string.audio_restore), Modifier.size(18.dp), tint = muted)
+            Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically) {
+                if (action == null) Text(text, style = style, color = muted)
+                else Text(
+                    text, style = style, color = if (state.audioBusy) muted else GoldText,
+                    modifier = Modifier.clickable(enabled = !state.audioBusy) { run(action) },
+                )
+                // Belongs to the last text, so that it never wraps into a line of its own.
+                if (i == items.lastIndex) Box(Modifier.size(AUDIO_SLOT), contentAlignment = Alignment.Center) {
+                    if (state.audioBusy) {
+                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Gold)
+                    } else if (audio?.canRestore == true) {
+                        IconButton(onClick = { vm.editAudio(null) }, modifier = Modifier.size(AUDIO_SLOT)) {
+                            Icon(Icons.Filled.Replay, stringResource(R.string.audio_restore), Modifier.size(18.dp), tint = muted)
+                        }
+                    }
+                }
             }
         }
     }
@@ -697,6 +711,9 @@ private fun AudioLine(state: UiState, vm: MainViewModel, audioMark: String) {
         )
     }
 }
+
+/** The place kept free at the end of the audio line for Restore or the progress circle; also the least height of the line. */
+private val AUDIO_SLOT = 28.dp
 
 /** One note: when it was recorded, its title (a tap renames it) and the transcript, which can be edited in place. */
 @Composable
