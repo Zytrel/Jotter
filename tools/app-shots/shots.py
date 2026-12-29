@@ -21,7 +21,9 @@ def adb(cmd, **k):
 
 
 # A microphone that hears a voice.
-subprocess.run("pulseaudio --start --exit-idle-time=-1; pactl load-module module-null-sink sink_name=voice; pactl set-default-source voice.monitor; pactl set-default-sink voice", shell=True)
+subprocess.run("pulseaudio --start --exit-idle-time=-1; pactl load-module module-null-sink sink_name=voice; pactl set-default-source voice.monitor; pactl set-default-sink voice; pactl info", shell=True)
+server = next((l.split(": ", 1)[1] for l in subprocess.run(["pactl", "info"], capture_output=True, text=True).stdout.splitlines() if l.startswith("Server String")), "")
+os.environ["PULSE_SERVER"] = server if server.startswith("unix:") else "unix:" + server
 emulator = subprocess.Popen([SDK + "/emulator/emulator", "-avd", "p", "-no-window", "-gpu", "swiftshader_indirect", "-no-snapshot", "-no-boot-anim", "-allow-host-audio", "-memory", "4096", "-cores", "4"],
                  stdout=open("/tmp/emu.log", "w"), stderr=subprocess.STDOUT)
 time.sleep(15)
@@ -115,38 +117,86 @@ def back():
     adb("input keyevent 4"); time.sleep(1.5)
 
 
-for look in ("modern", "classic"):
-    for theme in ("light", "dark"):
-        adb(f"am force-stop {APP}")
-        prefs("jotter_welcome", '<boolean name="done" value="true" />')
-        prefs("jotter_settings", f'<string name="look">{look}</string><string name="theme">{theme}</string><int name="levels" value="2" />')
-        now = int(time.time() * 1000)
-        prefs("jotter_stars", f'<string name="{names[2].lower()}.m4a">1|{now}</string>')
-        adb(f"cmd uimode night {'yes' if theme == 'dark' else 'no'}")
-        adb("logcat -c", check=False)
-        adb(f"am start -W -n {APP}/.MainActivity"); time.sleep(8); bar(); time.sleep(1)
-        k = f"{look}-{theme}"
-        shot(f"{k}-1-list")
-        if tap("Ideen für den Garten"):
-            time.sleep(5); shot(f"{k}-2-note")
-            if look == "modern" and tap("Weitere Optionen"):
-                shot(f"{k}-3-more"); back()
-            back()
-        voice = subprocess.Popen("while true; do espeak-ng -v de -s 140 -f /tmp/say.txt; done", shell=True, start_new_session=True)
-        if tap("Aufnehmen" if look == "modern" else "Aufnahme starten"):
-            time.sleep(7); shot(f"{k}-4-record")
-            tap("Verwerfen"); shot(f"{k}-4b-discard"); tap("Verwerfen", last=True)
-        os.killpg(voice.pid, 15)
-        if look == "classic":
-            tap("Weitere Optionen")
-        if tap("Einstellungen"):
-            shot(f"{k}-5-settings")
-            if tap("Erweitert und Fehlersuche"):
-                shot(f"{k}-6-advanced")
-        crash = adb("logcat -d -b crash", check=False).decode(errors="replace")
-        if crash.strip():
-            print("CRASH", k, crash[:4000])
+def files():
+    return sorted(adb(f"ls -l {FOLDER}").decode().splitlines())
 
+
+def function():
+    """The first start with the model on the phone, a transcription with it, deleting with Undo and noise removal."""
+    adb(f"am force-stop {APP}")
+    adb(f"rm -f {FOLDER}/*")
+    adb(f"am start -W -n {APP}/.MainActivity"); time.sleep(5)
+    tap("Modell laden und loslegen")
+    begun = time.time()
+    while time.time() - begun < 420:
+        texts = [t for t, d, b in nodes() if t]
+        if not any("%" in t for t in texts) and time.time() - begun > 20:
+            break
+        time.sleep(5)
+    print("MODEL", round(time.time() - begun), "s", texts, adb(f"ls -l /data/data/{APP}/no_backup/speech/parakeet-v3", check=False).decode(), flush=True)
+    shot("f1-welcome"); tap("Loslegen")
+    sh(["espeak-ng", "-v", "en-us", "-s", "130", "-w", "/tmp/a.wav", "Tomorrow I want to buy bread, milk and coffee."])
+    sh(["espeak-ng", "-v", "en-us", "-s", "130", "-w", "/tmp/b.wav", "Then I will call the garage about the car."])
+    sh(["ffmpeg", "-y", "-loglevel", "error", "-i", "/tmp/a.wav", "-i", "/tmp/b.wav", "-f", "lavfi", "-t", "3", "-i", "anullsrc=r=22050:cl=mono", "-filter_complex",
+        "[0][2][1]concat=n=3:v=0:a=1,aresample=44100[s];anoisesrc=r=44100:a=0.01:d=30[n];[s][n]amix=inputs=2:duration=first:normalize=0", "-c:a", "aac", "-b:a", "96k", "/tmp/raw.m4a"])
+    adb(f"am force-stop {APP}")
+    sh([ADB, "push", "/tmp/raw.m4a", f"{FOLDER}/{today} 0940.m4a"]); adb(f"chown -R {uid} {FOLDER}", check=False)
+    adb("logcat -c", check=False)
+    adb(f"am start -W -n {APP}/.MainActivity")
+    begun = time.time()
+    while time.time() - begun < 150 and not any(f.endswith(".txt") for f in files()):
+        time.sleep(3)
+    print("TRANSCRIBED", round(time.time() - begun), "s", files(), adb(f"cat {FOLDER}/*.txt", check=False).decode(), flush=True)
+    time.sleep(4); shot("f2-list")
+    title = next((f.split(" - ", 1)[1][:-4] for f in files() if f.endswith(".txt") and " - " in f), None)
+    if title and tap(title):
+        time.sleep(5); shot("f3-note"); before = files()
+        tap("Rauschen entfernen"); time.sleep(12); shot("f4-denoised"); print("DENOISE", before, files())
+        back()
+        rows = [b for t, d, b in nodes() if t == title]
+        y = (rows[0][1] + rows[0][3]) // 2
+        adb(f"input swipe 900 {y} 150 {y} 500"); time.sleep(1.5); shot("f5-question")
+        tap("Löschen", last=True); shot("f6-undo"); tap("Rückgängig"); time.sleep(6); shot("f7-back"); print("UNDONE", files())
+        adb(f"input swipe 900 {y} 150 {y} 500"); time.sleep(1.5); tap("Löschen", last=True); time.sleep(8); print("DELETED", files())
+    print("CRASH", adb("logcat -d -b crash", check=False).decode(errors="replace")[:4000])
+
+
+
+def pictures():
+    for look in ("modern", "classic"):
+        for theme in ("light", "dark"):
+            adb(f"am force-stop {APP}")
+            prefs("jotter_welcome", '<boolean name="done" value="true" />')
+            prefs("jotter_settings", f'<string name="look">{look}</string><string name="theme">{theme}</string><int name="levels" value="2" />')
+            now = int(time.time() * 1000)
+            prefs("jotter_stars", f'<string name="{names[2].lower()}">1|{now}</string>')
+            adb(f"cmd uimode night {'yes' if theme == 'dark' else 'no'}")
+            adb("logcat -c", check=False)
+            adb(f"am start -W -n {APP}/.MainActivity"); time.sleep(8); bar(); time.sleep(1)
+            k = f"{look}-{theme}"
+            shot(f"{k}-1-list")
+            if tap("Ideen für den Garten"):
+                time.sleep(5); shot(f"{k}-2-note")
+                if look == "modern" and tap("Weitere Optionen"):
+                    shot(f"{k}-3-more"); back()
+                back()
+            voice = subprocess.Popen("while true; do espeak-ng -v de -s 140 -f /tmp/say.txt; done", shell=True, start_new_session=True)
+            if tap("Aufnahme starten"):
+                time.sleep(7); shot(f"{k}-4-record")
+                tap("Verwerfen"); shot(f"{k}-4b-discard"); tap("Verwerfen", last=True)
+            os.killpg(voice.pid, 15)
+            if look == "classic":
+                tap("Weitere Optionen")
+            if tap("Einstellungen"):
+                shot(f"{k}-5-settings")
+                if tap("Erweitert und Fehlersuche"):
+                    shot(f"{k}-6-advanced")
+            crash = adb("logcat -d -b crash", check=False).decode(errors="replace")
+            if crash.strip():
+                print("CRASH", k, crash[:4000])
+
+
+{"pictures": pictures, "function": function}[sys.argv[1]]()
 for f in sorted(os.listdir(OUT)):
     p = f"{OUT}/{f}"
     subprocess.run(["pngquant", "--force", "--output", p, "--quality", "85-100", p])

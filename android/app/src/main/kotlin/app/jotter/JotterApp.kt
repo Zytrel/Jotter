@@ -435,7 +435,8 @@ fun JotterApp(vm: MainViewModel) {
                 AnimatedVisibility(!besideRecording, enter = fadeIn(tween(PANE_FADE_MS)), exit = fadeOut(tween(PANE_FADE_MS))) {
                     ExtendedFloatingActionButton(
                         onClick = { if (recording.active) stored = Screen.Record else { view.tick(); recorder.start() } },
-                        icon = { Icon(if (recording.active) Icons.Filled.GraphicEq else Icons.Filled.Mic, null) },
+                        // TalkBack reads the button by its icon: Material hides the text from it.
+                        icon = { Icon(if (recording.active) Icons.Filled.GraphicEq else Icons.Filled.Mic, stringResource(if (recording.active) R.string.recording else R.string.start_recording)) },
                         text = { Text(stringResource(if (recording.active) R.string.recording else R.string.record_action)) },
                         containerColor = Gold,
                         contentColor = Color(0xFF231A05),
