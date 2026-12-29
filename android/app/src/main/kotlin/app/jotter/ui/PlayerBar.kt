@@ -10,7 +10,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.lerp
 import kotlin.math.abs
@@ -182,8 +181,8 @@ fun PlayerBar(player: AudioPlayer, working: Boolean = false) {
     }
 }
 
-/** Blue, apart from the gold and grey of the bars. */
-private val PauseBand = Color(0x665B8FD6)
+/** How much of [Gold] lies behind the bars where nobody speaks; the same as in the Windows app. */
+private const val PAUSE_BAND = 0.15f
 
 private fun speedText(speed: Float) = speed.toString().removeSuffix(".0") + "x"
 
@@ -242,7 +241,7 @@ private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSe
             var end = start
             while (end < bars && paused[end]) end++
             drawRoundRect(
-                color = PauseBand, alpha = g,
+                color = played, alpha = PAUSE_BAND * g,
                 topLeft = Offset(start * (barWidth + gap), size.height * 0.2f),
                 size = Size((end - start) * (barWidth + gap) - gap, size.height * 0.6f),
                 cornerRadius = CornerRadius(4.dp.toPx()),
