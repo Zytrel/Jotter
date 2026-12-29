@@ -97,6 +97,39 @@ public class MainPresenterTests : IDisposable
     static IHostLink Hears(string text, params (int, string)[] words) => new HostedModelTests.FakeHost((_, _, _) =>
         Task.FromResult(new HostMessage { Op = "result", Text = text, Model = nameof(SpeechModel.Small), Words = [.. words.Select(w => new TimedWord(w.Item1, w.Item2))] }));
 
+    // ---- One run at a time ----
+
+    /// <summary>
+    /// The start of a run waits for the lengths that are being read. Under Windows, the window goes on handling messages during
+    /// that wait (Jotter.App.Tests shows it with the real dispatcher): opening the window right then started a second run next to
+    /// the first, and whichever ended first took the other's cancel token away ("Object reference not set...").
+    /// </summary>
+    [Fact] public void Opening_the_window_while_a_run_starts_does_not_start_a_second_one() => ui.Run(async () =>
+    {
+        settings.AutoTranscribe = true; settings.StartInTray = true; settings.CloseAction = "tray";
+        WithDrive();
+        var gate = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        slowDrive = gate.Task;
+        Note("2026-12-05 0711 - Length read at the start");   // a name of its own: lengths are remembered for the whole test run
+        var p = Create();
+        var window = Thread.CurrentThread;
+        var opened = false;
+        platform.Player.Reading = () =>
+        {
+            platform.Player.Reading = null;
+            for (var waits = 0; waits < 10; Thread.Sleep(20)) waits = window.ThreadState.HasFlag(ThreadState.WaitSleepJoin) ? waits + 1 : 0;
+            SynchronizationContext.SetSynchronizationContext(ui);   // the window's thread stands still: this is what it would do meanwhile
+            try { p.ShowFromTray(); opened = true; } finally { SynchronizationContext.SetSynchronizationContext(null); }
+        };
+        var start = p.LoadedAsync();
+        Assert.True(opened, "A second run started: it waits for the same length as the first");
+        Assert.Equal(1, view.DriveSyncs);
+        gate.SetResult("token");
+        await start;
+        Assert.False(view.DriveBusy);
+        Assert.DoesNotContain(view.Strip, s => s.StartsWith("problem"));
+    });
+
     // ---- Recording ----
 
     /// <summary>The timer of the level display; the player has one with the same interval, made before it.</summary>

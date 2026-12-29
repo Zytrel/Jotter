@@ -374,7 +374,9 @@ sealed class FakePlayer : IAudioPlayer
 {
     public TimeSpan Length = TimeSpan.FromSeconds(60);
     public readonly List<FakePlayback> Opened = new();
-    public TimeSpan Duration(string path) => File.Exists(path) ? Length : throw new FileNotFoundException(path);
+    /// <summary>Runs on the background thread that reads a length, before the answer: a file that takes its time.</summary>
+    public Action? Reading;
+    public TimeSpan Duration(string path) { Reading?.Invoke(); return File.Exists(path) ? Length : throw new FileNotFoundException(path); }
     public IAudioPlayback Open(string path) => Open(path, 1);
     public IAudioPlayback Open(string path, double speed) { var p = new FakePlayback(Length, speed); Opened.Add(p); return p; }
 }
