@@ -53,7 +53,9 @@
     <string name="provider">Anbieter</string>
     <string name="endpoint">Endpunkt-URL (https)</string>
     <string name="api_key">API-Schlüssel</string>
-    <string name="key_saved">Gespeichert</string>
+    <string name="key_saved">✓ gespeichert, verschlüsselt abgelegt (angezeigt als ******; zum Ersetzen einen neuen Schlüssel eingeben)</string>
+    <string name="key_pending">neuer Schlüssel eingegeben, noch nicht gespeichert: auf \"Schlüssel speichern\" tippen</string>
+    <string name="key_none">(nicht gesetzt)</string>
     <string name="save_key">Schlüssel speichern</string>
     <string name="remove_key">Schlüssel entfernen</string>
     <string name="transcribe_model">Sprachmodell</string>

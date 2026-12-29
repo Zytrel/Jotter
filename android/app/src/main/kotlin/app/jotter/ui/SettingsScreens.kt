@@ -110,6 +110,7 @@ import app.jotter.update.AppUpdater
 import app.jotter.core.ApiProvider
 import app.jotter.speech.LivePreview
 import app.jotter.speech.LocalSpeech
+import app.jotter.core.KeyField
 import app.jotter.core.ModelCatalog
 import app.jotter.core.BackupPrune
 import app.jotter.core.NoteNaming
@@ -571,7 +572,8 @@ fun SyncSettings(vm: MainViewModel) = Page { DriveSection(vm) }
 private fun ProviderAccess(state: UiState, vm: MainViewModel, provider: ApiProvider, onShow: (ApiProvider) -> Unit) {
     val s = state.settings
     val on = s.useCloud
-    var key by remember(provider) { mutableStateOf("") }
+    val saved = provider in state.keys
+    var key by remember(provider, saved) { mutableStateOf(KeyField.atStart(saved)) }   // the real key is never shown, only that one is stored
     var help by rememberSaveable { mutableStateOf(false) }
     Text(stringResource(R.string.provider_access), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
     Choice(
@@ -583,21 +585,31 @@ private fun ProviderAccess(state: UiState, vm: MainViewModel, provider: ApiProvi
         OutlinedTextField(s.customUrl, { v -> vm.updateSettings { it.copy(customUrl = v) } }, label = { Text(stringResource(R.string.endpoint)) }, singleLine = true, enabled = on, modifier = Modifier.fillMaxWidth())
     }
     // Not tied to the main switch, so switching it doesn't make the page jump.
-    val saved = provider in state.keys
-    val rejected = saved && state.keyStates[provider] == KeyState.Rejected
+    val keyLine = KeyField.state(saved, key)
+    val rejected = keyLine == KeyField.State.Saved && state.keyStates[provider] == KeyState.Rejected
     OutlinedTextField(
-        value = key, onValueChange = { key = it }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+        value = key, onValueChange = { key = KeyField.edited(key, it) }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),   // no suggestions, and the keyboard does not learn the key
         label = { Text(stringResource(R.string.api_key)) },
-        placeholder = { if (saved) Text(stringResource(R.string.key_saved)) },
         isError = rejected,
         enabled = on,
-        supportingText = if (rejected) { { Text(stringResource(R.string.key_rejected, provider.displayName)) } } else null,
-        modifier = Modifier.fillMaxWidth(),
+        supportingText = {
+            Text(
+                when {
+                    rejected -> stringResource(R.string.key_rejected, provider.displayName)
+                    keyLine == KeyField.State.Pending -> stringResource(R.string.key_pending)
+                    keyLine == KeyField.State.Saved -> stringResource(R.string.key_saved)
+                    else -> stringResource(R.string.key_none)
+                },
+            )
+        },
+        // Left empty, a stored key stays: show it again.
+        modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused && key.isEmpty()) key = KeyField.atStart(saved) },
     )
     // Readable before the service is switched on, too: a key is what one needs first.
     LinkText(stringResource(R.string.key_help)) { help = true }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { vm.saveKey(provider, key); key = "" }, enabled = on && key.isNotBlank()) { Text(stringResource(R.string.save_key)) }
+        Button(onClick = { vm.saveKey(provider, key); key = KeyField.PLACEHOLDER }, enabled = on && KeyField.isNew(key)) { Text(stringResource(R.string.save_key)) }
         if (saved) OutlinedButton(onClick = { vm.saveKey(provider, "") }, enabled = on) { Text(stringResource(R.string.remove_key)) }
     }
     val listed = state.models[provider].orEmpty()

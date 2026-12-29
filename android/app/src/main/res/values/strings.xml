@@ -54,7 +54,9 @@
     <string name="provider">Provider</string>
     <string name="endpoint">Endpoint URL (https)</string>
     <string name="api_key">API key</string>
-    <string name="key_saved">Saved</string>
+    <string name="key_saved">✓ saved, stored encrypted (shown as ******; type a new key to replace it)</string>
+    <string name="key_pending">new key entered, not saved yet: tap \"Save key\"</string>
+    <string name="key_none">(not set)</string>
     <string name="save_key">Save key</string>
     <string name="remove_key">Remove key</string>
     <string name="transcribe_model">Speech model</string>
