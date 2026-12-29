@@ -1,0 +1,9 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Shapes of the look "Classic"; the same keys as in Modern.xaml. -->
+  <Visibility x:Key="ClassicOnly">Visible</Visibility>
+  <Visibility x:Key="ModernOnly">Collapsed</Visibility>
+  <CornerRadius x:Key="FieldRadius">8</CornerRadius>
+  <CornerRadius x:Key="PlayerRadius">0</CornerRadius>
+  <Thickness x:Key="PlayerMargin">0</Thickness>
+  <Thickness x:Key="PlayerPadding">20,12</Thickness>
+</ResourceDictionary>

@@ -1041,6 +1041,54 @@ public class MainPresenterTests : IDisposable
         Assert.Equal([Milk, Dentist], view.Notes);
     });
 
+    [Fact] public void The_filter_for_long_recordings_goes_with_the_others() => ui.Run(async () =>
+    {
+        Note(Dentist); Note(Milk);
+        var p = await StartAsync();
+        NoteRows.Durations[Milk] = NoteRows.Long;
+        NoteRows.Durations[Dentist] = NoteRows.Long - TimeSpan.FromSeconds(1);
+        view.LongOnly = true; p.ApplyFilter(keepOpen: false);
+        Assert.Equal([Milk], view.Notes);
+        view.StarredOnly = true; p.ApplyFilter(keepOpen: false);
+        Assert.Empty(view.Notes);
+        Assert.True(view.NothingFound);
+        view.LongOnly = view.StarredOnly = false; p.ApplyFilter(keepOpen: false);
+        Assert.Equal([Milk, Dentist], view.Notes);
+    });
+
+    [Fact] public void The_look_Modern_is_kept_and_shows_how_the_transcripts_begin() => ui.Run(async () =>
+    {
+        Note(Dentist, "Call the dentist.\n\nAnd ask about Friday."); Note(Milk, transcript: null);
+        var p = await StartAsync();
+        Assert.Equal("", NoteRows.Opening(Dentist));   // the look "Classic" does not show it: nothing is read
+        view.EditSettings = request =>
+        {
+            var changed = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(request.Current))!;
+            changed.Look = "modern";
+            return changed;
+        };
+        await p.OpenSettingsAsync(false);
+        Assert.Equal(("dark", "modern"), (view.Theme, view.Look));
+        Assert.Equal("modern", Saved().Look);
+        await TestUi.Until(() => NoteRows.Opening(Dentist).Length > 0, "the transcript is read");
+        Assert.Equal("Call the dentist. And ask about Friday.", NoteRows.Opening(Dentist));
+        Assert.Equal("", NoteRows.Opening(Milk));
+        // A correction in the open note shows in the list as well.
+        view.SelectedNote = Dentist;
+        view.TranscriptText = "Call the doctor."; p.TranscriptChanged();
+        p.SaveTranscriptEdit();
+        await TestUi.Until(() => NoteRows.Opening(Dentist) == "Call the doctor.", "the new text is read");
+    });
+
+    [Fact] public void The_beginning_of_a_transcript_is_one_line_without_marks()
+    {
+        Assert.Equal("", NoteRows.OpeningOf(" \n "));
+        Assert.Equal(39, NoteRows.OpeningOf(string.Join("\n", Enumerable.Repeat("word", 100))).Split(' ').Length);
+        var marked = UnclearMarker.Render([("Meet", 0.9f), (" Tom", 0.1f), (".", 0.9f)]);
+        Assert.NotEqual("Meet Tom.", marked);
+        Assert.Equal("Meet Tom.", NoteRows.OpeningOf(marked));
+    }
+
     [Fact] public void A_star_is_kept_and_protects_from_deleting() => ui.Run(async () =>
     {
         Note(Dentist);

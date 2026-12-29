@@ -78,13 +78,13 @@ sealed class FakeView : IMainView
     public bool IsVisible { get; set; } = true;
     public bool HasOpenDialog { get; set; }
     public bool Closed, ShutDown;
-    public string Theme = "";
+    public string Theme = "", Look = "";
     public void ShowWindow(bool activate) => IsVisible = true;
     public void HideWindow() => IsVisible = false;
     public void CloseWindow() => Closed = true;
     public void ShutdownApp() => ShutDown = true;
     public void ApplyLanguage() { }
-    public void ApplyTheme(string theme) => Theme = theme;
+    public void ApplyTheme(string theme, string look) => (Theme, Look) = (theme, look);
 
     // ---- Header ----
     public HeaderState Header = null!;
@@ -117,6 +117,7 @@ sealed class FakeView : IMainView
     public string SearchText { get; set; } = "";
     public bool UnreadOnly { get; set; }
     public bool StarredOnly { get; set; }
+    public bool LongOnly { get; set; }
     public int Unread;
     public bool NothingFound;
 

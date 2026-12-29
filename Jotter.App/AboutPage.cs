@@ -87,7 +87,7 @@ static class AboutPage
                 if (group.Title != null)
                     page.Children.Add(new TextBlock
                     {
-                        Text = group.Title.ToUpper(), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = SettingsLayout.Res("Accent"), Margin = new Thickness(0, 12, 0, 1)
+                        Text = SettingsLayout.Heading(group.Title), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = SettingsLayout.Res("Accent"), Margin = new Thickness(0, 12, 0, 1)
                     });
                 foreach (var item in ReleaseNotes.ForWindows(group))
                 {

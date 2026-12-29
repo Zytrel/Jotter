@@ -276,6 +276,142 @@
       </Setter>
     </Style>
 
+    <!-- Look "Modern": filters over the list, gold while on. -->
+    <Style x:Key="FilterChip" TargetType="ToggleButton">
+      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Margin" Value="0,0,7,7"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="B" Height="28" Padding="11,0" CornerRadius="9" BorderThickness="1" BorderBrush="{DynamicResource ChipLine}" Background="Transparent">
+              <ContentPresenter VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Gold}"/>
+                <Setter TargetName="B" Property="Background" Value="{DynamicResource Gold}"/>
+                <Setter Property="Foreground" Value="{DynamicResource OnGold}"/>
+              </Trigger>
+              <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Text}"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Look "Modern": what can be done with the open recording ("Normalize volume"). -->
+    <Style x:Key="ActionChip" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Margin" Value="0,0,8,8"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="B" Height="28" Padding="12,0" CornerRadius="9" BorderThickness="1" BorderBrush="{DynamicResource ChipLine}" Background="Transparent">
+              <ContentPresenter VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+              <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Look "Modern": a plain gold disc (play / pause); the ring runs outward while playing, as in GoldRoundButton. -->
+    <Style x:Key="FlatGoldButton" TargetType="Button" BasedOn="{StaticResource GoldRoundButton}">
+      <Setter Property="Width" Value="52"/>
+      <Setter Property="Height" Value="52"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Ellipse x:Name="Pulse" Stroke="{DynamicResource Gold}" StrokeThickness="2" Margin="-4" Opacity="0" RenderTransformOrigin="0.5,0.5">
+                <Ellipse.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Ellipse.RenderTransform>
+              </Ellipse>
+              <Ellipse x:Name="E" Fill="{DynamicResource Gold}"/>
+              <Ellipse x:Name="Ring" Stroke="{DynamicResource Text}" StrokeThickness="2" Margin="-4" Visibility="Collapsed"/>
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="E" Property="Opacity" Value="0.88"/></Trigger>
+              <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+              <Trigger Property="Tag" Value="Playing">
+                <Trigger.EnterActions>
+                  <BeginStoryboard x:Name="PulseStory">
+                    <Storyboard RepeatBehavior="Forever">
+                      <DoubleAnimation Storyboard.TargetName="Pulse" Storyboard.TargetProperty="Opacity" From="0.5" To="0" Duration="0:0:1.8"/>
+                      <DoubleAnimation Storyboard.TargetName="Pulse" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" From="1" To="1.08" Duration="0:0:1.8"/>
+                      <DoubleAnimation Storyboard.TargetName="Pulse" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" From="1" To="1.08" Duration="0:0:1.8"/>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions><StopStoryboard BeginStoryboardName="PulseStory"/></Trigger.ExitActions>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Look "Modern": the record button says what it does. -->
+    <Style x:Key="RecordPill" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource OnGold}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Border x:Name="B" Background="{DynamicResource Gold}" CornerRadius="15">
+                <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="0.4" Color="Black"/></Border.Effect>
+              </Border>
+              <Border x:Name="Ring" BorderBrush="{DynamicResource Text}" BorderThickness="2" CornerRadius="17" Margin="-3" Visibility="Collapsed"/>
+              <ContentPresenter Margin="20,0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.9"/></Trigger>
+              <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- The menu of the open note in the look "Modern". -->
+    <Style x:Key="NoteMenu" TargetType="ContextMenu">
+      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ContextMenu">
+            <Border Background="{DynamicResource Field}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12" Padding="0,6" Margin="4"><ItemsPresenter/></Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="NoteMenuItem" TargetType="MenuItem">
+      <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="MenuItem">
+            <Border x:Name="B" Background="Transparent" Padding="18,8" MinWidth="170"><ContentPresenter ContentSource="Header"/></Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <!-- On/off switch with its label in front (auto-transcribe). -->
     <Style x:Key="SwitchToggle" TargetType="ToggleButton">
       <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
@@ -342,19 +478,84 @@
         </Setter.Value>
       </Setter>
     </Style>
+
+    <!-- Look "Modern": the entries of a day are one card; its first and last entry have the round corners. -->
+    <Style x:Key="CardRow" TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="B" Background="{DynamicResource Panel}" Margin="16,0,16,2" Padding="16,10,14,11">
+              <Border.CornerRadius>
+                <MultiBinding Converter="{x:Static local:CardCorners.OfEntry}">
+                  <Binding/>
+                  <Binding RelativeSource="{RelativeSource AncestorType=ListBox}"/>
+                  <Binding Path="Items.Count" RelativeSource="{RelativeSource AncestorType=ListBox}"/>
+                </MultiBinding>
+              </Border.CornerRadius>
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+              <Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Selected}"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- Title, how the transcript begins, time and length. The star stays at the right edge, so a second click on it never hits the bin beside it. -->
+    <DataTemplate x:Key="CardEntry">
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <StackPanel>
+          <DockPanel>
+            <Ellipse Width="8" Height="8" Margin="0,1,8,0" VerticalAlignment="Center" Fill="{DynamicResource Gold}"
+                     Visibility="{Binding Converter={x:Static local:NoteRow.DotOnly}}" ToolTip="{Binding Converter={x:Static local:NoteRow.Tip}}"
+                     AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.Tip}}"/>
+            <TextBlock Text="{Binding Converter={x:Static local:NoteRow.Title}}" FontSize="14" TextTrimming="CharacterEllipsis"
+                       FontWeight="{Binding Converter={x:Static local:NoteRow.CardWeight}}" ToolTip="{Binding}"/>
+          </DockPanel>
+          <TextBlock Text="{Binding Converter={x:Static local:NoteRow.Opening}}" Margin="0,3,0,0" FontSize="12" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"
+                     Visibility="{Binding Converter={x:Static local:NoteRow.OpeningVisibility}}"/>
+          <TextBlock Text="{Binding Converter={x:Static local:NoteRow.Sub}}" Margin="0,3,0,0" FontSize="11.5" Foreground="{DynamicResource Muted}"
+                     Visibility="{Binding Converter={x:Static local:NoteRow.SubVisibility}}"/>
+        </StackPanel>
+        <Grid Grid.Column="1" Width="16" Height="16" Margin="10,0,0,0" VerticalAlignment="Center" Background="Transparent"
+              Visibility="{Binding Converter={x:Static local:NoteRow.StatusVisibility}}" ToolTip="{Binding Converter={x:Static local:NoteRow.StatusTip}}">
+          <Path Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                Data="M12,2 A10,10 0 1 1 11.99,2 Z M12,6.5 L12,12 L15.5,14" Visibility="{Binding Converter={x:Static local:NoteRow.Waiting}}"/>
+          <Path Stretch="Uniform" Fill="{DynamicResource Danger}" Data="F0 M1,21 L12,2 L23,21 Z M11,10 H13 V14 H11 Z M11,16 H13 V18 H11 Z"
+                Visibility="{Binding Converter={x:Static local:NoteRow.Failed}}"/>
+        </Grid>
+        <Button x:Name="CardBin" Grid.Column="2" Style="{StaticResource RowDeleteButton}" Margin="6,0,0,0" Visibility="Hidden" Click="RowDelete_Click"
+                ToolTip="{Binding Converter={x:Static local:NoteRow.DeleteTip}}" AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.DeleteTip}}"/>
+        <Button x:Name="CardStar" Grid.Column="3" Style="{StaticResource StarButton}" Margin="6,0,-4,0" Visibility="Hidden" Click="Star_Click"
+                ToolTip="{Binding Converter={x:Static local:NoteRow.StarTip}}" AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.StarTip}}"/>
+      </Grid>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+          <Setter TargetName="CardBin" Property="Visibility" Value="Visible"/><Setter TargetName="CardStar" Property="Visibility" Value="Visible"/>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding Converter={x:Static local:NoteRow.Starred}}" Value="True">
+          <Setter TargetName="CardBin" Property="Visibility" Value="Collapsed"/><Setter TargetName="CardStar" Property="Visibility" Value="Visible"/>
+        </DataTrigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+    <DataTemplate x:Key="CardHeading">
+      <TextBlock Text="{Binding Name}" Margin="20,16,12,8" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource GroupText}"/>
+    </DataTemplate>
   </Window.Resources>
 
   <Grid>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 
     <!-- Top bar: name, search, theme, settings -->
-    <Border Grid.Row="0" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="16,9">
+    <Border Grid.Row="0" BorderBrush="{DynamicResource BarLine}" BorderThickness="0,0,0,1" Padding="16,9">
       <Grid>
         <!-- Equal side columns keep the name centred in the window; the search box fills the left one. -->
         <Grid.ColumnDefinitions><ColumnDefinition x:Name="HeaderListColumn" Width="324"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <!-- The search box is exactly as wide as the note list below it (HeaderListColumn follows the divider); the name is centred in the bar. -->
         <Grid Grid.Column="0" Panel.ZIndex="1">
-        <Border x:Name="SearchBar" Height="34" CornerRadius="17" HorizontalAlignment="Left" Width="292" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="12,0">
+        <Border x:Name="SearchBar" Height="34" CornerRadius="17" HorizontalAlignment="Left" Width="292" Background="{DynamicResource SearchBack}" BorderBrush="{DynamicResource FieldLine}" BorderThickness="1" Padding="12,0">
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <Path Stroke="{DynamicResource Muted}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,8,0"
@@ -423,18 +624,25 @@
                     Cursor="SizeWE" Panel.ZIndex="2" DragCompleted="ListSplitter_DragCompleted" AutomationProperties.Name="Resize note list"/>
 
       <!-- Note list, grouped by day -->
-      <Border x:Name="ListPanel" Grid.Column="0" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0" SizeChanged="ListPanel_SizeChanged">
+      <Border x:Name="ListPanel" Grid.Column="0" Background="{DynamicResource ListBack}" BorderBrush="{DynamicResource BarLine}" BorderThickness="0,0,1,0" SizeChanged="ListPanel_SizeChanged">
         <Grid>
         <Grid x:Name="ListContent">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-          <DockPanel Margin="20,14,16,6">
+          <DockPanel x:Name="ListHead" Margin="20,14,16,6">
             <Button x:Name="AddAudioBtn" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="26" Height="26" Margin="6,0,0,0" Click="AddAudio_Click">
-              <Path Stroke="{Binding Foreground, ElementName=AddAudioBtn}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M6,0.8 V11.2 M0.8,6 H11.2"/>
+              <Path x:Name="AddAudioShape" Stroke="{Binding Foreground, ElementName=AddAudioBtn}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M6,0.8 V11.2 M0.8,6 H11.2"/>
             </Button>
-            <ToggleButton x:Name="StarFilter" DockPanel.Dock="Right" Style="{StaticResource StarToggle}" Margin="6,0,0,0" Click="ListFilter_Click"/>
-            <ToggleButton x:Name="UnreadFilter" DockPanel.Dock="Right" Style="{StaticResource PillToggle}" Margin="8,0,0,0" Click="ListFilter_Click"/>
+            <!-- The filters of the look "Modern". "Unread" and "Starred" are the two of the look "Classic" in another shape. -->
+            <WrapPanel x:Name="Chips" Margin="0,0,0,-7" Visibility="{DynamicResource ModernOnly}">
+              <ToggleButton x:Name="AllChip" Style="{StaticResource FilterChip}" IsChecked="True" Click="AllChip_Click"/>
+              <ToggleButton x:Name="UnreadChip" Style="{StaticResource FilterChip}" IsChecked="{Binding IsChecked, ElementName=UnreadFilter}" Click="Chip_Click"/>
+              <ToggleButton x:Name="StarredChip" Style="{StaticResource FilterChip}" IsChecked="{Binding IsChecked, ElementName=StarFilter}" Click="Chip_Click"/>
+              <ToggleButton x:Name="LongChip" Style="{StaticResource FilterChip}" Click="Chip_Click"/>
+            </WrapPanel>
+            <ToggleButton x:Name="StarFilter" DockPanel.Dock="Right" Style="{StaticResource StarToggle}" Visibility="{DynamicResource ClassicOnly}" Margin="6,0,0,0" Click="ListFilter_Click"/>
+            <ToggleButton x:Name="UnreadFilter" DockPanel.Dock="Right" Style="{StaticResource PillToggle}" Visibility="{DynamicResource ClassicOnly}" Margin="8,0,0,0" Click="ListFilter_Click"/>
             <!-- In a narrow list the heading is cut short, not the number. -->
-            <DockPanel HorizontalAlignment="Left" VerticalAlignment="Center">
+            <DockPanel HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="{DynamicResource ClassicOnly}">
               <TextBlock x:Name="CountText" DockPanel.Dock="Right" FontSize="12" Margin="8,0,0,0" Foreground="{DynamicResource Muted}"/>
               <TextBlock x:Name="ListHeader" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Muted}"/>
             </DockPanel>
@@ -500,8 +708,11 @@
           </Border>
           <!-- Record: floats over the list, whose last entry can be scrolled past it (LastRowRoom) -->
           <Button x:Name="RecordBtn" Style="{StaticResource GoldRoundButton}" Width="60" Height="60" Margin="0,0,0,18" HorizontalAlignment="Center" VerticalAlignment="Bottom" Click="Record_Click">
-            <Path Fill="{Binding Foreground, ElementName=RecordBtn}" Width="16" Height="22" Stretch="Uniform"
-                  Data="M12,14 C13.66,14 14.99,12.66 14.99,11 L15,5 C15,3.34 13.66,2 12,2 C10.34,2 9,3.34 9,5 V11 C9,12.66 10.34,14 12,14 Z M17.3,11 C17.3,14 14.76,16.1 12,16.1 C9.24,16.1 6.7,14 6.7,11 H5 C5,14.41 7.72,17.23 11,17.72 V21 H13 V17.72 C16.28,17.24 19,14.42 19,11 Z"/>
+            <StackPanel Orientation="Horizontal">
+              <Path Fill="{Binding Foreground, ElementName=RecordBtn}" Width="16" Height="22" Stretch="Uniform"
+                    Data="M12,14 C13.66,14 14.99,12.66 14.99,11 L15,5 C15,3.34 13.66,2 12,2 C10.34,2 9,3.34 9,5 V11 C9,12.66 10.34,14 12,14 Z M17.3,11 C17.3,14 14.76,16.1 12,16.1 C9.24,16.1 6.7,14 6.7,11 H5 C5,14.41 7.72,17.23 11,17.72 V21 H13 V17.72 C16.28,17.24 19,14.42 19,11 Z"/>
+              <TextBlock x:Name="RecordText" Visibility="{DynamicResource ModernOnly}" Margin="12,0,0,0" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
           </Button>
         </Grid>
       </Border>
@@ -511,12 +722,12 @@
         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <Grid MaxWidth="760" Margin="48,26,48,14">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <DockPanel>
-            <Button x:Name="DeleteBtn" DockPanel.Dock="Right" Style="{StaticResource DangerIconButton}" Width="32" Height="32" Margin="6,0,0,0" Click="Delete_Click">
+          <DockPanel x:Name="MetaRow">
+            <Button x:Name="DeleteBtn" DockPanel.Dock="Right" Visibility="{DynamicResource ClassicOnly}" Style="{StaticResource DangerIconButton}" Width="32" Height="32" Margin="6,0,0,0" Click="Delete_Click">
               <Path Stroke="{Binding Foreground, ElementName=DeleteBtn}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                     Data="M1,3.5 H13 M4.8,3.5 V1 H9.2 V3.5 M2.6,3.5 L3.4,14 H10.6 L11.4,3.5 M5.6,6.5 V11 M8.4,6.5 V11"/>
             </Button>
-            <Button x:Name="RetranscribeBtn" DockPanel.Dock="Right" AutomationProperties.Name="{Binding Text, ElementName=RetranscribeText}" Style="{StaticResource GhostButton}" Click="Retranscribe_Click">
+            <Button x:Name="RetranscribeBtn" DockPanel.Dock="Right" Visibility="{DynamicResource ClassicOnly}" AutomationProperties.Name="{Binding Text, ElementName=RetranscribeText}" Style="{StaticResource GhostButton}" Click="Retranscribe_Click">
               <StackPanel Orientation="Horizontal">
                 <Path Stroke="{Binding Foreground, ElementName=RetranscribeBtn}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                       VerticalAlignment="Center" Margin="0,0,7,0" Data="M12.5,7 A5.5,5.5 0 1 1 10.9,3.1 M11.2,0.8 V3.4 H8.6"/>
@@ -538,11 +749,23 @@
           </DockPanel>
           <!-- The title is edited in place: Enter or the button behind it renames the note, Esc cancels. The box is only as wide as its text (see FitTitle). -->
           <DockPanel x:Name="TitleRow" Grid.Row="1" Margin="0,12,0,0" LastChildFill="False" SizeChanged="TitleRow_SizeChanged">
+            <!-- Look "Modern": the star, and a menu with the rest. -->
+            <StackPanel x:Name="NoteTools" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,6,0,0" Visibility="{DynamicResource ModernOnly}">
+              <Button x:Name="NoteStar" Style="{StaticResource IconButton}" Click="NoteStar_Click">
+                <Path x:Name="NoteStarShape" Width="20" Height="19" Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" StrokeLineJoin="Round"
+                      Data="M12,2 L15.09,8.63 L22,9.24 L16.54,13.97 L18.18,21 L12,17.27 L5.82,21 L7.46,13.97 L2,9.24 L9.19,8.63 Z"/>
+              </Button>
+              <Button x:Name="NoteMore" Style="{StaticResource IconButton}" Margin="4,0,0,0" Click="NoteMore_Click">
+                <Path Fill="{Binding Foreground, ElementName=NoteMore}" Data="M2,2 A1.7,1.7 0 1 1 1.99,2 Z M2,8 A1.7,1.7 0 1 1 1.99,8 Z M2,14 A1.7,1.7 0 1 1 1.99,14 Z"/>
+              </Button>
+            </StackPanel>
             <TextBox x:Name="TitleBox" DockPanel.Dock="Left" Style="{StaticResource PageText}" MinWidth="120" FontFamily="{StaticResource SerifDisplay}" FontSize="32"
                      TextWrapping="Wrap" MaxLines="3" PreviewKeyDown="TitleBox_KeyDown" LostKeyboardFocus="TitleBox_LostFocus" TextChanged="Title_Changed"/>
             <Button x:Name="TitleSaveBtn" DockPanel.Dock="Left" Style="{StaticResource SaveButton}" Height="24" Padding="10,0" FontSize="12" Margin="16,0,0,9" VerticalAlignment="Bottom" Click="TitleSave_Click"/>
           </DockPanel>
-          <Border Grid.Row="2" Width="44" Height="2" CornerRadius="1" Background="{DynamicResource Gold}" HorizontalAlignment="Left" Margin="0,12,0,16"/>
+          <Border Grid.Row="2" Width="44" Height="2" CornerRadius="1" Background="{DynamicResource Gold}" HorizontalAlignment="Left" Margin="0,12,0,16" Visibility="{DynamicResource ClassicOnly}"/>
+          <!-- Look "Modern": the audio actions as chips. Their line keeps its room, so the text does not move when a recording was measured. -->
+          <WrapPanel x:Name="AudioChips" Grid.Row="2" MinHeight="36" Margin="0,14,0,8" Visibility="{DynamicResource ModernOnly}"/>
           <!-- Behind the text: a soft tone where the recording is being heard. -->
           <local:HeardMark x:Name="Heard" Grid.Row="3" Brush="{DynamicResource Gold}"/>
           <!-- Behind the text: the dotted lines under corrections, which a click accepts. -->
@@ -558,7 +781,7 @@
         </Grid>
 
         <!-- Player: back 5 s, play / pause, forward 5 s, position, waveform (click or drag to jump, also while stopped), length, speed -->
-        <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="20,12">
+        <Border Grid.Row="1" Background="{DynamicResource PlayerBack}" BorderBrush="{DynamicResource BarLine}" BorderThickness="0,1,0,0" CornerRadius="{DynamicResource PlayerRadius}" Margin="{DynamicResource PlayerMargin}" Padding="{DynamicResource PlayerPadding}">
           <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
@@ -590,10 +813,10 @@
                                   PlayedQuietBrush="{DynamicResource GoldQuiet}" PlayedBrush="{DynamicResource Gold}"/>
             </Grid>
             <TextBlock x:Name="TotalText" Grid.Column="5" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="12" MinWidth="36"/>
-            <Button x:Name="SpeedBtn" Grid.Column="6" Style="{StaticResource GhostButton}" BorderBrush="{DynamicResource Line}" Height="30" MinWidth="54" Margin="8,0,0,0"
-                    Padding="8,0" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource Text}" Click="Speed_Click"/>
+            <Button x:Name="SpeedBtn" Grid.Column="6" Style="{StaticResource GhostButton}" BorderBrush="{DynamicResource SpeedLine}" Height="30" MinWidth="54" Margin="8,0,0,0"
+                    Padding="8,0" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource SpeedText}" Click="Speed_Click"/>
             <!-- Info about the open note: an outlined "i". -->
-            <Button x:Name="InfoBtn" Grid.Column="7" Style="{StaticResource IconButton}" Width="30" Height="30" Margin="6,0,0,0" Click="Info_Click">
+            <Button x:Name="InfoBtn" Grid.Column="7" Visibility="{DynamicResource ClassicOnly}" Style="{StaticResource IconButton}" Width="30" Height="30" Margin="6,0,0,0" Click="Info_Click">
               <Path Stroke="{Binding Foreground, ElementName=InfoBtn}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                     Data="M9,1.5 A7.5,7.5 0 1 1 8.99,1.5 Z M9,8 V12.5 M9,5.4 V5.5"/>
             </Button>
@@ -637,7 +860,7 @@
     </Grid>
 
     <!-- Status line: folder with Drive cloud and refresh on the left; processing state, auto-transcribe and the three lights on the right -->
-    <Border Grid.Row="3" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="16,6" TextBlock.FontSize="12">
+    <Border Grid.Row="3" Background="{DynamicResource BarBack}" BorderBrush="{DynamicResource BarLine}" BorderThickness="0,1,0,0" Padding="16,6" TextBlock.FontSize="12">
       <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <!-- A click on the folder symbol or the path opens the audio folder in Explorer. -->
@@ -655,7 +878,7 @@
                 <Path x:Name="DriveCloudPulse" Data="{Binding Data, ElementName=DriveCloud}" Opacity="0"
                       Stroke="{DynamicResource Gold}" StrokeThickness="1.35" StrokeLineJoin="Round"/>
                 <Grid x:Name="DriveCloudAlert" Visibility="Collapsed">
-                  <Line X1="1.5" Y1="2.5" X2="10.5" Y2="11.5" Stroke="{DynamicResource Panel}" StrokeThickness="3.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                  <Line X1="1.5" Y1="2.5" X2="10.5" Y2="11.5" Stroke="{DynamicResource BarBack}" StrokeThickness="3.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                   <Line X1="1.5" Y1="2.5" X2="10.5" Y2="11.5" Stroke="{DynamicResource Danger}" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                 </Grid>
               </Grid>

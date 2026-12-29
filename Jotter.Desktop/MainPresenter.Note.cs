@@ -121,6 +121,7 @@ public sealed partial class MainPresenter
             savedTranscript = view.TranscriptText;
             if (before != null && SourceKey(txt) is { } after) sources.Move(before, after);
             transcriptDirty = false;
+            ReadOpenings();
             editedNotes.Add(shownNote);
             UpdateSaveButtons();
             Log.Info("Transcript edited and saved: " + shownNote);

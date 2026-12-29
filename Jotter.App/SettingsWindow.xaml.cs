@@ -52,6 +52,7 @@ public partial class SettingsWindow : Window
         this.modelsDir = modelsDir;
         this.modelUse = modelUse ?? (() => (new HashSet<string>(), false));
         InitializeComponent();
+        if (Theme.IsModern) ApplyModern();
         NoWhiteFlash.Apply(this);
         Loaded += (_, _) => DockToOwner();
         Title = Strings.Get("Settings");
@@ -75,7 +76,7 @@ public partial class SettingsWindow : Window
         var onlinePageIndex = Nav.Items.Count - 1;
         AddPage("PageAccess", api.Access, sub: true);
         accessPageIndex = Nav.Items.Count - 1;
-        AddPage("PageUpdates", UpdatesPage());
+        AddPage("PageUpdates", UpdatesPage(), heading: "NavOther");
         AddPage("PageAbout", AboutPage.About());
         var aboutPageIndex = Nav.Items.Count - 1;
         AddPage("ReleaseNotes", AboutPage.ReleaseNotesPage());
@@ -83,7 +84,9 @@ public partial class SettingsWindow : Window
         VersionText.Cursor = System.Windows.Input.Cursors.Hand;
         VersionText.MouseLeftButtonUp += (_, _) => ShowPage(aboutPageIndex);
         api.TranscribeChanged += UpdateApiHint;
+        api.Changed += UpdateSublines;
         UpdateApiHint();
+        UpdateSublines();
         UpdateEnabled();
         Nav.SelectedIndex = 0;
         if (openOnline) ShowPage(onlinePageIndex);
@@ -124,16 +127,6 @@ public partial class SettingsWindow : Window
     TextBlock? closeBusyLabel;
     bool driveOpened;
 
-    /// <summary>Adds a menu entry with its page; a sub-entry is indented below the one before it.</summary>
-    void AddPage(string titleKey, FrameworkElement page, bool sub = false)
-    {
-        var title = new TextBlock { Text = Strings.Get(titleKey), Margin = new Thickness(sub ? SettingsLayout.Indent / 2 : 0, 0, 0, 0) };
-        if (sub) title.FontSize = 12;
-        Nav.Items.Add(new ListBoxItem { Content = title, Tag = page });
-        page.Visibility = Visibility.Collapsed;
-        Pages.Children.Add(page);
-    }
-
     void Nav_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         foreach (ListBoxItem item in Nav.Items) ((FrameworkElement)item.Tag).Visibility = item.IsSelected ? Visibility.Visible : Visibility.Collapsed;
@@ -151,6 +144,7 @@ public partial class SettingsWindow : Window
         page.Row(Strings.Get("UiLanguage"), UiBox);
         Fill(ThemeBox, SettingsForm.Themes, Result.Theme);
         page.Row(Strings.Get("Theme"), ThemeBox);
+        page.Row(Strings.Get("Look"), LookChoice());
 
         page.Group(Strings.Get("GroupStartTray"));
         page.Check(AutoBox, Strings.Get("RunAtStartup"));
@@ -159,9 +153,10 @@ public partial class SettingsWindow : Window
         Fill(CloseBusyBox, SettingsForm.CloseWhileBusyChoices, Result.CloseWhileBusy);
         closeBusyRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(SettingsLayout.Indent, 4, 0, 4) };
         closeBusyLabel = new TextBlock { Text = Strings.Get("CloseBusySetting"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        if (Theme.IsModern) { closeBusyLabel.TextWrapping = TextWrapping.Wrap; closeBusyLabel.Width = 170; }
         closeBusyRow.Children.Add(closeBusyLabel);
         closeBusyRow.Children.Add(CloseBusyBox);
-        page.Children.Add(closeBusyRow);
+        page.Own(closeBusyRow, SettingsLayout.Indent);
         page.Check(TrayStartBox, Strings.Get("StartInTray"), indent: SettingsLayout.Indent);
         AutoBox.IsChecked = PlatformServices.Autostart.IsEnabled();
         CloseBox.IsChecked = form.CloseToTray;
@@ -236,11 +231,11 @@ public partial class SettingsWindow : Window
         folderBrowse.Content = Strings.Get("Browse");
         folderBrowse.Click += Browse_Click;
         cacheBadge.Text = Strings.Get("CacheOnly"); cacheBadge.Foreground = SettingsLayout.Res("Muted");
-        page.Children.Add(SettingsLayout.WithButton(new Grid { Children = { FolderBox, cacheBadge } }, folderBrowse));
+        page.Own(SettingsLayout.WithButton(new Grid { Children = { FolderBox, cacheBadge } }, folderBrowse));
         UpdateCacheBadge();
         var drive = new Button { Content = Strings.Get("DriveButton"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 3, 12, 3), Margin = new Thickness(0, 6, 0, 0) };
         drive.Click += Drive_Click;
-        page.Children.Add(drive);
+        page.Own(drive);
         page.Check(ConfirmDeleteBox, Strings.Get("ConfirmDelete"));
         ConfirmDeleteBox.IsChecked = Result.ConfirmDelete;
 
@@ -271,14 +266,14 @@ public partial class SettingsWindow : Window
         backupBrowse.Click += BackupBrowse_Click;
         backupFolderRow = SettingsLayout.WithButton(BackupFolderBox, backupBrowse);
         backupFolderRow.Margin = new Thickness(SettingsLayout.Indent, 3, 0, 3);
-        page.Children.Add(backupFolderRow);
+        page.Own(backupFolderRow, SettingsLayout.Indent);
         page.Check(OriginalsInDriveBox, Strings.Get("OriginalsInDrive"), Strings.Get("OriginalsInDriveTip"), SettingsLayout.Indent);
 
-        PruneBox.Content = Strings.Get("PruneBackups");
+        PruneBox.Content = Theme.IsModern ? new TextBlock { Text = Strings.Get("PruneBackups"), TextWrapping = TextWrapping.Wrap, MaxWidth = 190 } : Strings.Get("PruneBackups");
         PruneBox.VerticalAlignment = VerticalAlignment.Center;
         PruneValueBox.Text = Result.BackupPruneValue.ToString();
         Fill(PruneUnitBox, SettingsForm.PruneUnits, Result.BackupPruneUnit);
-        page.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(SettingsLayout.Indent, 4, 0, 2), Children = { PruneBox, PruneValueBox, PruneUnitBox } });
+        page.Own(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(SettingsLayout.Indent, 4, 0, 2), Children = { PruneBox, PruneValueBox, PruneUnitBox } }, SettingsLayout.Indent);
         pruneWarning = page.Note(Strings.Get("PruneWarning"), "Danger", SettingsLayout.Indent);
 
         BackupBox.IsChecked = Result.BackupOriginals;
@@ -379,7 +374,7 @@ public partial class SettingsWindow : Window
         UpdateBox.IsChecked = Result.CheckModelUpdates;
         var models = new Button { Content = Strings.Get("ModelsButton"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
         models.Click += (_, _) => new ModelsWindow(modelsDir, modelUse).OwnedBy(this).ShowDialog();
-        page.Children.Add(models);
+        page.Own(models);
         return page;
     }
 
@@ -474,6 +469,7 @@ public partial class SettingsWindow : Window
         var path = Result.Folder;
         FolderBox.Text = SettingsForm.ShortPath(path);
         FolderBox.ToolTip = path.Length > 0 ? path : null;
+        UpdateSublines();
     }
 
     /// <summary>A small "Cache only" mark inside the audio folder field while Google Drive is on.</summary>
@@ -502,7 +498,7 @@ public partial class SettingsWindow : Window
         Result.Api = api.Result;
         Result.FallbackMode = api.FallbackMode;
         form.Apply(new SettingsChoices(
-            UiLanguage: Pick(UiBox), Theme: Pick(ThemeBox),
+            UiLanguage: Pick(UiBox), Theme: Pick(ThemeBox), Look: PickedLook,
             CloseToTray: CloseBox.IsChecked == true, TrayActive: ActiveBox.IsChecked == true, StartInTray: TrayStartBox.IsChecked == true, CloseWhileBusy: Pick(CloseBusyBox),
             ConfirmDelete: ConfirmDeleteBox.IsChecked == true,
             NormalizeAudio: NormalizeBox.IsChecked == true, TrimSilence: TrimBox.IsChecked == true, DeclickAudio: DeclickBox.IsChecked == true, DenoiseAudio: DenoiseBox.IsChecked == true,

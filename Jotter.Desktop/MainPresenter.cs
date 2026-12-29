@@ -194,7 +194,7 @@ public sealed partial class MainPresenter
     {
         settings.Theme = theme;
         try { SaveSettings(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
-        view.ApplyTheme(settings.Theme);
+        view.ApplyTheme(settings.Theme, settings.Look);
         UpdateLights();
     }
 
@@ -237,7 +237,7 @@ public sealed partial class MainPresenter
         var folderChanged = r.Folder != settings.Folder || folder != oldFolder;
         if (folderChanged) recordingCount = null;
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
-        settings.Api = r.Api; settings.Theme = r.Theme; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction; settings.CloseWhileBusy = r.CloseWhileBusy; settings.ConfirmDelete = r.ConfirmDelete; settings.NormalizeAudio = r.NormalizeAudio; settings.TrimSilence = r.TrimSilence; settings.StartInTray = r.StartInTray;
+        settings.Api = r.Api; settings.Theme = r.Theme; settings.Look = r.Look; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction; settings.CloseWhileBusy = r.CloseWhileBusy; settings.ConfirmDelete = r.ConfirmDelete; settings.NormalizeAudio = r.NormalizeAudio; settings.TrimSilence = r.TrimSilence; settings.StartInTray = r.StartInTray;
         settings.BackupOriginals = r.BackupOriginals; settings.OriginalsInDrive = r.OriginalsInDrive; settings.BackupFolder = r.BackupFolder;
         settings.BackupPrune = r.BackupPrune; settings.BackupPruneValue = r.BackupPruneValue; settings.BackupPruneUnit = r.BackupPruneUnit;
         if (oldRuleChanged) { settings.DeleteOld = r.DeleteOld; settings.DeleteOldValue = r.DeleteOldValue; settings.DeleteOldUnit = r.DeleteOldUnit; OldRuleChanged(); }
@@ -253,7 +253,8 @@ public sealed partial class MainPresenter
         catch (Exception ex) { Log.Error("Settings could not be saved", ex); await view.AskAsync(ex.Message); }
         Strings.Language = settings.UiLanguage;
         PruneTick(null, EventArgs.Empty);   // enabling the option takes effect right away
-        view.ApplyTheme(settings.Theme);
+        view.ApplyTheme(settings.Theme, settings.Look);
+        ReadOpenings();
         UpdateTray();
         ApplyLanguage();
         UpdateWatching();

@@ -1,0 +1,9 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Shapes of the look "Modern", taken over from the Android fork of Fabloan; the same keys as in Classic.xaml. -->
+  <Visibility x:Key="ClassicOnly">Collapsed</Visibility>
+  <Visibility x:Key="ModernOnly">Visible</Visibility>
+  <CornerRadius x:Key="FieldRadius">10</CornerRadius>
+  <CornerRadius x:Key="PlayerRadius">22</CornerRadius>
+  <Thickness x:Key="PlayerMargin">8,0,18,14</Thickness>
+  <Thickness x:Key="PlayerPadding">20,14</Thickness>
+</ResourceDictionary>

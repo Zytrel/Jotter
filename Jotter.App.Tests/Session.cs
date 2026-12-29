@@ -46,7 +46,7 @@ sealed class Session : IDisposable
         try { W?.ExitNow(); } catch (InvalidOperationException) { /* closed already */ }
         finally { edits.Came(); }
         Strings.Language = "en";
-        Theme.Apply("dark");
+        Theme.Apply("dark", "classic");
     }
 
     /// <summary>A note in the audio folder: a short, nearly silent recording and its transcript.</summary>

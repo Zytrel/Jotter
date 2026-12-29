@@ -1,0 +1,19 @@
+name: Temporary pictures
+on:
+  push:
+    branches: [claude/project-thread-042t9z]
+jobs:
+  pictures:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test Jotter.App.Tests -c Release --filter "FullyQualifiedName~look_Modern|FullyQualifiedName~menu_of_the_open_note|FullyQualifiedName~themes_and_looks|FullyQualifiedName~first_start_asks"
+        env:
+          JOTTER_UITEST_SHOTS: ${{ runner.temp }}/shots
+      - if: always()
+        shell: bash
+        run: for f in "$RUNNER_TEMP"/shots/*.png; do echo "PNG $(basename $f) $(base64 -w0 $f)"; done

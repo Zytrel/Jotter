@@ -33,6 +33,29 @@
           </Setter.Value>
         </Setter>
       </Style>
+      <!-- Look "Modern": the menu as cards. The DataContext (NavCard) holds the corners and the heading over the second card. -->
+      <Style x:Key="NavCard" TargetType="ListBoxItem">
+        <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="ListBoxItem">
+              <StackPanel>
+                <TextBlock x:Name="Head" Text="{Binding Heading}" Margin="24,16,10,8" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" IsHitTestVisible="False"/>
+                <Border x:Name="B" Background="{DynamicResource Panel}" CornerRadius="{Binding Corners}" Margin="20,0,10,2" Padding="16,0" MinHeight="52">
+                  <ContentPresenter VerticalAlignment="Center"/>
+                </Border>
+              </StackPanel>
+              <ControlTemplate.Triggers>
+                <DataTrigger Binding="{Binding Heading}" Value="{x:Null}"><Setter TargetName="Head" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+                <Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Selected}"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
       <Style x:Key="CloseButton" TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
         <Setter Property="Cursor" Value="Hand"/>
@@ -55,8 +78,8 @@
   </Window.Resources>
   <Border BorderBrush="{DynamicResource Line}" BorderThickness="1,0,0,0">
     <Grid>
-      <Grid.ColumnDefinitions><ColumnDefinition Width="186"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-      <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+      <Grid.ColumnDefinitions><ColumnDefinition x:Name="NavColumn" Width="186"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Border Background="{DynamicResource ListBack}" BorderBrush="{DynamicResource BarLine}" BorderThickness="0,0,1,0">
         <DockPanel>
           <TextBlock x:Name="HeadText" DockPanel.Dock="Top" Margin="22,22,10,14" FontFamily="{StaticResource SerifDisplay}" FontSize="24"/>
           <!-- Version: in the very bottom-left corner -->
@@ -68,7 +91,7 @@
       </Border>
       <DockPanel Grid.Column="1">
         <Button x:Name="CloseBtn" DockPanel.Dock="Top" Style="{StaticResource CloseButton}" HorizontalAlignment="Right" Margin="0,14,16,0" Click="Close_Click"/>
-        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="28,12">
+        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BarLine}" BorderThickness="0,1,0,0" Padding="28,12">
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button x:Name="CancelBtn" MinWidth="90" Margin="0,0,8,0" IsCancel="True"/>
             <Button x:Name="OkBtn" MinWidth="90" IsDefault="True" Click="Ok_Click"/>

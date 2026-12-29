@@ -20,7 +20,9 @@ public partial class MainWindow : Window, IMainView
     public MainWindow(Settings settings, IDesktopPlatform? platform = null, string? dataDir = null)
     {
         presenter = new MainPresenter(this, platform ?? PlatformServices.Windows, new WpfUiThread(Dispatcher), settings, dataDir);   // before the controls: their events go to it
+        Theme.UseLook(settings.Look);
         InitializeComponent();
+        ApplyLook();
         ApplyListWidth(presenter.ListWidth);
         SizeChanged += (_, _) => { ListColumn.MaxWidth = MaxListWidth(); if (ListColumn.ActualWidth > MaxListWidth()) ApplyListWidth(MaxListWidth()); };
         NoWhiteFlash.Apply(this);
@@ -117,13 +119,15 @@ public partial class MainWindow : Window, IMainView
             button.ToolTip = Strings.Get(key);
             System.Windows.Automation.AutomationProperties.SetName(button, Strings.Get(key));
         }
+        ApplyLookLanguage();
         if (recordingShown is { } r) ShowRecording(r);
         UpdateThemeButton();
     }
 
-    void IMainView.ApplyTheme(string theme)
+    void IMainView.ApplyTheme(string theme, string look)
     {
-        Theme.Apply(theme);
+        Theme.Apply(theme, look);
+        ApplyLook();
         UpdateThemeButton();
     }
 
@@ -475,6 +479,7 @@ public partial class MainWindow : Window, IMainView
     /// </summary>
     void IMainView.RefreshRows()
     {
+        UpdateNoteStar();
         if (rebuildRows) { rebuildRows = false; NotesList.Items.Refresh(); return; }
         foreach (var row in RowsOf(NotesList))
         {
@@ -498,11 +503,11 @@ public partial class MainWindow : Window, IMainView
 
     void IMainView.ShowListHeader(int unread, bool nothingFound)
     {
-        UnreadFilter.Content = Strings.Get("UnreadCount", unread);
+        UnreadFilter.Content = UnreadChip.Content = Strings.Get("UnreadCount", unread);
         NoResults.Visibility = nothingFound ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    void NotesList_SelectionChanged(object sender, SelectionChangedEventArgs e) => presenter.SelectionChanged();
+    void NotesList_SelectionChanged(object sender, SelectionChangedEventArgs e) { presenter.SelectionChanged(); UpdateNoteStar(); }
 
     async void Star_Click(object sender, RoutedEventArgs e)
     {
@@ -541,7 +546,7 @@ public partial class MainWindow : Window, IMainView
 
     // The open note is always read. It only stays in the filtered list when it was opened from that list, not when the filter
     // is switched on over it: "Unread 0" used to show the open note all the same.
-    void ListFilter_Click(object sender, RoutedEventArgs e) => presenter.ApplyFilter(keepOpen: false);
+    void ListFilter_Click(object sender, RoutedEventArgs e) => Chip_Click(sender, e);
 
     // ---- The open note ----
 
@@ -593,26 +598,11 @@ public partial class MainWindow : Window, IMainView
     float[]? IMainView.WavePeaks { get => Wave.Peaks; set => Wave.Peaks = value; }
     IReadOnlyList<(double Start, double End)> IMainView.WavePauses { set => Wave.Pauses = value; }
     bool IMainView.WaveWorking { set => Wave.Working = value; }
-    bool IMainView.AudioActionsEnabled { set => AudioActions.IsEnabled = value; }
+    bool IMainView.AudioActionsEnabled { set => AudioActions.IsEnabled = AudioChips.IsEnabled = value; }
 
-    void IMainView.HideAudioActions() => AudioActions.Visibility = Visibility.Collapsed;
+    void IMainView.HideAudioActions() { audioLine = null; ShowAudioLine(); }
 
-    void IMainView.ShowAudioActions(IReadOnlyList<AudioActionItem> items, bool canRestore)
-    {
-        AudioText.Inlines.Clear();
-        foreach (var item in items)
-        {
-            AudioText.Inlines.Add(new System.Windows.Documents.Run("  ·  "));
-            var text = new System.Windows.Documents.Run(item.Text);
-            if (item.Click is not { } click) { AudioText.Inlines.Add(text); continue; }
-            var link = new System.Windows.Documents.Hyperlink(text) { TextDecorations = null, Cursor = System.Windows.Input.Cursors.Hand };
-            link.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Accent");
-            link.Click += (_, _) => click();
-            AudioText.Inlines.Add(link);
-        }
-        RestoreAudio.Visibility = canRestore ? Visibility.Visible : Visibility.Collapsed;
-        AudioActions.Visibility = Visibility.Visible;
-    }
+    void IMainView.ShowAudioActions(IReadOnlyList<AudioActionItem> items, bool canRestore) { audioLine = (items, canRestore); ShowAudioLine(); }
 
     void RestoreAudio_Click(object sender, RoutedEventArgs e) => presenter.RestoreAudio();
     void Transcript_Changed(object sender, TextChangedEventArgs e) => presenter.TranscriptChanged();
@@ -691,6 +681,7 @@ public partial class MainWindow : Window, IMainView
             TitleSaveBtn.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             room = TitleSaveBtn.DesiredSize.Width;
         }
+        if (modern) { NoteTools.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); room += NoteTools.DesiredSize.Width; }
         TitleBox.MaxWidth = Math.Max(120, TitleRow.ActualWidth - room);
     }
 

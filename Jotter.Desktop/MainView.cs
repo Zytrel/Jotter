@@ -55,8 +55,8 @@ public interface IMainView
     void ShutdownApp();
     /// <summary>Sets all static texts in the current language (<see cref="Strings.Language"/>).</summary>
     void ApplyLanguage();
-    /// <summary>"dark", "light" or "system".</summary>
-    void ApplyTheme(string theme);
+    /// <summary>The theme ("dark", "light" or "system") and the look ("classic" or "modern").</summary>
+    void ApplyTheme(string theme, string look);
 
     // ---- Header ----
 
@@ -89,6 +89,8 @@ public interface IMainView
     string SearchText { get; }
     bool UnreadOnly { get; }
     bool StarredOnly { get; }
+    /// <summary>Only recordings of <see cref="NoteRows.Long"/> or more (the look "Modern" has this filter).</summary>
+    bool LongOnly { get; }
     void ShowListHeader(int unread, bool nothingFound);
     /// <summary>A line over the lower end of the list, with a button for <see cref="MainPresenter.UndoDelete"/> when <paramref name="undo"/> is set; null takes it away.</summary>
     void ShowBar(string? text, bool undo);

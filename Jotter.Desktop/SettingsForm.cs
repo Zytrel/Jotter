@@ -5,7 +5,7 @@ namespace Jotter.Desktop;
 
 /// <summary>What the settings dialog holds when OK is pressed, as the user left its controls.</summary>
 public sealed record SettingsChoices(
-    string UiLanguage, string Theme, bool CloseToTray, bool TrayActive, bool StartInTray, string CloseWhileBusy,
+    string UiLanguage, string Theme, string Look, bool CloseToTray, bool TrayActive, bool StartInTray, string CloseWhileBusy,
     bool ConfirmDelete, bool NormalizeAudio, bool TrimSilence, bool DeclickAudio, bool DenoiseAudio,
     bool BackupOriginals, bool OriginalsInDrive, bool BackupPrune, string BackupPruneValue, string BackupPruneUnit,
     bool DeleteOld, string DeleteOldValue, string DeleteOldUnit,
@@ -31,7 +31,7 @@ public sealed class SettingsForm
         Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
         Api = current.Api.Clone(), Drive = current.Drive.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates,
         FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(),
-        WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction,
+        WhisperDevice = current.WhisperDevice, Theme = current.Theme, Look = current.Look, UseLlm = current.UseLlm, CloseAction = current.CloseAction,
         CloseWhileBusy = current.CloseWhileBusy, ConfirmDelete = current.ConfirmDelete, NormalizeAudio = current.NormalizeAudio,
         TrimSilence = current.TrimSilence, DeclickAudio = current.DeclickAudio, DenoiseAudio = current.DenoiseAudio, StartInTray = current.StartInTray,
         BackupOriginals = current.BackupOriginals, OriginalsInDrive = current.OriginalsInDrive, BackupFolder = current.BackupFolder,
@@ -46,6 +46,7 @@ public sealed class SettingsForm
 
     public static (string Code, string Label)[] UiLanguages => [("en", "English"), ("de", "Deutsch")];
     public static (string Code, string Label)[] Themes => [("dark", Strings.Get("ThemeDark")), ("light", Strings.Get("ThemeLight")), ("system", Strings.Get("ThemeSystem"))];
+    public static (string Code, string Label)[] Looks => [("classic", "Classic"), ("modern", "Modern")];
     public static (string Code, string Label)[] CloseWhileBusyChoices => [("ask", Strings.Get("CloseBusyAsk")), ("tray", Strings.Get("CloseBusyTray")), ("stay", Strings.Get("CloseBusyStay"))];
     public static (string Code, string Label)[] Channels => [(ReleaseChannels.Release, "Release"), (ReleaseChannels.Beta, "Beta"), (ReleaseChannels.Alpha, "Alpha")];
     public static (string Code, string Label)[] PruneUnits => BackupPruner.Units.Select(u => (u, Strings.Get("Unit." + u))).ToArray();
@@ -141,6 +142,7 @@ public sealed class SettingsForm
         Result.WhisperModel = c.WhisperModel;
         Result.WhisperDevice = c.WhisperDevice;
         Result.Theme = c.Theme;
+        Result.Look = c.Look;
         Result.UseLlm = c.UseLlm;
         Result.CloseAction = !c.CloseToTray ? "exit" : c.TrayActive ? "background" : "tray";
         Result.BackupOriginals = c.BackupOriginals;

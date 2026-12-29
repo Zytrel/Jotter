@@ -569,6 +569,134 @@ public class MainWindowTests(WpfApp app)
         Shot(w, (FrameworkElement)w.Content, Path.Combine(shots, name + ".png"));
     }
 
+    static readonly string[] Themes = ["Dark", "Light", "Classic", "Modern", "ModernDark", "ModernLight"];
+
+    [Fact] public void The_themes_and_looks_define_the_same_names() => app.Run(() =>
+    {
+        var keys = Themes.ToDictionary(n => n, n => new ResourceDictionary { Source = new Uri($"pack://application:,,,/Jotter.App;component/Themes/{n}.xaml") }.Keys.Cast<string>().Order().ToArray());
+        Assert.Equal(keys["Dark"], keys["Light"]);
+        Assert.Equal(keys["Classic"], keys["Modern"]);
+        Assert.Equal(keys["ModernDark"], keys["ModernLight"]);
+        Assert.Subset(keys["Dark"].ToHashSet(), keys["ModernDark"].ToHashSet());
+        return Task.CompletedTask;
+    });
+
+    /// <summary>The look is chosen in the settings; the window changes at once and back again.</summary>
+    [Fact] public void The_look_Modern_is_chosen_in_the_settings_and_back() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist, "Call the dentist and ask for Friday."); s.Note(Milk);
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        await Ui.Settle();
+        Assert.Equal(Visibility.Collapsed, w.Chips.Visibility);
+        Assert.Equal(Visibility.Visible, w.DeleteBtn.Visibility);
+        async Task Choose(string look)
+        {
+            var opened = Ui.Expect<SettingsWindow>(d =>
+            {
+                for (var i = 0; i < d.Nav.Items.Count; i++) { d.ShowPage(i); d.UpdateLayout(); }
+                Ui.All<RadioButton>(d).Single(r => r.Uid == look).IsChecked = true;
+                Ui.Click(d.OkBtn);
+            });
+            Ui.Click(w.SettingsBtn);
+            await opened.Done();
+            await Ui.Settle();
+            Assert.Equal(look, s.Saved().Look);
+            Assert.Equal(Dentist, w.NotesList.SelectedItem);
+        }
+        await Choose("modern");
+        Assert.True(Theme.IsModern);
+        Assert.Equal(Visibility.Visible, w.Chips.Visibility);
+        Assert.Equal(Visibility.Collapsed, w.DeleteBtn.Visibility);
+        await Ui.Until(() => Ui.Texts(s.Row(Dentist)).Contains("Call the dentist and ask for Friday."), "the entry shows how the transcript begins");
+        Assert.True(w.TitleRow.TranslatePoint(new Point(), w).Y < w.MetaRow.TranslatePoint(new Point(), w).Y, "the title stands over the date");
+        await Choose("classic");
+        Assert.False(Theme.IsModern);
+        Assert.Equal(Visibility.Collapsed, w.Chips.Visibility);
+        Assert.Equal(60, w.RecordBtn.ActualWidth);
+        Assert.DoesNotContain("Call the dentist and ask for Friday.", Ui.Texts(s.Row(Dentist)));
+        Assert.True(w.TitleRow.TranslatePoint(new Point(), w).Y > w.MetaRow.TranslatePoint(new Point(), w).Y);
+    });
+
+    [Fact] public void The_chips_of_the_look_Modern_filter_the_list() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Settings.Look = "modern";
+        s.Note(Dentist); s.Note(Milk);
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Milk;
+        await Ui.Settle();
+        // The star of the open note, and the chip that shows only those.
+        Ui.Click(w.NoteStar);
+        await Ui.Until(() => NoteRows.IsStarred(Milk), "the star is set");
+        Assert.Equal(Strings.Get("StarRemove"), w.NoteStar.ToolTip);
+        Assert.True(w.AllChip.IsChecked);
+        Ui.Click(w.StarredChip);
+        Assert.Equal([Milk], s.Listed());
+        Assert.False(w.AllChip.IsChecked);
+        NoteRows.Durations[Milk] = TimeSpan.FromSeconds(119);
+        Ui.Click(w.LongChip);
+        Assert.Empty(s.Listed());
+        Ui.Click(w.AllChip);
+        Assert.Equal([Milk, Dentist], s.Listed());
+        Assert.Equal((true, false, false, false), (w.AllChip.IsChecked, w.StarredChip.IsChecked, w.LongChip.IsChecked, w.UnreadChip.IsChecked));
+        Ui.Click(w.AllChip);                 // on already: it cannot be switched off
+        Assert.True(w.AllChip.IsChecked);
+        // The bin stands left of the star, so a second click on the star never meets it.
+        await Ui.Settle();
+        Assert.True(s.Bin(Dentist).TranslatePoint(new Point(), w).X < s.Star(Dentist).TranslatePoint(new Point(), w).X);
+    });
+
+    [Fact] public void The_menu_of_the_open_note_deletes_it() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Settings.Look = "modern"; s.Settings.ConfirmDelete = false;
+        s.Note(Dentist); s.Note(Milk);
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        await Ui.Settle();
+        w.NoteMore.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        var menu = Assert.IsType<ContextMenu>(w.OpenNoteMenu);
+        Assert.Equal(["Rename", "Retranscribe", "NoteInfo", "Delete"], menu.Items.Cast<MenuItem>().Select(i => (string)i.Tag));
+        menu.Items.Cast<MenuItem>().Last().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        menu.IsOpen = false;
+        await Ui.Until(() => s.Listed().Length == 1, "the note is gone from the list");
+        Assert.Equal([Milk], s.Listed());
+    });
+
+    /// <summary>Pictures of the look "Modern": the window and every page of the settings.</summary>
+    [Fact] public void The_look_Modern_is_drawn_in_both_themes() => app.Run(async () =>
+    {
+        foreach (var (theme, language) in new[] { ("dark", "de"), ("light", "en") })
+        {
+            using var s = new Session(app);
+            (s.Settings.Look, s.Settings.Theme, s.Settings.UiLanguage) = ("modern", theme, language);
+            Theme.Apply(theme); Strings.Language = language;
+            var (today, yesterday) = (DateTime.Today.ToString("yyyy-MM-dd"), DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd"));
+            var open = s.Note(today + " 0915 - Zahnarzt anrufen", "Heute Morgen beim Zahnarzt anrufen und den Termin von Freitag auf die nächste Woche verschieben. Am besten einen Termin am Nachmittag erfragen, weil die Vormittage wegen der Montagsrunde voll sind. Und diesmal die Versichertenkarte nicht vergessen.");
+            s.Note(today + " 0752 - Idee für den Team-Newsletter", "Eine Rubrik mit kurzen Fragen an neue Kollegen, dazu ein Foto und ein Satz zum Hobby.");
+            s.Note(yesterday + " 1840 - Packliste für die Reise", "Ladegerät, Regenjacke, Reisepass und die guten Schuhe.");
+            s.Note(Dentist, "Jana hat mir einen Roman über eine Leuchtturmwärterin empfohlen."); s.Note(Milk, "Zuerst die Zahlen vom November, dann der Plan für das nächste Jahr.");
+            var w = await s.Start();
+            w.NotesList.SelectedItem = open;
+            await Ui.Settle();
+            Ui.Click(w.NoteStar);
+            await Ui.Until(() => Ui.Texts(s.Row(open)).Any(t => t.StartsWith("Heute Morgen")), "the entries show how the transcripts begin");
+            await Ui.Until(() => w.AudioChips.Children.Count > 0, "the recording is measured", 30);
+            ((IMainView)w).ShowHeard(new TextPassage(0, w.TranscriptBox.Text.IndexOf(" Am besten")));
+            await Ui.Settle();
+            Picture(w, $"modern-{theme}");
+            var opened = Ui.Expect<SettingsWindow>(d =>
+            {
+                for (var i = 0; i < d.Nav.Items.Count; i++) { d.ShowPage(i); d.UpdateLayout(); Picture(d, $"modern-{theme}-settings-{i}"); }
+                Ui.Click(d.CancelBtn);
+            });
+            Ui.Click(w.SettingsBtn);
+            await opened.Done();
+        }
+    });
+
     [Fact] public void Deleting_asks_first_and_remembers_Dont_ask_again() => app.Run(async () =>
     {
         using var s = new Session(app);

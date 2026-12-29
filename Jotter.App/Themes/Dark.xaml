@@ -25,4 +25,15 @@
   <SolidColorBrush x:Key="Scrim" Color="#990A0B0C"/>
   <SolidColorBrush x:Key="ScrollThumb" Color="#474A50"/>
   <SolidColorBrush x:Key="ScrollThumbHover" Color="#666A72"/>
+  <!-- Parts that the look "Modern" draws in another colour (ModernDark.xaml). -->
+  <SolidColorBrush x:Key="ListBack" Color="#222427"/>
+  <SolidColorBrush x:Key="BarBack" Color="#222427"/>
+  <SolidColorBrush x:Key="BarLine" Color="#35383D"/>
+  <SolidColorBrush x:Key="SearchBack" Color="#222427"/>
+  <SolidColorBrush x:Key="FieldLine" Color="#35383D"/>
+  <SolidColorBrush x:Key="GroupText" Color="#A3A6AC"/>
+  <SolidColorBrush x:Key="PlayerBack" Color="#1B1D20"/>
+  <SolidColorBrush x:Key="SpeedText" Color="#ECEAE4"/>
+  <SolidColorBrush x:Key="SpeedLine" Color="#35383D"/>
+  <SolidColorBrush x:Key="ChipLine" Color="#6E727A"/>
 </ResourceDictionary>
