@@ -20,11 +20,7 @@ def adb(cmd, **k):
     return sh([ADB, "shell", cmd], **k)
 
 
-# A microphone that hears a voice.
-subprocess.run("pulseaudio --start --exit-idle-time=-1; pactl load-module module-null-sink sink_name=voice; pactl set-default-source voice.monitor; pactl set-default-sink voice; pactl info", shell=True)
-server = next((l.split(": ", 1)[1] for l in subprocess.run(["pactl", "info"], capture_output=True, text=True).stdout.splitlines() if l.startswith("Server String")), "")
-os.environ["PULSE_SERVER"] = server if server.startswith("unix:") else "unix:" + server
-emulator = subprocess.Popen([SDK + "/emulator/emulator", "-avd", "p", "-no-window", "-gpu", "swiftshader_indirect", "-no-snapshot", "-no-boot-anim", "-allow-host-audio", "-memory", "4096", "-cores", "4"],
+emulator = subprocess.Popen([SDK + "/emulator/emulator", "-avd", "p", "-no-window", "-gpu", "swiftshader_indirect", "-no-snapshot", "-no-boot-anim", "-no-audio", "-memory", "4096", "-cores", "4"],
                  stdout=open("/tmp/emu.log", "w"), stderr=subprocess.STDOUT)
 time.sleep(15)
 print(open("/tmp/emu.log").read()[-3000:], flush=True)
@@ -226,12 +222,27 @@ def pictures():
                 print("CRASH", k, crash[:4000])
 
 
-{"pictures": pictures, "function": function, "undo": undo}[sys.argv[1]]()
-for f in sorted(os.listdir(OUT)):
-    p = f"{OUT}/{f}"
-    subprocess.run(["pngquant", "--force", "--output", p, "--quality", "85-100", p])
-    print(f"@@FILE {f}")
-    data = base64.b64encode(open(p, "rb").read()).decode()
-    for i in range(0, len(data), 4000):
-        print("@@" + data[i:i + 4000])
-    print("@@END", flush=True)
+def record():
+    for theme in ("light", "dark"):
+        adb(f"am force-stop {APP}")
+        prefs("jotter_welcome", '<boolean name="done" value="true" />')
+        prefs("jotter_settings", f'<string name="look">modern</string><string name="theme">{theme}</string><int name="levels" value="2" />')
+        prefs("jotter_stars", f'<string name="{names[2].lower()}">1|{int(time.time() * 1000)}</string>')
+        adb(f"cmd uimode night {'yes' if theme == 'dark' else 'no'}")
+        adb(f"am start -W -n {APP}/.MainActivity"); time.sleep(8); bar(); time.sleep(1)
+        shot(f"r-{theme}-list")
+        tap("Aufnahme starten"); time.sleep(4); shot(f"r-{theme}-record")
+        tap("Verwerfen"); shot(f"r-{theme}-discard"); tap("Verwerfen", last=True); shot(f"r-{theme}-after")
+
+
+try:
+    {"pictures": pictures, "function": function, "undo": undo, "record": record}[sys.argv[1]]()
+finally:
+    for f in sorted(os.listdir(OUT)):
+        p = f"{OUT}/{f}"
+        subprocess.run(["pngquant", "--force", "--output", p, "--quality", "85-100", p])
+        print(f"@@FILE {f}")
+        data = base64.b64encode(open(p, "rb").read()).decode()
+        for i in range(0, len(data), 4000):
+            print("@@" + data[i:i + 4000])
+        print("@@END", flush=True)
