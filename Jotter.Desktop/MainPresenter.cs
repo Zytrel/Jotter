@@ -526,7 +526,7 @@ public sealed partial class MainPresenter
         closed = true; barTimer?.Stop(); drivePoll?.Stop(); syncSoon?.Stop(); StopWatching(); notifyTimer?.Stop(); releaseTimer?.Stop(); pruneTimer?.Stop(); updateTimer?.Stop();
         DropRecording();
         StopWatchingMicrophones();
-        StopPlayback(); tray?.Dispose();
+        StopPlayback(); ReleaseAudioProbes(); tray?.Dispose();
         runCts?.Cancel();   // a run in progress stops instead of taking the ended helper for a crashed one
         updateCts?.Cancel();
         DisposeModels();
