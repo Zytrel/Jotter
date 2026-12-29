@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
-            JotterTheme(theme) { JotterApp(vm) }
+            JotterTheme(theme, state.settings.look) { JotterApp(vm) }
         }
     }
 

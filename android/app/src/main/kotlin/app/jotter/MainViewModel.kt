@@ -14,6 +14,7 @@ import app.jotter.cloud.DriveManager
 import app.jotter.core.ApiClient
 import app.jotter.core.ApiException
 import app.jotter.core.ApiProvider
+import app.jotter.core.AppLook
 import app.jotter.core.ModelCatalog
 import app.jotter.core.CloudFailure
 import app.jotter.core.NoteNaming
@@ -164,7 +165,7 @@ data class UiState(
     val canTranscribe get() = if (settings.onDevice) speech.installed else cloudReady
 }
 
-/** How long a swiped recording can be brought back. */
+/** How long a deleted recording can be brought back with "Undo". */
 private const val UNDO_MS = 4000L
 private const val PREVIEW_CHARS = 120
 
@@ -325,18 +326,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** Reads what changed; true when the list has something new to show. */
-    private fun readPreviews(store: NoteStore, notes: List<Note>): Boolean {
-        var changed = false
+    /** Reads the beginnings of the transcripts that changed. */
+    private fun readPreviews(store: NoteStore, notes: List<Note>) {
         for (note in notes) {
-            val file = note.transcript ?: run { changed = previews.remove(note.baseName) != null || changed; null } ?: continue
-            val stamp = "${file.lastModified()}-${file.length()}"
-            if (previews[note.baseName]?.first == stamp) continue
+            if (note.transcript == null) { previews.remove(note.baseName); continue }
+            if (previews[note.baseName]?.first == note.transcriptStamp) continue
             val text = runCatching { store.readTranscript(note) }.getOrNull() ?: continue
-            previews[note.baseName] = stamp to text.trim().replace(Regex("\\s+"), " ").take(PREVIEW_CHARS)
-            changed = true
+            previews[note.baseName] = note.transcriptStamp to text.trim().replace(Regex("\\s+"), " ").take(PREVIEW_CHARS)
         }
-        return changed
     }
 
     private fun store(): NoteStore? {
@@ -589,6 +586,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (outcome is Outcome.Renamed && outcome.newBase != outcome.oldBase) {
                 unread.rename(outcome.oldBase, outcome.newBase)
                 player.renamed(outcome.oldBase, outcome.newBase, NoteNaming.titleOf(outcome.newBase))
+                renamedWhilePending(outcome.oldBase, outcome.newBase)
                 if (_state.value.selectedKey == outcome.oldBase) _state.update { it.copy(selectedKey = outcome.newBase) }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -648,8 +646,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) { chunk.forEach { info.read(it) } }
                 publishItems(notes)
             }
+            // Only the modern look shows how the transcripts begin.
+            if (_state.value.settings.look != AppLook.MODERN) return@launch
             val store = store() ?: return@launch
-            if (withContext(Dispatchers.IO) { readPreviews(store, notes) }) publishItems(notes)
+            notes.filter { (previews[it.baseName]?.first ?: "") != it.transcriptStamp }.chunked(20).forEach { chunk ->
+                withContext(Dispatchers.IO) { readPreviews(store, chunk) }
+                publishItems(notes)
+            }
         }
     }
 
@@ -914,7 +917,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** The notes being deleted right now: without the question, a second tap on the bin can come before the note is gone. */
     private val deleting = mutableSetOf<String>()
 
-    fun delete(key: String) {
+    private fun delete(key: String) {
         fun show() = _state.update { it.copy(hidden = it.hidden - key) }
         val note = all.firstOrNull { it.baseName == key } ?: run { show(); return }
         if (stars.isStarred(key)) { show(); showStarredHint(); return }
@@ -945,19 +948,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var pendingJob: Job? = null
 
-    /** Deletes after a moment, in which [undoDelete] keeps the recording. */
-    fun swipeDelete(key: String) {
+    /**
+     * Deletes a note by hand (the bin, a swipe): it is out of the list at once, but its files are only touched after a moment,
+     * in which [undoDelete] keeps it. A question before deleting comes before this.
+     */
+    fun deleteWithUndo(key: String) {
         if (stars.isStarred(key)) { showStarredHint(); return }
+        if (key in _state.value.hidden) return   // a second tap on the bin
         commitDelete()
-        if (_state.value.selectedKey == key) select(null)
         if (player.state.value.key == key) player.release()
         _state.update { it.copy(pendingDelete = key, hidden = it.hidden + key) }
+        if (_state.value.selectedKey == key) select(null)
         pendingJob = viewModelScope.launch {
             kotlinx.coroutines.delay(UNDO_MS)
             commitDelete()
         }
     }
 
+    /** The time for "Undo" is over: also when the next note is deleted, or the app leaves the screen. */
     private fun commitDelete() {
         val key = _state.value.pendingDelete ?: return
         pendingJob?.cancel()
@@ -969,6 +977,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val key = _state.value.pendingDelete ?: return
         pendingJob?.cancel()
         _state.update { it.copy(pendingDelete = null, hidden = it.hidden - key) }
+    }
+
+    /** A recording got its title while it waited to be deleted: it is still the one that goes. */
+    private fun renamedWhilePending(from: String, to: String) = _state.update {
+        if (from !in it.hidden) it
+        else it.copy(pendingDelete = if (it.pendingDelete == from) to else it.pendingDelete, hidden = it.hidden - from + to)
     }
 
     /** Copies audio files from elsewhere into the folder; a single one is opened afterwards. */
@@ -1079,6 +1093,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         pollJob = null
         shown = visible
         if (!visible) {
+            commitDelete()
             // A star or an opened note still waits for its sync. Off screen Android may stop the app before that, so the
             // background worker brings it to Drive.
             if (settleJob?.isActive == true) {
@@ -1165,13 +1180,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val result = lock.withLock {
                 player.release()
-                withContext(Dispatchers.IO) { runCatching { app.jotter.data.FolderMove.move(getApplication(), from, to) } }
+                // First everything is copied while the old folder stays in use, then the app changes over, and only then the old
+                // files go. Were they moved one by one, a Drive sync in between would take them for deleted. After a failure
+                // before the change the old folder is as it was.
+                runCatching {
+                    withContext(Dispatchers.IO) { app.jotter.data.FolderMove.copy(getApplication(), from, to) }
+                    if (_state.value.settings.folderUri == from) {
+                        withContext(Dispatchers.IO) {
+                            unread.folderMoved(from, to)
+                            app.jotter.data.WatchCopies(getApplication()).folderMoved(from, to)
+                        }
+                        updateSettings { it.copy(folderUri = to) }
+                    }
+                    withContext(Dispatchers.IO) { app.jotter.data.FolderMove.finish(getApplication(), from, to) }
+                }
             }
-            // After a failure the folder in use stays: the recordings not moved yet are still in it.
-            result.onSuccess { done ->
-                if (_state.value.settings.folderUri != to) updateSettings { it.copy(folderUri = to) }
-                _state.update { it.copy(message = text(R.string.move_done, done.moved, done.left)) }
-            }.onFailure { e -> _state.update { it.copy(message = text(R.string.move_failed, e.message)) } }
+            result.onSuccess { done -> _state.update { it.copy(message = text(R.string.move_done, done.moved, done.left)) } }
+                .onFailure { e -> _state.update { it.copy(message = text(R.string.move_failed, e.message)) } }
             _state.update { it.copy(moving = false) }
             refresh(process = true)
         }
@@ -1255,6 +1280,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(settings = next) }
         if (next.folderUri != before.folderUri) _state.update { it.copy(notes = emptyList(), folderSince = System.currentTimeMillis()) }
         if (next.onDevice != before.onDevice) refresh(process = true)
+        if (next.look != before.look && allFolder == next.folderUri) publish(all)   // the modern look shows how the transcripts begin
         when {
             next.useCloud != before.useCloud || next.provider != before.provider -> checkCloud(thenProcess = true)
             next.textProvider != before.textProvider -> checkProvider(next.textProvider)

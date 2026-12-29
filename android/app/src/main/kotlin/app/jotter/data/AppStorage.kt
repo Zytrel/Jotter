@@ -19,7 +19,7 @@ import java.io.FileNotFoundException
  * everything that works with a chosen folder work with it unchanged, and the files show in Android's file manager.
  */
 class AppStorage : DocumentsProvider() {
-    private fun root(): File = File(context!!.getExternalFilesDir(null) ?: context!!.filesDir, "Notes").apply { mkdirs() }
+    private fun root(): File = folder(context!!)
 
     /** The file behind [id], which is its path below the root; never one outside of it. */
     private fun file(id: String): File {
@@ -113,6 +113,17 @@ class AppStorage : DocumentsProvider() {
         private fun authority(context: Context) = "${context.packageName}.notes"
 
         fun uri(context: Context): String = DocumentsContract.buildTreeDocumentUri(authority(context), ROOT).toString()
+
+        /** Fails while the shared storage is not there, instead of showing an empty folder: a sync could take that for deleted recordings. */
+        private fun folder(context: Context) =
+            File(context.getExternalFilesDir(null) ?: throw FileNotFoundException("Storage is not available"), "Notes").apply { mkdirs() }
+
+        /** Gives a file that was copied here the time of the one it was copied from: Android's document access cannot set it. */
+        fun setTime(context: Context, document: Uri, millis: Long) {
+            if (millis <= 0) return
+            val id = DocumentsContract.getDocumentId(document)
+            if (id.startsWith("$ROOT/") && ".." !in id.split('/')) File(folder(context), id.removePrefix("$ROOT/")).setLastModified(millis)
+        }
 
         fun isAppStorage(context: Context, folderUri: String) = Uri.parse(folderUri).authority == authority(context)
     }

@@ -25,6 +25,18 @@ object AppTheme {
     }
 }
 
+/** The "Style" setting of the phone app: how the screens are built, whatever the theme. The names on screen are in the strings. */
+object AppLook {
+    /** Plain rows, the round record button in the middle, the actions of a note as icons. The default. */
+    const val CLASSIC = "classic"
+    /** Cards, filter chips, the wide record button at the bottom right, the actions of a note in a sheet. */
+    const val MODERN = "modern"
+    val ALL = listOf(CLASSIC, MODERN)
+
+    /** The look for what the settings hold: anything unknown is [CLASSIC]. */
+    fun stored(saved: String?): String = saved?.takeIf { it in ALL } ?: CLASSIC
+}
+
 /**
  * Where the app shows the list and the open note side by side (tablets, unfolded foldables, a phone held sideways) and how the
  * room is shared. All sizes in dp of the app's window, so a split screen or a folded foldable gets the phone layout.

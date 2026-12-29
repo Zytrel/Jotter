@@ -70,6 +70,11 @@ class UnreadTracker(context: Context) {
         editor.apply()
     }
 
+    /** The recordings were moved to another folder under their names: what is known about them goes along. */
+    fun folderMoved(from: String, to: String): Unit = synchronized(LOCK) {
+        if (prefs.getString("folder", null) == from) prefs.edit().putString("folder", to).apply()
+    }
+
     private companion object {
         /** One for all instances: the app, the Drive sync and the background workers each have their own on the same store, and a note opened during a sync must not get lost. */
         val LOCK = Any()

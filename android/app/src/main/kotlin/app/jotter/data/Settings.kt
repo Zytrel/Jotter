@@ -80,6 +80,8 @@ data class JotterSettings(
     // Advanced and troubleshooting
     /** The look of the app: one of [app.jotter.core.AppTheme.ALL] (follow the system, light or dark). */
     val theme: String = app.jotter.core.AppTheme.SYSTEM,
+    /** How the screens are built: one of [app.jotter.core.AppLook.ALL]. */
+    val look: String = app.jotter.core.AppLook.CLASSIC,
     /** Dim the screen while recording or playing. */
     val dimScreen: Boolean = false,
     /** Warn when a recording picks up no sound or comes out shorter than it ran. */
@@ -195,6 +197,7 @@ class SettingsStore(private val context: Context) {
         hideFromMedia = prefs.getBoolean("hideFromMedia", true),
         // The app was dark only before it had a theme: whoever has settings from then keeps the dark look until they choose.
         theme = app.jotter.core.AppTheme.stored(prefs.getString("theme", null), hadSettings = prefs.all.isNotEmpty()),
+        look = app.jotter.core.AppLook.stored(prefs.getString("look", null)),
         dimScreen = prefs.getBoolean("dimScreen", false),
         audioLossCheck = prefs.getBoolean("audioLossCheck", true),
         backgroundPlayback = prefs.getBoolean("backgroundPlayback", true),
@@ -252,6 +255,7 @@ class SettingsStore(private val context: Context) {
             .putLong("deleteOldAt", s.deleteOldAt)
             .putBoolean("hideFromMedia", s.hideFromMedia)
             .putString("theme", s.theme)
+            .putString("look", s.look)
             .putBoolean("dimScreen", s.dimScreen)
             .putBoolean("audioLossCheck", s.audioLossCheck)
             .putBoolean("backgroundPlayback", s.backgroundPlayback)

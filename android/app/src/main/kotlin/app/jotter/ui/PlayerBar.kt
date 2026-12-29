@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.lerp
 import kotlin.math.abs
 import androidx.compose.ui.input.pointer.pointerInput
@@ -146,7 +147,7 @@ fun PlayerBar(player: AudioPlayer, working: Boolean = false) {
             enabled = loaded,
         )
     }
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = if (ModernLook) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) else RectangleShape) {
         BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding()) {
             if (maxWidth >= Panes.PLAYER_ROW_FROM.dp) {
                 // Wide enough (tablet): everything in one row, as in the Windows app.

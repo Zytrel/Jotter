@@ -229,7 +229,7 @@
     <string name="settings_cloud">Transkriptions-Clouddienst</string>
     <string name="settings_cloud_summary">Anbieter, API-Schlüssel, Modelle, Sprache, Titel</string>
     <string name="settings_advanced">Erweitert und Fehlersuche</string>
-    <string name="settings_advanced_summary">Design, Bildschirm, Audiofokus, Anrufe, Wiedergabe</string>
+    <string name="settings_advanced_summary">Design, Stil, Bildschirm, Audiofokus, Anrufe, Wiedergabe</string>
     <string name="settings_about">Über Jotter</string>
     <string name="settings_about_summary">Version, Lizenz, Mitwirkende</string>
     <string name="about_version">Version %1$s</string>
@@ -397,6 +397,9 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Hell</string>
     <string name="theme_dark">Dunkel</string>
+    <string name="look">Stil</string>
+    <string name="look_classic">Classic</string>
+    <string name="look_modern">Modern</string>
     <string name="select_note">Wähle eine Aufnahme aus der Liste.</string>
     <string name="on_device">Auf diesem Handy transkribieren</string>
     <string name="on_device_note">Sprache wird auf dem Handy mit Parakeet v3 zu Text; es wird kein Audio verschickt. Titel kommen nur vom Online-Dienst, solange er unten eingeschaltet ist; er bekommt dann den Text.</string>
@@ -412,6 +415,8 @@
     <string name="speech_model_delete_ask">Ohne das Modell wird auf diesem Handy nichts transkribiert, bis es wieder geladen ist (etwa 670 MB).</string>
     <string name="speech_model_no_space">Nicht genug freier Speicher für das Sprachmodell (etwa 900 MB sind nötig).</string>
     <string name="speech_model_needed">Das Sprachmodell ist noch nicht geladen. Tippen, um die Einstellungen zu öffnen.</string>
+    <string name="credit_contributor">Mitwirkung</string>
+    <string name="credit_fabloan">Fabloan: der Stil Modern, Transkription auf dem Handy, Rauschentfernung und mehr</string>
     <string name="credit_speech">Transkription auf dem Handy</string>
     <string name="folder_app">App-Speicher</string>
     <string name="folder_app_note">Die Aufnahmen liegen in der App. Beim Deinstallieren werden sie gelöscht.</string>

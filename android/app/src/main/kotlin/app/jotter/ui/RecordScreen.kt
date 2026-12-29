@@ -76,6 +76,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.OutlinedIconButton
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.material3.Surface
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -125,6 +130,18 @@ fun rememberRecordStarter(player: AudioPlayer): RecordStarter {
     }
 }
 
+/** The gold button under the list: starts a recording, or leads back to the one that is running. */
+@Composable
+fun RecordButton(recording: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    GoldButton(
+        icon = if (recording) Icons.Filled.GraphicEq else Icons.Filled.Mic,
+        description = stringResource(if (recording) R.string.recording else R.string.start_recording),
+        onClick = onClick,
+        modifier = modifier,
+        pulse = recording,
+    )
+}
+
 /** What went wrong with a recording, if anything: stays until confirmed or the next recording starts. */
 @Composable
 fun RecordNotices(denied: Boolean, modifier: Modifier = Modifier) {
@@ -164,6 +181,7 @@ fun RecordNotices(denied: Boolean, modifier: Modifier = Modifier) {
 fun RecordScreen() {
     val context = LocalContext.current
     val view = LocalView.current
+    val cards = ModernLook
     val state by Recorder.state.collectAsState()
     val warning by Recorder.warning.collectAsState()
     var confirmDiscard by remember { mutableStateOf(false) }
@@ -183,10 +201,12 @@ fun RecordScreen() {
     val name = NoteNaming.placeholderName(LocalDateTime.ofInstant(Instant.ofEpochMilli(startedAt), ZoneId.systemDefault()), emptyList())
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
+    // What is being said needs more room than the empty space it stands in.
+    val preview by LivePreview.state.collectAsState()
     // On a tablet the time, the level and the buttons stay together in the middle instead of spreading over the whole pane.
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-    Column(Modifier.fillMaxHeight().widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxHeight().widthIn(max = 520.dp).fillMaxWidth().padding(24.dp, if (cards) 0.dp else 24.dp, 24.dp, 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (cards) Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { confirmDiscard = true }, enabled = state.active) { Icon(Icons.Filled.Close, stringResource(R.string.discard)) }
             Text(stringResource(R.string.record_title), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleLarge)
         }
@@ -199,7 +219,7 @@ fun RecordScreen() {
             Spacer(Modifier.size(8.dp))
             Text(stringResource(if (state.paused) R.string.paused else R.string.recording), style = MaterialTheme.typography.bodyMedium, color = muted)
         }
-        LivePreviewText(Modifier.weight(2f).fillMaxWidth().padding(vertical = 16.dp).clip(RoundedCornerShape(20.dp)))
+        LivePreviewText(Modifier.weight(if (cards || preview.isNotEmpty()) 2f else 1f).fillMaxWidth().padding(vertical = 16.dp).clip(RoundedCornerShape(20.dp)))
         RecordNotices(denied = false)
         Levels(state.levels, state.levelCount)
         if (storageMinutes >= 0) {
@@ -216,12 +236,24 @@ fun RecordScreen() {
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SquareButton(
+            if (cards) SquareButton(
                 if (state.paused) Icons.Filled.Mic else Icons.Filled.Pause,
                 stringResource(if (state.paused) R.string.resume else R.string.pause),
                 MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface, state.active,
             ) { view.tick(); Recorder.togglePause(context); if (warning == RecordWarning.Paused) Recorder.warning.value = null }
-            SquareButton(Icons.Filled.Check, stringResource(R.string.stop_recording), Gold, Color(0xFF231A05), state.active) { view.tick(); Recorder.stop(context) }
+            else {
+                RimButton(ImageVector.vectorResource(R.drawable.ic_delete_outline), stringResource(R.string.discard), state.active) { confirmDiscard = true }
+                GoldButton(
+                    icon = if (state.paused) Icons.Filled.Mic else Icons.Filled.Pause,
+                    description = stringResource(if (state.paused) R.string.resume else R.string.pause),
+                    onClick = { Recorder.togglePause(context); if (warning == RecordWarning.Paused) Recorder.warning.value = null },
+                    size = 80.dp,
+                    pulse = state.active && !state.paused,
+                    enabled = state.active,
+                )
+                RimButton(Icons.Filled.Check, stringResource(R.string.stop_recording), state.active) { Recorder.stop(context) }
+            }
+            if (cards) SquareButton(Icons.Filled.Check, stringResource(R.string.stop_recording), Gold, Color(0xFF231A05), state.active) { view.tick(); Recorder.stop(context) }
         }
     }
     }
@@ -260,12 +292,24 @@ private fun LivePreviewText(modifier: Modifier) {
     }
 }
 
-/** The two big buttons under the level. */
+/** The two big buttons under the level in the modern look. */
 @Composable
 private fun SquareButton(icon: ImageVector, description: String, color: Color, content: Color, enabled: Boolean, onClick: () -> Unit) {
     Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(28.dp), color = color, contentColor = content, modifier = Modifier.size(84.dp).alpha(if (enabled) 1f else 0.38f)) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, description, Modifier.size(34.dp)) }
     }
+}
+
+/** The buttons beside the big one: a gold sign in a thin gold rim. */
+@Composable
+private fun RimButton(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
+    OutlinedIconButton(
+        onClick = onClick,
+        modifier = Modifier.size(56.dp).alpha(if (enabled) 1f else 0.38f),
+        enabled = enabled,
+        colors = IconButtonDefaults.outlinedIconButtonColors(contentColor = GoldText, disabledContentColor = GoldText),
+        border = BorderStroke(1.dp, Gold),
+    ) { Icon(icon, description) }
 }
 
 /** Gold and breathing while the microphone is live, grey while paused. */

@@ -27,10 +27,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.jotter.MainViewModel
 import app.jotter.R
 import app.jotter.UiState
+import app.jotter.data.AppStorage
 import app.jotter.speech.LocalSpeech
 
 private const val PREFS = "jotter_welcome"
@@ -39,7 +41,8 @@ private const val DONE = "done"
 /** Whether the first start question is still open: never answered, and nothing about transcription is set up. */
 fun welcomeOpen(context: Context, state: UiState) =
     !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(DONE, false) &&
-        !state.settings.onDevice && !state.settings.useCloud && state.keys.isEmpty()
+        // A folder was chosen before: an installation that is only updated.
+        AppStorage.isAppStorage(context, state.settings.folderUri) && !state.settings.onDevice && !state.settings.useCloud && state.keys.isEmpty()
 
 private enum class Way { Phone, Cloud, None }
 
@@ -89,7 +92,7 @@ fun WelcomeScreen(state: UiState, vm: MainViewModel, onDone: (cloud: Boolean) ->
                     }
                 },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Gold),
+                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color(0xFF231A05)),
             ) {
                 Text(
                     stringResource(

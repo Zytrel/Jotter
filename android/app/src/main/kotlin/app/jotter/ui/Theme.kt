@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import app.jotter.R
+import app.jotter.core.AppLook
 import app.jotter.core.AppTheme
 
 /** The colors one theme is made of; the names are those of the desktop app (Jotter.App/Themes/Dark.xaml and Light.xaml). */
@@ -75,6 +76,11 @@ val GoldQuiet: Color @Composable @ReadOnlyComposable get() = LocalPalette.curren
 /** Behind the note that is open, in the list beside it (tablet), and behind the chosen settings category. */
 val SelectedRow: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.selected
 
+private val LocalModernLook = staticCompositionLocalOf { false }
+
+/** Whether the "Style" setting is the modern look ([AppLook.MODERN]) and not the classic one. */
+val ModernLook: Boolean @Composable @ReadOnlyComposable get() = LocalModernLook.current
+
 /** Whether [theme] (the "Theme" setting, see [AppTheme]) means the dark look right now. */
 @Composable
 fun isDarkTheme(theme: String) = AppTheme.isDark(theme, isSystemInDarkTheme())
@@ -94,10 +100,10 @@ private val Type = Typography().let {
 
 /**
  * Jotter's look. [theme] is the "Theme" setting; a change (in the settings, or of the system's own theme) fades from one set
- * of colors to the other instead of jumping.
+ * of colors to the other instead of jumping. [look] is the "Style" setting; the colors are the same in both.
  */
 @Composable
-fun JotterTheme(theme: String = AppTheme.DARK, content: @Composable () -> Unit) {
+fun JotterTheme(theme: String = AppTheme.DARK, look: String = AppLook.CLASSIC, content: @Composable () -> Unit) {
     val dark = isDarkTheme(theme)
     // 0 = dark, 1 = light. The first picture is in the right theme at once.
     val light by animateFloatAsState(if (dark) 0f else 1f, tween(THEME_FADE_MS), label = "theme")
@@ -137,7 +143,7 @@ fun JotterTheme(theme: String = AppTheme.DARK, content: @Composable () -> Unit) 
     )
     // Menus and text fields get the rounder corners of the desktop app.
     val shapes = Shapes(extraSmall = RoundedCornerShape(10.dp))
-    CompositionLocalProvider(LocalPalette provides p) {
+    CompositionLocalProvider(LocalPalette provides p, LocalModernLook provides (look == AppLook.MODERN)) {
         MaterialTheme(colorScheme = scheme, typography = Type, shapes = shapes, content = content)
     }
 }
