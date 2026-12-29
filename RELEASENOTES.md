@@ -6,37 +6,33 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
-## Unreleased
-
-### New
-
-- Android: transcription on the phone with Parakeet v3 (Settings, Transcription), after a download of about 670 MB.
-- Android: optional live preview of what is being said while recording.
-- Android: Recordings are kept in the app's own storage by default; choosing a folder is no longer needed. Existing recordings can be moved there from a folder.
-- Android: add audio files with a button in the list or by sharing them to Jotter from another app.
-- Android: the passage being played is marked in the transcript.
-- Android: longer pauses are shown in the waveform, and a transcript made on the phone starts a new paragraph after them.
-- Android: remove noise from a recording, with a button in the note or automatically for new recordings.
-
-### Changed
-
-- Android: a new look: cards in the list with the start of the text, filter chips, swipe to star or delete with "Undo", regrouped settings, a question about transcription at the first start, and screens that slide.
-
 ## 1.2.2-Alpha1 (2026-12-28)
 
 ### New
 
 - Windows: with a local speech model, the transcript already appears in the open note while it is being made. It is muted and cannot be edited until corrections and title are done.
 - Android: swipe a recording in the list to the left to delete it, or to the right to set or remove its star.
+- Android: a second style, "Modern", next to the familiar "Classic" one (Settings, Advanced, Style): cards in the list with the start of the text, filter chips, large buttons while recording.
+- Android: transcription on the phone with Parakeet v3 (Settings, Transcription), after a download of about 670 MB.
+- Android: optional live preview of what is being said while recording.
+- Android: add audio files from the list, or by sharing them to Jotter from another app.
+- Android: the passage being played is marked in the transcript.
+- Android: longer pauses are shown in the waveform, and a transcript made on the phone starts a new paragraph after them.
+- Android: remove noise from a recording, with a button in the note or automatically for new recordings.
+- Android: "Undo" right after deleting a recording.
 
 ### Changed
 
 - Windows: the record button only shows while a microphone is connected. It comes and goes by itself when you plug one in or out.
+- Android: new installations keep recordings in the app's own storage, so no folder has to be chosen. A chosen folder stays, and its recordings can be moved into the app.
+- Android: the settings are regrouped, with pages of their own for transcription, storage and sync. A new installation asks how to transcribe at the first start.
 
 ### Fixed
 
 - Windows and Android: a recording that arrives a second time is only removed when the same recording is certain to be kept under its title.
 - Windows: the text above the progress bar stays readable when you switch between light and dark while Jotter is transcribing.
+- Android: in an open note, the title and the transcript stay in place when the line about the audio processing gets its restore button.
+- Windows: noise that was removed on the phone does not come back when the recording is edited on the PC.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 

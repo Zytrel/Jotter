@@ -6,37 +6,33 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
-## Unreleased
-
-### Neu
-
-- Android: Transkription auf dem Handy mit Parakeet v3 (Einstellungen, Transkription), nach einem Download von etwa 670 MB.
-- Android: Auf Wunsch eine Live-Vorschau des Gesagten beim Aufnehmen.
-- Android: Aufnahmen liegen von Haus aus im Speicher der App, ein Ordner muss nicht mehr gewählt werden. Vorhandene Aufnahmen lassen sich aus einem Ordner dorthin verschieben.
-- Android: Audiodateien lassen sich mit einem Knopf in der Liste hinzufügen oder aus anderen Apps an Jotter teilen.
-- Android: Beim Abspielen ist die Textstelle im Transkript markiert.
-- Android: Längere Sprechpausen sind in der Wellenform markiert, und ein auf dem Handy erstelltes Transkript beginnt danach einen neuen Absatz.
-- Android: Rauschen aus einer Aufnahme entfernen, mit einem Knopf in der Notiz oder automatisch bei neuen Aufnahmen.
-
-### Geändert
-
-- Android: Neues Aussehen: Karten in der Liste mit Textanfang, Filter-Chips, Wischen zum Markieren oder Löschen mit „Rückgängig“, neu gegliederte Einstellungen, eine Frage zur Transkription beim ersten Start und gleitende Übergänge.
-
 ## 1.2.2-Alpha1 (2026-12-28)
 
 ### Neu
 
 - Windows: Mit einem lokalen Sprachmodell erscheint das Transkript schon während der Transkription in der geöffneten Notiz. Es ist blasser dargestellt und erst bearbeitbar, wenn Korrekturen und Titel fertig sind.
 - Android: Wische eine Aufnahme in der Liste nach links, um sie zu löschen, oder nach rechts, um ihren Stern zu setzen oder zu entfernen.
+- Android: Ein zweiter Stil „Modern“ neben dem gewohnten „Classic“ (Einstellungen, Erweitert, Stil): Karten in der Liste mit Textanfang, Filter-Chips, große Knöpfe beim Aufnehmen.
+- Android: Transkription auf dem Handy mit Parakeet v3 (Einstellungen, Transkription), nach einem Download von etwa 670 MB.
+- Android: Auf Wunsch eine Live-Vorschau des Gesagten beim Aufnehmen.
+- Android: Audiodateien lassen sich in der Liste hinzufügen oder aus anderen Apps an Jotter teilen.
+- Android: Beim Abspielen ist die Textstelle im Transkript markiert.
+- Android: Längere Sprechpausen sind in der Wellenform markiert, und ein auf dem Handy erstelltes Transkript beginnt danach einen neuen Absatz.
+- Android: Rauschen aus einer Aufnahme entfernen, mit einem Knopf in der Notiz oder automatisch bei neuen Aufnahmen.
+- Android: „Rückgängig“ direkt nach dem Löschen einer Aufnahme.
 
 ### Geändert
 
 - Windows: Der Aufnahmeknopf ist nur da, solange ein Mikrofon angeschlossen ist. Er kommt und geht von selbst, wenn du eines ein- oder aussteckst.
+- Android: Neue Installationen behalten Aufnahmen im Speicher der App, ein Ordner muss nicht mehr gewählt werden. Ein gewählter Ordner bleibt, seine Aufnahmen lassen sich in die App verschieben.
+- Android: Die Einstellungen sind neu gegliedert, mit eigenen Seiten für Transkription, Speicher und Abgleich. Eine neue Installation fragt beim ersten Start, wie transkribiert werden soll.
 
 ### Behoben
 
 - Windows und Android: Eine Aufnahme, die ein zweites Mal ankommt, wird nur noch entfernt, wenn dieselbe Aufnahme sicher unter ihrem Titel erhalten bleibt.
 - Windows: Der Text über dem Fortschrittsbalken bleibt lesbar, wenn du während einer Transkription zwischen Hell und Dunkel wechselst.
+- Android: In einer geöffneten Notiz bleiben Titel und Transkript an ihrem Platz, wenn in der Zeile zur Audioverarbeitung der Knopf zum Wiederherstellen erscheint.
+- Windows: Rauschen, das auf dem Handy entfernt wurde, kommt beim Bearbeiten der Aufnahme am PC nicht zurück.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 
