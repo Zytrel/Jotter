@@ -17,6 +17,7 @@ cases for those rules as data. Both test suites read them and must give the same
 | `titles.json` | `SharedCoreTests.Title_rules` | `SharedCoreTest.titleRules` |
 | `audio.json` | `SharedCoreTests.Audio_rules` | `SharedCoreTest.audioRules` |
 | `listening.json` | `SharedCoreTests.Listening_rules` | `SharedCoreTest.listeningRules` |
+| `updates.json` | `SharedCoreTests.Update_rules` | `AppUpdatesTest.updateRules` |
 | `transcript-docs.json` | `SharedDocsTests` | `SharedDocsTest` |
 | `drive-sync.json` | `SharedDriveSyncTests.Drive_sync` | `SharedDriveSyncTest.driveSync` |
 
@@ -51,6 +52,12 @@ the option on the "Jotter" folder, left there when the docs folder was deleted. 
 makes while this one writes its first. `newer` is a file that arrives after the listing was read. `removeBeforeAgain` is a file ID removed between passes. `fail` names a doc that Drive refuses to write or trash. `expect`
 is every request in order (`list folder`, `list docs`, `write <doc or new> <name>`, ...), `again` the requests of a second pass
 with nothing changed, `option` the option afterwards (`optionAgain` after the second pass, when it differs).
+
+## updates.json
+
+`compare`: two versions, 1, 0 or -1 (`null`: `a` is no version). `channel`: the channel that offers a release first. `pick`: the
+release each app takes from GitHub's list (`[tag, marked as pre-release, files]`) with the file it installs, as `windows` and
+`android` (`null`: nothing to offer). Both apps share one release, so each must find its own file among the others.
 
 ## note-ids.json
 

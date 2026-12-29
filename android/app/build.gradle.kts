@@ -20,6 +20,9 @@ val jotterVersion = Properties().apply { file("../../version.properties").inputS
 apply(from = "../../version-code.gradle.kts")
 // Read here: inside android { defaultConfig { } }, "extra" would mean that block's own properties.
 val jotterPhoneCode = extra["jotterPhoneCode"] as Int
+// Whether this build updates itself from the GitHub releases. Without it (-Pjotter.selfUpdate=false, for Google Play, which
+// does not allow it) the settings page, the checks and the permissions for it are not there.
+val selfUpdate = providers.gradleProperty("jotter.selfUpdate").map { it.toBoolean() }.getOrElse(true)
 
 android {
     namespace = "app.jotter"
@@ -32,8 +35,9 @@ android {
         // TT PPP RR VV, see version-code.gradle.kts.
         versionCode = targetSdk!! * 10_000_000 + jotterPhoneCode
         versionName = jotterVersion.getProperty("versionName")
-        // The speech recognition libraries: phones (32 and 64 bit) and the 64-bit emulator.
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        buildConfigField("boolean", "SELF_UPDATE", "$selfUpdate")
+        // The speech recognition libraries: phones (32 and 64 bit). Debug builds add the 64-bit emulator, see buildTypes.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     // Shared public debug key (see signing/README.md): phone and watch must be signed alike for the Data Layer.
@@ -60,7 +64,10 @@ android {
     }
 
     buildTypes {
-        debug { }
+        debug {
+            // For the emulator only; about 40 MB that a release APK does not need.
+            ndk { abiFilters += "x86_64" }
+        }
         release {
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }
@@ -71,7 +78,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     // Whisper/Wear deps may add duplicate license files.
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
@@ -117,7 +127,10 @@ val copyReleaseNotes = tasks.register<CopyReleaseNotes>("copyReleaseNotes") {
 }
 
 androidComponents {
-    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(copyReleaseNotes, CopyReleaseNotes::output) }
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(copyReleaseNotes, CopyReleaseNotes::output)
+        if (selfUpdate) variant.sources.manifests.addStaticManifestFile("src/selfUpdate/AndroidManifest.xml")
+    }
 }
 
 dependencies {

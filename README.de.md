@@ -118,6 +118,8 @@ Jotter sucht einmal täglich nach einer neueren Version (ein GET der öffentlich
 - den Release-Kanal wählen: „Release“ (Standard) bietet nur Releases an, „Beta“ Betas und Releases, „Alpha“ jede Version. Eine ältere als die installierte Version wird nie angeboten,
 - „Updates automatisch installieren“ (standardmäßig an, hier abschaltbar): Jotter lädt den Installer (`Jotter-Setup-v<Version>-Release.exe`), prüft Größe und SHA-256-Prüfsumme gegen GitHub, beendet sich, installiert still und startet neu. Ohne Prüfsumme von GitHub wird nichts automatisch installiert (stattdessen öffnet sich die Release-Seite). Der Debug-Build meldet nur.
 
+Die Android-App hat dieselbe Seite mit denselben Einstellungen, siehe [docs/android.de.md](docs/android.de.md#updates).
+
 ## Tray
 
 Das Tray-Symbol ist immer sichtbar, solange Jotter läuft; wie das Fenster- und Taskleisten-Symbol ist es im dunklen Design dunkel. Solange das Fenster offen ist, wird der Audio-Ordner beobachtet, sodass auch später kopierte oder synchronisierte Aufnahmen verarbeitet werden. Einstellungen für das Tray und für den Start von Jotter:

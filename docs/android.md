@@ -49,6 +49,20 @@ The screenshots show made-up demo notes in the **Modern** style. The app starts 
 
 Not yet: titles from a model on the phone (without a cloud service a simple rule makes them).
 
+## Updates
+
+Settings > Updates has the same choices as Jotter for Windows: check once a day (or with "Check now"), release channel, popup, and "Install updates automatically". The app reads the public release list of `Zytrel/Jotter` on GitHub and only takes a release that holds a phone APK of exactly that version, named `Jotter-Android-<Version>.apk`. The Windows installer and the watch APK in the same release are ignored. Size and SHA-256 are checked against GitHub before anything is installed.
+
+What Android does differently from Windows:
+
+- Jotter once needs the permission "Install unknown apps". The page says so and opens the right settings page.
+- From Android 12 on, Android normally lets Jotter update itself without asking; it can still ask, and then the version is offered instead. Up to Android 11 it asks every time.
+- Automatic updates are installed only while Jotter is closed and nothing is running (no recording, no transcription, no sync), and only over a connection that is not metered. Android ends the app for the update and does not open it again.
+- The new APK must be signed with the same key as the installed one and have a higher `versionCode`. Otherwise Android refuses it and the installed version stays.
+- Debug builds only report a new version.
+
+Google Play does not allow an app to update itself in another way. A build for Play leaves the function out with `-Pjotter.selfUpdate=false`: no page, no check, no install permission.
+
 ## Build and install
 
 There are no ready-made APKs in this repository; build the app from source. You need JDK 17 and the Android SDK (platform 36), for example from Android Studio.

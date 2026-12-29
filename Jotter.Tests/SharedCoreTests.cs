@@ -99,6 +99,29 @@ public class SharedCoreTests
     }
 
     [Fact]
+    public void Update_rules()
+    {
+        var all = SharedCases.Load("updates.json");
+        foreach (var c in all["compare"]!.AsArray())
+        {
+            var a = AppVersion.TryParse((string)c!["a"]!);
+            Assert.Equal((int?)c["expect"], a == null ? null : Math.Sign(a.CompareTo(AppVersion.TryParse((string)c["b"]!))));
+        }
+        foreach (var c in all["channel"]!.AsArray())
+            Assert.Equal((string)c!["expect"]!, ReleaseChannels.Of(AppVersion.TryParse((string)c["tag"]!)!, (bool)c["prerelease"]!).ToString().ToLowerInvariant());
+        foreach (var c in all["pick"]!.AsArray())
+        {
+            var releases = new JsonArray(c!["releases"]!.AsArray().Select(r => (JsonNode)new JsonObject
+            {
+                ["tag_name"] = (string)r![0]!, ["prerelease"] = (bool)r[1]!,
+                ["assets"] = new JsonArray(r[2]!.AsArray().Select(f => (JsonNode)new JsonObject { ["name"] = (string)f! }).ToArray()),
+            }).ToArray());
+            var found = UpdateChecker.Pick(releases.ToJsonString(), (string)c["current"]!, (string)c["channel"]!);
+            Assert.Equal(c["windows"] is { } w ? Strings(w) : null, found == null ? null : new List<string> { found.Tag, found.AssetName });
+        }
+    }
+
+    [Fact]
     public void Annotation_rules()
     {
         foreach (var c in SharedCases.Load("annotations.json")["strip"]!.AsArray())

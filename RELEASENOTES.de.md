@@ -12,6 +12,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 - Windows: „Benchmark…“ (Einstellungen > Transkription) zeigt, wie schnell jedes geladene Sprachmodell auf diesem PC ist, auf der Grafikkarte und auf der CPU, und welche für die Karte zu groß sind.
 - Windows: Als lokales Sprachmodell lässt sich Whisper Large v3 wählen, für Grafikkarten ab 6 GB.
+- Android: Jotter sucht selbst nach neuen Versionen und kann sie installieren (Einstellungen, Updates), mit denselben Optionen wie unter Windows. Android muss das einmal erlauben.
 
 ## 1.3.0-Alpha1 (2026-12-29)
 

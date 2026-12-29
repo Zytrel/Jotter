@@ -12,6 +12,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 - Windows: "Benchmark…" (Settings > Transcription) shows how fast each downloaded speech model is on this PC, on the graphics card and on the CPU, and which ones are too big for the card.
 - Windows: Whisper Large v3 can be chosen as the local speech model, for graphics cards from 6 GB.
+- Android: Jotter looks for new versions by itself and can install them (Settings, Updates), with the same options as on Windows. Android has to allow it once.
 
 ## 1.3.0-Alpha1 (2026-12-29)
 

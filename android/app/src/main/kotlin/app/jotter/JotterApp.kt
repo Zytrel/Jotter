@@ -89,6 +89,9 @@ import app.jotter.ui.SettingsPage
 import app.jotter.ui.SettingsTitle
 import app.jotter.ui.TrashScreen
 import app.jotter.ui.TuningSettings
+import app.jotter.ui.UpdateDialogs
+import app.jotter.ui.UpdatesSettings
+import app.jotter.update.AppUpdater
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -275,6 +278,12 @@ fun JotterApp(vm: MainViewModel) {
             }
         }
     }
+    // An update ends the app: not while there is typed text to lose.
+    val unsaved = draft != null
+    DisposableEffect(unsaved) {
+        vm.updater.hold(AppUpdater.UNSAVED, unsaved)
+        onDispose { vm.updater.hold(AppUpdater.UNSAVED, false) }
+    }
     var confirmDiscard by remember { mutableStateOf(false) }
     // The note to open once the typed text of the open one is discarded; null when the question came from going back.
     var openAfterDiscard by remember { mutableStateOf<String?>(null) }
@@ -333,6 +342,8 @@ fun JotterApp(vm: MainViewModel) {
         }
         return
     }
+    // Not over a recording, nor over text that is being typed.
+    if (AppUpdater.AVAILABLE && !recording.active && !(screen == Screen.Detail && unsaved)) UpdateDialogs(vm.updater)
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.importAudio(it) }
     val view = LocalView.current
 
@@ -456,6 +467,7 @@ fun JotterApp(vm: MainViewModel) {
             SettingsPage.Sync -> SyncSettings(vm)
             SettingsPage.Advanced -> AdvancedSettings(state, vm)
             SettingsPage.Cloud -> CloudSettings(state, vm)
+            SettingsPage.Updates -> UpdatesSettings(state, vm)
             SettingsPage.About -> AboutScreen()
             SettingsPage.ReleaseNotes -> ReleaseNotesScreen()
         }
