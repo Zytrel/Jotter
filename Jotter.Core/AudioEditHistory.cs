@@ -14,7 +14,7 @@ public sealed class AudioEditHistory(string directory)
     /// there is none), <see cref="OriginalHash"/> its SHA-256, which also travels with the recording through Drive, so the
     /// copy is found again when the recording comes back edited further or renamed by another device.
     /// <see cref="Pristine"/>: only states were recorded, the audio is still as it was made (so a backup of it is the original).
-    /// <see cref="Denoised"/>: the phone app took steady noise out. This app cannot repeat that, so later edits start from the audio as it is.
+    /// <see cref="Denoised"/>: steady background noise was turned down (<see cref="NoiseReducer"/>), here or by the phone app.
     /// </summary>
     public sealed record Edit(bool Normalized, bool Trimmed, string? Original, string? OriginalHash, bool Declicked = false, bool Pristine = false, bool Denoised = false)
     {
@@ -177,9 +177,9 @@ public sealed class AudioEditHistory(string directory)
 
     /// <summary>Record the completed encode before publishing it. A later trim or gain change
     /// keeps the first original, never the intermediate version. The temp file has the same extension.</summary>
-    public void Commit(string path, string encoded, bool normalized, bool trimmed, string? backup, bool declicked = false)
+    public void Commit(string path, string encoded, bool normalized, bool trimmed, string? backup, bool declicked = false, bool denoised = false)
     {
-        if (!normalized && !trimmed && !declicked) return;
+        if (!normalized && !trimmed && !declicked && !denoised) return;
         var previous = Read(path);
         var sourceHash = Hash(path);
         var digest = Hash(encoded);
@@ -191,7 +191,7 @@ public sealed class AudioEditHistory(string directory)
         var edit = new Edit(normalized || previous?.Normalized == true, trimmed || previous?.Trimmed == true,
             fresh ? backup : previous!.Original,
             fresh && backup != null ? sourceHash : previous?.OriginalHash,
-            declicked || previous?.Declicked == true, Denoised: previous?.Denoised == true);
+            declicked || previous?.Declicked == true, Denoised: denoised || previous?.Denoised == true);
         Directory.CreateDirectory(directory);
         AtomicFile.WriteAllText(Receipt(encoded, digest), JsonSerializer.Serialize(edit));
         if (edit is { Original: { } o, OriginalHash: { } h }) Known(h, o);
@@ -223,12 +223,12 @@ public sealed class AudioEditHistory(string directory)
     /// <summary>Record an action that left the audio as it was: the recording was already at the target loudness
     /// or had no thumps, or it counted as normalized before another edit wrote its first receipt.
     /// <paramref name="touch"/> renews the write time, so Drive sync uploads the file with its new mark.</summary>
-    public void Mark(string path, bool normalized = false, bool declicked = false, bool touch = false)
+    public void Mark(string path, bool normalized = false, bool declicked = false, bool touch = false, bool denoised = false)
     {
-        if (!normalized && !declicked) return;
+        if (!normalized && !declicked && !denoised) return;
         var previous = Read(path);
         var before = previous ?? new Edit(false, false, null, null, Pristine: true);
-        var edit = before with { Normalized = before.Normalized || normalized, Declicked = before.Declicked || declicked };
+        var edit = before with { Normalized = before.Normalized || normalized, Declicked = before.Declicked || declicked, Denoised = before.Denoised || denoised };
         if (edit == previous) return;
         if (touch) File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
         Directory.CreateDirectory(directory);

@@ -19,6 +19,8 @@ public interface IAudioTools
     bool AddMissingEdits(string path, bool normalize, bool trim, Func<string?> backup) => false;
     /// <summary>Whether <see cref="EditInPlace"/> also turns down thumps (setting "Filter clicks"); then it has work to do with both edits off.</summary>
     bool Declick => false;
+    /// <summary>Whether <see cref="EditInPlace"/> also turns down steady background noise (setting "Remove noise").</summary>
+    bool Denoise => false;
 }
 
 public record ProcessResult(string OriginalPath, string? NewPath, string Transcript, bool Deleted);
@@ -174,11 +176,11 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     public async Task<Heard> HearAsync(string path, CancellationToken ct = default)
     {
         static string Switch(bool on) => on ? "on" : "off";
-        Log.Info($"Processing {path} (de-click {Switch(audio.Declick)}, normalize {Switch(Normalize)}, trim {Switch(Trim)})");
-        // The audio edits (de-click, normalize, trim) come first, so the transcript is made from the final audio. The edit
+        Log.Info($"Processing {path} (de-click {Switch(audio.Declick)}, remove noise {Switch(audio.Denoise)}, normalize {Switch(Normalize)}, trim {Switch(Trim)})");
+        // The audio edits (de-click, noise, normalize, trim) come first, so the transcript is made from the final audio. The edit
         // keeps a receipt of what was done, so a run that is stopped later does not edit the same recording twice.
         string? backupPath = null;
-        if (Normalize || Trim || audio.Declick)
+        if (Normalize || Trim || audio.Declick || audio.Denoise)
         {
             await EnsureStableAsync(path, ct);   // never replace a recording that is still being written or synced
             ct.ThrowIfCancellationRequested();
@@ -338,7 +340,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     public async Task<RetranscribeResult> RetranscribeAndRenameAsync(string audioPath, CancellationToken ct = default, Func<bool>? mayReplace = null, bool addMissingEdits = false)
     {
         Log.Info($"Re-transcribing and renaming {audioPath}");
-        if (addMissingEdits && (Normalize || Trim || audio.Declick))
+        if (addMissingEdits && (Normalize || Trim || audio.Declick || audio.Denoise))
         {
             await EnsureStableAsync(audioPath, ct);   // never replace a recording that is still being synced
             ct.ThrowIfCancellationRequested();

@@ -1312,10 +1312,58 @@ public class MainWindowTests(WpfApp app)
         Assert.True(AudioTools.History.Import(path, "R:" + digest, origin));
         tools.EditInPlace(path, normalize: true, trim: false);
         Assert.True(AudioTools.History.Read(path) is { Normalized: true, Trimmed: false, Denoised: true, Original: not null });
-        using var edited = new NAudio.Wave.WaveFileReader(path);
-        Assert.InRange(edited.TotalTime.TotalSeconds, 10.9, 11.1);
-        for (var i = 0; i < 16_000; i++) Assert.Equal(0, edited.ReadNextSampleFrame()[0]);
+        // Made anew from the original, without its noise: the noise was 28 dB below the speech and is at least 14 dB further down now.
+        var (seconds, noise, speech) = NoiseAndSpeech(path);
+        Assert.InRange(seconds, 10.9, 11.1);
+        Assert.True(noise < speech * 0.04 / 5, $"noise {noise}, speech {speech}");
         return Task.CompletedTask;
+    });
+
+    /// <summary>Length of a 16 kHz recording and the loudest moment of its first second and of the third to fifth.</summary>
+    static (double Seconds, float Noise, float Speech) NoiseAndSpeech(string path)
+    {
+        using var file = new NAudio.Wave.WaveFileReader(path);
+        float noise = 0, speech = 0;
+        for (var i = 0; file.ReadNextSampleFrame() is { } frame; i++)
+        {
+            if (i < 16_000) noise = Math.Max(noise, Math.Abs(frame[0]));
+            else if (i is > 48_000 and < 80_000) speech = Math.Max(speech, Math.Abs(frame[0]));
+        }
+        return (file.TotalTime.TotalSeconds, noise, speech);
+    }
+
+    [Fact] public void Remove_noise_in_the_note_can_be_taken_back_and_combined() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        const string name = "2026-12-26 0234 - Fan in the room";
+        var path = Path.Combine(s.Folder, name + ".wav");
+        using (var file = new NAudio.Wave.WaveFileWriter(path, new NAudio.Wave.WaveFormat(16_000, 16, 1)))
+            for (var i = 0; i < 11 * 16_000; i++)
+                file.WriteSample((float)((i is > 32_000 and < 128_000 && i % 3200 < 2400 ? 0.05 : 0.002) * Math.Sin(i * 0.1)));
+        var original = File.ReadAllBytes(path);
+        s.Settings.BackupOriginals = true;
+        s.Settings.BackupFolder = Path.Combine(s.Data, "originals");
+        var w = await s.Start();
+        w.NotesList.SelectedItem = name;
+        System.Windows.Documents.Hyperlink? Offer(string key) => w.AudioText.Inlines.OfType<System.Windows.Documents.Hyperlink>()
+            .FirstOrDefault(l => ((System.Windows.Documents.Run)l.Inlines.FirstInline).Text == Strings.Get(key));
+        await Ui.Until(() => w.AudioActions.IsVisible && Offer("DenoiseNow") != null, "removing noise is offered");
+        Offer("DenoiseNow")!.RaiseEvent(new RoutedEventArgs(System.Windows.Documents.Hyperlink.ClickEvent));
+        await Ui.Until(() => w.RestoreAudio.IsVisible && w.AudioActions.IsEnabled, "the noise is removed");
+        Assert.Null(Offer("DenoiseNow"));
+        Assert.True(AudioTools.History.Read(path) is { Denoised: true, Normalized: false, Trimmed: false, Original: not null });
+        var (seconds, noise, speech) = NoiseAndSpeech(path);
+        Assert.InRange(seconds, 10.99, 11.01);
+        Assert.True(noise < 0.0005 && speech > 0.045, $"noise {noise}, speech {speech}");
+
+        Offer("NormalizeNow")!.RaiseEvent(new RoutedEventArgs(System.Windows.Documents.Hyperlink.ClickEvent));
+        await Ui.Until(() => AudioTools.History.Read(path) is { Denoised: true, Normalized: true } && w.AudioActions.IsEnabled, "the volume is normalized as well");
+        (_, noise, speech) = NoiseAndSpeech(path);
+        Assert.True(speech > 0.1 && noise < speech * 0.04 / 5, $"noise {noise}, speech {speech}");
+
+        Ui.Click(w.RestoreAudio);
+        await Ui.Until(() => Offer("DenoiseNow") != null && w.AudioActions.IsEnabled, "the original is back");
+        Assert.Equal(original, File.ReadAllBytes(path));
     });
 
     [Fact] public void The_bin_of_the_recording_page_asks_first() => app.Run(async () =>

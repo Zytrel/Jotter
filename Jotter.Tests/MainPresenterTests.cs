@@ -1283,6 +1283,72 @@ public class MainPresenterTests : IDisposable
         Assert.Equal(TimeSpan.Zero, view.Position);
     });
 
+    [Fact] public void The_passage_that_is_heard_is_marked_while_playing_and_where_it_was_paused() => ui.Run(async () =>
+    {
+        Note(Dentist, "Call the dentist. Ask for Monday. Bring the papers."); Note(Milk);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        Assert.Null(view.Heard);
+        p.PlayPause();
+        Assert.Equal("Call the dentist.", view.Heard);
+        var playing = platform.Player.Opened.Single();
+        playing.Position = TimeSpan.FromSeconds(30);   // the middle of the 60 seconds
+        ui.Timers.First(t => t.Interval == TimeSpan.FromMilliseconds(100)).Fire();
+        Assert.Equal("Ask for Monday.", view.Heard);
+        p.PlayPause();
+        Assert.Equal("Ask for Monday.", view.Heard);
+        p.SeekDrag(TimeSpan.FromSeconds(50));
+        Assert.Equal("Bring the papers.", view.Heard);
+        p.SeekDrop(TimeSpan.FromSeconds(50));
+        // Typed text moves the passages; what is marked always lies in the text of the box.
+        view.Type("Bring the papers.");
+        Assert.Equal("Bring the papers.", view.Heard);
+        p.PlayPause();
+        platform.Player.Opened[1].Finish();
+        Assert.Null(view.Heard);
+        p.SeekDrop(TimeSpan.FromSeconds(50));
+        view.Discard = true;
+        view.SelectedNote = Milk;
+        await TestUi.Until(() => view.SelectedNote == Milk, "the other note is open");
+        Assert.Null(view.Heard);
+    });
+
+    [Fact] public void Pauses_are_shown_in_the_waveform_and_go_with_it() => ui.Run(async () =>
+    {
+        Note(Dentist); Note(Milk, audio: false);
+        await StartAsync();
+        view.SelectedNote = Dentist;
+        await TestUi.Until(() => view.WavePeaks != null, "the waveform is shown");
+        Assert.Equal([(0.25, 0.5)], view.WavePauses);
+        view.SelectedNote = Milk;
+        Assert.Null(view.WavePeaks);
+        Assert.Empty(view.WavePauses);
+    });
+
+    [Fact] public void Removing_noise_is_offered_and_done_once() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        settings.BackupOriginals = true;
+        await StartAsync();
+        view.SelectedNote = Dentist;
+        await TestUi.Until(() => view.AudioActions != null, "the recording is measured");
+        view.AudioActions!.Single(a => a.Text == Strings.Get("DenoiseNow")).Click!();
+        await TestUi.Until(() => view.AudioActions!.Any(a => a.Text == Strings.Get("Denoised")), "the noise is removed");
+        Assert.Equal((false, true), platform.ToolsAsked[^1]);
+        Assert.Null(view.AudioActions!.Single(a => a.Text == Strings.Get("Denoised")).Click);
+        Assert.True(platform.Lab.History.Read(Path.Combine(folder, Dentist + ".m4a")) is { Denoised: true, Declicked: false });
+    });
+
+    [Fact] public void New_recordings_lose_their_noise_when_the_switch_is_on() => ui.Run(async () =>
+    {
+        settings.AutoTranscribe = settings.DenoiseAudio = true;
+        File.WriteAllText(Path.Combine(folder, "Recording 7.m4a"), "audio");
+        platform.Helper = () => Hears("Call the dentist tomorrow morning.");
+        await StartAsync();
+        await TestUi.Until(() => Files().Any(f => f.EndsWith(".txt")), "the recording is transcribed");
+        Assert.Contains((false, true), platform.ToolsAsked);
+    });
+
     // ---- Runs ----
 
     [Fact] public void With_Auto_transcribe_off_a_new_recording_is_listed_but_not_touched() => ui.Run(async () =>

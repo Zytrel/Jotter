@@ -23,7 +23,7 @@ public partial class SettingsWindow : Window
 
     readonly ComboBox UiBox = new(), ThemeBox = new(), CloseBusyBox = new() { MinWidth = 220 }, SpeechBox = new(), ModelBox = new(), DeviceBox = new(), PruneUnitBox = new() { Width = 100 };
     readonly ComboBox MicrophoneBox = new(), QualityBox = new(), SampleRateBox = new(), BitRateBox = new();
-    readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), OriginalsInDriveBox = new(), PruneBox = new(), UpdateBox = new(), LlmBox = new(), ConfirmDeleteBox = new(), NormalizeBox = new(), TrimBox = new(), DeclickBox = new();
+    readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), OriginalsInDriveBox = new(), PruneBox = new(), UpdateBox = new(), LlmBox = new(), ConfirmDeleteBox = new(), NormalizeBox = new(), TrimBox = new(), DeclickBox = new(), DenoiseBox = new();
     readonly TextBox FolderBox = new() { IsReadOnly = true }, BackupFolderBox = new() { IsReadOnly = true };
     readonly TextBox PruneValueBox = new() { Width = 54, MaxLength = 4, TextAlignment = TextAlignment.Right, Margin = new Thickness(8, 0, 8, 0) };
     readonly CheckBox DeleteOldBox = new();
@@ -324,6 +324,8 @@ public partial class SettingsWindow : Window
         TrimBox.IsChecked = Result.TrimSilence;
         page.Check(DeclickBox, Strings.Get("DeclickAudio"), Strings.Get("DeclickAudioTip"));
         DeclickBox.IsChecked = Result.DeclickAudio;
+        page.Check(DenoiseBox, Strings.Get("DenoiseAudio"), Strings.Get("DenoiseAudioTip"));
+        DenoiseBox.IsChecked = Result.DenoiseAudio;
         return page;
     }
 
@@ -501,7 +503,7 @@ public partial class SettingsWindow : Window
             UiLanguage: Pick(UiBox), Theme: Pick(ThemeBox),
             CloseToTray: CloseBox.IsChecked == true, TrayActive: ActiveBox.IsChecked == true, StartInTray: TrayStartBox.IsChecked == true, CloseWhileBusy: Pick(CloseBusyBox),
             ConfirmDelete: ConfirmDeleteBox.IsChecked == true,
-            NormalizeAudio: NormalizeBox.IsChecked == true, TrimSilence: TrimBox.IsChecked == true, DeclickAudio: DeclickBox.IsChecked == true,
+            NormalizeAudio: NormalizeBox.IsChecked == true, TrimSilence: TrimBox.IsChecked == true, DeclickAudio: DeclickBox.IsChecked == true, DenoiseAudio: DenoiseBox.IsChecked == true,
             BackupOriginals: BackupBox.IsChecked == true, OriginalsInDrive: OriginalsInDriveBox.IsChecked == true,
             BackupPrune: PruneBox.IsChecked == true, BackupPruneValue: PruneValueBox.Text, BackupPruneUnit: Pick(PruneUnitBox),
             DeleteOld: DeleteOldBox.IsChecked == true, DeleteOldValue: DeleteOldValueBox.Text, DeleteOldUnit: Pick(DeleteOldUnitBox),

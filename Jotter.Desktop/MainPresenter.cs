@@ -7,7 +7,7 @@ namespace Jotter.Desktop;
 /// recordings, the sync with Google Drive, playback, updates and the tray. A window implements <see cref="IMainView"/>, passes on
 /// what the user does and shows what it is told. All members run on the UI thread (<see cref="IUiThread"/>).
 /// The parts: this file (settings, header, tray, start and end), Run (runs and the progress strip), Models (local and online
-/// backends), Drive, Watch (the audio folder), List, Note (the open note and its recording), Draft (the transcript in the making), Player, Updates.
+/// backends), Drive, Watch (the audio folder), List, Note (the open note and its recording), Draft (the transcript in the making), Follow (reading along), Player, Updates.
 /// </summary>
 public sealed partial class MainPresenter
 {
@@ -238,7 +238,7 @@ public sealed partial class MainPresenter
         settings.WhisperModel = r.WhisperModel; if (settings.WhisperDevice != r.WhisperDevice) settings.GpuHangs = 0;
         settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
         var declickChanged = settings.DeclickAudio != r.DeclickAudio;
-        settings.DeclickAudio = r.DeclickAudio;
+        settings.DeclickAudio = r.DeclickAudio; settings.DenoiseAudio = r.DenoiseAudio;
         settings.Microphone = r.Microphone; settings.MicrophoneName = r.MicrophoneName; settings.RecordSampleRate = r.RecordSampleRate; settings.RecordBitRate = r.RecordBitRate;
         var channelChanged = settings.UpdateChannel != r.UpdateChannel;
         settings.CheckForUpdates = r.CheckForUpdates; settings.AutoUpdate = r.AutoUpdate; settings.UpdateChannel = r.UpdateChannel; settings.UpdatePopup = r.UpdatePopup;

@@ -169,6 +169,7 @@ sealed class FakeView : IMainView
     public bool CanDelete { get; set; }
     public bool CanInfo { get; set; }
     public float[]? WavePeaks { get; set; }
+    public IReadOnlyList<(double Start, double End)> WavePauses { get; set; } = [];
     public bool WaveWorking { get; set; }
     public IReadOnlyList<AudioActionItem>? AudioActions;
     public bool CanRestore;
@@ -183,6 +184,10 @@ sealed class FakeView : IMainView
     public void ShowPlaying(bool playing) => Playing = playing;
     public void ShowSeek(TimeSpan position, TimeSpan total) { Position = position; Total = total; }
     public void ShowSpeed(double speed) => Speed = speed;
+    TextPassage? heard;
+    /// <summary>The words marked as heard right now.</summary>
+    public string? Heard => heard is { } p ? transcript[p.Start..p.End] : null;
+    public void ShowHeard(TextPassage? passage) => heard = passage;
 
     // ---- Recording ----
     public RecordingView? Recording;
@@ -241,7 +246,9 @@ sealed class FakePlatform(string dataDir) : IDesktopPlatform
         HelperStarts++;
         return Helper?.Invoke() ?? throw new InvalidOperationException("This test does not expect a model helper.");
     };
-    public IAudioTools CreateAudioTools(bool declick = false) => new Tools();
+    public IAudioTools CreateAudioTools(bool declick = false, bool denoise = false) { ToolsAsked.Add((declick, denoise)); return new Tools(); }
+    /// <summary>What the audio tools were made for, in order.</summary>
+    public readonly List<(bool Declick, bool Denoise)> ToolsAsked = new();
     public ITray CreateTray() => Tray;
     public void OpenFolder(string path) => Opened.Add(path);
     public void OpenUrl(string url) => Opened.Add(url);
@@ -274,7 +281,7 @@ sealed class FakeLab(string dataDir) : IAudioLab
     public AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false, bool aside = false)
     {
         lock (Measured) Measured.Add((Path.GetFileNameWithoutExtension(path), aside));
-        return new([0.1f, 0.6f, 0.3f], 1, null);
+        return new([0.1f, 0.6f, 0.3f], 1, null) { Pauses = [new(15_000, 30_000)] };
     }
     public AudioProperties ReadProperties(string path) => new("aac", 64000, 44100, 1);
 }

@@ -31,7 +31,7 @@ public sealed partial class MainPresenter
     Func<string, bool>? HoldUnfinished(bool arrivedOnly)
     {
         if (!settings.Drive.Usable || !AudioFolder.IsUsable(folder)) return null;
-        var edits = settings.NormalizeAudio || settings.TrimSilence || settings.DeclickAudio;
+        var edits = settings.NormalizeAudio || settings.TrimSilence || settings.DeclickAudio || settings.DenoiseAudio;
         if (edits && OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, folder) == null) return null;
         try
         {

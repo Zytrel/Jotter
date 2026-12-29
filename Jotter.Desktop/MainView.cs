@@ -123,6 +123,8 @@ public interface IMainView
     bool CanInfo { set; }
     /// <summary>The loudness outline of the recording; null while it is not measured.</summary>
     float[]? WavePeaks { get; set; }
+    /// <summary>Where nobody speaks for a while, as parts of the length (0 to 1): a band behind the waveform.</summary>
+    IReadOnlyList<(double Start, double End)> WavePauses { set; }
     /// <summary>The bars move like a wave while the recording is edited.</summary>
     bool WaveWorking { set; }
     void ShowAudioActions(IReadOnlyList<AudioActionItem> items, bool canRestore);
@@ -134,6 +136,8 @@ public interface IMainView
     void ShowPlaying(bool playing);
     void ShowSeek(TimeSpan position, TimeSpan total);
     void ShowSpeed(double speed);
+    /// <summary>Marks the passage of the transcript that is heard right now and keeps it in view; null marks nothing.</summary>
+    void ShowHeard(TextPassage? passage);
 
     // ---- Recording ----
 

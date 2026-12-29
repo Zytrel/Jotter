@@ -216,6 +216,38 @@ public class SharedCoreTests
         }
     }
 
+    public static TheoryData<string, int, string> Listening => Of("listening.json", "pauses", "paragraphs", "follow", "timedWords");
+
+    [Theory, MemberData(nameof(Listening))]
+    public void Listening_rules(string section, int index, string label)
+    {
+        _ = label;
+        var c = Case("listening.json", section, index);
+        List<TimedWord> Words() => c["words"]!.AsArray().Select(w => new TimedWord(w![0]!.GetValue<int>(), Str(w[1])!)).ToList();
+        string? expected, actual;
+        switch (section)
+        {
+            case "pauses":
+                actual = string.Join(" ", Pauses.Find(Signal(c["levels"])).Select(p => $"{p.Start}-{p.End}"));
+                expected = string.Join(" ", Expect(c, actual)!.AsArray().Select(p => $"{p![0]}-{p[1]}"));
+                break;
+            case "paragraphs":
+                actual = Pauses.Paragraphs(Str(c["text"])!, Words(), c["pauses"]!.AsArray().Select(p => new Pause(p![0]!.GetValue<int>(), p[1]!.GetValue<int>())).ToList());
+                expected = Str(Expect(c, actual));
+                break;
+            case "follow":
+                var text = Str(c["text"])!;
+                actual = new TextFollow(text, Words(), c["duration"]!.GetValue<double>()).At(c["at"]!.GetValue<double>()) is { } heard ? text[heard.Start..heard.End] : null;
+                expected = Str(Expect(c, actual));
+                break;
+            default:
+                actual = string.Join(" ", TimedWord.Join(c["tokens"]!.AsArray().Select(t => (Str(t![0])!, t[1]!.GetValue<double>())), c["offset"]!.GetValue<int>()).Select(w => $"{w.StartMs}:{w.Word}"));
+                expected = string.Join(" ", Expect(c, actual)!.AsArray().Select(w => $"{w![0]}:{Str(w[1])}"));
+                break;
+        }
+        Assert.Equal(expected, actual);
+    }
+
     public static TheoryData<string, int, string> Audio => Of("audio.json", "silenceTrim", "computeGain", "speechGain", "clickFilter", "gainAt", "stockPhrase", "hasSound");
 
     [Theory, MemberData(nameof(Audio))]

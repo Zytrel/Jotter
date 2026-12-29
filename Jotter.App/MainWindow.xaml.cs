@@ -25,6 +25,7 @@ public partial class MainWindow : Window, IMainView
         SizeChanged += (_, _) => { ListColumn.MaxWidth = MaxListWidth(); if (ListColumn.ActualWidth > MaxListWidth()) ApplyListWidth(MaxListWidth()); };
         NoWhiteFlash.Apply(this);
         Marks.Attach(TranscriptBox);
+        Heard.Attach(TranscriptBox);
         IsVisibleChanged += (_, _) => UpdateAnimations();
         StateChanged += (_, _) => UpdateAnimations();
         presenter.Init();
@@ -575,7 +576,7 @@ public partial class MainWindow : Window, IMainView
             DraftBox.ScrollToVerticalOffset(offset);
         }
         DraftBox.Visibility = DraftNote.Visibility = text != null ? Visibility.Visible : Visibility.Collapsed;
-        TranscriptBox.Visibility = Marks.Visibility = text != null ? Visibility.Hidden : Visibility.Visible;   // hidden, not collapsed: its scroll position stays
+        TranscriptBox.Visibility = Marks.Visibility = Heard.Visibility = text != null ? Visibility.Hidden : Visibility.Visible;   // hidden, not collapsed: its scroll position stays
     }
 
     bool IMainView.TranscriptReadOnly { set => TranscriptBox.IsReadOnly = value; }
@@ -589,6 +590,7 @@ public partial class MainWindow : Window, IMainView
     bool IMainView.CanDelete { set => DeleteBtn.IsEnabled = value; }
     bool IMainView.CanInfo { set => InfoBtn.IsEnabled = value; }
     float[]? IMainView.WavePeaks { get => Wave.Peaks; set => Wave.Peaks = value; }
+    IReadOnlyList<(double Start, double End)> IMainView.WavePauses { set => Wave.Pauses = value; }
     bool IMainView.WaveWorking { set => Wave.Working = value; }
     bool IMainView.AudioActionsEnabled { set => AudioActions.IsEnabled = value; }
 
@@ -738,6 +740,8 @@ public partial class MainWindow : Window, IMainView
     void Speed_Click(object sender, RoutedEventArgs e) => presenter.NextSpeed();
 
     void IMainView.ShowSpeed(double speed) { this.speed = speed; UpdateSpeedButton(); }
+
+    void IMainView.ShowHeard(TextPassage? passage) => Heard.Show(passage);
 
     void UpdateSpeedButton() => SpeedBtn.Content = speed.ToString("0.##", System.Globalization.CultureInfo.CurrentUICulture) + "×";
 

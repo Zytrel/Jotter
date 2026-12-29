@@ -120,7 +120,7 @@ sealed class TestPlatform : IDesktopPlatform
         HelperStarts++;
         return Helper?.Invoke() ?? throw new InvalidOperationException("This test does not expect a model helper.");
     };
-    public IAudioTools CreateAudioTools(bool declick = false) => windows.CreateAudioTools(declick);
+    public IAudioTools CreateAudioTools(bool declick = false, bool denoise = false) => windows.CreateAudioTools(declick, denoise);
     public ITray CreateTray() => Tray = new SpyTray(windows.CreateTray());
     public void OpenFolder(string path) => Opened.Add(path);
     public void OpenUrl(string url) => Opened.Add(url);

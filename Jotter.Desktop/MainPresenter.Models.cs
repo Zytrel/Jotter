@@ -280,7 +280,7 @@ public sealed partial class MainPresenter
             var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, w => { CloudFailed(true); Warn(w); }, policy);
             titles = fb; corrector = fb;
         }
-        s.Proc = new NoteProcessor(platform.CreateAudioTools(settings.DeclickAudio), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder))
+        s.Proc = new NoteProcessor(platform.CreateAudioTools(settings.DeclickAudio, settings.DenoiseAudio), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder))
             {
                 Normalize = settings.NormalizeAudio, Trim = settings.TrimSilence, Stars = stars,
                 // A transcript that waits for its title (collected run) keeps its own source: "used" is the one of the recording heard last.

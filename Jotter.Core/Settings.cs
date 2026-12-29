@@ -69,6 +69,8 @@ public class Settings
     public bool TrimSilence { get; set; } = true;
     /// <summary>Turn down short thumps (record button, knocks) whenever a recording is normalized or trimmed. On by default.</summary>
     public bool DeclickAudio { get; set; } = true;
+    /// <summary>Turn down steady background noise (hiss, hum, fans) in new recordings. Off by default, as in the Android app.</summary>
+    public bool DenoiseAudio { get; set; }
     /// <summary>The microphone recordings are made with: its id, and its name for when it is not connected. Empty = the one Windows uses by default.</summary>
     public string Microphone { get; set; } = "";
     public string MicrophoneName { get; set; } = "";

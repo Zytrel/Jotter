@@ -55,6 +55,24 @@ public class AudioTools : IAudioTools
     /// <summary>Turn down short thumps (record button, knocks) before normalizing and trimming (setting "Filter clicks").</summary>
     public bool Declick { get; init; }
 
+    /// <summary>Turn down steady background noise first (setting "Remove noise", or the click on it in the note).</summary>
+    public bool Denoise { get; init; }
+
+    static NoiseProfile FindNoise(string path)
+    {
+        using var reader = RecordingReader.Open(path);
+        var sp = reader.ToSampleProvider();
+        return NoiseProfile.Measure(sp.Read, sp.WaveFormat.SampleRate, sp.WaveFormat.Channels)!;
+    }
+
+    /// <summary>The recording without its steady noise, while the samples stream through.</summary>
+    sealed class NoiseFilter(ISampleProvider source, NoiseProfile noise) : ISampleProvider
+    {
+        readonly NoiseReducer reducer = new(source.Read, source.WaveFormat.Channels, noise);
+        public WaveFormat WaveFormat => source.WaveFormat;
+        public int Read(float[] buffer, int offset, int count) => reducer.Read(buffer, offset, count);
+    }
+
     /// <summary>Gain per <see cref="ClickFilter.Window"/> for the thumps of a recording; null when it has none.</summary>
     sealed record ThumpGains(float[] Gains, int WindowFrames, int Count);
 
@@ -128,7 +146,7 @@ public class AudioTools : IAudioTools
         if (Store.Read(stamp, question) is { } saved)
         {
             if (Measured.Count > 200) Measured.Clear();
-            return Measured[key] = new AudioAnalysis(saved.Peaks, saved.Gain, saved.Keep, saved.Thumps) { GainTrimmed = saved.GainTrimmed };
+            return Measured[key] = new AudioAnalysis(saved.Peaks, saved.Gain, saved.Keep, saved.Thumps) { GainTrimmed = saved.GainTrimmed, Pauses = saved.Pauses ?? [] };
         }
         ThumpGains? thumps = null;
         AudioAnalysis? a;
@@ -150,7 +168,7 @@ public class AudioTools : IAudioTools
         if (file.Exists && key.StartsWith($"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|", StringComparison.Ordinal))   // not while the file is being written
         {
             Measured[key] = a;
-            Store.Write(stamp, question, new AnalysisStore.Entry(a.Peaks, a.Gain, a.GainTrimmed, a.Keep, a.Thumps));
+            Store.Write(stamp, question, new AnalysisStore.Entry(a.Peaks, a.Gain, a.GainTrimmed, a.Keep, a.Thumps, a.Pauses));
         }
         return a;
     }
@@ -172,10 +190,11 @@ public class AudioTools : IAudioTools
         return copy;
     }
 
-    static AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, ThumpGains? thumps)
+    static AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, ThumpGains? thumps, NoiseProfile? noise = null, double maxGain = Loudness.MaxGain)
     {
         using var reader = RecordingReader.Open(path);
         var sp = reader.ToSampleProvider();
+        if (noise != null) sp = new NoiseFilter(sp, noise);
         int channels = Math.Max(1, sp.WaveFormat.Channels);
         int windowFrames = Math.Max(1, (int)(sp.WaveFormat.SampleRate * SilenceTrim.Window));
         long totalFrames = Math.Max(1, (long)(reader.TotalTime.TotalSeconds * sp.WaveFormat.SampleRate));
@@ -211,16 +230,18 @@ public class AudioTools : IAudioTools
         float max = peaks.Length > 0 ? peaks.Max() : 0;
         if (max > 0) for (int i = 0; i < slices; i++) peaks[i] = MathF.Sqrt(peaks[i] / max);   // square root: quiet passages stay visible
         var keep = SilenceTrim.Range(windows);
-        return new AudioAnalysis(peaks, Loudness.SpeechGain(squares, samples, windowPeaks, keep, trimmed: false), keep)
+        return new AudioAnalysis(peaks, Loudness.SpeechGain(squares, samples, windowPeaks, keep, trimmed: false, maxGain), keep)
         {
-            GainTrimmed = Loudness.SpeechGain(squares, samples, windowPeaks, keep, trimmed: true),
+            GainTrimmed = Loudness.SpeechGain(squares, samples, windowPeaks, keep, trimmed: true, maxGain),
+            Pauses = Pauses.Find(windows),
         };
     }
 
     /// <summary>
     /// Normalizes and/or trims silence in one decode and one encode; the recording is only replaced by a complete file.
     /// With <see cref="Declick"/>, thumps are turned down first, in the same encode, and the recording counts as de-clicked.
-    /// Both edits off and <see cref="Declick"/> on: only the thumps are turned down.
+    /// Both edits off and <see cref="Declick"/> on: only the thumps are turned down. With <see cref="Denoise"/>, steady noise is
+    /// turned down before all of that.
     /// What the receipt says was done already (here or on another device) is not done a second time. While the untouched original
     /// is still on this computer, the edit starts from it and repeats what was done before: the recording is then compressed once,
     /// not once per edit, and the result does not depend on the order of the edits.
@@ -232,22 +253,22 @@ public class AudioTools : IAudioTools
         // getting AAC data under the wrong extension, which many players cannot open.
         var ext = Path.GetExtension(path).ToLowerInvariant();
         if (!Loudness.CanNormalize(path)) { Log.Info($"Normalizing/trimming skipped for {ext} files (format kept): {path}"); return; }
-        var declick = Declick;
+        var declick = Declick; var denoise = Denoise;
         var source = path;
         var done = History.Read(path);
-        if (done != null) { normalize &= !done.Normalized; trim &= !done.Trimmed; declick &= !done.Declicked; }
-        if (!normalize && !trim && !declick) return;
-        var (addNormalize, addTrim, addDeclick) = (normalize, trim, declick);
-        // Not after the noise was removed on the phone: that cannot be repeated here, starting over would bring the noise back.
-        if (done is { Any: true, Denoised: false, Original: { } original }) { source = original; normalize |= done.Normalized; trim |= done.Trimmed; declick |= done.Declicked; }
+        if (done != null) { normalize &= !done.Normalized; trim &= !done.Trimmed; declick &= !done.Declicked; denoise &= !done.Denoised; }
+        if (!normalize && !trim && !declick && !denoise) return;
+        var (addNormalize, addTrim, addDeclick, addDenoise) = (normalize, trim, declick, denoise);
+        if (done is { Any: true, Original: { } original }) { source = original; normalize |= done.Normalized; trim |= done.Trimmed; declick |= done.Declicked; denoise |= done.Denoised; }
 
         // Measuring passes first (instead of holding every sample in memory, which a long recording would need GBs for).
         var thumps = declick ? FindThumps(source, () => false) : null;
-        var a = Analyze(source, 1, () => false, thumps)!;
+        var noise = denoise ? FindNoise(source) : null;
+        var a = Analyze(source, 1, () => false, thumps, noise, denoise || done?.Denoised == true ? Loudness.MaxGainDenoised : Loudness.MaxGain)!;
         var keep = trim ? a.Keep : null;
         var gain = !normalize ? 1 : keep != null ? a.GainTrimmed : a.Gain;
         // Only for something new: repeating what was done before would encode the same result once more.
-        if (!(addNormalize && gain != 1 || addTrim && keep != null || addDeclick && thumps != null))
+        if (!(addNormalize && gain != 1 || addTrim && keep != null || addDeclick && thumps != null || addDenoise))
         {
             Log.Info($"Audio left as it is, nothing to do{(addTrim ? ", no silence to cut" : "")}: {path}");
             return;
@@ -260,6 +281,7 @@ public class AudioTools : IAudioTools
             using (var reader = new MediaFoundationReader(source))   // closed before the recording is replaced
             {
                 ISampleProvider sp = reader.ToSampleProvider();
+                if (noise != null) sp = new NoiseFilter(sp, noise);
                 if (thumps != null) sp = new ThumpFilter(sp, thumps);   // on the original timeline, before the trim
                 if (keep is { } k) sp = new OffsetSampleProvider(sp) { SkipOver = TimeSpan.FromSeconds(k.Start), Take = TimeSpan.FromSeconds(k.End - k.Start) };
                 if (gain != 1) sp = new VolumeSampleProvider(sp) { Volume = (float)gain };
@@ -273,8 +295,8 @@ public class AudioTools : IAudioTools
                     MediaFoundationEncoder.EncodeToAac(new SampleToWaveProvider16(sp), tmp, bitRate);
                 }
             }
-            History.Commit(path, tmp, gain != 1, keep != null, backupPath, declicked: declick);
-            Log.Info($"Audio edited ({(gain != 1 ? $"gain {gain:0.00}" : "no gain")}{(keep is { } kk ? $", kept {kk.Start:0.00}–{kk.End:0.00} s" : trim ? ", no silence to cut" : "")}{(thumps != null ? $", {thumps.Count} thump(s) turned down" : "")}{(source != path ? ", from the original" : "")}): {path}");
+            History.Commit(path, tmp, gain != 1, keep != null, backupPath, declicked: declick, denoised: denoise);
+            Log.Info($"Audio edited ({(gain != 1 ? $"gain {gain:0.00}" : "no gain")}{(keep is { } kk ? $", kept {kk.Start:0.00}–{kk.End:0.00} s" : trim ? ", no silence to cut" : "")}{(thumps != null ? $", {thumps.Count} thump(s) turned down" : "")}{(noise != null ? ", noise removed" : "")}{(source != path ? ", from the original" : "")}): {path}");
         }
         finally { if (File.Exists(tmp)) File.Delete(tmp); }
     }
@@ -283,7 +305,7 @@ public class AudioTools : IAudioTools
     {
         if (!Loudness.CanNormalize(path)) return false;
         var done = History.Read(path);
-        if ((!normalize || done?.Normalized == true) && (!trim || done?.Trimmed == true) && (!Declick || done?.Declicked == true)) return false;
+        if ((!normalize || done?.Normalized == true) && (!trim || done?.Trimmed == true) && (!Declick || done?.Declicked == true) && (!Denoise || done?.Denoised == true)) return false;
         if (History.WasRestored(path)) { Log.Info("Audio left as it is, the original was restored: " + path); return false; }
         // The first edit keeps a copy. Later ones have the original here, or know which one another device keeps.
         var copy = done == null || done.Unsaved ? backup() : null;

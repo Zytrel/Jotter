@@ -78,6 +78,8 @@ public interface IUpdateInstaller
 public sealed record AudioAnalysis(float[] Peaks, double Gain, (double Start, double End)? Keep, int Thumps = 0)
 {
     public double GainTrimmed { get; init; } = Gain;
+    /// <summary>Where nobody speaks for a while, for the band behind the waveform.</summary>
+    public IReadOnlyList<Pause> Pauses { get; init; } = [];
 }
 
 /// <summary>What the audio stream of a recording says about itself; null for what it does not tell.</summary>
@@ -86,7 +88,7 @@ public sealed record AudioProperties(string? Codec, long? BitsPerSecond, int? Sa
 /// <summary>What the view of a note measures on its recording, and the record of the edits made to it.</summary>
 public interface IAudioLab
 {
-    /// <summary>The receipts of the edits (normalized, trimmed, de-clicked) and the kept originals.</summary>
+    /// <summary>The receipts of the edits (normalized, trimmed, de-clicked, noise removed) and the kept originals.</summary>
     AudioEditHistory History { get; }
     /// <summary>The measurements kept on disk, so a note is not decoded again after every start.</summary>
     AnalysisStore Store { get; }
