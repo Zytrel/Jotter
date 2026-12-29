@@ -251,6 +251,11 @@ class ListWidgetProvider : AppWidgetProvider() {
                 views.setContentDescription(place.addAudio, context.getString(R.string.import_audio))
             }
 
+            // Beside the record button itself the filters keep as much distance as the button that adds audio has. The room is
+            // there: it is what [WidgetBar] keeps for the running time, which brings a margin of its own.
+            val besideButton = !state.active && bar.addAudio != WidgetBar.Place.Header
+            views.setViewPadding(R.id.widget_head_filters, 0, 0, if (besideButton) Widgets.dp(context, FILTERS_END_DP) else 0, 0)
+
             // What an empty list says: that there is nothing yet, or that the filters hide everything.
             val on = if (bar.filters == WidgetBar.Place.None) WidgetFilter() else filter
             views.setTextViewText(
@@ -297,6 +302,9 @@ class ListWidgetProvider : AppWidgetProvider() {
         /** The rim of a filter that is off, and the ground of one that is on: faint, on any background. */
         private const val RIM_ALPHA = 115
         private const val FILL_ALPHA = 46
+
+        /** Between the last filter and the record button. */
+        private const val FILTERS_END_DP = 10
     }
 }
 
