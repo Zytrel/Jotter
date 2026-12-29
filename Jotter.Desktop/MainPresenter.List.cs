@@ -65,8 +65,9 @@ public sealed partial class MainPresenter
         if (listedFolder != folder) { listedFolder = folder; NoteRows.Durations.Clear(); searchTexts.Clear(); }   // same names in another folder are other notes
         // (the unread state is synced below, once the names are known)
         var files = NoteProcessor.ListFiles(folder);
-        recordingCount = files.Count(NoteFiles.IsAudio);
-        allNames = NoteFiles.Names(files);
+        var known = NoteFiles.Names(files);
+        allNames = WithoutPending(known, before);   // a note that can still be brought back is not listed
+        recordingCount = files.Count(f => NoteFiles.IsAudio(f) && (pendingDelete is not { } gone || Path.GetFileNameWithoutExtension(f) != gone.Name));
         // The open note has another name now (a run gave it its title, a sync brought the name from another device): the page
         // goes with it. It used to lose its note: without edits it closed, and edits that were typed could not be saved any more.
         if ((shownNote ?? sel) is { } open && before != null && NoteNaming.RenamedTo(open, before, allNames) is { } renamed)
@@ -76,7 +77,7 @@ public sealed partial class MainPresenter
         }
         var unreadBefore = unread.Count;
         var marksBefore = listed?.Distinct().ToDictionary(n => n, Marks);   // "Note.m4a" beside "Note.wav" is listed twice
-        var dotsChanged = unread.Sync(folder, allNames);
+        var dotsChanged = unread.Sync(folder, known);
         if (!IsVisible && unread.Count > unreadBefore) SetBadge(true);   // new notes while hidden in the tray
         if (sel != null && IsVisible && unread.MarkRead(sel)) { dotsChanged = true; SyncReadSoon(); }   // the note on screen is not "new" any more
         var statuses = ScanPlan.Build(files, noSpeech).Statuses(failedFiles);

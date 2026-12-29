@@ -44,7 +44,7 @@ public partial class SettingsWindow : Window
     Button updatePageBtn = null!;
     string? updatePageUrl;
 
-    public SettingsWindow(Settings current, string modelsDir = "", Func<(ISet<string> Used, bool Busy)>? modelUse = null, UpdateInfo? available = null, Func<string, Task<UpdateResult>>? checkNow = null, Action<DriveSettings>? driveSaved = null, bool openDrive = false)
+    public SettingsWindow(Settings current, string modelsDir = "", Func<(ISet<string> Used, bool Busy)>? modelUse = null, UpdateInfo? available = null, Func<string, Task<UpdateResult>>? checkNow = null, Action<DriveSettings>? driveSaved = null, bool openDrive = false, bool openOnline = false)
     {
         form = new SettingsForm(current);
         this.driveSaved = driveSaved;
@@ -72,6 +72,7 @@ public partial class SettingsWindow : Window
         AddPage("PageTuning", TuningPage());
         AddPage("PageTranscription", TranscriptionPage());
         AddPage("PageOnline", api);
+        var onlinePageIndex = Nav.Items.Count - 1;
         AddPage("PageAccess", api.Access, sub: true);
         accessPageIndex = Nav.Items.Count - 1;
         AddPage("PageUpdates", UpdatesPage());
@@ -85,6 +86,7 @@ public partial class SettingsWindow : Window
         UpdateApiHint();
         UpdateEnabled();
         Nav.SelectedIndex = 0;
+        if (openOnline) ShowPage(onlinePageIndex);
         if (openDrive)
         {
             // Opened from the cloud icon: straight to the Google Drive dialog (its button is on the files page).

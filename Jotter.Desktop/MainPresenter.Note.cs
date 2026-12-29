@@ -570,18 +570,6 @@ public sealed partial class MainPresenter
             }
         }
         StopPlayback(); ReleaseAudioProbes();   // deleting ends playback, of any note
-        try
-        {
-            NoteFiles.Delete(folder, name, stars);
-            if (shownNote == name) transcriptDirty = false;   // only now: if deleting fails, the edits are still saved
-        }
-        catch (Exception ex)
-        {
-            // E.g. the file is open in another program.
-            Log.Error("Deleting failed for " + name, ex);
-            await view.AskAsync(ex.Message);
-        }
-        RefreshList();
-        _ = SyncNowAsync();
+        DeleteWithUndo(name);
     }
 }

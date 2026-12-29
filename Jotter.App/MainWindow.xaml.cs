@@ -110,7 +110,8 @@ public partial class MainWindow : Window, IMainView
         System.Windows.Automation.AutomationProperties.SetName(StarFilter, Strings.Get("StarredOnly"));
         NoResults.Text = Strings.Get("NoNotesFound");
         EmptyText.Text = Strings.Get("NoNoteSelected");
-        Name(RecordBtn, "StartRecording"); Name(RecordDiscardBtn, "DiscardChanges"); Name(RecordStopBtn, "StopRecording");
+        BarUndo.Content = Strings.Get("Undo");
+        Name(AddAudioBtn, "AddAudio"); Name(RecordBtn, "StartRecording"); Name(RecordDiscardBtn, "DiscardChanges"); Name(RecordStopBtn, "StopRecording");
         void Name(Button button, string key)
         {
             button.ToolTip = Strings.Get(key);
@@ -626,6 +627,37 @@ public partial class MainWindow : Window, IMainView
         if (sender is FrameworkElement { DataContext: string name }) await presenter.DeleteRowAsync(name);
     }
 
+    // ---- The bar over the list ("deleted", with "Undo") and adding audio files ----
+
+    void IMainView.ShowBar(string? text, bool undo)
+    {
+        if (text != null) BarText.Text = text;
+        BarText.ToolTip = text;
+        BarUndo.Visibility = undo ? Visibility.Visible : Visibility.Collapsed;
+        MessageBar.Visibility = text != null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    void BarUndo_Click(object sender, RoutedEventArgs e) => presenter.UndoDelete();
+    async void AddAudio_Click(object sender, RoutedEventArgs e) => await presenter.AddAudioAsync();
+
+    static string[]? FilesOf(DragEventArgs e) => e.Data.GetDataPresent(DataFormats.FileDrop) ? e.Data.GetData(DataFormats.FileDrop) as string[] : null;
+
+    /// <summary>Preview events: a text box would refuse the files otherwise. Dragged text still goes to the text boxes.</summary>
+    void Window_DragOver(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        e.Effects = presenter.CanAddAudio ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    void Window_Drop(object sender, DragEventArgs e)
+    {
+        if (FilesOf(e) is not { Length: > 0 } files) return;
+        e.Handled = true;
+        // Not inside the drop: the program the files come from waits until it is over, and a question may follow.
+        Dispatcher.BeginInvoke(async () => await presenter.AddAudioAsync(files));
+    }
+
     // ---- Renaming: the title above the transcript is a text box. Enter or "Save changes" behind it renames the note, Esc cancels. ----
 
     async void TitleBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -664,9 +696,10 @@ public partial class MainWindow : Window, IMainView
 
     void TitleRow_SizeChanged(object sender, SizeChangedEventArgs e) => FitTitle();
 
-    /// <summary>F2 in the list: straight to the title.</summary>
+    /// <summary>F2 in the list: straight to the title. Ctrl+Z: brings back the note that was just deleted.</summary>
     void NotesList_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        if (e.Key == System.Windows.Input.Key.Z && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control) { e.Handled = true; presenter.UndoDelete(); return; }
         if (e.Key == System.Windows.Input.Key.F2 && NotesList.SelectedItem != null) { e.Handled = true; BeginRename(); return; }
         // Chosen with the keys, an entry must not end up behind the record button. (Not for clicks: the list would move under the mouse.)
         if (e.Key is System.Windows.Input.Key.Down or System.Windows.Input.Key.PageDown or System.Windows.Input.Key.End)
@@ -817,7 +850,7 @@ public partial class MainWindow : Window, IMainView
         if (was == on) return;
         // The page fades in over the open note, the list steps back and takes no clicks; the record button fades out.
         if (on) { RecordLevels.Show([], 0, false); RecordPage.Visibility = Visibility.Visible; }
-        ListContent.IsHitTestVisible = RecordBtn.IsHitTestVisible = RecordBtn.Focusable = !on;
+        ListContent.IsHitTestVisible = RecordBtn.IsHitTestVisible = RecordBtn.Focusable = !on;   // the bar stays: "Undo" is for this moment only
         RecordPage.IsHitTestVisible = on;
         System.Windows.Input.KeyboardNavigation.SetTabNavigation(ListContent, on ? System.Windows.Input.KeyboardNavigationMode.None : System.Windows.Input.KeyboardNavigationMode.Continue);
         SoftMove.To(RecordPage, OpacityProperty, on ? 1 : 0, RecordFade, Showing);
@@ -890,7 +923,7 @@ public partial class MainWindow : Window, IMainView
 
     Task<Settings?> IMainView.EditSettingsAsync(SettingsRequest r)
     {
-        var dlg = new SettingsWindow(r.Current, r.ModelsDir, r.ModelUse, r.Update, r.CheckNow, r.DriveSaved, r.OpenDrive).OwnedBy(this);
+        var dlg = new SettingsWindow(r.Current, r.ModelsDir, r.ModelUse, r.Update, r.CheckNow, r.DriveSaved, r.OpenDrive, r.OpenOnline).OwnedBy(this);
         // The settings open as a sheet on the right side of this window; the rest is dimmed meanwhile.
         Scrim.Visibility = Visibility.Visible;
         bool? ok;
@@ -902,5 +935,17 @@ public partial class MainWindow : Window, IMainView
     {
         var dlg = new Microsoft.Win32.OpenFolderDialog { InitialDirectory = startIn };
         return Task.FromResult(dlg.ShowDialog() == true ? dlg.FolderName : null);
+    }
+
+    Task<IReadOnlyList<string>> IMainView.PickAudioAsync()
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Filter = Strings.Get("AudioFiles") + "|" + string.Join(";", NoteProcessor.Extensions.Select(e => "*" + e)) };
+        return Task.FromResult<IReadOnlyList<string>>(dlg.ShowDialog(this) == true ? dlg.FileNames : []);
+    }
+
+    Task<WelcomeChoice?> IMainView.WelcomeAsync(string folder)
+    {
+        var dlg = new WelcomeWindow(folder).OwnedBy(IsVisible ? this : null);
+        return Task.FromResult(dlg.ShowDialog() == true ? dlg.Choice : null);
     }
 }

@@ -7,7 +7,8 @@ namespace Jotter.Desktop;
 /// recordings, the sync with Google Drive, playback, updates and the tray. A window implements <see cref="IMainView"/>, passes on
 /// what the user does and shows what it is told. All members run on the UI thread (<see cref="IUiThread"/>).
 /// The parts: this file (settings, header, tray, start and end), Run (runs and the progress strip), Models (local and online
-/// backends), Drive, Watch (the audio folder), List, Note (the open note and its recording), Draft (the transcript in the making), Follow (reading along), Player, Updates.
+/// backends), Drive, Watch (the audio folder), List, Note (the open note and its recording), Draft (the transcript in the making), Follow (reading along),
+/// Undo (after deleting), Import (adding audio files), Welcome (the first start), Player, Updates.
 /// </summary>
 public sealed partial class MainPresenter
 {
@@ -40,8 +41,10 @@ public sealed partial class MainPresenter
         noSpeech = new(In("no-speech.json") ?? NoSpeechMemory.DefaultFile);
         heardStore = new(In("heard.json") ?? HeardStore.DefaultFile);
         recordings = new(In("recording") ?? RecordingStore.DefaultDir);
+        defaultFolder = In("Jotter") ?? DefaultFolder();
     }
 
+    readonly string defaultFolder;   // the audio folder offered at the first start
     readonly string? settingsFile;   // null: where the app keeps its settings
 
     void SaveSettings() { if (settingsFile == null) settings.Save(); else settings.SaveTo(settingsFile); }
@@ -205,15 +208,17 @@ public sealed partial class MainPresenter
     bool settingsOpen;
 
     /// <param name="openDrive">The cloud icon: straight to the Google Drive dialog.</param>
-    public async Task OpenSettingsAsync(bool openDrive)
+    /// <param name="openOnline">Straight to the page of the online services.</param>
+    public async Task OpenSettingsAsync(bool openDrive, bool openOnline = false)
     {
         if (settingsOpen || Ending) return;   // one sheet only, however the request arrives (automation, a queued click)
         if (!await LeaveEditsAsync()) return;   // the settings can change the folder under the open note
+        CommitDelete();
         var folderBefore = folder;
         var driveBefore = settings.Drive.Usable ? settings.Drive.FolderId : "";   // the Drive dialog saves its settings at once, so the old folder has to be noted before
         var oldRuleBefore = OldRuleHere;
         var docsBefore = settings.Drive.DocsAt;
-        var request = new SettingsRequest(settings, ModelsDir, ModelUse, update, channel => CheckUpdatesAsync(manual: true, channel), SaveDriveNow, openDrive);
+        var request = new SettingsRequest(settings, ModelsDir, ModelUse, update, channel => CheckUpdatesAsync(manual: true, channel), SaveDriveNow, openDrive, openOnline);
         // The window may delete or replace model files: release the loaded models first (they are loaded again at the next run).
         if (!scanning) DisposeModels();
         Settings? r;
@@ -373,6 +378,7 @@ public sealed partial class MainPresenter
     bool HideToTray()
     {
         if (tray is not { IsVisible: true }) { Log.Error("Not hiding the window: there is no tray icon"); return false; }
+        CommitDelete();
         view.HideWindow();
         StartNotifyCheck();
         UpdateWatching();
@@ -478,7 +484,8 @@ public sealed partial class MainPresenter
         UpdateHeader();
         UpdateDrivePoll();
         StartBackupPrune();
-        if (!settings.AlphaNoticeShown)
+        if (!settings.AlphaNoticeShown && !AudioFolder.IsSet(folder)) await WelcomeAsync();
+        else if (!settings.AlphaNoticeShown)
         {
             // Alpha: recordings are renamed, normalized (overwritten) and deleted automatically, so ask for a backup once.
             await view.AskAsync(Strings.Get("AlphaNotice"), owned: false);
@@ -501,7 +508,7 @@ public sealed partial class MainPresenter
         if (Ending) return;   // closed while one of the notices was open
         // Fresh install = only a hint; folder set but gone = pick a new one right away.
         {
-            if (!AudioFolder.IsSet(folder)) { SetStatus(Strings.Get("FolderNotSet")); return; }   // fresh install: no folder yet, nothing is touched until the user picks one in the settings
+            if (!AudioFolder.IsSet(folder)) { SetStatus(Strings.Get("FolderNotSet")); return; }   // nothing is touched until the user picks one
             if (!Directory.Exists(folder)) { SetStatus(Strings.Get("FolderMissing")); await PickFolderAsync(); return; }
         }
         UpdateWatching();
@@ -513,7 +520,8 @@ public sealed partial class MainPresenter
     /// <summary>The window is gone: everything stops.</summary>
     public void Closed()
     {
-        closed = true; drivePoll?.Stop(); syncSoon?.Stop(); StopWatching(); notifyTimer?.Stop(); releaseTimer?.Stop(); pruneTimer?.Stop(); updateTimer?.Stop();
+        CommitDelete(ending: true);
+        closed = true; barTimer?.Stop(); drivePoll?.Stop(); syncSoon?.Stop(); StopWatching(); notifyTimer?.Stop(); releaseTimer?.Stop(); pruneTimer?.Stop(); updateTimer?.Stop();
         DropRecording();
         StopWatchingMicrophones();
         StopPlayback(); tray?.Dispose();
@@ -529,6 +537,7 @@ public sealed partial class MainPresenter
         var chosen = await view.PickFolderAsync(Directory.Exists(folder) ? folder : null);
         if (chosen == null) return;
         if (!await LeaveEditsAsync()) return;
+        CommitDelete();
         settings.Folder = chosen;
         try { SaveSettings(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }   // the folder is used all the same; it is asked for again at the next start
         recordingCount = null;

@@ -138,6 +138,12 @@ sealed class FakeView : IMainView
     public void RefreshRows() => RowsRedrawn++;
     public void ShowListHeader(int unread, bool nothingFound) { Unread = unread; NothingFound = nothingFound; }
 
+    /// <summary>The line over the list; null when there is none.</summary>
+    public string? Bar;
+    public bool BarUndo;
+    public readonly List<string> Bars = new();
+    public void ShowBar(string? text, bool undo) { Bar = text; BarUndo = undo; if (text != null) Bars.Add(text); }
+
     // ---- The open note ----
     string transcript = "";
     public bool NoteOpen { get; set; }
@@ -218,6 +224,12 @@ sealed class FakeView : IMainView
     public Task ShowNoteInfoAsync(IReadOnlyList<(string Label, string Value)> rows) { Info = rows; return Task.CompletedTask; }
     public Task<Settings?> EditSettingsAsync(SettingsRequest request) => Task.FromResult(EditSettings(request));
     public Task<string?> PickFolderAsync(string? startIn) => Task.FromResult(PickedFolder);
+    public IReadOnlyList<string> PickedAudio = [];
+    public Task<IReadOnlyList<string>> PickAudioAsync() => Task.FromResult(PickedAudio);
+    /// <summary>The page of the first start; the test answers it with the folder it offers.</summary>
+    public Func<string, WelcomeChoice?> Welcome = _ => null;
+    public int Welcomed;
+    public Task<WelcomeChoice?> WelcomeAsync(string folder) { Welcomed++; return Task.FromResult(Welcome(folder)); }
 
     /// <summary>The user types in the transcript.</summary>
     public void Type(string text) => TranscriptText = text;

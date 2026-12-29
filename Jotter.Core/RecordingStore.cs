@@ -13,7 +13,7 @@ public sealed class RecordingStore(string dir)
 
     const string TimeFormat = "yyyyMMdd-HHmmss";
     /// <summary>A recording on its way into the audio folder has this ending, which nothing lists or syncs.</summary>
-    const string Arriving = ".recording.tmp";
+    internal const string Arriving = ".recording.tmp";
 
     /// <summary>Recordings that run now. They are nobody's leftovers, however empty their file still looks.</summary>
     readonly ConcurrentDictionary<string, bool> running = new();
@@ -86,13 +86,14 @@ public sealed class RecordingStore(string dir)
         }
     }
 
-    static string MoveIn(string arriving, string audioFolder, DateTime start, string extension)
+    /// <summary>Gives a file that has arrived in the folder completely its name: time and counter, and the title when it has one. Returns the note's name.</summary>
+    internal static string MoveIn(string arriving, string audioFolder, DateTime start, string extension, string? title = null)
     {
         for (var attempt = 0; ; attempt++)
         {
             var names = Directory.GetFiles(audioFolder).Where(f => f != arriving).Select(f => Path.GetFileNameWithoutExtension(f)!).ToList();
             var counter = NoteNaming.NextCounter(start, names);
-            var name = NoteNaming.Prefix(start) + (counter > 1 ? $" ({counter})" : "");
+            var name = title != null ? NoteNaming.Build(start, counter, title) : NoteNaming.Prefix(start) + (counter > 1 ? $" ({counter})" : "");
             try { File.Move(arriving, Path.Combine(audioFolder, name + extension)); return name; }
             catch (IOException) when (attempt < 5 && File.Exists(Path.Combine(audioFolder, name + extension))) { /* another recording took the name just now */ }
         }
