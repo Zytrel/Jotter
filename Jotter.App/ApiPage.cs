@@ -27,7 +27,11 @@ sealed class ApiPage : StackPanel
     /// <summary>The online transcription provider as currently chosen; null when transcription stays on this PC.</summary>
     public string? TranscribeProvider => tEnabled.IsChecked == true ? Pick(tProvider) : null;
     public string FallbackMode => Pick(fallback);
+    /// <summary>The providers that are in use as currently chosen.</summary>
+    public IReadOnlyList<string> Providers => new[] { TranscribeProvider, xEnabled.IsChecked == true ? Pick(xProvider) : null }.OfType<string>().Distinct().ToList();
     public event Action? TranscribeChanged;
+    /// <summary>Another choice of who does what.</summary>
+    public event Action? Changed;
 
     public ApiPage(ApiSettings current, string fallbackMode)
     {
@@ -69,6 +73,8 @@ sealed class ApiPage : StackPanel
         xProvider.SelectionChanged += (_, _) => Edit(Pick(xProvider));
         tEnabled.Click += (_, _) => { if (tEnabled.IsChecked == true) Edit(Pick(tProvider)); TranscribeChanged?.Invoke(); };
         xEnabled.Click += (_, _) => { if (xEnabled.IsChecked == true) Edit(Pick(xProvider)); };
+        foreach (var box in new[] { tProvider, xProvider }) box.SelectionChanged += (_, _) => Changed?.Invoke();
+        foreach (var box in new[] { tEnabled, xEnabled }) box.Click += (_, _) => Changed?.Invoke();
         Edit(form.FirstShown(Pick(tProvider), Pick(xProvider)));
     }
 
@@ -76,7 +82,7 @@ sealed class ApiPage : StackPanel
     static TextBlock HelpLink()
     {
         var link = new Hyperlink(new Run(Strings.Get("KeyHelpTitle"))) { Foreground = SettingsLayout.Res("Accent") };
-        var text = new TextBlock(link) { Margin = new Thickness(0, 6, 0, 8), HorizontalAlignment = HorizontalAlignment.Left };
+        var text = new TextBlock(link) { Margin = new Thickness(Theme.IsModern ? 4 : 0, 6, 0, 8), HorizontalAlignment = HorizontalAlignment.Left };
         link.Click += (_, _) => new ApiKeyHelpWindow().OwnedBy(Window.GetWindow(text)).ShowDialog();
         return text;
     }
@@ -102,8 +108,9 @@ sealed class ApiPage : StackPanel
         check.IsChecked = enabled;
         check.VerticalAlignment = VerticalAlignment.Center;
         var left = new StackPanel { Orientation = Orientation.Horizontal, Width = SettingsLayout.LabelWidth, Children = { check, UiHelp.Icon(ProviderList(filter)) } };
+        if (Theme.IsModern) combo.Margin = new Thickness(10, 0, 0, 0);
         DockPanel.SetDock(left, Dock.Left);
-        Children.Add(new DockPanel { Margin = new Thickness(0, 3, 0, 3), Children = { left, combo } });
+        this.Own(new DockPanel { Margin = new Thickness(0, 3, 0, 3), Children = { left, combo } });
     }
 
     /// <summary>One entry of a model dropdown.</summary>
@@ -118,7 +125,7 @@ sealed class ApiPage : StackPanel
     Block BuildBlock(ProviderInfo info)
     {
         var cfg = Result.For(info.Id);
-        var panel = new StackPanel { Visibility = Visibility.Collapsed };
+        var panel = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, Theme.IsModern ? 10 : 0, 0, 0) };
         var endpoint = new TextBox { Text = cfg.Endpoint.Length > 0 ? cfg.Endpoint : info.DefaultUrl };
         panel.Row(Strings.Get("ApiEndpoint"), endpoint, Strings.Get("Tip.Endpoint"));
 

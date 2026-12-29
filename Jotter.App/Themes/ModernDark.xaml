@@ -1,0 +1,13 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- What the look "Modern" changes in the dark theme: no lines, cards on the page, fields that stand out by their tone. -->
+  <SolidColorBrush x:Key="Field" Color="#2B2E32"/>
+  <SolidColorBrush x:Key="FieldLine" Color="#2B2E32"/>
+  <SolidColorBrush x:Key="SearchBack" Color="#2B2E32"/>
+  <SolidColorBrush x:Key="ListBack" Color="#1B1D20"/>
+  <SolidColorBrush x:Key="BarBack" Color="#1B1D20"/>
+  <SolidColorBrush x:Key="BarLine" Color="#00000000"/>
+  <SolidColorBrush x:Key="GroupText" Color="#E6BC66"/>
+  <SolidColorBrush x:Key="PlayerBack" Color="#222427"/>
+  <SolidColorBrush x:Key="SpeedText" Color="#E6BC66"/>
+  <SolidColorBrush x:Key="SpeedLine" Color="#00000000"/>
+</ResourceDictionary>

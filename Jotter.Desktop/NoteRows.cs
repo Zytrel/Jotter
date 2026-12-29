@@ -22,6 +22,19 @@ public static class NoteRows
     /// <summary>Lengths of the recordings, filled in the background by the presenter (name without extension).</summary>
     public static ConcurrentDictionary<string, TimeSpan> Durations { get; } = new();
 
+    /// <summary>How the transcripts begin, filled in the background by the presenter while the look "Modern" shows it (name without extension).</summary>
+    public static ConcurrentDictionary<string, (DateTime Written, string Text)> Openings { get; } = new();
+
+    /// <summary>From this length on a recording counts as long (filter "Long"). Same as in the Android app.</summary>
+    public static readonly TimeSpan Long = TimeSpan.FromMinutes(2);
+
+    public static bool IsLong(string name) => Durations.TryGetValue(name, out var d) && d >= Long;
+
+    /// <summary>The first words of a transcript in one line, without the marks of unclear words; "" while there is none.</summary>
+    public static string Opening(string name) => Openings.TryGetValue(name, out var o) ? o.Text : "";
+
+    public static string OpeningOf(string transcript) => string.Join(' ', UnclearMarker.Plain(transcript).Split((char[]?)null, 40, StringSplitOptions.RemoveEmptyEntries).Take(39));
+
     public static string Title(string name) => NoteNaming.Parts(name)?.Title ?? name;
 
     public static bool Is(string name, NoteStatus status) => Statuses.TryGetValue(name, out var s) && s == status;

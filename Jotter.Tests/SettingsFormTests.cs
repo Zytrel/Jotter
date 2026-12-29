@@ -18,7 +18,7 @@ public class SettingsFormTests
     }
 
     static SettingsChoices Choices(Settings s) => new(
-        s.UiLanguage, s.Theme, s.CloseAction != "exit", s.CloseAction == "background", s.StartInTray, s.CloseWhileBusy,
+        s.UiLanguage, s.Theme, s.Look, s.CloseAction != "exit", s.CloseAction == "background", s.StartInTray, s.CloseWhileBusy,
         s.ConfirmDelete, s.NormalizeAudio, s.TrimSilence, s.DeclickAudio, s.DenoiseAudio,
         s.BackupOriginals, s.OriginalsInDrive, s.BackupPrune, s.BackupPruneValue.ToString(), s.BackupPruneUnit,
         s.DeleteOld, s.DeleteOldValue.ToString(), s.DeleteOldUnit,

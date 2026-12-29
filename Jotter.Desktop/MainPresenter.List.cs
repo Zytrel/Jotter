@@ -62,11 +62,12 @@ public sealed partial class MainPresenter
             return;
         }
         var before = listedFolder == folder ? allNames : null;
-        if (listedFolder != folder) { listedFolder = folder; NoteRows.Durations.Clear(); searchTexts.Clear(); }   // same names in another folder are other notes
+        if (listedFolder != folder) { listedFolder = folder; NoteRows.Durations.Clear(); NoteRows.Openings.Clear(); searchTexts.Clear(); }   // same names in another folder are other notes
         // (the unread state is synced below, once the names are known)
         var files = NoteProcessor.ListFiles(folder);
         var known = NoteFiles.Names(files);
         allNames = WithoutPending(known, before);   // a note that can still be brought back is not listed
+        ReadOpenings();
         recordingCount = files.Count(f => NoteFiles.IsAudio(f) && (pendingDelete is not { } gone || Path.GetFileNameWithoutExtension(f) != gone.Name));
         // The open note has another name now (a run gave it its title, a sync brought the name from another device): the page
         // goes with it. It used to lose its note: without edits it closed, and edits that were typed could not be saved any more.
@@ -123,8 +124,8 @@ public sealed partial class MainPresenter
     {
         if (shownNote != name || transcriptDirty || ReadTranscript(name) is not { } text) return;
         if (text != view.TranscriptText) SetTranscript(name, text);
-        if (unreadableNote == name) { unreadableNote = null; view.TranscriptReadOnly = false; }   // it can be read now
         else { words = null; FollowNewText(); }   // the same text can have got its times
+        if (unreadableNote == name) { unreadableNote = null; view.TranscriptReadOnly = false; }   // it can be read now
     }
 
     /// <summary>The open note was renamed by something else: its boxes belong to the new name, and what is typed in them stays.</summary>
@@ -158,8 +159,8 @@ public sealed partial class MainPresenter
     }
 
     /// <summary>
-    /// The notes that match the search text (in the title or in the transcript) and, with a filter on, are unread or starred
-    /// (with both on: unread and starred). The note that is open stays listed even when it was just read or lost its star, so
+    /// The notes that match the search text (in the title or in the transcript) and, with a filter on, are unread, starred or long
+    /// (with several on: all of it). The note that is open stays listed even when it was just read or lost its star, so
     /// it does not vanish under the cursor.
     /// </summary>
     List<string> Filtered(List<string> names, string? keep)
@@ -169,8 +170,9 @@ public sealed partial class MainPresenter
         var terms = NoteSearch.Terms(view.SearchText);
         var unreadOnly = view.UnreadOnly;
         var starredOnly = view.StarredOnly;
-        if (terms.Length == 0 && !unreadOnly && !starredOnly) return names;
-        return names.Where(n => (n == keep || (!unreadOnly || unread.IsUnread(n)) && (!starredOnly || IsStarred(n))) && NoteSearch.Matches(n, () => TranscriptOf(n), terms)).ToList();
+        var longOnly = view.LongOnly;
+        if (terms.Length == 0 && !unreadOnly && !starredOnly && !longOnly) return names;
+        return names.Where(n => (n == keep || (!unreadOnly || unread.IsUnread(n)) && (!starredOnly || IsStarred(n)) && (!longOnly || NoteRows.IsLong(n))) && NoteSearch.Matches(n, () => TranscriptOf(n), terms)).ToList();
     }
 
     /// <summary>The transcript of a note for the search: the text box for the shown note (it may hold unsaved edits), otherwise the .txt, read again only when it changed.</summary>
@@ -206,7 +208,7 @@ public sealed partial class MainPresenter
     /// <summary>"Unread 3" on the filter, and the "nothing found" text when a search or the filter leaves the list empty.</summary>
     void UpdateListHeader()
     {
-        var filtering = view.SearchText.Trim().Length > 0 || view.UnreadOnly || view.StarredOnly;
+        var filtering = view.SearchText.Trim().Length > 0 || view.UnreadOnly || view.StarredOnly || view.LongOnly;
         view.ShowListHeader(allNames.Count(unread.IsUnread), filtering && (listed?.Count ?? 0) == 0);
     }
 
@@ -242,7 +244,45 @@ public sealed partial class MainPresenter
                 catch { NoteRows.Durations[n] = TimeSpan.Zero; }   // unreadable: the entry simply shows no length
                 if (++done % 40 == 0) ui.Post(RefreshRows);
             }
-            ui.Post(RefreshRows);
+            ui.Post(() => { RefreshRows(); if (view.LongOnly) ApplyFilter(); });
+        });
+    }
+
+    Task? openingsTask;
+    bool openingsAgain;   // the folder changed while they were being read
+
+    /// <summary>Reads how the transcripts begin, for the entries of the look "Modern". Only files that changed are opened.</summary>
+    void ReadOpenings()
+    {
+        if (settings.Look != "modern") return;
+        if (openingsTask is { IsCompleted: false }) { openingsAgain = true; return; }
+        openingsAgain = false;
+        var (dir, names) = (folder, allNames);
+        openingsTask = Task.Run(() =>
+        {
+            var changed = false;
+            foreach (var n in names)
+            {
+                try
+                {
+                    var txt = new FileInfo(Path.Combine(dir, n + ".txt"));
+                    if (!txt.Exists) { changed |= NoteRows.Openings.TryRemove(n, out _); continue; }
+                    if (NoteRows.Openings.TryGetValue(n, out var known) && known.Written == txt.LastWriteTimeUtc) continue;
+                    // Held open for a moment only, and never in the way of a rename, a delete or a new transcript.
+                    using var reader = new StreamReader(new FileStream(txt.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+                    var start = new char[600];
+                    var text = NoteRows.OpeningOf(new string(start, 0, reader.ReadBlock(start)));
+                    NoteRows.Openings[n] = (txt.LastWriteTimeUtc, text);
+                    changed |= known.Text != text;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }   // read with the next look at the folder
+            }
+            ui.Post(() =>
+            {
+                if (dir != folder) NoteRows.Openings.Clear();   // the same names in another folder are other notes
+                if (changed) RefreshRows();
+                if (openingsAgain || dir != folder) { openingsTask = null; ReadOpenings(); }
+            });
         });
     }
 

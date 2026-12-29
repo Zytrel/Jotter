@@ -48,7 +48,7 @@ Die Oberfläche zeigt die nach Datum gruppierte Liste der Notizen (Heute, Gester
 - Audiodateien mit dem Plus über der Liste hinzufügen oder auf das Fenster ziehen. Die Dateien bleiben, wo sie sind; die Kopien behalten ihren Namen als Titel und werden transkribiert.
 - „Rückgängig“ für einige Sekunden, nachdem eine Notiz gelöscht wurde.
 - Suchfeld über der Liste (Strg+F): filtert die Notizen nach Datum, Uhrzeit, Titel und Transkripttext; jedes Wort muss vorkommen, Groß-/Kleinschreibung und Akzente spielen keine Rolle.
-- Dunkles, helles oder System-Design; Oberfläche auf Englisch und Deutsch.
+- Dunkles, helles oder System-Design, jeweils in zwei Stilen: „Classic“ und „Modern“ (aus dem Android-Fork von Fabloan); Oberfläche auf Englisch und Deutsch.
 - Optionaler Google-Drive-Abgleich deiner Notizen, gemeinsam mit der Android-App (siehe Google Drive).
 - Android-App und Wear-OS-Rekorder im selben Repository (siehe Andere Plattformen).
 

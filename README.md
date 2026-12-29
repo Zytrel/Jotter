@@ -48,7 +48,7 @@ The UI shows the list of notes grouped by date (Today, Yesterday, This week, Thi
 - Add audio files with the plus above the list or by dropping them on the window. The files stay where they are; the copies keep their name as the title and are transcribed.
 - Undo for a few seconds after a note was deleted.
 - Search box above the list (Ctrl+F): filters the notes by date, time, title and transcript text; every word must match, case and accents do not matter.
-- Dark, light or system theme; English and German interface.
+- Dark, light or system theme, each in two styles: "Classic" and "Modern" (from the Android fork by Fabloan); English and German interface.
 - Optional Google Drive sync of your notes, shared with the Android app (see Google Drive).
 - Android app and Wear OS recorder in the same repository (see Other platforms).
 

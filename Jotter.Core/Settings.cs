@@ -55,6 +55,8 @@ public class Settings
     public DriveSettings Drive { get; set; } = new();
     /// <summary>Color theme: "dark" (default), "light" or "system" (follows Windows).</summary>
     public string Theme { get; set; } = "dark";
+    /// <summary>How the window is built: "classic" or "modern" (the look of the Android fork of Fabloan). Goes with every theme.</summary>
+    public string Look { get; set; } = "classic";
     /// <summary>What closing the window (X) does: "exit", "tray" (hide in the tray, inactive) or "background" (hide in the tray and keep processing new files).</summary>
     public string CloseAction { get; set; } = "tray";
     /// <summary>Closing the window (X) while recordings are processed and CloseAction is "tray": "ask" (default), "tray" (always move to the tray and finish them) or "stay" (always keep the window open). Set by "Don't ask again" in that dialog or in the settings.</summary>
