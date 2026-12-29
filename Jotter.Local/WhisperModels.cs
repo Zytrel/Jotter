@@ -19,10 +19,26 @@ public static class WhisperModels
         new("small", SpeechModel.Small, 466),
         new("medium", SpeechModel.Medium, 1500),
         new("large-v3-turbo", SpeechModel.LargeV3Turbo, 1620),
+        new("large-v3", SpeechModel.LargeV3, 3100),        // only by choice, too
         new("parakeet-v3", SpeechModel.ParakeetV3, 670),   // only by choice: "Automatic" never takes it
     ];
 
     public static WhisperModelInfo Get(string id) => All.FirstOrDefault(m => m.Id == id) ?? All.First(m => m.Id == "small");
+
+    /// <summary>
+    /// Video memory in MB to load a model and run it, with some room to spare. Measured: turbo 2.1 to 2.3 GB, small 1 GB; Large v3 takes
+    /// 3.8 GB by whisper.cpp's own count (3.1 GB for the model, 0.7 GB to run it).
+    /// </summary>
+    public static long NeededMb(SpeechModel t) => WhisperTranscriber.MinBytes(t) / 1_000_000 + (t == SpeechModel.LargeV3 ? 1100 : 800);
+
+    /// <summary>What Windows itself and its programs hold of a card at the least.</summary>
+    const long SystemMb = 500;
+
+    /// <summary>False when the model cannot fit on a card of that size, however little else is going on there. Unknown size: true.</summary>
+    public static bool Fits(SpeechModel t, long? vramMb) => vramMb is not { } mb || mb <= 0 || mb >= NeededMb(t) + SystemMb;
+
+    /// <summary>False when a card of that size cannot hold the speech model and the text model (about 1.9 GB) at the same time.</summary>
+    public static bool FitsWithTextModel(string modelId, long? vramMb) => !(vramMb < (modelId == "large-v3" ? 8000 : 6000));
 
     /// <summary>
     /// Maxwell cards with at least 4 GB from the GTX 970 up (GTX 970, 980, 980 Ti, Titan X). Measured on a GTX 970 4 GB:
@@ -50,7 +66,7 @@ public static class WhisperModels
     }
 
     /// <summary>What "Automatic" uses when it has to run on the CPU: nothing bigger than "small" (turbo takes 5 to 8 minutes per minute there).</summary>
-    public static string ForCpu(string modelId) => modelId is "medium" or "large-v3-turbo" ? "small" : modelId;
+    public static string ForCpu(string modelId) => modelId is "medium" or "large-v3-turbo" or "large-v3" ? "small" : modelId;
 
     /// <summary>
     /// True for cards where the GPU path is not worth it: less than 6 GB video memory or an old architecture

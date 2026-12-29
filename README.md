@@ -66,7 +66,8 @@ The **Android app** in [`android/`](android) (dark or light UI, one list of note
 ## Models and settings
 
 - Settings, "Manage models…": lists the downloaded local models (speech models and the AI model) with **Re-download** and **Delete**. Delete asks first, and a model that is in use while recordings are processed cannot be deleted or re-downloaded.
-- Settings: choose the speech model (tiny, base, small, medium, large-v3-turbo or automatic) and the compute device (automatic, graphics card only, CPU only). Transcription never blocks the window. If the graphics card does not answer within a time limit, Jotter switches to the CPU, tells you and remembers it.
+- Settings, "Benchmark…": measures how long each downloaded speech model takes for a minute of speech on this PC, on the graphics card and on the CPU. It measures speed only, and downloads nothing by itself.
+- Settings: choose the speech model (tiny, base, small, medium, large-v3-turbo, large-v3, parakeet-v3 or automatic) and the compute device (automatic, graphics card only, CPU only). Transcription never blocks the window. If the graphics card does not answer within a time limit, Jotter switches to the CPU, tells you and remembers it.
 - Once a day at startup Jotter checks (a small header request, no download) whether newer versions of the chosen models exist and asks before downloading anything; the old model stays in use until the new one is complete. Can be switched off in the settings. It is skipped for any task where you chose an API backend: those local models are then neither checked nor downloaded.
 
 ## Installation

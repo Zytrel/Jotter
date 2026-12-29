@@ -2189,6 +2189,41 @@ public class MainPresenterTests : IDisposable
         Assert.Equal(other, Saved().Folder);
     });
 
+    [Fact] public void The_benchmark_waits_for_no_run_and_holds_the_next_one_back() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        settings.WhisperDevice = "cpu";
+        var p = await StartAsync();
+        RunBenchmark? benchmark = null;
+        view.EditSettings = r => { benchmark = r.Benchmark; return null; };
+        await p.OpenSettingsAsync(false);
+        var models = Directory.CreateDirectory(Path.Combine(data, "models")).FullName;
+        using (var f = File.Create(Path.Combine(models, WhisperTranscriber.FileName(SpeechModel.Tiny)))) f.SetLength(WhisperTranscriber.MinBytes(SpeechModel.Tiny));
+
+        var hearing = new TaskCompletionSource<HostMessage>();
+        platform.Helper = () => new HostedModelTests.FakeHost((_, _, _) => hearing.Task);
+        var steps = new List<BenchmarkState>();
+        Task<bool> Go(CancellationToken ct = default) => benchmark!(WhisperModels.All, [WhisperDevice.Cpu], (_, _, r) => steps.Add(r.State), ct);
+        var first = Go();
+        await TestUi.Until(() => steps.Contains(BenchmarkState.Running), "the model is measured");
+        Assert.True(platform.Tray.Working);
+        Assert.False(await Go());                       // one at a time
+        await p.ScanAndProcessAsync();                  // a run does not start next to it
+        Assert.Equal(1, platform.HelperStarts);
+        hearing.SetResult(new() { Op = "result", Text = "Der Amazonas ist breit.", Model = nameof(SpeechModel.Tiny) });
+        Assert.True(await first);
+        Assert.Equal(BenchmarkState.Done, steps[^1]);
+        await TestUi.Until(() => !platform.Tray.Working, "the tray rests again");
+
+        hearing = new();
+        using var cancel = new CancellationTokenSource();
+        var second = Go(cancel.Token);
+        await TestUi.Until(() => platform.HelperStarts == 2, "it is measured again");
+        cancel.Cancel();
+        Assert.True(await second);
+        Assert.Equal(1, steps.Count(s => s == BenchmarkState.Done));
+    });
+
     [Fact] public void Cancelled_settings_change_nothing() => ui.Run(async () =>
     {
         Note(Dentist);

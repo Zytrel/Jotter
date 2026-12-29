@@ -914,7 +914,7 @@ public partial class MainWindow : Window, IMainView
 
     Task<Settings?> IMainView.EditSettingsAsync(SettingsRequest r)
     {
-        var dlg = new SettingsWindow(r.Current, r.ModelsDir, r.ModelUse, r.Update, r.CheckNow, r.DriveSaved, r.OpenDrive, r.OpenOnline).OwnedBy(this);
+        var dlg = new SettingsWindow(r.Current, r.ModelsDir, r.ModelUse, r.Update, r.CheckNow, r.DriveSaved, r.OpenDrive, r.OpenOnline, r.Benchmark).OwnedBy(this);
         // The settings open as a sheet on the right side of this window; the rest is dimmed meanwhile.
         Scrim.Visibility = Visibility.Visible;
         bool? ok;
