@@ -1,6 +1,5 @@
 using Jotter.Core;
 using Jotter.Local;
-using Whisper.net.Ggml;
 
 namespace Jotter.Tests;
 
@@ -33,12 +32,12 @@ public class HostedModelTests
         }
     }
 
-    static HostMessage Heard(string text) => new() { Op = "result", Text = text, Model = nameof(GgmlType.Small) };
+    static HostMessage Heard(string text) => new() { Op = "result", Text = text, Model = nameof(SpeechModel.Small) };
     static Task<HostMessage> Never => new TaskCompletionSource<HostMessage>().Task;
     static MemoryStream Audio => new([1, 2, 3]);
 
     static HostedTranscriber Transcriber(HostLauncher launch, WhisperDevice device = WhisperDevice.Auto, List<string>? warnings = null)
-        => new(launch, "models", "de", GgmlType.LargeV3Turbo, device: device, onGpuFailed: (w, _) => warnings?.Add(w), cpuModel: GgmlType.Small);
+        => new(launch, "models", "de", SpeechModel.LargeV3Turbo, device: device, onGpuFailed: (w, _) => warnings?.Add(w), cpuModel: SpeechModel.Small);
 
     [Fact] public async Task A_helper_that_dies_mid_run_is_replaced_by_one_on_the_CPU()
     {
@@ -87,7 +86,7 @@ public class HostedModelTests
                 calls => { if (!cpuOnly) calls.GpuFailed("hung", true); return Task.CompletedTask; });
             hosts.Add(h);
             return h;
-        }, "models", "de", GgmlType.LargeV3Turbo, onGpuFailed: (_, h) => { if (h) hung++; }, cpuModel: GgmlType.Small);
+        }, "models", "de", SpeechModel.LargeV3Turbo, onGpuFailed: (_, h) => { if (h) hung++; }, cpuModel: SpeechModel.Small);
 
         await t.TranscribeAsync(Audio);
         Assert.True(hosts[0].Killed);   // the hung context goes with its process
@@ -138,7 +137,7 @@ public class HostedModelTests
                 async calls => { if (asked++ == 0) await calls.AskRepair("ggml-Small.bin", "damaged"); });
             hosts.Add(h);
             return h;
-        }, "models", "de", GgmlType.Small, askRepair: (_, _) => throw new InvalidOperationException("The window is gone."), device: WhisperDevice.Cpu);
+        }, "models", "de", SpeechModel.Small, askRepair: (_, _) => throw new InvalidOperationException("The window is gone."), device: WhisperDevice.Cpu);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => t.TranscribeAsync(Audio));
         Assert.True(hosts[0].Killed);   // it still waits for the answer
@@ -162,10 +161,10 @@ public class HostedModelTests
     {
         // Measured on a 4-core CPU: medium and turbo take 5 to 11 times the length of the recording, small 1 to 1.5 times.
         var hour = 3600.0;
-        Assert.True(WhisperTranscriber.Limit(gpu: false, hour, GgmlType.Medium) > TimeSpan.FromHours(22));
-        Assert.True(WhisperTranscriber.Limit(gpu: false, hour, GgmlType.LargeV3Turbo) > TimeSpan.FromHours(22));
-        Assert.Equal(TimeSpan.FromSeconds(300 + 10 * hour), WhisperTranscriber.Limit(gpu: false, hour, GgmlType.Small));
-        Assert.Equal(TimeSpan.FromSeconds(60 + 2 * hour), WhisperTranscriber.Limit(gpu: true, hour, GgmlType.LargeV3Turbo));
+        Assert.True(WhisperTranscriber.Limit(gpu: false, hour, SpeechModel.Medium) > TimeSpan.FromHours(22));
+        Assert.True(WhisperTranscriber.Limit(gpu: false, hour, SpeechModel.LargeV3Turbo) > TimeSpan.FromHours(22));
+        Assert.Equal(TimeSpan.FromSeconds(300 + 10 * hour), WhisperTranscriber.Limit(gpu: false, hour, SpeechModel.Small));
+        Assert.Equal(TimeSpan.FromSeconds(60 + 2 * hour), WhisperTranscriber.Limit(gpu: true, hour, SpeechModel.LargeV3Turbo));
     }
 
     [Fact] public async Task Cancelling_ends_the_run_and_keeps_the_helper()
@@ -192,7 +191,7 @@ public class HostedModelTests
         using var cancel = new CancellationTokenSource();
         await using var t = new HostedTranscriber(_ => { hosts++; return new FakeHost((_, _, _) => Task.FromResult(Heard("x")),
                 calls => calls.Download("https://example.test/m.bin", missing, ProgressKind.DownloadingWhisper, default)); },
-            "models", "de", GgmlType.Small, download: async (_, _, _, ct) => { if (downloads++ == 0) { cancel.Cancel(); await Task.Delay(Timeout.Infinite, ct); } });
+            "models", "de", SpeechModel.Small, download: async (_, _, _, ct) => { if (downloads++ == 0) { cancel.Cancel(); await Task.Delay(Timeout.Infinite, ct); } });
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => t.TranscribeAsync(Audio, cancel.Token));
         Assert.False(t.Failed);
         Assert.Equal("x", await t.TranscribeAsync(Audio));
@@ -205,7 +204,7 @@ public class HostedModelTests
         var missing = Path.Combine(Path.GetTempPath(), "jotter-missing-" + Guid.NewGuid());
         await using var t = new HostedTranscriber(_ => new FakeHost((_, _, _) => Task.FromResult(Heard("x")),
                 calls => calls.Download("https://example.test/m.bin", missing, ProgressKind.DownloadingWhisper, default)),
-            "models", "de", GgmlType.Small, download: (url, path, _, _) => { fetched.Add(url + " " + path); return Task.CompletedTask; });
+            "models", "de", SpeechModel.Small, download: (url, path, _, _) => { fetched.Add(url + " " + path); return Task.CompletedTask; });
         Assert.Equal("x", await t.TranscribeAsync(Audio));
         Assert.Equal(["https://example.test/m.bin " + missing], fetched);
     }
@@ -255,7 +254,7 @@ public class HostedModelTests
         FakeHost? speechHost = null, textHost = null;
         HostedTranscriber? speech = null; HostedLlm? text = null;
         speech = new HostedTranscriber(_ => { Assert.NotEqual(false, textHost?.Killed); log.Add("speech starts"); return speechHost = new FakeHost((_, _, _) => Task.FromResult(Heard("x") with { UsingGpu = true })); },
-            "models", "de", GgmlType.LargeV3Turbo, device: WhisperDevice.Gpu, makeRoom: () => text!.UnloadAsync());
+            "models", "de", SpeechModel.LargeV3Turbo, device: WhisperDevice.Gpu, makeRoom: () => text!.UnloadAsync());
         text = new HostedLlm(_ => { Assert.NotEqual(false, speechHost?.Killed); log.Add("text starts"); return textHost = new FakeHost((_, _, _) => Task.FromResult(Titled)); },
             "models", makeRoom: () => speech.UnloadAsync());
 
@@ -274,7 +273,7 @@ public class HostedModelTests
     [Fact] public async Task Models_that_do_not_use_the_card_ask_nobody_to_leave_it()
     {
         var asked = 0;
-        await using var speech = new HostedTranscriber(_ => new FakeHost((_, _, _) => Task.FromResult(Heard("x"))), "models", "de", GgmlType.Small,
+        await using var speech = new HostedTranscriber(_ => new FakeHost((_, _, _) => Task.FromResult(Heard("x"))), "models", "de", SpeechModel.Small,
             device: WhisperDevice.Cpu, makeRoom: () => { asked++; return Task.CompletedTask; });
         using var text = new HostedLlm(_ => new FakeHost((_, _, _) => Task.FromResult(new HostMessage { Op = "result", Text = "x" })), "models", useGpu: false,
             makeRoom: () => { asked++; return Task.CompletedTask; });
@@ -382,7 +381,7 @@ public class HostedModelTests
     [Fact] public async Task The_speech_model_says_when_a_run_starts()
     {
         var runs = 0;
-        await using var speech = new HostedTranscriber(_ => new FakeHost((_, _, _) => Task.FromResult(Heard("x"))), "models", "de", GgmlType.Small, onRun: () => runs++);
+        await using var speech = new HostedTranscriber(_ => new FakeHost((_, _, _) => Task.FromResult(Heard("x"))), "models", "de", SpeechModel.Small, onRun: () => runs++);
         await speech.TranscribeAsync(Audio);
         await speech.TranscribeAsync(Audio);
         Assert.Equal(2, runs);

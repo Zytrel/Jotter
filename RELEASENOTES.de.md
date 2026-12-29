@@ -6,6 +6,12 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
+## Unreleased
+
+### Neu
+
+- Windows: Als lokales Sprachmodell lässt sich Parakeet v3 von NVIDIA wählen. Es ist auf der CPU viel schneller als Whisper und versteht 25 europäische Sprachen.
+
 ## 1.2.2-Alpha1 (2026-12-28)
 
 ### Neu

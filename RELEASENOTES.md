@@ -6,6 +6,12 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
+## Unreleased
+
+### New
+
+- Windows: Parakeet v3 by NVIDIA can be chosen as the local speech model. It is much faster than Whisper on the CPU and understands 25 European languages.
+
 ## 1.2.2-Alpha1 (2026-12-28)
 
 ### New

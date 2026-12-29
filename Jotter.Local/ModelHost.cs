@@ -1,4 +1,3 @@
-using Whisper.net.Ggml;
 using Whisper.net.LibraryLoader;
 
 using Jotter.Core;
@@ -85,7 +84,7 @@ public static class ModelHost
     }
 
     /// <summary>
-    /// The native Whisper libraries to try, in this order. Whisper.net's own order starts with CUDA: files left over from an
+    /// The native libraries to try for the speech models (Whisper and Parakeet), in this order. Whisper.net's own order starts with CUDA: files left over from an
     /// older Jotter would be loaded instead of Vulkan, and the model would run on the CPU.
     /// </summary>
     public static IReadOnlyList<RuntimeLibrary> WhisperRuntimes(bool cpuOnly)
@@ -95,6 +94,7 @@ public static class ModelHost
     public static IModelEngine CreateEngine(HostMessage first, IGpuBackend gpu, bool cpuOnly)
     {
         RuntimeOptions.RuntimeLibraryOrder = [.. WhisperRuntimes(cpuOnly)];
+        RuntimeOptions.ParakeetRuntimeLibraryOrder = [.. WhisperRuntimes(cpuOnly)];
         return first.Op == "transcribe" ? new WhisperEngine(gpu) : new LlmEngine(gpu);
     }
 
@@ -106,8 +106,8 @@ public static class ModelHost
         public async Task<HostMessage> RunAsync(HostMessage r, byte[] data, HostCallbacks now, CancellationToken ct)
         {
             calls = now;
-            transcriber ??= new WhisperTranscriber(r.ModelDir!, r.Language!, Enum.Parse<GgmlType>(r.Model!), p => calls.Report(p), (p, why) => calls.AskRepair(p, why), r.Device,
-                (text, hung) => calls.GpuFailed(text, hung), gpu, r.CpuModel == null ? null : Enum.Parse<GgmlType>(r.CpuModel),
+            transcriber ??= new WhisperTranscriber(r.ModelDir!, r.Language!, Enum.Parse<SpeechModel>(r.Model!), p => calls.Report(p), (p, why) => calls.AskRepair(p, why), r.Device,
+                (text, hung) => calls.GpuFailed(text, hung), gpu, r.CpuModel == null ? null : Enum.Parse<SpeechModel>(r.CpuModel),
                 (url, path, kind, c) => calls.Download(url, path, kind, c), (piece, first) => calls.TextHeard(piece, first));
             var text = await transcriber.TranscribeAsync(new MemoryStream(data), ct);
             return new() { Op = "result", Text = text, UsingGpu = transcriber.UsingGpu, Model = transcriber.ActiveModel.ToString() };
