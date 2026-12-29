@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
@@ -126,12 +127,23 @@ class WatchUpdate private constructor(private val app: Context) {
     /** The app left the screen: the moment for an update that waits. */
     fun hidden() {
         visible = false
-        if (AVAILABLE && _state.value.stage == Stage.Waiting) UpdateInstallWorker.enqueue(app)
+        nudge()
+    }
+
+    /** What the update waited for may be over (the app was left, a recording reached the phone): looks soon, not at the next try. */
+    fun nudge() {
+        if (AVAILABLE && _state.value.stage == Stage.Waiting) UpdateInstallWorker.enqueue(app, ExistingWorkPolicy.REPLACE)
     }
 
     /** Back in the app: goes on when the user has just allowed Jotter to install. */
     fun resumed() {
         if (!AVAILABLE) return
+        if (synchronized(gate) { asking }) scope.launch {
+            // Back from Android's question. Confirmed, the new version is there soon; left without an answer, it stays open here.
+            delay(ANSWER_MS)
+            val left = synchronized(gate) { asking.also { asking = false } }
+            if (left && _state.value.stage == Stage.Installing) { set(_state.value.copy(stage = Stage.Ask)); report() }
+        }
         val wantedAt = prefs.getLong("wantedAt", 0)
         if (wantedAt == 0L) return
         prefs.edit().remove("wantedAt").commit()
@@ -285,6 +297,12 @@ class WatchUpdate private constructor(private val app: Context) {
     /** Android wants a confirmation: right away when the user is waiting for it here, otherwise they are told. */
     internal fun confirm(tapped: Boolean, question: Intent?) {
         over()
+        if (Build.VERSION.SDK_INT < 31) {   // Wear OS 3 has no such question, only a page that says it is not supported
+            abandon()
+            set(_state.value.copy(stage = Stage.Blocked))
+            report()
+            return
+        }
         if (tapped && visible && question != null) {
             synchronized(gate) { asking = true }
             if (runCatching { app.startActivity(question.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
@@ -370,6 +388,8 @@ class WatchUpdate private constructor(private val app: Context) {
         private const val WANTED_MS = 10 * 60 * 1000L
         /** An installation that Android has not ended the app for after this time does not hold up a recording any more. */
         private const val INSTALL_MS = 2 * 60 * 1000L
+        /** So long an installation the user has confirmed takes at most. */
+        private const val ANSWER_MS = 60_000L
         /** So long a recording takes at most to start. */
         private const val START_MS = 10_000L
 
@@ -391,12 +411,12 @@ class UpdateInstallWorker(context: Context, params: WorkerParameters) : Coroutin
     }
 
     companion object {
-        fun enqueue(context: Context) {
+        fun enqueue(context: Context, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
             val request = OneTimeWorkRequestBuilder<UpdateInstallWorker>()
                 .setInitialDelay(1, TimeUnit.MINUTES)   // not when the app is only left for a moment
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.MINUTES)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork("update-install", ExistingWorkPolicy.KEEP, request)
+            WorkManager.getInstance(context).enqueueUniqueWork("update-install", policy, request)
         }
     }
 }

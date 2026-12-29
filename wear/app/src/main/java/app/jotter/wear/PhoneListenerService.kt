@@ -21,7 +21,10 @@ class PhoneListenerService : WearableListenerService() {
         // An empty payload is the answer to an optional ping, not an ack.
         if (id.isEmpty()) return
         when (event.path) {
-            Protocol.ACK_PATH -> NoteStore.get(this).acknowledge(id)
+            Protocol.ACK_PATH -> {
+                NoteStore.get(this).acknowledge(id)
+                WatchUpdate.get(this).nudge()
+            }
             Protocol.ERASED_PATH -> NoteStore.get(this).erased(id)
             Protocol.OFFER_PATH -> when (NoteStore.get(this).answerOffer(id)) {
                 Offer.WANT -> reply(event.sourceNodeId, Protocol.WANT_PATH, id)
