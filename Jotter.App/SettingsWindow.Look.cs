@@ -41,8 +41,8 @@ public partial class SettingsWindow
     {
         var title = new TextBlock { Text = Strings.Get(titleKey), Margin = new Thickness(sub && !Theme.IsModern ? SettingsLayout.Indent / 2 : 0, 0, 0, 0) };
         if (sub && !Theme.IsModern) title.FontSize = 12;
-        var item = new ListBoxItem { Content = title, Tag = page };
-        if (Theme.IsModern) MakeCard(item, title, titleKey, heading);
+        var item = new ListBoxItem { Tag = page };
+        if (Theme.IsModern) MakeCard(item, title, titleKey, heading); else item.Content = title;
         Nav.Items.Add(item);
         page.Visibility = Visibility.Collapsed;
         Pages.Children.Add(page);

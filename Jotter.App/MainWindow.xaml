@@ -281,11 +281,11 @@
       <Setter Property="Foreground" Value="{DynamicResource Text}"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Margin" Value="0,0,7,7"/>
+      <Setter Property="Margin" Value="0,0,5,7"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ToggleButton">
-            <Border x:Name="B" Height="28" Padding="11,0" CornerRadius="9" BorderThickness="1" BorderBrush="{DynamicResource ChipLine}" Background="Transparent">
+            <Border x:Name="B" Height="28" Padding="9,0" CornerRadius="9" BorderThickness="1" BorderBrush="{DynamicResource ChipLine}" Background="Transparent">
               <ContentPresenter VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
@@ -484,7 +484,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ListBoxItem">
-            <Border x:Name="B" Background="{DynamicResource Panel}" Margin="16,0,16,2" Padding="16,10,14,11">
+            <Border x:Name="B" Background="{DynamicResource Panel}" Margin="11,0,16,2" Padding="16,10,14,11">
               <Border.CornerRadius>
                 <MultiBinding Converter="{x:Static local:CardCorners.OfEntry}">
                   <Binding/>
@@ -526,9 +526,9 @@
           <Path Stretch="Uniform" Fill="{DynamicResource Danger}" Data="F0 M1,21 L12,2 L23,21 Z M11,10 H13 V14 H11 Z M11,16 H13 V18 H11 Z"
                 Visibility="{Binding Converter={x:Static local:NoteRow.Failed}}"/>
         </Grid>
-        <Button x:Name="CardBin" Grid.Column="2" Style="{StaticResource RowDeleteButton}" Margin="6,0,0,0" Visibility="Hidden" Click="RowDelete_Click"
+        <Button x:Name="CardBin" Grid.Column="2" Style="{StaticResource RowDeleteButton}" Margin="6,0,0,0" Visibility="Collapsed" Click="RowDelete_Click"
                 ToolTip="{Binding Converter={x:Static local:NoteRow.DeleteTip}}" AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.DeleteTip}}"/>
-        <Button x:Name="CardStar" Grid.Column="3" Style="{StaticResource StarButton}" Margin="6,0,-4,0" Visibility="Hidden" Click="Star_Click"
+        <Button x:Name="CardStar" Grid.Column="3" Style="{StaticResource StarButton}" Margin="6,0,-4,0" Visibility="Collapsed" Click="Star_Click"
                 ToolTip="{Binding Converter={x:Static local:NoteRow.StarTip}}" AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.StarTip}}"/>
       </Grid>
       <DataTemplate.Triggers>

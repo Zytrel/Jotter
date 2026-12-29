@@ -644,8 +644,7 @@ public class MainWindowTests(WpfApp app)
         Ui.Click(w.AllChip);                 // on already: it cannot be switched off
         Assert.True(w.AllChip.IsChecked);
         // The bin stands left of the star, so a second click on the star never meets it.
-        await Ui.Settle();
-        Assert.True(s.Bin(Dentist).TranslatePoint(new Point(), w).X < s.Star(Dentist).TranslatePoint(new Point(), w).X);
+        Assert.True(Grid.GetColumn(s.Bin(Dentist)) < Grid.GetColumn(s.Star(Dentist)));
     });
 
     [Fact] public void The_menu_of_the_open_note_deletes_it() => app.Run(async () =>
