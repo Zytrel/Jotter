@@ -118,6 +118,8 @@ Jotter looks once a day for a newer version (one GET of the public GitHub releas
 - choose the release channel: "Release" (default) offers releases only, "Beta" offers betas and releases, "Alpha" offers every version. An older version than the installed one is never offered,
 - "Install updates automatically" (on by default, switch it off here): Jotter downloads the installer (`Jotter-Setup-v<Version>-Release.exe`), verifies size and SHA-256 checksum against GitHub, closes itself, installs silently and starts again. Without a checksum from GitHub nothing is installed automatically (the release page opens instead). The Debug build only notifies.
 
+The Android app has the same page and the same choices, see [docs/android.md](docs/android.md#updates).
+
 ## Tray
 
 The tray icon is always shown while Jotter runs; like the window and taskbar icon it is dark while the dark theme is shown. While the window is open, the audio folder is watched, so recordings that are copied or synced in later are processed too. Settings for the tray and for starting Jotter:
