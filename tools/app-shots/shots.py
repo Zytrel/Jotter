@@ -137,7 +137,7 @@ for look in ("modern", "classic"):
             tap("Weitere Optionen")
         if tap("Einstellungen"):
             shot(f"{k}-5-settings")
-            if tap("Erweitert"):
+            if tap("Erweitert und Fehlersuche"):
                 shot(f"{k}-6-advanced")
         crash = adb("logcat -d -b crash", check=False).decode(errors="replace")
         if crash.strip():
