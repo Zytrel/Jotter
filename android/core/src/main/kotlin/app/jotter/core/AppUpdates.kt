@@ -70,7 +70,7 @@ enum class ReleaseChannel(val id: String) {
     }
 }
 
-/** A newer release on GitHub that has a phone app to install. */
+/** A newer release on GitHub that has an app to install, for the phone or for the watch. */
 data class AppUpdate(
     val version: String,
     val tag: String,
@@ -96,21 +96,27 @@ data class AppUpdate(
 }
 
 /**
- * Looks at the GitHub releases of Jotter for a newer phone app. The only request of a check is one GET of the public release
+ * Looks at the GitHub releases of Jotter for a newer app. The only request of a check is one GET of the public release
  * list; nothing about the user or the phone is sent. A release holds the installer for Windows and may hold the apps for
- * phone and watch; only one with a phone app counts here.
+ * phone and watch; for each of them only a release with its app counts.
  */
 class AppUpdates(
     private val http: OkHttpClient = OkHttpClient.Builder().callTimeout(15, TimeUnit.MINUTES).readTimeout(30, TimeUnit.SECONDS).build(),
     private val listUrl: String = "https://api.github.com/repos/$REPO/releases?per_page=100",
     private val trusted: (HttpUrl) -> Boolean = { it.isHttps && it.host in HOSTS },
 ) {
-    /** The newest version for [channel] that is newer than [current], or null. Throws [IOException] when GitHub cannot be asked. */
-    fun check(current: String, channel: ReleaseChannel): AppUpdate? {
+    /** [phone]: the newest version that is newer than this app. [watch]: the newest watch app there is, whatever the watch has. */
+    data class Found(val phone: AppUpdate?, val watch: AppUpdate?)
+
+    /** What there is for [channel], with one request. Throws [IOException] when GitHub cannot be asked. */
+    fun check(current: String, channel: ReleaseChannel): Found {
         val request = Request.Builder().url(listUrl).header("Accept", "application/vnd.github+json").header("User-Agent", "Jotter/1.0").build()
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            return try { pick(response.body!!.string(), current, channel) } catch (e: IllegalArgumentException) { throw IOException("GitHub sent an unexpected answer", e) }
+            return try {
+                val releases = response.body!!.string()
+                Found(pick(releases, current, channel), pick(releases, "0", channel, watch = true))
+            } catch (e: IllegalArgumentException) { throw IOException("GitHub sent an unexpected answer", e) }
         }
     }
 
@@ -175,15 +181,17 @@ class AppUpdates(
 
         /** The phone app of a release: "Jotter-Android-1.3.0.apk". The watch app is "Jotter-Wear-...". */
         private val PHONE_APP = Regex("""Jotter-Android-(v?\d.*)\.apk""", RegexOption.IGNORE_CASE)
+        private val WATCH_APP = Regex("""Jotter-Wear-(v?\d.*)\.apk""", RegexOption.IGNORE_CASE)
 
         /** At most one check a day, unless the last one lies in the future (the clock was changed). Times are epoch millis. */
         fun due(last: Long, now: Long, every: Long = DAY_MS) = last > now || now - last >= every
 
         /**
-         * The newest release in GitHub's list that fits. One without a phone app of exactly its own version is passed over: a
-         * file named for another version would be offered again and again after it was installed.
+         * The newest release in GitHub's list that fits. One without an app of exactly its own version (the phone's, or the
+         * [watch]'s) is passed over: a file named for another version would be offered again and again after it was installed.
          */
-        fun pick(json: String, current: String, channel: ReleaseChannel): AppUpdate? {
+        fun pick(json: String, current: String, channel: ReleaseChannel, watch: Boolean = false): AppUpdate? {
+            val wanted = if (watch) WATCH_APP else PHONE_APP
             val mine = AppVersion.parse(current) ?: return null
             val releases = Json.parseToJsonElement(json)
             require(releases is JsonArray) { "Not a list of releases" }   // the sign-in page of a Wi-Fi, for example
@@ -193,7 +201,7 @@ class AppUpdates(
                 val stage = version?.let { ReleaseChannel.of(it, release.flag("prerelease")) }
                 if (version == null || stage == null || release.flag("draft") || stage > channel || version <= mine) return@mapNotNull null
                 val app = (release["assets"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().firstOrNull { asset ->
-                    PHONE_APP.matchEntire(asset.text("name"))?.let { AppVersion.parse(it.groupValues[1]) } == version
+                    wanted.matchEntire(asset.text("name"))?.let { AppVersion.parse(it.groupValues[1]) } == version
                 } ?: return@mapNotNull null
                 val page = release.text("html_url").takeIf { it.startsWith("https://github.com/$REPO/") } ?: "https://github.com/$REPO/releases"
                 version to AppUpdate(

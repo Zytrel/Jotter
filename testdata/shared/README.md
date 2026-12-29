@@ -57,7 +57,8 @@ with nothing changed, `option` the option afterwards (`optionAgain` after the se
 
 `compare`: two versions, 1, 0 or -1 (`null`: `a` is no version). `channel`: the channel that offers a release first. `pick`: the
 release each app takes from GitHub's list (`[tag, marked as pre-release, files]`) with the file it installs, as `windows` and
-`android` (`null`: nothing to offer). Both apps share one release, so each must find its own file among the others.
+`android` (`null`: nothing to offer). `watch` is the watch app the phone finds in it for
+the watch; without it there is none. All apps share one release, so each must find its own file among the others.
 
 ## note-ids.json
 

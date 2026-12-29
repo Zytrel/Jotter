@@ -5,8 +5,8 @@ import app.jotter.core.AppUpdate
 import app.jotter.core.ReleaseChannel
 
 /** What the updater remembers between runs. The options are in the app's settings. */
-internal class UpdateStore(context: Context) {
-    private val prefs = context.getSharedPreferences("jotter_updates", Context.MODE_PRIVATE)
+internal class UpdateStore(context: Context, name: String = "jotter_updates") {
+    private val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
 
     /** The last check that got an answer, epoch millis. */
     var lastCheck by LongPref("lastCheck")
@@ -24,6 +24,13 @@ internal class UpdateStore(context: Context) {
     var notified by TextPref("notified")
     /** Being installed because the user asked for it: they get told when it is done, since the app closes for it. */
     var installing by TextPref("installing")
+
+    // Only for the watch app ([WatchUpdater]).
+    /** The watch that answered last, and what it said ([app.jotter.core.WearUpdate.parse]). */
+    var node by TextPref("node")
+    var watch by TextPref("watch")
+    /** How often the found version was sent without success. */
+    var tries by LongPref("tries")
 
     /** The newer version found by the last check. */
     var found: AppUpdate?

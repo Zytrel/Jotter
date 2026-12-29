@@ -509,4 +509,18 @@
     <string name="update_tap_install">Tippe, um sie zu installieren.</string>
     <string name="update_done">Jotter wurde auf %1$s aktualisiert</string>
     <string name="update_tap_open">Tippe zum Öffnen.</string>
+    <string name="watch_update_title">Uhr</string>
+    <string name="watch_update_version">Auf der Uhr ist Jotter %1$s.</string>
+    <string name="watch_update_available">Neue Version für die Uhr: %1$s</string>
+    <string name="watch_update_now">Uhr aktualisieren</string>
+    <string name="watch_update_file">Aus Datei…</string>
+    <string name="watch_update_sending">Sende an die Uhr… %1$d %%</string>
+    <string name="watch_update_sent">Gesendet. Warte auf die Uhr…</string>
+    <string name="watch_update_waiting">%1$s ist auf der Uhr. Installiert wird, sobald dort nichts aufgenommen wird und alle Aufnahmen gesendet sind.</string>
+    <string name="watch_update_ask">%1$s ist auf der Uhr. Tippe dort im Jotter-Menü auf das Update.</string>
+    <string name="watch_update_blocked">Die Uhr erlaubt Jotter nicht, das Update zu installieren.</string>
+    <string name="watch_update_failed">Die Uhr wurde nicht aktualisiert: %1$s</string>
+    <string name="watch_update_tap">Tippe, um sie an die Uhr zu senden.</string>
+    <string name="watch_update_unreachable">Die Uhr ist nicht erreichbar.</string>
+    <string name="watch_update_not_app">Diese Datei ist nicht die Jotter-App für die Uhr.</string>
 </resources>

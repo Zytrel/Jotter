@@ -164,6 +164,7 @@ import androidx.compose.ui.semantics.role
 class MainActivity : ComponentActivity() {
     /** Set by a tile start without microphone permission; consumed once the activity is visible and may use the microphone. */
     private var recordRequested = false
+    private var updateRequested = false
     private var hasPermission by mutableStateOf(false)
 
     private val permissionLauncher =
@@ -216,11 +217,22 @@ class MainActivity : ComponentActivity() {
         // What changed on the phone while the watch was out of reach comes now.
         PhoneCheck.ask(this)
         PhoneErase.send(this)   // "Full sync": what the phone has not answered yet; with nothing waiting it is not contacted
+        WatchUpdate.get(this).shown()
+    }
+
+    override fun onStop() {
+        WatchUpdate.get(this).hidden()
+        super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
         refreshPermission()
+        WatchUpdate.get(this).resumed()
+        if (updateRequested) {
+            updateRequested = false
+            WatchUpdate.get(this).install()
+        }
         if (recordRequested && hasPermission) {
             recordRequested = false
             RecorderService.start(this)
@@ -229,6 +241,7 @@ class MainActivity : ComponentActivity() {
 
     private fun readIntent(intent: Intent) {
         if (intent.getBooleanExtra(EXTRA_RECORD, false)) recordRequested = true
+        if (intent.getBooleanExtra(EXTRA_UPDATE, false)) updateRequested = true
     }
 
     private fun refreshPermission() {
@@ -245,6 +258,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_RECORD = "app.jotter.wear.RECORD"
+        /** From the notification about a new version: install it. */
+        const val EXTRA_UPDATE = "app.jotter.wear.UPDATE"
     }
 }
 
@@ -673,7 +688,7 @@ private fun MainContent(
             RoundButton(R.drawable.ic_mic, R.string.record, 76, 40, onClick = onRecord)
             UnderButton(gap = 10) {
                 Text(
-                    text = stringResource(if (state.failed) R.string.recording_failed else R.string.ready_to_start),
+                    text = stringResource(if (state.updating) R.string.update_running else if (state.failed) R.string.recording_failed else R.string.ready_to_start),
                     style = MaterialTheme.typography.title3,
                     textAlign = TextAlign.Center,
                 )
@@ -916,6 +931,7 @@ private fun MenuPage(
     onSettings: () -> Unit,
 ) {
     WatchList(modifier) {
+        UpdateChip()
         Chip(
             onClick = onOpenOnPhone,
             modifier = Modifier.fillMaxWidth().shrinkAtRim(),
@@ -950,6 +966,37 @@ private fun MenuPage(
             colors = ChipDefaults.secondaryChipColors(),
         )
     }
+}
+
+/** Only there while a new version is on the watch and waits for the user, or could not be installed. */
+@Composable
+private fun UpdateChip() {
+    val updates = WatchUpdate.get(LocalContext.current)
+    val update by updates.state.collectAsStateWithLifecycle()
+    val problem = update.stage == WatchUpdate.Stage.Failed || update.stage == WatchUpdate.Stage.Blocked
+    if (update.stage == WatchUpdate.Stage.None) return
+    Chip(
+        onClick = { updates.install() },
+        modifier = Modifier.fillMaxWidth().shrinkAtRim(),
+        label = { Text(stringResource(R.string.update_to, update.version)) },
+        secondaryLabel = {
+            Text(
+                stringResource(
+                    when {
+                        update.unsent -> R.string.update_unsent
+                        update.stage == WatchUpdate.Stage.Installing -> R.string.update_running
+                        update.stage == WatchUpdate.Stage.Blocked -> R.string.update_blocked
+                        update.stage == WatchUpdate.Stage.Failed -> R.string.update_failed
+                        else -> R.string.update_tap
+                    },
+                ),
+                color = if (problem || update.unsent) MaterialTheme.colors.error else Color.Unspecified,
+                maxLines = 3,
+            )
+        },
+        icon = { Icon(painterResource(R.drawable.ic_update), null, tint = GoldText) },
+        colors = ChipDefaults.secondaryChipColors(),
+    )
 }
 
 /**

@@ -51,7 +51,7 @@ Not yet: titles from a model on the phone (without a cloud service a simple rule
 
 ## Updates
 
-Settings > Updates has the same choices as Jotter for Windows: check once a day (or with "Check now"), release channel, popup, and "Install updates automatically". The app reads the public release list of `Zytrel/Jotter` on GitHub and only takes a release that holds a phone APK of exactly that version, named `Jotter-Android-<Version>.apk`. The Windows installer and the watch APK in the same release are ignored. Size and SHA-256 are checked against GitHub before anything is installed.
+Settings > Updates has the same choices as Jotter for Windows: check once a day (or with "Check now"), release channel, popup, and "Install updates automatically". The app reads the public release list of `Zytrel/Jotter` on GitHub and only takes a release that holds a phone APK of exactly that version, named `Jotter-Android-<Version>.apk`. The Windows installer in the same release is ignored; a watch APK goes to the watch, see [wear-protocol.md](wear-protocol.md#updating-the-watch-app). Size and SHA-256 are checked against GitHub before anything is installed.
 
 What Android does differently from Windows:
 

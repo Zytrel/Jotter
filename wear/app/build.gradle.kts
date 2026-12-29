@@ -12,6 +12,8 @@ val jotterVersion = Properties().apply { file("../../version.properties").inputS
 apply(from = "../../version-code.gradle.kts")
 // Read here: inside android { defaultConfig { } }, "extra" would mean that block's own properties.
 val jotterWatchCode = extra["jotterWatchCode"] as Int
+// Whether this app installs new versions that the phone sends; false for Google Play, see android/app/build.gradle.kts.
+val selfUpdate = providers.gradleProperty("jotter.selfUpdate").map { it.toBoolean() }.getOrElse(true)
 
 android {
     namespace = "app.jotter.wear"
@@ -25,6 +27,7 @@ android {
         // TT PPP RR VV, see version-code.gradle.kts.
         versionCode = targetSdk!! * 10_000_000 + jotterWatchCode
         versionName = jotterVersion.getProperty("versionName")
+        buildConfigField("boolean", "SELF_UPDATE", "$selfUpdate")
         resourceConfigurations += listOf("en", "de")
     }
 
@@ -66,7 +69,12 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
+}
+
+androidComponents {
+    onVariants { variant -> if (selfUpdate) variant.sources.manifests.addStaticManifestFile("src/selfUpdate/AndroidManifest.xml") }
 }
 
 dependencies {

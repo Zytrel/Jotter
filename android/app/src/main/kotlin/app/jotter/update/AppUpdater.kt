@@ -106,6 +106,7 @@ class AppUpdater private constructor(private val app: Application) {
     fun settingsChanged() {
         if (!AVAILABLE) return
         keepIfFitting()
+        WatchUpdater.get(app).settingsChanged()
         _state.update { it.copy(upToDate = false, checkError = null) }
         UpdateWorker.schedule(app, settings.checkForUpdates)
     }
@@ -114,6 +115,7 @@ class AppUpdater private constructor(private val app: Application) {
     fun shown() {
         if (!AVAILABLE) return
         UpdateWorker.schedule(app, settings.checkForUpdates)
+        WatchUpdater.get(app).shown()
         val wanted = System.currentTimeMillis() - store.wantedAt in 0..WANTED_MS
         if (store.wantedAt != 0L) store.wantedAt = 0
         if (wanted && mayInstall() && _state.value.found != null) { installNow(); return }
@@ -144,12 +146,13 @@ class AppUpdater private constructor(private val app: Application) {
     /** One request to GitHub; what it finds is kept. */
     internal suspend fun look(): AppUpdate? = withContext(Dispatchers.IO) {
         val channel = settings.updateChannel
-        val found = updates.check(BuildConfig.VERSION_NAME, channel)
+        val (found, watch) = updates.check(BuildConfig.VERSION_NAME, channel)
         if (channel != settings.updateChannel) return@withContext found   // changed meanwhile: the answer is for the old one
         store.lastCheck = System.currentTimeMillis()
         if (found?.tag != store.found?.tag) { store.offeredAt = 0; store.foundAt = System.currentTimeMillis() }
         store.found = found
         _state.update { it.copy(found = found, offer = it.offer && found != null) }
+        WatchUpdater.get(app).released(watch)
         found
     }
 

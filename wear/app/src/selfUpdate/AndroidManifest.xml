@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What installing a new version that the phone sends needs. Only part of a build with jotter.selfUpdate=true
+     (gradle.properties): an app that comes from Google Play may only be updated by Google Play. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The user has to allow it in the settings of the watch ("Install unknown apps"). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Wear OS 4 (Android 12 and later): updates of Jotter itself without another question. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
+    <application>
+        <receiver
+            android:name="app.jotter.wear.UpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

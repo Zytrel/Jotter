@@ -3,9 +3,11 @@ package app.jotter
 import android.util.Log
 import app.jotter.core.WearHeader
 import app.jotter.core.WearReplace
+import app.jotter.core.WearUpdate
 import app.jotter.data.WatchCopies
 import app.jotter.data.WatchReturn
 import app.jotter.data.WearInbox
+import app.jotter.update.WatchUpdater
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.MessageEvent
@@ -55,6 +57,7 @@ class JotterWearListenerService : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
         val payload = String(event.data, Charsets.UTF_8).trim()
         when (event.path) {
+            WearUpdate.STATE_PATH -> WatchUpdater.get(this).heard(event.sourceNodeId, payload)
             WearReplace.CHECK_PATH -> WatchReturn.request(this)
             WearReplace.ERASE_PATH -> app.jotter.data.WatchEraser.request(this, event.sourceNodeId, payload)
             WearReplace.WANT_PATH -> WatchReturn.deliver(this, payload)
