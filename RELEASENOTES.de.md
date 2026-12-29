@@ -46,6 +46,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: Der Text über dem Fortschrittsbalken bleibt lesbar, wenn du während einer Transkription zwischen Hell und Dunkel wechselst.
 - Windows: Das Fenster zu öffnen, während Jotter noch startet, führt nicht mehr zum Fehler „Object reference not set to an instance of an object“.
 - Android: In einer geöffneten Notiz bleiben Titel und Transkript an ihrem Platz, wenn in der Zeile zur Audioverarbeitung der Knopf zum Wiederherstellen erscheint.
+- Android: In den Einstellungen reagiert die ganze Zeile auf einen Tipp, auch der Text: Er legt den Schalter um oder öffnet die Auswahl.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 
