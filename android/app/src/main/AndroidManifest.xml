@@ -107,7 +107,7 @@
             android:exported="false"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
 
-        <activity android:name=".widget.ShotsActivity" android:exported="true" android:launchMode="singleTask" android:taskAffinity="shots" android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:name=".widget.ShotsActivity" android:exported="true" android:launchMode="singleTask" android:taskAffinity="app.jotter.shots" android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".widget.WidgetConfigActivity"
             android:exported="true"

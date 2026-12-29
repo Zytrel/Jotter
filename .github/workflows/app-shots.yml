@@ -47,27 +47,3 @@ jobs:
       - name: Pictures
         run: python3 tools/app-shots/shots.py ${{ matrix.what }}
 
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      - name: Test
-        run: dotnet test Jotter.App.Tests -c Release --filter "FullyQualifiedName~The_head_of_the_list|FullyQualifiedName~odern"
-        env:
-          JOTTER_UITEST_SHOTS: ${{ runner.temp }}/shots
-      - name: Pictures
-        if: always()
-        shell: python
-        run: |
-          import base64, glob, os
-          for p in sorted(glob.glob(os.path.join(os.environ["RUNNER_TEMP"], "shots", "*.png"))):
-              n = os.path.basename(p)
-              if "settings" in n: continue
-              print("@@FILE " + n)
-              d = base64.b64encode(open(p, "rb").read()).decode()
-              for i in range(0, len(d), 4000): print("@@" + d[i:i + 4000])
-              print("@@END", flush=True)
