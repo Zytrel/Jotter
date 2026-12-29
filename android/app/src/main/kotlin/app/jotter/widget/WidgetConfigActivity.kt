@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.ListView
 import android.widget.RemoteViews
 import androidx.activity.ComponentActivity
@@ -45,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -146,7 +148,7 @@ private fun RecordSettings(saved: RecordWidgetOptions, known: Boolean, onBack: (
         onDone = { onDone(options) },
         preview = {
             // The widget twice: as it waits, and as it looks while a recording runs.
-            key(options) {
+            key(options.copy(transparency = 0)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                     listOf(RecorderState(), Running).forEach { state ->
                         AndroidView(
@@ -155,6 +157,7 @@ private fun RecordSettings(saved: RecordWidgetOptions, known: Boolean, onBack: (
                                     addView(RecordWidgetProvider.views(context, options, state).apply(context, this))
                                 }
                             },
+                            update = { it.showTransparency(transparency) },
                             modifier = Modifier.size(84.dp),
                         )
                     }
@@ -228,7 +231,7 @@ private fun ListSettings(saved: ListWidgetOptions, heightDp: Int, known: Boolean
         onBack = onBack,
         onDone = { onDone(options) },
         preview = {
-            key(options, notes, running) {
+            key(options.copy(transparency = 0), notes, running) {
                 AndroidView(
                     factory = { context ->
                         Untouchable(context).apply {
@@ -246,6 +249,7 @@ private fun ListSettings(saved: ListWidgetOptions, heightDp: Int, known: Boolean
                             }
                         }
                     },
+                    update = { it.showTransparency(transparency) },
                     modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 14.dp),
                 )
             }
@@ -413,9 +417,15 @@ private fun Corners(value: Int, usual: Int, max: Int, roundAtMax: Boolean = fals
     }
 }
 
-/** How see-through the background is, in steps of five percent. */
+/** The preview follows the slider without being built anew for every percent. */
+private fun View.showTransparency(percent: Int) {
+    findViewById<ImageView>(android.R.id.background)?.imageAlpha = Widgets.alpha(percent)
+}
+
+/** How see-through the background is. The slider moves without steps; what counts is the whole percent it stands on. */
 @Composable
 private fun Transparency(value: Int, enabled: Boolean = true, onChange: (Int) -> Unit) {
+    var position by remember { mutableFloatStateOf(value.toFloat()) }
     Column(Modifier.fillMaxWidth().alpha(if (enabled) 1f else DISABLED)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.widget_transparency), Modifier.weight(1f).padding(end = 12.dp))
@@ -426,8 +436,8 @@ private fun Transparency(value: Int, enabled: Boolean = true, onChange: (Int) ->
             )
         }
         Slider(
-            value = value.toFloat(),
-            onValueChange = { onChange(((it / 5f).roundToInt() * 5).coerceIn(0, 100)) },
+            value = position,
+            onValueChange = { position = it; onChange(it.roundToInt()) },
             valueRange = 0f..100f,
             enabled = enabled,
         )
