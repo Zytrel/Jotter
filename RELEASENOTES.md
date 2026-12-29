@@ -45,6 +45,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows and Android: a recording that arrives a second time is only removed when the same recording is certain to be kept under its title.
 - Windows: the text above the progress bar stays readable when you switch between light and dark while Jotter is transcribing.
 - Android: in an open note, the title and the transcript stay in place when the line about the audio processing gets its restore button.
+- Android: in the settings, a tap anywhere in a row works, also on the text: it turns a switch on or off, or opens the list of choices.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 
