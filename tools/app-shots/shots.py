@@ -22,8 +22,12 @@ def adb(cmd, **k):
 
 # A microphone that hears a voice.
 subprocess.run("pulseaudio --start --exit-idle-time=-1; pactl load-module module-null-sink sink_name=voice; pactl set-default-source voice.monitor; pactl set-default-sink voice", shell=True)
-subprocess.Popen([SDK + "/emulator/emulator", "-avd", "p", "-no-window", "-gpu", "swiftshader_indirect", "-no-snapshot", "-no-boot-anim", "-allow-host-audio", "-memory", "4096", "-cores", "4"],
+emulator = subprocess.Popen([SDK + "/emulator/emulator", "-avd", "p", "-no-window", "-gpu", "swiftshader_indirect", "-no-snapshot", "-no-boot-anim", "-allow-host-audio", "-memory", "4096", "-cores", "4"],
                  stdout=open("/tmp/emu.log", "w"), stderr=subprocess.STDOUT)
+time.sleep(15)
+print(open("/tmp/emu.log").read()[-3000:], flush=True)
+if emulator.poll() is not None:
+    raise SystemExit("the emulator ended")
 sh([ADB, "wait-for-device"])
 for _ in range(120):
     if adb("getprop sys.boot_completed", check=False).strip() == b"1":
