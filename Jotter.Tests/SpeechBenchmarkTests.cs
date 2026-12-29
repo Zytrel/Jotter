@@ -167,7 +167,7 @@ public class SpeechBenchmarkTests : IDisposable
         }, card: Card);
         Assert.Null(await f.RunAsync(() => shown.Add(f.Cell(Tiny, WhisperDevice.Gpu).Text), default));
         Assert.Equal([Strings.Get("BenchmarkWaiting"), Strings.Get("BenchmarkRunning"), "6.0 s"], shown.Distinct());
-        Assert.Equal(new BenchmarkCell("6.0 s", "loading 12 s · 2.1 GB video memory", true), f.Cell(Tiny, WhisperDevice.Gpu));
+        Assert.Equal(new BenchmarkCell("6.0 s", "loading 12 s · 2.1 GB VRAM", true), f.Cell(Tiny, WhisperDevice.Gpu));
         Assert.Equal("over 2 min", f.Cell(Tiny, WhisperDevice.Cpu).Text);
         Assert.Equal("–", f.Cell(Base, WhisperDevice.Gpu).Text);
     }

@@ -156,7 +156,7 @@ public static class Strings
         ["BenchmarkCpu"] = ("CPU", "CPU"),
         ["BenchmarkSeconds"] = ("{0} s", "{0} s"),
         ["BenchmarkLoad"] = ("loading {0} s", "Laden {0} s"),
-        ["BenchmarkVideo"] = ("{0} GB video memory", "{0} GB Grafikspeicher"),
+        ["BenchmarkVideo"] = ("{0} GB VRAM", "{0} GB VRAM"),
         ["BenchmarkWaiting"] = ("waiting", "wartet"),
         ["BenchmarkLoading"] = ("loading…", "lädt…"),
         ["BenchmarkRunning"] = ("measuring…", "misst…"),
