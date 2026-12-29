@@ -207,6 +207,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val cloudJobs = HashMap<ApiProvider, Job>()
     private val info = AudioInfoCache(app)
     val drive = DriveManager.get(app)
+    val updater = app.jotter.update.AppUpdater.get(app)
     private var lastPurge = 0L
     private var lastPrune = 0L
     private val peaks = PeakStore(java.io.File(app.cacheDir, "peaks"))
@@ -255,6 +256,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refresh(process = false)
             }
         }
+        // A recording that plays with the app in the background is not cut off by an update.
+        viewModelScope.launch { player.state.map { it.playing }.distinctUntilChanged().collect { updater.hold(app.jotter.update.AppUpdater.PLAYING, it) } }
         // A recording made on the phone was saved: list and process it.
         viewModelScope.launch { Recorder.saved.drop(1).collect { showArrived(); refresh(process = true) } }
         // The Drive sync changed the folder (download, rename, removal): read it again.
@@ -1094,6 +1097,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         shown = visible
         if (!visible) {
             commitDelete()
+            updater.left()
             // A star or an opened note still waits for its sync. Off screen Android may stop the app before that, so the
             // background worker brings it to Drive.
             if (settleJob?.isActive == true) {
@@ -1103,6 +1107,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             return
         }
+        updater.shown()
         val every = _state.value.settings.drivePollOpen * 60_000L
         if (every <= 0) return   // "Manual only"
         pollJob = viewModelScope.launch {
@@ -1266,6 +1271,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         settingsStore.save(next)
         if (next.drivePollOpen != before.drivePollOpen && shown) onScreen(true)
         if (next.drivePollBackground != before.drivePollBackground) drive.schedule()
+        if (next.checkForUpdates != before.checkForUpdates || next.updateChannel != before.updateChannel) updater.settingsChanged()
         // A new clean-up period takes effect with the next refresh, not an hour later.
         if (next.backupPrune != before.backupPrune || next.backupPruneValue != before.backupPruneValue || next.backupPruneUnit != before.backupPruneUnit) lastPrune = 0L
         if (next.hideFromMedia != before.hideFromMedia || (next.hideFromMedia && next.folderUri != before.folderUri)) {
@@ -1346,5 +1352,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         WearProcessWorker.viewModels--
         player.release()
+        updater.hold(app.jotter.update.AppUpdater.PLAYING, false)
     }
 }

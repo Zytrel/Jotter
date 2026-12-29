@@ -94,6 +94,14 @@ data class JotterSettings(
     val pauseOthersPlaying: Boolean = true,
     /** Ask other apps to pause their audio while recording. */
     val pauseOthersRecording: Boolean = false,
+    // Updates (see [app.jotter.update.AppUpdater]); the same options and defaults as in the Windows app
+    /** Look once a day whether there is a newer version. */
+    val checkForUpdates: Boolean = true,
+    val updateChannel: app.jotter.core.ReleaseChannel = app.jotter.core.ReleaseChannel.Release,
+    /** Install a found version without asking, where Android allows it. */
+    val autoUpdate: Boolean = true,
+    /** Say so when a new version was found. */
+    val updatePopup: Boolean = true,
     /** How often the app looks at Google Drive while it is on screen, in minutes; 0 = only when asked (see [app.jotter.core.DrivePolls]). */
     val drivePollOpen: Int = app.jotter.core.DrivePolls.OPEN_DEFAULT,
     /** How often it syncs with Google Drive in the background, in minutes; 0 = not at all. */
@@ -205,6 +213,10 @@ class SettingsStore(private val context: Context) {
         pauseOnCall = prefs.getBoolean("pauseOnCall", true),
         pauseOthersPlaying = prefs.getBoolean("pauseOthersPlaying", true),
         pauseOthersRecording = prefs.getBoolean("pauseOthersRecording", false),
+        checkForUpdates = prefs.getBoolean("checkForUpdates", true),
+        updateChannel = app.jotter.core.ReleaseChannel.fromId(prefs.getString("updateChannel", null)),
+        autoUpdate = prefs.getBoolean("autoUpdate", true),
+        updatePopup = prefs.getBoolean("updatePopup", true),
         drivePollOpen = app.jotter.core.DrivePolls.open(prefs.getInt("drivePollOpen", app.jotter.core.DrivePolls.OPEN_DEFAULT)),
         drivePollBackground = app.jotter.core.DrivePolls.background(prefs.getInt("drivePollBackground", app.jotter.core.DrivePolls.BACKGROUND_DEFAULT)),
         driveDocs = prefs.getBoolean("driveDocs", false),
@@ -263,6 +275,10 @@ class SettingsStore(private val context: Context) {
             .putBoolean("pauseOnCall", s.pauseOnCall)
             .putBoolean("pauseOthersPlaying", s.pauseOthersPlaying)
             .putBoolean("pauseOthersRecording", s.pauseOthersRecording)
+            .putBoolean("checkForUpdates", s.checkForUpdates)
+            .putString("updateChannel", s.updateChannel.id)
+            .putBoolean("autoUpdate", s.autoUpdate)
+            .putBoolean("updatePopup", s.updatePopup)
             .putInt("drivePollOpen", s.drivePollOpen)
             .putInt("drivePollBackground", s.drivePollBackground)
             .putBoolean("driveDocs", s.driveDocs)

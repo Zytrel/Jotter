@@ -99,12 +99,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.LinearProgressIndicator
 import app.jotter.UiState
 import app.jotter.audio.RingerGuard
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.jotter.KeyState
+import app.jotter.update.AppUpdater
 import app.jotter.core.ApiProvider
 import app.jotter.speech.LivePreview
 import app.jotter.speech.LocalSpeech
@@ -122,7 +124,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 /** Where the settings screens lead to. */
-enum class SettingsPage { Tuning, Processing, Files, Sync, Advanced, Cloud, About, ReleaseNotes }
+enum class SettingsPage { Tuning, Processing, Files, Sync, Advanced, Cloud, Updates, About, ReleaseNotes }
 
 /**
  * The settings categories, with what is set where it matters; in the modern look in two groups. With [selected] they stand
@@ -133,6 +135,7 @@ fun SettingsHome(state: UiState, vm: MainViewModel, onTrash: () -> Unit, modifie
     val s = state.settings
     val context = LocalContext.current
     val drive by vm.drive.state.collectAsState()
+    val update by vm.updater.state.collectAsState()
     val beside = selected != null
     val transcription = stringResource(if (s.onDevice) R.string.way_phone else if (s.useCloud) R.string.way_cloud else R.string.way_none)
     val storage = if (app.jotter.data.AppStorage.isAppStorage(context, s.folderUri)) stringResource(R.string.folder_app) else android.net.Uri.decode(s.folderUri).substringAfterLast(':')
@@ -150,6 +153,8 @@ fun SettingsHome(state: UiState, vm: MainViewModel, onTrash: () -> Unit, modifie
     }
     val other = @Composable {
         CategoryRow(Icons.Filled.Delete, stringResource(R.string.recently_deleted), null, beside, false, onTrash)
+        if (AppUpdater.AVAILABLE) category(SettingsPage.Updates, Icons.Filled.SystemUpdate, R.string.settings_updates,
+            update.found?.let { stringResource(R.string.update_available, it.version) }, R.string.settings_updates_summary)
         category(SettingsPage.About, Icons.Filled.Info, R.string.settings_about, summary = R.string.settings_about_summary)
         category(SettingsPage.ReleaseNotes, Icons.AutoMirrored.Filled.ListAlt, R.string.release_notes, summary = R.string.release_notes_summary)
     }
@@ -187,6 +192,7 @@ fun SettingsTitle(page: SettingsPage) = stringResource(
         SettingsPage.Sync -> R.string.settings_sync
         SettingsPage.Advanced -> R.string.settings_advanced
         SettingsPage.Cloud -> R.string.settings_transcription
+        SettingsPage.Updates -> R.string.settings_updates
         SettingsPage.About -> R.string.settings_about
         SettingsPage.ReleaseNotes -> R.string.release_notes
     },
@@ -679,7 +685,7 @@ fun TrashScreen(state: UiState, vm: MainViewModel) {
 }
 
 @Composable
-private fun Page(content: @Composable () -> Unit) {
+internal fun Page(content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(if (ModernLook) 8.dp else 12.dp),

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What updating itself from the GitHub releases needs. Only part of a build with jotter.selfUpdate=true (gradle.properties):
+     an app that comes from Google Play may only be updated by Google Play, and must not ask for these permissions. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The user has to allow it in the system settings ("Install unknown apps"). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 12 and later: updates of Jotter itself without another question. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
+    <application>
+        <receiver
+            android:name="app.jotter.update.UpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
