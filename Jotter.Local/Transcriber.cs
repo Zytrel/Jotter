@@ -125,7 +125,10 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         await DownloadAsync(ct);
     }
 
-    bool HasComplete(SpeechModel t)
+    bool HasComplete(SpeechModel t) => IsComplete(modelDir, t);
+
+    /// <summary>The model file is there and not cut off.</summary>
+    public static bool IsComplete(string modelDir, SpeechModel t)
     {
         var file = new FileInfo(Path.Combine(modelDir, FileName(t)));
         return file.Exists && file.Length >= MinBytes(t);
@@ -155,7 +158,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
                 onGpuFailed?.Invoke(msg + " Jotter uses the CPU instead.", false);
             }
             else Log.Info($"{gpuBackend.Name} check passed");
-            if (tryGpu && !gpuBackend.HasRoom(NeededMb(preferred)))
+            if (tryGpu && !gpuBackend.HasRoom(WhisperModels.NeededMb(preferred)))
             {
                 const string full = "the graphics card does not have enough free memory.";
                 if (device == WhisperDevice.Gpu) throw new InvalidOperationException("\"Graphics card only\" is selected, but " + full);
@@ -212,10 +215,8 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
             "Details are in the log file; the Visual C++ runtime or a graphics driver problem can also cause this.", first);
     }
 
-    /// <summary>Video memory to load a model and run it (measured: turbo about 2.3 GB, small 1 GB).</summary>
-    static long NeededMb(SpeechModel t) => MinBytes(t) / 1_000_000 + 800;
     /// <summary>Video memory one run takes on top of the loaded model.</summary>
-    const long RunMb = 600;
+    static long RunMb(SpeechModel t) => t == SpeechModel.LargeV3 ? 800 : 600;
 
     void Load(bool useGpu)
     {
@@ -277,7 +278,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         var seconds = Seconds(bytes.Length);
 
         // Another program may have filled the card since the model was loaded.
-        if (usingGpu && device == WhisperDevice.Auto && !gpuBackend.HasRoom(RunMb))
+        if (usingGpu && device == WhisperDevice.Auto && !gpuBackend.HasRoom(RunMb(type)))
         {
             factory!.Dispose(); factory = null; usingGpu = false;
             await SelectAsync(false, ct);

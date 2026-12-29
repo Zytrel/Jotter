@@ -20,6 +20,7 @@ public class WhisperSupportTests
 
     [Theory]
     [InlineData("large-v3-turbo", "small")]
+    [InlineData("large-v3", "small")]
     [InlineData("medium", "small")]
     [InlineData("small", "small")]
     [InlineData("base", "base")]
