@@ -10,13 +10,12 @@ Native Kotlin app (Jetpack Compose) in [`android/`](../android). Recordings are 
 | --- | --- | --- | --- |
 | ![List of notes](screenshots/android-list.png) | ![Note with transcript and player](screenshots/android-note.png) | ![More menu of a note](screenshots/android-menu.png) | ![Recording screen](screenshots/android-record.png) |
 
-The screenshots show made-up demo notes.
+The screenshots show made-up demo notes in the **Modern** style. The app starts in the **Classic** style; the choice is under Settings > Advanced and troubleshooting > Style. Both have the same functions unless noted, and both come in dark and light.
 
 ### List
 
-- Notes grouped by date (Today, Yesterday, ...) with title, the start of the transcript, time and duration. A search field, and filters for unread, starred and long recordings plus the sort order.
-- Swipe a note to the left to delete it (with **Undo**), to the right to star it. Pull the list down to refresh it. New, not yet opened notes show a gold dot.
-- Only the note that is being processed shows a spinner.
+- Notes grouped by date (Today, Yesterday, ...) with title, time and duration, a search field, filters for unread and starred notes and the sort order. Modern shows cards with the start of the transcript and also filters long recordings; Classic shows compact rows with date and size.
+- Swipe a note to the left to delete it (with the same question as the delete button; starred ones are protected), to the right to set or remove its star. After every deletion, **Undo** brings the note back for a few seconds. Pull the list down to refresh it. New, not yet opened notes show a dot.
 - **Record** opens the recording screen (discard, pause, save). Recording continues with the screen off, and a notification shows it and can stop it.
 
 ### Note
@@ -24,13 +23,13 @@ The screenshots show made-up demo notes.
 - The transcript can be edited in place; a tap on the title renames the note.
 - The player has a waveform colored by loudness (play, 5 seconds back and forward, speed). Longer pauses in speech (1.5 s or more) have a blue background.
 - While a recording plays, the passage being heard is marked in the transcript. The mark is exact for transcripts made on the phone; otherwise the place is estimated.
-- The star is at the top; **More** has rename, re-transcribe, share (title and transcript as text, the audio file, or both; the app of the last share stands on top), info and delete.
+- Star, re-transcribe, share (title and transcript as text, the audio file, or both; the app of the last share stands on top), info and delete are at the top. Modern keeps the star there and puts the rest under **More**.
 - For `.m4a` recordings: **De-click** (short, dull thumps such as the record button), **Remove noise** (steady hiss, hum or fans), **Normalize volume** and **Trim silence**. With the original kept, **Restore original recording** takes the changes back. Each step can also run by itself for new recordings (Settings, Processing). Removing noise exists on Android only.
 
 ### Storage and files
 
 - Recordings are kept in the app's own storage, which other apps and a computer can reach through Android's file picker under "Jotter". An own folder can be chosen instead (Settings, Storage), and the recordings of a folder can be moved into the app.
-- Add audio files with the button at the top of the list, or share them to Jotter from another app. The originals stay where they are.
+- Add audio files at the top of the list (Classic: in its menu), or share them to Jotter from another app. The originals stay where they are.
 - Recordings are always AAC `.m4a`, in stereo when the microphone delivers it; the sound quality is chosen under Settings > Tuning (Medium: 44.1 kHz, 128 kbit/s).
 - While the app is open it transcribes recordings that have no proper name yet, writes `<name>.txt` next to them and renames them to `YYYY-MM-DD HHmm (n) - Title.m4a` (the counter only appears from the second recording in a minute).
 - Recordings without speech are deleted. With **Back up originals** (default on) they are copied to `Backup/` first.

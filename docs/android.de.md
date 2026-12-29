@@ -10,13 +10,12 @@ Native Kotlin-App (Jetpack Compose) in [`android/`](../android). Aufnahmen werde
 | --- | --- | --- | --- |
 | ![Liste der Notizen](screenshots/android-list-de.png) | ![Notiz mit Transkript und Player](screenshots/android-note-de.png) | ![Mehr-Menü einer Notiz](screenshots/android-menu-de.png) | ![Aufnahmebildschirm](screenshots/android-record-de.png) |
 
-Die Bilder zeigen erfundene Demo-Notizen.
+Die Bilder zeigen erfundene Demo-Notizen im Stil **Modern**. Die App startet im Stil **Classic**; die Auswahl steht unter Einstellungen > Erweitert und Fehlersuche > Stil. Beide können dasselbe, wenn nichts anderes dabeisteht, und beide gibt es in Dunkel und Hell.
 
 ### Liste
 
-- Notizen nach Datum gruppiert (Heute, Gestern, ...) mit Titel, Anfang des Transkripts, Uhrzeit und Dauer. Ein Suchfeld sowie Filter für ungelesene, markierte und lange Aufnahmen und die Sortierung.
-- Nach links wischen löscht eine Notiz (mit **Rückgängig**), nach rechts wischen markiert sie. Liste nach unten ziehen aktualisiert sie. Neue, noch nicht geöffnete Notizen zeigen einen goldenen Punkt.
-- Nur die Notiz, die gerade verarbeitet wird, zeigt einen Kreisel.
+- Notizen nach Datum gruppiert (Heute, Gestern, ...) mit Titel, Uhrzeit und Dauer, ein Suchfeld, Filter für ungelesene und markierte Notizen und die Sortierung. Modern zeigt Karten mit dem Anfang des Transkripts und filtert auch lange Aufnahmen; Classic zeigt kompakte Zeilen mit Datum und Größe.
+- Nach links wischen löscht eine Notiz (mit derselben Rückfrage wie der Löschknopf; markierte sind geschützt), nach rechts wischen setzt oder entfernt ihren Stern. Nach jedem Löschen holt **Rückgängig** die Notiz einige Sekunden lang zurück. Liste nach unten ziehen aktualisiert sie. Neue, noch nicht geöffnete Notizen zeigen einen Punkt.
 - **Aufnehmen** öffnet den Aufnahmebildschirm (Verwerfen, Pause, Speichern). Die Aufnahme läuft bei ausgeschaltetem Bildschirm weiter, und eine Benachrichtigung zeigt sie an und kann sie beenden.
 
 ### Notiz
@@ -24,13 +23,13 @@ Die Bilder zeigen erfundene Demo-Notizen.
 - Das Transkript lässt sich direkt bearbeiten; ein Tipp auf den Titel benennt die Notiz um.
 - Der Player hat eine nach Lautstärke eingefärbte Wellenform (Abspielen, 5 Sekunden zurück und vor, Tempo). Längere Sprechpausen (ab 1,5 s) sind blau hinterlegt.
 - Beim Abspielen ist die gerade gehörte Textstelle im Transkript markiert. Genau ist die Markierung bei Transkripten vom Handy; sonst wird die Stelle geschätzt.
-- Oben sitzt der Stern; **Mehr** enthält Umbenennen, Neu transkribieren, Teilen (Titel und Transkript als Text, die Audiodatei oder beides; die zuletzt benutzte App steht oben), Info und Löschen.
+- Stern, Neu transkribieren, Teilen (Titel und Transkript als Text, die Audiodatei oder beides; die zuletzt benutzte App steht oben), Info und Löschen sitzen oben. Modern lässt dort den Stern und legt den Rest unter **Mehr**.
 - Für `.m4a`-Aufnahmen: **Klicks filtern** (kurze, dumpfe Stöße wie der Aufnahmeknopf), **Rauschen entfernen** (gleichmäßiges Rauschen, Brummen oder Lüfter), **Lautstärke normalisieren** und **Stille kürzen**. Wurde das Original gesichert, macht **Originalaufnahme wiederherstellen** alles rückgängig. Jeder Schritt kann auch von selbst für neue Aufnahmen laufen (Einstellungen, Verarbeitung). Rauschen entfernen gibt es nur unter Android.
 
 ### Speicher und Dateien
 
 - Aufnahmen liegen im Speicher der App; andere Apps und ein Rechner erreichen ihn über Androids Dateiauswahl unter "Jotter". Stattdessen lässt sich ein eigener Ordner wählen (Einstellungen, Speicher), und Aufnahmen eines Ordners lassen sich in die App verschieben.
-- Audiodateien kommen mit dem Knopf oben in der Liste dazu oder indem man sie aus einer anderen App an Jotter teilt. Die Originale bleiben, wo sie sind.
+- Audiodateien kommen oben in der Liste dazu (Classic: im Menü) oder indem man sie aus einer anderen App an Jotter teilt. Die Originale bleiben, wo sie sind.
 - Aufnahmen sind immer AAC-`.m4a`, in Stereo, wenn das Mikrofon es liefert; die Klangqualität steht unter Einstellungen > Feinabstimmung (Mittel: 44,1 kHz, 128 kbit/s).
 - Solange die App geöffnet ist, transkribiert sie Aufnahmen ohne richtigen Namen, schreibt `<Name>.txt` daneben und benennt sie in `JJJJ-MM-TT HHmm (n) - Titel.m4a` um (der Zähler erscheint erst ab der zweiten Aufnahme in einer Minute).
 - Aufnahmen ohne Sprache werden gelöscht. Mit **Originale sichern** (Standard: an) werden sie vorher nach `Backup/` kopiert.
