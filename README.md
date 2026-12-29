@@ -54,7 +54,7 @@ The UI shows the list of notes grouped by date (Today, Yesterday, This week, Thi
 
 ## Other platforms
 
-The **Android app** in [`android/`](android) (dark or light UI, one list of notes with a gold record button and a player with waveform, cloud transcription, optional Google Drive sync with the same `Jotter` folder as the Windows app, watch recordings processed in the background) is described in [docs/android.md](docs/android.md) and [docs/android-google-drive.md](docs/android-google-drive.md). The **Wear OS app** in [`wear/`](wear) records on the watch (record button, pause, discard, save; app and tile) and sends the recordings to the phone app ([protocol](docs/wear-protocol.md)). Both are still alpha, have no local transcription yet, and are not offered as ready-made APKs here: build them from source ([how to](docs/android.md#build-and-install)). Platform plan: [docs/cross-platform.md](docs/cross-platform.md).
+The **Android app** in [`android/`](android) (dark or light UI, one list of notes with a gold record button and a player with waveform, transcription on the phone or in the cloud, optional Google Drive sync with the same `Jotter` folder as the Windows app, watch recordings processed in the background) is described in [docs/android.md](docs/android.md) and [docs/android-google-drive.md](docs/android-google-drive.md). The **Wear OS app** in [`wear/`](wear) records on the watch (record button, pause, discard, save; app and tile) and sends the recordings to the phone app ([protocol](docs/wear-protocol.md)). Both are still alpha and are not offered as ready-made APKs here: build them from source ([how to](docs/android.md#build-and-install)). Platform plan: [docs/cross-platform.md](docs/cross-platform.md).
 
 ## Requirements
 
@@ -161,7 +161,7 @@ One repository, several apps:
 - `Jotter.App`: the Windows app (WPF UI, tray, audio decoding/normalization with NAudio, DPAPI)
 - `Jotter.Avalonia`: minimal cross-platform UI proof (list and transcript, runs on Linux)
 - `Jotter.Tests`: unit tests
-- `android/`: Android app (Kotlin, Jetpack Compose, cloud transcription)
+- `android/`: Android app (Kotlin, Jetpack Compose)
 - `wear/`: Wear OS recorder that hands recordings to the Android app
 - `testdata/shared/`: test cases both apps run (names, note ids, audio rules, Drive sync), see its [README](testdata/shared/README.md)
 - `installer/`: Inno Setup script and build script for the Windows installer

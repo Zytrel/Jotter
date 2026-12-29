@@ -1,5 +1,21 @@
 package app.jotter
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material3.HorizontalDivider
+import app.jotter.ui.RecordButton
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -24,11 +40,35 @@ import app.jotter.ui.GeminiCreditCard
 import app.jotter.ui.GoldText
 
 import android.app.Activity
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextOverflow
+import app.jotter.ui.SyncSettings
+import app.jotter.ui.WelcomeScreen
+import app.jotter.ui.welcomeOpen
+import app.jotter.ui.tick
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.jotter.audio.Recorder
@@ -61,16 +101,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarOutline
 import app.jotter.ui.NoteInfoDialog
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -94,6 +130,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.jotter.core.ApiProvider
 import app.jotter.core.NoteNaming
+import app.jotter.core.TextFollow
+import app.jotter.data.Timings
 import app.jotter.ui.DeleteDialog
 import app.jotter.ui.NotesList
 import app.jotter.ui.CloudIndicator
@@ -102,10 +140,10 @@ import app.jotter.ui.NotesTopBar
 import androidx.compose.ui.platform.LocalFocusManager
 import app.jotter.ui.PlayerBar
 import app.jotter.ui.Gold
+import app.jotter.ui.ModernLook
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Key
-import app.jotter.ui.RecordButton
 import app.jotter.ui.RecordNotices
 import app.jotter.ui.RecordScreen
 import app.jotter.ui.Serif
@@ -118,15 +156,11 @@ import android.content.Intent
 import app.jotter.share.LastShare
 import app.jotter.share.ShareKind
 import app.jotter.share.ShareTarget
-import androidx.compose.foundation.Image
-import androidx.compose.material3.HorizontalDivider
 import android.os.TransactionTooLargeException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
-import androidx.compose.material.icons.filled.Autorenew
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Surface
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
@@ -158,6 +192,7 @@ fun JotterApp(vm: MainViewModel) {
     val refreshing by vm.refreshing.collectAsState()
     val windowWidth = LocalConfiguration.current.screenWidthDp
     val panes = Panes.twoPanes(windowWidth)
+    val modern = ModernLook
     val listWidth = Panes.listWidth(windowWidth).dp
     // Wide enough for the settings categories and the chosen page side by side.
     val settingsBeside = Panes.settingsSideBySide(windowWidth)
@@ -177,6 +212,7 @@ fun JotterApp(vm: MainViewModel) {
     var query by rememberSaveable { mutableStateOf("") }
     var unreadOnly by rememberSaveable { mutableStateOf(false) }
     var starredOnly by rememberSaveable { mutableStateOf(false) }
+    var longOnly by rememberSaveable { mutableStateOf(false) }
     // Opened from the filtered list beside it: the note stays listed although it is read now, until a filter is switched.
     var keepOpen by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -216,6 +252,8 @@ fun JotterApp(vm: MainViewModel) {
     val opening = (launch as? Launch.Open)?.takeUnless { screen == Screen.Detail && draft != null }
     val shown = if (opening != null) Screen.Detail else screen
     val detail = if (opening != null && state.selectedKey != opening.key) state.copy(selectedKey = opening.key, transcript = "", audio = null) else state
+    val held = remember { mutableStateOf(detail to "") }
+    if (detail.selected != null) held.value = detail to (if (opening != null) detail.transcript else draft ?: state.transcript)
     LaunchedEffect(launch, state.notes, listLoading) {
         when (val wanted = launch) {
             null -> { }
@@ -275,6 +313,29 @@ fun JotterApp(vm: MainViewModel) {
     }
     BackHandler(enabled = screen != Screen.Main || opening != null) { back() }
 
+    // A deleted recording can be brought back while the message stands.
+    val undoLabel = stringResource(R.string.undo)
+    val deletedText = state.pendingDelete?.let { key -> stringResource(R.string.note_deleted, state.notes.firstOrNull { it.key == key }?.title ?: key) }
+    LaunchedEffect(state.pendingDelete) {
+        if (state.pendingDelete != null && deletedText != null) {
+            val answer = snackbar.showSnackbar(deletedText, undoLabel, duration = SnackbarDuration.Indefinite)
+            if (answer == SnackbarResult.ActionPerformed) vm.undoDelete()
+        }
+    }
+
+    val context = LocalContext.current
+    var welcome by rememberSaveable { mutableStateOf(welcomeOpen(context, state)) }
+    // A recording started from a widget comes first.
+    if (welcome && !recording.active) {
+        WelcomeScreen(state, vm) { cloud ->
+            welcome = false
+            if (cloud) { page = SettingsPage.Cloud; pageReturn = Screen.Main; stored = Screen.SettingsPage }
+        }
+        return
+    }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.importAudio(it) }
+    val view = LocalView.current
+
     if (confirmDiscard) {
         AlertDialog(
             onDismissRequest = { confirmDiscard = false; openAfterDiscard = null },
@@ -301,16 +362,17 @@ fun JotterApp(vm: MainViewModel) {
     // The pieces both layouts are made of.
     val listBar: @Composable (Dp?) -> Unit = { paneWidth ->
         NotesTopBar(
-            count = if (listLoading) null else state.notes.size,
+            count = if (listLoading) null else state.notes.count { it.key !in state.hidden },
             sort = sort,
             onSort = { sort = it },
             cloud = CloudIndicator.of(drive, online),
             refreshing = refreshing,
             onRefresh = { vm.refreshNowAsync() },
-            onCloud = { page = SettingsPage.Files; stored = Screen.SettingsPage },
-            onProcess = if (state.cloudReady) { { vm.refresh(process = true) } } else null,
+            onCloud = { page = SettingsPage.Sync; stored = Screen.SettingsPage },
+            onProcess = if (state.canTranscribe) { { vm.refresh(process = true) } } else null,
             onTrash = { trashReturn = Screen.Main; stored = Screen.Trash },
             onSettings = { stored = Screen.Settings },
+            onImport = { importer.launch(arrayOf("audio/*", "application/ogg")) },
             paneWidth = paneWidth,
         )
         // Without a folder there is no list to look through.
@@ -323,11 +385,16 @@ fun JotterApp(vm: MainViewModel) {
             NotesFilterRow(
                 query = query,
                 onQuery = { query = it },
-                unread = state.notes.count { it.unread },
+                unread = state.notes.count { it.unread && it.key !in state.hidden },
                 unreadOnly = unreadOnly,
                 onUnreadOnly = { on -> filter { unreadOnly = on } },
                 starredOnly = starredOnly,
                 onStarredOnly = { on -> filter { starredOnly = on } },
+                longOnly = longOnly,
+                onLongOnly = { on -> filter { longOnly = on } },
+                onAll = { filter { unreadOnly = false; starredOnly = false; longOnly = false } },
+                sort = sort,
+                onSort = { sort = it },
                 short = Panes.shortFilters(paneWidth?.value?.toInt() ?: windowWidth, LocalDensity.current.fontScale),
                 inPane = paneWidth != null,
                 backClears = screen == Screen.Main,
@@ -343,20 +410,37 @@ fun JotterApp(vm: MainViewModel) {
                 FolderHints(state, onSettings = { page = SettingsPage.Files; stored = Screen.SettingsPage })
                 NotesList(
                     state, vm, listLoading, query, sort, listState,
-                    unreadOnly, starredOnly,
+                    unreadOnly, starredOnly, longOnly && modern,   // only the modern look has this filter
                     keepKey = state.selectedKey.takeIf { panes && keepOpen },
                     inPane = panes,
                     selectedKey = if (shown == Screen.Detail) detail.selectedKey else null,
                     onOpen = { open(it) },
                 )
             }
-            Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // Steps up while a message stands at the bottom.
+            val lift by animateDpAsState(if (snackbar.currentSnackbarData != null) 72.dp else 0.dp, label = "lift")
+            if (!modern) Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp + lift), horizontalAlignment = Alignment.CenterHorizontally) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh.takeIf { panes } ?: MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
                     RecordNotices(recorder.denied, Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp))
                 }
                 Spacer(Modifier.size(12.dp))
                 AnimatedVisibility(!besideRecording, enter = fadeIn(tween(PANE_FADE_MS)), exit = fadeOut(tween(PANE_FADE_MS))) {
                     RecordButton(recording.active, onClick = { if (recording.active) stored = Screen.Record else recorder.start() })
+                }
+            } else Column(Modifier.align(Alignment.BottomEnd).padding(16.dp).padding(bottom = lift), horizontalAlignment = Alignment.End) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(12.dp)) {
+                    RecordNotices(recorder.denied, Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp))
+                }
+                Spacer(Modifier.size(12.dp))
+                AnimatedVisibility(!besideRecording, enter = fadeIn(tween(PANE_FADE_MS)), exit = fadeOut(tween(PANE_FADE_MS))) {
+                    ExtendedFloatingActionButton(
+                        onClick = { if (recording.active) stored = Screen.Record else { view.tick(); recorder.start() } },
+                        // TalkBack reads the button by its icon: Material hides the text from it.
+                        icon = { Icon(if (recording.active) Icons.Filled.GraphicEq else Icons.Filled.Mic, stringResource(if (recording.active) R.string.recording else R.string.start_recording)) },
+                        text = { Text(stringResource(if (recording.active) R.string.recording else R.string.record_action)) },
+                        containerColor = Gold,
+                        contentColor = Color(0xFF231A05),
+                    )
                 }
             }
         }
@@ -369,6 +453,7 @@ fun JotterApp(vm: MainViewModel) {
                 state, vm,
                 onTrash = { trashReturn = Screen.SettingsPage; stored = Screen.Trash },
             )
+            SettingsPage.Sync -> SyncSettings(vm)
             SettingsPage.Advanced -> AdvancedSettings(state, vm)
             SettingsPage.Cloud -> CloudSettings(state, vm)
             SettingsPage.About -> AboutScreen()
@@ -380,10 +465,10 @@ fun JotterApp(vm: MainViewModel) {
         when (which) {
             Screen.Record, Screen.Main -> { }
             // Beside the list there is nothing to go back to.
-            Screen.Detail -> NoteTopBar(
-                detail, vm, transcript = if (opening != null) detail.transcript else draft ?: state.transcript,
-                audioMark = drive.audio[detail.selected?.fileName]?.letters.orEmpty(), onBack = if (panes) null else { { back() } },
-            )
+            Screen.Detail -> {
+                val (note, text) = if (detail.selected != null || shown == Screen.Detail) detail to (if (opening != null) detail.transcript else draft ?: state.transcript) else held.value
+                NoteTopBar(note, vm, transcript = text, audioMark = drive.audio[note.selected?.fileName]?.letters.orEmpty(), onBack = if (panes) null else { { back() } })
+            }
             else -> {
                 val categoriesBeside = settingsBeside && which != Screen.Trash
                 TopAppBar(
@@ -416,7 +501,8 @@ fun JotterApp(vm: MainViewModel) {
             }
             Screen.Record -> RecordScreen()
             Screen.Detail -> NoteDetail(
-                detail, vm, if (opening != null) detail.transcript else draft ?: state.transcript,
+                if (detail.selected != null || shown == Screen.Detail) detail else held.value.first, vm,
+                if (detail.selected == null && shown != Screen.Detail) held.value.second else if (opening != null) detail.transcript else draft ?: state.transcript,
                 // Nothing is typed into a note that is not there yet.
                 onEdit = { text -> if (opening == null) draft = text.takeUnless { it == state.transcript } },
                 audioMark = drive.audio[detail.selected?.fileName]?.letters.orEmpty(),
@@ -427,11 +513,11 @@ fun JotterApp(vm: MainViewModel) {
             )
             Screen.Settings, Screen.SettingsPage -> when {
                 settingsBeside -> Row(Modifier.fillMaxSize()) {
-                    SettingsHome(Modifier.width(300.dp).fillMaxHeight(), selected = page, onOpen = { page = it; stored = Screen.SettingsPage })
+                    SettingsHome(state, vm, { trashReturn = Screen.Settings; stored = Screen.Trash }, Modifier.width(300.dp).fillMaxHeight(), selected = page, onOpen = { page = it; stored = Screen.SettingsPage })
                     VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Crossfade(page, Modifier.weight(1f).fillMaxHeight(), animationSpec = tween(PANE_FADE_MS), label = "settings") { settingsPage(it) }
                 }
-                which == Screen.Settings -> SettingsHome(Modifier.fillMaxSize(), onOpen = { page = it; stored = Screen.SettingsPage })
+                which == Screen.Settings -> SettingsHome(state, vm, { trashReturn = Screen.Settings; stored = Screen.Trash }, Modifier.fillMaxSize(), onOpen = { page = it; stored = Screen.SettingsPage })
                 else -> settingsPage(page)
             }
             Screen.Trash -> TrashScreen(state, vm)
@@ -453,7 +539,7 @@ fun JotterApp(vm: MainViewModel) {
                     topBar = {
                         Column {
                             listBar(listWidth)
-                            ProcessingBar(state.status)
+                            if (!modern) ProcessingBar(state.status)
                         }
                     },
                 ) { inner -> Box(Modifier.padding(inner).fillMaxSize()) { list() } }
@@ -468,22 +554,46 @@ fun JotterApp(vm: MainViewModel) {
             }
         }
     } else {
-        Scaffold(
-            snackbarHost = { SnackbarHost(snackbar) },
-            topBar = {
-                Column {
-                    if (shown == Screen.Main) listBar(null) else topBar(shown)
-                    if (shown == Screen.Main || shown == Screen.Detail) ProcessingBar(state.status)
+        val phone: @Composable (Screen) -> Unit = { which ->
+            Scaffold(
+                snackbarHost = { SnackbarHost(snackbar) },
+                topBar = {
+                    Column {
+                        if (which == Screen.Main) listBar(null) else topBar(which)
+                        // The modern look says it in the row of the recording and in the open note.
+                        if (!modern && (which == Screen.Main || which == Screen.Detail)) ProcessingBar(state.status)
+                    }
+                },
+                bottomBar = { if (which == Screen.Detail) PlayerBar(vm.player, working = state.audioBusy) },
+            ) { padding ->
+                Box(Modifier.padding(padding).fillMaxSize()) {
+                    if (which == Screen.Main) list() else content(which)
                 }
-            },
-            bottomBar = { if (shown == Screen.Detail) PlayerBar(vm.player, working = state.audioBusy) },
-        ) { padding ->
-            Box(Modifier.padding(padding).fillMaxSize()) {
-                if (shown == Screen.Main) list() else content(shown)
             }
         }
+        if (!modern) phone(shown)
+        else AnimatedContent(
+            shown,
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
+            transitionSpec = {
+                // Deeper screens come in from the right, going back they leave that way.
+                val forward = depth(targetState) >= depth(initialState)
+                (slideInHorizontally(tween(SLIDE_MS)) { if (forward) it / 3 else -it / 3 } + fadeIn(tween(SLIDE_MS))) togetherWith
+                    (slideOutHorizontally(tween(SLIDE_MS)) { if (forward) -it / 3 else it / 3 } + fadeOut(tween(SLIDE_MS / 2)))
+            },
+            label = "screen",
+        ) { which -> phone(which) }
     }
 }
+
+private fun depth(screen: Screen) = when (screen) {
+    Screen.Main -> 0
+    Screen.Detail, Screen.Record, Screen.Settings -> 1
+    Screen.SettingsPage -> 2
+    Screen.Trash -> 3
+}
+
+private const val SLIDE_MS = 260
 
 /** The window-level settings: dim the screen while recording or playing, stop playback when the app leaves the screen. */
 @Composable
@@ -526,7 +636,7 @@ private fun FolderHints(state: UiState, onSettings: () -> Unit) {
 
 /**
  * Back (not beside the list, where [onBack] is null), and what can be done with the open note: transcribe again, star, info,
- * share, delete. Share asks whether the text, the recording or both go out; without a [transcript] it is the recording right away. Above the three stands the app of the last share ([LastShare]).
+ * share, delete; in the modern look the star and a menu with the rest. Share asks whether the text, the recording or both go out; without a [transcript] it is the recording right away. Above the three stands the app of the last share ([LastShare]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -551,9 +661,14 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, au
         vm.showShareTooLong()
         true
     }
-    fun delete(key: String) {
-        vm.player.pause()
-        vm.delete(key)
+    /** The bin: a starred note stays, and unless that is switched off there is a question first. */
+    fun delete() {
+        when {
+            note == null -> {}
+            note.starred -> vm.showStarredHint()
+            state.settings.confirmDelete -> deleteOpen = true
+            else -> vm.deleteWithUndo(note.key)
+        }
     }
     fun share(kind: ShareKind, to: ComponentName? = null) {
         shareOpen = false
@@ -561,68 +676,118 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, au
         // Straight to the last app; when it does not take it, the share sheet.
         if (to == null || !start(Intent(send).setComponent(to))) start(LastShare.chooser(context, send, kind))
     }
+    val modern = ModernLook
+    var menuOpen by remember(state.selectedKey) { mutableStateOf(false) }
+    var renameOpen by remember(state.selectedKey) { mutableStateOf(false) }
+    val view = LocalView.current
     TopAppBar(
         title = { },
         navigationIcon = {
             if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
         },
         actions = {
-            // Transcribing again needs the cloud service: without it (switched off, or no usable key) the action is not offered.
-            if (state.cloudReady) {
-                IconButton(onClick = { vm.retranscribe() }, enabled = note != null && state.status == Status.Idle) {
-                    Icon(Icons.Filled.Autorenew, stringResource(R.string.retranscribe))
+            if (!modern) {
+                // Transcribing again needs the speech model or a usable cloud service: without either it is not offered.
+                if (state.canTranscribe) {
+                    IconButton(onClick = { vm.retranscribe() }, enabled = note != null && state.status == Status.Idle) {
+                        Icon(Icons.Filled.Autorenew, stringResource(R.string.retranscribe))
+                    }
                 }
+                IconButton(onClick = { note?.let { vm.toggleStar(it.key) } }, enabled = note != null) {
+                    if (note?.starred == true) Icon(Icons.Filled.Star, stringResource(R.string.star_remove), tint = Gold)
+                    else Icon(Icons.Outlined.StarOutline, stringResource(R.string.star_add))
+                }
+                IconButton(onClick = { infoOpen = true }, enabled = note != null) { Icon(Icons.Outlined.Info, stringResource(R.string.info)) }
+                Box {
+                    IconButton(
+                        onClick = {
+                            if (transcript.isBlank()) share(ShareKind.Audio)
+                            else { lastShare = LastShare.load(context); shareOpen = true }
+                        },
+                        enabled = note != null,
+                    ) { Icon(Icons.Filled.Share, stringResource(R.string.share)) }
+                    DropdownMenu(expanded = shareOpen, onDismissRequest = { shareOpen = false }) {
+                        lastShare?.let { last ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column(Modifier.padding(vertical = 8.dp)) {
+                                        Text(stringResource(R.string.share_to, last.label))
+                                        Text(stringResource(last.kind.label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                },
+                                leadingIcon = { Image(last.icon, null, Modifier.size(24.dp)) },
+                                onClick = { share(last.kind, last.component) },
+                            )
+                            HorizontalDivider()
+                        }
+                        ShareKind.entries.forEach { kind ->
+                            DropdownMenuItem(text = { Text(stringResource(kind.label)) }, onClick = { share(kind) })
+                        }
+                    }
+                }
+                IconButton(onClick = { delete() }, enabled = note != null) { Icon(Icons.Filled.Delete, stringResource(R.string.delete)) }
+                return@TopAppBar
             }
-            IconButton(onClick = { note?.let { vm.toggleStar(it.key) } }, enabled = note != null) {
+            IconButton(onClick = { view.tick(); note?.let { vm.toggleStar(it.key) } }, enabled = note != null) {
                 if (note?.starred == true) Icon(Icons.Filled.Star, stringResource(R.string.star_remove), tint = Gold)
                 else Icon(Icons.Outlined.StarOutline, stringResource(R.string.star_add))
             }
-            IconButton(onClick = { infoOpen = true }, enabled = note != null) { Icon(Icons.Outlined.Info, stringResource(R.string.info)) }
-            Box {
-                IconButton(
-                    onClick = {
-                        if (transcript.isBlank()) share(ShareKind.Audio)
-                        else { lastShare = LastShare.load(context); shareOpen = true }
-                    },
-                    enabled = note != null,
-                ) { Icon(Icons.Filled.Share, stringResource(R.string.share)) }
-                DropdownMenu(expanded = shareOpen, onDismissRequest = { shareOpen = false }) {
-                    lastShare?.let { last ->
-                        DropdownMenuItem(
-                            text = {
-                                Column(Modifier.padding(vertical = 8.dp)) {
-                                    Text(stringResource(R.string.share_to, last.label))
-                                    Text(stringResource(last.kind.label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            },
-                            leadingIcon = { Image(last.icon, null, Modifier.size(24.dp)) },
-                            onClick = { share(last.kind, last.component) },
-                        )
-                        HorizontalDivider()
-                    }
-                    ShareKind.entries.forEach { kind ->
-                        DropdownMenuItem(text = { Text(stringResource(kind.label)) }, onClick = { share(kind) })
-                    }
-                }
+            IconButton(onClick = { lastShare = LastShare.load(context); shareOpen = false; menuOpen = true }, enabled = note != null) {
+                Icon(Icons.Filled.MoreVert, stringResource(R.string.more))
             }
-            IconButton(
-                onClick = {
-                    when {
-                        note == null -> {}
-                        note.starred -> vm.showStarredHint()
-                        state.settings.confirmDelete -> deleteOpen = true
-                        else -> delete(note.key)
-                    }
-                },
-                enabled = note != null,
-            ) { Icon(Icons.Filled.Delete, stringResource(R.string.delete)) }
         },
     )
+    if (menuOpen && note != null) {
+        ModalBottomSheet(onDismissRequest = { menuOpen = false }) {
+            @Composable
+            fun item(
+                label: String, icon: ImageVector, supporting: String? = null, color: Color = Color.Unspecified,
+                image: ImageBitmap? = null, onClick: () -> Unit,
+            ) = ListItem(
+                leadingContent = {
+                    // The app a note went to last shows its own icon.
+                    if (image != null) Image(image, null, Modifier.size(24.dp))
+                    else Icon(icon, null, tint = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else color)
+                },
+                headlineContent = { Text(label, color = color) },
+                supportingContent = supporting?.let { { Text(it) } },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.clickable(onClick = onClick),
+            )
+            if (shareOpen) {
+                lastShare?.let { last ->
+                    item(stringResource(R.string.share_to, last.label), Icons.Filled.Share, stringResource(last.kind.label), image = last.icon) { menuOpen = false; share(last.kind, last.component) }
+                }
+                ShareKind.entries.forEach { kind ->
+                    val icon = when (kind) {
+                        ShareKind.Text -> Icons.Filled.Description
+                        ShareKind.Audio -> Icons.Filled.GraphicEq
+                        ShareKind.Both -> Icons.Filled.AttachFile
+                    }
+                    item(stringResource(kind.label), icon) { menuOpen = false; share(kind) }
+                }
+            } else {
+                item(stringResource(R.string.rename), Icons.Filled.Edit) { menuOpen = false; renameOpen = true }
+                // Transcribing again needs the speech model or a usable cloud service: without either it is not offered.
+                if (state.canTranscribe && state.status == Status.Idle) item(stringResource(R.string.retranscribe), Icons.Filled.Replay) { menuOpen = false; vm.retranscribe() }
+                item(stringResource(R.string.share), Icons.Filled.Share) { if (transcript.isBlank()) { menuOpen = false; share(ShareKind.Audio) } else shareOpen = true }
+                item(stringResource(R.string.info), Icons.Outlined.Info) { menuOpen = false; infoOpen = true }
+                item(stringResource(R.string.delete), Icons.Filled.Delete, color = MaterialTheme.colorScheme.error) {
+                    menuOpen = false
+                    view.tick()
+                    delete()
+                }
+            }
+            Spacer(Modifier.size(16.dp))
+        }
+    }
+    if (renameOpen && note != null) RenameDialog(note.title, onDismiss = { renameOpen = false }) { vm.rename(note.key, it) }
     if (infoOpen && note != null) {
         val file = vm.note(note.key)
         // As the note's status line says it: measured, or else what Drive knows.
         val done = listOfNotNull(
             R.string.audio_declicked.takeIf { state.audio?.declicked ?: ('D' in audioMark) },
+            R.string.audio_denoised.takeIf { state.audio?.denoised ?: ('R' in audioMark) },
             R.string.audio_normalized.takeIf { state.audio?.normalized ?: ('N' in audioMark) },
             R.string.audio_trimmed.takeIf { state.audio?.trimmed ?: ('T' in audioMark) },
         )
@@ -631,7 +796,7 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, au
     if (deleteOpen && note != null) {
         DeleteDialog(note.title, toTrash = state.settings.trash, onDismiss = { deleteOpen = false }) { dontAskAgain ->
             if (dontAskAgain) vm.updateSettings { it.copy(confirmDelete = false) }
-            delete(note.key)
+            vm.deleteWithUndo(note.key)
         }
     }
 }
@@ -639,7 +804,7 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, au
 /**
  * The audio state of the open note on its own line below the date: what was done (De-clicked, Volume normalized, Trimmed) and,
  * in gold, what can still be done (a tap runs it; with "De-click" on in Processing, Normalize and Trim filter the clicks first),
- * plus Restore once Jotter keeps the original. Until the note is measured, only the states known from Drive are shown.
+ * plus Restore once Jotter keeps the original; in the modern look as chips. Until the note is measured, only the states known from Drive are shown.
  *
  * Measuring takes a moment, so what it adds must not move the title and the transcript below: the place of the Restore button is
  * kept free from the start, and so is the whole line while nothing is known yet.
@@ -655,6 +820,7 @@ private fun AudioLine(state: UiState, vm: MainViewModel, audioMark: String) {
     // (text, action to run, or null when it is done)
     val items = if (audio == null) listOfNotNull(
         if ('D' in audioMark) stringResource(R.string.audio_declicked) to null else null,
+        if ('R' in audioMark) stringResource(R.string.audio_denoised) to null else null,
         if ('N' in audioMark) stringResource(R.string.audio_normalized) to null else null,
         if ('T' in audioMark) stringResource(R.string.audio_trimmed) to null else null,
     ) else listOfNotNull(
@@ -663,6 +829,7 @@ private fun AudioLine(state: UiState, vm: MainViewModel, audioMark: String) {
             audio.offers(AudioAction.Declick) -> stringResource(R.string.audio_declick) to AudioAction.Declick
             else -> null
         },
+        if (audio.denoised) stringResource(R.string.audio_denoised) to null else stringResource(R.string.audio_denoise) to AudioAction.Denoise,
         if (audio.normalized) stringResource(R.string.audio_normalized) to null else stringResource(R.string.audio_normalize) to AudioAction.Normalize,
         when {
             audio.trimmed -> stringResource(R.string.audio_trimmed) to null
@@ -673,13 +840,30 @@ private fun AudioLine(state: UiState, vm: MainViewModel, audioMark: String) {
     if (items.isEmpty()) {
         // Other formats are not edited, so nothing will come here.
         val editable = state.selected?.let { AudioEditor.editable(it.fileName) } ?: true
-        if (editable) Spacer(Modifier.padding(top = 2.dp).height(AUDIO_SLOT))
+        if (!editable) return
+        // The chips may take more than one row: the usual ones stand there unseen until the recording is measured.
+        if (ModernLook) FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp).alpha(0f).clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(R.string.audio_denoise, R.string.audio_normalize, R.string.audio_trim).forEach { AssistChip(onClick = { }, enabled = false, label = { Text(stringResource(it)) }) }
+        } else Spacer(Modifier.padding(top = 2.dp).height(AUDIO_SLOT))
         return
     }
     fun run(action: AudioAction) {
         if (vm.editLosesOriginal()) { confirm = action; confirmOpen = true } else vm.editAudio(action)
     }
-    FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp), verticalArrangement = Arrangement.Center) {
+    if (ModernLook) FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items.forEach { (text, action) ->
+            if (action == null) FilterChip(true, onClick = {}, label = { Text("✓ $text") })
+            else AssistChip(onClick = { run(action) }, enabled = !state.audioBusy, label = { Text(text) })
+        }
+        if (state.audioBusy) {
+            CircularProgressIndicator(Modifier.size(18.dp).align(Alignment.CenterVertically), strokeWidth = 2.dp, color = Gold)
+        } else if (audio?.canRestore == true) {
+            AssistChip(
+                onClick = { vm.editAudio(null) }, label = { Text(stringResource(R.string.audio_restore)) },
+                leadingIcon = { Icon(Icons.Filled.Replay, null, Modifier.size(18.dp)) },
+            )
+        }
+    } else FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp), verticalArrangement = Arrangement.Center) {
         items.forEachIndexed { i, (text, action) ->
             if (i > 0) Text("  ·  ", style = style, color = muted, modifier = Modifier.align(Alignment.CenterVertically))
             Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically) {
@@ -726,6 +910,7 @@ private fun NoteDetail(
     roomy: Boolean = false,
 ) {
     val note = state.selected
+    val modern = ModernLook
     var renameOpen by remember { mutableStateOf(false) }
     val locale = LocalConfiguration.current.locales[0]
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -741,19 +926,47 @@ private fun NoteDetail(
     val transcriptStyle = TextStyle(fontFamily = Serif, fontSize = 18.sp, lineHeight = 28.sp, color = MaterialTheme.colorScheme.onSurface)
 
     Column(Modifier.fillMaxSize().padding(horizontal = if (roomy) 32.dp else 20.dp)) {
-        Text(meta, style = MaterialTheme.typography.bodySmall, color = muted)
-        AudioLine(state, vm, audioMark)
-        Text(
-            note?.title ?: pendingTitle,
-            Modifier.fillMaxWidth().padding(top = 6.dp).clickable(enabled = note != null, onClickLabel = renameLabel) { renameOpen = true },
-            style = MaterialTheme.typography.headlineSmall,
-        )
-        Box(Modifier.padding(top = 14.dp, bottom = 14.dp).size(width = 40.dp, height = 2.dp).background(Gold))
+        val title = @Composable { room: Modifier ->
+            Text(
+                note?.title ?: pendingTitle,
+                room.fillMaxWidth().clickable(enabled = note != null, onClickLabel = renameLabel) { renameOpen = true },
+                style = MaterialTheme.typography.headlineSmall,
+            )
+        }
+        if (modern) {
+            title(Modifier)
+            Text(meta, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = muted)
+            AudioLine(state, vm, audioMark)
+            Spacer(Modifier.size(12.dp))
+        } else {
+            Text(meta, style = MaterialTheme.typography.bodySmall, color = muted)
+            AudioLine(state, vm, audioMark)
+            title(Modifier.padding(top = 6.dp))
+            Box(Modifier.padding(top = 14.dp, bottom = 14.dp).size(width = 40.dp, height = 2.dp).background(Gold))
+        }
         if (note?.noGeminiCredit == true) GeminiCreditCard(onCloudSettings)
-        else note?.error?.let { Text(it, Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        else note?.error?.let { error ->
+            if (!modern) Text(error, Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            else Surface(Modifier.fillMaxWidth().padding(bottom = 12.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.transcription_failed), color = MaterialTheme.colorScheme.error)
+                        Text(error, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (state.canTranscribe) TextButton(onClick = { vm.retranscribe() }, enabled = state.status == Status.Idle) { Text(stringResource(R.string.try_again)) }
+                }
+            }
+        }
+        if (modern && note != null && note.key == state.processingKey) Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Gold)
+            Spacer(Modifier.size(10.dp))
+            Text(stringResource(R.string.transcribing), color = muted)
+        }
         // Why this note has no transcript yet, as a card that leads to where it is fixed.
         val keyProblem = when {
-            note == null || note.named || !state.settings.useCloud || state.settings.provider == ApiProvider.CUSTOM -> null
+            note == null || note.named -> null
+            state.settings.onDevice -> if (state.speech.installed) null else stringResource(R.string.speech_model_needed)
+            !state.settings.useCloud || state.settings.provider == ApiProvider.CUSTOM -> null
             !state.hasKey -> stringResource(R.string.key_missing, state.settings.provider.displayName)
             state.keyState == KeyState.Rejected -> stringResource(R.string.key_rejected, state.settings.provider.displayName)
             else -> null
@@ -774,9 +987,16 @@ private fun NoteDetail(
                 }
             }
         }
+        // The passage that is heard right now, while this note plays (or stands somewhere inside).
+        val context = LocalContext.current
+        val playback by vm.player.state.collectAsState()
+        val length = note?.durationMs ?: 0L
+        val follower = remember(state.selectedKey, text, length) { TextFollow(text, Timings.read(context, text), length) }
+        val heard = if (note != null && playback.key == note.key && (playback.playing || playback.positionMs in 1 until playback.durationMs)) follower.at(playback.positionMs) else null
         TranscriptField(
             text, onEdit, noteKey = state.selectedKey, style = transcriptStyle, label = transcriptLabel,
             modifier = Modifier.widthIn(max = if (roomy) 760.dp else Dp.Unspecified).fillMaxWidth().weight(1f),
+            follow = heard,
         )
         if (text != state.transcript) {
             Button(onClick = { vm.saveTranscript(text) }, Modifier.align(Alignment.End).padding(vertical = 8.dp)) { Text(stringResource(R.string.save)) }

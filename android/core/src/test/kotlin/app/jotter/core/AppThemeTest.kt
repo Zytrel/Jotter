@@ -64,4 +64,11 @@ class PanesTest {
         assertTrue(Panes.settingsSideBySide(1000))
         assertFalse(Panes.settingsSideBySide(500))
     }
+
+    @Test
+    fun `the classic style unless the modern one was chosen`() {
+        assertEquals(AppLook.CLASSIC, AppLook.stored(null))
+        assertEquals(AppLook.CLASSIC, AppLook.stored("retro"))
+        assertEquals(AppLook.MODERN, AppLook.stored(AppLook.MODERN))
+    }
 }

@@ -45,7 +45,8 @@ class NoteStore(private val context: Context, val treeUri: String) {
     private val resolver = context.contentResolver
     private val root: DocumentFile? = DocumentFile.fromTreeUri(context, Uri.parse(treeUri))
 
-    val available get() = root != null && root.canRead() && root.canWrite()
+    // The app's own storage needs no grant, and Android reports none for it: canRead would say no.
+    val available get() = root != null && (AppStorage.isAppStorage(context, treeUri) || root.canRead() && root.canWrite())
 
     /** Metadata scans need no document handles. A lookup by name only needs the matching handle. */
     internal class Entry(val name: String, val isFile: Boolean, val size: Long, val modified: Long, resolve: () -> DocumentFile) {

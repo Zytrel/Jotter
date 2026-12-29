@@ -99,6 +99,14 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 
 enum class SortOrder(val label: Int, val comparator: Comparator<NoteItem>) {
     Newest(R.string.sort_newest, compareByDescending { it.recordedAt }),
@@ -108,7 +116,7 @@ enum class SortOrder(val label: Int, val comparator: Comparator<NoteItem>) {
     Size(R.string.sort_size, compareByDescending { it.size ?: 0L }),
 }
 
-/** The app's name and the number of recordings, with sorting, Drive and the menu. Search and filters stand below, see [NotesFilterRow]. */
+/** The app's name and the number of recordings, with sorting, Drive and the menu; in the modern look only Drive, adding audio and the settings. Search and filters stand below, see [NotesFilterRow]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotesTopBar(
@@ -120,10 +128,11 @@ fun NotesTopBar(
     refreshing: Boolean,
     onRefresh: () -> Unit,
     onCloud: () -> Unit,
-    /** Null while the cloud service is off or has no usable key: nothing can be processed then. */
+    /** Null while nothing can transcribe: no speech model on the phone, and no usable cloud service. */
     onProcess: (() -> Unit)?,
     onTrash: () -> Unit,
     onSettings: () -> Unit,
+    onImport: () -> Unit,
     /** Width of the list's pane where the list stands beside the note (tablet); null on a phone, where it has the screen. */
     paneWidth: Dp? = null,
 ) {
@@ -134,15 +143,17 @@ fun NotesTopBar(
     var sortOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
 
+    val modern = ModernLook
     TopAppBar(
         colors = if (inPane) TopAppBarDefaults.topAppBarColors(containerColor = paneColor, scrolledContainerColor = paneColor) else TopAppBarDefaults.topAppBarColors(),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (feather) {
-                    Icon(painterResource(R.drawable.ic_stat_feather), null, Modifier.size(26.dp), tint = Gold)
+                if (feather || modern) {
+                    Icon(painterResource(R.drawable.ic_stat_feather), null, Modifier.size(if (modern) 28.dp else 26.dp), tint = Gold)
                     Spacer(Modifier.size(10.dp))
                 }
-                Column {
+                if (modern) Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, maxLines = 1)
+                else Column {
                     Text(stringResource(R.string.app_name), maxLines = 1)
                     if (count != null) {
                         Text(
@@ -157,6 +168,12 @@ fun NotesTopBar(
             }
         },
         actions = {
+            if (modern) {
+                cloud?.let { CloudButton(it, onCloud) }
+                IconButton(onClick = onImport) { Icon(Icons.Filled.UploadFile, stringResource(R.string.import_audio)) }
+                IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
+                return@TopAppBar
+            }
             Box {
                 IconButton(onClick = { sortOpen = true }) { Icon(Icons.AutoMirrored.Filled.Sort, stringResource(R.string.sort)) }
                 DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
@@ -174,6 +191,7 @@ fun NotesTopBar(
             Box {
                 IconButton(onClick = { moreOpen = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
                 DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.import_audio)) }, onClick = { moreOpen = false; onImport() })
                     if (onProcess != null) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.process_now)) }, onClick = { moreOpen = false; onProcess() })
                     }
@@ -289,7 +307,7 @@ private fun dayGroup(day: LocalDate, today: LocalDate, firstDayOfWeek: DayOfWeek
 @Composable
 fun NotesList(
     state: UiState, vm: MainViewModel, loading: Boolean, query: String, sort: SortOrder, listState: LazyListState,
-    unreadOnly: Boolean, starredOnly: Boolean,
+    unreadOnly: Boolean, starredOnly: Boolean, longOnly: Boolean,
     /** The note that stays listed although the filters do not let it through: the open one beside the list. */
     keepKey: String?,
     /** The list stands beside the open note (tablet): rows are set in a little and [selectedKey] is marked. */
@@ -298,11 +316,13 @@ fun NotesList(
     onOpen: (String) -> Unit,
 ) {
     if (!state.settings.folderSet || state.folderLost) return
-    val notes = remember(state.notes, query, sort, unreadOnly, starredOnly, keepKey) {
+    val modern = ModernLook
+    val notes = remember(state.notes, query, sort, unreadOnly, starredOnly, longOnly, keepKey) {
         // Every word must be in the name (which holds the title); case and accents do not matter, as in the Windows app.
         val terms = NoteSearch.terms(query)
         state.notes.filter {
-            NoteFilter.shows(it.unread, it.starred, open = it.key == keepKey, unreadOnly, starredOnly) && NoteSearch.matches(it.fileName, terms)
+            (!longOnly || (it.durationMs ?: 0L) >= LONG_MS) &&
+                NoteFilter.shows(it.unread, it.starred, open = it.key == keepKey, unreadOnly, starredOnly) && NoteSearch.matches(it.fileName, terms)
         }.sortedWith(sort.comparator)
     }
     // A list that is at the top stays there when recordings are added: the LazyColumn would otherwise keep the old first item
@@ -316,29 +336,20 @@ fun NotesList(
     val today = remember(state.notes) { LocalDate.now() }
     val firstDayOfWeek = WeekFields.of(LocalConfiguration.current.locales[0]).firstDayOfWeek
 
-    // Swiped to the left: the note the question is about, and those on their way out.
+    // Swiped to the left: the note the question is about. Once deleted, a row stays in the list and shrinks away until its files
+    // are gone (state.hidden); "Undo" brings it back in its place.
     var asking by rememberSaveable { mutableStateOf<String?>(null) }
-    var going by remember { mutableStateOf(emptySet<String>()) }
-    // Forgotten once they are gone, so that a recording restored under its name shows again.
-    LaunchedEffect(state.notes) {
-        val there = state.notes.mapTo(HashSet()) { it.key }
-        going = going.filterTo(HashSet()) { it in there }
-        if (state.listed && asking !in there) asking = null
-    }
-    fun delete(key: String) {
-        going = going + key
-        vm.delete(key, onFailed = { going = going - key })
-    }
+    LaunchedEffect(state.notes) { if (state.listed && state.notes.none { it.key == asking }) asking = null }
     // The same way as the bin above the open note.
     fun swipedAway(note: NoteItem) = when {
         note.starred -> vm.showStarredHint()
         state.settings.confirmDelete -> asking = note.key
-        else -> delete(note.key)
+        else -> vm.deleteWithUndo(note.key)
     }
     state.notes.firstOrNull { it.key == asking }?.let { note ->
         DeleteDialog(note.title, toTrash = state.settings.trash, onDismiss = { asking = null }) { dontAskAgain ->
             if (dontAskAgain) vm.updateSettings { it.copy(confirmDelete = false) }
-            delete(note.key)
+            vm.deleteWithUndo(note.key)
         }
     }
 
@@ -352,49 +363,53 @@ fun NotesList(
         }
     }
 
-    if (notes.isEmpty() && (!loading || slow)) {
-        val noStars = starredOnly && state.notes.none { it.starred }
-        Column(Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
-            Text(
-                stringResource(
-                    when {
-                        loading -> R.string.working
-                        state.notes.isEmpty() -> R.string.no_notes
-                        noStars -> R.string.no_starred
-                        unreadOnly && state.notes.none { it.unread } -> R.string.no_unread
-                        else -> R.string.no_matches
-                    },
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (!loading && state.notes.isNotEmpty() && noStars) StarHint()
-        }
-    }
+    val visible = notes.filter { it.key !in state.hidden }
+    val empty = visible.isEmpty() && (!loading || slow)
+    if (empty && !modern) EmptyList(state, loading, unreadOnly, starredOnly)
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val pull = rememberPullToRefreshState()
     PullToRefreshBox(
+        state = pull,
+        indicator = {
+            if (modern) MicRefreshIndicator(pull, refreshing, Modifier.align(Alignment.TopCenter))
+            else PullToRefreshDefaults.Indicator(pull, refreshing, Modifier.align(Alignment.TopCenter))
+        },
         isRefreshing = refreshing,
-        onRefresh = { scope.launch { refreshing = true; try { vm.refreshNow() } finally { refreshing = false } } },
+        onRefresh = { scope.launch { refreshing = true; try { vm.refreshNow(); if (modern) delay(REFRESH_SHOWN_MS) } finally { refreshing = false } } },
         modifier = Modifier.fillMaxSize(),
     ) {
         // Room at the end, so the record button never covers the last recording.
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 128.dp)) {
+        val side = if (modern) 16.dp else 0.dp
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = side, end = side, bottom = 128.dp)) {
+            if (empty && modern) item(key = "\u0000empty") { EmptyList(state, loading, unreadOnly, starredOnly) }
+            fun group(note: NoteItem) =
+                if (!grouped) 0 else dayGroup(Instant.ofEpochMilli(note.recordedAt).atZone(ZoneId.systemDefault()).toLocalDate(), today, firstDayOfWeek)
+            // The rows on their way out count for nothing: a heading goes with the last one under it, and the next card gets the corners.
+            var next = 0
             var last = 0
             notes.forEach { note ->
-                val group = if (!grouped) 0 else dayGroup(Instant.ofEpochMilli(note.recordedAt).atZone(ZoneId.systemDefault()).toLocalDate(), today, firstDayOfWeek)
-                if (group != 0 && group != last) {
+                val group = group(note)
+                val hidden = note.key in state.hidden
+                val begins = !hidden && (next == 0 || group(visible[next - 1]) != group)
+                if (!hidden) next++
+                val ends = !hidden && (next == visible.size || group(visible[next]) != group)
+                if (!hidden && group != 0 && group != last) {
                     last = group
                     item(key = "\u0000$group", contentType = "group") { GroupHeading(stringResource(group)) }
                 }
                 item(key = note.key, contentType = "note") {
-                    val leaving = when (note.key) {
-                        in going -> RowLeaving.Going
-                        asking -> RowLeaving.Asking
+                    val leaving = when {
+                        hidden -> RowLeaving.Going
+                        note.key == asking -> RowLeaving.Asking
                         else -> RowLeaving.No
                     }
+                    val top = if (begins) 20.dp else 0.dp
+                    val bottom = if (ends) 20.dp else 0.dp
                     NoteRow(
-                        note, timeOnly = group == R.string.group_today || group == R.string.group_yesterday, cloud = state.cloudReady,
-                        inPane = inPane, selected = inPane && note.key == selectedKey, leaving = leaving,
+                        note, timeOnly = group == R.string.group_today || group == R.string.group_yesterday, cloud = state.canTranscribe,
+                        inPane = inPane, selected = inPane && note.key == selectedKey, busy = note.key == state.processingKey, leaving = leaving,
+                        card = if (modern) RoundedCornerShape(top, top, bottom, bottom) else null, gap = !ends,
                         onOpen = { onOpen(note.key) }, onDelete = { swipedAway(note) }, onStar = { vm.toggleStar(note.key) },
                     )
                 }
@@ -403,7 +418,39 @@ fun NotesList(
     }
 }
 
+/** Why there is nothing to see: above the list, in the modern look in the middle of the screen. */
+@Composable
+private fun EmptyList(state: UiState, loading: Boolean, unreadOnly: Boolean, starredOnly: Boolean) {
+    val modern = ModernLook
+    val noStars = starredOnly && state.notes.none { it.starred }
+    val none = state.notes.all { it.key in state.hidden }
+    Column(
+        if (modern) Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 72.dp) else Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+        horizontalAlignment = if (modern) Alignment.CenterHorizontally else Alignment.Start,
+    ) {
+        if (modern && !loading) Icon(painterResource(R.drawable.ic_stat_feather), null, Modifier.padding(bottom = 16.dp).size(64.dp), tint = Gold)
+        Text(
+            stringResource(
+                when {
+                    loading -> R.string.working
+                    none -> R.string.no_notes
+                    noStars -> R.string.no_starred
+                    unreadOnly && state.notes.none { it.unread && it.key !in state.hidden } -> R.string.no_unread
+                    else -> R.string.no_matches
+                },
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = if (modern) TextAlign.Center else TextAlign.Start,
+        )
+        if (!loading && !none && noStars) StarHint()
+    }
+}
+
 private const val WORKING_AFTER_MS = 300L
+/** A quick refresh still shows its rings for a moment. */
+private const val REFRESH_SHOWN_MS = 700L
+/** From this length on a recording counts as long (filter "Long" of the modern look). */
+private const val LONG_MS = 120_000L
 
 /** How to star a recording; the star in the sentence is drawn as the button looks. */
 @Composable
@@ -431,21 +478,25 @@ private const val STAR = "☆"
 
 @Composable
 private fun GroupHeading(text: String) {
+    val modern = ModernLook
     Text(
         text,
-        Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 16.dp, bottom = 6.dp).semantics { heading() },
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        (if (modern) Modifier.fillMaxWidth().padding(start = 4.dp, top = 18.dp, bottom = 8.dp) else Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 16.dp, bottom = 6.dp))
+            .semantics { heading() },
+        style = if (modern) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
+        color = if (modern) GoldText else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
 /**
  * One recording: gold dot while new, title, and when it was recorded; [timeOnly] under a heading that already names the day.
- * Without [cloud] (service off or no usable key) a recording is just a recording: nothing about waiting for transcription.
+ * Without [cloud] (nothing can transcribe) a recording is just a recording: nothing about waiting for transcription.
+ * In the modern look it is a part of a [card] with these corners, with a [gap] to the next one, and shows how its text begins.
  */
 @Composable
 private fun NoteRow(
-    note: NoteItem, timeOnly: Boolean, cloud: Boolean, inPane: Boolean, selected: Boolean, leaving: RowLeaving,
+    note: NoteItem, timeOnly: Boolean, cloud: Boolean, inPane: Boolean, selected: Boolean, busy: Boolean, leaving: RowLeaving,
+    card: Shape?, gap: Boolean,
     onOpen: () -> Unit, onDelete: () -> Unit, onStar: () -> Unit,
 ) {
     val locale = LocalConfiguration.current.locales[0]
@@ -459,27 +510,32 @@ private fun NoteRow(
     val meta = listOfNotNull(
         date,
         note.durationMs?.let { formatDuration(it) },
-        note.size?.let { NoteInfo.size(it, locale) },
+        note.size?.takeIf { card == null }?.let { NoteInfo.size(it, locale) },
     ).joinToString("  ·  ")
 
     // The mark moves softly from one recording to the next.
-    val mark by animateColorAsState(SelectedRow.copy(alpha = if (selected) 1f else 0f), label = "selected")
+    val mark by animateColorAsState(if (card != null && !selected) MaterialTheme.colorScheme.surfaceContainer else SelectedRow.copy(alpha = if (selected) 1f else 0f), label = "selected")
     // The swipes for a screen reader, which takes swiping for itself.
     val starLabel = stringResource(if (note.starred) R.string.star_remove else R.string.star_add)
     val deleteLabel = stringResource(R.string.delete)
     SwipeRow(
         note.starred, leaving, onDelete, onStar,
-        if (inPane) Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)) else Modifier.fillMaxWidth(),
+        if (card != null) Modifier.fillMaxWidth().clip(card)
+        else if (inPane) Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)) else Modifier.fillMaxWidth(),
     ) {
+        val actions = Modifier.clickable(enabled = leaving == RowLeaving.No, onClick = onOpen).semantics {
+            customActions = listOf(
+                CustomAccessibilityAction(starLabel) { onStar(); true },
+                CustomAccessibilityAction(deleteLabel) { onDelete(); true },
+            )
+        }
+        if (card != null) {
+            CardRow(note, meta, cloud, busy, Modifier.padding(bottom = if (gap) 2.dp else 0.dp).fillMaxWidth().background(mark).then(actions))
+            return@SwipeRow
+        }
         Row(
             (if (inPane) Modifier.fillMaxWidth().background(mark) else Modifier.fillMaxWidth())
-                .clickable(enabled = leaving == RowLeaving.No, onClick = onOpen)
-                .semantics {
-                    customActions = listOf(
-                        CustomAccessibilityAction(starLabel) { onStar(); true },
-                        CustomAccessibilityAction(deleteLabel) { onDelete(); true },
-                    )
-                }
+                .then(actions)
                 .padding(start = if (inPane) 4.dp else 8.dp, end = if (inPane) 12.dp else 20.dp, top = 11.dp, bottom = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -511,6 +567,53 @@ private fun NoteRow(
             if (waiting || failed) Spacer(Modifier.size(if (note.starred) 12.dp else 8.dp))
             if (waiting) Icon(Icons.Filled.Schedule, stringResource(R.string.cloud_pending), Modifier.size(18.dp), tint = muted)
             if (failed) Icon(Icons.Filled.Warning, stringResource(R.string.cloud_error), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+/** What a row of the modern look says: title (with a gold dot while new), how its text begins or what happens to it, and [meta]. */
+@Composable
+private fun CardRow(note: NoteItem, meta: String, cloud: Boolean, busy: Boolean, modifier: Modifier) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val small = MaterialTheme.typography.bodySmall
+    val unreadLabel = stringResource(R.string.unread)
+    Row(
+        modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (note.unread) {
+                    Box(Modifier.size(8.dp).background(Gold, CircleShape).semantics { contentDescription = unreadLabel })
+                    Spacer(Modifier.size(8.dp))
+                }
+                Text(
+                    note.title,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (note.unread) FontWeight.SemiBold else FontWeight.Medium,
+                )
+            }
+            val error = note.error
+            when {
+                busy -> Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp, color = Gold)
+                    Spacer(Modifier.size(8.dp))
+                    Text(stringResource(R.string.transcribing), style = small, color = muted)
+                }
+                error != null -> Text(
+                    stringResource(if (note.noGeminiCredit) R.string.credit_gemini_title else R.string.transcription_failed),
+                    Modifier.padding(top = 2.dp), style = small, color = MaterialTheme.colorScheme.error,
+                )
+                note.preview.isNotEmpty() -> Text(note.preview, Modifier.padding(top = 2.dp), style = small, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                !note.named && cloud -> Text(stringResource(R.string.not_processed), Modifier.padding(top = 2.dp), style = small, color = muted)
+            }
+            Text(meta, Modifier.padding(top = 2.dp), style = small, color = muted)
+        }
+        if (note.starred) {
+            Spacer(Modifier.size(12.dp))
+            Icon(Icons.Filled.Star, stringResource(R.string.starred), Modifier.size(18.dp), tint = Gold)
         }
     }
 }

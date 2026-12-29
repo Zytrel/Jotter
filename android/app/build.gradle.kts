@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 import java.util.Properties
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.ConfigurableFileCollection
@@ -31,6 +32,8 @@ android {
         // TT PPP RR VV, see version-code.gradle.kts.
         versionCode = targetSdk!! * 10_000_000 + jotterPhoneCode
         versionName = jotterVersion.getProperty("versionName")
+        // The speech recognition libraries: phones (32 and 64 bit) and the 64-bit emulator.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
     // Shared public debug key (see signing/README.md): phone and watch must be signed alike for the Data Layer.
@@ -74,6 +77,24 @@ android {
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
 
+/** A downloaded library that is not what was tested stops the build. */
+abstract class CheckSherpa : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val library: ConfigurableFileCollection
+
+    @TaskAction
+    fun check() {
+        val file = library.singleFile
+        val sum = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+        require(sum == "1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc") { "Unexpected content of ${file.name}: $sum" }
+    }
+}
+
+val sherpaLibrary = configurations.detachedConfiguration(dependencies.create("com.k2fsa:sherpa-onnx:2.0.4@aar"))
+val checkSherpa = tasks.register<CheckSherpa>("checkSherpa") { library.from(sherpaLibrary) }
+tasks.named("preBuild") { dependsOn(checkSherpa) }
+
 /** Puts the repository's RELEASENOTES.md and RELEASENOTES.de.md into the app's assets, for the in-app release notes. */
 abstract class CopyReleaseNotes : DefaultTask() {
     @get:InputFiles
@@ -101,6 +122,7 @@ androidComponents {
 
 dependencies {
     implementation(project(":core"))
+    implementation("com.k2fsa:sherpa-onnx:2.0.4@aar")
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")

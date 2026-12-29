@@ -6,6 +6,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import app.jotter.core.AppLook
 import app.jotter.core.AppTheme
 import app.jotter.core.OldRecordings
 import androidx.compose.ui.text.input.ImeAction
@@ -30,8 +31,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
@@ -94,12 +95,19 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.jotter.MainViewModel
 import app.jotter.R
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.LinearProgressIndicator
 import app.jotter.UiState
 import app.jotter.audio.RingerGuard
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.jotter.KeyState
 import app.jotter.core.ApiProvider
+import app.jotter.speech.LivePreview
+import app.jotter.speech.LocalSpeech
 import app.jotter.core.ModelCatalog
 import app.jotter.core.BackupPrune
 import app.jotter.core.NoteNaming
@@ -114,37 +122,59 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 /** Where the settings screens lead to. */
-enum class SettingsPage { Tuning, Processing, Files, Advanced, Cloud, About, ReleaseNotes }
+enum class SettingsPage { Tuning, Processing, Files, Sync, Advanced, Cloud, About, ReleaseNotes }
 
 /**
- * The settings categories. With [selected] they stand beside the page they open (wide tablets): the open one is marked and
- * the arrows are left out.
+ * The settings categories, with what is set where it matters; in the modern look in two groups. With [selected] they stand
+ * beside the page they open (wide tablets): the open one is marked and, in the classic look, the arrows are left out.
  */
 @Composable
-fun SettingsHome(modifier: Modifier = Modifier, selected: SettingsPage? = null, onOpen: (SettingsPage) -> Unit) {
+fun SettingsHome(state: UiState, vm: MainViewModel, onTrash: () -> Unit, modifier: Modifier = Modifier, selected: SettingsPage? = null, onOpen: (SettingsPage) -> Unit) {
+    val s = state.settings
+    val context = LocalContext.current
+    val drive by vm.drive.state.collectAsState()
     val beside = selected != null
-    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = if (beside) 8.dp else 0.dp)) {
-        CategoryRow(Icons.Filled.Tune, R.string.settings_tuning, R.string.settings_tuning_summary, beside, selected == SettingsPage.Tuning) { onOpen(SettingsPage.Tuning) }
-        CategoryRow(Icons.Filled.GraphicEq, R.string.settings_processing, R.string.settings_processing_summary, beside, selected == SettingsPage.Processing) { onOpen(SettingsPage.Processing) }
-        CategoryRow(Icons.Filled.Folder, R.string.settings_files, R.string.settings_files_summary, beside, selected == SettingsPage.Files) { onOpen(SettingsPage.Files) }
-        CategoryRow(Icons.Filled.Cloud, R.string.settings_cloud, R.string.settings_cloud_summary, beside, selected == SettingsPage.Cloud) { onOpen(SettingsPage.Cloud) }
-        CategoryRow(Icons.Filled.Build, R.string.settings_advanced, R.string.settings_advanced_summary, beside, selected == SettingsPage.Advanced) { onOpen(SettingsPage.Advanced) }
-        CategoryRow(Icons.Filled.Info, R.string.settings_about, R.string.settings_about_summary, beside, selected == SettingsPage.About) { onOpen(SettingsPage.About) }
-        CategoryRow(Icons.AutoMirrored.Filled.ListAlt, R.string.release_notes, R.string.release_notes_summary, beside, selected == SettingsPage.ReleaseNotes) { onOpen(SettingsPage.ReleaseNotes) }
+    val transcription = stringResource(if (s.onDevice) R.string.way_phone else if (s.useCloud) R.string.way_cloud else R.string.way_none)
+    val storage = if (app.jotter.data.AppStorage.isAppStorage(context, s.folderUri)) stringResource(R.string.folder_app) else android.net.Uri.decode(s.folderUri).substringAfterLast(':')
+    // The classic look explains the categories without a value, the cards leave them bare.
+    @Composable
+    fun category(page: SettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector, title: Int, value: String? = null, summary: Int? = null) =
+        CategoryRow(icon, stringResource(title), value ?: summary?.takeUnless { ModernLook }?.let { stringResource(it) }, beside, selected == page) { onOpen(page) }
+    val main = @Composable {
+        category(SettingsPage.Cloud, Icons.Filled.Cloud, R.string.settings_transcription, transcription)
+        category(SettingsPage.Tuning, Icons.Filled.Tune, R.string.settings_tuning, summary = R.string.settings_tuning_summary)
+        category(SettingsPage.Processing, Icons.Filled.GraphicEq, R.string.settings_processing, summary = R.string.settings_processing_summary)
+        category(SettingsPage.Files, Icons.Filled.Folder, R.string.settings_storage, storage)
+        category(SettingsPage.Sync, Icons.Filled.Sync, R.string.settings_sync, if (drive.signedIn) drive.email else stringResource(R.string.off))
+        category(SettingsPage.Advanced, Icons.Filled.Build, R.string.settings_advanced, summary = R.string.settings_advanced_summary)
+    }
+    val other = @Composable {
+        CategoryRow(Icons.Filled.Delete, stringResource(R.string.recently_deleted), null, beside, false, onTrash)
+        category(SettingsPage.About, Icons.Filled.Info, R.string.settings_about, summary = R.string.settings_about_summary)
+        category(SettingsPage.ReleaseNotes, Icons.AutoMirrored.Filled.ListAlt, R.string.release_notes, summary = R.string.release_notes_summary)
+    }
+    if (ModernLook) Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Group { main() }
+        SectionLabel(stringResource(R.string.settings_other))
+        Group { other() }
+    } else Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = if (beside) 8.dp else 0.dp)) {
+        main()
+        other()
     }
 }
 
 @Composable
-private fun CategoryRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: Int, summary: Int, beside: Boolean, selected: Boolean, onClick: () -> Unit) {
+private fun CategoryRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, value: String?, beside: Boolean, selected: Boolean, onClick: () -> Unit) {
+    val cards = ModernLook
     // The mark fades from one category to the next.
-    val mark by animateColorAsState(SelectedRow.copy(alpha = if (selected) 1f else 0f), label = "category")
+    val mark by animateColorAsState(if (selected) SelectedRow else if (cards) MaterialTheme.colorScheme.surfaceContainer else SelectedRow.copy(alpha = 0f), label = "category")
     ListItem(
-        headlineContent = { Text(stringResource(title)) },
-        supportingContent = { Text(stringResource(summary)) },
+        headlineContent = { Text(title) },
+        supportingContent = value?.let { { Text(it, maxLines = if (cards) 1 else 2, overflow = TextOverflow.Ellipsis) } },
         leadingContent = { Icon(icon, null, tint = Gold) },
-        trailingContent = if (beside) null else { { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) } },
+        trailingContent = if (beside && !cards) null else { { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) } },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clip(RoundedCornerShape(if (beside) 12.dp else 0.dp)).background(mark).clickable(onClick = onClick),
+        modifier = Modifier.clip(RoundedCornerShape(if (beside && !cards) 12.dp else 0.dp)).background(mark).clickable(onClick = onClick),
     )
 }
 
@@ -153,9 +183,10 @@ fun SettingsTitle(page: SettingsPage) = stringResource(
     when (page) {
         SettingsPage.Tuning -> R.string.settings_tuning
         SettingsPage.Processing -> R.string.settings_processing
-        SettingsPage.Files -> R.string.settings_files
+        SettingsPage.Files -> R.string.settings_storage
+        SettingsPage.Sync -> R.string.settings_sync
         SettingsPage.Advanced -> R.string.settings_advanced
-        SettingsPage.Cloud -> R.string.settings_cloud
+        SettingsPage.Cloud -> R.string.settings_transcription
         SettingsPage.About -> R.string.settings_about
         SettingsPage.ReleaseNotes -> R.string.release_notes
     },
@@ -170,7 +201,7 @@ fun TuningSettings(state: UiState, vm: MainViewModel) {
             MicPreset.entries.map { it.id to presetName(it) },
         ) { v -> vm.updateSettings { it.copy(micPreset = MicPreset.fromId(v) ?: MicPreset.Voice) } }
         Note(presetHint(s.micPreset))
-        HorizontalDivider()
+        Separator()
         // The level is a quick pick for the two values below it; changing one of them by hand shows "Custom".
         val quality = s.quality
         Choice(
@@ -201,9 +232,10 @@ fun ProcessingSettings(state: UiState, vm: MainViewModel) {
     Page {
         Note(R.string.processing_intro)
         SwitchRow(stringResource(R.string.declick_audio), s.declickAudio, stringResource(R.string.declick_audio_note)) { v -> vm.updateSettings { it.copy(declickAudio = v) } }
+        SwitchRow(stringResource(R.string.denoise_audio), s.denoiseAudio, stringResource(R.string.denoise_audio_note)) { v -> vm.updateSettings { it.copy(denoiseAudio = v) } }
         SwitchRow(stringResource(R.string.normalize_audio), s.normalizeAudio, stringResource(R.string.normalize_audio_note)) { v -> vm.updateSettings { it.copy(normalizeAudio = v) } }
         SwitchRow(stringResource(R.string.trim_silence), s.trimSilence, stringResource(R.string.trim_silence_note)) { v -> vm.updateSettings { it.copy(trimSilence = v) } }
-        HorizontalDivider()
+        Separator()
         if (s.backupOriginals) Note(R.string.processing_backup_note)
         else Text(stringResource(R.string.processing_backup_off), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     }
@@ -243,23 +275,38 @@ fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit) {
     val drive by vm.drive.state.collectAsState()
     val sample = remember { NoteNaming.placeholderName(LocalDateTime.now(), emptyList()) + ".m4a" }
     Page {
-        Text(stringResource(R.string.destination_folder), style = MaterialTheme.typography.titleMedium)
-        Text(if (s.folderSet) android.net.Uri.decode(s.folderUri).substringAfterLast(':') else stringResource(R.string.folder_not_set))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { picker.launch(null) }) { Text(stringResource(R.string.choose_folder)) }
-            // With Google Drive on, the phone folder only serves as a cache for the upload.
-            if (drive.signedIn) {
-                Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Text(
-                        stringResource(R.string.cache_only),
-                        Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+        SectionLabel(stringResource(R.string.destination_folder), first = true)
+        val context = LocalContext.current
+        val appStorage = app.jotter.data.AppStorage.isAppStorage(context, s.folderUri)
+        // The folder to move from, while the question is shown.
+        var moveFrom by remember { mutableStateOf<String?>(null) }
+        val source = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) moveFrom = uri.toString() }
+        Group {
+            NavRow(
+                if (appStorage) stringResource(R.string.folder_app) else android.net.Uri.decode(s.folderUri).substringAfterLast(':'),
+                // With Google Drive on, the phone folder only serves as a cache for the upload.
+                if (drive.signedIn) stringResource(R.string.cache_only) else if (appStorage) stringResource(R.string.folder_app_note) else null,
+                onClick = null,
+            )
+            NavRow(
+                stringResource(if (state.moving) R.string.moving else if (appStorage) R.string.move_from_folder else R.string.move_to_app),
+                onClick = if (state.moving) null else { { if (appStorage) source.launch(null) else moveFrom = s.folderUri } },
+            )
+            if (!appStorage) NavRow(stringResource(R.string.folder_use_app), onClick = { vm.useAppStorage() })
+            NavRow(stringResource(R.string.choose_folder), onClick = { picker.launch(null) })
+            NavRow(stringResource(R.string.default_file_name), sample, onClick = null)
+        }
+        moveFrom?.let { from ->
+            AlertDialog(
+                onDismissRequest = { moveFrom = null },
+                title = { Text(stringResource(R.string.move_title)) },
+                text = { Text(stringResource(R.string.move_text, android.net.Uri.decode(from).substringAfterLast(':'))) },
+                confirmButton = { TextButton(onClick = { moveFrom = null; vm.moveToAppStorage(from) }) { Text(stringResource(R.string.move_yes)) } },
+                dismissButton = { TextButton(onClick = { moveFrom = null }) { Text(stringResource(R.string.cancel)) } },
+            )
         }
 
+        SectionLabel(stringResource(R.string.settings_deleting))
         SwitchRow(stringResource(R.string.confirm_delete), s.confirmDelete) { v -> vm.updateSettings { it.copy(confirmDelete = v) } }
         // Neither a question nor "Recently deleted": one tap and the note is gone from this phone.
         AnimatedVisibility(!s.confirmDelete && !s.trash) {
@@ -322,14 +369,6 @@ fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit) {
             )
         }
 
-        HorizontalDivider()
-        DriveSection(vm)
-
-        HorizontalDivider()
-        Text(stringResource(R.string.default_file_name), style = MaterialTheme.typography.titleMedium)
-        Text(sample, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
-
-        HorizontalDivider()
         SwitchRow(stringResource(R.string.recently_deleted_toggle), s.trash) { v -> vm.updateSettings { it.copy(trash = v) } }
         if (s.trash) {
             Choice(
@@ -337,12 +376,10 @@ fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit) {
                 listOf(7, 14, 30, 60, 90).map { it.toString() to stringResource(R.string.days_n, it) },
             ) { v -> vm.updateSettings { it.copy(trashDays = v.toInt()) } }
         }
-        OutlinedButton(onClick = onTrash, enabled = s.folderSet) { Text(stringResource(R.string.open_recently_deleted)) }
+        Group { NavRow(stringResource(R.string.open_recently_deleted), onClick = if (s.folderSet) onTrash else null) }
 
-        HorizontalDivider()
+        SectionLabel(stringResource(R.string.settings_media_backups))
         SwitchRow(stringResource(R.string.hide_from_media), s.hideFromMedia) { v -> vm.updateSettings { it.copy(hideFromMedia = v) } }
-
-        HorizontalDivider()
         SwitchRow(stringResource(R.string.backup_originals), s.backupOriginals, stringResource(R.string.backup_originals_note)) { v -> vm.updateSettings { it.copy(backupOriginals = v) } }
         SwitchRow(stringResource(R.string.originals_in_drive), s.originalsInDrive, stringResource(R.string.originals_in_drive_note), enabled = s.backupOriginals) { v ->
             vm.updateSettings { it.copy(originalsInDrive = v) }
@@ -372,7 +409,11 @@ fun AdvancedSettings(state: UiState, vm: MainViewModel) {
                 AppTheme.DARK to stringResource(R.string.theme_dark),
             ),
         ) { v -> vm.updateSettings { it.copy(theme = v) } }
-        HorizontalDivider()
+        Choice(
+            stringResource(R.string.look), s.look,
+            listOf(AppLook.CLASSIC to stringResource(R.string.look_classic), AppLook.MODERN to stringResource(R.string.look_modern)),
+        ) { v -> vm.updateSettings { it.copy(look = v) } }
+        Separator()
         SwitchRow(stringResource(R.string.dim_screen), s.dimScreen, stringResource(R.string.dim_screen_note)) { v -> vm.updateSettings { it.copy(dimScreen = v) } }
         SwitchRow(stringResource(R.string.audio_loss_check), s.audioLossCheck, stringResource(R.string.audio_loss_note)) { v -> vm.updateSettings { it.copy(audioLossCheck = v) } }
         SwitchRow(stringResource(R.string.background_playback), s.backgroundPlayback, stringResource(R.string.background_playback_note)) { v -> vm.updateSettings { it.copy(backgroundPlayback = v) } }
@@ -419,44 +460,105 @@ private fun SilenceRow(checked: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
-/** What the cloud service does on top (who transcribes, who writes the titles), and below it key and models of one provider at a time. */
+/** How recordings become text: on the phone, by a cloud service, or not at all; below it what that way needs. */
 @Composable
 fun CloudSettings(state: UiState, vm: MainViewModel) {
     val s = state.settings
-    // Switched off, the service's settings stay in view (greyed out), so it is clear what switching on brings back.
-    val on = s.useCloud
     var accessId by rememberSaveable { mutableStateOf(s.provider.id) }
     // Choosing a provider for a task shows its access right below, as in the Windows app.
     fun show(provider: ApiProvider) {
         accessId = provider.id
         if (provider !in state.models) vm.checkProvider(provider)
     }
+    val cloud = !s.onDevice && s.useCloud
     Page {
-        SwitchRow(stringResource(R.string.use_cloud), s.useCloud, stringResource(R.string.cloud_note)) { v -> vm.updateSettings { it.copy(useCloud = v) } }
-        HorizontalDivider()
-        Choice(
-            stringResource(R.string.cloud_transcription), s.provider.id,
-            ApiProvider.entries.filter { it.transcribes }.map { it.id to it.displayName },
-            enabled = on,
-        ) { id -> vm.updateSettings { it.copy(provider = ApiProvider.fromId(id)) }; accessId = id }
-        SwitchRow(stringResource(R.string.ai_titles), s.aiTitles, stringResource(R.string.ai_titles_note), enabled = on) { v -> vm.updateSettings { it.copy(aiTitles = v) } }
-        Choice(
-            stringResource(R.string.cloud_titles), s.textProvider.id,
-            ApiProvider.entries.filter { it.texts }.map { it.id to it.displayName },
-            enabled = on && s.aiTitles,
-        ) { id -> vm.updateSettings { it.copy(textProvider = ApiProvider.fromId(id)) }; accessId = id }
-        if (on && s.aiTitles && s.textProvider != s.provider && s.textProvider != ApiProvider.CUSTOM && s.textProvider !in state.keys) {
-            Text(stringResource(R.string.titles_key_missing, s.textProvider.displayName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        Group {
+            if (LocalSpeech.supported) RadioRow(stringResource(R.string.way_phone), stringResource(R.string.way_phone_note), s.onDevice) {
+                vm.updateSettings { it.copy(onDevice = true) }
+            }
+            RadioRow(stringResource(R.string.way_cloud), stringResource(R.string.way_cloud_note), cloud) { vm.updateSettings { it.copy(onDevice = false, useCloud = true) } }
+            RadioRow(stringResource(R.string.way_none), stringResource(R.string.way_none_note), !s.onDevice && !s.useCloud) {
+                vm.updateSettings { it.copy(onDevice = false, useCloud = false) }
+            }
         }
-        Choice(
-            stringResource(R.string.speech_language), s.language,
-            listOf("auto", "en", "de").map { it to languageName(it) },
-            enabled = on,
-        ) { code -> vm.updateSettings { it.copy(language = code) } }
-        HorizontalDivider()
-        ProviderAccess(state, vm, ApiProvider.fromId(accessId), onShow = ::show)
+        if (s.onDevice) {
+            OnPhoneSettings(state, vm)
+            SectionLabel(stringResource(R.string.settings_titles))
+            SwitchRow(stringResource(R.string.use_cloud), s.useCloud, stringResource(R.string.cloud_note_titles)) { v -> vm.updateSettings { it.copy(useCloud = v) } }
+        }
+        if (s.useCloud) {
+            if (cloud) {
+                SectionLabel(stringResource(R.string.settings_cloud))
+                Note(R.string.cloud_note)
+                Choice(
+                    stringResource(R.string.cloud_transcription), s.provider.id,
+                    ApiProvider.entries.filter { it.transcribes }.map { it.id to it.displayName },
+                ) { id -> vm.updateSettings { it.copy(provider = ApiProvider.fromId(id)) }; accessId = id }
+                Choice(
+                    stringResource(R.string.speech_language), s.language,
+                    listOf("auto", "en", "de").map { it to languageName(it) },
+                ) { code -> vm.updateSettings { it.copy(language = code) } }
+            }
+            SwitchRow(stringResource(R.string.ai_titles), s.aiTitles, stringResource(R.string.ai_titles_note)) { v -> vm.updateSettings { it.copy(aiTitles = v) } }
+            Choice(
+                stringResource(R.string.cloud_titles), s.textProvider.id,
+                ApiProvider.entries.filter { it.texts }.map { it.id to it.displayName },
+                enabled = s.aiTitles,
+            ) { id -> vm.updateSettings { it.copy(textProvider = ApiProvider.fromId(id)) }; accessId = id }
+            if (s.aiTitles && s.textProvider != s.provider && s.textProvider != ApiProvider.CUSTOM && s.textProvider !in state.keys) {
+                Text(stringResource(R.string.titles_key_missing, s.textProvider.displayName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            ProviderAccess(state, vm, ApiProvider.fromId(accessId), onShow = ::show)
+        }
     }
 }
+
+/** The speech model on the phone and the live preview. */
+@Composable
+private fun OnPhoneSettings(state: UiState, vm: MainViewModel) {
+    val s = state.settings
+    val speech = state.speech
+    val context = LocalContext.current
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    val percent = speech.percent
+    SectionLabel(stringResource(R.string.speech_model))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.clip(RoundedCornerShape(if (ModernLook) 16.dp else 0.dp)).groupRow()) {
+            when {
+                percent != null -> {
+                    Text(stringResource(R.string.speech_model_downloading, percent))
+                    LinearProgressIndicator(progress = { percent / 100f }, Modifier.fillMaxWidth().padding(vertical = 8.dp), color = Gold)
+                    TextButton(onClick = { vm.cancelSpeechModel() }) { Text(stringResource(R.string.cancel)) }
+                }
+                speech.installed -> {
+                    Text(stringResource(R.string.speech_model_ready))
+                    TextButton(onClick = { confirmDelete = true }) { Text(stringResource(R.string.speech_model_delete)) }
+                }
+                else -> {
+                    speech.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                    Text(stringResource(R.string.speech_model_missing))
+                    TextButton(onClick = { vm.downloadSpeechModel() }) { Text(stringResource(R.string.speech_model_download)) }
+                }
+            }
+        }
+        if (LivePreview.available(context)) {
+            SwitchRow(stringResource(R.string.live_preview), s.livePreview, stringResource(R.string.live_preview_note)) { v -> vm.updateSettings { it.copy(livePreview = v) } }
+        }
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.speech_model_delete)) },
+            text = { Text(stringResource(R.string.speech_model_delete_ask)) },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.deleteSpeechModel() }) { Text(stringResource(R.string.speech_model_delete)) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}
+
+/** Google Drive sync, a page of its own. */
+@Composable
+fun SyncSettings(vm: MainViewModel) = Page { DriveSection(vm) }
 
 /** Address (own server only), key and models of [provider]. */
 @Composable
@@ -580,7 +682,7 @@ fun TrashScreen(state: UiState, vm: MainViewModel) {
 private fun Page(content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (ModernLook) 8.dp else 12.dp),
     ) { content() }
 }
 
@@ -589,13 +691,21 @@ private fun Note(text: Int) = Text(stringResource(text), style = MaterialTheme.t
 
 @Composable
 fun SwitchRow(label: String, checked: Boolean, supporting: String? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().alpha(if (enabled) 1f else DISABLED), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+    val cards = ModernLook
+    // In a card the whole row switches; a plain row has only its switch.
+    val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+        .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+        .alpha(if (enabled) 1f else DISABLED).padding(horizontal = 16.dp, vertical = 12.dp)
+    Row(
+        if (cards) card else Modifier.fillMaxWidth().alpha(if (enabled) 1f else DISABLED),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(label)
             if (supporting != null) Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         // The gold of the record button in both themes; the knob takes the color of the page.
-        Switch(checked, onChange, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = Gold, checkedThumbColor = MaterialTheme.colorScheme.surface))
+        Switch(checked, if (cards) null else onChange, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = Gold, checkedThumbColor = MaterialTheme.colorScheme.surface))
     }
 }
 
@@ -671,7 +781,8 @@ fun Choice(
     var open by remember { mutableStateOf(false) }
     val current = selectedText ?: options.firstOrNull { it.first == selected }?.second ?: selected
     val colors = MaterialTheme.colorScheme
-    Row(modifier.then(if (label != null) Modifier.fillMaxWidth() else Modifier).alpha(if (enabled) 1f else DISABLED), verticalAlignment = Alignment.CenterVertically) {
+    val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainer).padding(horizontal = 16.dp, vertical = 8.dp)
+    Row(modifier.then(if (label == null) Modifier else if (ModernLook) card else Modifier.fillMaxWidth()).alpha(if (enabled) 1f else DISABLED), verticalAlignment = Alignment.CenterVertically) {
         if (label != null) Text(label, Modifier.weight(1f).padding(end = 12.dp))
         Box {
             Surface(

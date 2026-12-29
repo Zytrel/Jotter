@@ -1,6 +1,8 @@
 package app.jotter
 
 import android.content.Intent
+import android.net.Uri
+import androidx.core.content.IntentCompat
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -37,9 +39,17 @@ class MainActivity : ComponentActivity() {
         takeLaunch(intent)
     }
 
-    /** A tap on a home screen widget opened the app: on a note, or to record. Taken once, not again when the app comes back from the recent apps. */
+    /** A tap on a home screen widget or a share opened the app: on a note, to record, or with audio to add. Taken once, not again when the app comes back from the recent apps. */
     private fun takeLaunch(intent: Intent?) {
         if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        // "Share" in another app, with Jotter as the target.
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            val uris = if (intent.action == Intent.ACTION_SEND) listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+                else IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+            vm.importAudio(uris)
+            intent.action = null
+            return
+        }
         val key = intent.getStringExtra(Widgets.EXTRA_NOTE)
         if (key != null) vm.launch.value = Launch.Open(key)
         else if (intent.getBooleanExtra(Widgets.EXTRA_RECORD, false)) vm.launch.value = Launch.Record
@@ -74,7 +84,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
-            JotterTheme(theme) { JotterApp(vm) }
+            JotterTheme(theme, state.settings.look) { JotterApp(vm) }
         }
     }
 

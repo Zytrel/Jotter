@@ -12,6 +12,14 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 - Windows: with a local speech model, the transcript already appears in the open note while it is being made. It is muted and cannot be edited until corrections and title are done.
 - Android: swipe a recording in the list to the left to delete it, or to the right to set or remove its star.
+- Android: a second style, "Modern", next to the familiar "Classic" one (Settings, Advanced, Style): cards in the list with the start of the text, filter chips, large buttons while recording.
+- Android: transcription on the phone with Parakeet v3 (Settings, Transcription), after a download of about 670 MB.
+- Android: optional live preview of what is being said while recording.
+- Android: add audio files from the list, or by sharing them to Jotter from another app.
+- Android: the passage being played is marked in the transcript.
+- Android: longer pauses are shown in the waveform, and a transcript made on the phone starts a new paragraph after them.
+- Android: remove noise from a recording, with a button in the note or automatically for new recordings.
+- Android: "Undo" right after deleting a recording.
 - Windows: Parakeet v3 by NVIDIA can be chosen as the local speech model. It is much faster than Whisper on the CPU and understands 25 European languages.
 - Windows: "Remove noise" turns down hiss, hum and fans in a recording, by hand in the open note or for all new recordings (Settings > Tuning). Restore brings the original back.
 - Windows: while a recording plays, the passage being heard is highlighted in the transcript.
@@ -24,6 +32,8 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 - Windows: a new installation starts with one page: how recordings become text, and an audio folder that is already filled in (Documents\Jotter).
 - Windows: the record button only shows while a microphone is connected. It comes and goes by itself when you plug one in or out.
+- Android: new installations keep recordings in the app's own storage, so no folder has to be chosen. A chosen folder stays, and its recordings can be moved into the app.
+- Android: the settings are regrouped, with pages of their own for transcription, storage and sync. A new installation asks how to transcribe at the first start.
 
 ### Fixed
 

@@ -94,11 +94,12 @@ fun SwipeRow(
 
     Box(
         modifier
+            // Outside of the height below: a row that is gone (waiting for "Undo") leaves nothing of its red behind.
+            .clipToBounds()
             .layout { measurable, constraints ->
                 val row = measurable.measure(constraints)
                 layout(row.width, (row.height * height).roundToInt()) { row.place(0, 0) }
             }
-            .clipToBounds()
             .drawBehind {
                 // Only the gap beside the row is painted: the row has no background of its own that would cover it.
                 val gap = position.value * size.width

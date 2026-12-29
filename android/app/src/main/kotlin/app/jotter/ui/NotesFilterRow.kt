@@ -7,10 +7,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -20,16 +22,25 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -54,7 +66,7 @@ import app.jotter.R
 /**
  * The row above the list: the search field, "Unread 3" and the star (starred recordings only), as in the Windows app. In a
  * [short] row (see Panes.shortFilters) "Unread" is only its dot and the number, and while typing the field takes the room of
- * the filters that are off.
+ * the filters that are off. In the modern look the field is bigger, and the filters and the order stand below it as chips.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -66,6 +78,11 @@ fun NotesFilterRow(
     onUnreadOnly: (Boolean) -> Unit,
     starredOnly: Boolean,
     onStarredOnly: (Boolean) -> Unit,
+    longOnly: Boolean,
+    onLongOnly: (Boolean) -> Unit,
+    onAll: () -> Unit,
+    sort: SortOrder,
+    onSort: (SortOrder) -> Unit,
     short: Boolean,
     inPane: Boolean,
     /** Whether "back" empties the search: not while something is open beside the list, which it closes first. */
@@ -86,6 +103,13 @@ fun NotesFilterRow(
         onQuery("")
     }
 
+    if (ModernLook) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            BigSearchField(query, onQuery, source, onDone = { focus.clearFocus() })
+            FilterChips(unread, unreadOnly, onUnreadOnly, starredOnly, onStarredOnly, longOnly, onLongOnly, onAll, sort, onSort)
+        }
+        return
+    }
     val room = !short || !typing
     // The two filters are 48 dp high and wide for the finger, a little more than what is drawn.
     Row(
@@ -166,5 +190,70 @@ private fun FilterPill(on: Boolean, onChange: (Boolean) -> Unit, description: St
         border = BorderStroke(1.dp, line),
     ) {
         Box(Modifier.heightIn(min = 36.dp), contentAlignment = Alignment.Center) { content() }
+    }
+}
+
+/** The search field of the modern look. */
+@Composable
+private fun BigSearchField(query: String, onQuery: (String) -> Unit, source: MutableInteractionSource, onDone: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val hint = stringResource(R.string.search)
+    BasicTextField(
+        value = query,
+        onValueChange = onQuery,
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = hint },
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+        cursorBrush = SolidColor(Gold),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onDone() }),
+        interactionSource = source,
+    ) { field ->
+        Row(
+            Modifier.heightIn(min = 52.dp).clip(CircleShape).background(colors.surfaceContainerHigh).padding(start = 18.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Search, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+            Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                if (query.isEmpty()) Text(hint, color = colors.onSurfaceVariant, maxLines = 1)
+                field()
+            }
+            if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) {
+                Icon(Icons.Filled.Close, stringResource(R.string.clear_search), tint = colors.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** The filters and the order in the modern look. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilterChips(
+    unread: Int, unreadOnly: Boolean, onUnreadOnly: (Boolean) -> Unit, starredOnly: Boolean, onStarredOnly: (Boolean) -> Unit,
+    longOnly: Boolean, onLongOnly: (Boolean) -> Unit, onAll: () -> Unit, sort: SortOrder, onSort: (SortOrder) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val chip = FilterChipDefaults.filterChipColors(selectedContainerColor = Gold, selectedLabelColor = Color(0xFF231A05))
+        FilterChip(!unreadOnly && !starredOnly && !longOnly, onClick = onAll, label = { Text(stringResource(R.string.filter_all)) }, colors = chip)
+        if (unread > 0 || unreadOnly) FilterChip(unreadOnly, onClick = { onUnreadOnly(!unreadOnly) }, label = { Text(stringResource(R.string.unread_count, unread)) }, colors = chip)
+        FilterChip(starredOnly, onClick = { onStarredOnly(!starredOnly) }, label = { Text(stringResource(R.string.filter_starred)) }, colors = chip)
+        FilterChip(longOnly, onClick = { onLongOnly(!longOnly) }, label = { Text(stringResource(R.string.filter_long)) }, colors = chip)
+        Box {
+            var open by remember { mutableStateOf(false) }
+            val sortLabel = stringResource(R.string.sort)
+            FilterChip(
+                false, onClick = { open = true }, label = { Text(stringResource(sort.label)) },
+                trailingIcon = { Icon(Icons.Filled.KeyboardArrowDown, sortLabel, Modifier.size(18.dp)) },
+            )
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                SortOrder.entries.forEach { order ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(order.label)) },
+                        trailingIcon = { if (order == sort) Icon(Icons.Filled.Check, null) },
+                        onClick = { open = false; onSort(order) },
+                    )
+                }
+            }
+        }
     }
 }

@@ -38,7 +38,7 @@ private val OnGold = Color(0xFF1B1D20)
 
 /**
  * The big gold button, same look as on the watch: a soft gradient disc with a light rim and a drop shadow, a hairline ring
- * around it, sinking a little when pressed. [pulse] sends a ring outward in a slow loop (recording, playback). The ring and the shadow
+ * around it, sinking a little when pressed. In the modern look a plain gold disc. [pulse] sends a ring outward in a slow loop (recording, playback). The ring and the shadow
  * lie outside [size], so the button takes [size] + 12 dp.
  */
 @Composable
@@ -67,13 +67,18 @@ fun GoldButton(
         contentAlignment = Alignment.Center,
     ) {
         val gold = Gold
+        val flat = ModernLook
         Canvas(Modifier.fillMaxSize()) {
             val c = center
             val r = size.toPx() / 2 * press
             val ring = r + 4.dp.toPx()
-            drawCircle(gold.copy(alpha = 0.35f), ring, c, style = Stroke(1.dp.toPx()))
+            if (!flat) drawCircle(gold.copy(alpha = 0.35f), ring, c, style = Stroke(1.dp.toPx()))
             wave?.value?.let { w ->
                 drawCircle(gold.copy(alpha = 0.5f * (1f - w)), ring + 2.dp.toPx() * w, c, style = Stroke(2.dp.toPx() * (1f - w) + 0.5.dp.toPx()))
+            }
+            if (flat) {
+                drawCircle(gold, r, c)
+                return@Canvas
             }
             val shadow = c + Offset(0f, 3.dp.toPx())
             drawCircle(Brush.radialGradient(listOf(Color(0x66000000), Color.Transparent), shadow, r + 5.dp.toPx()), r + 5.dp.toPx(), shadow)

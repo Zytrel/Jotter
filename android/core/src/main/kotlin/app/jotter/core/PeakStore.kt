@@ -62,6 +62,6 @@ class PeakStore(private val dir: File, private val max: Int = 300, private val c
 
     private companion object {
         const val ENDING = ".peaks"
-        const val MAGIC = 0x4A504B31   // "JPK1"; a new number when the way the outline is measured changes
+        const val MAGIC = 0x4A504B32   // "JPK2"; a new number when the way the outline is measured changes
     }
 }

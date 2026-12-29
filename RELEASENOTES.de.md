@@ -12,6 +12,14 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 - Windows: Mit einem lokalen Sprachmodell erscheint das Transkript schon während der Transkription in der geöffneten Notiz. Es ist blasser dargestellt und erst bearbeitbar, wenn Korrekturen und Titel fertig sind.
 - Android: Wische eine Aufnahme in der Liste nach links, um sie zu löschen, oder nach rechts, um ihren Stern zu setzen oder zu entfernen.
+- Android: Ein zweiter Stil „Modern“ neben dem gewohnten „Classic“ (Einstellungen, Erweitert, Stil): Karten in der Liste mit Textanfang, Filter-Chips, große Knöpfe beim Aufnehmen.
+- Android: Transkription auf dem Handy mit Parakeet v3 (Einstellungen, Transkription), nach einem Download von etwa 670 MB.
+- Android: Auf Wunsch eine Live-Vorschau des Gesagten beim Aufnehmen.
+- Android: Audiodateien lassen sich in der Liste hinzufügen oder aus anderen Apps an Jotter teilen.
+- Android: Beim Abspielen ist die Textstelle im Transkript markiert.
+- Android: Längere Sprechpausen sind in der Wellenform markiert, und ein auf dem Handy erstelltes Transkript beginnt danach einen neuen Absatz.
+- Android: Rauschen aus einer Aufnahme entfernen, mit einem Knopf in der Notiz oder automatisch bei neuen Aufnahmen.
+- Android: „Rückgängig“ direkt nach dem Löschen einer Aufnahme.
 - Windows: Als lokales Sprachmodell lässt sich Parakeet v3 von NVIDIA wählen. Es ist auf der CPU viel schneller als Whisper und versteht 25 europäische Sprachen.
 - Windows: „Rauschen entfernen“ dämpft Rauschen, Brummen und Lüfter in einer Aufnahme, von Hand in der geöffneten Notiz oder bei allen neuen Aufnahmen (Einstellungen > Feinabstimmung). Wiederherstellen holt das Original zurück.
 - Windows: Beim Abspielen ist die Stelle, die gerade zu hören ist, im Transkript hervorgehoben.
@@ -24,6 +32,8 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 - Windows: Eine neue Installation beginnt mit einer Seite: wie Aufnahmen zu Text werden, und ein schon eingetragener Audio-Ordner (Dokumente\Jotter).
 - Windows: Der Aufnahmeknopf ist nur da, solange ein Mikrofon angeschlossen ist. Er kommt und geht von selbst, wenn du eines ein- oder aussteckst.
+- Android: Neue Installationen behalten Aufnahmen im Speicher der App, ein Ordner muss nicht mehr gewählt werden. Ein gewählter Ordner bleibt, seine Aufnahmen lassen sich in die App verschieben.
+- Android: Die Einstellungen sind neu gegliedert, mit eigenen Seiten für Transkription, Speicher und Abgleich. Eine neue Installation fragt beim ersten Start, wie transkribiert werden soll.
 
 ### Behoben
 

@@ -54,7 +54,7 @@ Die Oberfläche zeigt die nach Datum gruppierte Liste der Notizen (Heute, Gester
 
 ## Andere Plattformen
 
-Die **Android-App** in [`android/`](android) (dunkle oder helle Oberfläche, eine Notizliste mit goldenem Aufnahme-Knopf und Player mit Wellenform, Cloud-Transkription, optionaler Google-Drive-Abgleich mit demselben Ordner `Jotter` wie die Windows-App, Uhr-Aufnahmen werden im Hintergrund verarbeitet) ist in [docs/android.de.md](docs/android.de.md) und [docs/android-google-drive.de.md](docs/android-google-drive.de.md) beschrieben. Die **Wear-OS-App** in [`wear/`](wear) nimmt auf der Uhr auf (Aufnahme-Knopf, Pause, Verwerfen, Speichern; App und Kachel) und sendet die Aufnahmen an die Handy-App ([Protokoll](docs/wear-protocol.de.md)). Beide sind noch Alpha, haben noch keine lokale Transkription und werden hier nicht als fertige APKs angeboten: Bauen Sie sie aus dem Quellcode ([Anleitung](docs/android.de.md#bauen-und-installieren)). Plattform-Plan: [docs/cross-platform.de.md](docs/cross-platform.de.md).
+Die **Android-App** in [`android/`](android) (dunkle oder helle Oberfläche, eine Notizliste mit goldenem Aufnahme-Knopf und Player mit Wellenform, Transkription auf dem Handy oder in der Cloud, optionaler Google-Drive-Abgleich mit demselben Ordner `Jotter` wie die Windows-App, Uhr-Aufnahmen werden im Hintergrund verarbeitet) ist in [docs/android.de.md](docs/android.de.md) und [docs/android-google-drive.de.md](docs/android-google-drive.de.md) beschrieben. Die **Wear-OS-App** in [`wear/`](wear) nimmt auf der Uhr auf (Aufnahme-Knopf, Pause, Verwerfen, Speichern; App und Kachel) und sendet die Aufnahmen an die Handy-App ([Protokoll](docs/wear-protocol.de.md)). Beide sind noch Alpha und werden hier nicht als fertige APKs angeboten: Bauen Sie sie aus dem Quellcode ([Anleitung](docs/android.de.md#bauen-und-installieren)). Plattform-Plan: [docs/cross-platform.de.md](docs/cross-platform.de.md).
 
 ## Voraussetzungen
 
@@ -160,7 +160,7 @@ Ein Repository, mehrere Apps:
 - `Jotter.App`: die Windows-App (WPF-Oberfläche, Tray, Audio-Dekodierung und -Normalisierung mit NAudio, DPAPI)
 - `Jotter.Avalonia`: minimaler plattformübergreifender UI-Beweis (Liste und Transkript, läuft unter Linux)
 - `Jotter.Tests`: Unit-Tests
-- `android/`: Android-App (Kotlin, Jetpack Compose, Cloud-Transkription)
+- `android/`: Android-App (Kotlin, Jetpack Compose)
 - `wear/`: Wear-OS-Rekorder, der Aufnahmen an die Android-App übergibt
 - `testdata/shared/`: Testfälle, die beide Apps ausführen (Namen, Notiz-IDs, Audio-Regeln, Drive-Abgleich), siehe dortiges [README](testdata/shared/README.md) (englisch)
 - `installer/`: Inno-Setup-Skript und Build-Skript für den Windows-Installer

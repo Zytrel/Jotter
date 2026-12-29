@@ -23,6 +23,14 @@ Nur Build- und Test-Werkzeuge (nicht ausgeliefert): xunit (Apache-2.0), Microsof
 
 Die MIT-lizenzierten Komponenten behalten ihre Copyright-Hinweise; ihre vollständigen Lizenztexte sind in den jeweiligen NuGet-Paketen und in den oben verlinkten Upstream-Repositories enthalten.
 
+## Bibliotheken und Modell der Android-App
+
+| Komponente | Lizenz | Link |
+| --- | --- | --- |
+| sherpa-onnx 2.0.4 (Spracherkennung auf dem Handy) | Apache-2.0 | https://github.com/k2-fsa/sherpa-onnx |
+| ONNX Runtime (in sherpa-onnx enthalten) | MIT | https://github.com/microsoft/onnxruntime |
+| NVIDIA Parakeet TDT 0.6b v3 von NVIDIA, int8-ONNX-Konvertierung des sherpa-onnx-Projekts (wird zur Laufzeit heruntergeladen, nicht mit Jotter ausgeliefert) | CC BY 4.0 | https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3 |
+
 ## Vulkan
 
 Die GPU-Builds von whisper.cpp und llama.cpp (`ggml-vulkan*.dll`) nutzen den Vulkan-Loader (`vulkan-1.dll`), der mit dem Grafiktreiber kommt. Jotter liefert ihn nicht mit.

@@ -7,7 +7,7 @@ Status: Phase 0 (foundation) is done; the Android prototype and the Wear OS reco
 ## Goals and decisions
 
 - Order of platforms: Android, Wear OS, Linux (Linux may move earlier because it comes almost free once Phase 0 is done). Apple platforms (macOS, iOS) are deliberately not supported: closed ecosystems.
-- **Mobile is cloud-only for now**: no local Whisper or LLM on phones. Transcription and titles use the optional API backends.
+- **Mobile**: transcription on the phone with Parakeet v3 or through the optional API backends; no LLM on phones, titles come from the API backends or a rule.
 - Behaviour stays identical everywhere: file name format `YYYY-MM-DD 0902 (n) - Title` (until December 2026 with an "h" after the time; those names are still read), the counter rule, Re-transcribe renames, status lights CPU, GPU, Cloud.
 - Code, comments and file names are English; the UI is English/German (default English).
 

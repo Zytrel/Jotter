@@ -109,8 +109,10 @@ fun AboutScreen() {
             color = colors.primary,
         )
         Credit(stringResource(R.string.credit_author), "Zytrel")
+        Credit(stringResource(R.string.credit_contributor), stringResource(R.string.credit_fabloan))
         Credit("Newsreader", stringResource(R.string.credit_newsreader))
         Credit("Whisper", stringResource(R.string.credit_whisper))
+        Credit("Parakeet v3 (NVIDIA, CC BY 4.0), sherpa-onnx, ONNX Runtime", stringResource(R.string.credit_speech))
         Credit("Jetpack Compose, Kotlin, OkHttp", stringResource(R.string.credit_libraries))
         Spacer(Modifier.height(16.dp))
         Text(
