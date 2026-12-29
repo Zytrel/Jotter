@@ -1,12 +1,10 @@
 package app.jotter.ui
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.TooltipBox
@@ -27,14 +25,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MoreVert
 import app.jotter.CloudState
 import app.jotter.core.NoteInfo
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,8 +43,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
@@ -67,16 +60,13 @@ import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
 import java.time.DayOfWeek
@@ -89,13 +79,21 @@ import app.jotter.R
 import app.jotter.UiState
 import app.jotter.core.NoteFilter
 import app.jotter.core.NoteSearch
-import app.jotter.core.Panes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.Dp
 import java.time.Instant
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextAlign
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -108,79 +106,31 @@ enum class SortOrder(val label: Int, val comparator: Comparator<NoteItem>) {
     Size(R.string.sort_size, compareByDescending { it.size ?: 0L }),
 }
 
-/** The app's name and the number of recordings, with sorting, Drive and the menu. Search and filters stand below, see [NotesFilterRow]. */
+/** The app's name, Drive while it is on, and the settings. Search and filters stand below, see [NotesFilterRow]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotesTopBar(
-    /** Null while the folder is still being read. */
-    count: Int?,
-    sort: SortOrder,
-    onSort: (SortOrder) -> Unit,
     cloud: CloudIndicator?,
-    refreshing: Boolean,
-    onRefresh: () -> Unit,
     onCloud: () -> Unit,
-    /** Null while the cloud service is off or has no usable key: nothing can be processed then. */
-    onProcess: (() -> Unit)?,
-    onTrash: () -> Unit,
     onSettings: () -> Unit,
-    /** Width of the list's pane where the list stands beside the note (tablet); null on a phone, where it has the screen. */
-    paneWidth: Dp? = null,
+    onImport: () -> Unit,
+    /** The list stands beside the note (tablet). */
+    inPane: Boolean = false,
 ) {
-    // In a pane there is less room: the feather only shows where it fits.
-    val inPane = paneWidth != null
-    val feather = paneWidth == null || paneWidth >= Panes.FEATHER_FROM.dp
     val paneColor = MaterialTheme.colorScheme.surfaceContainer
-    var sortOpen by remember { mutableStateOf(false) }
-    var moreOpen by remember { mutableStateOf(false) }
-
     TopAppBar(
         colors = if (inPane) TopAppBarDefaults.topAppBarColors(containerColor = paneColor, scrolledContainerColor = paneColor) else TopAppBarDefaults.topAppBarColors(),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (feather) {
-                    Icon(painterResource(R.drawable.ic_stat_feather), null, Modifier.size(26.dp), tint = Gold)
-                    Spacer(Modifier.size(10.dp))
-                }
-                Column {
-                    Text(stringResource(R.string.app_name), maxLines = 1)
-                    if (count != null) {
-                        Text(
-                            pluralStringResource(R.plurals.recordings, count, count),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                Icon(painterResource(R.drawable.ic_stat_feather), null, Modifier.size(28.dp), tint = Gold)
+                Spacer(Modifier.size(10.dp))
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, maxLines = 1)
             }
         },
         actions = {
-            Box {
-                IconButton(onClick = { sortOpen = true }) { Icon(Icons.AutoMirrored.Filled.Sort, stringResource(R.string.sort)) }
-                DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
-                    SortOrder.entries.forEach { order ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(order.label)) },
-                            trailingIcon = { if (order == sort) Icon(Icons.Filled.Check, null) },
-                            onClick = { sortOpen = false; onSort(order) },
-                        )
-                    }
-                }
-            }
             cloud?.let { CloudButton(it, onCloud) }
-            RefreshButton(refreshing, onRefresh)
-            Box {
-                IconButton(onClick = { moreOpen = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
-                DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
-                    if (onProcess != null) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.process_now)) }, onClick = { moreOpen = false; onProcess() })
-                    }
-                    DropdownMenuItem(text = { Text(stringResource(R.string.recently_deleted)) }, onClick = { moreOpen = false; onTrash() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { moreOpen = false; onSettings() })
-                }
-            }
+            IconButton(onClick = onImport) { Icon(Icons.Filled.UploadFile, stringResource(R.string.import_audio)) }
+            IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
         },
     )
 }
@@ -248,27 +198,6 @@ fun CloudButton(cloud: CloudIndicator, onClick: () -> Unit) {
     }
 }
 
-/** Always there: rescan the folder, sync with Google Drive when it is on, process new recordings. Turns while it runs. */
-@Composable
-fun RefreshButton(refreshing: Boolean, onClick: () -> Unit) {
-    val angle = remember { Animatable(0f) }
-    LaunchedEffect(refreshing) {
-        if (refreshing) {
-            while (true) angle.animateTo(angle.value + 360f, tween(800, easing = LinearEasing))
-        } else if (angle.value % 360f != 0f) {
-            // Finish the turn instead of snapping back.
-            val target = (kotlin.math.floor(angle.value / 360f) + 1) * 360f
-            angle.animateTo(target, tween(((target - angle.value) / 360f * 800).toInt(), easing = LinearEasing))
-            angle.snapTo(0f)
-        }
-    }
-    // A tap while it runs just joins the running refresh.
-    IconButton(onClick = onClick) {
-        val description = stringResource(R.string.refresh)
-        RefreshGlyph(angle.value, LocalContentColor.current, Modifier.size(24.dp).semantics { contentDescription = description })
-    }
-}
-
 /**
  * Which heading a recording goes under while the list is sorted by time: the narrowest that fits (yesterday also when that
  * was last week, month or year). The week begins on
@@ -284,12 +213,12 @@ private fun dayGroup(day: LocalDate, today: LocalDate, firstDayOfWeek: DayOfWeek
     else -> R.string.group_year
 }
 
-/** The recordings under Today / Yesterday / This week / This month / This year / Older (no headings when not sorted by time). A tap opens a note, a swipe to the left deletes it, one to the right sets or removes its star. */
+/** The recordings under Today / Yesterday / This week / This month / This year / Older (no headings when not sorted by time). A tap opens a note. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotesList(
     state: UiState, vm: MainViewModel, loading: Boolean, query: String, sort: SortOrder, listState: LazyListState,
-    unreadOnly: Boolean, starredOnly: Boolean,
+    unreadOnly: Boolean, starredOnly: Boolean, longOnly: Boolean,
     /** The note that stays listed although the filters do not let it through: the open one beside the list. */
     keepKey: String?,
     /** The list stands beside the open note (tablet): rows are set in a little and [selectedKey] is marked. */
@@ -298,11 +227,12 @@ fun NotesList(
     onOpen: (String) -> Unit,
 ) {
     if (!state.settings.folderSet || state.folderLost) return
-    val notes = remember(state.notes, query, sort, unreadOnly, starredOnly, keepKey) {
+    val notes = remember(state.notes, query, sort, unreadOnly, starredOnly, longOnly, keepKey, state.hidden) {
         // Every word must be in the name (which holds the title); case and accents do not matter, as in the Windows app.
         val terms = NoteSearch.terms(query)
         state.notes.filter {
-            NoteFilter.shows(it.unread, it.starred, open = it.key == keepKey, unreadOnly, starredOnly) && NoteSearch.matches(it.fileName, terms)
+            it.key !in state.hidden && (!longOnly || (it.durationMs ?: 0L) >= LONG_MS) &&
+                NoteFilter.shows(it.unread, it.starred, open = it.key == keepKey, unreadOnly, starredOnly) && NoteSearch.matches(it.fileName, terms)
         }.sortedWith(sort.comparator)
     }
     // A list that is at the top stays there when recordings are added: the LazyColumn would otherwise keep the old first item
@@ -313,34 +243,9 @@ fun NotesList(
         }
     }
     val grouped = sort == SortOrder.Newest || sort == SortOrder.Oldest
+    val view = LocalView.current
     val today = remember(state.notes) { LocalDate.now() }
     val firstDayOfWeek = WeekFields.of(LocalConfiguration.current.locales[0]).firstDayOfWeek
-
-    // Swiped to the left: the note the question is about, and those on their way out.
-    var asking by rememberSaveable { mutableStateOf<String?>(null) }
-    var going by remember { mutableStateOf(emptySet<String>()) }
-    // Forgotten once they are gone, so that a recording restored under its name shows again.
-    LaunchedEffect(state.notes) {
-        val there = state.notes.mapTo(HashSet()) { it.key }
-        going = going.filterTo(HashSet()) { it in there }
-        if (state.listed && asking !in there) asking = null
-    }
-    fun delete(key: String) {
-        going = going + key
-        vm.delete(key, onFailed = { going = going - key })
-    }
-    // The same way as the bin above the open note.
-    fun swipedAway(note: NoteItem) = when {
-        note.starred -> vm.showStarredHint()
-        state.settings.confirmDelete -> asking = note.key
-        else -> delete(note.key)
-    }
-    state.notes.firstOrNull { it.key == asking }?.let { note ->
-        DeleteDialog(note.title, toTrash = state.settings.trash, onDismiss = { asking = null }) { dontAskAgain ->
-            if (dontAskAgain) vm.updateSettings { it.copy(confirmDelete = false) }
-            delete(note.key)
-        }
-    }
 
     // Only after a moment, so that a quick read does not flash "Working".
     var slow by remember { mutableStateOf(false) }
@@ -352,58 +257,102 @@ fun NotesList(
         }
     }
 
-    if (notes.isEmpty() && (!loading || slow)) {
-        val noStars = starredOnly && state.notes.none { it.starred }
-        Column(Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
-            Text(
-                stringResource(
-                    when {
-                        loading -> R.string.working
-                        state.notes.isEmpty() -> R.string.no_notes
-                        noStars -> R.string.no_starred
-                        unreadOnly && state.notes.none { it.unread } -> R.string.no_unread
-                        else -> R.string.no_matches
-                    },
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (!loading && state.notes.isNotEmpty() && noStars) StarHint()
-        }
-    }
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val pull = rememberPullToRefreshState()
     PullToRefreshBox(
+        state = pull,
+        indicator = { MicRefreshIndicator(pull, refreshing, Modifier.align(Alignment.TopCenter)) },
         isRefreshing = refreshing,
-        onRefresh = { scope.launch { refreshing = true; try { vm.refreshNow() } finally { refreshing = false } } },
+        onRefresh = { scope.launch { refreshing = true; try { vm.refreshNow(); delay(REFRESH_SHOWN_MS) } finally { refreshing = false } } },
         modifier = Modifier.fillMaxSize(),
     ) {
         // Room at the end, so the record button never covers the last recording.
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 128.dp)) {
-            var last = 0
-            notes.forEach { note ->
-                val group = if (!grouped) 0 else dayGroup(Instant.ofEpochMilli(note.recordedAt).atZone(ZoneId.systemDefault()).toLocalDate(), today, firstDayOfWeek)
-                if (group != 0 && group != last) {
-                    last = group
-                    item(key = "\u0000$group", contentType = "group") { GroupHeading(stringResource(group)) }
-                }
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 128.dp)) {
+            if (notes.isEmpty() && (!loading || slow)) item(key = "\u0000empty") { EmptyList(state, loading, unreadOnly, starredOnly) }
+            val groups = notes.map { note ->
+                if (!grouped) 0 else dayGroup(Instant.ofEpochMilli(note.recordedAt).atZone(ZoneId.systemDefault()).toLocalDate(), today, firstDayOfWeek)
+            }
+            notes.forEachIndexed { i, note ->
+                val group = groups[i]
+                val first = i == 0 || groups[i - 1] != group
+                val last = i == notes.lastIndex || groups[i + 1] != group
+                if (first && group != 0) item(key = "\u0000$group", contentType = "group") { GroupHeading(stringResource(group)) }
                 item(key = note.key, contentType = "note") {
-                    val leaving = when (note.key) {
-                        in going -> RowLeaving.Going
-                        asking -> RowLeaving.Asking
-                        else -> RowLeaving.No
+                    val top = if (first) 20.dp else 0.dp
+                    val bottom = if (last) 20.dp else 0.dp
+                    Box(Modifier.animateItem().padding(bottom = if (last) 0.dp else 2.dp).clip(RoundedCornerShape(top, top, bottom, bottom))) {
+                        Swipeable(note.starred, onStar = { view.tick(); vm.toggleStar(note.key) }, onDelete = { view.tick(); vm.swipeDelete(note.key) }) {
+                            NoteRow(
+                                note, timeOnly = group == R.string.group_today || group == R.string.group_yesterday, cloud = state.canTranscribe,
+                                busy = note.key == state.processingKey, selected = inPane && note.key == selectedKey, onOpen = { onOpen(note.key) },
+                            )
+                        }
                     }
-                    NoteRow(
-                        note, timeOnly = group == R.string.group_today || group == R.string.group_yesterday, cloud = state.cloudReady,
-                        inPane = inPane, selected = inPane && note.key == selectedKey, leaving = leaving,
-                        onOpen = { onOpen(note.key) }, onDelete = { swipedAway(note) }, onStar = { vm.toggleStar(note.key) },
-                    )
                 }
             }
         }
     }
 }
 
+/** Why there is nothing to see, in the middle of the screen. */
+@Composable
+private fun EmptyList(state: UiState, loading: Boolean, unreadOnly: Boolean, starredOnly: Boolean) {
+    val noStars = starredOnly && state.notes.none { it.starred }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!loading) Icon(painterResource(R.drawable.ic_stat_feather), null, Modifier.padding(bottom = 16.dp).size(64.dp), tint = Gold)
+        Text(
+            stringResource(
+                when {
+                    loading -> R.string.working
+                    state.notes.isEmpty() -> R.string.no_notes
+                    noStars -> R.string.no_starred
+                    unreadOnly && state.notes.none { it.unread } -> R.string.no_unread
+                    else -> R.string.no_matches
+                },
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        if (!loading && state.notes.isNotEmpty() && noStars) StarHint()
+    }
+}
+
+/** A row that is pulled to the right for the star and to the left to delete. It always comes back: what follows removes it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Swipeable(starred: Boolean, onStar: () -> Unit, onDelete: () -> Unit, content: @Composable () -> Unit) {
+    val star by rememberUpdatedState(onStar)
+    val delete by rememberUpdatedState(onDelete)
+    val swipe = rememberSwipeToDismissBoxState(
+        confirmValueChange = {
+            if (it == SwipeToDismissBoxValue.StartToEnd) star()
+            if (it == SwipeToDismissBoxValue.EndToStart) delete()
+            false
+        },
+        positionalThreshold = { it * 0.35f },
+    )
+    SwipeToDismissBox(
+        state = swipe,
+        backgroundContent = {
+            val direction = swipe.dismissDirection
+            if (direction == SwipeToDismissBoxValue.Settled) return@SwipeToDismissBox
+            val toStar = direction == SwipeToDismissBoxValue.StartToEnd
+            Box(
+                Modifier.fillMaxSize().background(if (toStar) Gold.copy(alpha = 0.3f) else MaterialTheme.colorScheme.errorContainer).padding(horizontal = 24.dp),
+                contentAlignment = if (toStar) Alignment.CenterStart else Alignment.CenterEnd,
+            ) {
+                if (toStar) Icon(if (starred) Icons.Outlined.StarOutline else Icons.Filled.Star, stringResource(if (starred) R.string.star_remove else R.string.star_add))
+                else Icon(Icons.Filled.Delete, stringResource(R.string.delete), tint = MaterialTheme.colorScheme.onErrorContainer)
+            }
+        },
+    ) { content() }
+}
+
 private const val WORKING_AFTER_MS = 300L
+private const val REFRESH_SHOWN_MS = 700L
+/** From this length on a recording counts as long (filter "Long"). */
+private const val LONG_MS = 120_000L
 
 /** How to star a recording; the star in the sentence is drawn as the button looks. */
 @Composable
@@ -433,21 +382,18 @@ private const val STAR = "☆"
 private fun GroupHeading(text: String) {
     Text(
         text,
-        Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 16.dp, bottom = 6.dp).semantics { heading() },
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Modifier.fillMaxWidth().padding(start = 4.dp, top = 18.dp, bottom = 8.dp).semantics { heading() },
+        style = MaterialTheme.typography.labelLarge,
+        color = GoldText,
     )
 }
 
 /**
- * One recording: gold dot while new, title, and when it was recorded; [timeOnly] under a heading that already names the day.
- * Without [cloud] (service off or no usable key) a recording is just a recording: nothing about waiting for transcription.
+ * One recording: title (with a gold dot while new), how its text begins, and when it was recorded; [timeOnly] under a heading
+ * that already names the day. Without [cloud] (nothing can transcribe) a recording is just a recording.
  */
 @Composable
-private fun NoteRow(
-    note: NoteItem, timeOnly: Boolean, cloud: Boolean, inPane: Boolean, selected: Boolean, leaving: RowLeaving,
-    onOpen: () -> Unit, onDelete: () -> Unit, onStar: () -> Unit,
-) {
+private fun NoteRow(note: NoteItem, timeOnly: Boolean, cloud: Boolean, busy: Boolean, selected: Boolean, onOpen: () -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     val date = remember(note.recordedAt, locale, timeOnly) {
         val format = if (timeOnly) DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT) else DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
@@ -456,61 +402,47 @@ private fun NoteRow(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.bodySmall
     val unreadLabel = stringResource(R.string.unread)
-    val meta = listOfNotNull(
-        date,
-        note.durationMs?.let { formatDuration(it) },
-        note.size?.let { NoteInfo.size(it, locale) },
-    ).joinToString("  ·  ")
+    val meta = listOfNotNull(date, note.durationMs?.let { formatDuration(it) }).joinToString("  ·  ")
 
     // The mark moves softly from one recording to the next.
-    val mark by animateColorAsState(SelectedRow.copy(alpha = if (selected) 1f else 0f), label = "selected")
-    // The swipes for a screen reader, which takes swiping for itself.
-    val starLabel = stringResource(if (note.starred) R.string.star_remove else R.string.star_add)
-    val deleteLabel = stringResource(R.string.delete)
-    SwipeRow(
-        note.starred, leaving, onDelete, onStar,
-        if (inPane) Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)) else Modifier.fillMaxWidth(),
+    val mark by animateColorAsState(if (selected) SelectedRow else MaterialTheme.colorScheme.surfaceContainer, label = "selected")
+    Row(
+        Modifier.fillMaxWidth().background(mark).clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            (if (inPane) Modifier.fillMaxWidth().background(mark) else Modifier.fillMaxWidth())
-                .clickable(enabled = leaving == RowLeaving.No, onClick = onOpen)
-                .semantics {
-                    customActions = listOf(
-                        CustomAccessibilityAction(starLabel) { onStar(); true },
-                        CustomAccessibilityAction(deleteLabel) { onDelete(); true },
-                    )
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (note.unread) {
+                    Box(Modifier.size(8.dp).background(Gold, CircleShape).semantics { contentDescription = unreadLabel })
+                    Spacer(Modifier.size(8.dp))
                 }
-                .padding(start = if (inPane) 4.dp else 8.dp, end = if (inPane) 12.dp else 20.dp, top = 11.dp, bottom = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.size(8.dp).background(if (note.unread) Gold else Color.Transparent, CircleShape)
-                    .then(if (note.unread) Modifier.semantics { contentDescription = unreadLabel } else Modifier),
-            )
-            Spacer(Modifier.size(8.dp))
-            Column(Modifier.weight(1f)) {
                 Text(
                     note.title,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (note.unread) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = if (note.unread) FontWeight.SemiBold else FontWeight.Medium,
                 )
-                Text(meta, Modifier.padding(top = 2.dp), style = small, color = muted)
-                if (!note.named && cloud) Text(stringResource(R.string.not_processed), style = small, color = muted)
-                note.error?.let { Text(if (note.noGeminiCredit) stringResource(R.string.credit_gemini_title) else it, style = small, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis) }
             }
-            // Only what needs attention gets an icon: a finished recording has none.
-            val waiting = cloud && note.cloud == CloudState.Pending
-            val failed = note.cloud == CloudState.Error
-            // Only set stars show here: a swipe to the right or the note's screen sets and removes them.
-            if (note.starred) {
-                Spacer(Modifier.size(8.dp))
-                Icon(Icons.Filled.Star, stringResource(R.string.starred), Modifier.size(18.dp), tint = Gold)
+            val error = note.error
+            when {
+                busy -> Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp, color = Gold)
+                    Spacer(Modifier.size(8.dp))
+                    Text(stringResource(R.string.transcribing), style = small, color = muted)
+                }
+                error != null -> Text(
+                    stringResource(if (note.noGeminiCredit) R.string.credit_gemini_title else R.string.transcription_failed),
+                    Modifier.padding(top = 2.dp), style = small, color = MaterialTheme.colorScheme.error,
+                )
+                note.preview.isNotEmpty() -> Text(note.preview, Modifier.padding(top = 2.dp), style = small, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                !note.named && cloud -> Text(stringResource(R.string.not_processed), Modifier.padding(top = 2.dp), style = small, color = muted)
             }
-            if (waiting || failed) Spacer(Modifier.size(if (note.starred) 12.dp else 8.dp))
-            if (waiting) Icon(Icons.Filled.Schedule, stringResource(R.string.cloud_pending), Modifier.size(18.dp), tint = muted)
-            if (failed) Icon(Icons.Filled.Warning, stringResource(R.string.cloud_error), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
+            Text(meta, Modifier.padding(top = 2.dp), style = small, color = muted)
+        }
+        if (note.starred) {
+            Spacer(Modifier.size(12.dp))
+            Icon(Icons.Filled.Star, stringResource(R.string.starred), Modifier.size(18.dp), tint = Gold)
         }
     }
 }

@@ -15,7 +15,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -31,16 +30,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import app.jotter.speech.LivePreview
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -64,13 +66,20 @@ import androidx.compose.ui.platform.LocalDensity
 import app.jotter.data.SettingsStore
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import app.jotter.R
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import app.jotter.audio.AudioPlayer
 import app.jotter.audio.Recorder
 import app.jotter.audio.RecordWarning
@@ -116,18 +125,6 @@ fun rememberRecordStarter(player: AudioPlayer): RecordStarter {
     }
 }
 
-/** The gold button under the list: starts a recording, or leads back to the one that is running. */
-@Composable
-fun RecordButton(recording: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    GoldButton(
-        icon = if (recording) Icons.Filled.GraphicEq else Icons.Filled.Mic,
-        description = stringResource(if (recording) R.string.recording else R.string.start_recording),
-        onClick = onClick,
-        modifier = modifier,
-        pulse = recording,
-    )
-}
-
 /** What went wrong with a recording, if anything: stays until confirmed or the next recording starts. */
 @Composable
 fun RecordNotices(denied: Boolean, modifier: Modifier = Modifier) {
@@ -166,6 +163,7 @@ fun RecordNotices(denied: Boolean, modifier: Modifier = Modifier) {
 @Composable
 fun RecordScreen() {
     val context = LocalContext.current
+    val view = LocalView.current
     val state by Recorder.state.collectAsState()
     val warning by Recorder.warning.collectAsState()
     var confirmDiscard by remember { mutableStateOf(false) }
@@ -187,7 +185,11 @@ fun RecordScreen() {
 
     // On a tablet the time, the level and the buttons stay together in the middle instead of spreading over the whole pane.
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-    Column(Modifier.fillMaxHeight().widthIn(max = 520.dp).fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxHeight().widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { confirmDiscard = true }, enabled = state.active) { Icon(Icons.Filled.Close, stringResource(R.string.discard)) }
+            Text(stringResource(R.string.record_title), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleLarge)
+        }
         Spacer(Modifier.weight(1f))
         Text(name, style = MaterialTheme.typography.bodyMedium, color = muted, textAlign = TextAlign.Center)
         Text(formatDuration(state.elapsedMs), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"))   // digits of one width: the time does not wobble
@@ -197,7 +199,7 @@ fun RecordScreen() {
             Spacer(Modifier.size(8.dp))
             Text(stringResource(if (state.paused) R.string.paused else R.string.recording), style = MaterialTheme.typography.bodyMedium, color = muted)
         }
-        Spacer(Modifier.weight(1f))
+        LivePreviewText(Modifier.weight(2f).fillMaxWidth().padding(vertical = 16.dp).clip(RoundedCornerShape(20.dp)))
         RecordNotices(denied = false)
         Levels(state.levels, state.levelCount)
         if (storageMinutes >= 0) {
@@ -214,16 +216,12 @@ fun RecordScreen() {
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RimButton(ImageVector.vectorResource(R.drawable.ic_delete_outline), stringResource(R.string.discard), state.active) { confirmDiscard = true }
-            GoldButton(
-                icon = if (state.paused) Icons.Filled.Mic else Icons.Filled.Pause,
-                description = stringResource(if (state.paused) R.string.resume else R.string.pause),
-                onClick = { Recorder.togglePause(context); if (warning == RecordWarning.Paused) Recorder.warning.value = null },
-                size = 80.dp,
-                pulse = state.active && !state.paused,
-                enabled = state.active,
-            )
-            RimButton(Icons.Filled.Check, stringResource(R.string.stop_recording), state.active) { Recorder.stop(context) }
+            SquareButton(
+                if (state.paused) Icons.Filled.Mic else Icons.Filled.Pause,
+                stringResource(if (state.paused) R.string.resume else R.string.pause),
+                MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface, state.active,
+            ) { view.tick(); Recorder.togglePause(context); if (warning == RecordWarning.Paused) Recorder.warning.value = null }
+            SquareButton(Icons.Filled.Check, stringResource(R.string.stop_recording), Gold, Color(0xFF231A05), state.active) { view.tick(); Recorder.stop(context) }
         }
     }
     }
@@ -239,16 +237,35 @@ fun RecordScreen() {
     }
 }
 
-/** The buttons beside the big one: a gold sign in a thin gold rim. */
+/**
+ * What is being said, while the live preview is on; it follows the newest words. Marked: where the speech model heard
+ * something else than Android.
+ */
 @Composable
-private fun RimButton(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
-    OutlinedIconButton(
-        onClick = onClick,
-        modifier = Modifier.size(56.dp).alpha(if (enabled) 1f else 0.38f),
-        enabled = enabled,
-        colors = IconButtonDefaults.outlinedIconButtonColors(contentColor = GoldText, disabledContentColor = GoldText),
-        border = BorderStroke(1.dp, Gold),
-    ) { Icon(icon, description) }
+private fun LivePreviewText(modifier: Modifier) {
+    val parts by LivePreview.state.collectAsState()
+    val mark = Gold.copy(alpha = 0.3f)
+    val scroll = rememberScrollState()
+    LaunchedEffect(parts, scroll.maxValue) { scroll.animateScrollTo(scroll.maxValue) }
+    Box(if (parts.isEmpty()) modifier else modifier.background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp), contentAlignment = Alignment.BottomCenter) {
+        val text = buildAnnotatedString {
+            for (part in parts) {
+                val other = part.other
+                if (other == null) append(part.text)
+                else withStyle(SpanStyle(background = mark)) { append(if (part.text.isEmpty()) other else if (other.isEmpty()) part.text else "${part.text} / $other") }
+                append(' ')
+            }
+        }
+        Text(text, Modifier.fillMaxWidth().verticalScroll(scroll), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+    }
+}
+
+/** The two big buttons under the level. */
+@Composable
+private fun SquareButton(icon: ImageVector, description: String, color: Color, content: Color, enabled: Boolean, onClick: () -> Unit) {
+    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(28.dp), color = color, contentColor = content, modifier = Modifier.size(84.dp).alpha(if (enabled) 1f else 0.38f)) {
+        Box(contentAlignment = Alignment.Center) { Icon(icon, description, Modifier.size(34.dp)) }
+    }
 }
 
 /** Gold and breathing while the microphone is live, grey while paused. */

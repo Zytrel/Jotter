@@ -25,6 +25,7 @@ import app.jotter.data.MicPreset
 import app.jotter.data.SettingsStore
 import app.jotter.data.WearInbox
 import app.jotter.data.WearProcessWorker
+import app.jotter.speech.LivePreview
 import app.jotter.widget.Widgets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -56,6 +57,7 @@ class RecordingService : Service() {
     private var muted = false
     private var silentTicks = 0
     private var pausedByCall = false
+    private var preview: LivePreview? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -128,6 +130,8 @@ class RecordingService : Service() {
             Recorder.warning.value = null
             Recorder.state.value = RecorderState(active = true, startedAt = System.currentTimeMillis())
             tick()
+            // Extra to the recording: whatever goes wrong with it, the recording runs on.
+            if (settings.livePreview) preview = runCatching { LivePreview.start(this, settings.language) }.getOrNull()
         } catch (e: Exception) {
             Log.w(TAG, "Cannot start recording: ${e.message}")
             Recorder.failed.value = true
@@ -244,13 +248,18 @@ class RecordingService : Service() {
     private fun togglePause() {
         val r = recorder ?: return
         val paused = Recorder.state.value.paused
-        runCatching { if (paused) r.resume() else r.pause() }.onSuccess { Recorder.state.update { it.copy(paused = !paused) } }
+        runCatching { if (paused) r.resume() else r.pause() }.onSuccess {
+            preview?.paused = !paused
+            Recorder.state.update { it.copy(paused = !paused) }
+        }
     }
 
     private fun finish(keep: Boolean) {
         val r = recorder ?: return
         recorder = null
         ticker?.cancel()
+        preview?.stop()
+        preview = null
         val startedAt = Recorder.state.value.startedAt
         val elapsed = Recorder.state.value.elapsedMs
         // stop() throws when nothing was captured yet; such a file is unusable.

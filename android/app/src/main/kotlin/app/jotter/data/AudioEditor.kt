@@ -4,11 +4,15 @@ import android.content.Context
 import app.jotter.R
 import app.jotter.audio.AudioCodec
 import app.jotter.audio.PcmFile
+import app.jotter.audio.PcmTrack
+import app.jotter.core.PcmSource
 import app.jotter.core.AudioAnalysis
 import app.jotter.core.AudioAnalyzer
 import app.jotter.core.AudioEditFilter
 import app.jotter.core.AudioFlags
 import app.jotter.core.AudioProps
+import app.jotter.core.Denoised
+import app.jotter.core.Loudness
 import app.jotter.core.LongAudio
 import app.jotter.core.PhantomText
 import app.jotter.core.SilenceTrim
@@ -17,8 +21,8 @@ import java.io.File
 import java.security.MessageDigest
 import org.json.JSONObject
 
-/** The three audio actions of the note view, as in the Windows app. */
-enum class AudioAction { Declick, Normalize, Trim }
+/** The audio actions of the note view; all but removing noise are those of the Windows app. */
+enum class AudioAction { Declick, Denoise, Normalize, Trim }
 
 /**
  * What Jotter did to one version of a recording (the "receipt" of the Windows app), kept by the SHA-256 of that version, so it
@@ -126,12 +130,14 @@ data class NoteAudio(val digest: String, val analysis: AudioAnalysis, val edit: 
     val normalized get() = edit?.flags?.normalized ?: (analysis.gain == 1.0)
     val trimmed get() = edit?.flags?.trimmed == true
     val declicked get() = edit?.flags?.declicked == true
+    val denoised get() = edit?.flags?.denoised == true
     /** Restore is only offered while the original really is there (backups can be pruned or deleted). */
     val canRestore get() = originalHere && edit?.flags?.any == true
 
     /** Whether the note view offers [action] as a link (not done yet and there is something to do). */
     fun offers(action: AudioAction) = when (action) {
         AudioAction.Declick -> !declicked && analysis.thumps > 0
+        AudioAction.Denoise -> !denoised
         AudioAction.Normalize -> !normalized
         AudioAction.Trim -> !trimmed && analysis.keep != null
     }
@@ -177,6 +183,7 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
         if (own == null && !other.any) return null
         val flags = AudioFlags(
             own?.flags?.normalized == true || other.normalized, own?.flags?.trimmed == true || other.trimmed, own?.flags?.declicked == true || other.declicked,
+            own?.flags?.denoised == true || other.denoised,
         )
         val origin = own?.originalDigest ?: theirs?.origin?.takeIf { other.any && it.isNotEmpty() }
         val original = own?.original ?: origin?.let { edits.backupOf(it) }
@@ -225,6 +232,12 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
     }
 
     /** Whether something in the recording could be a word ([PhantomText.hasSound]); true when it cannot be decoded. */
+    /** The decoded sound of a recording, for as long as [use] runs. */
+    fun <T> withSound(note: Note, use: (PcmSource) -> T): T = work().use { w ->
+        store.copyOut(note.audio, w.source)
+        use(AudioCodec.decode(w.source, w.pcm))
+    }
+
     fun hasSound(note: Note): Boolean = runCatching {
         work().use { w ->
             store.copyOut(note.audio, w.source)
@@ -269,11 +282,12 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
             val steps = AudioFlags(
                 normalized = action == AudioAction.Normalize, trimmed = action == AudioAction.Trim,
                 declicked = action == AudioAction.Declick || (declickSetting && !flags.declicked),
+                denoised = action == AudioAction.Denoise,
             )
             val a = prepare(w, edit, steps)
             // Each action changes only its own state: a trim keeps "normalized" even when it shifts the loudness.
             val normalized = action == AudioAction.Normalize || flags.normalized || (action == AudioAction.Trim && edit == null && a.analysis.gain == 1.0)
-            val next = AudioFlags(normalized, flags.trimmed || a.keep != null, flags.declicked || steps.declicked)
+            val next = AudioFlags(normalized, flags.trimmed || a.keep != null, flags.declicked || steps.declicked, flags.denoised || steps.denoised)
             commit(note, w, digest, a, edit, next, backup)
         }
     }
@@ -286,7 +300,7 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
      * user restored stays as it is, and so does one that could not be brought back afterwards.
      */
     fun autoProcess(note: Note, settings: JotterSettings, drive: SyncedAudio?, again: Boolean = false): Boolean {
-        if (!editable(note) || !(settings.declickAudio || settings.normalizeAudio || settings.trimSilence)) return false
+        if (!editable(note) || !(settings.declickAudio || settings.denoiseAudio || settings.normalizeAudio || settings.trimSilence)) return false
         val stamp = stampOf(note)
         if (!again && edits.seen(stamp)) return false
         work().use { w ->
@@ -297,15 +311,21 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
             if (again && (if (own != null) !own.flags.any && own.original != null else edits.backupOf(digest) != null)) return false
             val edit = editOf(digest, drive)
             val done = edit?.flags ?: AudioFlags()
-            val steps = AudioFlags(settings.normalizeAudio && !done.normalized, settings.trimSilence && !done.trimmed, settings.declickAudio && !done.declicked)
+            val steps = AudioFlags(
+                settings.normalizeAudio && !done.normalized, settings.trimSilence && !done.trimmed,
+                settings.declickAudio && !done.declicked, settings.denoiseAudio && !done.denoised,
+            )
             if (!steps.any) { edits.markSeen(stamp); return false }
             if (again && (if (edit == null || edit.pristine) !settings.backupOriginals else edit.originalDigest == null)) return false
             val a = prepare(w, edit, steps)
             // Repeating only what was done before would encode the same result once more.
-            if (again && !(steps.normalized && a.gain != 1.0 || steps.trimmed && a.keep != null || steps.declicked && a.thumps != null)) return false
+            if (again && !(steps.normalized && a.gain != 1.0 || steps.trimmed && a.keep != null || steps.declicked && a.thumps != null || steps.denoised)) return false
             // De-click counts as done once the recording was checked for thumps, also when there were none (as in the Windows
             // app): otherwise the note shows nothing about it after the processing ran.
-            val flags = AudioFlags(done.normalized || steps.normalized, done.trimmed || a.keep != null, done.declicked || steps.declicked)
+            val flags = AudioFlags(
+                done.normalized || steps.normalized, done.trimmed || a.keep != null,
+                done.declicked || steps.declicked, done.denoised || steps.denoised,
+            )
             val changed = commit(note, w, digest, a, edit, flags, settings.backupOriginals)
             edits.markSeen(stamp)
             return changed
@@ -313,7 +333,10 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
     }
 
     /** The decoded audio an edit starts from and what it does to it. */
-    private class Prepared(val pcm: PcmFile, val analysis: AudioAnalysis, val thumps: ThumpGains?, val gain: Double, val keep: Pair<Double, Double>?)
+    private class Prepared(
+        val pcm: PcmTrack, val analysis: AudioAnalysis, val thumps: ThumpGains?, val gain: Double, val keep: Pair<Double, Double>?,
+        val denoise: Boolean,
+    )
 
     /**
      * Decodes what the edit starts from and measures it: the untouched original when it is here (then everything done so far
@@ -323,17 +346,22 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
         val done = edit?.flags ?: AudioFlags()
         val original = if (done.any) originalOf(edit, w) else null
         val all = if (original == null) steps
-            else AudioFlags(steps.normalized || done.normalized, steps.trimmed || done.trimmed, steps.declicked || done.declicked)
+            else AudioFlags(
+                steps.normalized || done.normalized, steps.trimmed || done.trimmed,
+                steps.declicked || done.declicked, steps.denoised || done.denoised,
+            )
         val pcm = AudioCodec.decode(original ?: w.source, w.pcm) { false }
         val thumps = if (all.declicked) AudioAnalyzer.findThumps(pcm) else null
-        val a = AudioAnalyzer.analyze(pcm, thumps)!!
+        val sound = if (all.denoised) Denoised(pcm) else pcm
+        val maxGain = if (all.denoised || done.denoised) Loudness.MAX_GAIN_DENOISED else Loudness.MAX_GAIN
+        val a = AudioAnalyzer.analyze(sound, thumps, maxGain = maxGain)!!
         val keep = if (all.trimmed) a.keep else null
-        return Prepared(pcm, a, thumps, a.gainFor(all.normalized, keep != null), keep)
+        return Prepared(PcmTrack(sound, pcm.bitRate), a, thumps, a.gainFor(all.normalized, keep != null), keep, all.denoised)
     }
 
     /** Encodes the edit (if there is anything to change) and writes the receipt for the result. Returns whether the audio changed. */
     private fun commit(note: Note, w: Work, digest: String, a: Prepared, edit: AudioEdit?, flags: AudioFlags, backup: Boolean): Boolean {
-        if (a.thumps == null && a.gain == 1.0 && a.keep == null) {
+        if (!a.denoise && a.thumps == null && a.gain == 1.0 && a.keep == null) {
             // Nothing to encode (already at the target loudness, no thumps): only the state is recorded. The file is written
             // again unchanged, so a Drive sync notices it and uploads it with its new mark.
             val unchanged = edit == null || edit.pristine
@@ -341,7 +369,7 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
             if (flags != edit?.flags && flags.any) store.replaceAudio(note, w.source, previous = w.source)
             return false
         }
-        AudioCodec.encodeM4a(a.pcm, AudioEditFilter(a.pcm.channels, a.pcm.sampleRate, a.thumps, a.gain, a.keep), w.encoded)
+        AudioCodec.encodeM4a(a.pcm, AudioEditFilter(a.pcm.sound.channels, a.pcm.sound.sampleRate, a.thumps, a.gain, a.keep), w.encoded)
         // The first edit keeps the recording as it was made; later edits reuse that copy instead of saving an edited version.
         var original = edit?.original
         var originalDigest = edit?.originalDigest

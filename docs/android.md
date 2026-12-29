@@ -2,21 +2,53 @@ English | [Deutsch](android.de.md)
 
 # Jotter for Android (alpha)
 
-Native Kotlin app (Jetpack Compose) in [`android/`](../android). Mobile is cloud-only: recordings are sent to an online provider for transcription and titles, chosen separately (Groq, Google Gemini, OpenAI, Anthropic for titles only, AssemblyAI and Deepgram for transcription only, or a custom OpenAI-compatible endpoint). Debug builds only, signed with the shared public debug key in [`signing/`](../signing).
+Native Kotlin app (Jetpack Compose) in [`android/`](../android). Recordings are transcribed on the phone (see below) or sent to an online provider for transcription and titles, chosen separately (Groq, Google Gemini, OpenAI, Anthropic for titles only, AssemblyAI and Deepgram for transcription only, or a custom OpenAI-compatible endpoint). Debug builds only, signed with the shared public debug key in [`signing/`](../signing).
 
 ## What it does
 
-- Dark or light ("Theme" under Settings > Advanced and troubleshooting; a new installation follows the system). On tablets and a phone held sideways the list stays on the left and the note stands beside it. One list of notes grouped by date (Today, This week, ...) with title, date, duration and size, and search. A swipe to the left deletes a recording (with the same question as the delete button; starred ones are protected), a swipe to the right sets or removes its star. A gold record button opens the recording screen (pause, discard, save); recording continues with the screen off and a notification shows it and can stop it. Recordings are always AAC `.m4a`, in stereo when the microphone delivers it; the sound quality is chosen under Settings > Tuning (Medium: 44.1 kHz, 128 kbit/s).
-- The note screen has the transcript and a player with a waveform colored by loudness (play, 5 seconds back and forward, speed); share (title and transcript as text, for example to Google Keep, the audio file, or both; the app of the last share stands on top) and delete are at the top; a tap on the title renames the note.
+| Notes | One note | More menu | Recording |
+| --- | --- | --- | --- |
+| ![List of notes](screenshots/android-list.png) | ![Note with transcript and player](screenshots/android-note.png) | ![More menu of a note](screenshots/android-menu.png) | ![Recording screen](screenshots/android-record.png) |
+
+The screenshots show made-up demo notes.
+
+### List
+
+- Notes grouped by date (Today, Yesterday, ...) with title, the start of the transcript, time and duration. A search field, and filters for unread, starred and long recordings plus the sort order.
+- Swipe a note to the left to delete it (with **Undo**), to the right to star it. Pull the list down to refresh it. New, not yet opened notes show a gold dot.
+- Only the note that is being processed shows a spinner.
+- **Record** opens the recording screen (discard, pause, save). Recording continues with the screen off, and a notification shows it and can stop it.
+
+### Note
+
+- The transcript can be edited in place; a tap on the title renames the note.
+- The player has a waveform colored by loudness (play, 5 seconds back and forward, speed). Longer pauses in speech (1.5 s or more) have a blue background.
+- While a recording plays, the passage being heard is marked in the transcript. The mark is exact for transcripts made on the phone; otherwise the place is estimated.
+- The star is at the top; **More** has rename, re-transcribe, share (title and transcript as text, the audio file, or both; the app of the last share stands on top), info and delete.
+- For `.m4a` recordings: **De-click** (short, dull thumps such as the record button), **Remove noise** (steady hiss, hum or fans), **Normalize volume** and **Trim silence**. With the original kept, **Restore original recording** takes the changes back. Each step can also run by itself for new recordings (Settings, Processing). Removing noise exists on Android only.
+
+### Storage and files
+
+- Recordings are kept in the app's own storage, which other apps and a computer can reach through Android's file picker under "Jotter". An own folder can be chosen instead (Settings, Storage), and the recordings of a folder can be moved into the app.
+- Add audio files with the button at the top of the list, or share them to Jotter from another app. The originals stay where they are.
+- Recordings are always AAC `.m4a`, in stereo when the microphone delivers it; the sound quality is chosen under Settings > Tuning (Medium: 44.1 kHz, 128 kbit/s).
+- While the app is open it transcribes recordings that have no proper name yet, writes `<name>.txt` next to them and renames them to `YYYY-MM-DD HHmm (n) - Title.m4a` (the counter only appears from the second recording in a minute).
+- Recordings without speech are deleted. With **Back up originals** (default on) they are copied to `Backup/` first.
+
+### Other
+
+- Dark or light ("Theme" under Settings > Advanced and troubleshooting; a new installation follows the system). On tablets and a phone held sideways the list stays on the left and the note stands beside it.
 - Optional Google Drive sync, see [android-google-drive.md](android-google-drive.md).
-- You choose an audio folder (Storage Access Framework). While the app is open it transcribes recordings that have no proper name yet, writes `<name>.txt` next to them and renames them to `YYYY-MM-DD HHmm (n) - Title.m4a` (the counter only appears from the second recording in a minute).
-- New, not yet opened notes show a green dot. Open the transcript of a note to edit or re-transcribe it.
-- Recordings without speech are deleted. With **Back up originals** (default on) they are copied to `Backup/` in the audio folder first.
 - API keys are stored encrypted (Android Keystore). The key field stays empty and shows "Saved".
 - English by default, German available (system language or Android's per-app language setting).
 - Recordings from the Wear OS app arrive through the protocol in [wear-protocol.md](wear-protocol.md).
 
-Not yet: local transcription.
+## On the phone
+
+- **Transcribe on this phone** (Settings, Transcription; 64-bit phones): NVIDIA Parakeet v3 through sherpa-onnx. No audio is sent anywhere. With the cloud service switched on as well, only the text goes to the title provider. The model (about 670 MB) is downloaded on request from a fixed revision on Hugging Face and checked by SHA-256.
+- **Live preview while recording** (Android 13 or later with on-device speech recognition): Android writes along, Parakeet checks each phrase and differences are marked. The preview is not saved; the transcript is made from the recording afterwards. It uses a second microphone stream and never touches the recording itself.
+
+Not yet: titles from a model on the phone (without a cloud service a simple rule makes them).
 
 ## Build and install
 
@@ -25,7 +57,7 @@ There are no ready-made APKs in this repository; build the app from source. You 
 1. In the folder `android`, run `./gradlew :app:assembleDebug` (on Windows `.\gradlew.bat :app:assembleDebug`). The watch app is built the same way in the folder `wear`.
 2. The APK is then in `app/build/outputs/apk/debug/app-debug.apk`. Install it with `adb` as shown below, or copy it to the phone.
 3. If you open the copied APK on the phone, allow "Install unknown apps" for the app you opened it from.
-4. In Jotter: choose the audio folder, open the settings, pick a provider (Groq is free), enter its API key and save it.
+4. On the first start choose how to transcribe: on the phone (the model is downloaded), with a cloud service (then pick a provider in the settings, Groq is free, and enter its API key) or not at all.
 
 With `adb` over USB (developer mode on):
 

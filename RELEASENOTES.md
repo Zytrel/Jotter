@@ -6,6 +6,22 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
+## Unreleased
+
+### New
+
+- Android: transcription on the phone with Parakeet v3 (Settings, Transcription), after a download of about 670 MB.
+- Android: optional live preview of what is being said while recording.
+- Android: Recordings are kept in the app's own storage by default; choosing a folder is no longer needed. Existing recordings can be moved there from a folder.
+- Android: add audio files with a button in the list or by sharing them to Jotter from another app.
+- Android: the passage being played is marked in the transcript.
+- Android: longer pauses are shown in the waveform, and a transcript made on the phone starts a new paragraph after them.
+- Android: remove noise from a recording, with a button in the note or automatically for new recordings.
+
+### Changed
+
+- Android: a new look: cards in the list with the start of the text, filter chips, swipe to star or delete with "Undo", regrouped settings, a question about transcription at the first start, and screens that slide.
+
 ## 1.2.2-Alpha1 (2026-12-28)
 
 ### New

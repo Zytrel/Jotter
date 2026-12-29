@@ -18,13 +18,13 @@ interface PcmReader : Closeable {
     fun read(buffer: ShortArray): Int
 }
 
-/** What was done to a recording, as the letters of the Drive mark (fixed order): N normalized, T trimmed, D de-clicked. */
-data class AudioFlags(val normalized: Boolean = false, val trimmed: Boolean = false, val declicked: Boolean = false) {
-    val any get() = normalized || trimmed || declicked
-    val letters get() = (if (normalized) "N" else "") + (if (trimmed) "T" else "") + (if (declicked) "D" else "")
+/** What was done to a recording, as the letters of the Drive mark (fixed order): N normalized, T trimmed, D de-clicked, R noise removed (this app only). */
+data class AudioFlags(val normalized: Boolean = false, val trimmed: Boolean = false, val declicked: Boolean = false, val denoised: Boolean = false) {
+    val any get() = normalized || trimmed || declicked || denoised
+    val letters get() = (if (normalized) "N" else "") + (if (trimmed) "T" else "") + (if (declicked) "D" else "") + (if (denoised) "R" else "")
 
     companion object {
-        fun parse(letters: String) = AudioFlags('N' in letters, 'T' in letters, 'D' in letters)
+        fun parse(letters: String) = AudioFlags('N' in letters, 'T' in letters, 'D' in letters, 'R' in letters)
         /** The Drive property value shared with the Windows app: the letters, a colon and the SHA-256 (hex, upper case) of the edited file. */
         fun mark(flags: AudioFlags, sha256: String): String? = if (flags.any) flags.letters + ":" + sha256.uppercase() else null
     }
@@ -109,7 +109,9 @@ object AudioAnalyzer {
     }
 
     /** Gain and part to keep, measured as they will be after the [thumps] are turned down; null when [cancelled] says so. */
-    fun analyze(src: PcmSource, thumps: ThumpGains?, cancelled: () -> Boolean = { false }): AudioAnalysis? {
+    fun analyze(
+        src: PcmSource, thumps: ThumpGains?, cancelled: () -> Boolean = { false }, maxGain: Double = Loudness.MAX_GAIN,
+    ): AudioAnalysis? {
         val channels = max(1, src.channels)
         val windowFrames = max(1, (src.sampleRate * SilenceTrim.WINDOW).toInt())
         // Per window: the loudness of the loudest channel (for the trim), and the squares, sample count and peak of all channels (for the gain).
@@ -154,8 +156,8 @@ object AudioAnalyzer {
         val counts = samples.toIntArray()
         val pk = peaks.toFloatArray()
         return AudioAnalysis(
-            Loudness.speechGain(sq, counts, pk, keep, trimmed = false), keep, thumps?.count ?: 0,
-            gainTrimmed = Loudness.speechGain(sq, counts, pk, keep, trimmed = true),
+            Loudness.speechGain(sq, counts, pk, keep, trimmed = false, maxGain), keep, thumps?.count ?: 0,
+            gainTrimmed = Loudness.speechGain(sq, counts, pk, keep, trimmed = true, maxGain),
         )
     }
 }

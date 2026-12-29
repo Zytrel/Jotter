@@ -66,12 +66,13 @@ fun appVersion(context: Context): String = try {
 
 /** Logo, name and version, then links (homepage, the Windows app, license, issues) and credits. */
 @Composable
-fun AboutScreen() {
+fun AboutScreen(onReleaseNotes: () -> Unit) {
     val context = LocalContext.current
     val uri = LocalUriHandler.current
     val version = remember { appVersion(context) }
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp)) { Group { NavRow(stringResource(R.string.release_notes), stringResource(R.string.release_notes_summary), onClick = onReleaseNotes) } }
         Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Image(painterResource(R.drawable.ic_splash), null, Modifier.size(150.dp))
             Text("Jotter", fontFamily = SerifDisplay, fontSize = 34.sp, color = colors.onSurface)
@@ -111,6 +112,7 @@ fun AboutScreen() {
         Credit(stringResource(R.string.credit_author), "Zytrel")
         Credit("Newsreader", stringResource(R.string.credit_newsreader))
         Credit("Whisper", stringResource(R.string.credit_whisper))
+        Credit("Parakeet v3 (NVIDIA, CC BY 4.0), sherpa-onnx, ONNX Runtime", stringResource(R.string.credit_speech))
         Credit("Jetpack Compose, Kotlin, OkHttp", stringResource(R.string.credit_libraries))
         Spacer(Modifier.height(16.dp))
         Text(

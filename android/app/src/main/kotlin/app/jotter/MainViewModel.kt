@@ -32,6 +32,9 @@ import app.jotter.data.NoteAudio
 import app.jotter.data.JotterSettings
 import app.jotter.data.ListCache
 import app.jotter.data.MissingKeyException
+import app.jotter.data.MissingModelException
+import app.jotter.speech.ModelDownloadWorker
+import app.jotter.speech.ModelState
 import app.jotter.data.Note
 import app.jotter.data.NoteStore
 import app.jotter.data.Stars
@@ -75,6 +78,8 @@ data class NoteItem(val key: String, val title: String, val named: Boolean, val 
     val cloud: CloudState,
     /** Starred notes cannot be deleted. */
     val starred: Boolean = false,
+    /** How the transcript begins; empty until it is read. */
+    val preview: String = "",
 ) {
     /** The Google account behind the Gemini key is empty: explained in plain words instead of [error]. */
     val noGeminiCredit get() = error != null && CloudFailure.noGeminiCredit(error)
@@ -120,6 +125,8 @@ data class UiState(
     /** A one-off message for a snackbar (already worded, English: provider errors are not translated). */
     val message: String? = null,
     val folderLost: Boolean = false,
+    /** Recordings are being moved into the app's storage. */
+    val moving: Boolean = false,
     /** Contents of the "Recently deleted" folder; loaded when that screen opens. */
     val trash: List<TrashItem> = emptyList(),
     /** The open note's audio state (null while it is measured, or when it cannot be edited). */
@@ -128,6 +135,14 @@ data class UiState(
     val audioBusy: Boolean = false,
     /** "Delete old recordings" was switched on or its period shortened: the question before that counts. */
     val oldAsk: OldAsk? = null,
+    /** The speech model for transcription on the phone. */
+    val speech: ModelState = ModelState(),
+    /** The recording that is being transcribed right now. */
+    val processingKey: String? = null,
+    /** Deleted a moment ago and still to be brought back: what the "Undo" message is about. */
+    val pendingDelete: String? = null,
+    /** Not listed: recordings on their way out. */
+    val hidden: Set<String> = emptySet(),
 ) {
     val selected get() = notes.firstOrNull { it.key == selectedKey }
 
@@ -144,9 +159,19 @@ data class UiState(
      */
     val cloudReady get() = settings.useCloud && keyState != KeyState.Rejected &&
         (hasKey || (settings.provider == ApiProvider.CUSTOM && settings.customUrl.isNotBlank()))
+
+    /** Whether recordings can be transcribed, on the phone or by the cloud service. Everything about transcription hangs on this. */
+    val canTranscribe get() = if (settings.onDevice) speech.installed else cloudReady
 }
 
+/** How long a swiped recording can be brought back. */
+private const val UNDO_MS = 4000L
+private const val PREVIEW_CHARS = 120
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
+    /** Transcript beginnings by recording, each with the state of the file it was read from. */
+    private val previews = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
+
     private val settingsStore = SettingsStore(app)
     private val secrets = SecretStore(app)
     private val unread = UnreadTracker(app)
@@ -194,6 +219,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Whether the phone is online; drives the cloud icon in the list's top bar. */
     val online: StateFlow<Boolean> = Connectivity.online(app)
         .stateIn(viewModelScope, SharingStarted.Eagerly, Connectivity.isOnline(app))
+
+    init {
+        viewModelScope.launch {
+            ModelDownloadWorker.state(getApplication()).collect { speech ->
+                val before = _state.value.speech.installed
+                _state.update { it.copy(speech = speech) }
+                // The model has just arrived: what waited for it is transcribed now.
+                if (speech.installed && !before && _state.value.settings.onDevice) refresh(process = true)
+            }
+        }
+    }
 
     private val _refreshing = MutableStateFlow(false)
     /** True while a refresh started from the list (refresh button or pull) is scanning and syncing. */
@@ -285,7 +321,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 else -> CloudState.Pending
             },
             starred = stars.isStarred(baseName),
+            preview = previews[baseName]?.second.orEmpty(),
         )
+    }
+
+    /** Reads what changed; true when the list has something new to show. */
+    private fun readPreviews(store: NoteStore, notes: List<Note>): Boolean {
+        var changed = false
+        for (note in notes) {
+            val file = note.transcript ?: run { changed = previews.remove(note.baseName) != null || changed; null } ?: continue
+            val stamp = "${file.lastModified()}-${file.length()}"
+            if (previews[note.baseName]?.first == stamp) continue
+            val text = runCatching { store.readTranscript(note) }.getOrNull() ?: continue
+            previews[note.baseName] = stamp to text.trim().replace(Regex("\\s+"), " ").take(PREVIEW_CHARS)
+            changed = true
+        }
+        return changed
     }
 
     private fun store(): NoteStore? {
@@ -367,7 +418,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // run: here it would get its title without its audio having been processed.
                 val scope = RunScope(all.map { it.baseName })
                 if (process && autoProcess(store, leave)) worked = true
-                if (process && _state.value.cloudReady) {
+                if (process && _state.value.canTranscribe) {
                     silent.keepOnly(all)
                     fun pending() = all.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && !knownSilent(it) }
                     // A recording that went to Drive unfinished (the service was away then) may have got its title and transcript from
@@ -478,19 +529,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun autoProcess(store: NoteStore, waiting: Set<String>): Boolean {
         val s = _state.value.settings
-        if (!(s.declickAudio || s.normalizeAudio || s.trimSilence)) return false
+        if (!(s.declickAudio || s.denoiseAudio || s.normalizeAudio || s.trimSilence)) return false
         val pending = all.filter { !it.named && AudioEditor.editable(it) && it.baseName !in waiting }
         if (pending.isEmpty()) return false
         val editor = AudioEditor(getApplication(), store)
         var changed = false
         pending.forEachIndexed { i, note ->
-            _state.update { it.copy(status = Status.Working(i, pending.size)) }
+            _state.update { it.copy(status = Status.Working(i, pending.size), processingKey = note.baseName) }
             withContext(Dispatchers.IO) {
                 runCatching { if (editor.autoProcess(note, s, drive.state.value.audio[note.fileName])) changed = true }
                     .onFailure { android.util.Log.w("Jotter", "Processing ${note.fileName} failed: ${it.message}") }
             }
         }
-        _state.update { it.copy(status = Status.Idle) }
+        _state.update { it.copy(status = Status.Idle, processingKey = null) }
         if (changed) {
             readNotes(store)
             publish(all)
@@ -530,6 +581,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Returns why the cloud service could not be used, or null. */
     private suspend fun runOne(store: NoteStore, pipeline: Pipeline, note: Note, allowDelete: Boolean, renameToTitle: Boolean = true): CloudFailure? {
+        _state.update { it.copy(processingKey = note.baseName) }
         try {
             val outcome = withContext(Dispatchers.IO) { pipeline.process(store, note, allowDelete, renameToTitle) }
             errors.remove(note.baseName)
@@ -541,12 +593,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
+        } catch (e: MissingModelException) {
+            errors.remove(note.baseName)
         } catch (e: MissingKeyException) {
             // Not an error to shout about: the list just shows "Not processed yet"; the hint lives in Settings and the detail view.
             errors.remove(note.baseName)
         } catch (e: Exception) {
             errors[note.baseName] = e.message ?: e.javaClass.simpleName
-            return CloudFailure.of(e)
+            // Nothing that failed on the phone itself gets better with a connection.
+            return if (_state.value.settings.onDevice) null else CloudFailure.of(e)
+        } finally {
+            _state.update { it.copy(processingKey = null) }
         }
         return null
     }
@@ -591,6 +648,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) { chunk.forEach { info.read(it) } }
                 publishItems(notes)
             }
+            val store = store() ?: return@launch
+            if (withContext(Dispatchers.IO) { readPreviews(store, notes) }) publishItems(notes)
         }
     }
 
@@ -770,6 +829,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     runCatching {
                         val files = store() ?: return@runCatching null
                         val before = runCatching { files.transcriptBytes(note.transcript) }.getOrNull()
+                        if (before != null) app.jotter.data.Timings.move(getApplication(), String(before, Charsets.UTF_8), text)
                         files.writeTranscript(note.baseName, note.transcript, text).also {
                             if (before != null) TranscriptSources(getApplication()).move(
                                 TranscriptSources.key(note.baseName, before), TranscriptSources.key(note.baseName, text.toByteArray(Charsets.UTF_8)))
@@ -790,18 +850,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val saveLock = Mutex()
 
     fun retranscribe() {
-        if (!_state.value.cloudReady) return
+        if (!_state.value.canTranscribe) return
         val key = _state.value.selectedKey ?: return
         val note = all.firstOrNull { it.baseName == key } ?: return
         val store = store() ?: return
         if (job?.isActive == true) return
         job = viewModelScope.launch {
             lock.withLock {
-                _state.update { it.copy(status = Status.Working(0, 1)) }
+                _state.update { it.copy(status = Status.Working(0, 1), processingKey = key) }
                 val s = _state.value.settings
                 // What the Processing settings ask for and this recording has not had yet comes first, as for a new recording.
                 var current = note
-                if ((s.declickAudio || s.normalizeAudio || s.trimSilence) && AudioEditor.editable(note)) {
+                if ((s.declickAudio || s.denoiseAudio || s.normalizeAudio || s.trimSilence) && AudioEditor.editable(note)) {
                     player.release()   // the player lets go of the file while it is rewritten; it is loaded again below
                     val changed = withContext(Dispatchers.IO) {
                         runCatching { AudioEditor(getApplication(), store).autoProcess(note, s, drive.state.value.audio[note.fileName], again = true) }
@@ -854,12 +914,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** The notes being deleted right now: without the question, a second tap on the bin can come before the note is gone. */
     private val deleting = mutableSetOf<String>()
 
-    /** [onFailed] when the note stays, for whatever reason: the list then brings back the row that was swiped away. */
-    fun delete(key: String, onFailed: () -> Unit = {}) {
-        val note = all.firstOrNull { it.baseName == key } ?: return onFailed()
-        if (stars.isStarred(key)) { showStarredHint(); return onFailed() }
-        val store = store() ?: return onFailed()
-        if (!deleting.add(key)) return onFailed()
+    fun delete(key: String) {
+        fun show() = _state.update { it.copy(hidden = it.hidden - key) }
+        val note = all.firstOrNull { it.baseName == key } ?: run { show(); return }
+        if (stars.isStarred(key)) { show(); showStarredHint(); return }
+        val store = store() ?: run { show(); return }
+        if (!deleting.add(key)) return
         if (player.state.value.key == key) player.release()
         val toTrash = _state.value.settings.trash
         viewModelScope.launch {
@@ -869,7 +929,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (failure != null) {
                     _state.update { it.copy(message = text(R.string.error_delete, failure.message)) }
-                    onFailed()
                 }
                 if (_state.value.selectedKey == key) select(null)
                 readNotes(store)
@@ -879,7 +938,61 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 driveSync()
             } finally {
                 deleting -= key
+                show()
             }
+        }
+    }
+
+    private var pendingJob: Job? = null
+
+    /** Deletes after a moment, in which [undoDelete] keeps the recording. */
+    fun swipeDelete(key: String) {
+        if (stars.isStarred(key)) { showStarredHint(); return }
+        commitDelete()
+        if (_state.value.selectedKey == key) select(null)
+        if (player.state.value.key == key) player.release()
+        _state.update { it.copy(pendingDelete = key, hidden = it.hidden + key) }
+        pendingJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(UNDO_MS)
+            commitDelete()
+        }
+    }
+
+    private fun commitDelete() {
+        val key = _state.value.pendingDelete ?: return
+        pendingJob?.cancel()
+        _state.update { it.copy(pendingDelete = null) }
+        delete(key)
+    }
+
+    fun undoDelete() {
+        val key = _state.value.pendingDelete ?: return
+        pendingJob?.cancel()
+        _state.update { it.copy(pendingDelete = null, hidden = it.hidden - key) }
+    }
+
+    /** Copies audio files from elsewhere into the folder; a single one is opened afterwards. */
+    fun importAudio(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val store = store() ?: run { _state.update { it.copy(message = text(R.string.import_failed, text(R.string.folder_lost))) }; return }
+        viewModelScope.launch {
+            _state.update { it.copy(message = text(R.string.importing)) }
+            val results = withContext(Dispatchers.IO) {
+                uris.map { uri -> runCatching { app.jotter.data.AudioImport.add(getApplication(), store, uri) } }
+            }
+            val added = results.mapNotNull { it.getOrNull() }
+            val failed = results.firstNotNullOfOrNull { it.exceptionOrNull() }
+            if (added.isNotEmpty()) {
+                readNotes(store)
+                withContext(Dispatchers.IO) { unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
+                publish(all)
+                added.singleOrNull()?.let { launch.value = Launch.Open(it) }
+            }
+            _state.update {
+                it.copy(message = if (failed != null) text(R.string.import_failed, failed.message.orEmpty())
+                    else getApplication<Application>().resources.getQuantityString(R.plurals.imported, added.size, added.size))
+            }
+            if (added.isNotEmpty()) refresh(process = true)
         }
     }
 
@@ -1044,6 +1157,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- settings ---
 
+    /** Moves the recordings of the folder [from] into the app's storage, which becomes the audio folder. */
+    fun moveToAppStorage(from: String) {
+        val to = app.jotter.data.AppStorage.uri(getApplication())
+        if (from == to || _state.value.moving) return
+        _state.update { it.copy(moving = true) }
+        viewModelScope.launch {
+            val result = lock.withLock {
+                player.release()
+                withContext(Dispatchers.IO) { runCatching { app.jotter.data.FolderMove.move(getApplication(), from, to) } }
+            }
+            // After a failure the folder in use stays: the recordings not moved yet are still in it.
+            result.onSuccess { done ->
+                if (_state.value.settings.folderUri != to) updateSettings { it.copy(folderUri = to) }
+                _state.update { it.copy(message = text(R.string.move_done, done.moved, done.left)) }
+            }.onFailure { e -> _state.update { it.copy(message = text(R.string.move_failed, e.message)) } }
+            _state.update { it.copy(moving = false) }
+            refresh(process = true)
+        }
+    }
+
+    fun useAppStorage() {
+        updateSettings { it.copy(folderUri = app.jotter.data.AppStorage.uri(getApplication())) }
+        refresh(process = true)
+    }
+
     fun chooseFolder(uri: Uri) {
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         getApplication<Application>().contentResolver.takePersistableUriPermission(uri, flags)
@@ -1116,11 +1254,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         _state.update { it.copy(settings = next) }
         if (next.folderUri != before.folderUri) _state.update { it.copy(notes = emptyList(), folderSince = System.currentTimeMillis()) }
+        if (next.onDevice != before.onDevice) refresh(process = true)
         when {
             next.useCloud != before.useCloud || next.provider != before.provider -> checkCloud(thenProcess = true)
             next.textProvider != before.textProvider -> checkProvider(next.textProvider)
             next.customUrl != before.customUrl -> checkProvider(ApiProvider.CUSTOM, thenProcess = true)
         }
+    }
+
+    fun downloadSpeechModel() = ModelDownloadWorker.start(getApplication())
+
+    fun cancelSpeechModel() = ModelDownloadWorker.cancel(getApplication())
+
+    fun deleteSpeechModel() {
+        ModelDownloadWorker.delete(getApplication())
+        _state.update { it.copy(speech = ModelState()) }
     }
 
     fun saveKey(provider: ApiProvider, key: String) {

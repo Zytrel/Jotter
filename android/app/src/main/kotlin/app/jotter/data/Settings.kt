@@ -10,10 +10,14 @@ import app.jotter.core.BackupPrune
 import app.jotter.core.CloudChoice
 
 data class JotterSettings(
-    /** Persisted tree URI of the audio folder (Storage Access Framework); empty = not chosen. */
+    /** Persisted tree URI of the audio folder (Storage Access Framework); the app's own storage ([AppStorage]) by default. */
     val folderUri: String = "",
     /** Send recordings to the provider for transcription and titles; off = the app only records, plays and syncs. */
     val useCloud: Boolean = false,
+    /** Transcribe on this phone with the speech model: the audio then goes to no service; [useCloud] only adds AI titles. */
+    val onDevice: Boolean = false,
+    /** Show what is being said while recording (Android's recognizer, checked by the speech model when it is there). */
+    val livePreview: Boolean = false,
     /** Who transcribes, and who writes the titles (and repairs capitals); each may be another provider with its own key. */
     val provider: ApiProvider = ApiProvider.GROQ,
     val textProvider: ApiProvider = ApiProvider.GROQ,
@@ -52,6 +56,8 @@ data class JotterSettings(
     val declickAudio: Boolean = false,
     /** Bring the volume to an even level. */
     val normalizeAudio: Boolean = false,
+    /** Take steady background noise out of new recordings. */
+    val denoiseAudio: Boolean = false,
     /** Cut silence at the start and end. */
     val trimSilence: Boolean = false,
 
@@ -148,14 +154,16 @@ enum class SoundQuality(val id: String, val sampleRate: Int, val bitRate: Int) {
 private const val LEVELS = 2
 
 /** Plain settings in SharedPreferences. Never holds an API key. */
-class SettingsStore(context: Context) {
+class SettingsStore(private val context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("jotter_settings", Context.MODE_PRIVATE)
 
     fun load(): JotterSettings = load(CloudChoice.read { prefs.getString(it, null) })
 
     private fun load(cloud: CloudChoice) = JotterSettings(
-        folderUri = prefs.getString("folderUri", "") ?: "",
+        folderUri = prefs.getString("folderUri", "").orEmpty().ifEmpty { AppStorage.uri(context) },
         useCloud = prefs.getBoolean("useCloud", false),
+        onDevice = prefs.getBoolean("onDevice", false),
+        livePreview = prefs.getBoolean("livePreview", false),
         provider = cloud.provider,
         textProvider = cloud.textProvider,
         customUrl = prefs.getString("customUrl", "") ?: "",
@@ -175,6 +183,7 @@ class SettingsStore(context: Context) {
         else prefs.getInt("bitRate", SoundQuality.Medium.bitRate).takeIf { it in BIT_RATES } ?: SoundQuality.Medium.bitRate,
         declickAudio = prefs.getBoolean("declickAudio", false),
         normalizeAudio = prefs.getBoolean("normalizeAudio", false),
+        denoiseAudio = prefs.getBoolean("denoiseAudio", false),
         trimSilence = prefs.getBoolean("trimSilence", false),
         trash = prefs.getBoolean("trash", true),
         trashDays = prefs.getInt("trashDays", 30).coerceIn(1, 365),
@@ -214,6 +223,8 @@ class SettingsStore(context: Context) {
         prefs.edit()
             .putString("folderUri", s.folderUri)
             .putBoolean("useCloud", s.useCloud)
+            .putBoolean("onDevice", s.onDevice)
+            .putBoolean("livePreview", s.livePreview)
             .apply { CloudChoice(s.provider, s.textProvider, s.transcribeModels, s.textModels).write().forEach { (name, value) -> putString(name, value) } }   // null removes
             .putString("customUrl", s.customUrl)
             .putString("language", s.language)
@@ -230,6 +241,7 @@ class SettingsStore(context: Context) {
             .remove("format")   // recordings were AAC or Opus once; they are always .m4a now
             .putBoolean("declickAudio", s.declickAudio)
             .putBoolean("normalizeAudio", s.normalizeAudio)
+            .putBoolean("denoiseAudio", s.denoiseAudio)
             .putBoolean("trimSilence", s.trimSilence)
             .putBoolean("trash", s.trash)
             .putInt("trashDays", s.trashDays)

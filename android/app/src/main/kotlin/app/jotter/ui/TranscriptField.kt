@@ -49,12 +49,15 @@ private class TranscriptText(text: String) {
     var pressed by mutableStateOf<UnclearPassage?>(null)
 
     /** Where a passage is drawn, line by line, in the text (not scrolled). Empty while the text is not laid out. */
-    fun areas(passage: UnclearPassage): List<Rect> {
+    fun areas(passage: UnclearPassage): List<Rect> = areas(passage.start, passage.end)
+
+    fun areas(from: Int, to: Int): List<Rect> {
         val laidOut = laidOut() ?: return emptyList()
         val text = laidOut.layoutInput.text.text
-        return (laidOut.getLineForOffset(passage.start)..laidOut.getLineForOffset(passage.end - 1)).mapNotNull { line ->
-            val start = maxOf(passage.start, laidOut.getLineStart(line))
-            var end = minOf(passage.end, laidOut.getLineEnd(line))
+        if (from < 0 || to > text.length || from >= to) return emptyList()
+        return (laidOut.getLineForOffset(from)..laidOut.getLineForOffset(to - 1)).mapNotNull { line ->
+            val start = maxOf(from, laidOut.getLineStart(line))
+            var end = minOf(to, laidOut.getLineEnd(line))
             while (end > start && text[end - 1].isWhitespace()) end--   // the space a line wraps at
             if (end <= start) return@mapNotNull null
             val left = laidOut.getBoundingBox(start).left
@@ -89,7 +92,11 @@ private class TranscriptText(text: String) {
  * correction and removes the mark, without opening the keyboard. Everywhere else it is a normal text field.
  */
 @Composable
-fun TranscriptField(text: String, onEdit: (String) -> Unit, noteKey: String?, style: TextStyle, label: String, modifier: Modifier = Modifier) {
+fun TranscriptField(
+    text: String, onEdit: (String) -> Unit, noteKey: String?, style: TextStyle, label: String, modifier: Modifier = Modifier,
+    /** The passage that is heard right now: marked, and scrolled into view when it changes. */
+    follow: IntRange? = null,
+) {
     val transcript = remember(noteKey) { TranscriptText(text) }
     val edited by rememberUpdatedState(onEdit)
     // Another text from outside (read from the file, a new version from Drive, discarded edits).
@@ -105,6 +112,15 @@ fun TranscriptField(text: String, onEdit: (String) -> Unit, noteKey: String?, st
         }
     }
     val gold = Gold
+    LaunchedEffect(transcript, follow) {
+        val areas = follow?.let { transcript.areas(it.first, it.last + 1) }.orEmpty()
+        val first = areas.firstOrNull() ?: return@LaunchedEffect
+        val view = transcript.scroll.viewportSize
+        if (first.top < transcript.scroll.value || areas.last().bottom > transcript.scroll.value + view) {
+            transcript.scroll.animateScrollTo((first.top - view / 4).toInt().coerceAtLeast(0))
+        }
+    }
+    val heard by rememberUpdatedState(follow)
     BasicTextField(
         state = transcript.field,
         modifier = modifier
@@ -130,6 +146,13 @@ fun TranscriptField(text: String, onEdit: (String) -> Unit, noteKey: String?, st
                 }
             }
             .drawBehind {
+                heard?.let { range ->
+                    clipRect {
+                        for (area in transcript.areas(range.first, range.last + 1)) {
+                            drawRoundRect(gold.copy(alpha = 0.28f), Offset(area.left - 2.dp.toPx(), area.top - transcript.scroll.value), Size(area.width + 4.dp.toPx(), area.height), CornerRadius(4.dp.toPx()))
+                        }
+                    }
+                }
                 if (transcript.passages.second.isEmpty()) return@drawBehind
                 val dot = 2.dp.toPx()
                 val dots = PathEffect.dashPathEffect(floatArrayOf(0.01f, 2 * dot))

@@ -130,6 +130,10 @@ fun JotterTheme(theme: String = AppTheme.DARK, content: @Composable () -> Unit) 
         outlineVariant = p.line,
         error = p.danger,
         onError = p.bg,
+        // The message bar at the bottom: the other theme's page and ink, its action in gold.
+        inverseSurface = p.ink,
+        inverseOnSurface = p.bg,
+        inversePrimary = if (light < 0.5f) Light.accent else Dark.accent,
     )
     // Menus and text fields get the rounder corners of the desktop app.
     val shapes = Shapes(extraSmall = RoundedCornerShape(10.dp))

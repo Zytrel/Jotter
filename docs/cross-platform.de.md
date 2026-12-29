@@ -7,7 +7,7 @@ Stand: Phase 0 (Fundament) ist erledigt; der Android-Prototyp und der Wear-OS-Re
 ## Ziele und Entscheidungen
 
 - Reihenfolge der Plattformen: Android, Wear OS, Linux (Linux kann vorrücken, weil es nach Phase 0 fast von selbst entsteht). Apple-Plattformen (macOS, iOS) werden bewusst nicht unterstützt: geschlossene Ökosysteme.
-- **Mobil ist vorerst nur Cloud**: kein lokales Whisper oder LLM auf Handys. Transkription und Titel nutzen die optionalen API-Backends.
+- **Mobil**: Transkription auf dem Handy mit Parakeet v3 oder über die optionalen API-Backends; kein LLM auf Handys, Titel kommen von den API-Backends oder einer Regel.
 - Das Verhalten bleibt überall identisch: Dateinamenformat `JJJJ-MM-TT 0902 (n) - Titel` (bis Dezember 2026 mit einem "h" nach der Uhrzeit; solche Namen werden weiterhin gelesen), die Zählerregel, Re-transcribe benennt um, Statuslichter CPU, GPU, Cloud.
 - Code, Kommentare und Dateinamen sind englisch; die Oberfläche ist Englisch/Deutsch (Standard Englisch).
 

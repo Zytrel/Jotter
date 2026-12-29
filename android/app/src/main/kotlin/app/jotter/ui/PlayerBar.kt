@@ -10,7 +10,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import kotlin.math.abs
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -64,6 +66,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.jotter.R
+import androidx.compose.foundation.shape.RoundedCornerShape
 import app.jotter.audio.AudioPlayer
 import app.jotter.core.WaveMotion
 import app.jotter.core.Panes
@@ -143,7 +146,7 @@ fun PlayerBar(player: AudioPlayer, working: Boolean = false) {
             enabled = loaded,
         )
     }
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding()) {
             if (maxWidth >= Panes.PLAYER_ROW_FROM.dp) {
                 // Wide enough (tablet): everything in one row, as in the Windows app.
@@ -177,6 +180,9 @@ fun PlayerBar(player: AudioPlayer, working: Boolean = false) {
         }
     }
 }
+
+/** Blue, apart from the gold and grey of the bars. */
+private val PauseBand = Color(0x665B8FD6)
 
 private fun speedText(speed: Float) = speed.toString().removeSuffix(".0") + "x"
 
@@ -225,6 +231,23 @@ private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSe
         val g = grow.value
         val moving = ripple.value
         val at = phase?.value ?: 0f
+        // A band behind the bars where nobody speaks.
+        val paused = BooleanArray(bars) { i ->
+            peaks != null && peaks.isNotEmpty() && peaks[((i + 0.5f) * peaks.size / bars).toInt().coerceIn(0, peaks.size - 1)] < 0f
+        }
+        var start = 0
+        while (start < bars) {
+            if (!paused[start]) { start++; continue }
+            var end = start
+            while (end < bars && paused[end]) end++
+            drawRoundRect(
+                color = PauseBand, alpha = g,
+                topLeft = Offset(start * (barWidth + gap), size.height * 0.2f),
+                size = Size((end - start) * (barWidth + gap) - gap, size.height * 0.6f),
+                cornerRadius = CornerRadius(4.dp.toPx()),
+            )
+            start = end
+        }
         for (i in 0 until bars) {
             var level = 0.12f
             var loudness = 0f
@@ -233,7 +256,7 @@ private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSe
                 val from = i * peaks.size / bars
                 val to = maxOf(from + 1, (i + 1) * peaks.size / bars)
                 var max = 0f
-                for (k in from until minOf(to, peaks.size)) if (peaks[k] > max) max = peaks[k]
+                for (k in from until minOf(to, peaks.size)) max = maxOf(max, abs(peaks[k]))
                 level = 0.12f + (maxOf(0.06f, max) - 0.12f) * g
                 loudness = max.coerceIn(0f, 1f) * g
             }

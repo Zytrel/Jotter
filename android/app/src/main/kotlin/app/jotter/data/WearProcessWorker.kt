@@ -19,6 +19,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import app.jotter.R
 import app.jotter.cloud.Connectivity
+import app.jotter.speech.LocalSpeech
 import app.jotter.core.ApiProvider
 import app.jotter.core.CloudFailure
 import app.jotter.core.OutageWatch
@@ -88,7 +89,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             // A recording that is stored while this run is busy gets a run of its own right after it.
             val scope = RunScope(notes.map { it.baseName })
 
-            if (settings.declickAudio || settings.normalizeAudio || settings.trimSilence) {
+            if (settings.declickAudio || settings.denoiseAudio || settings.normalizeAudio || settings.trimSilence) {
                 val editor = AudioEditor(app, store)
                 val drive = DriveManager.get(app)
                 notes.filter { !it.named && AudioEditor.editable(it) && it.baseName !in leave }.forEach { note ->
@@ -101,12 +102,13 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             var looked = false   // Drive was synced a moment ago and nothing was changed since
             val secrets = SecretStore(app)
             val askable = if (settings.provider == ApiProvider.CUSTOM) settings.customUrl.isNotBlank() else secrets.hasKey(settings.provider)
-            if (settings.useCloud && askable) {
+            val local = settings.onDevice
+            if (if (local) LocalSpeech.installed(app) else settings.useCloud && askable) {
                 val silent = SilentNotes(app).apply { keepOnly(notes) }
                 var pending = notes.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && it !in silent }
-                val online = pending.isEmpty() || Connectivity.isOnline(app)
+                val online = local || pending.isEmpty() || Connectivity.isOnline(app)
                 val cloud = DriveManager.get(app)
-                if (pending.isNotEmpty() && online && cloud.enabled && cloud.known().let { known -> pending.any { it.fileName in known } }) {
+                if (pending.isNotEmpty() && Connectivity.isOnline(app) && cloud.enabled && cloud.known().let { known -> pending.any { it.fileName in known } }) {
                     // A recording that went to Drive unfinished (the service was away then) may have got its title and transcript from
                     // another device meanwhile: look there first, so it is neither transcribed a second time nor left with two names.
                     cloud.sync(store, settings.trash, settings.keepsOriginalsInDrive)
@@ -134,7 +136,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                             throw e
                         } catch (e: Exception) {
                             android.util.Log.w(TAG, "Transcribing ${note.fileName} failed: ${e.message}")   // the note shows as not processed
-                            CloudFailure.of(e)
+                            if (local) null else CloudFailure.of(e)
                         }
                         if (why?.passes == true) failure = why
                         if (outage.endsRun(why)) break   // the service cannot be reached: the rest waits for the retry

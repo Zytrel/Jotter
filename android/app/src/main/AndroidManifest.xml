@@ -15,6 +15,10 @@
 
     <!-- Lets Jotter see the apps a note can be shared with: name and icon of the last one stand in the share menu. -->
     <queries>
+        <!-- The recognizer on the device, for the live preview while recording. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="text/plain" />
@@ -38,6 +42,7 @@
         <activity
             android:name=".MainActivity"
             android:configChanges="uiMode"
+            android:launchMode="singleTask"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -49,6 +54,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="jotter" android:host="open" />
+            </intent-filter>
+            <!-- "Share" of audio files from other apps (a voice message, a file manager). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="application/ogg" />
             </intent-filter>
         </activity>
 
@@ -135,5 +148,16 @@
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/jotter/dropped/v1" />
             </intent-filter>
         </service>
+        <!-- The app's own storage as a document folder, the default place for recordings. -->
+        <provider
+            android:name=".data.AppStorage"
+            android:authorities="${applicationId}.notes"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
     </application>
 </manifest>
