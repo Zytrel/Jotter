@@ -6,6 +6,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <!-- What the benchmark lets the speech models hear; where it comes from is in THIRD-PARTY-NOTICES.md. -->
+    <EmbeddedResource Include="Assets\benchmark-de.wav" LogicalName="benchmark-de.wav" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Jotter.Core\Jotter.Core.csproj" />
     <PackageReference Include="LLamaSharp" Version="0.25.0" />
     <PackageReference Include="LLamaSharp.Backend.Vulkan" Version="0.25.0" />

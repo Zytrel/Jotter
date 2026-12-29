@@ -1,4 +1,5 @@
 using Jotter.Core;
+using Jotter.Local;
 
 namespace Jotter.Desktop;
 
@@ -125,7 +126,7 @@ public sealed partial class MainPresenter
     }
 
     bool plannedGpu;   // set when the services are created: the device the local speech model will use
-    bool SmallCard => Gpu?.VramMb < 6000;   // too small for the speech model and the text model together
+    bool SmallCard => !WhisperModels.FitsWithTextModel(PlannedWhisper().Model, Gpu?.VramMb);   // too small for the speech model and the text model together
     volatile Task? cardFreed;      // a replaced text model letting go of the card
     bool timingsChanged;           // measured text model times wait to be saved with the settings
     volatile bool loadTextAhead;   // set there too: the local text model is on the CPU and has a title to make after each transcript
@@ -219,7 +220,7 @@ public sealed partial class MainPresenter
         var driveBefore = settings.Drive.Usable ? settings.Drive.FolderId : "";   // the Drive dialog saves its settings at once, so the old folder has to be noted before
         var oldRuleBefore = OldRuleHere;
         var docsBefore = settings.Drive.DocsAt;
-        var request = new SettingsRequest(settings, ModelsDir, ModelUse, update, channel => CheckUpdatesAsync(manual: true, channel), SaveDriveNow, openDrive, openOnline);
+        var request = new SettingsRequest(settings, ModelsDir, ModelUse, update, channel => CheckUpdatesAsync(manual: true, channel), SaveDriveNow, openDrive, openOnline) { Benchmark = BenchmarkAsync };
         // The window may delete or replace model files: release the loaded models first (they are loaded again at the next run).
         if (!scanning) DisposeModels();
         Settings? r;

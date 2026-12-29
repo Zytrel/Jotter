@@ -59,6 +59,6 @@ public class ParakeetTests
     }
 
     [Fact] public void Model_files_keep_their_names()   // a new name would download gigabytes again
-        => Assert.Equal(["ggml-Tiny.bin", "ggml-Base.bin", "ggml-Small.bin", "ggml-Medium.bin", "ggml-LargeV3Turbo.bin", "ggml-ParakeetV3.bin"],
+        => Assert.Equal(["ggml-Tiny.bin", "ggml-Base.bin", "ggml-Small.bin", "ggml-Medium.bin", "ggml-LargeV3Turbo.bin", "ggml-LargeV3.bin", "ggml-ParakeetV3.bin"],
             WhisperModels.All.Select(m => WhisperTranscriber.FileName(m.Type)));
 }

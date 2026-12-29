@@ -14,7 +14,7 @@ public class Settings
 
     /// <summary>Use the local LLM (about 2 GB download on first use) for titles and corrections; off = rule-based titles only.</summary>
     public bool UseLlm { get; set; } = true;
-    /// <summary>Whisper model: "auto" (chosen from the video memory of the graphics card), "tiny", "base", "small", "medium" or "large-v3-turbo".</summary>
+    /// <summary>Whisper model: "auto" (chosen from the video memory of the graphics card), "tiny", "base", "small", "medium", "large-v3-turbo", "large-v3" or "parakeet-v3".</summary>
     public string WhisperModel { get; set; } = "auto";
     /// <summary>"auto" (GPU, CPU if the GPU fails or hangs), "gpu" or "cpu".</summary>
     public string WhisperDevice { get; set; } = "auto";

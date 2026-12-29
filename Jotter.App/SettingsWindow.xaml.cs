@@ -17,6 +17,7 @@ public partial class SettingsWindow : Window
 
     readonly string modelsDir;
     readonly Func<(ISet<string> Used, bool Busy)> modelUse;
+    readonly RunBenchmark? benchmark;
     readonly Action<DriveSettings>? driveSaved;
     readonly Button folderBrowse = new();
     readonly TextBlock cacheBadge = new() { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), IsHitTestVisible = false };
@@ -44,12 +45,13 @@ public partial class SettingsWindow : Window
     Button updatePageBtn = null!;
     string? updatePageUrl;
 
-    public SettingsWindow(Settings current, string modelsDir = "", Func<(ISet<string> Used, bool Busy)>? modelUse = null, UpdateInfo? available = null, Func<string, Task<UpdateResult>>? checkNow = null, Action<DriveSettings>? driveSaved = null, bool openDrive = false, bool openOnline = false)
+    public SettingsWindow(Settings current, string modelsDir = "", Func<(ISet<string> Used, bool Busy)>? modelUse = null, UpdateInfo? available = null, Func<string, Task<UpdateResult>>? checkNow = null, Action<DriveSettings>? driveSaved = null, bool openDrive = false, bool openOnline = false, RunBenchmark? benchmark = null)
     {
         form = new SettingsForm(current);
         this.driveSaved = driveSaved;
         this.available = available; this.checkNow = checkNow;
         this.modelsDir = modelsDir;
+        this.benchmark = benchmark;
         this.modelUse = modelUse ?? (() => (new HashSet<string>(), false));
         InitializeComponent();
         if (Theme.IsModern) ApplyModern();
@@ -376,9 +378,11 @@ public partial class SettingsWindow : Window
         LlmBox.IsChecked = Result.UseLlm;
         page.Check(UpdateBox, Strings.Get("CheckModelUpdates"));
         UpdateBox.IsChecked = Result.CheckModelUpdates;
-        var models = new Button { Content = Strings.Get("ModelsButton"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+        var models = new Button { Content = Strings.Get("ModelsButton") };
         models.Click += (_, _) => new ModelsWindow(modelsDir, modelUse).OwnedBy(this).ShowDialog();
-        page.Own(models);
+        var measure = new Button { Content = Strings.Get("BenchmarkButton"), Margin = new Thickness(8, 0, 0, 0), IsEnabled = benchmark != null };
+        measure.Click += (_, _) => new BenchmarkWindow(new BenchmarkForm(modelsDir, gpu, Pick(DeviceBox), benchmark!), modelsDir, modelUse).OwnedBy(this).ShowDialog();
+        page.Own(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0), Children = { models, measure } });
         return page;
     }
 

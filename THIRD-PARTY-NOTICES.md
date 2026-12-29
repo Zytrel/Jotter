@@ -18,6 +18,7 @@ Jotter is licensed under the GNU General Public License, version 3 or (at your o
 | System.Security.Cryptography.ProtectedData 8.0.0 | MIT | https://github.com/dotnet/runtime |
 | Microsoft.VisualBasic 10.3.0 | MIT | https://github.com/dotnet/runtime |
 | Newsreader (typeface for titles and transcripts; static instances "Newsreader Text" and "Newsreader Display", in the Windows, Android and Wear OS apps) | SIL Open Font License 1.1 (`Jotter.App/Fonts/OFL.txt`) | https://github.com/productiontype/Newsreader |
+| Speech sample of the benchmark (Windows, `Jotter.Local/Assets/benchmark-de.wav`): three German recordings of the FLEURS dataset by Google (Conneau et al., 2022), joined and adjusted in volume | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) | https://huggingface.co/datasets/google/fleurs |
 
 Build and test tooling only (not shipped): xunit (Apache-2.0), Microsoft.NET.Test.Sdk (MIT), coverlet (MIT). The installer is built with Inno Setup (free, permissive license); Inno Setup's setup code is part of the installer, see https://jrsoftware.org/files/is/license.txt.
 
