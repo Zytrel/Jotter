@@ -1,19 +1,25 @@
 using System.Text.RegularExpressions;
-using Whisper.net.Ggml;
 
 namespace Jotter.Local;
 
-public sealed record WhisperModelInfo(string Id, GgmlType Type, int SizeMb);
+/// <summary>
+/// The local speech models. The names are part of the file names in the models folder (see <see cref="WhisperTranscriber.FileName"/>)
+/// and of the talk with the helper process: do not rename them.
+/// </summary>
+public enum SpeechModel { Tiny, Base, Small, Medium, LargeV3, LargeV3Turbo, ParakeetV3 }
+
+public sealed record WhisperModelInfo(string Id, SpeechModel Type, int SizeMb);
 
 public static class WhisperModels
 {
     public static readonly IReadOnlyList<WhisperModelInfo> All =
     [
-        new("tiny", GgmlType.Tiny, 75),
-        new("base", GgmlType.Base, 142),
-        new("small", GgmlType.Small, 466),
-        new("medium", GgmlType.Medium, 1500),
-        new("large-v3-turbo", GgmlType.LargeV3Turbo, 1620),
+        new("tiny", SpeechModel.Tiny, 75),
+        new("base", SpeechModel.Base, 142),
+        new("small", SpeechModel.Small, 466),
+        new("medium", SpeechModel.Medium, 1500),
+        new("large-v3-turbo", SpeechModel.LargeV3Turbo, 1620),
+        new("parakeet-v3", SpeechModel.ParakeetV3, 670),   // only by choice: "Automatic" never takes it
     ];
 
     public static WhisperModelInfo Get(string id) => All.FirstOrDefault(m => m.Id == id) ?? All.First(m => m.Id == "small");

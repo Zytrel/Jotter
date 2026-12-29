@@ -120,7 +120,7 @@ public class ModelLoadFailureTests
         File.WriteAllBytes(Path.Combine(dir, "ggml-Small.bin"), new byte[1000]);
         try
         {
-            await using var t = new WhisperTranscriber(dir, "en", Whisper.net.Ggml.GgmlType.Small);
+            await using var t = new WhisperTranscriber(dir, "en", SpeechModel.Small);
             var first = await Assert.ThrowsAsync<ModelLoadException>(() => t.TranscribeAsync(new MemoryStream()));
             Assert.True(t.Failed);
             File.Delete(Path.Combine(dir, "ggml-Small.bin"));   // a second attempt would now try to download: it must not

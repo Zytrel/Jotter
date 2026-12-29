@@ -2,7 +2,6 @@ using System.IO;
 using System.Windows.Controls;
 using Jotter.Local;
 using Jotter.Tests;
-using Whisper.net.Ggml;
 
 namespace Jotter.App.Tests;
 
@@ -87,7 +86,7 @@ sealed class Session : IDisposable
 
     /// <summary>A model helper in this process that "hears" this text in every recording.</summary>
     public static IHostLink Hears(string text) => new HostedModelTests.FakeHost((_, _, _) =>
-        Task.FromResult(new HostMessage { Op = "result", Text = text, Model = nameof(GgmlType.Small) }));
+        Task.FromResult(new HostMessage { Op = "result", Text = text, Model = nameof(SpeechModel.Small) }));
 
     /// <summary>A model helper that takes a recording and never answers.</summary>
     public static IHostLink NeverAnswers() => new HostedModelTests.FakeHost((_, _, _) => new TaskCompletionSource<HostMessage>().Task);

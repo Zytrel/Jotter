@@ -56,7 +56,7 @@ Die **Android-App** in [`android/`](android) (dunkle oder helle Oberfläche, ein
 
 - Windows x64. Der Installer enthält die .NET-Laufzeit; nur eine selbst gebaute oder gezippte Version braucht die [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
 - Optional, für GPU-Tempo: eine Grafikkarte mit aktuellem Treiber (sonst ist nichts zu installieren; ohne sie läuft Whisper auf der CPU)
-- Beim ersten Start wird einmalig das Whisper-Modell geladen (standardmäßig passend zum Videospeicher deiner Grafikkarte gewählt, z. B. "small" mit etwa 470 MB bei 4 GB, "large-v3-turbo" mit etwa 1,6 GB ab 8 GB) sowie das Titel-/Korrekturmodell (etwa 2 GB).
+- Beim ersten Start wird einmalig das Whisper-Modell geladen (standardmäßig passend zum Videospeicher deiner Grafikkarte gewählt, z. B. "small" mit etwa 470 MB bei 4 GB, "large-v3-turbo" mit etwa 1,6 GB ab 8 GB) sowie das Titel-/Korrekturmodell (etwa 2 GB). Statt Whisper lässt sich in den Einstellungen Parakeet v3 von NVIDIA wählen (etwa 670 MB, 25 europäische Sprachen): auf der CPU viel schneller.
 
 ## Modelle und Einstellungen
 

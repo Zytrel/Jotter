@@ -50,6 +50,7 @@ static class AboutPage
         page.Row(Strings.Get("CreditContributor"), Plain(Strings.Get("CreditFabloan")));
         page.Row("Newsreader", Plain(Strings.Get("CreditNewsreader")));
         page.Row("Whisper, whisper.cpp", Plain(Strings.Get("CreditWhisper")));
+        page.Row("Parakeet TDT 0.6B v3", Plain(Strings.Get("CreditParakeet")));
         page.Row("llama.cpp, LLamaSharp", Plain(Strings.Get("CreditLlama")));
         page.Row("NAudio", Plain(Strings.Get("CreditNAudio")));
         page.Row(Strings.Get("CreditMore"), Link("THIRD-PARTY-NOTICES.md", () => Open(RepoUrl + "/blob/main/THIRD-PARTY-NOTICES.md")));

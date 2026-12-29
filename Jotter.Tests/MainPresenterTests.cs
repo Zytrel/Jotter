@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 using Jotter.Core;
 using Jotter.Desktop;
 using Jotter.Local;
-using Whisper.net.Ggml;
 
 namespace Jotter.Tests;
 
@@ -96,7 +95,7 @@ public class MainPresenterTests : IDisposable
 
     /// <summary>A model helper in this process that "hears" this text in every recording.</summary>
     static IHostLink Hears(string text) => new HostedModelTests.FakeHost((_, _, _) =>
-        Task.FromResult(new HostMessage { Op = "result", Text = text, Model = nameof(GgmlType.Small) }));
+        Task.FromResult(new HostMessage { Op = "result", Text = text, Model = nameof(SpeechModel.Small) }));
 
     // ---- Recording ----
 
@@ -250,7 +249,7 @@ public class MainPresenterTests : IDisposable
         platform.Helper = () => new HostedModelTests.FakeHost(async (_, _, _) =>
         {
             await heard.Task;
-            return new HostMessage { Op = "result", Text = Interlocked.Increment(ref texts) == 1 ? "Call the dentist tomorrow morning." : "Buy milk on the way home.", Model = nameof(GgmlType.Small) };
+            return new HostMessage { Op = "result", Text = Interlocked.Increment(ref texts) == 1 ? "Call the dentist tomorrow morning." : "Buy milk on the way home.", Model = nameof(SpeechModel.Small) };
         });
         var first = Path.Combine(folder, "Recording 7.m4a");
         File.WriteAllText(first, "audio");
@@ -979,7 +978,7 @@ public class MainPresenterTests : IDisposable
         {
             asked = true;
             await heard.Task;
-            return new HostMessage { Op = "result", Text = "Call the dentist tomorrow morning.", Model = nameof(GgmlType.Small) };
+            return new HostMessage { Op = "result", Text = "Call the dentist tomorrow morning.", Model = nameof(SpeechModel.Small) };
         });
         settings.AutoTranscribe = true;
         Note("2026-12-03 0505", transcript: null);
@@ -1467,7 +1466,7 @@ public class MainPresenterTests : IDisposable
         var requests = 0;
         platform.Helper = () => new HostedModelTests.FakeHost((_, _, _) => Interlocked.Increment(ref requests) == 1
             ? new TaskCompletionSource<HostMessage>().Task
-            : Task.FromResult(new HostMessage { Op = "result", Text = "Taken up again.", Model = nameof(GgmlType.Small) }));
+            : Task.FromResult(new HostMessage { Op = "result", Text = "Taken up again.", Model = nameof(SpeechModel.Small) }));
         var p = Create();
         var run = p.LoadedAsync();
         await TestUi.Until(() => view.Strip.Contains("progress") && view.StripCancellable, "the run transcribes and can be cancelled");
@@ -1503,7 +1502,7 @@ public class MainPresenterTests : IDisposable
         var requests = 0;
         platform.Helper = () => new HostedModelTests.FakeHost((_, _, _) => Interlocked.Increment(ref requests) == 1
             ? new TaskCompletionSource<HostMessage>().Task
-            : Task.FromResult(new HostMessage { Op = "result", Text = "Taken up again.", Model = nameof(GgmlType.Small) }));
+            : Task.FromResult(new HostMessage { Op = "result", Text = "Taken up again.", Model = nameof(SpeechModel.Small) }));
         var p = Create();
         var run = p.LoadedAsync();
         await TestUi.Until(() => view.Strip.Contains("progress") && view.StripCancellable, "the run transcribes and can be cancelled");
@@ -1540,7 +1539,7 @@ public class MainPresenterTests : IDisposable
         platform.Helper = () => new HostedModelTests.FakeHost((_, _, _) =>
         {
             Interlocked.Increment(ref requests);
-            return Task.FromResult(new HostMessage { Op = "result", Text = "", Model = nameof(GgmlType.Small) });
+            return Task.FromResult(new HostMessage { Op = "result", Text = "", Model = nameof(SpeechModel.Small) });
         });
         var p = await StartAsync();
         var first = requests;
@@ -1621,7 +1620,7 @@ public class MainPresenterTests : IDisposable
         public void Say(string piece, bool first = false) => Calls[^1].TextHeard(piece, first);
         public void Finish(string text) { var done = all; all = new(); done.SetResult(text); }
         public IHostLink Start() => new HostedModelTests.FakeHost(async (r, _, _) => r.Op == "transcribe"
-            ? new HostMessage { Op = "result", Text = await all.Task, Model = nameof(GgmlType.Small) }
+            ? new HostMessage { Op = "result", Text = await all.Task, Model = nameof(SpeechModel.Small) }
             : new HostMessage { Op = "result", Text = "A good title" }, calls => { Calls.Add(calls); return Task.CompletedTask; });
         /// <summary>The recording with this number (from 1) is being heard.</summary>
         public Task Hears(int number) => TestUi.Until(() => Calls.Count >= number, $"recording {number} is being transcribed");

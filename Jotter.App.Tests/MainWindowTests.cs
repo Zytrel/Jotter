@@ -7,7 +7,6 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Jotter.Local;
 using Jotter.Tests;
-using Whisper.net.Ggml;
 
 namespace Jotter.App.Tests;
 
@@ -718,7 +717,7 @@ public class MainWindowTests(WpfApp app)
         Assert.Equal(old, s.Text(Dentist));
 
         // The finished transcript takes over at the same place.
-        all.SetResult(new HostMessage { Op = "result", Text = text, Model = nameof(GgmlType.Small) });
+        all.SetResult(new HostMessage { Op = "result", Text = text, Model = nameof(SpeechModel.Small) });
         await Ui.Until(() => w.TranscriptBox.IsVisible && w.TranscriptBox.Text == text, "the finished transcript is in its box", 30);
         await Ui.Settle();
         Assert.Equal(200, w.TranscriptBox.VerticalOffset, 1.0);
@@ -1231,7 +1230,7 @@ public class MainWindowTests(WpfApp app)
         {
             whenHeard = AudioTools.History.Read(Directory.GetFiles(s.Folder, "*.m4a").Single());
             seconds = (wav.Length - 44) / 32000.0;
-            return Task.FromResult(new HostMessage { Op = "result", Text = "Call the dentist tomorrow morning.", Model = nameof(Whisper.net.Ggml.GgmlType.Small) });
+            return Task.FromResult(new HostMessage { Op = "result", Text = "Call the dentist tomorrow morning.", Model = nameof(SpeechModel.Small) });
         });
         var w = await s.Start();
         // Something reads the new recording while its processed version is ready to take its place, as on a real computer.
