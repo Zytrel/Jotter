@@ -82,7 +82,7 @@ sealed class ApiPage : StackPanel
     static TextBlock HelpLink()
     {
         var link = new Hyperlink(new Run(Strings.Get("KeyHelpTitle"))) { Foreground = SettingsLayout.Res("Accent") };
-        var text = new TextBlock(link) { Margin = new Thickness(0, 6, 0, 8), HorizontalAlignment = HorizontalAlignment.Left };
+        var text = new TextBlock(link) { Margin = new Thickness(Theme.IsModern ? 4 : 0, 6, 0, 8), HorizontalAlignment = HorizontalAlignment.Left };
         link.Click += (_, _) => new ApiKeyHelpWindow().OwnedBy(Window.GetWindow(text)).ShowDialog();
         return text;
     }
@@ -108,6 +108,7 @@ sealed class ApiPage : StackPanel
         check.IsChecked = enabled;
         check.VerticalAlignment = VerticalAlignment.Center;
         var left = new StackPanel { Orientation = Orientation.Horizontal, Width = SettingsLayout.LabelWidth, Children = { check, UiHelp.Icon(ProviderList(filter)) } };
+        if (Theme.IsModern) combo.Margin = new Thickness(10, 0, 0, 0);
         DockPanel.SetDock(left, Dock.Left);
         this.Own(new DockPanel { Margin = new Thickness(0, 3, 0, 3), Children = { left, combo } });
     }

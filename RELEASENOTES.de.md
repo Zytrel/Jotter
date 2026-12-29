@@ -10,7 +10,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Neu
 
-- Windows: Ein zweites Aussehen „Modern“, hell und dunkel (Einstellungen > Allgemein > Stil): Notizen als Karten mit den ersten Worten des Transkripts, Filter für ungelesene, markierte und lange Aufnahmen. „Classic“ bleibt der Standard. Von Fabloan.
+- Windows: Ein zweiter Stil „Modern“, hell und dunkel (Einstellungen > Allgemein > Stil): Notizen als Karten mit den ersten Worten des Transkripts, Filter für ungelesene, markierte und lange Aufnahmen. „Classic“ bleibt der Standard. Von Fabloan.
 - Windows: Mit einem lokalen Sprachmodell erscheint das Transkript schon während der Transkription in der geöffneten Notiz. Es ist blasser dargestellt und erst bearbeitbar, wenn Korrekturen und Titel fertig sind.
 - Android: Wische eine Aufnahme in der Liste nach links, um sie zu löschen, oder nach rechts, um ihren Stern zu setzen oder zu entfernen.
 - Windows: Als lokales Sprachmodell lässt sich Parakeet v3 von NVIDIA wählen. Es ist auf der CPU viel schneller als Whisper und versteht 25 europäische Sprachen.

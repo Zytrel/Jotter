@@ -123,7 +123,7 @@ public partial class SettingsWindow : Window
     void Close_Click(object sender, RoutedEventArgs e) => DialogResult = false;
 
     int filesPageIndex;
-    StackPanel? closeBusyRow;
+    Panel? closeBusyRow;
     TextBlock? closeBusyLabel;
     bool driveOpened;
 
@@ -151,11 +151,15 @@ public partial class SettingsWindow : Window
         page.Check(CloseBox, Strings.Get("CloseToTray"));
         page.Check(ActiveBox, Strings.Get("TrayActive"), indent: SettingsLayout.Indent);
         Fill(CloseBusyBox, SettingsForm.CloseWhileBusyChoices, Result.CloseWhileBusy);
-        closeBusyRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(SettingsLayout.Indent, 4, 0, 4) };
+        closeBusyRow = Theme.IsModern ? new DockPanel() : new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(SettingsLayout.Indent, 4, 0, 4) };
         closeBusyLabel = new TextBlock { Text = Strings.Get("CloseBusySetting"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
-        if (Theme.IsModern) { closeBusyLabel.TextWrapping = TextWrapping.Wrap; closeBusyLabel.Width = 170; }
-        closeBusyRow.Children.Add(closeBusyLabel);
-        closeBusyRow.Children.Add(CloseBusyBox);
+        if (Theme.IsModern)
+        {
+            closeBusyLabel.TextWrapping = TextWrapping.Wrap;
+            DockPanel.SetDock(CloseBusyBox, Dock.Right);
+            closeBusyRow.Children.Add(CloseBusyBox); closeBusyRow.Children.Add(closeBusyLabel);
+        }
+        else { closeBusyRow.Children.Add(closeBusyLabel); closeBusyRow.Children.Add(CloseBusyBox); }
         page.Own(closeBusyRow, SettingsLayout.Indent);
         page.Check(TrayStartBox, Strings.Get("StartInTray"), indent: SettingsLayout.Indent);
         AutoBox.IsChecked = PlatformServices.Autostart.IsEnabled();

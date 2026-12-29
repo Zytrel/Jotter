@@ -419,7 +419,7 @@ public static class Strings
         ["AboutCredits"] = ("Credits", "Mitwirkende"),
         ["CreditAuthor"] = ("Made by", "Entwickelt von"),
         ["CreditContributor"] = ("Contributor", "Mitwirkung"),
-        ["CreditFabloan"] = ("Fabloan: the look \"Modern\", noise removal, reading along, pauses in the waveform and more, from the Android app", "Fabloan: das Aussehen „Modern“, Rauschentfernung, Mitlesen, Pausen in der Wellenform und mehr, aus der Android-App"),
+        ["CreditFabloan"] = ("Fabloan: the \"Modern\" style, noise removal, reading along, pauses in the waveform and more, from the Android app", "Fabloan: der Stil „Modern“, Rauschentfernung, Mitlesen, Pausen in der Wellenform und mehr, aus der Android-App"),
         ["CreditNewsreader"] = ("Typeface by Production Type, SIL Open Font License 1.1", "Schrift von Production Type, SIL Open Font License 1.1"),
         ["CreditWhisper"] = ("Speech recognition by OpenAI and ggml.ai, via Whisper.net (MIT)", "Spracherkennung von OpenAI und ggml.ai, über Whisper.net (MIT)"),
         ["CreditParakeet"] = ("Speech model by NVIDIA (CC BY 4.0), converted by ggml.ai", "Sprachmodell von NVIDIA (CC BY 4.0), konvertiert von ggml.ai"),
