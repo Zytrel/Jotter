@@ -20,6 +20,9 @@ public static class ParakeetInput
         return LongAudio.Split(wav16kMono, MaxSeconds, SearchSeconds) ?? [wav16kMono];
     }
 
+    /// <summary>Where the first piece begins in the recording, in milliseconds: before it, when there is silence around it.</summary>
+    public static int StartMs(byte[] wav16kMono) => WhisperTranscriber.Seconds(wav16kMono.Length) < ShortSeconds ? -(int)(PadSeconds * 1000) : 0;
+
     // Common German words that are no English ones.
     static readonly Regex German = new(@"\b(und|ich|nicht|ist|der|das|ein|eine|einen|mit|auf|für|noch|auch)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 

@@ -16,6 +16,7 @@ cases for those rules as data. Both test suites read them and must give the same
 | `annotations.json` | `SharedCoreTests.Annotation_rules` | `SharedCoreTest.annotationRules` |
 | `titles.json` | `SharedCoreTests.Title_rules` | `SharedCoreTest.titleRules` |
 | `audio.json` | `SharedCoreTests.Audio_rules` | `SharedCoreTest.audioRules` |
+| `listening.json` | `SharedCoreTests.Listening_rules` | (none yet) |
 | `transcript-docs.json` | `SharedDocsTests` | `SharedDocsTest` |
 | `drive-sync.json` | `SharedDriveSyncTests.Drive_sync` | `SharedDriveSyncTest.driveSync` |
 
@@ -86,6 +87,14 @@ A signal is `{"parts": [...], "set": [...], "scale": f}`. Each part is either `[
 `{"pattern": [[level, windows], ...], "windows": n}` (the pattern repeated over n windows). `set` then overwrites single
 windows: `[index, [values...]]`, a negative index counts from the end. `scale` multiplies every window last. Values are 32-bit
 floats, as the apps measure them. Expected values compare to 1e-9 (gains of the click filter to 1e-6).
+
+## listening.json
+
+For the view of a note while it plays. `pauses`: `levels` is a signal as in audio.json (loudness per 20 ms window); `expect` are the pauses
+as `[start, end]` in ms, the end not included. `words` are `[ms, word]` as the speech model heard them. `paragraphs`: the text with a
+new paragraph after a sentence that a pause follows. `follow`: the passage that is heard `at` a moment (ms) of a recording of
+`duration` ms, `null` when there is none. `timedWords`: tokens of a model as `[text, seconds]` joined to words; `offset` (ms) is where
+their piece of the recording begins.
 
 ## recorded-date.json
 

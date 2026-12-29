@@ -47,6 +47,7 @@ static class AboutPage
 
         page.Group(Strings.Get("AboutCredits"));
         page.Row(Strings.Get("CreditAuthor"), Plain("Zytrel"));
+        page.Row(Strings.Get("CreditContributor"), Plain(Strings.Get("CreditFabloan")));
         page.Row("Newsreader", Plain(Strings.Get("CreditNewsreader")));
         page.Row("Whisper, whisper.cpp", Plain(Strings.Get("CreditWhisper")));
         page.Row("Parakeet TDT 0.6B v3", Plain(Strings.Get("CreditParakeet")));

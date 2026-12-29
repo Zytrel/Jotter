@@ -183,6 +183,25 @@ static class Ui
 
     static string Describe(FrameworkElement e) => e.Name.Length > 0 ? e.Name : e is ContentControl { Content: string s } ? $"\"{s}\"" : e.GetType().Name;
 
+    /// <summary>Lets go of something dragged over this element, as Windows reports it: first moved over it, then dropped. Returns the drop.</summary>
+    public static DragEventArgs Drop(UIElement target, IDataObject data)
+    {
+        // WPF keeps the constructor to itself.
+        DragEventArgs Make(RoutedEvent what)
+        {
+            var e = (DragEventArgs)Activator.CreateInstance(typeof(DragEventArgs), BindingFlags.Instance | BindingFlags.NonPublic, null,
+                [data, DragDropKeyStates.None, DragDropEffects.Copy, target, new Point(5, 5)], null)!;
+            e.RoutedEvent = what;
+            return e;
+        }
+        var over = Make(DragDrop.PreviewDragOverEvent);
+        target.RaiseEvent(over);
+        Assert.Equal(DragDropEffects.Copy, over.Effects);
+        var drop = Make(DragDrop.PreviewDropEvent);
+        target.RaiseEvent(drop);
+        return drop;
+    }
+
     /// <summary>A key pressed while this element has the keyboard.</summary>
     public static void Press(UIElement target, Key key)
     {

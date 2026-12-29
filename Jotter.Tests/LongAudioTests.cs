@@ -5,7 +5,7 @@ public class LongAudioTests
     const int Rate = 16000;
 
     /// <summary>A 16 kHz mono WAV: a tone, silent in the given stretches (seconds).</summary>
-    static byte[] Wav(double seconds, params (double From, double To)[] pauses)
+    internal static byte[] Wav(double seconds, params (double From, double To)[] pauses)
     {
         var ms = new MemoryStream();
         var w = new BinaryWriter(ms);

@@ -15,7 +15,7 @@ The Windows app: Once you have chosen an audio folder, it processes every record
 5. Marks words Whisper was unsure about as `(“word”?)` in the transcript (German: `(„Wort“?)`) and the local AI model corrects them, keeping the original: `correctedword (“word”?)`. A correction is discarded if it differs too much from the original. In the app these passages have a dotted gold line: a click (or tap) keeps the correction and removes the mark.
 6. Renames the file to `YYYY-MM-DD HHmm (n) - Title.m4a` and writes the transcript to a `.txt` file next to it. The first recording of a minute has no counter; further ones get `(2)`, `(3)`, ...
 
-There is no default audio folder, so a fresh install touches nothing: the status line asks you to open the settings (gear icon) and choose your folder, and the folder row shows "Folder: not set". Nothing is scanned, watched, renamed, normalized or deleted until you have chosen one. A folder you chose earlier is kept; if it disappears later, Jotter asks you to pick a new one.
+The first start shows one page: how recordings become text (on this PC, with a cloud service, or not at all) and the audio folder, filled in with `Documents\Jotter`; any other folder can be chosen there or later in the settings. Until you click "Get started" nothing is created, scanned, watched, renamed, normalized or deleted; without a folder the status line says so. A folder you chose earlier is kept; if it disappears later, Jotter asks you to pick a new one.
 
 **Backup:** with "Back up original recordings" on (default), each recording is copied unchanged to a `Backup` folder inside the audio folder (or a folder you choose) before its loudness is normalized or it is deleted for having no speech. Whatever Jotter deletes (also with the Delete button, including the transcript) goes to the Recycle Bin. Before the Delete button moves a note there, Jotter asks; tick "Don't ask again" to skip the question (switch it back on in the settings under Files). If the copy fails, the recording is left untouched and retried. Files in the backup folder are never processed. This needs about as much extra disk space as the recordings; switch it off in the settings if you do not want it. Optionally, "Delete backups older than N days/weeks/months" removes old backups permanently (off by default; counted from when the copy was made; checked at start and daily; only audio files directly in the backup folder).
 
@@ -43,6 +43,10 @@ The UI shows the list of notes grouped by date (Today, Yesterday, This week, Thi
 - Tray icon with optional background watching, start minimized and autostart with Windows.
 - Record button over the note list, shown while a microphone is connected: records with a microphone of your choice, in stereo when it delivers it; the recording becomes a new note. Sound quality and microphone are in the settings under Tuning. If Jotter or the computer stops meanwhile, what was recorded is saved at the next start.
 - Editable transcript, unread indicator (green dot) for new notes, audio position bar, Re-transcribe, Rename and Delete.
+- Highlights the passage being heard while a recording plays, and shows longer pauses in the waveform.
+- Remove noise (hiss, hum, fans) from a recording, by hand or for all new ones; Restore brings the original back.
+- Add audio files with the plus above the list or by dropping them on the window. The files stay where they are; the copies keep their name as the title and are transcribed.
+- Undo for a few seconds after a note was deleted.
 - Search box above the list (Ctrl+F): filters the notes by date, time, title and transcript text; every word must match, case and accents do not matter.
 - Dark, light or system theme; English and German interface.
 - Optional Google Drive sync of your notes, shared with the Android app (see Google Drive).

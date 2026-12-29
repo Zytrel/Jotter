@@ -21,9 +21,16 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Rauschen aus einer Aufnahme entfernen, mit einem Knopf in der Notiz oder automatisch bei neuen Aufnahmen.
 - Android: „Rückgängig“ direkt nach dem Löschen einer Aufnahme.
 - Windows: Als lokales Sprachmodell lässt sich Parakeet v3 von NVIDIA wählen. Es ist auf der CPU viel schneller als Whisper und versteht 25 europäische Sprachen.
+- Windows: „Rauschen entfernen“ dämpft Rauschen, Brummen und Lüfter in einer Aufnahme, von Hand in der geöffneten Notiz oder bei allen neuen Aufnahmen (Einstellungen > Feinabstimmung). Wiederherstellen holt das Original zurück.
+- Windows: Beim Abspielen ist die Stelle, die gerade zu hören ist, im Transkript hervorgehoben.
+- Windows: Transkripte eines lokalen Sprachmodells beginnen nach einer längeren Sprechpause einen neuen Absatz.
+- Windows: Längere Sprechpausen sind in der Wellenform zu sehen.
+- Windows: Audiodateien lassen sich mit dem Plus über der Liste hinzufügen oder auf das Fenster ziehen. Sie behalten ihren Namen und werden transkribiert.
+- Windows: Eine gelöschte Notiz lässt sich einige Sekunden lang mit „Rückgängig“ zurückholen.
 
 ### Geändert
 
+- Windows: Eine neue Installation beginnt mit einer Seite: wie Aufnahmen zu Text werden, und ein schon eingetragener Audio-Ordner (Dokumente\Jotter).
 - Windows: Der Aufnahmeknopf ist nur da, solange ein Mikrofon angeschlossen ist. Er kommt und geht von selbst, wenn du eines ein- oder aussteckst.
 - Android: Neue Installationen behalten Aufnahmen im Speicher der App, ein Ordner muss nicht mehr gewählt werden. Ein gewählter Ordner bleibt, seine Aufnahmen lassen sich in die App verschieben.
 - Android: Die Einstellungen sind neu gegliedert, mit eigenen Seiten für Transkription, Speicher und Abgleich. Eine neue Installation fragt beim ersten Start, wie transkribiert werden soll.
@@ -33,7 +40,6 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows und Android: Eine Aufnahme, die ein zweites Mal ankommt, wird nur noch entfernt, wenn dieselbe Aufnahme sicher unter ihrem Titel erhalten bleibt.
 - Windows: Der Text über dem Fortschrittsbalken bleibt lesbar, wenn du während einer Transkription zwischen Hell und Dunkel wechselst.
 - Android: In einer geöffneten Notiz bleiben Titel und Transkript an ihrem Platz, wenn in der Zeile zur Audioverarbeitung der Knopf zum Wiederherstellen erscheint.
-- Windows: Rauschen, das auf dem Handy entfernt wurde, kommt beim Bearbeiten der Aufnahme am PC nicht zurück.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 

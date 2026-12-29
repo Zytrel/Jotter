@@ -33,7 +33,7 @@ static class PlatformServices
         public IAudioLab AudioLab { get; } = new WindowsAudioLab();
         public IAudioRecorder Recorder { get; } = new WindowsRecorder();
         public HostLauncher ModelHelper { get; } = cpuOnly => new HostProcess(Path.Combine(AppContext.BaseDirectory, HostProcess.Program), cpuOnly);
-        public IAudioTools CreateAudioTools(bool declick = false) => new AudioTools { Declick = declick };
+        public IAudioTools CreateAudioTools(bool declick = false, bool denoise = false) => new AudioTools { Declick = declick, Denoise = denoise };
         public ITray CreateTray() => new NotifyIconTray();
         public void OpenFolder(string path) => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         public void OpenUrl(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });

@@ -19,7 +19,9 @@ public interface IDesktopPlatform
     IAudioRecorder Recorder { get; }
     /// <summary>Starts the process that runs the local models.</summary>
     HostLauncher ModelHelper { get; }
-    IAudioTools CreateAudioTools(bool declick = false);
+    /// <param name="declick">Edits also turn down thumps.</param>
+    /// <param name="denoise">Edits also turn down steady background noise.</param>
+    IAudioTools CreateAudioTools(bool declick = false, bool denoise = false);
     ITray CreateTray();
     /// <summary>Opens a folder in the file manager. Throws when that fails.</summary>
     void OpenFolder(string path);

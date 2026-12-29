@@ -19,6 +19,8 @@ public interface IAudioTools
     bool AddMissingEdits(string path, bool normalize, bool trim, Func<string?> backup) => false;
     /// <summary>Whether <see cref="EditInPlace"/> also turns down thumps (setting "Filter clicks"); then it has work to do with both edits off.</summary>
     bool Declick => false;
+    /// <summary>Whether <see cref="EditInPlace"/> also turns down steady background noise (setting "Remove noise").</summary>
+    bool Denoise => false;
 }
 
 public record ProcessResult(string OriginalPath, string? NewPath, string Transcript, bool Deleted);
@@ -47,6 +49,11 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     public Func<string?>? HeardWith { get; init; }
     /// <summary>See <see cref="HeardWith"/>.</summary>
     public Action<string?>? FinishingWith { get; init; }
+
+    /// <summary>The words of the transcript that was heard a moment ago with their times; empty when there are none (an online service).</summary>
+    public Func<IReadOnlyList<TimedWord>>? WordsHeard { get; init; }
+    /// <summary>Keeps those times for reading along.</summary>
+    public WordTimes? WordTimes { get; init; }
 
     public static readonly string[] Extensions = [".m4a", ".mp3", ".wav", ".aac", ".ogg", ".flac"];
 
@@ -174,11 +181,11 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     public async Task<Heard> HearAsync(string path, CancellationToken ct = default)
     {
         static string Switch(bool on) => on ? "on" : "off";
-        Log.Info($"Processing {path} (de-click {Switch(audio.Declick)}, normalize {Switch(Normalize)}, trim {Switch(Trim)})");
-        // The audio edits (de-click, normalize, trim) come first, so the transcript is made from the final audio. The edit
+        Log.Info($"Processing {path} (de-click {Switch(audio.Declick)}, remove noise {Switch(audio.Denoise)}, normalize {Switch(Normalize)}, trim {Switch(Trim)})");
+        // The audio edits (de-click, noise, normalize, trim) come first, so the transcript is made from the final audio. The edit
         // keeps a receipt of what was done, so a run that is stopped later does not edit the same recording twice.
         string? backupPath = null;
-        if (Normalize || Trim || audio.Declick)
+        if (Normalize || Trim || audio.Declick || audio.Denoise)
         {
             await EnsureStableAsync(path, ct);   // never replace a recording that is still being written or synced
             ct.ThrowIfCancellationRequested();
@@ -190,10 +197,8 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
             catch (Exception ex) { Log.Error("Normalizing/trimming failed, keeping the original audio of " + path, ex); }
         }
         var before = Stamp(path);
-        string text;
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
-        await using (var wav = (Stream)audio.DecodeTo16kWav(path))
-            text = Annotations.Strip(await transcriber.TranscribeAsync(wav, ct));
+        var text = await ListenAsync(path, ct);
 
         // No (meaningful) speech: delete the recording.
         ct.ThrowIfCancellationRequested();
@@ -217,7 +222,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         var (path, text, before, backupPath, _) = heard;
         FinishingWith?.Invoke(heard.Source);
         if (corrector != null) report?.Invoke(new ProgressInfo(ProgressKind.Correcting));
-        if (corrector != null) text = await corrector.CorrectAsync(text, ct);
+        if (corrector != null) text = await CorrectAsync(corrector, text, ct);
 
         var folder = Path.GetDirectoryName(path)!;
         report?.Invoke(new ProgressInfo(ProgressKind.Titling));
@@ -256,6 +261,26 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         Stars?.Move(oldName, name);
         TranscriptWritten?.Invoke(Path.Combine(folder, name + ".txt"), true);
         return new(path, newPath, text, false);
+    }
+
+    /// <summary>The transcript of a recording as the model heard it, with a new paragraph where the speaker paused after a sentence.</summary>
+    async Task<string> ListenAsync(string path, CancellationToken ct)
+    {
+        await using var wav = audio.DecodeTo16kWav(path);
+        var text = Annotations.Strip(await transcriber.TranscribeAsync(wav, ct));
+        if (WordsHeard?.Invoke() is not { Count: > 0 } words || !wav.CanSeek) return text;
+        wav.Position = 0;
+        var levels = PhantomText.WindowsOf(wav);
+        text = Pauses.Paragraphs(text, words, Pauses.Find(levels));   // after the clean-up, which makes one line of everything
+        WordTimes?.Write(text, words, levels.Count * Pauses.WindowMs);
+        return text;
+    }
+
+    async Task<string> CorrectAsync(ITranscriptCorrector by, string text, CancellationToken ct)
+    {
+        var corrected = await by.CorrectAsync(text, ct);
+        if (corrected != text) WordTimes?.Move(text, corrected);
+        return corrected;
     }
 
     /// <summary>
@@ -310,13 +335,11 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         Log.Info($"Re-transcribing {audioPath}");
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
         var before = Stamp(audioPath);
-        string text;
-        await using (var wav = (Stream)audio.DecodeTo16kWav(audioPath))
-            text = Annotations.Strip(await transcriber.TranscribeAsync(wav, ct));
+        var text = await ListenAsync(audioPath, ct);
         // A recording that is still being written or synced can look silent so far: that must not count as "no speech" (the scan
         // would then remember it as silent and never try again), it is an error that leaves the file queued for the next scan.
         if (IsNoSpeech(audioPath, text)) { EnsureUnchanged(audioPath, before); throw new NoSpeechException("No speech found; the existing transcript was kept."); }
-        if (corrector != null) { report?.Invoke(new ProgressInfo(ProgressKind.Correcting)); text = await corrector.CorrectAsync(text, ct); }
+        if (corrector != null) { report?.Invoke(new ProgressInfo(ProgressKind.Correcting)); text = await CorrectAsync(corrector, text, ct); }
         ct.ThrowIfCancellationRequested();   // the old transcript stays untouched when cancelled
         EnsureUnchanged(audioPath, before);   // never keep a transcript of a recording that is still being synced
         if (mayReplace?.Invoke() == false) throw new NoteInUseException();
@@ -338,7 +361,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     public async Task<RetranscribeResult> RetranscribeAndRenameAsync(string audioPath, CancellationToken ct = default, Func<bool>? mayReplace = null, bool addMissingEdits = false)
     {
         Log.Info($"Re-transcribing and renaming {audioPath}");
-        if (addMissingEdits && (Normalize || Trim || audio.Declick))
+        if (addMissingEdits && (Normalize || Trim || audio.Declick || audio.Denoise))
         {
             await EnsureStableAsync(audioPath, ct);   // never replace a recording that is still being synced
             ct.ThrowIfCancellationRequested();
@@ -349,11 +372,9 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         }
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
         var before = Stamp(audioPath);
-        string text;
-        await using (var wav = (Stream)audio.DecodeTo16kWav(audioPath))
-            text = Annotations.Strip(await transcriber.TranscribeAsync(wav, ct));
+        var text = await ListenAsync(audioPath, ct);
         if (IsNoSpeech(audioPath, text)) throw new NoSpeechException("No speech found; the existing transcript was kept.");
-        if (corrector != null) { report?.Invoke(new ProgressInfo(ProgressKind.Correcting)); text = await corrector.CorrectAsync(text, ct); }
+        if (corrector != null) { report?.Invoke(new ProgressInfo(ProgressKind.Correcting)); text = await CorrectAsync(corrector, text, ct); }
         report?.Invoke(new ProgressInfo(ProgressKind.Titling));
         var title = await TitleAsync(text, ct);
         ct.ThrowIfCancellationRequested();   // nothing has changed on disk yet

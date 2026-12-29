@@ -30,8 +30,9 @@ public sealed record AudioActionItem(string Text, Action? Click);
 /// <param name="CheckNow">"Check now" for the given release channel.</param>
 /// <param name="DriveSaved">The Google Drive dialog was confirmed: its settings are stored at once.</param>
 /// <param name="OpenDrive">Go straight to the Google Drive dialog.</param>
+/// <param name="OpenOnline">Go straight to the page of the online services.</param>
 public sealed record SettingsRequest(Settings Current, string ModelsDir, Func<(ISet<string> Used, bool Busy)> ModelUse, UpdateInfo? Update,
-    Func<string, Task<UpdateResult>> CheckNow, Action<DriveSettings> DriveSaved, bool OpenDrive);
+    Func<string, Task<UpdateResult>> CheckNow, Action<DriveSettings> DriveSaved, bool OpenDrive, bool OpenOnline = false);
 
 /// <summary>
 /// The main window as <see cref="MainPresenter"/> sees it: it shows what it is told and has no rules of its own. All members are
@@ -89,6 +90,8 @@ public interface IMainView
     bool UnreadOnly { get; }
     bool StarredOnly { get; }
     void ShowListHeader(int unread, bool nothingFound);
+    /// <summary>A line over the lower end of the list, with a button for <see cref="MainPresenter.UndoDelete"/> when <paramref name="undo"/> is set; null takes it away.</summary>
+    void ShowBar(string? text, bool undo);
 
     // ---- The open note ----
 
@@ -123,6 +126,8 @@ public interface IMainView
     bool CanInfo { set; }
     /// <summary>The loudness outline of the recording; null while it is not measured.</summary>
     float[]? WavePeaks { get; set; }
+    /// <summary>Where nobody speaks for a while, as parts of the length (0 to 1): a band behind the waveform.</summary>
+    IReadOnlyList<(double Start, double End)> WavePauses { set; }
     /// <summary>The bars move like a wave while the recording is edited.</summary>
     bool WaveWorking { set; }
     void ShowAudioActions(IReadOnlyList<AudioActionItem> items, bool canRestore);
@@ -134,6 +139,8 @@ public interface IMainView
     void ShowPlaying(bool playing);
     void ShowSeek(TimeSpan position, TimeSpan total);
     void ShowSpeed(double speed);
+    /// <summary>Marks the passage of the transcript that is heard right now and keeps it in view; null marks nothing.</summary>
+    void ShowHeard(TextPassage? passage);
 
     // ---- Recording ----
 
@@ -161,4 +168,9 @@ public interface IMainView
     /// <summary>The settings; null when they were cancelled.</summary>
     Task<Settings?> EditSettingsAsync(SettingsRequest request);
     Task<string?> PickFolderAsync(string? startIn);
+    /// <summary>Audio files to add; empty when that was cancelled.</summary>
+    Task<IReadOnlyList<string>> PickAudioAsync();
+    /// <summary>The page of the first start; null when it was closed without "Get started".</summary>
+    /// <param name="folder">The audio folder it offers.</param>
+    Task<WelcomeChoice?> WelcomeAsync(string folder);
 }

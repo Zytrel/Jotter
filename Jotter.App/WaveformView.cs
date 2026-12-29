@@ -48,6 +48,17 @@ public sealed class WaveformView : FrameworkElement
     public static readonly DependencyProperty LoudBrushProperty = DependencyProperty.Register(nameof(LoudBrush), typeof(Brush), typeof(WaveformView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty PlayedQuietBrushProperty = DependencyProperty.Register(nameof(PlayedQuietBrush), typeof(Brush), typeof(WaveformView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty PausesProperty = DependencyProperty.Register(nameof(Pauses), typeof(IReadOnlyList<(double Start, double End)>), typeof(WaveformView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty PauseBrushProperty = DependencyProperty.Register(nameof(PauseBrush), typeof(Brush), typeof(WaveformView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>Where nobody speaks for a while, as parts of the length: a band behind the bars there.</summary>
+    public IReadOnlyList<(double Start, double End)>? Pauses { get => (IReadOnlyList<(double Start, double End)>?)GetValue(PausesProperty); set => SetValue(PausesProperty, value); }
+    public Brush? PauseBrush { get => (Brush?)GetValue(PauseBrushProperty); set => SetValue(PauseBrushProperty, value); }
+
+    /// <summary>The first bar of a pause and the one after its last: those whose middle lies in it. Empty for a pause that is shorter than a bar.</summary>
+    internal static (int From, int To) BarsOf((double Start, double End) pause, int bars) =>
+        (Math.Clamp((int)Math.Ceiling(pause.Start * bars - 0.5), 0, bars), Math.Clamp((int)Math.Ceiling(pause.End * bars - 0.5), 0, bars));
+
     /// <summary>Loudness per slice of the recording, 0 … 1; null while it is not known (flat bars).</summary>
     public float[]? Peaks { get => (float[]?)GetValue(PeaksProperty); set => SetValue(PeaksProperty, value); }
     /// <summary>The recording is being edited: the bars move like a wave until this is switched off.</summary>
@@ -122,6 +133,16 @@ public sealed class WaveformView : FrameworkElement
         EnsureShades(h);
         double grow = (double)GetValue(GrowProperty);
         double ripple = (double)GetValue(RippleProperty), phase = (double)GetValue(PhaseProperty);
+        if (Pauses is { Count: > 0 } pauses && PauseBrush != null)
+        {
+            dc.PushOpacity(grow);
+            foreach (var pause in pauses)
+            {
+                var (from, to) = BarsOf(pause, bars);
+                if (to > from) dc.DrawRoundedRectangle(PauseBrush, null, new Rect(from * (barWidth + Gap), h * 0.2, (to - from) * (barWidth + Gap) - Gap, h * 0.6), 4, 4);
+            }
+            dc.Pop();
+        }
         for (int i = 0; i < bars; i++)
         {
             double level = 0.12, loudness = 0;

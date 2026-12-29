@@ -21,9 +21,16 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: remove noise from a recording, with a button in the note or automatically for new recordings.
 - Android: "Undo" right after deleting a recording.
 - Windows: Parakeet v3 by NVIDIA can be chosen as the local speech model. It is much faster than Whisper on the CPU and understands 25 European languages.
+- Windows: "Remove noise" turns down hiss, hum and fans in a recording, by hand in the open note or for all new recordings (Settings > Tuning). Restore brings the original back.
+- Windows: while a recording plays, the passage being heard is highlighted in the transcript.
+- Windows: transcripts from a local speech model start a new paragraph after a longer pause.
+- Windows: longer pauses in speech are shown in the waveform.
+- Windows: add audio files with the plus above the list, or drop them on the window. They keep their name and are transcribed.
+- Windows: a deleted note can be brought back with "Undo" for a few seconds.
 
 ### Changed
 
+- Windows: a new installation starts with one page: how recordings become text, and an audio folder that is already filled in (Documents\Jotter).
 - Windows: the record button only shows while a microphone is connected. It comes and goes by itself when you plug one in or out.
 - Android: new installations keep recordings in the app's own storage, so no folder has to be chosen. A chosen folder stays, and its recordings can be moved into the app.
 - Android: the settings are regrouped, with pages of their own for transcription, storage and sync. A new installation asks how to transcribe at the first start.
@@ -33,7 +40,6 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows and Android: a recording that arrives a second time is only removed when the same recording is certain to be kept under its title.
 - Windows: the text above the progress bar stays readable when you switch between light and dark while Jotter is transcribing.
 - Android: in an open note, the title and the transcript stay in place when the line about the audio processing gets its restore button.
-- Windows: noise that was removed on the phone does not come back when the recording is edited on the PC.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 
