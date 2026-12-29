@@ -1,5 +1,7 @@
 package app.jotter.core
 
+import kotlin.math.ceil
+
 /** Which recordings a list widget shows. Each widget has its own, independent of the filters in the app. */
 data class WidgetFilter(val unread: Boolean = false, val starred: Boolean = false, val long: Boolean = false) {
     val any get() = unread || starred || long
@@ -25,8 +27,9 @@ data class WidgetBar(
     val filters: Place,
     /** "Unread 3" instead of the dot and the number. */
     val unreadWord: Boolean,
-    /** The filters move together to fit a very narrow widget. */
-    val tight: Boolean,
+    /** Left and right in a filter, and before each, in dp: less where the filters move together to fit a narrow widget. */
+    val padding: Int,
+    val gap: Int,
     val addAudio: Place,
 ) {
     enum class Place { None, Header, Row }
@@ -74,13 +77,16 @@ data class WidgetBar(
             val nameWidth = NAME * fontScale + TEXT_MARGIN
             val name = room >= nameWidth
             if (name) room -= nameWidth
+            val over = if (place == Place.Row) short + ROW_EDGES - full else 0f
+            val gap = if (over > 6 * 5) NARROW_GAP else GAP
             return WidgetBar(
                 feather = feather,
                 name = name,
                 label = time > 0 && room >= labelWidth(label, fontScale) + TEXT_MARGIN,
                 filters = place,
                 unreadWord = place == Place.Row && word + (if (addPlace == Place.Row) add else 0f) + ROW_EDGES <= full,
-                tight = place == Place.Row && short + ROW_EDGES > full,
+                padding = (PADDING - ceil((over - 3 * (GAP - gap)) / 6).toInt()).coerceIn(NARROW_PADDING, PADDING),
+                gap = gap,
                 addAudio = addPlace,
             )
         }
@@ -118,8 +124,11 @@ data class WidgetBar(
         /** A filter: text size, the gap before it, its padding; dot and padding of "Unread"; the star; the letters of ">2m". */
         private const val FILTER_SP = 12f
         private const val DIGIT_EM = 0.6f
-        private const val GAP = 6f
-        private const val PILL_PADDING = 22f
+        private const val GAP = 6
+        private const val NARROW_GAP = 2
+        private const val PADDING = 11
+        private const val NARROW_PADDING = 3
+        private const val PILL_PADDING = 2f * PADDING
         private const val UNREAD_AROUND = PILL_PADDING + 13f
         private const val STAR = 40f
         private const val LONG_CHARS = 3.4f

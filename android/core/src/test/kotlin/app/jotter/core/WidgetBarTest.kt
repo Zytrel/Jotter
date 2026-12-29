@@ -14,7 +14,7 @@ class WidgetBarTest {
     @Test
     fun `without filters and button the header is as before`() {
         val plain = { width: Int, recording: Boolean -> bar(width, filters = false, addAudio = false, recording = recording) }
-        assertEquals(WidgetBar(feather = true, name = true, label = false, Place.None, unreadWord = false, tight = false, Place.None), plain(180, false))
+        assertEquals(WidgetBar(feather = true, name = true, label = false, Place.None, unreadWord = false, padding = 11, gap = 6, Place.None), plain(180, false))
         assertFalse(plain(173, false).name)
         assertFalse(plain(180, true).name)
         assertTrue(plain(360, true).label)
@@ -43,8 +43,11 @@ class WidgetBarTest {
         val small = bar(180)
         assertEquals(Place.Row, small.filters)
         assertEquals(Place.Header, small.addAudio)
-        assertFalse(small.unreadWord || small.tight)
-        assertTrue(bar(110).tight)
+        assertFalse(small.unreadWord)
+        assertEquals(11 to 6, small.padding to small.gap)
+        // Narrower still: first the filters get tighter, then the gaps between them.
+        assertEquals(8 to 6, bar(150).let { it.padding to it.gap })
+        assertEquals(3 to 2, bar(110).let { it.padding to it.gap })
     }
 
     @Test

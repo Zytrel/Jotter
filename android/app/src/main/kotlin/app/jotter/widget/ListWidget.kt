@@ -278,14 +278,14 @@ class ListWidgetProvider : AppWidgetProvider() {
             views.setImageViewResource(at.star.content, if (on.starred) R.drawable.ic_widget_filter_star_on else R.drawable.ic_widget_filter_star)
             skin.tint(views, at.star.content) { if (on.starred) it.gold else it.muted }
             skin.text(views, at.long.content) { if (on.long) it.ink else it.muted }
-            pill(context, views, skin, at.unread, on.unread, unreadLabel, padding = if (bar.tight) 4 else 11, bar.tight)
-            pill(context, views, skin, at.star, on.starred, context.getString(R.string.starred_only), padding = if (bar.tight) 4 else 12, bar.tight)
-            pill(context, views, skin, at.long, on.long, context.getString(R.string.long_only), padding = if (bar.tight) 4 else 11, bar.tight)
+            pill(context, views, skin, at.unread, on.unread, unreadLabel, bar.padding, bar.gap)
+            pill(context, views, skin, at.star, on.starred, context.getString(R.string.starred_only), bar.padding + 1, bar.gap)
+            pill(context, views, skin, at.long, on.long, context.getString(R.string.long_only), bar.padding, bar.gap)
         }
 
-        private fun pill(context: Context, views: RemoteViews, skin: WidgetSkin, at: FilterViews.Pill, on: Boolean, description: String, padding: Int, tight: Boolean) {
+        private fun pill(context: Context, views: RemoteViews, skin: WidgetSkin, at: FilterViews.Pill, on: Boolean, description: String, padding: Int, gap: Int) {
             views.setContentDescription(at.root, description)
-            views.setViewPadding(at.root, Widgets.dp(context, if (tight) 3 else 6), 0, 0, 0)
+            views.setViewPadding(at.root, Widgets.dp(context, gap), 0, 0, 0)
             val side = Widgets.dp(context, padding)
             views.setViewPadding(at.content, side, 0, side, 0)
             skin.tint(views, at.rim) { if (on) it.gold else it.muted }

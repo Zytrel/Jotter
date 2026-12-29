@@ -271,7 +271,7 @@ def widgets():
     tap("Alle zeigen"); shot("w-3-all")
     tap(">2m", last=True); shot("w-3-last-long")
     tap("Aufnahme starten"); time.sleep(5); shot("w-4-recording")
-    tap("Stoppen und speichern"); time.sleep(5); shot("w-4-stopped")
+    adb("input tap 976 327"); time.sleep(6); shot("w-4-stopped")
     ids = re.findall(r"widget (\d+) bound", adb("logcat -d -s SHOTS", check=False).decode())
     print("IDS", ids)
     adb(f"am start -W -n {APP}/.widget.WidgetConfigActivity --ei appWidgetId {ids[-3]}"); time.sleep(4); shot("w-5-settings")

@@ -88,7 +88,6 @@
             android:id="@+id/widget_head_star_content"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:adjustViewBounds="true"
             android:importantForAccessibility="no"
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
