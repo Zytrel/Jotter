@@ -86,7 +86,7 @@ public sealed partial class MainPresenter
         var names = Filtered(allNames, keep: sel);
         if (listed is { } current && current.SequenceEqual(names))
         {
-            if (dotsChanged) RefreshDots();
+            if (dotsChanged && names.Any(n => marksBefore![n] != Marks(n))) RefreshDots();   // not for a note that only left the folder
             if (sel != null) PickUpTranscript(sel);
             UpdateHeader();
             UpdateListHeader();

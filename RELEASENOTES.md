@@ -13,9 +13,15 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: with a local speech model, the transcript already appears in the open note while it is being made. It is muted and cannot be edited until corrections and title are done.
 - Android: swipe a recording in the list to the left to delete it, or to the right to set or remove its star.
 - Windows: Parakeet v3 by NVIDIA can be chosen as the local speech model. It is much faster than Whisper on the CPU and understands 25 European languages.
+- Windows: "Remove noise" turns down hiss, hum and fans in a recording, by hand in the open note or for all new recordings (Settings > Tuning). Restore brings the original back.
+- Windows: while a recording plays, the passage being heard is highlighted in the transcript.
+- Windows: longer pauses in speech are shown in the waveform.
+- Windows: add audio files with the plus above the list, or drop them on the window. They keep their name and are transcribed.
+- Windows: a deleted note can be brought back with "Undo" for a few seconds.
 
 ### Changed
 
+- Windows: a new installation starts with one page: how recordings become text, and an audio folder that is already filled in (Documents\Jotter).
 - Windows: the record button only shows while a microphone is connected. It comes and goes by itself when you plug one in or out.
 
 ### Fixed
