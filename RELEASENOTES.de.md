@@ -13,9 +13,15 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: Mit einem lokalen Sprachmodell erscheint das Transkript schon während der Transkription in der geöffneten Notiz. Es ist blasser dargestellt und erst bearbeitbar, wenn Korrekturen und Titel fertig sind.
 - Android: Wische eine Aufnahme in der Liste nach links, um sie zu löschen, oder nach rechts, um ihren Stern zu setzen oder zu entfernen.
 - Windows: Als lokales Sprachmodell lässt sich Parakeet v3 von NVIDIA wählen. Es ist auf der CPU viel schneller als Whisper und versteht 25 europäische Sprachen.
+- Windows: „Rauschen entfernen“ dämpft Rauschen, Brummen und Lüfter in einer Aufnahme, von Hand in der geöffneten Notiz oder bei allen neuen Aufnahmen (Einstellungen > Feinabstimmung). Wiederherstellen holt das Original zurück.
+- Windows: Beim Abspielen ist die Stelle, die gerade zu hören ist, im Transkript hervorgehoben.
+- Windows: Längere Sprechpausen sind in der Wellenform zu sehen.
+- Windows: Audiodateien lassen sich mit dem Plus über der Liste hinzufügen oder auf das Fenster ziehen. Sie behalten ihren Namen und werden transkribiert.
+- Windows: Eine gelöschte Notiz lässt sich einige Sekunden lang mit „Rückgängig“ zurückholen.
 
 ### Geändert
 
+- Windows: Eine neue Installation beginnt mit einer Seite: wie Aufnahmen zu Text werden, und ein schon eingetragener Audio-Ordner (Dokumente\Jotter).
 - Windows: Der Aufnahmeknopf ist nur da, solange ein Mikrofon angeschlossen ist. Er kommt und geht von selbst, wenn du eines ein- oder aussteckst.
 
 ### Behoben

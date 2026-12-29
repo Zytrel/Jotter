@@ -89,7 +89,12 @@ public sealed partial class MainPresenter
     TimeSpan CurrentPosition => playback?.Position ?? startAt;
 
     /// <summary>Refreshes elapsed time, total length and the played part of the waveform.</summary>
-    void UpdateSeekUi(TimeSpan? overridePos = null) => view.ShowSeek(overridePos ?? CurrentPosition, total);
+    void UpdateSeekUi(TimeSpan? overridePos = null)
+    {
+        var position = overridePos ?? CurrentPosition;
+        view.ShowSeek(position, total);
+        ShowHeard(position);
+    }
 
     /// <summary>The seek bar got another width.</summary>
     public void RefreshSeek() => UpdateSeekUi();

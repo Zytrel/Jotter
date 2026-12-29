@@ -6,7 +6,7 @@ namespace Jotter.Desktop;
 /// <summary>What the settings dialog holds when OK is pressed, as the user left its controls.</summary>
 public sealed record SettingsChoices(
     string UiLanguage, string Theme, bool CloseToTray, bool TrayActive, bool StartInTray, string CloseWhileBusy,
-    bool ConfirmDelete, bool NormalizeAudio, bool TrimSilence, bool DeclickAudio,
+    bool ConfirmDelete, bool NormalizeAudio, bool TrimSilence, bool DeclickAudio, bool DenoiseAudio,
     bool BackupOriginals, bool OriginalsInDrive, bool BackupPrune, string BackupPruneValue, string BackupPruneUnit,
     bool DeleteOld, string DeleteOldValue, string DeleteOldUnit,
     string SpeechLanguage, string WhisperModel, string WhisperDevice, bool UseLlm, bool CheckModelUpdates,
@@ -33,7 +33,7 @@ public sealed class SettingsForm
         FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(),
         WhisperDevice = current.WhisperDevice, Theme = current.Theme, UseLlm = current.UseLlm, CloseAction = current.CloseAction,
         CloseWhileBusy = current.CloseWhileBusy, ConfirmDelete = current.ConfirmDelete, NormalizeAudio = current.NormalizeAudio,
-        TrimSilence = current.TrimSilence, DeclickAudio = current.DeclickAudio, StartInTray = current.StartInTray,
+        TrimSilence = current.TrimSilence, DeclickAudio = current.DeclickAudio, DenoiseAudio = current.DenoiseAudio, StartInTray = current.StartInTray,
         BackupOriginals = current.BackupOriginals, OriginalsInDrive = current.OriginalsInDrive, BackupFolder = current.BackupFolder,
         BackupPrune = current.BackupPrune, BackupPruneValue = current.BackupPruneValue, BackupPruneUnit = current.BackupPruneUnit,
         Microphone = current.Microphone, MicrophoneName = current.MicrophoneName,
@@ -158,6 +158,7 @@ public sealed class SettingsForm
         Result.NormalizeAudio = c.NormalizeAudio;
         Result.TrimSilence = c.TrimSilence;
         Result.DeclickAudio = c.DeclickAudio;
+        Result.DenoiseAudio = c.DenoiseAudio;
         Result.MicrophoneName = c.Microphone.Length == 0 ? "" : connected.FirstOrDefault(m => m.Id == c.Microphone)?.Name ?? Result.MicrophoneName;
         Result.Microphone = c.Microphone;
         Result.RecordSampleRate = c.RecordSampleRate; Result.RecordBitRate = c.RecordBitRate;

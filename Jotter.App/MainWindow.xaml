@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:Jotter.App"
         Title="Jotter" Icon="Assets/Jotter.ico" Height="700" Width="1080" MinHeight="480" MinWidth="820"
         Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" FontSize="13"
-        Loaded="Window_Loaded" Closed="Window_Closed" Closing="Window_Closing" PreviewKeyDown="Window_PreviewKeyDown">
+        Loaded="Window_Loaded" Closed="Window_Closed" AllowDrop="True" PreviewDragEnter="Window_DragOver" PreviewDragOver="Window_DragOver" PreviewDrop="Window_Drop" Closing="Window_Closing" PreviewKeyDown="Window_PreviewKeyDown">
   <Window.Resources>
 
     <!-- Round button that only shows its icon; the icon takes the button's foreground. -->
@@ -428,6 +428,9 @@
         <Grid x:Name="ListContent">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <DockPanel Margin="20,14,16,6">
+            <Button x:Name="AddAudioBtn" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="26" Height="26" Margin="6,0,0,0" Click="AddAudio_Click">
+              <Path Stroke="{Binding Foreground, ElementName=AddAudioBtn}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M6,0.8 V11.2 M0.8,6 H11.2"/>
+            </Button>
             <ToggleButton x:Name="StarFilter" DockPanel.Dock="Right" Style="{StaticResource StarToggle}" Margin="6,0,0,0" Click="ListFilter_Click"/>
             <ToggleButton x:Name="UnreadFilter" DockPanel.Dock="Right" Style="{StaticResource PillToggle}" Margin="8,0,0,0" Click="ListFilter_Click"/>
             <!-- In a narrow list the heading is cut short, not the number. -->
@@ -487,6 +490,14 @@
           </ListBox>
           <TextBlock x:Name="NoResults" Grid.Row="1" Margin="20,40,20,0" HorizontalAlignment="Center" VerticalAlignment="Top" Foreground="{DynamicResource Muted}" Visibility="Collapsed"/>
         </Grid>
+          <!-- Says in passing what was done ("deleted", with "Undo"), above the record button -->
+          <Border x:Name="MessageBar" Margin="12,0,12,90" Padding="14,0,6,0" MinHeight="40" CornerRadius="10" HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Visibility="Collapsed"
+                  Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" AutomationProperties.LiveSetting="Polite">
+            <DockPanel>
+              <Button x:Name="BarUndo" DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Height="28" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" Margin="6,0,0,0" Click="BarUndo_Click"/>
+              <TextBlock x:Name="BarText" VerticalAlignment="Center" FontSize="13" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+          </Border>
           <!-- Record: floats over the list, whose last entry can be scrolled past it (LastRowRoom) -->
           <Button x:Name="RecordBtn" Style="{StaticResource GoldRoundButton}" Width="60" Height="60" Margin="0,0,0,18" HorizontalAlignment="Center" VerticalAlignment="Bottom" Click="Record_Click">
             <Path Fill="{Binding Foreground, ElementName=RecordBtn}" Width="16" Height="22" Stretch="Uniform"
@@ -532,6 +543,8 @@
             <Button x:Name="TitleSaveBtn" DockPanel.Dock="Left" Style="{StaticResource SaveButton}" Height="24" Padding="10,0" FontSize="12" Margin="16,0,0,9" VerticalAlignment="Bottom" Click="TitleSave_Click"/>
           </DockPanel>
           <Border Grid.Row="2" Width="44" Height="2" CornerRadius="1" Background="{DynamicResource Gold}" HorizontalAlignment="Left" Margin="0,12,0,16"/>
+          <!-- Behind the text: a soft tone where the recording is being heard. -->
+          <local:HeardMark x:Name="Heard" Grid.Row="3" Brush="{DynamicResource Gold}"/>
           <!-- Behind the text: the dotted lines under corrections, which a click accepts. -->
           <local:TranscriptMarks x:Name="Marks" Grid.Row="3" LineBrush="{DynamicResource Gold}"/>
           <TextBox x:Name="TranscriptBox" Grid.Row="3" Style="{StaticResource PageText}" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
@@ -573,7 +586,7 @@
             <TextBlock x:Name="PosText" Grid.Column="3" VerticalAlignment="Center" FontSize="12" MinWidth="36" Margin="10,0,0,0" TextAlignment="Right"/>
             <Grid x:Name="SeekBar" Grid.Column="4" Height="40" Margin="12,0" Background="Transparent" Cursor="Hand" SizeChanged="SeekBar_SizeChanged"
                   MouseLeftButtonDown="SeekBar_Down" MouseMove="SeekBar_Move" MouseLeftButtonUp="SeekBar_Up">
-              <local:WaveformView x:Name="Wave" IsHitTestVisible="False" BarBrush="{DynamicResource Wave}" LoudBrush="{DynamicResource WaveLoud}"
+              <local:WaveformView x:Name="Wave" IsHitTestVisible="False" BarBrush="{DynamicResource Wave}" LoudBrush="{DynamicResource WaveLoud}" PauseBrush="{DynamicResource WavePause}"
                                   PlayedQuietBrush="{DynamicResource GoldQuiet}" PlayedBrush="{DynamicResource Gold}"/>
             </Grid>
             <TextBlock x:Name="TotalText" Grid.Column="5" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="12" MinWidth="36"/>

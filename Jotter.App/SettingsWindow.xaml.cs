@@ -23,7 +23,7 @@ public partial class SettingsWindow : Window
 
     readonly ComboBox UiBox = new(), ThemeBox = new(), CloseBusyBox = new() { MinWidth = 220 }, SpeechBox = new(), ModelBox = new(), DeviceBox = new(), PruneUnitBox = new() { Width = 100 };
     readonly ComboBox MicrophoneBox = new(), QualityBox = new(), SampleRateBox = new(), BitRateBox = new();
-    readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), OriginalsInDriveBox = new(), PruneBox = new(), UpdateBox = new(), LlmBox = new(), ConfirmDeleteBox = new(), NormalizeBox = new(), TrimBox = new(), DeclickBox = new();
+    readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), OriginalsInDriveBox = new(), PruneBox = new(), UpdateBox = new(), LlmBox = new(), ConfirmDeleteBox = new(), NormalizeBox = new(), TrimBox = new(), DeclickBox = new(), DenoiseBox = new();
     readonly TextBox FolderBox = new() { IsReadOnly = true }, BackupFolderBox = new() { IsReadOnly = true };
     readonly TextBox PruneValueBox = new() { Width = 54, MaxLength = 4, TextAlignment = TextAlignment.Right, Margin = new Thickness(8, 0, 8, 0) };
     readonly CheckBox DeleteOldBox = new();
@@ -44,7 +44,7 @@ public partial class SettingsWindow : Window
     Button updatePageBtn = null!;
     string? updatePageUrl;
 
-    public SettingsWindow(Settings current, string modelsDir = "", Func<(ISet<string> Used, bool Busy)>? modelUse = null, UpdateInfo? available = null, Func<string, Task<UpdateResult>>? checkNow = null, Action<DriveSettings>? driveSaved = null, bool openDrive = false)
+    public SettingsWindow(Settings current, string modelsDir = "", Func<(ISet<string> Used, bool Busy)>? modelUse = null, UpdateInfo? available = null, Func<string, Task<UpdateResult>>? checkNow = null, Action<DriveSettings>? driveSaved = null, bool openDrive = false, bool openOnline = false)
     {
         form = new SettingsForm(current);
         this.driveSaved = driveSaved;
@@ -72,6 +72,7 @@ public partial class SettingsWindow : Window
         AddPage("PageTuning", TuningPage());
         AddPage("PageTranscription", TranscriptionPage());
         AddPage("PageOnline", api);
+        var onlinePageIndex = Nav.Items.Count - 1;
         AddPage("PageAccess", api.Access, sub: true);
         accessPageIndex = Nav.Items.Count - 1;
         AddPage("PageUpdates", UpdatesPage());
@@ -85,6 +86,7 @@ public partial class SettingsWindow : Window
         UpdateApiHint();
         UpdateEnabled();
         Nav.SelectedIndex = 0;
+        if (openOnline) ShowPage(onlinePageIndex);
         if (openDrive)
         {
             // Opened from the cloud icon: straight to the Google Drive dialog (its button is on the files page).
@@ -324,6 +326,8 @@ public partial class SettingsWindow : Window
         TrimBox.IsChecked = Result.TrimSilence;
         page.Check(DeclickBox, Strings.Get("DeclickAudio"), Strings.Get("DeclickAudioTip"));
         DeclickBox.IsChecked = Result.DeclickAudio;
+        page.Check(DenoiseBox, Strings.Get("DenoiseAudio"), Strings.Get("DenoiseAudioTip"));
+        DenoiseBox.IsChecked = Result.DenoiseAudio;
         return page;
     }
 
@@ -501,7 +505,7 @@ public partial class SettingsWindow : Window
             UiLanguage: Pick(UiBox), Theme: Pick(ThemeBox),
             CloseToTray: CloseBox.IsChecked == true, TrayActive: ActiveBox.IsChecked == true, StartInTray: TrayStartBox.IsChecked == true, CloseWhileBusy: Pick(CloseBusyBox),
             ConfirmDelete: ConfirmDeleteBox.IsChecked == true,
-            NormalizeAudio: NormalizeBox.IsChecked == true, TrimSilence: TrimBox.IsChecked == true, DeclickAudio: DeclickBox.IsChecked == true,
+            NormalizeAudio: NormalizeBox.IsChecked == true, TrimSilence: TrimBox.IsChecked == true, DeclickAudio: DeclickBox.IsChecked == true, DenoiseAudio: DenoiseBox.IsChecked == true,
             BackupOriginals: BackupBox.IsChecked == true, OriginalsInDrive: OriginalsInDriveBox.IsChecked == true,
             BackupPrune: PruneBox.IsChecked == true, BackupPruneValue: PruneValueBox.Text, BackupPruneUnit: Pick(PruneUnitBox),
             DeleteOld: DeleteOldBox.IsChecked == true, DeleteOldValue: DeleteOldValueBox.Text, DeleteOldUnit: Pick(DeleteOldUnitBox),

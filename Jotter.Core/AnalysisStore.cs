@@ -2,7 +2,7 @@ namespace Jotter.Core;
 
 /// <summary>
 /// Remembers on disk what was measured about a recording (the waveform, the normalizing gain, the part a trim keeps, the
-/// thumps), so that opening a note after a restart does not decode the whole recording again. An entry belongs to one version
+/// thumps, the pauses), so that opening a note after a restart does not decode the whole recording again. An entry belongs to one version
 /// of a file (<see cref="Stamp"/>: type, size and time, which a rename keeps and an edit changes) and to one question (waveform
 /// resolution, with or without the click filter). <paramref name="maker"/> names the build that measured: another build
 /// measures again, so a change to the measuring never shows old numbers. The folder stays small: <see cref="Prune"/> drops the
@@ -10,9 +10,9 @@ namespace Jotter.Core;
 /// </summary>
 public sealed class AnalysisStore(string dir, string maker = "", int max = 2000)
 {
-    public sealed record Entry(float[] Peaks, double Gain, double GainTrimmed, (double Start, double End)? Keep, int Thumps);
+    public sealed record Entry(float[] Peaks, double Gain, double GainTrimmed, (double Start, double End)? Keep, int Thumps, IReadOnlyList<Pause>? Pauses = null);
 
-    const int Magic = 0x4A414E31;   // "JAN1"
+    const int Magic = 0x4A414E32;   // "JAN2"
     const string Ending = ".analysis";
 
     /// <summary>Where the app keeps the entries.</summary>
@@ -48,7 +48,12 @@ public sealed class AnalysisStore(string dir, string maker = "", int max = 2000)
                     for (int i = 0; i < count; i++) peaks[i] = r.ReadSingle();
                     double gain = r.ReadDouble(), gainTrimmed = r.ReadDouble();
                     (double, double)? keep = r.ReadBoolean() ? (r.ReadDouble(), r.ReadDouble()) : null;
-                    entry = new Entry(peaks, gain, gainTrimmed, keep, r.ReadInt32());
+                    var thumps = r.ReadInt32();
+                    var silent = r.ReadInt32();
+                    if (silent < 0 || silent > 100_000) return null;
+                    var pauses = new Pause[silent];
+                    for (int i = 0; i < silent; i++) pauses[i] = new(r.ReadInt32(), r.ReadInt32());
+                    entry = new Entry(peaks, gain, gainTrimmed, keep, thumps, pauses);
                 }
                 try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }   // used now: not the next to go
                 return entry;
@@ -75,6 +80,8 @@ public sealed class AnalysisStore(string dir, string maker = "", int max = 2000)
                     w.Write(entry.Keep != null);
                     if (entry.Keep is { } keep) { w.Write(keep.Start); w.Write(keep.End); }
                     w.Write(entry.Thumps);
+                    w.Write(entry.Pauses?.Count ?? 0);
+                    foreach (var p in entry.Pauses ?? []) { w.Write(p.Start); w.Write(p.End); }
                 }
                 File.Move(tmp, path, overwrite: true);
                 // Now and then, not at every write: listing the folder costs more than the entry.

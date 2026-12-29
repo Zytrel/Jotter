@@ -138,6 +138,12 @@ sealed class FakeView : IMainView
     public void RefreshRows() => RowsRedrawn++;
     public void ShowListHeader(int unread, bool nothingFound) { Unread = unread; NothingFound = nothingFound; }
 
+    /// <summary>The line over the list; null when there is none.</summary>
+    public string? Bar;
+    public bool BarUndo;
+    public readonly List<string> Bars = new();
+    public void ShowBar(string? text, bool undo) { Bar = text; BarUndo = undo; if (text != null) Bars.Add(text); }
+
     // ---- The open note ----
     string transcript = "";
     public bool NoteOpen { get; set; }
@@ -169,6 +175,7 @@ sealed class FakeView : IMainView
     public bool CanDelete { get; set; }
     public bool CanInfo { get; set; }
     public float[]? WavePeaks { get; set; }
+    public IReadOnlyList<(double Start, double End)> WavePauses { get; set; } = [];
     public bool WaveWorking { get; set; }
     public IReadOnlyList<AudioActionItem>? AudioActions;
     public bool CanRestore;
@@ -183,6 +190,10 @@ sealed class FakeView : IMainView
     public void ShowPlaying(bool playing) => Playing = playing;
     public void ShowSeek(TimeSpan position, TimeSpan total) { Position = position; Total = total; }
     public void ShowSpeed(double speed) => Speed = speed;
+    TextPassage? heard;
+    /// <summary>The words marked as heard right now.</summary>
+    public string? Heard => heard is { } p ? transcript[p.Start..p.End] : null;
+    public void ShowHeard(TextPassage? passage) => heard = passage;
 
     // ---- Recording ----
     public RecordingView? Recording;
@@ -213,6 +224,12 @@ sealed class FakeView : IMainView
     public Task ShowNoteInfoAsync(IReadOnlyList<(string Label, string Value)> rows) { Info = rows; return Task.CompletedTask; }
     public Task<Settings?> EditSettingsAsync(SettingsRequest request) => Task.FromResult(EditSettings(request));
     public Task<string?> PickFolderAsync(string? startIn) => Task.FromResult(PickedFolder);
+    public IReadOnlyList<string> PickedAudio = [];
+    public Task<IReadOnlyList<string>> PickAudioAsync() => Task.FromResult(PickedAudio);
+    /// <summary>The page of the first start; the test answers it with the folder it offers.</summary>
+    public Func<string, WelcomeChoice?> Welcome = _ => null;
+    public int Welcomed;
+    public Task<WelcomeChoice?> WelcomeAsync(string folder) { Welcomed++; return Task.FromResult(Welcome(folder)); }
 
     /// <summary>The user types in the transcript.</summary>
     public void Type(string text) => TranscriptText = text;
@@ -241,7 +258,9 @@ sealed class FakePlatform(string dataDir) : IDesktopPlatform
         HelperStarts++;
         return Helper?.Invoke() ?? throw new InvalidOperationException("This test does not expect a model helper.");
     };
-    public IAudioTools CreateAudioTools(bool declick = false) => new Tools();
+    public IAudioTools CreateAudioTools(bool declick = false, bool denoise = false) { ToolsAsked.Add((declick, denoise)); return new Tools(); }
+    /// <summary>What the audio tools were made for, in order.</summary>
+    public readonly List<(bool Declick, bool Denoise)> ToolsAsked = new();
     public ITray CreateTray() => Tray;
     public void OpenFolder(string path) => Opened.Add(path);
     public void OpenUrl(string url) => Opened.Add(url);
@@ -274,7 +293,7 @@ sealed class FakeLab(string dataDir) : IAudioLab
     public AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false, bool aside = false)
     {
         lock (Measured) Measured.Add((Path.GetFileNameWithoutExtension(path), aside));
-        return new([0.1f, 0.6f, 0.3f], 1, null);
+        return new([0.1f, 0.6f, 0.3f], 1, null) { Pauses = [new(15_000, 30_000)] };
     }
     public AudioProperties ReadProperties(string path) => new("aac", 64000, 44100, 1);
 }

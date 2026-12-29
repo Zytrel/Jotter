@@ -476,6 +476,99 @@ public class MainWindowTests(WpfApp app)
         Assert.Same(before.Item1, s.Row(notes[19]));
     });
 
+    [Fact] public void A_deleted_note_can_be_brought_back_with_Undo() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Settings.ConfirmDelete = false;
+        s.Note(Dentist, "Call the dentist."); s.Note(Milk);
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        await Ui.Settle();
+        Ui.Click(w.DeleteBtn);
+        await Ui.Until(() => s.Listed().Length == 1, "the note is gone from the list");
+        Assert.Equal(Visibility.Visible, w.MessageBar.Visibility);
+        Assert.Equal(Strings.Get("NoteDeleted", "Dentist call"), w.BarText.Text);
+        await Ui.Settle();
+        Picture(w, "undo");
+        // The bar stands above the record button, not over it.
+        Assert.True(w.MessageBar.TranslatePoint(new Point(0, w.MessageBar.ActualHeight), w).Y <= w.RecordBtn.TranslatePoint(new Point(), w).Y);
+        Ui.Click(w.BarUndo);
+        await Ui.Until(() => s.Listed().Length == 2, "the note is back");
+        Assert.Equal(Dentist, w.NotesList.SelectedItem);
+        Assert.Equal("Call the dentist.", w.TranscriptBox.Text);
+        Assert.Equal(Visibility.Collapsed, w.MessageBar.Visibility);
+        Assert.Equal(4, s.Files().Length);
+    });
+
+    [Fact] public void Files_dropped_on_the_window_become_notes() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist);
+        var w = await s.Start();
+        var outside = Path.Combine(Directory.CreateDirectory(Path.Combine(s.Data, "elsewhere")).FullName, "Interview.wav");
+        Wav.Write(outside, 3);
+        // Through the text box in the middle: it must not take the files for text.
+        var drop = Ui.Drop(w.TranscriptBox, new DataObject(DataFormats.FileDrop, new[] { outside }));
+        Assert.True(drop.Handled);
+        await Ui.Until(() => s.Listed().Length == 2, "the file is listed");
+        await Ui.Until(() => ((string?)w.NotesList.SelectedItem)?.EndsWith(" - Interview") == true, "its note is open");
+        Assert.Equal(Strings.Get("AudioAddedOne"), w.BarText.Text);
+        Assert.True(File.Exists(outside));
+    });
+
+    [Fact] public void The_first_start_asks_on_one_page() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        (s.Settings.Folder, s.Settings.AlphaNoticeShown) = ("", false);
+        var texts = "";
+        var welcome = Ui.Expect<WelcomeWindow>(d =>
+        {
+            d.UpdateLayout();
+            Picture(d, "welcome");
+            texts = string.Join(" ", Ui.Texts(d));
+            Ui.All<RadioButton>(d).Single(r => (TranscribeWay)r.Tag == TranscribeWay.Off).IsChecked = true;
+            Ui.Click(Ui.ButtonWith(d, Strings.Get("WelcomeStart")));
+        });
+        var w = await s.Start();
+        await welcome.Done();
+        await Ui.Settle();
+        var folder = Path.Combine(s.Data, "Jotter");
+        Assert.Contains(folder, texts);
+        Assert.True(Directory.Exists(folder));
+        Assert.Equal((folder, false, true), (s.Saved().Folder, s.Saved().AutoTranscribe, s.Saved().AlphaNoticeShown));
+        Assert.EndsWith("Jotter", w.FolderText.Text);   // a long path is cut at its front
+    });
+
+    [Fact] public void The_passage_that_is_heard_is_marked_behind_the_text() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        var sentences = Enumerable.Range(1, 60).Select(i => $"This is sentence number {i} of a long note.").ToArray();
+        s.Note(Dentist, string.Join(" ", sentences));
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        await Ui.Settle();
+        IMainView view = w;
+        var text = w.TranscriptBox.Text;
+        TextPassage Passage(int i) { var at = text.IndexOf(sentences[i], StringComparison.Ordinal); return new(at, at + sentences[i].Length); }
+        view.ShowHeard(Passage(0));
+        await Ui.Settle();
+        Assert.NotEmpty(w.Heard.Lines);
+        Picture(w, "heard");
+        Assert.Equal(0, w.TranscriptBox.VerticalOffset);
+        view.ShowHeard(Passage(59));   // out of sight: the text goes along
+        await Ui.Until(() => w.TranscriptBox.VerticalOffset > 0, "the text scrolls to the passage");
+        view.ShowHeard(null);
+        Assert.Empty(w.Heard.Lines);
+    });
+
+    /// <summary>For a look without a Windows PC at hand: see "Keep the window pictures" in build.yml.</summary>
+    void Picture(Window w, string name)
+    {
+        var shots = Environment.GetEnvironmentVariable("JOTTER_UITEST_SHOTS") is { Length: > 0 } dir ? dir : Path.Combine(app.Root, "screenshots");
+        Directory.CreateDirectory(shots);
+        Shot(w, (FrameworkElement)w.Content, Path.Combine(shots, name + ".png"));
+    }
+
     [Fact] public void Deleting_asks_first_and_remembers_Dont_ask_again() => app.Run(async () =>
     {
         using var s = new Session(app);
@@ -1288,6 +1381,81 @@ public class MainWindowTests(WpfApp app)
         Assert.False(tools.AddMissingEdits(other, true, true, () => null));   // it could not be brought back
         Assert.Equal(bytes, File.ReadAllBytes(other));
         return Task.CompletedTask;
+    });
+
+    [Fact] public void Noise_removed_on_the_phone_does_not_come_back_with_an_edit() => app.Run(() =>
+    {
+        using var s = new Session(app);
+        var path = Path.Combine(s.Folder, "2026-12-26 0234 - Fan in the room.wav");
+        void Record(double noise)
+        {
+            using var file = new NAudio.Wave.WaveFileWriter(path, new NAudio.Wave.WaveFormat(16_000, 16, 1));
+            for (var i = 0; i < 11 * 16_000; i++)
+                file.WriteSample((float)((i is > 32_000 and < 128_000 && i % 3200 < 2400 ? 0.05 : noise) * Math.Sin(i * 0.1)));
+        }
+        Record(0.002);
+        var tools = new AudioTools();
+        tools.EditInPlace(path, normalize: false, trim: true, new OriginalBackup(Path.Combine(s.Data, "originals")).Backup(path));
+        var origin = AudioTools.History.ExportMark(path)!.Value.Origin!;
+
+        // The phone removed the noise from the same original, and Drive brought the result.
+        Record(0);
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+        Assert.True(AudioTools.History.Import(path, "R:" + digest, origin));
+        tools.EditInPlace(path, normalize: true, trim: false);
+        Assert.True(AudioTools.History.Read(path) is { Normalized: true, Trimmed: false, Denoised: true, Original: not null });
+        // Made anew from the original, without its noise: the noise was 28 dB below the speech and is at least 14 dB further down now.
+        var (seconds, noise, speech) = NoiseAndSpeech(path);
+        Assert.InRange(seconds, 10.9, 11.1);
+        Assert.True(noise < speech * 0.04 / 5, $"noise {noise}, speech {speech}");
+        return Task.CompletedTask;
+    });
+
+    /// <summary>Length of a 16 kHz recording and the loudest moment of its first second and of the third to fifth.</summary>
+    static (double Seconds, float Noise, float Speech) NoiseAndSpeech(string path)
+    {
+        using var file = new NAudio.Wave.WaveFileReader(path);
+        float noise = 0, speech = 0;
+        for (var i = 0; file.ReadNextSampleFrame() is { } frame; i++)
+        {
+            if (i < 16_000) noise = Math.Max(noise, Math.Abs(frame[0]));
+            else if (i is > 48_000 and < 80_000) speech = Math.Max(speech, Math.Abs(frame[0]));
+        }
+        return (file.TotalTime.TotalSeconds, noise, speech);
+    }
+
+    [Fact] public void Remove_noise_in_the_note_can_be_taken_back_and_combined() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        const string name = "2026-12-26 0234 - Fan in the room";
+        var path = Path.Combine(s.Folder, name + ".wav");
+        using (var file = new NAudio.Wave.WaveFileWriter(path, new NAudio.Wave.WaveFormat(16_000, 16, 1)))
+            for (var i = 0; i < 11 * 16_000; i++)
+                file.WriteSample((float)((i is > 32_000 and < 128_000 && i % 3200 < 2400 ? 0.05 : 0.002) * Math.Sin(i * 0.1)));
+        var original = File.ReadAllBytes(path);
+        s.Settings.BackupOriginals = true;
+        s.Settings.BackupFolder = Path.Combine(s.Data, "originals");
+        var w = await s.Start();
+        w.NotesList.SelectedItem = name;
+        System.Windows.Documents.Hyperlink? Offer(string key) => w.AudioText.Inlines.OfType<System.Windows.Documents.Hyperlink>()
+            .FirstOrDefault(l => ((System.Windows.Documents.Run)l.Inlines.FirstInline).Text == Strings.Get(key));
+        await Ui.Until(() => w.AudioActions.IsVisible && Offer("DenoiseNow") != null, "removing noise is offered");
+        Offer("DenoiseNow")!.RaiseEvent(new RoutedEventArgs(System.Windows.Documents.Hyperlink.ClickEvent));
+        await Ui.Until(() => w.RestoreAudio.IsVisible && w.AudioActions.IsEnabled, "the noise is removed");
+        Assert.Null(Offer("DenoiseNow"));
+        Assert.True(AudioTools.History.Read(path) is { Denoised: true, Normalized: false, Trimmed: false, Original: not null });
+        var (seconds, noise, speech) = NoiseAndSpeech(path);
+        Assert.InRange(seconds, 10.99, 11.01);
+        Assert.True(noise < 0.0005 && speech > 0.045, $"noise {noise}, speech {speech}");
+
+        Offer("NormalizeNow")!.RaiseEvent(new RoutedEventArgs(System.Windows.Documents.Hyperlink.ClickEvent));
+        await Ui.Until(() => AudioTools.History.Read(path) is { Denoised: true, Normalized: true } && w.AudioActions.IsEnabled, "the volume is normalized as well");
+        (_, noise, speech) = NoiseAndSpeech(path);
+        Assert.True(speech > 0.1 && noise < speech * 0.04 / 5, $"noise {noise}, speech {speech}");
+
+        Ui.Click(w.RestoreAudio);
+        await Ui.Until(() => Offer("DenoiseNow") != null && w.AudioActions.IsEnabled, "the original is back");
+        Assert.Equal(original, File.ReadAllBytes(path));
     });
 
     [Fact] public void The_bin_of_the_recording_page_asks_first() => app.Run(async () =>

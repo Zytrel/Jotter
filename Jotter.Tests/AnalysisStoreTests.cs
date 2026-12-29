@@ -16,7 +16,7 @@ public sealed class AnalysisStoreTests : IDisposable
     public void Dispose() { try { Directory.Delete(root, true); } catch (IOException) { } }
 
     static AnalysisStore.Entry Sample(double gain = 1.8) =>
-        new(Enumerable.Range(0, 400).Select(i => i / 400f).ToArray(), gain, 2.1, (0.4, 12.25), 3);
+        new(Enumerable.Range(0, 400).Select(i => i / 400f).ToArray(), gain, 2.1, (0.4, 12.25), 3, [new(3000, 5200), new(9000, 11_000)]);
 
     string Recording(string name, string content = "audio")
     {
@@ -29,6 +29,7 @@ public sealed class AnalysisStoreTests : IDisposable
     {
         Assert.NotNull(actual);
         Assert.Equal(expected.Peaks, actual.Peaks);
+        Assert.Equal(expected.Pauses, actual.Pauses);
         Assert.Equal((expected.Gain, expected.GainTrimmed, expected.Keep, expected.Thumps), (actual.Gain, actual.GainTrimmed, actual.Keep, actual.Thumps));
     }
 

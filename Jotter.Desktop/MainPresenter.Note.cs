@@ -32,7 +32,7 @@ public sealed partial class MainPresenter
     }
 
     /// <summary>The user changed the text of the transcript.</summary>
-    public void TranscriptChanged() { if (!settingTranscript && shownNote != null) { transcriptDirty = true; UpdateSaveButtons(); } }
+    public void TranscriptChanged() { FollowNewText(); if (!settingTranscript && shownNote != null) { transcriptDirty = true; UpdateSaveButtons(); } }
 
     /// <summary>The user changed the text of the title box.</summary>
     public void TitleChanged() => UpdateSaveButtons();
@@ -147,6 +147,7 @@ public sealed partial class MainPresenter
             analysis = null;
             audioEdit = null;
             view.WavePeaks = null;
+            view.WavePauses = [];
             view.HideAudioActions();
         }
         if (name == null) return;
@@ -190,6 +191,8 @@ public sealed partial class MainPresenter
     void ShowAnalysis(string name, AudioAnalysis a, AudioEditHistory.Edit? edit)
     {
         analyzedNote = name;
+        view.WavePauses = total <= TimeSpan.Zero ? []
+            : a.Pauses.Select(p => (p.Start / total.TotalMilliseconds, Math.Min(1, p.End / total.TotalMilliseconds))).ToList();
         view.WavePeaks = a.Peaks;
         analysis = a;
         audioEdit = edit;
@@ -209,6 +212,8 @@ public sealed partial class MainPresenter
             items.Add(new(Strings.Get(key), done ? null : () => _ = EditAudioAsync(name, action)));
         if (audioEdit?.Declicked == true) ActionText("Declicked", true, AudioAction.Declick);
         else if (a.Thumps > 0) ActionText("DeclickNow", false, AudioAction.Declick);
+        var denoised = audioEdit?.Denoised == true;
+        ActionText(denoised ? "Denoised" : "DenoiseNow", denoised, AudioAction.Denoise);
         var normalized = IsNormalized(audioEdit, a);
         ActionText(normalized ? "Normalized" : "NormalizeNow", normalized, AudioAction.Normalize);
         if (audioEdit?.Trimmed == true) ActionText("Trimmed", true, AudioAction.Trim);
@@ -222,7 +227,7 @@ public sealed partial class MainPresenter
         if (analyzedNote is { } name) _ = EditAudioAsync(name, AudioAction.Restore);
     }
 
-    enum AudioAction { Declick, Normalize, Trim, Restore }
+    enum AudioAction { Declick, Denoise, Normalize, Trim, Restore }
 
     /// <summary>Once Jotter keeps a receipt for the file (after an edit or a restore), only the receipt counts:
     /// a trim changes the loudness the analysis measures, and a restored original must offer both actions.
@@ -241,6 +246,7 @@ public sealed partial class MainPresenter
         // After waiting for a sync: only what the line still offers.
         if (action == AudioAction.Normalize && IsNormalized(edit, a!) ||
             action == AudioAction.Trim && (edit?.Trimmed == true || a!.Keep == null) ||
+            action == AudioAction.Denoise && edit?.Denoised == true ||
             action == AudioAction.Declick && (edit?.Declicked == true || a!.Thumps == 0)) return;
         // With the switch on, Normalize and Trim turn the thumps down first; De-click does only that.
         var declick = action == AudioAction.Declick || action != AudioAction.Restore && settings.DeclickAudio && edit?.Declicked != true;
@@ -257,7 +263,7 @@ public sealed partial class MainPresenter
             await view.AskAsync(Strings.Get("EditBackup", backup?.Folder ?? ""), Ask.OkCancel) != Answer.Ok) return;
         if (scanning && !await ReadyForActionAsync() || name != Selected || dir != folder || audioEdit != edit) return;
         scanning = true;
-        trayWork = action switch { AudioAction.Normalize => "TrayNormalize", AudioAction.Trim => "TrayTrim", AudioAction.Declick => "TrayDeclick", _ => "TrayRestore" };
+        trayWork = action switch { AudioAction.Normalize => "TrayNormalize", AudioAction.Trim => "TrayTrim", AudioAction.Declick => "TrayDeclick", AudioAction.Denoise => "TrayDenoise", _ => "TrayRestore" };
         StopPlayback();
         view.AudioActionsEnabled = false;
         view.CanPlay = false;
@@ -274,10 +280,10 @@ public sealed partial class MainPresenter
                     if (!markOnly)
                     {
                         var copy = unsaved ? backup?.Backup(path) : null;
-                        platform.CreateAudioTools(declick).EditInPlace(path, action == AudioAction.Normalize, action == AudioAction.Trim, copy);
+                        platform.CreateAudioTools(declick, denoise: action == AudioAction.Denoise).EditInPlace(path, action == AudioAction.Normalize, action == AudioAction.Trim, copy);
                     }
                     // Also when the audio stayed the same (nothing to change): the action is done.
-                    lab.History.Mark(path, normalized: markNormalized, declicked: declick, touch: markOnly);
+                    lab.History.Mark(path, normalized: markNormalized, declicked: declick, touch: markOnly, denoised: action == AudioAction.Denoise);
                 }
                 return (Analysis: lab.Analyze(path, 400, () => false, declickSetting, findThumps: true)!, Edit: ReadAudioEdit(path));
             });
@@ -298,7 +304,7 @@ public sealed partial class MainPresenter
         {
             Log.Error("Audio edit failed for " + path, ex);
             SetStatus(ex.Message);
-            if (dir == folder && Selected == name) view.WavePeaks = null;
+            if (dir == folder && Selected == name) { view.WavePeaks = null; view.WavePauses = []; }
             return;
         }
         finally
@@ -380,13 +386,13 @@ public sealed partial class MainPresenter
 
     /// <summary>What was done to the open note's audio, as its status line says it; null while it is not measured.</summary>
     string? ProcessingLine(string name) => analyzedNote == name && analysis is { } a
-        ? DoneLine(audioEdit?.Declicked == true, IsNormalized(audioEdit, a), audioEdit?.Trimmed == true) : null;
+        ? DoneLine(audioEdit?.Declicked == true, audioEdit?.Denoised == true, IsNormalized(audioEdit, a), audioEdit?.Trimmed == true) : null;
 
-    string? HistoryLine(string? audio) => audio != null && ReadAudioEdit(audio) is { } e ? DoneLine(e.Declicked, e.Normalized, e.Trimmed) : null;
+    string? HistoryLine(string? audio) => audio != null && ReadAudioEdit(audio) is { } e ? DoneLine(e.Declicked, e.Denoised, e.Normalized, e.Trimmed) : null;
 
-    static string? DoneLine(bool declicked, bool normalized, bool trimmed)
+    static string? DoneLine(bool declicked, bool denoised, bool normalized, bool trimmed)
     {
-        var done = new[] { declicked ? "Declicked" : null, normalized ? "Normalized" : null, trimmed ? "Trimmed" : null }.OfType<string>().Select(k => Strings.Get(k));
+        var done = new[] { declicked ? "Declicked" : null, denoised ? "Denoised" : null, normalized ? "Normalized" : null, trimmed ? "Trimmed" : null }.OfType<string>().Select(k => Strings.Get(k));
         var line = string.Join("  ·  ", done);
         return line.Length > 0 ? line : null;
     }
@@ -564,18 +570,6 @@ public sealed partial class MainPresenter
             }
         }
         StopPlayback(); ReleaseAudioProbes();   // deleting ends playback, of any note
-        try
-        {
-            NoteFiles.Delete(folder, name, stars);
-            if (shownNote == name) transcriptDirty = false;   // only now: if deleting fails, the edits are still saved
-        }
-        catch (Exception ex)
-        {
-            // E.g. the file is open in another program.
-            Log.Error("Deleting failed for " + name, ex);
-            await view.AskAsync(ex.Message);
-        }
-        RefreshList();
-        _ = SyncNowAsync();
+        DeleteWithUndo(name);
     }
 }

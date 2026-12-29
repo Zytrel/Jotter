@@ -1054,8 +1054,200 @@ public class MainPresenterTests : IDisposable
         Assert.Equal(2, Files().Length);
         await p.ToggleStarAsync(Dentist);
         await p.DeleteRowAsync(Dentist);
+        UndoIsOver();
         Assert.Empty(Files());
     });
+
+    /// <summary>The time in which a deleted note can be brought back has passed.</summary>
+    void UndoIsOver() => ui.Timer(TimeSpan.FromSeconds(4)).Fire();
+
+    [Fact] public void A_deleted_note_leaves_the_list_at_once_and_Undo_brings_it_back() => ui.Run(async () =>
+    {
+        Note(Dentist, "Call the dentist."); Note(Milk);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        await p.DeleteSelectedAsync();
+        Assert.Equal([Milk], view.Notes);
+        Assert.Equal(1, view.Header.Count);
+        Assert.False(view.NoteOpen);
+        Assert.Equal((Strings.Get("NoteDeleted", "Dentist call"), true), (view.Bar, view.BarUndo));
+        Assert.Equal(4, Files().Length);          // nothing happened to the files yet
+        await p.ScanAndProcessAsync();            // a look at the folder does not bring it back
+        Assert.Equal([Milk], view.Notes);
+        p.UndoDelete();
+        Assert.Null(view.Bar);
+        Assert.Equal([Milk, Dentist], view.Notes);
+        Assert.Equal((Dentist, "Call the dentist."), (view.SelectedNote, view.TranscriptText));
+        Assert.Equal(0, view.Unread);             // it was read before
+        UndoIsOver();
+        Assert.Equal(4, Files().Length);
+
+        // Another note is open by now: that one stays.
+        await p.DeleteSelectedAsync();
+        view.SelectedNote = Milk;
+        p.UndoDelete();
+        Assert.Equal(Milk, view.SelectedNote);
+        Assert.Equal([Milk, Dentist], view.Notes);
+    });
+
+    [Fact] public void Only_the_last_deleted_note_can_be_brought_back() => ui.Run(async () =>
+    {
+        Note(Dentist); Note(Milk);
+        var p = await StartAsync();
+        await p.DeleteRowAsync(Dentist);
+        await p.DeleteRowAsync(Milk);
+        Assert.Equal([Milk + ".m4a", Milk + ".txt"], Files());
+        Assert.True(view.BarUndo);
+        p.UndoDelete();
+        Assert.Equal([Milk], view.Notes);
+        Assert.Equal(2, Files().Length);
+    });
+
+    [Fact] public void A_note_that_waits_to_be_deleted_goes_when_the_window_closes_or_hides() => ui.Run(async () =>
+    {
+        Note(Dentist); Note(Milk);
+        settings.CloseAction = "tray";
+        var p = await StartAsync();
+        await p.DeleteRowAsync(Dentist);
+        Assert.False(await p.ClosingAsync());   // into the tray
+        Assert.Equal([Milk + ".m4a", Milk + ".txt"], Files());
+        await p.DeleteRowAsync(Milk);
+        p.Closed();
+        Assert.Empty(Files());
+    });
+
+    [Fact] public void A_note_that_waits_to_be_deleted_is_followed_when_it_gets_its_title() => ui.Run(async () =>
+    {
+        const string raw = "2026-12-05 0700", titled = raw + " - Bread";
+        Note(raw, transcript: null);
+        var p = await StartAsync();
+        await p.DeleteRowAsync(raw);
+        File.Move(Path.Combine(folder, raw + ".m4a"), Path.Combine(folder, titled + ".m4a"));   // a run finished it
+        File.WriteAllText(Path.Combine(folder, titled + ".txt"), "Buy bread.");
+        await p.ScanAndProcessAsync();
+        Assert.Empty(view.Notes);
+        UndoIsOver();
+        Assert.Empty(Files());
+    });
+
+    [Fact] public void A_note_that_cannot_be_deleted_is_back_in_the_list() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        var p = await StartAsync();
+        await p.DeleteRowAsync(Dentist);
+        await p.ToggleStarAsync(Dentist);   // starred meanwhile, for example on the phone
+        UndoIsOver();
+        Assert.Equal([Dentist], view.Notes);
+        Assert.Equal(2, Files().Length);
+        Assert.Single(view.Asked);
+    });
+
+    // ---- Adding audio files ----
+
+    string Outside(string name, string content, DateTime? written = null)
+    {
+        var path = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "elsewhere")).FullName, name);
+        File.WriteAllText(path, content);
+        if (written is { } t) File.SetLastWriteTime(path, t);
+        return path;
+    }
+
+    [Fact] public void An_added_file_keeps_its_name_as_title_and_is_opened() => ui.Run(async () =>
+    {
+        Note(Milk);
+        var p = await StartAsync();
+        var file = Outside("Interview: part 1.mp3".Replace(":", ""), "an interview", new DateTime(2026, 12, 6, 14, 5, 0));
+        view.PickedAudio = [file];
+        await p.AddAudioAsync();
+        const string name = "2026-12-06 1405 - Interview part 1";
+        Assert.Equal(name, view.SelectedNote);
+        Assert.Equal([name, Milk], view.Notes);
+        Assert.True(File.Exists(file));                    // a copy: the original stays where it is
+        Assert.Equal(Strings.Get("AudioAddedOne"), view.Bar);
+        Assert.False(view.BarUndo);
+        // The same file again: no second copy, its note is opened.
+        view.SelectedNote = Milk;
+        await p.AddAudioAsync([file]);
+        Assert.Equal(name, view.SelectedNote);
+        Assert.Equal(3, Files().Length);
+    });
+
+    [Fact] public void Several_files_are_added_together_and_what_is_no_audio_is_named() => ui.Run(async () =>
+    {
+        var p = await StartAsync();
+        var when = new DateTime(2026, 12, 6, 14, 5, 0);
+        await p.AddAudioAsync([Outside("One.m4a", "1", when), Outside("Two.m4a", "2", when), Outside("Notes.docx", "3"), Outside("Empty.mp3", "")]);
+        Assert.Equal(["2026-12-06 1405 (2) - Two", "2026-12-06 1405 - One"], view.Notes.Order(StringComparer.Ordinal));
+        Assert.Null(view.SelectedNote);
+        Assert.Equal(Strings.Get("AudioAdded", 2), view.Bar);
+        Assert.Contains(Strings.Get("AddUnsupported", "Notes.docx"), view.Asked.Single());
+        Assert.Contains("Empty.mp3", view.Asked.Single());
+    });
+
+    [Fact] public void An_added_file_is_transcribed_but_keeps_its_name() => ui.Run(async () =>
+    {
+        settings.AutoTranscribe = true;
+        platform.Helper = () => Hears("Call the dentist tomorrow morning.");
+        var p = await StartAsync();
+        await p.AddAudioAsync([Outside(Dentist + ".m4a", "from an old folder")]);   // once came from Jotter: time and title stay
+        await TestUi.Until(() => File.Exists(Path.Combine(folder, Dentist + ".txt")), "the file is transcribed");
+        Assert.Equal([Dentist], view.Notes);
+    });
+
+    // ---- The first start ----
+
+    [Fact] public void The_first_start_offers_a_folder_and_asks_how_to_transcribe() => ui.Run(async () =>
+    {
+        (settings.Folder, settings.AlphaNoticeShown) = ("", false);
+        var offered = "";
+        view.Welcome = f => { offered = f; Assert.False(Directory.Exists(f)); return new(TranscribeWay.OnThisPc, f); };
+        await StartAsync();
+        Assert.True(Directory.Exists(offered));
+        Assert.Equal((offered, true, true), (Saved().Folder, Saved().AlphaNoticeShown, Saved().AutoTranscribe));
+        Assert.True(view.AutoTranscribe);
+        Assert.Equal(offered, view.Header.Folder);
+        Assert.Empty(view.Asked);   // the notice about the alpha version is on the page
+    });
+
+    [Fact] public void Closing_the_page_of_the_first_start_changes_nothing() => ui.Run(async () =>
+    {
+        (settings.Folder, settings.AlphaNoticeShown) = ("", false);
+        await StartAsync();
+        Assert.Equal(1, view.Welcomed);
+        Assert.Equal(("", false), (settings.Folder, settings.AlphaNoticeShown));   // it comes again at the next start
+        Assert.Equal(Strings.Get("FolderNotSet"), view.Header.Status);
+        Assert.False(Directory.Exists(Path.Combine(data, "Jotter")));
+    });
+
+    [Theory, InlineData(true), InlineData(false)]
+    public void The_cloud_service_opens_its_settings_and_only_a_service_switches_transcribing_on(bool set) => ui.Run(async () =>
+    {
+        (settings.Folder, settings.AlphaNoticeShown) = ("", false);
+        view.Welcome = f => new(TranscribeWay.Cloud, f);
+        var online = false;
+        view.EditSettings = r =>
+        {
+            online = r.OpenOnline;
+            if (!set) return null;
+            var changed = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(r.Current))!;
+            changed.Api.TranscribeEnabled = true;
+            return changed;
+        };
+        await StartAsync();
+        Assert.True(online);
+        Assert.Equal(set, settings.AutoTranscribe);
+    });
+
+    [Fact] public void An_installation_with_a_folder_is_not_asked() => ui.Run(async () =>
+    {
+        settings.AlphaNoticeShown = false;
+        await StartAsync();
+        Assert.Equal(0, view.Welcomed);
+        Assert.Equal([Strings.Get("AlphaNotice")], view.Asked);
+        Assert.Equal(folder, settings.Folder);
+    });
+
+    // ---- The list, again ----
 
     [Fact] public void The_bin_of_a_list_entry_deletes_that_note_not_the_open_one() => ui.Run(async () =>
     {
@@ -1064,6 +1256,7 @@ public class MainPresenterTests : IDisposable
         view.SelectedNote = Dentist;
         await p.DeleteRowAsync(Milk);
         Assert.Single(view.Confirmed);   // the usual question
+        UndoIsOver();
         Assert.Equal([Dentist + ".m4a", Dentist + ".txt"], Files());
         Assert.Equal([Dentist], view.Notes);
         Assert.Equal(Dentist, view.SelectedNote);
@@ -1103,6 +1296,7 @@ public class MainPresenterTests : IDisposable
         view.SelectedNote = Dentist;
         view.Confirm = (true, true);
         await p.DeleteRowAsync(Dentist);
+        UndoIsOver();
         Assert.Equal([Milk + ".m4a", Milk + ".txt"], Files());
         Assert.Equal([Milk], view.Notes);
         Assert.Null(view.SelectedNote);
@@ -1111,6 +1305,7 @@ public class MainPresenterTests : IDisposable
         view.SelectedNote = Milk;
         await p.DeleteRowAsync(Milk);
         Assert.Single(view.Confirmed);   // not asked a second time
+        UndoIsOver();
         Assert.Empty(Files());
     });
 
@@ -1126,6 +1321,7 @@ public class MainPresenterTests : IDisposable
         var drawn = view.RowsRedrawn;
         File.WriteAllText(Path.Combine(folder, Dentist + ".txt"), "Call the dentist on Monday.");   // written meanwhile
         await p.DeleteRowAsync(bread);
+        UndoIsOver();
         Assert.Equal([Milk, Dentist], view.Notes);
         Assert.Equal(Dentist, view.SelectedNote);
         Assert.True(view.NoteOpen && view.CanDelete && view.CanPlay);
@@ -1280,6 +1476,72 @@ public class MainPresenterTests : IDisposable
         Assert.True(platform.Player.Opened.Single().Disposed);
         Assert.False(view.Playing);
         Assert.Equal(TimeSpan.Zero, view.Position);
+    });
+
+    [Fact] public void The_passage_that_is_heard_is_marked_while_playing_and_where_it_was_paused() => ui.Run(async () =>
+    {
+        Note(Dentist, "Call the dentist. Ask for Monday. Bring the papers."); Note(Milk);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        Assert.Null(view.Heard);
+        p.PlayPause();
+        Assert.Equal("Call the dentist.", view.Heard);
+        var playing = platform.Player.Opened.Single();
+        playing.Position = TimeSpan.FromSeconds(30);   // the middle of the 60 seconds
+        ui.Timers.First(t => t.Interval == TimeSpan.FromMilliseconds(100)).Fire();
+        Assert.Equal("Ask for Monday.", view.Heard);
+        p.PlayPause();
+        Assert.Equal("Ask for Monday.", view.Heard);
+        p.SeekDrag(TimeSpan.FromSeconds(50));
+        Assert.Equal("Bring the papers.", view.Heard);
+        p.SeekDrop(TimeSpan.FromSeconds(50));
+        // Typed text moves the passages; what is marked always lies in the text of the box.
+        view.Type("Bring the papers.");
+        Assert.Equal("Bring the papers.", view.Heard);
+        p.PlayPause();
+        platform.Player.Opened[1].Finish();
+        Assert.Null(view.Heard);
+        p.SeekDrop(TimeSpan.FromSeconds(50));
+        view.Discard = true;
+        view.SelectedNote = Milk;
+        await TestUi.Until(() => view.SelectedNote == Milk, "the other note is open");
+        Assert.Null(view.Heard);
+    });
+
+    [Fact] public void Pauses_are_shown_in_the_waveform_and_go_with_it() => ui.Run(async () =>
+    {
+        Note(Dentist); Note(Milk, audio: false);
+        await StartAsync();
+        view.SelectedNote = Dentist;
+        await TestUi.Until(() => view.WavePeaks != null, "the waveform is shown");
+        Assert.Equal([(0.25, 0.5)], view.WavePauses);
+        view.SelectedNote = Milk;
+        Assert.Null(view.WavePeaks);
+        Assert.Empty(view.WavePauses);
+    });
+
+    [Fact] public void Removing_noise_is_offered_and_done_once() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        settings.BackupOriginals = true;
+        await StartAsync();
+        view.SelectedNote = Dentist;
+        await TestUi.Until(() => view.AudioActions != null, "the recording is measured");
+        view.AudioActions!.Single(a => a.Text == Strings.Get("DenoiseNow")).Click!();
+        await TestUi.Until(() => view.AudioActions!.Any(a => a.Text == Strings.Get("Denoised")), "the noise is removed");
+        Assert.Equal((false, true), platform.ToolsAsked[^1]);
+        Assert.Null(view.AudioActions!.Single(a => a.Text == Strings.Get("Denoised")).Click);
+        Assert.True(platform.Lab.History.Read(Path.Combine(folder, Dentist + ".m4a")) is { Denoised: true, Declicked: false });
+    });
+
+    [Fact] public void New_recordings_lose_their_noise_when_the_switch_is_on() => ui.Run(async () =>
+    {
+        settings.AutoTranscribe = settings.DenoiseAudio = true;
+        File.WriteAllText(Path.Combine(folder, "Recording 7.m4a"), "audio");
+        platform.Helper = () => Hears("Call the dentist tomorrow morning.");
+        await StartAsync();
+        await TestUi.Until(() => Files().Any(f => f.EndsWith(".txt")), "the recording is transcribed");
+        Assert.Contains((false, true), platform.ToolsAsked);
     });
 
     // ---- Runs ----

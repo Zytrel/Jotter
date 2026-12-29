@@ -6,16 +6,20 @@ public static class Loudness
     /// <summary>File types that can be normalized in place without changing their format.</summary>
     public static bool CanNormalize(string path) => Path.GetExtension(path).ToLowerInvariant() is ".m4a" or ".wav";
 
+    public const double MaxGain = 10;
+    /// <summary>A recording without its noise can be turned up further (+30 dB): there is no hiss that would come up with it.</summary>
+    public const double MaxGainDenoised = 31.6;
+
     /// <summary>
-    /// Gain that brings the RMS to about -20 dBFS while keeping peaks below -1 dBFS (max x10).
+    /// Gain that brings the RMS to about -20 dBFS while keeping peaks below -1 dBFS (at most <paramref name="maxGain"/>).
     /// Returns 1 (no change) for silence or when the change would be below about 5 %.
     /// </summary>
-    public static double ComputeGain(double sumOfSquares, float peak, long sampleCount)
+    public static double ComputeGain(double sumOfSquares, float peak, long sampleCount, double maxGain = MaxGain)
     {
         if (sampleCount == 0) return 1;
         var rms = Math.Sqrt(sumOfSquares / sampleCount);
         if (rms < 1e-6 || peak < 1e-6) return 1;
-        var gain = Math.Min(Math.Min(0.1 / rms, 0.89 / peak), 10);
+        var gain = Math.Min(Math.Min(0.1 / rms, 0.89 / peak), maxGain);
         return Math.Abs(gain - 1) < 0.05 ? 1 : gain;
     }
 
@@ -27,7 +31,7 @@ public static class Loudness
     /// The peaks of the whole recording limit the gain, unless the silence is cut off in the same edit (<paramref name="trimmed"/>).
     /// </summary>
     public static double SpeechGain(IReadOnlyList<double> squares, IReadOnlyList<int> samples, IReadOnlyList<float> peaks,
-        (double Start, double End)? keep, bool trimmed)
+        (double Start, double End)? keep, bool trimmed, double maxGain = MaxGain)
     {
         int n = squares.Count, from = 0, to = n;
         if (keep is { } k)
@@ -38,6 +42,6 @@ public static class Loudness
         double sum = 0; long count = 0; float peak = 0;
         for (int i = from; i < to; i++) { sum += squares[i]; count += samples[i]; }
         for (int i = trimmed ? from : 0; i < (trimmed ? to : n); i++) if (peaks[i] > peak) peak = peaks[i];
-        return ComputeGain(sum, peak, count);
+        return ComputeGain(sum, peak, count, maxGain);
     }
 }

@@ -130,6 +130,32 @@ public sealed class AudioEditHistoryTests : IDisposable
     }
 
     [Fact]
+    public void Noise_removed_on_the_phone_is_taken_over_and_kept_by_later_edits()
+    {
+        var pc = new AudioEditHistory(Path.Combine(dir, "pc"));
+        var original = Write("backup.wav", "original");
+        var before = Write("before.wav", "original");
+        pc.Commit(before, Write("b.wav", "trimmed here"), false, true, original);
+        var origin = pc.ExportMark(before)!.Value.Origin!;
+
+        // The phone removed the noise, from the same original.
+        var path = Write("a.wav", "without noise");
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+        Assert.True(pc.Import(path, "NR:" + digest, origin));
+        Assert.True(pc.Read(path) is { Normalized: true, Trimmed: false, Declicked: false, Denoised: true, Any: true, Unsaved: false });
+        Assert.Equal(original, pc.Read(path)!.Original);
+        Assert.Equal(("NR:" + digest, origin), pc.ExportMark(path));
+
+        pc.Commit(path, Write("b.wav", "without noise, trimmed"), false, true, null);
+        Assert.True(pc.Read(path) is { Normalized: true, Trimmed: true, Denoised: true });
+        Assert.StartsWith("NTR:", pc.ExportMark(path)!.Value.Mark);
+
+        pc.Restore(path, pc.Read(path)!);
+        Assert.False(pc.Read(path)!.Denoised);
+        Assert.Equal("original", File.ReadAllText(path));
+    }
+
+    [Fact]
     public void A_recording_that_was_only_marked_still_gets_its_original_kept_by_the_first_real_edit()
     {
         // "Normalize" on a recording already at the target loudness only records the state. The trim after it used to count
