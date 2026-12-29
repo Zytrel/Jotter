@@ -15,6 +15,7 @@ class PhoneListenerService : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
         if (event.path == Protocol.TEXT_PATH) return takeText(event)
         if (event.path == Protocol.TEXTS_PATH) return takeTexts(event)
+        if (event.path == Protocol.APP_ASK_PATH) return WatchUpdate.get(this).report()
         if (event.path == Protocol.MIRRORED_PATH) return WatchSettings.get(this).setMirrorTold(String(event.data, Charsets.UTF_8).trim())
         val id = String(event.data, Charsets.UTF_8).trim()
         // An empty payload is the answer to an optional ping, not an ack.
@@ -51,17 +52,18 @@ class PhoneListenerService : WearableListenerService() {
     }
 
     override fun onChannelOpened(channel: ChannelClient.Channel) {
-        if (channel.path != Protocol.REPLACE_PATH) return
+        if (channel.path != Protocol.REPLACE_PATH && channel.path != Protocol.UPDATE_PATH) return
         // Callbacks run on a worker thread of the service; blocking here is the documented way to read the stream.
         val client = Wearable.getChannelClient(this)
         try {
             Tasks.await(client.getInputStream(channel)).use { input ->
+                if (channel.path == Protocol.UPDATE_PATH) return WatchUpdate.get(this).receive(input)
                 val header = Replacement.read(input) ?: return
                 if (NoteStore.get(this).replace(header, input)) reply(channel.nodeId, Protocol.REPLACED_PATH, "${header.id} ${header.sha256}")
             }
         } catch (e: Exception) {
-            // The old recording is untouched; the phone offers the new one again.
-            android.util.Log.w("Jotter", "Receiving an edited recording failed: ${e.message}")
+            // The old recording is untouched and the phone offers the new one again. An app that broke off is not installed.
+            android.util.Log.w("Jotter", "Receiving from the phone failed: ${e.message}")
         } finally {
             runCatching { Tasks.await(client.close(channel)) }
         }

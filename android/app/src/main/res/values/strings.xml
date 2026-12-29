@@ -510,4 +510,18 @@
     <string name="update_tap_install">Tap to install it.</string>
     <string name="update_done">Jotter was updated to %1$s</string>
     <string name="update_tap_open">Tap to open it.</string>
+    <string name="watch_update_title">Watch</string>
+    <string name="watch_update_version">Jotter %1$s is on the watch.</string>
+    <string name="watch_update_available">New watch version: %1$s</string>
+    <string name="watch_update_now">Update watch</string>
+    <string name="watch_update_file">From file…</string>
+    <string name="watch_update_sending">Sending to the watch… %1$d%%</string>
+    <string name="watch_update_sent">Sent. Waiting for the watch…</string>
+    <string name="watch_update_waiting">%1$s is on the watch. It will be installed once nothing is recorded there and all recordings are sent.</string>
+    <string name="watch_update_ask">%1$s is on the watch. Tap the update there, in the Jotter menu.</string>
+    <string name="watch_update_blocked">The watch does not allow Jotter to install the update.</string>
+    <string name="watch_update_failed">The watch was not updated: %1$s</string>
+    <string name="watch_update_tap">Tap to send it to the watch.</string>
+    <string name="watch_update_unreachable">the watch is not in reach.</string>
+    <string name="watch_update_not_app">this file is not the Jotter app for the watch.</string>
 </resources>

@@ -136,6 +136,25 @@ For every recording the watch still keeps, the phone sends the title and transcr
 
 **Several at once.** When the phone has more than one title or transcript for a watch, for example the first listing of a full sync, they travel together in `texts` messages instead of one message and one answer per recording. Only a watch app that declares the capability `jotter_watch_text_batch` gets them; any other gets single `text` messages as before, and a watch app that knows `texts` still takes single ones from an older phone app. A batch holds at most 60 KB and 300 items, so that it and its answer stay well under the limit of a message; a payload that is too large for that goes alone. Each batch is answered on its own. Whatever is not answered, because a message was lost, the connection broke or an item could not be read, is simply still due and goes out again at the next look; taking an item twice changes nothing.
 
+## Updating the watch app
+
+The phone app finds new versions on GitHub ([android.md](android.md#updates)). A release may also hold the watch app, `Jotter-Wear-<Version>.apk`. The phone downloads it, checks size and SHA-256 and sends it to the watch, which installs it.
+
+| Path | Direction | Kind | Payload |
+|---|---|---|---|
+| `/jotter/appask/v1` | phone to watch | message | empty: which version are you? |
+| `/jotter/app/v1` | watch to phone | message | `{"v":1,"version":…,"stage":…,"next":…,"why":…,"debug":…}` |
+| `/jotter/update/v1` | phone to watch | channel | one JSON line `{"v":1,"version":…,"size":…,"sha256":…,"asked":…}` and `\n`, then `size` bytes |
+
+`stage` is empty, or says what became of version `next`: `waiting` (on the watch, installed when nothing speaks against it), `ask` (the user has to allow or confirm it on the watch), `blocked` (this watch does not let Jotter install anything) or `failed` (`why` says the reason). The watch says it when asked, after every change and right after an update. A watch app that does not answer (an older one, or a build without this function) is sent nothing.
+
+- **When it is sent.** The phone asks after a check that found a watch app, when its "Updates" page is opened, and at most once an hour when the app is opened. With "Install updates automatically" it then sends by itself, over a connection that is not metered. Otherwise the user taps "Update watch" (`asked`). "From file…" sends a watch APK that is on the phone.
+- **When it is installed.** Never while a recording runs or a transfer is going on, nor while a recording has not reached the phone yet, also not when the user taps. By itself only while the watch app is not on screen. A recording that is started in the seconds in which Android installs is refused with a message, because Android ends the app then.
+- **What the watch allows.** Jotter needs the permission "Install unknown apps". The first time, a tap on the update (notification, or in the Jotter menu) opens the settings page for it. A watch without that page answers `blocked`. With `adb` it may still be allowed: `adb shell appops set app.jotter REQUEST_INSTALL_PACKAGES allow`.
+- **When it does not work.** The installed version stays. The phone says so once, sends a version at most three times by itself, and does not send one again that the watch refused.
+- Both APKs must be signed with the same key as the installed watch app, and the new one needs a higher `versionCode`.
+- The first watch app with this function has to be installed by hand. A build with `-Pjotter.selfUpdate=false` (Google Play) leaves it out.
+
 ## Open on phone (watch menu)
 
 The watch menu entry "Open on phone" uses `RemoteActivityHelper.startRemoteActivity` with `ACTION_VIEW`, category `BROWSABLE`, data `jotter://open` and package `app.jotter`. The phone app must declare an activity intent filter for the `jotter` scheme, host `open` (browsable) that opens the main screen. No message or channel is involved.

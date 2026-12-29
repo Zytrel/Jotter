@@ -42,6 +42,7 @@ class UpdateReceiver : BroadcastReceiver() {
 internal object UpdateNotes {
     private const val CHANNEL = "updates"
     private const val ID = 7204
+    private const val WATCH_ID = 7205
 
     fun available(context: Context, version: String) =
         show(context, context.getString(R.string.update_available, version), context.getString(R.string.update_tap_install))
@@ -49,9 +50,14 @@ internal object UpdateNotes {
     fun done(context: Context, version: String) =
         show(context, context.getString(R.string.update_done, version), context.getString(R.string.update_tap_open))
 
+    /** About the watch app: [text] says what the user can do. */
+    fun watch(context: Context, version: String, text: String) = show(context, context.getString(R.string.watch_update_available, version), text, WATCH_ID)
+
+    fun clearWatch(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(WATCH_ID)
+
     fun clear(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(ID)
 
-    private fun show(context: Context, title: String, text: String) {
+    private fun show(context: Context, title: String, text: String, id: Int = ID) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.settings_updates), NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(
@@ -59,9 +65,10 @@ internal object UpdateNotes {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         manager.notify(
-            ID,
+            id,
             NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_stat_feather)
-                .setContentTitle(title).setContentText(text).setContentIntent(open).setAutoCancel(true).build(),
+                .setContentTitle(title).setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build(),
         )
     }
 }

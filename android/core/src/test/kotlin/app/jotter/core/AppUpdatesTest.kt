@@ -39,6 +39,9 @@ class AppUpdatesTest {
                 val found = AppUpdates.pick(releases, str(c["current"])!!, ReleaseChannel.fromId(str(c["channel"])))
                 assertEquals(c["android"]?.takeUnless { SharedCases.isNull(it) }?.let(::strings), found?.let { listOf(it.tag, it.fileName) })
                 if (found != null) assertTrue(found.installable)
+                // Cases that do not say what the watch gets have no watch app.
+                val watch = AppUpdates.pick(releases, str(c["current"])!!, ReleaseChannel.fromId(str(c["channel"])), watch = true)
+                assertEquals(c["watch"]?.takeUnless { SharedCases.isNull(it) }?.let(::strings), watch?.let { listOf(it.tag, it.fileName) })
             }
         }
     }
@@ -76,14 +79,19 @@ class AppUpdatesTest {
 
     @Test fun `one request, and errors are errors`() = MockWebServer().use { server ->
         val updates = AppUpdates(listUrl = server.url("/releases").toString())
-        server.enqueue(MockResponse().setBody("[${release("v1.1.0", false, "Jotter-Android-1.1.0.apk")}]"))
-        assertEquals("1.1.0", updates.check("1.0.0", ReleaseChannel.Release)!!.version)
+        server.enqueue(MockResponse().setBody("[${release("v1.1.0", false, "Jotter-Android-1.1.0.apk", "Jotter-Wear-1.1.0.apk")}]"))
+        val found = updates.check("1.0.0", ReleaseChannel.Release)
+        assertEquals("Jotter-Android-1.1.0.apk", found.phone!!.fileName)
+        assertEquals("Jotter-Wear-1.1.0.apk", found.watch!!.fileName)
+        // The watch may be behind the phone, so its app is named also when the phone has nothing to gain.
+        server.enqueue(MockResponse().setBody("[${release("v1.1.0", false, "Jotter-Android-1.1.0.apk", "Jotter-Wear-1.1.0.apk")}]"))
+        updates.check("1.1.0", ReleaseChannel.Release).let { assertNull(it.phone); assertEquals("1.1.0", it.watch!!.version) }
         assertEquals("GET", server.takeRequest().method)
         server.enqueue(MockResponse().setResponseCode(403))
         assertTrue("403" in assertFailsWith<IOException> { updates.check("1.0.0", ReleaseChannel.Release) }.message!!)
         server.enqueue(MockResponse().setBody("<html>"))
         assertFailsWith<IOException> { updates.check("1.0.0", ReleaseChannel.Release) }
-        assertEquals(3, server.requestCount)
+        assertEquals(4, server.requestCount)
     }
 
     private fun update(data: ByteArray) = AppUpdate(

@@ -146,6 +146,7 @@
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/jotter/mirror/v1" />
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/jotter/fetch/v1" />
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/jotter/dropped/v1" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/jotter/app/v1" />
             </intent-filter>
         </service>
         <!-- The app's own storage as a document folder, the default place for recordings. -->

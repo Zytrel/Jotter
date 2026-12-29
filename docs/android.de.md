@@ -51,7 +51,7 @@ Noch nicht: Titel von einem Modell auf dem Handy (ohne Online-Dienst entstehen s
 
 ## Updates
 
-Einstellungen > Updates hat dieselben Optionen wie Jotter für Windows: einmal täglich suchen (oder mit „Jetzt prüfen“), Release-Kanal, Popup und „Updates automatisch installieren“. Die App liest die öffentliche Release-Liste von `Zytrel/Jotter` auf GitHub und nimmt nur ein Release, in dem eine Handy-APK genau dieser Version liegt, mit dem Namen `Jotter-Android-<Version>.apk`. Der Windows-Installer und die Uhr-APK im selben Release werden übergangen. Größe und SHA-256 werden vor dem Installieren gegen GitHub geprüft.
+Einstellungen > Updates hat dieselben Optionen wie Jotter für Windows: einmal täglich suchen (oder mit „Jetzt prüfen“), Release-Kanal, Popup und „Updates automatisch installieren“. Die App liest die öffentliche Release-Liste von `Zytrel/Jotter` auf GitHub und nimmt nur ein Release, in dem eine Handy-APK genau dieser Version liegt, mit dem Namen `Jotter-Android-<Version>.apk`. Der Windows-Installer im selben Release wird übergangen; eine Uhr-APK geht an die Uhr, siehe [wear-protocol.de.md](wear-protocol.de.md#die-uhr-app-aktualisieren). Größe und SHA-256 werden vor dem Installieren gegen GitHub geprüft.
 
 Was Android anders macht als Windows:
 

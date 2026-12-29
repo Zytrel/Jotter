@@ -71,4 +71,14 @@
     <string name="remove_from_watch">Von der Uhr entfernen</string>
     <string name="status_on_phone">Auf dem Handy</string>
     <string name="starred">Markiert</string>
+    <string name="update_to">Update auf %1$s</string>
+    <string name="update_tap">Zum Installieren tippen</string>
+    <string name="update_unsent">Erst Aufnahmen senden</string>
+    <string name="update_running">Update wird installiert…</string>
+    <string name="update_blocked">Diese Uhr erlaubt es nicht</string>
+    <string name="update_failed">Nicht installiert</string>
+    <string name="update_ready">Jotter %1$s ist bereit</string>
+    <string name="channel_updates">Updates</string>
+    <string name="update_unfit">nicht neuer oder anders signiert</string>
+    <string name="update_no_space">nicht genug Speicher frei</string>
 </resources>

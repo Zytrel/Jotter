@@ -71,4 +71,14 @@
     <string name="remove_from_watch">Remove from watch</string>
     <string name="status_on_phone">On phone</string>
     <string name="starred">Starred</string>
+    <string name="update_to">Update to %1$s</string>
+    <string name="update_tap">Tap to install</string>
+    <string name="update_unsent">Send your recordings first</string>
+    <string name="update_running">Installing an update…</string>
+    <string name="update_blocked">This watch does not allow it</string>
+    <string name="update_failed">Could not be installed</string>
+    <string name="update_ready">Jotter %1$s is ready</string>
+    <string name="channel_updates">Updates</string>
+    <string name="update_unfit">not newer, or signed differently</string>
+    <string name="update_no_space">not enough free storage</string>
 </resources>

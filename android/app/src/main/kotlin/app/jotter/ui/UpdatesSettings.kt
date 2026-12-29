@@ -1,6 +1,8 @@
 package app.jotter.ui
 
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -37,8 +39,11 @@ import app.jotter.MainViewModel
 import app.jotter.R
 import app.jotter.UiState
 import app.jotter.core.ReleaseChannel
+import app.jotter.core.WearUpdate
 import app.jotter.update.AppUpdater
 import app.jotter.update.InstallStep
+import app.jotter.update.WatchStep
+import app.jotter.update.WatchUpdater
 
 /** The same options as on the "Updates" page of the Windows app. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -98,6 +103,43 @@ fun UpdatesSettings(state: UiState, vm: MainViewModel) {
         }
         if (found != null && !u.checking && allowed && updater.quietly(found, s)) Text(stringResource(R.string.update_soon), style = small, color = muted)
         if (BuildConfig.DEBUG) Text(stringResource(R.string.update_debug), style = small, color = muted)
+        WatchUpdates()
+    }
+}
+
+/** Only there once a watch with a Jotter that takes updates from the phone has answered. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WatchUpdates() {
+    val context = LocalContext.current
+    val updater = remember { WatchUpdater.get(context) }
+    val w by updater.state.collectAsState()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { updater.ask() }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) updater.sendFile(it) }
+    val watch = w.watch ?: return
+    val found = w.found
+    val step = w.step
+    val error = w.error
+    val red = MaterialTheme.colorScheme.error
+    SectionLabel(stringResource(R.string.watch_update_title))
+    Text(stringResource(R.string.watch_update_version, watch.version), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    when {
+        step is WatchStep.Downloading -> Text(stringResource(R.string.update_downloading, step.percent), color = GoldText)
+        step is WatchStep.Sending -> Text(stringResource(R.string.watch_update_sending, step.percent), color = GoldText)
+        step == WatchStep.Sent -> Text(stringResource(R.string.watch_update_sent), color = GoldText)
+        error != null -> Text(stringResource(R.string.watch_update_failed, error), color = red)
+        watch.stage == WearUpdate.Stage.Waiting -> Text(stringResource(R.string.watch_update_waiting, watch.next), color = GoldText)
+        watch.stage == WearUpdate.Stage.Ask -> Text(stringResource(R.string.watch_update_ask, watch.next), color = GoldText)
+        watch.stage == WearUpdate.Stage.Blocked -> Text(stringResource(R.string.watch_update_blocked), color = red)
+        watch.stage == WearUpdate.Stage.Failed -> Text(stringResource(R.string.watch_update_failed, watch.why), color = red)
+        found != null -> Text(stringResource(R.string.watch_update_available, found.version), color = GoldText)
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (step is WatchStep.Downloading || step is WatchStep.Sending) OutlinedButton(onClick = { updater.cancel() }) { Text(stringResource(R.string.cancel)) }
+        else {
+            if (found != null && found.installable && !BuildConfig.DEBUG) Button(onClick = { updater.sendNow() }) { Text(stringResource(R.string.watch_update_now)) }
+            OutlinedButton(onClick = { runCatching { picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) } }) { Text(stringResource(R.string.watch_update_file)) }
+        }
     }
 }
 

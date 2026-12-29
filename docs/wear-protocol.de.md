@@ -136,6 +136,25 @@ Zu jeder Aufnahme, die die Uhr noch hat, schickt das Handy Titel und Transkript,
 
 **Mehrere auf einmal.** Hat das Handy mehr als einen Titel oder ein Transkript für eine Uhr, zum Beispiel bei der ersten Liste eines kompletten Syncs, gehen sie gemeinsam in `texts`-Nachrichten statt mit einer Nachricht und einer Antwort pro Aufnahme. Das bekommt nur eine Uhr-App, die die Capability `jotter_watch_text_batch` meldet; jede andere erhält wie bisher einzelne `text`-Nachrichten, und eine Uhr-App, die `texts` kennt, nimmt von einer älteren Handy-App weiterhin einzelne an. Ein Bündel fasst höchstens 60 KB und 300 Einträge, damit es und seine Antwort deutlich unter der Grenze einer Nachricht bleiben; ein Inhalt, der dafür zu groß ist, geht einzeln. Jedes Bündel wird für sich beantwortet. Was unbeantwortet bleibt, weil eine Nachricht verloren ging, die Verbindung abbrach oder ein Eintrag nicht lesbar war, ist einfach weiter offen und geht beim nächsten Blick erneut raus; einen Eintrag zweimal zu übernehmen ändert nichts.
 
+## Die Uhr-App aktualisieren
+
+Die Handy-App findet neue Versionen auf GitHub ([android.de.md](android.de.md#updates)). Ein Release kann auch die Uhr-App enthalten, `Jotter-Wear-<Version>.apk`. Das Handy lädt sie, prüft Größe und SHA-256 und schickt sie an die Uhr, die sie installiert.
+
+| Pfad | Richtung | Art | Inhalt |
+|---|---|---|---|
+| `/jotter/appask/v1` | Handy an Uhr | Nachricht | leer: Welche Version bist du? |
+| `/jotter/app/v1` | Uhr an Handy | Nachricht | `{"v":1,"version":…,"stage":…,"next":…,"why":…,"debug":…}` |
+| `/jotter/update/v1` | Handy an Uhr | Kanal | eine JSON-Zeile `{"v":1,"version":…,"size":…,"sha256":…,"asked":…}` und `\n`, danach `size` Bytes |
+
+`stage` ist leer oder sagt, was aus der Version `next` wurde: `waiting` (auf der Uhr, wird installiert, sobald nichts dagegen spricht), `ask` (muss auf der Uhr erlaubt oder bestätigt werden), `blocked` (diese Uhr lässt Jotter nichts installieren) oder `failed` (`why` nennt den Grund). Die Uhr meldet das auf Nachfrage, nach jeder Änderung und direkt nach einem Update. Eine Uhr-App, die nicht antwortet (eine ältere oder ein Build ohne diese Funktion), bekommt nichts geschickt.
+
+- **Wann gesendet wird.** Das Handy fragt nach einer Suche, die eine Uhr-App gefunden hat, beim Öffnen der Seite „Updates“ und höchstens einmal pro Stunde beim Öffnen der App. Mit „Updates automatisch installieren“ sendet es dann von selbst, über eine Verbindung ohne Datenlimit. Sonst tippt man auf „Uhr aktualisieren“ (`asked`). „Aus Datei…“ sendet eine Uhr-APK, die auf dem Handy liegt.
+- **Wann installiert wird.** Nie während einer Aufnahme oder Übertragung und nicht, solange eine Aufnahme noch nicht auf dem Handy ist, auch nicht beim Antippen. Von selbst nur, während die Uhr-App nicht offen ist. Eine Aufnahme, die in den Sekunden der Installation gestartet wird, lehnt die Uhr mit einem Hinweis ab, weil Android die App dann beendet.
+- **Was die Uhr erlaubt.** Jotter braucht die Berechtigung „Unbekannte Apps installieren“. Beim ersten Mal öffnet ein Tipp auf das Update (Benachrichtigung oder Jotter-Menü) die Einstellung dafür. Eine Uhr ohne diese Seite antwortet `blocked`. Mit `adb` lässt es sich eventuell trotzdem erlauben: `adb shell appops set app.jotter REQUEST_INSTALL_PACKAGES allow`.
+- **Wenn es nicht geht.** Die installierte Version bleibt. Das Handy sagt es einmal, sendet eine Version von selbst höchstens dreimal und schickt keine erneut, die die Uhr abgelehnt hat.
+- Die neue APK muss mit demselben Schlüssel signiert sein wie die installierte Uhr-App und einen höheren `versionCode` haben.
+- Die erste Uhr-App mit dieser Funktion muss von Hand installiert werden. Ein Build mit `-Pjotter.selfUpdate=false` (Google Play) lässt sie weg.
+
 ## Auf dem Handy öffnen (Uhr-Menü)
 
 Der Menüeintrag "Auf dem Handy öffnen" nutzt `RemoteActivityHelper.startRemoteActivity` mit `ACTION_VIEW`, Kategorie `BROWSABLE`, Daten `jotter://open` und Paket `app.jotter`. Die Handy-App muss einen Activity-Intent-Filter für das Schema `jotter`, Host `open` (browsable) deklarieren, der den Hauptbildschirm öffnet. Es ist weder eine Nachricht noch ein Kanal beteiligt.

@@ -7,8 +7,11 @@ import androidx.wear.tiles.TileService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** What the app, the tile and the notification show. [startedAt] is wall clock time in milliseconds. */
-data class RecordingState(val recording: Boolean = false, val startedAt: Long = 0L, val failed: Boolean = false, val paused: Boolean = false) {
+/**
+ * What the app, the tile and the notification show. [startedAt] is wall clock time in milliseconds. [updating]: it [failed]
+ * because the app is just being updated.
+ */
+data class RecordingState(val recording: Boolean = false, val startedAt: Long = 0L, val failed: Boolean = false, val paused: Boolean = false, val updating: Boolean = false) {
     /** The screen is kept on for a recording (also a paused one, which waits for the user), and for nothing else. */
     val keepsScreenOn: Boolean get() = recording
 }
@@ -60,6 +63,12 @@ object Recording {
     fun begin(context: Context): Boolean {
         if (recorder != null) return true
         val app = context.applicationContext
+        // Android is about to end this app for an update, and the recording with it.
+        if (!WatchUpdate.get(app).makeWay()) {
+            startedFromTile = false
+            publish(app, RecordingState(failed = true, updating = true))
+            return false
+        }
         val next = VoiceRecorder(app, NoteStore.get(app), onLimitReached = { stop(app) })
         val started = next.start()
         if (started) recorder = next
@@ -86,6 +95,11 @@ object Recording {
         current.cancel()
         publish(app, RecordingState())
         app.stopService(Intent(app, RecorderService::class.java))
+    }
+
+    /** The update that kept a recording from starting is through or failed, and the app still runs. */
+    fun updateOver(context: Context) {
+        if (_state.value.updating) publish(context.applicationContext, RecordingState())
     }
 
     fun fail(context: Context) = publish(context.applicationContext, RecordingState(failed = true))

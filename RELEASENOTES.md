@@ -11,6 +11,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 ### New
 
 - Android: Jotter looks for new versions by itself and can install them (Settings, Updates), with the same options as on Windows. Android has to allow it once.
+- Watch: The phone app can send a new version of the watch app to the watch. Whether it can be installed there is up to the watch.
 
 ## 1.3.0-Alpha1 (2026-12-29)
 

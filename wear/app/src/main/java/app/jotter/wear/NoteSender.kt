@@ -48,6 +48,14 @@ object Protocol {
 
     /** Watch to phone: look whether anything changed for the recordings kept here ([PhoneCheck]). */
     const val CHECK_PATH = "/jotter/check/v1"
+
+    // A new version of this app ([WatchUpdate]).
+    /** Phone to watch, empty: asks for [APP_PATH]. */
+    const val APP_ASK_PATH = "/jotter/appask/v1"
+    /** Watch to phone: the version of this app and how far an update is. */
+    const val APP_PATH = "/jotter/app/v1"
+    /** Phone to watch, a channel: a header line and the APK. */
+    const val UPDATE_PATH = "/jotter/update/v1"
 }
 
 /** Sends queued notes to the phone over a Data Layer channel (docs/wear-protocol.md). */

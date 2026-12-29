@@ -11,6 +11,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 ### Neu
 
 - Android: Jotter sucht selbst nach neuen Versionen und kann sie installieren (Einstellungen, Updates), mit denselben Optionen wie unter Windows. Android muss das einmal erlauben.
+- Uhr: Die Handy-App kann der Uhr eine neue Version der Uhr-App schicken. Ob sie sich dort installieren lässt, entscheidet die Uhr.
 
 ## 1.3.0-Alpha1 (2026-12-29)
 

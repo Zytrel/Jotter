@@ -95,12 +95,20 @@
                     android:host="*"
                     android:pathPrefix="/jotter/mirrored/v1"
                     android:scheme="wear" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/jotter/appask/v1"
+                    android:scheme="wear" />
             </intent-filter>
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.CHANNEL_EVENT" />
                 <data
                     android:host="*"
                     android:pathPrefix="/jotter/replace/v1"
+                    android:scheme="wear" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/jotter/update/v1"
                     android:scheme="wear" />
             </intent-filter>
             <intent-filter>
