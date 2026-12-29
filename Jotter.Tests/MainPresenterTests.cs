@@ -1045,6 +1045,7 @@ public class MainPresenterTests : IDisposable
     {
         Note(Dentist); Note(Milk);
         var p = await StartAsync();
+        await TestUi.Until(() => NoteRows.Durations.ContainsKey(Milk) && NoteRows.Durations.ContainsKey(Dentist), "the lengths are read");   // or the background scan replaces the ones below
         NoteRows.Durations[Milk] = NoteRows.Long;
         NoteRows.Durations[Dentist] = NoteRows.Long - TimeSpan.FromSeconds(1);
         view.LongOnly = true; p.ApplyFilter(keepOpen: false);
