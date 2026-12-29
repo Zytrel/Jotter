@@ -1044,11 +1044,11 @@ public class MainPresenterTests : IDisposable
     [Fact] public void The_filter_for_long_recordings_goes_with_the_others() => ui.Run(async () =>
     {
         Note(Dentist); Note(Milk);
+        platform.Player.Lengths[Milk] = NoteRows.Long;
+        platform.Player.Lengths[Dentist] = NoteRows.Long - TimeSpan.FromSeconds(1);
         var p = await StartAsync();
-        NoteRows.Durations[Milk] = NoteRows.Long;
-        NoteRows.Durations[Dentist] = NoteRows.Long - TimeSpan.FromSeconds(1);
         view.LongOnly = true; p.ApplyFilter(keepOpen: false);
-        Assert.Equal([Milk], view.Notes);
+        await TestUi.Until(() => view.Notes.SequenceEqual([Milk]), "the lengths are read in the background");
         view.StarredOnly = true; p.ApplyFilter(keepOpen: false);
         Assert.Empty(view.Notes);
         Assert.True(view.NothingFound);

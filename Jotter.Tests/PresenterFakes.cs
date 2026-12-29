@@ -373,8 +373,9 @@ sealed class FakeMicrophone(string id, int sampleRate, int channels = 1) : IMicr
 sealed class FakePlayer : IAudioPlayer
 {
     public TimeSpan Length = TimeSpan.FromSeconds(60);
+    public readonly Dictionary<string, TimeSpan> Lengths = new();   // of single recordings, by name without extension; set before the start
     public readonly List<FakePlayback> Opened = new();
-    public TimeSpan Duration(string path) => File.Exists(path) ? Length : throw new FileNotFoundException(path);
+    public TimeSpan Duration(string path) => File.Exists(path) ? Lengths.GetValueOrDefault(Path.GetFileNameWithoutExtension(path), Length) : throw new FileNotFoundException(path);
     public IAudioPlayback Open(string path) => Open(path, 1);
     public IAudioPlayback Open(string path, double speed) { var p = new FakePlayback(Length, speed); Opened.Add(p); return p; }
 }
