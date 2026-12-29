@@ -56,7 +56,7 @@ Einstellungen > Updates hat dieselben Optionen wie Jotter für Windows: einmal t
 Was Android anders macht als Windows:
 
 - Jotter braucht einmal die Berechtigung „Unbekannte Apps installieren“. Die Seite weist darauf hin und öffnet die passende Android-Einstellung.
-- Ab Android 12 darf sich Jotter ohne Rückfrage aktualisieren, sobald es so installiert oder das erste Update bestätigt wurde; Android kann trotzdem fragen. Bis Android 11 fragt es jedes Mal.
+- Ab Android 12 darf sich Jotter normalerweise ohne Rückfrage aktualisieren; Android kann trotzdem fragen, dann wird die Version nur angeboten. Bis Android 11 fragt es jedes Mal.
 - Automatische Updates werden nur installiert, während Jotter geschlossen ist und nichts läuft (keine Aufnahme, keine Transkription, kein Abgleich), und nur über eine Verbindung ohne Datenlimit. Android beendet die App für das Update und öffnet sie nicht wieder.
 - Die neue APK muss mit demselben Schlüssel signiert sein wie die installierte und einen höheren `versionCode` haben. Sonst lehnt Android sie ab, und die installierte Version bleibt.
 - Debug-Builds melden eine neue Version nur.

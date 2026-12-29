@@ -56,7 +56,7 @@ Settings > Updates has the same choices as Jotter for Windows: check once a day 
 What Android does differently from Windows:
 
 - Jotter once needs the permission "Install unknown apps". The page says so and opens the right settings page.
-- From Android 12 on, Android lets Jotter update itself without asking, once Jotter was installed that way or the first update was confirmed; it can still ask. Up to Android 11 it asks every time.
+- From Android 12 on, Android normally lets Jotter update itself without asking; it can still ask, and then the version is offered instead. Up to Android 11 it asks every time.
 - Automatic updates are installed only while Jotter is closed and nothing is running (no recording, no transcription, no sync), and only over a connection that is not metered. Android ends the app for the update and does not open it again.
 - The new APK must be signed with the same key as the installed one and have a higher `versionCode`. Otherwise Android refuses it and the installed version stays.
 - Debug builds only report a new version.
