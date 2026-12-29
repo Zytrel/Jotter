@@ -154,6 +154,34 @@ public sealed partial class MainPresenter
         return (ModelManager.Used(model, cpuModel, settings.UseLlm, api.TranscribeEnabled, api.TextEnabled, settings.FallbackMode), scanning);
     }
 
+    /// <summary>
+    /// "Benchmark" in the settings: counts as a run, so nothing else uses the models meanwhile, and recordings that come in wait
+    /// for its end. Leaving it out while recordings are processed keeps it from slowing those down.
+    /// </summary>
+    async Task<bool> BenchmarkAsync(IReadOnlyList<WhisperModelInfo> models, IReadOnlyList<WhisperDevice> devices,
+        Action<WhisperModelInfo, WhisperDevice, BenchmarkResult> report, CancellationToken ct)
+    {
+        if (quitting || Ending || Recording || recordBusy || (scanning && !await ReadyForActionAsync())) return false;
+        scanning = true;
+        trayWork = "TrayBenchmark";
+        using var cts = runCts = CancellationTokenSource.CreateLinkedTokenSource(ct);   // closing Jotter ends it too
+        StatusKey = "Working"; SetStatus("");
+        try
+        {
+            DisposeModels();   // a loaded model would take the room of the ones to measure
+            var token = cts.Token;
+            var benchmark = new SpeechBenchmark(Helper, platform.GpuBackend, Gpu, ModelsDir);
+            await Task.Run(() => benchmark.RunAsync(models, devices, (m, d, r) => ui.Post(() => report(m, d, r)), token));
+        }
+        catch (OperationCanceledException) { Log.Info("Benchmark cancelled"); }
+        finally
+        {
+            runCts = null; scanning = false;
+            SetReady();
+        }
+        return true;
+    }
+
     void CloudFailed(bool text) => ui.Post(() => { lights.MarkCloudFailed(text); UpdateLights(); });
 
     /// <param name="onlineOnly">No local speech model in place of the online service, and no questions (<see cref="RedoOnlineAsync"/>).</param>

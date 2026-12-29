@@ -1229,6 +1229,10 @@ public class MainWindowTests(WpfApp app)
             var models = Ui.Expect<ModelsWindow>(x => Ui.Click(x.CloseBtn));
             Ui.Click(Ui.ButtonWith(d, Strings.Get("ModelsButton")), mustBeVisible: false);
             models.AssertAnswered();
+
+            var benchmark = Ui.Expect<BenchmarkWindow>(x => { Ui.Click(x.StartBtn); Assert.Contains(Strings.Get("BenchmarkNothing"), Ui.Texts(x)); Ui.Click(x.CloseBtn); });
+            Ui.Click(Ui.ButtonWith(d, Strings.Get("BenchmarkButton")), mustBeVisible: false);
+            benchmark.AssertAnswered();
             Ui.Click(d.CancelBtn);
         });
         Ui.Click(w.SettingsBtn);
@@ -1334,6 +1338,7 @@ public class MainWindowTests(WpfApp app)
         [
             new DriveSettingsWindow(SignedInDrive(), s.Folder),
             new ModelsWindow(data, () => (new HashSet<string>(), false)),
+            new BenchmarkWindow(new BenchmarkForm(data, null, "auto", (_, _, _, _) => Task.FromResult(true)), data, () => (new HashSet<string>(), false)),
         ];
         foreach (var d in dialogs)
         {
@@ -1853,6 +1858,75 @@ public class MainWindowTests(WpfApp app)
             Assert.True(new FileInfo(file).Length > 2000, "the picture of the help is empty");
             help.Close();
         }
+    });
+
+    /// <summary>The benchmark window while it measures and after it, with made-up times of a 4 GB card; kept as pictures too.</summary>
+    [Fact] public void The_benchmark_window_shows_times_and_what_cannot_be_measured() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        await s.Start();
+        var models = Directory.CreateDirectory(Path.Combine(s.Data, "models")).FullName;
+        foreach (var t in new[] { SpeechModel.Tiny, SpeechModel.Small, SpeechModel.LargeV3Turbo, SpeechModel.ParakeetV3 })
+            using (var f = File.Create(Path.Combine(models, WhisperTranscriber.FileName(t)))) f.SetLength(WhisperTranscriber.MinBytes(t));
+        foreach (var (theme, look, language) in new[] { ("dark", "classic", "de"), ("light", "modern", "en") })
+        {
+            Theme.Apply(theme, look); Strings.Language = language;
+            var go = new TaskCompletionSource();
+            RunBenchmark run = async (all, _, report, ct) =>
+            {
+                Assert.Equal(["tiny", "small", "large-v3-turbo", "parakeet-v3"], all.Select(m => m.Id));
+                void Say(string id, WhisperDevice d, BenchmarkResult r) => report(WhisperModels.Get(id), d, r);
+                Say("tiny", WhisperDevice.Gpu, new(BenchmarkState.Done, 0.4, 1.1, 390));
+                Say("small", WhisperDevice.Gpu, new(BenchmarkState.Running));
+                await go.Task;
+                Say("small", WhisperDevice.Gpu, new(BenchmarkState.Done, 1.3, 3.2, 980));
+                Say("large-v3-turbo", WhisperDevice.Gpu, new(BenchmarkState.Done, 2.9, 9.7, 2150));
+                Say("parakeet-v3", WhisperDevice.Gpu, new(BenchmarkState.NoRoom));
+                Say("tiny", WhisperDevice.Cpu, new(BenchmarkState.Done, 2.1, 0.3));
+                Say("small", WhisperDevice.Cpu, new(BenchmarkState.Done, 18.4, 0.9));
+                Say("large-v3-turbo", WhisperDevice.Cpu, new(BenchmarkState.Slow, 0, 4.2));
+                Say("parakeet-v3", WhisperDevice.Cpu, new(BenchmarkState.Done, 4.2, 1.6));
+                return true;
+            };
+            var w = new BenchmarkWindow(new BenchmarkForm(models, new GpuInfo("NVIDIA GeForce GTX 970", 4096), "auto", run), models, () => (new HashSet<string> { "large-v3-turbo" }, false));
+            w.Show();
+            await Ui.Until(() => w.IsLoaded, "the window is shown");
+            Assert.Equal(3, Ui.All<Button>(w).Count(b => Equals(b.Content, Strings.Get("BenchmarkDownload"))));   // base, medium and Large v3 are not here
+            Ui.Click(w.StartBtn);
+            await Ui.Settle();
+            Assert.Contains(Strings.Get("BenchmarkRunning"), Ui.Texts(w));
+            Assert.Equal(Strings.Get("Cancel"), w.StartBtn.Content);
+            Picture(w, $"benchmark-running-{look}-{theme}-{language}");
+            go.SetResult();
+            await Ui.Until(() => Equals(w.StartBtn.Content, Strings.Get("BenchmarkStart")), "it has ended");
+            await Ui.Settle();
+            var texts = Ui.Texts(w).ToList();
+            Assert.Contains(Strings.Get("BenchmarkTooBig"), texts);
+            Assert.Contains(Strings.Get("BenchmarkNoRoom"), texts);
+            Assert.Contains(language == "de" ? "6,2 s" : "6.2 s", texts);
+            Picture(w, $"benchmark-done-{look}-{theme}-{language}");
+            w.Close();
+        }
+    });
+
+    [Fact] public void Closing_the_benchmark_window_ends_its_run_first() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        await s.Start();
+        var models = Directory.CreateDirectory(Path.Combine(s.Data, "models")).FullName;
+        using (var f = File.Create(Path.Combine(models, WhisperTranscriber.FileName(SpeechModel.Tiny)))) f.SetLength(WhisperTranscriber.MinBytes(SpeechModel.Tiny));
+        var (stopped, end, closed) = (false, new TaskCompletionSource<bool>(), false);
+        var w = new BenchmarkWindow(new BenchmarkForm(models, null, "auto", (_, _, _, ct) => { ct.Register(() => stopped = true); return end.Task; }), models, () => (new HashSet<string>(), false));
+        w.Closed += (_, _) => closed = true;
+        w.Show();
+        await Ui.Until(() => w.IsLoaded, "the window is shown");
+        Ui.Click(w.StartBtn);
+        w.Close();
+        Assert.True(stopped);
+        Assert.False(closed);
+        Assert.Equal(Strings.Get("Cancelling"), w.StartBtn.Content);
+        end.SetResult(true);
+        await Ui.Until(() => closed, "it closes when the run has ended");
     });
 
     /// <summary>The notice about an empty Google account asks only with a question, and "Not now" is a no.</summary>

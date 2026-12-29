@@ -1,4 +1,5 @@
 using Jotter.Core;
+using Jotter.Local;
 
 namespace Jotter.Desktop;
 
@@ -32,7 +33,16 @@ public sealed record AudioActionItem(string Text, Action? Click);
 /// <param name="OpenDrive">Go straight to the Google Drive dialog.</param>
 /// <param name="OpenOnline">Go straight to the page of the online services.</param>
 public sealed record SettingsRequest(Settings Current, string ModelsDir, Func<(ISet<string> Used, bool Busy)> ModelUse, UpdateInfo? Update,
-    Func<string, Task<UpdateResult>> CheckNow, Action<DriveSettings> DriveSaved, bool OpenDrive, bool OpenOnline = false);
+    Func<string, Task<UpdateResult>> CheckNow, Action<DriveSettings> DriveSaved, bool OpenDrive, bool OpenOnline = false)
+{
+    /// <summary>Measures the speech models.</summary>
+    public required RunBenchmark Benchmark { get; init; }
+}
+
+/// <summary>Runs the benchmark of the speech models. False: not now, because recordings are being processed.</summary>
+/// <param name="report">Called on the UI thread with every step.</param>
+public delegate Task<bool> RunBenchmark(IReadOnlyList<WhisperModelInfo> models, IReadOnlyList<WhisperDevice> devices,
+    Action<WhisperModelInfo, WhisperDevice, BenchmarkResult> report, CancellationToken ct);
 
 /// <summary>
 /// The main window as <see cref="MainPresenter"/> sees it: it shows what it is told and has no rules of its own. All members are

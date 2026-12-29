@@ -65,7 +65,8 @@ Die **Android-App** in [`android/`](android) (dunkle oder helle Oberfläche, ein
 ## Modelle und Einstellungen
 
 - Einstellungen, "Modelle verwalten…": zeigt die geladenen lokalen Modelle (Sprachmodelle und KI-Modell) mit **Neu laden** und **Löschen**. Löschen fragt vorher nach, und ein Modell, das während der Verarbeitung gerade benutzt wird, lässt sich weder löschen noch neu laden.
-- Einstellungen: Sprachmodell (tiny, base, small, medium, large-v3-turbo oder automatisch) und Rechengerät (automatisch, nur Grafikkarte, nur CPU). Die Transkription blockiert das Fenster nie. Antwortet die Grafikkarte nicht innerhalb einer Zeitgrenze, wechselt Jotter auf die CPU, meldet das und merkt es sich.
+- Einstellungen, "Benchmark…": misst, wie lange jedes geladene Sprachmodell auf diesem PC für eine Minute Sprache braucht, auf der Grafikkarte und auf der CPU. Gemessen wird nur das Tempo, und von selbst wird nichts heruntergeladen.
+- Einstellungen: Sprachmodell (tiny, base, small, medium, large-v3-turbo, large-v3, parakeet-v3 oder automatisch) und Rechengerät (automatisch, nur Grafikkarte, nur CPU). Die Transkription blockiert das Fenster nie. Antwortet die Grafikkarte nicht innerhalb einer Zeitgrenze, wechselt Jotter auf die CPU, meldet das und merkt es sich.
 - Einmal täglich beim Start prüft Jotter (kleine Header-Anfrage, kein Download), ob es neuere Versionen der gewählten Modelle gibt, und fragt vor jedem Download nach; das alte Modell bleibt bis zum fertigen Download in Benutzung. In den Einstellungen abschaltbar. Für Aufgaben, bei denen du ein API-Backend gewählt hast, entfällt die Prüfung: Diese lokalen Modelle werden dann weder geprüft noch geladen.
 
 ## Installation
