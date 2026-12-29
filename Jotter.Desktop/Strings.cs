@@ -156,6 +156,7 @@ public static class Strings
         ["Trimmed"] = ("Trimmed", "Gekürzt"),
         ["DeclickNow"] = ("De-click", "Klicks filtern"),
         ["Declicked"] = ("De-clicked", "Klicks gefiltert"),
+        ["Denoised"] = ("Noise removed", "Rauschen entfernt"),
         ["RestoreAudio"] = ("Restore original recording", "Originalaufnahme wiederherstellen"),
         ["EditBackup"] = ("Backups are off. Save a copy of the original in “{0}” for this edit so you can restore it later?", "Sicherungen sind ausgeschaltet. Für diese Bearbeitung das Original in „{0}“ sichern, damit du es später wiederherstellen kannst?"),
         ["AudioChanged"] = ("The recording changed. Please select it again.", "Die Aufnahme wurde verändert. Bitte erneut auswählen."),

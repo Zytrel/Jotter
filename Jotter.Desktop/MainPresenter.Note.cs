@@ -209,6 +209,7 @@ public sealed partial class MainPresenter
             items.Add(new(Strings.Get(key), done ? null : () => _ = EditAudioAsync(name, action)));
         if (audioEdit?.Declicked == true) ActionText("Declicked", true, AudioAction.Declick);
         else if (a.Thumps > 0) ActionText("DeclickNow", false, AudioAction.Declick);
+        if (audioEdit?.Denoised == true) items.Add(new(Strings.Get("Denoised"), null));   // done on the phone, nothing to click here
         var normalized = IsNormalized(audioEdit, a);
         ActionText(normalized ? "Normalized" : "NormalizeNow", normalized, AudioAction.Normalize);
         if (audioEdit?.Trimmed == true) ActionText("Trimmed", true, AudioAction.Trim);
@@ -380,13 +381,13 @@ public sealed partial class MainPresenter
 
     /// <summary>What was done to the open note's audio, as its status line says it; null while it is not measured.</summary>
     string? ProcessingLine(string name) => analyzedNote == name && analysis is { } a
-        ? DoneLine(audioEdit?.Declicked == true, IsNormalized(audioEdit, a), audioEdit?.Trimmed == true) : null;
+        ? DoneLine(audioEdit?.Declicked == true, audioEdit?.Denoised == true, IsNormalized(audioEdit, a), audioEdit?.Trimmed == true) : null;
 
-    string? HistoryLine(string? audio) => audio != null && ReadAudioEdit(audio) is { } e ? DoneLine(e.Declicked, e.Normalized, e.Trimmed) : null;
+    string? HistoryLine(string? audio) => audio != null && ReadAudioEdit(audio) is { } e ? DoneLine(e.Declicked, e.Denoised, e.Normalized, e.Trimmed) : null;
 
-    static string? DoneLine(bool declicked, bool normalized, bool trimmed)
+    static string? DoneLine(bool declicked, bool denoised, bool normalized, bool trimmed)
     {
-        var done = new[] { declicked ? "Declicked" : null, normalized ? "Normalized" : null, trimmed ? "Trimmed" : null }.OfType<string>().Select(k => Strings.Get(k));
+        var done = new[] { declicked ? "Declicked" : null, denoised ? "Denoised" : null, normalized ? "Normalized" : null, trimmed ? "Trimmed" : null }.OfType<string>().Select(k => Strings.Get(k));
         var line = string.Join("  ·  ", done);
         return line.Length > 0 ? line : null;
     }

@@ -1291,6 +1291,33 @@ public class MainWindowTests(WpfApp app)
         return Task.CompletedTask;
     });
 
+    [Fact] public void Noise_removed_on_the_phone_does_not_come_back_with_an_edit() => app.Run(() =>
+    {
+        using var s = new Session(app);
+        var path = Path.Combine(s.Folder, "2026-12-26 0234 - Fan in the room.wav");
+        void Record(double noise)
+        {
+            using var file = new NAudio.Wave.WaveFileWriter(path, new NAudio.Wave.WaveFormat(16_000, 16, 1));
+            for (var i = 0; i < 11 * 16_000; i++)
+                file.WriteSample((float)((i is > 32_000 and < 128_000 && i % 3200 < 2400 ? 0.05 : noise) * Math.Sin(i * 0.1)));
+        }
+        Record(0.002);
+        var tools = new AudioTools();
+        tools.EditInPlace(path, normalize: false, trim: true, new OriginalBackup(Path.Combine(s.Data, "originals")).Backup(path));
+        var origin = AudioTools.History.ExportMark(path)!.Value.Origin!;
+
+        // The phone removed the noise from the same original, and Drive brought the result.
+        Record(0);
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+        Assert.True(AudioTools.History.Import(path, "R:" + digest, origin));
+        tools.EditInPlace(path, normalize: true, trim: false);
+        Assert.True(AudioTools.History.Read(path) is { Normalized: true, Trimmed: false, Denoised: true, Original: not null });
+        using var edited = new NAudio.Wave.WaveFileReader(path);
+        Assert.InRange(edited.TotalTime.TotalSeconds, 10.9, 11.1);
+        for (var i = 0; i < 16_000; i++) Assert.Equal(0, edited.ReadNextSampleFrame()[0]);
+        return Task.CompletedTask;
+    });
+
     [Fact] public void The_bin_of_the_recording_page_asks_first() => app.Run(async () =>
     {
         using var s = new Session(app);
