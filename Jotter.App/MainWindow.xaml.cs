@@ -234,6 +234,7 @@ public partial class MainWindow : Window, IMainView
         System.Windows.Automation.AutomationProperties.SetName(SettingsBtn, Strings.Get("Settings"));
         CountText.Text = h.Count.ToString();
         CountText.ToolTip = h.CountTip;
+        FitListHead();
         StatusText.Text = h.Status;
     }
 
@@ -244,11 +245,35 @@ public partial class MainWindow : Window, IMainView
     {
         if (header?.Folder is not { } folder) { FolderText.Text = Strings.Get("FolderNone"); return; }
         double avail = FolderHost.ActualWidth - DriveIcons.ActualWidth;
-        double Width(string t) => new System.Windows.Media.FormattedText(t, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            new System.Windows.Media.Typeface(FolderText.FontFamily, FolderText.FontStyle, FolderText.FontWeight, FolderText.FontStretch), FolderText.FontSize,
-            System.Windows.Media.Brushes.Black, System.Windows.Media.VisualTreeHelper.GetDpi(this).PixelsPerDip).Width;
-        FolderText.Text = FolderDisplay.Shorten(folder, p => p, t => avail <= 0 || Width(t) <= avail);   // the folder symbol in front says what it is
+        FolderText.Text = FolderDisplay.Shorten(folder, p => p, t => avail <= 0 || TextWidth(FolderText, t) <= avail);   // the folder symbol in front says what it is
     }
+
+    /// <summary>How wide the text would be in this TextBlock.</summary>
+    double TextWidth(TextBlock block, string text) => new System.Windows.Media.FormattedText(text, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+        new System.Windows.Media.Typeface(block.FontFamily, block.FontStyle, block.FontWeight, block.FontStretch), block.FontSize,
+        System.Windows.Media.Brushes.Black, System.Windows.Media.VisualTreeHelper.GetDpi(this).PixelsPerDip).Width;
+
+    int unreadCount;
+
+    /// <summary>
+    /// The head of the list in the look "Classic": where heading and filters do not fit side by side, "Unread 3" becomes its
+    /// dot and the number; where that is not enough, the heading goes and leaves the number of recordings.
+    /// </summary>
+    void FitListHead()
+    {
+        const double PillAround = 8 + 2 + 20 + 13;   // around the text of "Unread": margin, outline, padding, dot
+        string full = Strings.Get("UnreadCount", unreadCount), number = unreadCount.ToString();
+        double room = ListHead.ActualWidth - AddAudioBtn.DesiredSize.Width - LongFilter.DesiredSize.Width - StarFilter.DesiredSize.Width - PillAround;
+        double heading = TextWidth(ListHeader, ListHeader.Text) + 8 + TextWidth(CountText, CountText.Text) + 2;   // 2: rounding
+        bool fits(string unread) => ListHead.ActualWidth <= 0 || heading + TextWidth(UnreadText, unread) <= room;
+        bool wide = fits(full), withHeading = wide || fits(number);
+        UnreadText.Text = wide ? full : number;
+        UnreadFilter.ToolTip = wide ? null : full;
+        ListHeader.Visibility = withHeading ? Visibility.Visible : Visibility.Collapsed;
+        CountText.Margin = new Thickness(withHeading ? 8 : 0, 0, 0, 0);
+    }
+
+    void ListHead_SizeChanged(object sender, SizeChangedEventArgs e) => FitListHead();
 
     (LightView Cpu, LightView Gpu, LightView Cloud)? lights;
 
@@ -503,7 +528,10 @@ public partial class MainWindow : Window, IMainView
 
     void IMainView.ShowListHeader(int unread, bool nothingFound)
     {
-        UnreadFilter.Content = UnreadChip.Content = Strings.Get("UnreadCount", unread);
+        unreadCount = unread;
+        UnreadChip.Content = Strings.Get("UnreadCount", unread);
+        System.Windows.Automation.AutomationProperties.SetName(UnreadFilter, Strings.Get("UnreadCount", unread));
+        FitListHead();
         NoResults.Visibility = nothingFound ? Visibility.Visible : Visibility.Collapsed;
     }
 

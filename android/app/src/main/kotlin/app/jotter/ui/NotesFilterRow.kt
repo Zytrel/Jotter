@@ -55,18 +55,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.jotter.R
+import app.jotter.core.Panes
 
 /**
- * The row above the list: the search field, "Unread 3" and the star (starred recordings only), as in the Windows app. In a
- * [short] row (see Panes.shortFilters) "Unread" is only its dot and the number, and while typing the field takes the room of
- * the filters that are off. In the modern look the field is bigger, and the filters and the order stand below it as chips.
+ * The row above the list: the search field, "Unread 3", the star (starred recordings only) and ">2m" (long ones only), as in
+ * the Windows app. Where that does not fit into the [listWidth] (see Panes.shortFilters) "Unread" is only its dot and the
+ * number, and while typing the field takes the room of the filters that are off. In the modern look the field is bigger, and
+ * the filters and the order stand below it as chips.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -83,7 +88,7 @@ fun NotesFilterRow(
     onAll: () -> Unit,
     sort: SortOrder,
     onSort: (SortOrder) -> Unit,
-    short: Boolean,
+    listWidth: Dp,
     inPane: Boolean,
     /** Whether "back" empties the search: not while something is open beside the list, which it closes first. */
     backClears: Boolean,
@@ -110,15 +115,22 @@ fun NotesFilterRow(
         }
         return
     }
-    val room = !short || !typing
-    // The two filters are 48 dp high and wide for the finger, a little more than what is drawn.
+    val label = stringResource(R.string.unread_count, unread)
+    val hint = stringResource(R.string.search)
+    val texts = MaterialTheme.typography.bodyMedium
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val short = remember(listWidth, label, hint, texts, density, measurer) {
+        fun width(text: String) = with(density) { measurer.measure(text, texts, softWrap = false, maxLines = 1).size.width.toDp().value }
+        Panes.shortFilters(listWidth.value, width(hint), width(label), width(LONG_LABEL))
+    }
+    // The filters are 48 dp high and wide for the finger, a little more than what is drawn.
     Row(
         Modifier.fillMaxWidth().padding(start = if (inPane) 12.dp else 16.dp, end = if (inPane) 8.dp else 12.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SearchField(query, onQuery, typing, source, inPane, onDone = { focus.clearFocus() }, modifier = Modifier.weight(1f))
-        AnimatedVisibility(room || unreadOnly) {
-            val label = stringResource(R.string.unread_count, unread)
+        AnimatedVisibility(!typing || unreadOnly) {
             FilterPill(unreadOnly, onUnreadOnly, label, Modifier.padding(start = if (inPane) 6.dp else 8.dp)) {
                 Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Box(Modifier.size(7.dp).background(Gold, CircleShape))
@@ -126,7 +138,7 @@ fun NotesFilterRow(
                 }
             }
         }
-        AnimatedVisibility(room || starredOnly) {
+        AnimatedVisibility(!typing || starredOnly) {
             FilterPill(starredOnly, onStarredOnly, stringResource(R.string.starred_only), Modifier.padding(start = if (inPane) 2.dp else 4.dp)) {
                 Box(Modifier.widthIn(min = 40.dp), contentAlignment = Alignment.Center) {
                     if (starredOnly) Icon(Icons.Filled.Star, null, Modifier.size(18.dp), tint = Gold)
@@ -134,8 +146,16 @@ fun NotesFilterRow(
                 }
             }
         }
+        AnimatedVisibility(!typing || longOnly) {
+            FilterPill(longOnly, onLongOnly, stringResource(R.string.long_only), Modifier.padding(start = if (inPane) 2.dp else 4.dp)) {
+                Text(LONG_LABEL, Modifier.padding(horizontal = 10.dp), style = texts, maxLines = 1, softWrap = false)
+            }
+        }
     }
 }
+
+/** The filter for recordings of two minutes or more (LONG_MS), the same in every language. */
+private const val LONG_LABEL = ">2m"
 
 @Composable
 private fun SearchField(

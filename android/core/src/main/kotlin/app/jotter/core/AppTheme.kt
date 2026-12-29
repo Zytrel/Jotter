@@ -52,8 +52,12 @@ object Panes {
     const val PLAYER_ROW_FROM = 560
     /** The list's top bar has room for the feather beside the name from this width on. */
     const val FEATHER_FROM = 340
-    /** Below this width of the list (at normal font size) its filter row shortens: see [shortFilters]. */
-    private const val FULL_FILTERS_FROM = 340
+    /** What the filter row above the list takes besides its texts (see [shortFilters]): edges, gaps, dot and magnifier. */
+    private const val FILTERS_AROUND = 28 + 41 + 8 + 38 + 4 + 4
+    /** A filter takes at least this much, for the finger. */
+    private const val FILTER_MIN = 48f
+    /** The ">2m" filter without its text. */
+    private const val LONG_AROUND = 20
 
     fun twoPanes(windowWidth: Int) = windowWidth >= TWO_PANES_FROM
 
@@ -61,11 +65,12 @@ object Panes {
     fun listWidth(windowWidth: Int) = (windowWidth * 2 / 5).coerceIn(LIST_MIN, LIST_MAX)
 
     /**
-     * Whether the row above a list of this width has too little room for the search field beside "Unread 12" and the star.
-     * "Unread" then shows only its dot and the number, and while typing the field takes the room of the filters that are off.
-     * A larger font needs more room.
+     * Whether the row above a list of this width has too little room for the search field beside "Unread 12", the star and
+     * ">2m". "Unread" then shows only its dot and the number. The widths of the texts as they are drawn, so language, number
+     * and font size count: the [hint] in the search field, [unread] and [long].
      */
-    fun shortFilters(listWidth: Int, fontScale: Float) = listWidth / fontScale < FULL_FILTERS_FROM
+    fun shortFilters(listWidth: Float, hint: Float, unread: Float, long: Float) =
+        FILTERS_AROUND + hint + unread + FILTER_MIN + maxOf(FILTER_MIN, LONG_AROUND + long) > listWidth
 
     /** Width left for the note, the recording or the settings (the hairline between the panes not counted). */
     fun detailWidth(windowWidth: Int) = windowWidth - listWidth(windowWidth)

@@ -445,6 +445,7 @@
     <string name="way_none_note">Record only.</string>
     <string name="filter_all">All</string>
     <string name="filter_long">Long</string>
+    <string name="long_only">Recordings of 2 minutes or more</string>
     <string name="transcribing">Transcribing…</string>
     <string name="transcription_failed">Transcription failed</string>
     <string name="try_again">Retry</string>

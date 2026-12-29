@@ -50,11 +50,16 @@ class PanesTest {
     }
 
     @Test
-    fun `the filter row shortens in narrow lists and with a large font`() {
-        assertFalse(Panes.shortFilters(412, 1f))
-        assertFalse(Panes.shortFilters(360, 1f))
-        assertTrue(Panes.shortFilters(280, 1f))
-        assertTrue(Panes.shortFilters(360, 1.3f))
+    fun `the filter row shortens where its texts do not fit side by side`() {
+        // "Suchen", "Ungelesen 12" and ">2m" at normal font size
+        fun short(listWidth: Float, fontScale: Float = 1f) = Panes.shortFilters(listWidth, 47f * fontScale, 84f * fontScale, 27f * fontScale)
+        assertFalse(short(412f))
+        assertFalse(short(360f))
+        assertTrue(short(280f))
+        assertTrue(short(360f, 1.3f))
+        // A longer number needs more room, a shorter word less.
+        assertTrue(Panes.shortFilters(350f, 47f, 92f, 27f))
+        assertFalse(Panes.shortFilters(350f, 45f, 62f, 27f))
     }
 
     @Test

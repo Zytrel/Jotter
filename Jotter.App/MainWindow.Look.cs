@@ -45,8 +45,6 @@ public partial class MainWindow
         TitleRow.Margin = new Thickness(0, modern ? 0 : 12, 0, 0);
         MetaRow.Margin = new Thickness(0, modern ? 6 : 0, 0, 0);
 
-        // "Long" is there in this look only: it must not go on filtering unseen.
-        if (!modern && LongChip.IsChecked == true) { LongChip.IsChecked = false; presenter.ApplyFilter(); }
         ShowAudioLine();
         UpdateNoteStar();
         FitTitle();
@@ -58,20 +56,21 @@ public partial class MainWindow
         StarredChip.Content = Strings.Get("FilterStarred");
         StarredChip.ToolTip = Strings.Get("StarredOnly");
         LongChip.Content = Strings.Get("FilterLong");
-        LongChip.ToolTip = Strings.Get("FilterLongTip");
+        LongFilter.ToolTip = LongChip.ToolTip = Strings.Get("FilterLongTip");
+        AutomationProperties.SetName(LongFilter, Strings.Get("FilterLongTip"));
         RecordText.Text = Strings.Get("RecordShort");
         NoteMore.ToolTip = Strings.Get("MoreActions");
         AutomationProperties.SetName(NoteMore, Strings.Get("MoreActions"));
         UpdateNoteStar();
     }
 
-    // ---- The chips over the list. "Unread" and "Starred" are bound to the filters of the look "Classic". ----
+    // ---- The chips over the list. They are bound to the filters of the look "Classic". ----
 
-    bool IMainView.LongOnly => LongChip.IsChecked == true;
+    bool IMainView.LongOnly => LongFilter.IsChecked == true;
 
     void AllChip_Click(object sender, RoutedEventArgs e)
     {
-        UnreadFilter.IsChecked = StarFilter.IsChecked = LongChip.IsChecked = false;
+        UnreadFilter.IsChecked = StarFilter.IsChecked = LongFilter.IsChecked = false;
         Chip_Click(sender, e);
     }
 
@@ -81,7 +80,7 @@ public partial class MainWindow
         presenter.ApplyFilter(keepOpen: false);
     }
 
-    void UpdateAllChip() => AllChip.IsChecked = !(UnreadFilter.IsChecked == true || StarFilter.IsChecked == true || LongChip.IsChecked == true);
+    void UpdateAllChip() => AllChip.IsChecked = !(UnreadFilter.IsChecked == true || StarFilter.IsChecked == true || LongFilter.IsChecked == true);
 
     // ---- The open note ----
 
