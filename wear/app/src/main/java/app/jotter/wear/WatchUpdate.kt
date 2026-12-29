@@ -321,8 +321,8 @@ class WatchUpdate private constructor(private val app: Context) {
         val version = _state.value.version
         if (version.isEmpty()) return
         when (status) {
-            // "Cancel" in Android's question, or a recording that took it back.
-            PackageInstaller.STATUS_FAILURE_ABORTED -> { set(State(Stage.Ask, version)); report() }
+            // "Cancel" in Android's question, or a recording that took it back. Also the end of a try the watch does not allow.
+            PackageInstaller.STATUS_FAILURE_ABORTED -> if (_state.value.stage != Stage.Blocked) { set(State(Stage.Ask, version)); report() }
             PackageInstaller.STATUS_FAILURE_BLOCKED -> { set(State(Stage.Blocked, version, message.orEmpty())); report() }
             PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE, PackageInstaller.STATUS_FAILURE_INVALID ->
                 fail(version, app.getString(R.string.update_unfit))
