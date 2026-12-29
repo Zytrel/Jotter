@@ -124,6 +124,7 @@ public sealed partial class MainPresenter
         if (shownNote != name || transcriptDirty || ReadTranscript(name) is not { } text) return;
         if (text != view.TranscriptText) SetTranscript(name, text);
         if (unreadableNote == name) { unreadableNote = null; view.TranscriptReadOnly = false; }   // it can be read now
+        else { words = null; FollowNewText(); }   // the same text can have got its times
     }
 
     /// <summary>The open note was renamed by something else: its boxes belong to the new name, and what is typed in them stays.</summary>

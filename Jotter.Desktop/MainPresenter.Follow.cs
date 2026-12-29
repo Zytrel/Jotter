@@ -5,6 +5,8 @@ namespace Jotter.Desktop;
 // Reading along: the passage of the transcript that is heard while the open recording plays, or where it was paused.
 public sealed partial class MainPresenter
 {
+    readonly WordTimes wordTimes;
+    List<TimedWord>? words;      // of the saved transcript of the open note; also used while it is being edited
     TextFollow? follow;          // for the text in the transcript box; null after it changed
     TimeSpan followLength;
     TextPassage? heard;          // what the window marks
@@ -16,8 +18,10 @@ public sealed partial class MainPresenter
         {
             if (follow == null || followLength != total)
             {
-                follow = new TextFollow(view.TranscriptText, [], total.TotalMilliseconds);
+                if (followLength != total) words = null;
                 followLength = total;
+                words ??= wordTimes.Read(savedTranscript, total.TotalMilliseconds);
+                follow = new TextFollow(view.TranscriptText, words, total.TotalMilliseconds);
             }
             now = follow.At(position.TotalMilliseconds);
         }

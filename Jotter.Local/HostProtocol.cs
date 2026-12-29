@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using System.Text.Json;
 
+using Jotter.Core;
+
 namespace Jotter.Local;
 
 /// <summary>
@@ -22,6 +24,7 @@ public sealed record HostMessage
     public int Number { get; init; }            // percent, or the most tokens of an answer
     public bool Flag { get; init; }             // use the card, the first piece, hung, yes, or "the model could not be loaded"
     public bool UsingGpu { get; init; }
+    public IReadOnlyList<TimedWord>? Words { get; init; }   // the words of a transcript with their times
 }
 
 /// <summary>Frames on a pipe: length, JSON, length, data (the audio; empty otherwise).</summary>

@@ -94,8 +94,8 @@ public class MainPresenterTests : IDisposable
     Settings Saved() => System.Text.Json.JsonSerializer.Deserialize<Settings>(File.ReadAllText(Path.Combine(data, "settings.json")))!;
 
     /// <summary>A model helper in this process that "hears" this text in every recording.</summary>
-    static IHostLink Hears(string text) => new HostedModelTests.FakeHost((_, _, _) =>
-        Task.FromResult(new HostMessage { Op = "result", Text = text, Model = nameof(SpeechModel.Small) }));
+    static IHostLink Hears(string text, params (int, string)[] words) => new HostedModelTests.FakeHost((_, _, _) =>
+        Task.FromResult(new HostMessage { Op = "result", Text = text, Model = nameof(SpeechModel.Small), Words = [.. words.Select(w => new TimedWord(w.Item1, w.Item2))] }));
 
     // ---- Recording ----
 
@@ -1506,6 +1506,29 @@ public class MainPresenterTests : IDisposable
         view.SelectedNote = Milk;
         await TestUi.Until(() => view.SelectedNote == Milk, "the other note is open");
         Assert.Null(view.Heard);
+    });
+
+    [Fact] public void Words_of_the_local_model_mark_the_exact_passage_also_after_a_correction() => ui.Run(async () =>
+    {
+        settings.AutoTranscribe = true;
+        platform.Sound = LongAudioTests.Wav(60, (5, 40));
+        File.WriteAllText(Path.Combine(folder, "Recording 7.m4a"), "audio");
+        platform.Helper = () => Hears("Call the dentist. Ask for Monday.", (0, "Call"), (500, "the"), (1000, "dentist."), (40_000, "Ask"), (41_000, "for"), (42_000, "Monday."));
+        var p = await StartAsync();
+        var name = Assert.Single(view.Notes);
+        Assert.Equal("Call the dentist.\n\nAsk for Monday.", Text(name));   // a paragraph after the pause
+        view.SelectedNote = name;
+        p.SeekDrop(TimeSpan.FromSeconds(35));   // by its place in the text it would be the second sentence
+        Assert.Equal("Call the dentist.", view.Heard);
+        view.Type("Call the dentist today.\n\nAsk for Tuesday.");
+        Assert.Equal("Call the dentist today.", view.Heard);
+        p.SaveTranscriptEdit();
+        view.SelectedNote = null;
+        view.SelectedNote = name;
+        p.SeekDrop(TimeSpan.FromSeconds(39));
+        Assert.Equal("Call the dentist today.", view.Heard);
+        p.SeekDrop(TimeSpan.FromSeconds(41));
+        Assert.Equal("Ask for Tuesday.", view.Heard);
     });
 
     [Fact] public void Pauses_are_shown_in_the_waveform_and_go_with_it() => ui.Run(async () =>

@@ -31,6 +31,8 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     public bool Loaded => factory != null;
     /// <summary>The model that is loaded (or will be tried first): the CPU one after a fallback.</summary>
     public SpeechModel ActiveModel => type;
+    /// <summary>The words of the last transcript with their times.</summary>
+    public IReadOnlyList<TimedWord> Words { get; private set; } = [];
 
     // Same files as Whisper.net's own downloader, but with progress reporting.
     const string ModelUrlBase = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/";
@@ -343,21 +345,27 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         var limit = Limit(gpu, seconds, type);
         Log.Info($"Transcribing {seconds:0.0} s of audio on the {(gpu ? "GPU" : "CPU")} ({type}, language {language}, limit {limit.TotalSeconds:0} s)");
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var text = await Watchdog.RunAsync(async token =>
+        (var text, Words) = await Watchdog.RunAsync(async token =>
         {
             var parakeet = IsParakeet(type);
             var builder = f.CreateBuilder();
-            await using var p = (parakeet ? builder : builder.WithLanguage(language)).Build();   // Parakeet refuses a language
+            await using var p = (parakeet ? builder : builder.WithLanguage(language).WithTokenTimestamps()).Build();   // Parakeet refuses both, and gives the times anyway
             var parts = new List<string>();
+            var words = new List<TimedWord>();
+            var start = parakeet ? ParakeetInput.StartMs(wavBytes) : 0;   // where the piece begins in the recording
             foreach (var piece in parakeet ? ParakeetInput.Pieces(wavBytes) : [wavBytes])
+            {
                 await foreach (var seg in p.ProcessAsync(new MemoryStream(piece), token))
                 {
+                    words.AddRange(TimedWord.Join((seg.Tokens ?? []).Where(x => x.Text != null && !UnclearMarker.IsSpecial(x.Text)).Select(x => (x.Text!, x.Start / 100.0)), start));
                     parts.Add(seg.Tokens is not { Length: > 0 } t ? seg.Text
                         : parakeet ? ParakeetInput.Render(t.Select(x => (x.Text ?? "", x.Probability)), language)
                         : UnclearMarker.Render(t.Select(x => (x.Text ?? "", x.Probability)), seg.Language));
                     if (!token.IsCancellationRequested) onText?.Invoke(parts[^1], parts.Count == 1);   // a run given up after a hang may still wake up
                 }
-            return string.Join(' ', parts);
+                start += (int)(Seconds(piece.Length) * 1000);
+            }
+            return (string.Join(' ', parts), (IReadOnlyList<TimedWord>)words);
         }, limit, ct);
         Log.Info($"Transcription finished in {sw.Elapsed.TotalSeconds:0.0} s ({text.Length} characters)");
         var kept = Annotations.Strip(text);   // [BLANK_AUDIO], [Musik], (Lachen) ...

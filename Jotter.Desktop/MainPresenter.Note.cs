@@ -9,10 +9,12 @@ public sealed partial class MainPresenter
     // Leaving the note with edits that were not saved asks first (another note, closing, Re-transcribe, Delete, the settings).
     string? shownNote;        // note whose transcript is in the box
     bool transcriptDirty, settingTranscript;
+    string savedTranscript = "";   // the text in its file
     readonly HashSet<string> editedNotes = new();   // edited by hand in this session: Re-transcribe asks first
 
     void SetTranscript(string? note, string text)
     {
+        savedTranscript = text; words = null;
         settingTranscript = true; view.TranscriptText = text; settingTranscript = false;
         shownNote = note; transcriptDirty = false;
         UpdateSaveButtons();
@@ -115,6 +117,8 @@ public sealed partial class MainPresenter
             if (!File.Exists(txt) && !HasAudio(shownNote)) throw new FileNotFoundException(txt);
             var before = SourceKey(txt);
             AtomicFile.WriteAllText(txt, view.TranscriptText);
+            wordTimes.Move(savedTranscript, view.TranscriptText);
+            savedTranscript = view.TranscriptText;
             if (before != null && SourceKey(txt) is { } after) sources.Move(before, after);
             transcriptDirty = false;
             editedNotes.Add(shownNote);

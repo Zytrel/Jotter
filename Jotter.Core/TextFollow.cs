@@ -24,7 +24,7 @@ public readonly record struct TimedWord(int StartMs, string Word)
         foreach (var (text, seconds) in tokens)
         {
             if (text.StartsWith(' ') || text.StartsWith('▁')) End();
-            if (word.Length == 0) at = offsetMs + (int)(seconds * 1000);
+            if (word.Length == 0) at = Math.Max(offsetMs + (int)(seconds * 1000), 0);
             word.Append(text.Replace('▁', ' '));
         }
         End();
@@ -77,7 +77,8 @@ public sealed partial class TextFollow
         return passages[Math.Max(starts.FindLastIndex(s => s <= positionMs), 0)];
     }
 
-    static int[] Align(List<string> text, IReadOnlyList<TimedWord> heard)
+    /// <summary>When each word of a text was heard; one that was not heard like this gets the time of the word before it.</summary>
+    internal static int[] Align(IReadOnlyList<string> text, IReadOnlyList<TimedWord> heard)
     {
         static string Key(string word) => new(word.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
         var keys = heard.Select(w => Key(w.Word)).ToArray();

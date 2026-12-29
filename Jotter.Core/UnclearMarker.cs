@@ -33,6 +33,9 @@ public static class UnclearMarker
     /// <summary>The words as they were heard, without the marks around the unsure ones.</summary>
     public static string Plain(string text) => Mark.Replace(text, m => m.Groups[1].Value);
 
+    /// <summary>A token of the model that stands for no text, such as "[_BEG_]" or "<|de|>".</summary>
+    public static bool IsSpecial(string token) => token.StartsWith('[') && token.EndsWith(']') || token.StartsWith("<|");
+
     public static string Render(IEnumerable<(string Text, float Probability)> tokens, string? language = null, float threshold = DefaultThreshold)
     {
         var (open, close) = Quotes(language);
@@ -58,7 +61,7 @@ public static class UnclearMarker
 
         foreach (var (text, p) in tokens)
         {
-            if (text.StartsWith('[') && text.EndsWith(']') || text.StartsWith("<|")) continue; // special tokens
+            if (IsSpecial(text)) continue;
             if (text.StartsWith(' ')) Flush();
             word.Append(text);
             min = Math.Min(min, p);

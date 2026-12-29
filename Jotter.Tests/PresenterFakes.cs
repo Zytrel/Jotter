@@ -258,7 +258,9 @@ sealed class FakePlatform(string dataDir) : IDesktopPlatform
         HelperStarts++;
         return Helper?.Invoke() ?? throw new InvalidOperationException("This test does not expect a model helper.");
     };
-    public IAudioTools CreateAudioTools(bool declick = false, bool denoise = false) { ToolsAsked.Add((declick, denoise)); return new Tools(); }
+    public IAudioTools CreateAudioTools(bool declick = false, bool denoise = false) { ToolsAsked.Add((declick, denoise)); return new Tools(Sound); }
+    /// <summary>Every recording as the speech model gets it.</summary>
+    public byte[] Sound = [1, 2, 3];
     /// <summary>What the audio tools were made for, in order.</summary>
     public readonly List<(bool Declick, bool Denoise)> ToolsAsked = new();
     public ITray CreateTray() => Tray;
@@ -277,9 +279,9 @@ sealed class FakePlatform(string dataDir) : IDesktopPlatform
         public void PrepareTextModel() { }
     }
 
-    sealed class Tools : IAudioTools
+    sealed class Tools(byte[] sound) : IAudioTools
     {
-        public Stream DecodeTo16kWav(string path) => new MemoryStream([1, 2, 3]);
+        public Stream DecodeTo16kWav(string path) => new MemoryStream(sound);
         public void NormalizeInPlace(string path) { }
     }
 }
