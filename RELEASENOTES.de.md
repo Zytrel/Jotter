@@ -11,6 +11,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 ### Neu
 
 - Windows: Mit einem lokalen Sprachmodell erscheint das Transkript schon während der Transkription in der geöffneten Notiz. Es ist blasser dargestellt und erst bearbeitbar, wenn Korrekturen und Titel fertig sind.
+- Android: Wische eine Aufnahme in der Liste nach links, um sie zu löschen, oder nach rechts, um ihren Stern zu setzen oder zu entfernen.
 
 ### Geändert
 

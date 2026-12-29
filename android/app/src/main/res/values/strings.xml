@@ -171,7 +171,7 @@
     <string name="starred_only">Starred recordings only</string>
     <string name="no_unread">No unread recordings.</string>
     <string name="no_starred">No starred recordings.</string>
-    <string name="no_starred_hint">Open a recording and tap ☆ to star it.</string>
+    <string name="no_starred_hint">Swipe a recording to the right, or open it and tap ☆.</string>
     <string name="no_matches">No recordings match.</string>
     <string name="sort">Sort</string>
     <string name="sort_newest">Newest first</string>

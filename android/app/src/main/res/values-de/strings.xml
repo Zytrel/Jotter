@@ -170,7 +170,7 @@
     <string name="starred_only">Nur Aufnahmen mit Stern</string>
     <string name="no_unread">Keine ungelesenen Aufnahmen.</string>
     <string name="no_starred">Keine Aufnahmen mit Stern.</string>
-    <string name="no_starred_hint">Öffne eine Aufnahme und tippe auf ☆, um sie zu markieren.</string>
+    <string name="no_starred_hint">Wische eine Aufnahme nach rechts oder öffne sie und tippe auf ☆.</string>
     <string name="no_matches">Keine passenden Aufnahmen.</string>
     <string name="sort">Sortieren</string>
     <string name="sort_newest">Neueste zuerst</string>

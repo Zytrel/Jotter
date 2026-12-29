@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -68,7 +69,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -281,7 +284,7 @@ private fun dayGroup(day: LocalDate, today: LocalDate, firstDayOfWeek: DayOfWeek
     else -> R.string.group_year
 }
 
-/** The recordings under Today / Yesterday / This week / This month / This year / Older (no headings when not sorted by time). A tap opens a note. */
+/** The recordings under Today / Yesterday / This week / This month / This year / Older (no headings when not sorted by time). A tap opens a note, a swipe to the left deletes it, one to the right sets or removes its star. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotesList(
@@ -312,6 +315,32 @@ fun NotesList(
     val grouped = sort == SortOrder.Newest || sort == SortOrder.Oldest
     val today = remember(state.notes) { LocalDate.now() }
     val firstDayOfWeek = WeekFields.of(LocalConfiguration.current.locales[0]).firstDayOfWeek
+
+    // Swiped to the left: the note the question is about, and those on their way out.
+    var asking by rememberSaveable { mutableStateOf<String?>(null) }
+    var going by remember { mutableStateOf(emptySet<String>()) }
+    // Forgotten once they are gone, so that a recording restored under its name shows again.
+    LaunchedEffect(state.notes) {
+        val there = state.notes.mapTo(HashSet()) { it.key }
+        going = going.filterTo(HashSet()) { it in there }
+        if (state.listed && asking !in there) asking = null
+    }
+    fun delete(key: String) {
+        going = going + key
+        vm.delete(key, onFailed = { going = going - key })
+    }
+    // The same way as the bin above the open note.
+    fun swipedAway(note: NoteItem) = when {
+        note.starred -> vm.showStarredHint()
+        state.settings.confirmDelete -> asking = note.key
+        else -> delete(note.key)
+    }
+    state.notes.firstOrNull { it.key == asking }?.let { note ->
+        DeleteDialog(note.title, toTrash = state.settings.trash, onDismiss = { asking = null }) { dontAskAgain ->
+            if (dontAskAgain) vm.updateSettings { it.copy(confirmDelete = false) }
+            delete(note.key)
+        }
+    }
 
     // Only after a moment, so that a quick read does not flash "Working".
     var slow by remember { mutableStateOf(false) }
@@ -358,7 +387,16 @@ fun NotesList(
                     item(key = "\u0000$group", contentType = "group") { GroupHeading(stringResource(group)) }
                 }
                 item(key = note.key, contentType = "note") {
-                    NoteRow(note, timeOnly = group == R.string.group_today || group == R.string.group_yesterday, cloud = state.cloudReady, inPane = inPane, selected = inPane && note.key == selectedKey, onOpen = { onOpen(note.key) })
+                    val leaving = when (note.key) {
+                        in going -> RowLeaving.Going
+                        asking -> RowLeaving.Asking
+                        else -> RowLeaving.No
+                    }
+                    NoteRow(
+                        note, timeOnly = group == R.string.group_today || group == R.string.group_yesterday, cloud = state.cloudReady,
+                        inPane = inPane, selected = inPane && note.key == selectedKey, leaving = leaving,
+                        onOpen = { onOpen(note.key) }, onDelete = { swipedAway(note) }, onStar = { vm.toggleStar(note.key) },
+                    )
                 }
             }
         }
@@ -406,7 +444,10 @@ private fun GroupHeading(text: String) {
  * Without [cloud] (service off or no usable key) a recording is just a recording: nothing about waiting for transcription.
  */
 @Composable
-private fun NoteRow(note: NoteItem, timeOnly: Boolean, cloud: Boolean, inPane: Boolean, selected: Boolean, onOpen: () -> Unit) {
+private fun NoteRow(
+    note: NoteItem, timeOnly: Boolean, cloud: Boolean, inPane: Boolean, selected: Boolean, leaving: RowLeaving,
+    onOpen: () -> Unit, onDelete: () -> Unit, onStar: () -> Unit,
+) {
     val locale = LocalConfiguration.current.locales[0]
     val date = remember(note.recordedAt, locale, timeOnly) {
         val format = if (timeOnly) DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT) else DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
@@ -423,39 +464,53 @@ private fun NoteRow(note: NoteItem, timeOnly: Boolean, cloud: Boolean, inPane: B
 
     // The mark moves softly from one recording to the next.
     val mark by animateColorAsState(SelectedRow.copy(alpha = if (selected) 1f else 0f), label = "selected")
-    Row(
-        (if (inPane) Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)).background(mark) else Modifier.fillMaxWidth())
-            .clickable(onClick = onOpen)
-            .padding(start = if (inPane) 4.dp else 8.dp, end = if (inPane) 12.dp else 20.dp, top = 11.dp, bottom = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    // The swipes for a screen reader, which takes swiping for itself.
+    val starLabel = stringResource(if (note.starred) R.string.star_remove else R.string.star_add)
+    val deleteLabel = stringResource(R.string.delete)
+    SwipeRow(
+        note.starred, leaving, onDelete, onStar,
+        if (inPane) Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)) else Modifier.fillMaxWidth(),
     ) {
-        Box(
-            Modifier.size(8.dp).background(if (note.unread) Gold else Color.Transparent, CircleShape)
-                .then(if (note.unread) Modifier.semantics { contentDescription = unreadLabel } else Modifier),
-        )
-        Spacer(Modifier.size(8.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                note.title,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (note.unread) FontWeight.SemiBold else FontWeight.Normal,
+        Row(
+            (if (inPane) Modifier.fillMaxWidth().background(mark) else Modifier.fillMaxWidth())
+                .clickable(enabled = leaving == RowLeaving.No, onClick = onOpen)
+                .semantics {
+                    customActions = listOf(
+                        CustomAccessibilityAction(starLabel) { onStar(); true },
+                        CustomAccessibilityAction(deleteLabel) { onDelete(); true },
+                    )
+                }
+                .padding(start = if (inPane) 4.dp else 8.dp, end = if (inPane) 12.dp else 20.dp, top = 11.dp, bottom = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(8.dp).background(if (note.unread) Gold else Color.Transparent, CircleShape)
+                    .then(if (note.unread) Modifier.semantics { contentDescription = unreadLabel } else Modifier),
             )
-            Text(meta, Modifier.padding(top = 2.dp), style = small, color = muted)
-            if (!note.named && cloud) Text(stringResource(R.string.not_processed), style = small, color = muted)
-            note.error?.let { Text(if (note.noGeminiCredit) stringResource(R.string.credit_gemini_title) else it, style = small, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis) }
-        }
-        // Only what needs attention gets an icon: a finished recording has none.
-        val waiting = cloud && note.cloud == CloudState.Pending
-        val failed = note.cloud == CloudState.Error
-        // Only set stars show here; setting and removing happens on the note's screen.
-        if (note.starred) {
             Spacer(Modifier.size(8.dp))
-            Icon(Icons.Filled.Star, stringResource(R.string.starred), Modifier.size(18.dp), tint = Gold)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    note.title,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (note.unread) FontWeight.SemiBold else FontWeight.Normal,
+                )
+                Text(meta, Modifier.padding(top = 2.dp), style = small, color = muted)
+                if (!note.named && cloud) Text(stringResource(R.string.not_processed), style = small, color = muted)
+                note.error?.let { Text(if (note.noGeminiCredit) stringResource(R.string.credit_gemini_title) else it, style = small, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+            }
+            // Only what needs attention gets an icon: a finished recording has none.
+            val waiting = cloud && note.cloud == CloudState.Pending
+            val failed = note.cloud == CloudState.Error
+            // Only set stars show here: a swipe to the right or the note's screen sets and removes them.
+            if (note.starred) {
+                Spacer(Modifier.size(8.dp))
+                Icon(Icons.Filled.Star, stringResource(R.string.starred), Modifier.size(18.dp), tint = Gold)
+            }
+            if (waiting || failed) Spacer(Modifier.size(if (note.starred) 12.dp else 8.dp))
+            if (waiting) Icon(Icons.Filled.Schedule, stringResource(R.string.cloud_pending), Modifier.size(18.dp), tint = muted)
+            if (failed) Icon(Icons.Filled.Warning, stringResource(R.string.cloud_error), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
         }
-        if (waiting || failed) Spacer(Modifier.size(if (note.starred) 12.dp else 8.dp))
-        if (waiting) Icon(Icons.Filled.Schedule, stringResource(R.string.cloud_pending), Modifier.size(18.dp), tint = muted)
-        if (failed) Icon(Icons.Filled.Warning, stringResource(R.string.cloud_error), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
     }
 }
