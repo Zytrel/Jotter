@@ -52,6 +52,10 @@ object Panes {
     const val PLAYER_ROW_FROM = 560
     /** The list's top bar has room for the feather beside the name from this width on. */
     const val FEATHER_FROM = 340
+
+    /** On a phone the feather shows from this window width on: beside [icons] buttons, itself and "47 recordings". */
+    fun featherOnPhoneFrom(icons: Int) = icons * 48 + 130
+
     /** What the filter row above the list takes besides its texts (see [shortFilters]): edges, gaps, dot and magnifier. */
     private const val FILTERS_AROUND = 28 + 41 + 8 + 38 + 4 + 4
     /** A filter takes at least this much, for the finger. */

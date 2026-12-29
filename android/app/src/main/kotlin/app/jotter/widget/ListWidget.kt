@@ -1,5 +1,6 @@
 package app.jotter.widget
 
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
@@ -18,6 +19,8 @@ import app.jotter.R
 import app.jotter.audio.Recorder
 import app.jotter.audio.RecorderState
 import app.jotter.core.DayGroup
+import app.jotter.core.WidgetBar
+import app.jotter.core.WidgetFilter
 import app.jotter.core.WidgetLayout
 import app.jotter.core.WidgetList
 import app.jotter.core.WidgetNote
@@ -47,17 +50,39 @@ class ListWidgetProvider : AppWidgetProvider() {
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: Bundle) {
         val store = WidgetStore(context)
-        val before = WidgetList.effectiveLayout(store.list(id).layout, store.height(id))
+        val options = store.list(id)
+        fun rows() = WidgetList.effectiveLayout(options.layout, store.height(id)) to filter(context, store, id, options).any
+        val before = rows()
         // In portrait a widget is as wide as its smallest and as high as its largest size.
         store.saveSize(id, newOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), newOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT))
         // What fits into the header depends on the width.
-        val views = RemoteViews(context.packageName, R.layout.widget_list)
-        header(context, views, store.list(id), Recorder.state.value, store.width(id))
-        manager.partiallyUpdateAppWidget(id, views)
-        if (WidgetList.effectiveLayout(store.list(id).layout, store.height(id)) != before) {
+        updateHeader(context, manager, store, id)
+        if (rows() != before) {
             @Suppress("DEPRECATION")
             manager.notifyAppWidgetViewDataChanged(id, R.id.widget_list)
         }
+    }
+
+    /** A tap on a filter, or on "Show all" below an empty list: only this widget changes, from the list it already has. */
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != ACTION_FILTER) return super.onReceive(context, intent)
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        if (id !in ids(context)) return
+        val store = WidgetStore(context)
+        val on = store.filter(id)
+        store.save(
+            id,
+            when (intent.getStringExtra(EXTRA_FILTER)) {
+                UNREAD -> on.copy(unread = !on.unread)
+                STARRED -> on.copy(starred = !on.starred)
+                LONG -> on.copy(long = !on.long)
+                else -> WidgetFilter()
+            },
+        )
+        val manager = AppWidgetManager.getInstance(context)
+        updateHeader(context, manager, store, id)
+        @Suppress("DEPRECATION")
+        manager.notifyAppWidgetViewDataChanged(id, R.id.widget_list)
     }
 
     override fun onDeleted(context: Context, ids: IntArray) {
@@ -66,6 +91,13 @@ class ListWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        private const val ACTION_FILTER = "app.jotter.widget.FILTER"
+        private const val EXTRA_FILTER = "filter"
+        private const val UNREAD = "unread"
+        private const val STARRED = "starred"
+        private const val LONG = "long"
+        private const val ALL = "all"
+
         private fun ids(context: Context) = Widgets.ids(context, ListWidgetProvider::class.java)
 
         /** Whether a list widget is on the home screen: without one the app does not keep a list for it. */
@@ -90,7 +122,14 @@ class ListWidgetProvider : AppWidgetProvider() {
             val options = store.list(id)
             val views = RemoteViews(context.packageName, R.layout.widget_list)
             frame(context, views, options)
-            header(context, views, options, Recorder.state.value, store.width(id))
+            header(context, views, options, Recorder.state.value, store.width(id), store.height(id), store.filter(id), store.unread())
+            for (place in FilterViews.entries) {
+                views.setOnClickPendingIntent(place.unread.root, filterIntent(context, id, UNREAD))
+                views.setOnClickPendingIntent(place.star.root, filterIntent(context, id, STARRED))
+                views.setOnClickPendingIntent(place.long.root, filterIntent(context, id, LONG))
+                views.setOnClickPendingIntent(place.addAudio, Widgets.addAudioIntent(context))
+            }
+            views.setOnClickPendingIntent(R.id.widget_show_all, filterIntent(context, id, ALL))
             // The id is part of the intent's data, so that every widget gets rows of its own.
             val adapter = Intent(context, ListWidgetService::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             adapter.data = Uri.parse(adapter.toUri(Intent.URI_INTENT_SCHEME))
@@ -107,13 +146,35 @@ class ListWidgetProvider : AppWidgetProvider() {
             if (ids.isEmpty()) return
             val manager = AppWidgetManager.getInstance(context)
             val store = WidgetStore(context)
-            val state = Recorder.state.value
-            for (id in ids) {
-                val views = RemoteViews(context.packageName, R.layout.widget_list)
-                header(context, views, store.list(id), state, store.width(id))
-                manager.partiallyUpdateAppWidget(id, views)
-            }
+            for (id in ids) updateHeader(context, manager, store, id)
         }
+
+        private fun updateHeader(context: Context, manager: AppWidgetManager, store: WidgetStore, id: Int) {
+            val views = RemoteViews(context.packageName, R.layout.widget_list)
+            header(context, views, store.list(id), Recorder.state.value, store.width(id), store.height(id), store.filter(id), store.unread())
+            manager.partiallyUpdateAppWidget(id, views)
+        }
+
+        /** Each filter of each widget needs an intent of its own: the data makes them different. */
+        private fun filterIntent(context: Context, id: Int, filter: String): PendingIntent = PendingIntent.getBroadcast(
+            context, 0,
+            Intent(context, ListWidgetProvider::class.java).setAction(ACTION_FILTER).setData(Uri.parse("jotter-widget:$id/$filter"))
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra(EXTRA_FILTER, filter),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        private fun bar(context: Context, options: ListWidgetOptions, state: RecorderState, widthDp: Int, heightDp: Int, unread: Int) = WidgetBar.of(
+            widthDp, heightDp, context.resources.configuration.fontScale, options.filters, options.addAudio,
+            unread = unread, unreadWord = context.getString(R.string.unread_count, unread).length,
+            time = if (state.active) Widgets.timeChars(state.elapsedMs) else 0, label = runningLabel(context, state).length,
+        )
+
+        private fun runningLabel(context: Context, state: RecorderState) = context.getString(if (state.paused) R.string.paused else R.string.recording)
+
+        /** The filters that count in a widget: none while it does not show them, so that nothing is hidden without a sign. */
+        fun filter(context: Context, store: WidgetStore, id: Int, options: ListWidgetOptions): WidgetFilter =
+            if (bar(context, options, RecorderState(), store.width(id), store.height(id), store.unread()).filters == WidgetBar.Place.None) WidgetFilter()
+            else store.filter(id)
 
         /** The rows changed (the list the app keeps, a layout, the colors): the home screen asks for them again. */
         fun rowsChanged(context: Context) {
@@ -137,11 +198,12 @@ class ListWidgetProvider : AppWidgetProvider() {
             views.setInt(android.R.id.background, "setImageAlpha", Widgets.alpha(options.transparency))
             skin.tint(views, R.id.widget_feather) { it.gold }
             skin.text(views, R.id.widget_name) { it.ink }
-            skin.text(views, R.id.widget_empty) { it.muted }
+            skin.text(views, R.id.widget_empty_text) { it.muted }
+            skin.text(views, R.id.widget_show_all) { it.ink }
             skin.text(views, R.id.widget_running_label) { it.muted }
             skin.text(views, R.id.widget_time) { it.ink }
             // Set here and not only in the layout: the home screen would read the texts in the phone's language, not the app's.
-            views.setTextViewText(R.id.widget_empty, context.getString(R.string.widget_empty))
+            views.setTextViewText(R.id.widget_show_all, context.getString(R.string.widget_show_all))
             views.setOnClickPendingIntent(R.id.widget_header, Widgets.appIntent(context))
             views.setOnClickPendingIntent(R.id.widget_empty, Widgets.appIntent(context))
             views.setOnClickPendingIntent(R.id.widget_button, Widgets.recordIntent(context))
@@ -149,59 +211,117 @@ class ListWidgetProvider : AppWidgetProvider() {
 
         /**
          * The header: feather, name and record button. While a recording runs the button stops it, and to its left stand
-         * "Recording…" and the running time, in the same line, so that the list below never moves.
+         * "Recording…" and the running time, in the same line, so that the list below never moves. If they are switched on,
+         * the filters and the button that adds audio stand at the right, here or in the row below ([WidgetBar] says where).
          *
-         * What does not fit into a widget of [widthDp] is left out, in this order: the word, the name, the feather. The time
-         * has digits of one width and a place of one width, so nothing beside it moves while it counts.
+         * The time has digits of one width and a place of one width, so nothing beside it moves while it counts.
          */
-        fun header(context: Context, views: RemoteViews, options: ListWidgetOptions, state: RecorderState, widthDp: Int) {
+        fun header(
+            context: Context, views: RemoteViews, options: ListWidgetOptions, state: RecorderState, widthDp: Int, heightDp: Int,
+            filter: WidgetFilter, unread: Int,
+        ) {
             // The symbol on the disc of 36 dp: the square 12 dp, the microphone 18 dp.
             if (state.active) Widgets.stopButton(context, views, R.id.widget_button, options.stop)
             else Widgets.micButton(context, views, R.id.widget_button, options.color)
             val pad = Widgets.dp(context, Widgets.DISC_MARGIN_DP + if (state.active) 12 else 9)
             views.setViewPadding(R.id.widget_button, pad, pad, pad, pad)
 
-            // All in dp, texts with the phone's font size. The widths of texts are estimates on the generous side.
             val scale = context.resources.configuration.fontScale
-            val label = context.getString(if (state.paused) R.string.paused else R.string.recording)
-            val timeWidth = TIME_SP * scale * DIGIT_EM * Widgets.timeChars(state.elapsedMs)
-            val labelWidth = TIME_SP * scale * LETTER_EM * label.length + 6
-            var room = ((if (widthDp > 0) widthDp else UNKNOWN_WIDTH_DP) - HEADER_FIXED_DP).toFloat()
-            if (state.active) room -= timeWidth + TIME_MARGINS_DP
-            val feather = room >= FEATHER_DP
-            if (feather) room -= FEATHER_DP
-            val name = room >= NAME_DP * scale + TEXT_MARGIN_DP
-            if (name) room -= NAME_DP * scale + TEXT_MARGIN_DP
-            val word = state.active && room >= labelWidth + TEXT_MARGIN_DP
-
-            views.setViewVisibility(R.id.widget_feather, if (feather) View.VISIBLE else View.GONE)
-            // Without its text the name still fills the room between feather and button.
-            views.setTextViewText(R.id.widget_name, if (name) context.getString(R.string.app_name) else "")
-            views.setViewVisibility(R.id.widget_running_label, if (word) View.VISIBLE else View.GONE)
+            val label = runningLabel(context, state)
+            val bar = bar(context, options, state, widthDp, heightDp, unread)
+            views.setViewVisibility(R.id.widget_feather, shown(bar.feather))
+            // Without its text the name still fills the room between feather and what stands at the right.
+            views.setTextViewText(R.id.widget_name, if (bar.name) context.getString(R.string.app_name) else "")
+            views.setViewVisibility(R.id.widget_running_label, shown(bar.label))
             views.setTextViewText(R.id.widget_running_label, label)
             // Should the word be wider than estimated, it is cut short: time and button keep their place.
-            views.setInt(R.id.widget_running_label, "setMaxWidth", Widgets.dp(context, labelWidth.toInt()))
-            views.setViewVisibility(R.id.widget_time, if (state.active) View.VISIBLE else View.GONE)
-            views.setInt(R.id.widget_time, "setMinWidth", Widgets.dp(context, timeWidth.toInt() + 1))
+            views.setInt(R.id.widget_running_label, "setMaxWidth", Widgets.dp(context, WidgetBar.labelWidth(label.length, scale).toInt()))
+            views.setViewVisibility(R.id.widget_time, shown(state.active))
+            views.setInt(R.id.widget_time, "setMinWidth", Widgets.dp(context, WidgetBar.digitsWidth(Widgets.timeChars(state.elapsedMs), scale).toInt() + 1))
             Widgets.runningTime(views, R.id.widget_time, state)
+
+            val skin = WidgetSkin(context, options.theme, options.background)
+            views.setViewVisibility(R.id.widget_filter_row, shown(bar.filters == WidgetBar.Place.Row))
+            for (place in FilterViews.entries) {
+                val here = bar.filters == place.place
+                views.setViewVisibility(place.root, shown(here))
+                if (here) filters(context, views, skin, place, bar, filter, unread)
+                views.setViewVisibility(place.addAudio, shown(bar.addAudio == place.place))
+                skin.tint(views, place.addAudio) { it.muted }
+                views.setContentDescription(place.addAudio, context.getString(R.string.import_audio))
+            }
+
+            // What an empty list says: that there is nothing yet, or that the filters hide everything.
+            val on = if (bar.filters == WidgetBar.Place.None) WidgetFilter() else filter
+            views.setTextViewText(
+                R.id.widget_empty_text,
+                context.getString(
+                    when (on) {
+                        WidgetFilter() -> R.string.widget_empty
+                        WidgetFilter(unread = true) -> R.string.no_unread
+                        WidgetFilter(starred = true) -> R.string.no_starred
+                        else -> R.string.no_matches
+                    },
+                ),
+            )
+            views.setViewVisibility(R.id.widget_show_all, shown(on.any))
         }
 
-        /** Padding of the header and the record button with the room around its disc, dp. */
-        private const val HEADER_FIXED_DP = 64
-        private const val FEATHER_DP = 22
-        /** "Jotter" in the header with room to spare, dp at normal font size. Leaves the name out below a width of 170 dp. */
-        private const val NAME_DP = 80
-        private const val TEXT_MARGIN_DP = 8
-        /** The margins left and right of the running time, dp. */
-        private const val TIME_MARGINS_DP = 14
-        /** Text size of "Recording…" and the time, sp. */
-        private const val TIME_SP = 13
-        /** Width of a digit of the time (a font with digits of one width), and of an average letter, in text sizes. */
-        private const val DIGIT_EM = 0.62f
-        private const val LETTER_EM = 0.6f
-        /** The width assumed until the home screen has told the real one: the smallest the widget is added with. */
-        private const val UNKNOWN_WIDTH_DP = 250
+        private fun shown(visible: Boolean) = if (visible) View.VISIBLE else View.GONE
+
+        /** The three filters: outlined, and with a golden rim and ground while they are on, as in the app. */
+        private fun filters(context: Context, views: RemoteViews, skin: WidgetSkin, at: FilterViews, bar: WidgetBar, on: WidgetFilter, unread: Int) {
+            val unreadLabel = context.getString(R.string.unread_count, unread)
+            views.setTextViewText(at.unreadText, if (bar.unreadWord) unreadLabel else unread.toString())
+            skin.text(views, at.unreadText) { if (on.unread) it.ink else it.muted }
+            skin.tint(views, at.unreadDot) { it.gold }
+            views.setImageViewResource(at.star.content, if (on.starred) R.drawable.ic_widget_filter_star_on else R.drawable.ic_widget_filter_star)
+            skin.tint(views, at.star.content) { if (on.starred) it.gold else it.muted }
+            skin.text(views, at.long.content) { if (on.long) it.ink else it.muted }
+            pill(context, views, skin, at.unread, on.unread, unreadLabel, padding = if (bar.tight) 4 else 11, bar.tight)
+            pill(context, views, skin, at.star, on.starred, context.getString(R.string.starred_only), padding = if (bar.tight) 4 else 12, bar.tight)
+            pill(context, views, skin, at.long, on.long, context.getString(R.string.long_only), padding = if (bar.tight) 4 else 11, bar.tight)
+        }
+
+        private fun pill(context: Context, views: RemoteViews, skin: WidgetSkin, at: FilterViews.Pill, on: Boolean, description: String, padding: Int, tight: Boolean) {
+            views.setContentDescription(at.root, description)
+            views.setViewPadding(at.root, Widgets.dp(context, if (tight) 3 else 6), 0, 0, 0)
+            val side = Widgets.dp(context, padding)
+            views.setViewPadding(at.content, side, 0, side, 0)
+            skin.tint(views, at.rim) { if (on) it.gold else it.muted }
+            views.setInt(at.rim, "setImageAlpha", if (on) 255 else RIM_ALPHA)
+            skin.tint(views, at.fill) { it.gold }
+            views.setInt(at.fill, "setImageAlpha", if (on) FILL_ALPHA else 0)
+        }
+
+        /** The rim of a filter that is off, and the ground of one that is on: faint, on any background. */
+        private const val RIM_ALPHA = 115
+        private const val FILL_ALPHA = 46
     }
+}
+
+/** The views of the filters and of the button that adds audio, in the header and in the row below it. */
+private enum class FilterViews(
+    val place: WidgetBar.Place, val root: Int, val unread: Pill, val unreadDot: Int, val unreadText: Int, val star: Pill, val long: Pill, val addAudio: Int,
+) {
+    Head(
+        WidgetBar.Place.Header, R.id.widget_head_filters,
+        Pill(R.id.widget_head_unread, R.id.widget_head_unread_fill, R.id.widget_head_unread_rim, R.id.widget_head_unread_content),
+        R.id.widget_head_unread_dot, R.id.widget_head_unread_text,
+        Pill(R.id.widget_head_star, R.id.widget_head_star_fill, R.id.widget_head_star_rim, R.id.widget_head_star_content),
+        Pill(R.id.widget_head_long, R.id.widget_head_long_fill, R.id.widget_head_long_rim, R.id.widget_head_long_content),
+        R.id.widget_add_audio,
+    ),
+    Row(
+        WidgetBar.Place.Row, R.id.widget_row_filters,
+        Pill(R.id.widget_row_unread, R.id.widget_row_unread_fill, R.id.widget_row_unread_rim, R.id.widget_row_unread_content),
+        R.id.widget_row_unread_dot, R.id.widget_row_unread_text,
+        Pill(R.id.widget_row_star, R.id.widget_row_star_fill, R.id.widget_row_star_rim, R.id.widget_row_star_content),
+        Pill(R.id.widget_row_long, R.id.widget_row_long_fill, R.id.widget_row_long_rim, R.id.widget_row_long_content),
+        R.id.widget_row_add_audio,
+    );
+
+    class Pill(val root: Int, val fill: Int, val rim: Int, val content: Int)
 }
 
 /**
@@ -316,7 +436,11 @@ class ListWidgetService : RemoteViewsService() {
         /** Called on a background thread; only reads the list the app keeps for the widgets. */
         override fun onDataSetChanged() {
             val store = WidgetStore(context)
-            model = runCatching { ListWidgetRows(context, store.list(id), store.height(id), WidgetNotes.read(context)) }.getOrNull()
+            model = runCatching {
+                val options = store.list(id)
+                val filter = ListWidgetProvider.filter(context, store, id, options)
+                ListWidgetRows(context, options, store.height(id), WidgetNotes.read(context).filter(filter::shows))
+            }.getOrNull()
         }
 
         override fun onDestroy() { model = null }

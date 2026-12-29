@@ -63,6 +63,13 @@ class PanesTest {
     }
 
     @Test
+    fun `the feather makes room for the buttons on a narrow phone`() {
+        assertTrue(360 >= Panes.featherOnPhoneFrom(icons = 4))
+        assertFalse(360 >= Panes.featherOnPhoneFrom(icons = 5))
+        assertTrue(384 >= Panes.featherOnPhoneFrom(icons = 5))
+    }
+
+    @Test
     fun `settings stand side by side only where the right pane is wide`() {
         assertFalse(Panes.settingsSideBySide(800))
         assertTrue(Panes.settingsSideBySide(1280))

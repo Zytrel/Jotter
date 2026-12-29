@@ -45,7 +45,7 @@ The UI shows the list of notes grouped by date (Today, Yesterday, This week, Thi
 - Editable transcript, unread indicator (green dot) for new notes, audio position bar, Re-transcribe, Rename and Delete.
 - Highlights the passage being heard while a recording plays, and shows longer pauses in the waveform.
 - Remove noise (hiss, hum, fans) from a recording, by hand or for all new ones; Restore brings the original back.
-- Add audio files with the plus above the list or by dropping them on the window. The files stay where they are; the copies keep their name as the title and are transcribed.
+- Add audio files with the button above the list or by dropping them on the window. The files stay where they are; the copies keep their name as the title and are transcribed.
 - Undo for a few seconds after a note was deleted.
 - Search box above the list (Ctrl+F): filters the notes by date, time, title and transcript text; every word must match, case and accents do not matter.
 - Dark, light or system theme, each in two styles: "Classic" and "Modern" (from the Android fork by Fabloan); English and German interface.

@@ -626,8 +626,9 @@
         <Grid x:Name="ListContent">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <DockPanel x:Name="ListHead" Margin="20,14,16,6" SizeChanged="ListHead_SizeChanged">
+            <!-- A sound wave with a plus, as on Android (ic_add_audio). -->
             <Button x:Name="AddAudioBtn" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="26" Height="26" Margin="6,0,0,0" Click="AddAudio_Click">
-              <Path x:Name="AddAudioShape" Stroke="{Binding Foreground, ElementName=AddAudioBtn}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M6,0.8 V11.2 M0.8,6 H11.2"/>
+              <Path x:Name="AddAudioShape" Stroke="{Binding Foreground, ElementName=AddAudioBtn}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M1,6.8 V9.5 M4.2,3.5 V12.8 M7.3,5.7 V10.6 M10.4,9 V11.2 M11.5,2.1 V6.7 M9.2,4.4 H13.8"/>
             </Button>
             <!-- The filters of the look "Modern": those of the look "Classic" in another shape. -->
             <WrapPanel x:Name="Chips" Margin="0,0,0,-7" Visibility="{DynamicResource ModernOnly}">

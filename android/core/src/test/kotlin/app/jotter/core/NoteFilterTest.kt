@@ -27,5 +27,12 @@ class NoteFilterTest {
     }
 
     @Test
+    fun `long begins at two minutes`() {
+        assertTrue(NoteFilter.isLong(120_000))
+        assertFalse(NoteFilter.isLong(119_999))
+        assertFalse(NoteFilter.isLong(null))
+    }
+
+    @Test
     fun `the open note stays`() = assertTrue(shows(open = true, unreadOnly = true, starredOnly = true))
 }

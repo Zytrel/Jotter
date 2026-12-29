@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
         takeLaunch(intent)
     }
 
-    /** A tap on a home screen widget or a share opened the app: on a note, to record, or with audio to add. Taken once, not again when the app comes back from the recent apps. */
+    /** A tap on a home screen widget or a share opened the app: on a note, to record, to choose audio files, or with audio to add. Taken once, not again when the app comes back from the recent apps. */
     private fun takeLaunch(intent: Intent?) {
         if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         // "Share" in another app, with Jotter as the target.
@@ -53,8 +53,10 @@ class MainActivity : ComponentActivity() {
         val key = intent.getStringExtra(Widgets.EXTRA_NOTE)
         if (key != null) vm.launch.value = Launch.Open(key)
         else if (intent.getBooleanExtra(Widgets.EXTRA_RECORD, false)) vm.launch.value = Launch.Record
+        else if (intent.getBooleanExtra(Widgets.EXTRA_ADD_AUDIO, false)) vm.launch.value = Launch.AddAudio
         intent.removeExtra(Widgets.EXTRA_NOTE)
         intent.removeExtra(Widgets.EXTRA_RECORD)
+        intent.removeExtra(Widgets.EXTRA_ADD_AUDIO)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

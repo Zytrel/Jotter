@@ -31,6 +31,9 @@ object Widgets {
     /** Extra of the intent that opens the app: start a recording there (the microphone has to be allowed first). */
     const val EXTRA_RECORD = "app.jotter.widget.RECORD"
 
+    /** Extra of the intent that opens the app: choose audio files to add. A widget cannot show the file selection itself. */
+    const val EXTRA_ADD_AUDIO = "app.jotter.widget.ADD_AUDIO"
+
     private val scope = MainScope()
 
     /**
@@ -88,6 +91,12 @@ object Widgets {
     /** Opens the app on its list. */
     fun appIntent(context: Context): PendingIntent =
         PendingIntent.getActivity(context, 3, openApp(context), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    /** Opens the app with the selection of audio files to add. */
+    fun addAudioIntent(context: Context): PendingIntent =
+        PendingIntent.getActivity(
+            context, 5, openApp(context).putExtra(EXTRA_ADD_AUDIO, true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
 
     /** Opens the app on a note; each row of the list fills in which one ([noteFillIn]). */
     fun noteTemplate(context: Context): PendingIntent {

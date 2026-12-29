@@ -262,6 +262,7 @@ fun JotterApp(vm: MainViewModel) {
     LaunchedEffect(launch, state.notes, listLoading) {
         when (val wanted = launch) {
             null -> { }
+            Launch.AddAudio -> { }   // below, where the file selection is
             Launch.Record -> {
                 vm.launch.value = null
                 if (!recording.active) recorder.start()
@@ -347,6 +348,13 @@ fun JotterApp(vm: MainViewModel) {
     // Not over a recording, nor over text that is being typed.
     if (AppUpdater.AVAILABLE && !recording.active && !(screen == Screen.Detail && unsaved)) UpdateDialogs(vm.updater)
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.importAudio(it) }
+    val addAudio = { importer.launch(arrayOf("audio/*", "application/ogg")) }
+    LaunchedEffect(launch) {
+        if (launch == Launch.AddAudio) {
+            vm.launch.value = null
+            addAudio()
+        }
+    }
     val view = LocalView.current
 
     if (confirmDiscard) {
@@ -385,7 +393,7 @@ fun JotterApp(vm: MainViewModel) {
             onProcess = if (state.canTranscribe) { { vm.refresh(process = true) } } else null,
             onTrash = { trashReturn = Screen.Main; stored = Screen.Trash },
             onSettings = { stored = Screen.Settings },
-            onImport = { importer.launch(arrayOf("audio/*", "application/ogg")) },
+            onImport = addAudio,
             paneWidth = paneWidth,
         )
         // Without a folder there is no list to look through.

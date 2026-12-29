@@ -93,6 +93,8 @@ sealed interface Launch {
     data class Open(val key: String) : Launch
     /** Start a recording; the app asks for the microphone first when it has to. */
     data object Record : Launch
+    /** Choose audio files to add. */
+    data object AddAudio : Launch
 }
 
 /** What the provider said about the stored API key the last time it was asked. */

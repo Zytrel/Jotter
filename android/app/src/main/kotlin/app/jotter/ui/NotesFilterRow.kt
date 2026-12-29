@@ -154,7 +154,7 @@ fun NotesFilterRow(
     }
 }
 
-/** The filter for recordings of two minutes or more (LONG_MS), the same in every language. */
+/** The filter for recordings of two minutes or more ([app.jotter.core.NoteFilter.isLong]), the same in every language. */
 private const val LONG_LABEL = ">2m"
 
 @Composable
