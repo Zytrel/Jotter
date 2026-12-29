@@ -1,5 +1,6 @@
 package app.jotter.speech
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import app.jotter.core.ModelDownload
@@ -42,6 +43,7 @@ object LocalSpeech {
         })
 
         /** [sound]: 16 kHz mono. */
+        @Synchronized
         fun hear(sound: ShortArray, timed: MutableList<TimedWord>? = null, offsetMs: Int = 0): String {
             val stream = recognizer.createStream()
             try {
@@ -58,12 +60,43 @@ object LocalSpeech {
         override fun close() = recognizer.release()
     }
 
+    private var loaded: Model? = null
+    private var users = 0
+
+    /**
+     * Runs [work] with the model. It takes about a gigabyte of memory, so there is only one: the live preview of a recording
+     * and a transcription that runs at the same time share it, and the last one to finish releases it.
+     */
+    fun <T> withModel(context: Context, work: (Model) -> T): T {
+        val model = synchronized(this) {
+            check(installed(context)) { "The speech model is not downloaded" }
+            (loaded ?: Model(folder(context)).also { loaded = it }).also { users++ }
+        }
+        try {
+            return work(model)
+        } finally {
+            synchronized(this) {
+                if (--users == 0) {
+                    loaded = null
+                    model.close()
+                }
+            }
+        }
+    }
+
+    /** Whether the phone has the memory for the model right now: without it Android would end the app, and with it a recording. */
+    fun fits(context: Context): Boolean {
+        if (synchronized(this) { loaded != null }) return true
+        val memory = ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
+        return memory.availMem - memory.threshold > MEMORY
+    }
+
+    private const val MEMORY = 1_200_000_000L   // measured: 1.05 GB
     private val lock = Any()
 
     /** The text of a whole decoded recording; a long one is heard in pieces and read from its file as it goes. */
     fun transcribe(context: Context, sound: PcmSource, timed: MutableList<TimedWord>? = null): String = synchronized(lock) {
-        check(installed(context)) { "The speech model is not downloaded" }
-        Model(folder(context)).use { model ->
+        withModel(context) { model ->
             val text = StringBuilder()
             var heard = 0L   // samples before the piece: the pieces follow one another without gaps
             val pieces = SpeechPieces { piece ->

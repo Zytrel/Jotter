@@ -48,6 +48,62 @@ class LocalSpeechTest {
         assertEquals(listOf((3 + 10 + 6) * 1600), said)
     }
 
+    @Test fun quietSpeechIsAPhraseAndQuietNoiseIsNot() {
+        val said = mutableListOf<Int>()
+        val phrases = SpeechPhrases { said += it.size }
+        fun tone(level: Int) = ShortArray(1600) { if (it % 2 == 0) level.toShort() else (-level).toShort() }
+        repeat(100) { phrases.feed(tone(12)) }
+        assertEquals(0, phrases.open)
+        repeat(10) { phrases.feed(tone(80)) }
+        assertEquals(phrases.open, phrases.peek().size)
+        assertTrue(phrases.open >= 10 * 1600)
+        repeat(6) { phrases.feed(tone(12)) }
+        assertEquals(1, said.size)
+        assertEquals(0, phrases.open)
+    }
+
+    @Test fun theModelWritesAloneWhileAndroidIsSilent() {
+        val text = LiveText()
+        assertTrue(text.isEmpty)
+        text.modelHears("Zwischen zweiundzwanzig")
+        assertEquals("Zwischen zweiundzwanzig", show(text.parts()))
+        text.modelHeard("Zwischen zweiundzwanzig und elf Uhr.")
+        text.modelHears("Ein Feuer")
+        assertTrue(text.modelAlone)
+        assertEquals("Zwischen zweiundzwanzig und elf Uhr. Ein Feuer", show(text.parts()))
+    }
+
+    @Test fun theModelChecksAndroidWhileBothWrite() {
+        val text = LiveText()
+        text.androidHears("die Burg hat")
+        text.androidHeard("die Burg hat zwei")
+        text.modelHeard("Die Wurst hat zwei.")
+        assertFalse(text.modelAlone)
+        text.androidHears("Enden")
+        assertFalse(text.modelAlone)
+        assertEquals("die [Burg|Wurst] hat zwei Enden", show(text.parts()))
+    }
+
+    @Test fun androidStoppingOnTheWayLosesNothing() {
+        val text = LiveText()
+        text.androidHeard("eins zwei")
+        text.modelHeard("eins zwei")
+        text.modelHeard("drei vier fünf sechs")
+        assertEquals("eins zwei drei vier fünf sechs", show(text.parts()))
+    }
+
+    @Test fun draftsLeaveASlowPhoneTimeForTheRest() {
+        val pace = DraftPace()
+        assertFalse(pace.due(1000, SPEECH_RATE / 2))
+        assertTrue(pace.due(1000, SPEECH_RATE))
+        pace.tried(SPEECH_RATE, 1000, 4000)
+        assertFalse(pace.due(9000, 5 * SPEECH_RATE))
+        assertTrue(pace.due(10_000, 5 * SPEECH_RATE))
+        assertFalse(pace.due(10_000, SPEECH_RATE))
+        pace.nextPhrase()
+        assertTrue(pace.due(10_000, SPEECH_RATE))
+    }
+
     private fun show(parts: List<HeardPart>) = parts.joinToString(" ") { if (it.other == null) it.text else "[${it.text}|${it.other}]" }
 
     @Test fun differencesAreWords() {

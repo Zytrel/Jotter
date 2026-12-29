@@ -51,6 +51,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows and Android: in an open note, the line about the audio processing no longer begins with a dot when it wraps.
 - Android: in the settings, a tap anywhere in a row works, also on the text: it turns a switch on or off, or opens the list of choices.
 - Android: the settings show that an API key is stored, as ****** with a line below, like on Windows.
+- Android: the live preview while recording also works when Android itself recognizes no speech, hears quiet voices, and says so when it cannot write.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 

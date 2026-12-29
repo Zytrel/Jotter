@@ -43,6 +43,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import app.jotter.speech.LivePreview
+import app.jotter.speech.PreviewNotice
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -219,7 +220,7 @@ fun RecordScreen() {
             Spacer(Modifier.size(8.dp))
             Text(stringResource(if (state.paused) R.string.paused else R.string.recording), style = MaterialTheme.typography.bodyMedium, color = muted)
         }
-        LivePreviewText(Modifier.weight(if (cards || preview.isNotEmpty()) 2f else 1f).fillMaxWidth().padding(vertical = 16.dp).clip(RoundedCornerShape(20.dp)))
+        LivePreviewText(Modifier.weight(if (cards || preview != null) 2f else 1f).fillMaxWidth().padding(vertical = 16.dp).clip(RoundedCornerShape(20.dp)))
         RecordNotices(denied = false)
         Levels(state.levels, state.levelCount)
         if (storageMinutes >= 0) {
@@ -271,15 +272,18 @@ fun RecordScreen() {
 
 /**
  * What is being said, while the live preview is on; it follows the newest words. Marked: where the speech model heard
- * something else than Android.
+ * something else than Android. A line below says why there is no text, or why it comes late.
  */
 @Composable
 private fun LivePreviewText(modifier: Modifier) {
-    val parts by LivePreview.state.collectAsState()
+    val shown by LivePreview.state.collectAsState()
+    val parts = shown?.parts.orEmpty()
+    val notice = shown?.notice
     val mark = Gold.copy(alpha = 0.3f)
     val scroll = rememberScrollState()
     LaunchedEffect(parts, scroll.maxValue) { scroll.animateScrollTo(scroll.maxValue) }
-    Box(if (parts.isEmpty()) modifier else modifier.background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp), contentAlignment = Alignment.BottomCenter) {
+    if (shown == null) { Box(modifier); return }
+    Column(modifier.background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp), Arrangement.Bottom) {
         val text = buildAnnotatedString {
             for (part in parts) {
                 val other = part.other
@@ -288,7 +292,21 @@ private fun LivePreviewText(modifier: Modifier) {
                 append(' ')
             }
         }
-        Text(text, Modifier.fillMaxWidth().verticalScroll(scroll), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+        if (parts.isNotEmpty()) Text(text, Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scroll), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+        if (notice != null) Text(
+            stringResource(
+                when (notice) {
+                    PreviewNotice.Loading -> R.string.preview_loading
+                    PreviewNotice.Listening -> R.string.preview_listening
+                    PreviewNotice.Slow -> R.string.preview_slow
+                    PreviewNotice.NoSound -> R.string.preview_no_sound
+                    PreviewNotice.NoRecognizer -> R.string.preview_no_recognizer
+                    PreviewNotice.ModelFailed -> R.string.preview_model_failed
+                },
+            ),
+            Modifier.fillMaxWidth().padding(top = if (parts.isEmpty()) 0.dp else 8.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+        )
     }
 }
 

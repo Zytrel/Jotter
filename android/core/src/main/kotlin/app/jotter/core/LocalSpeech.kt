@@ -93,7 +93,8 @@ class SpeechPieces(private val take: (ShortArray) -> Unit) {
 
 /**
  * Cuts live speech at pauses, by loudness against the background noise: a phrase ends after 0.6 s of quiet or after 15 s.
- * Takes parts of a tenth of a second.
+ * Takes parts of a tenth of a second. Phones deliver speech very quietly for recognition (a voice a metre away has a level
+ * of about 80), so the limits are low; noise taken for speech only costs a try of the model, which finds no words in it.
  */
 class SpeechPhrases(private val say: (ShortArray) -> Unit) {
     private val before = ArrayDeque<ShortArray>()
@@ -104,8 +105,9 @@ class SpeechPhrases(private val say: (ShortArray) -> Unit) {
 
     fun feed(part: ShortArray) {
         val level = sqrt(part.sumOf { it.toDouble() * it } / maxOf(part.size, 1))
-        noise = minOf(level, noise * 1.01).coerceAtLeast(30.0)
-        val speech = level > maxOf(noise * 3, 150.0)
+        noise = minOf(level, noise * 1.01).coerceAtLeast(LEAST_NOISE)
+        // Inside a phrase a softer sound still counts: the ends of words fade.
+        val speech = level > noise * (if (parts == 0) 3.0 else 2.0)
         if (parts == 0) {
             before.addLast(part)
             if (before.size > 4) before.removeFirst()
@@ -123,11 +125,104 @@ class SpeechPhrases(private val say: (ShortArray) -> Unit) {
         if (quiet >= 6 || parts >= 150) finish()
     }
 
+    /** How much of the phrase being spoken there is, in samples; 0 between phrases. */
+    val open get() = if (parts == 0) 0 else phrase.size
+
+    /** The phrase being spoken, as far as it goes. */
+    fun peek(): ShortArray = phrase.data.copyOf(open)
+
     fun finish() {
         if (parts == 0) return
         parts = 0
         say(phrase.take(phrase.size))
     }
+
+    private companion object {
+        const val LEAST_NOISE = 8.0
+    }
+}
+
+/**
+ * The text of the live preview, from two recognizers that write along: Android's, word by word, and the speech model's,
+ * phrase by phrase. Where both write, the model checks Android. Android's may write nothing at all (no language pack on the
+ * phone) or stop on the way: then the model's text stands alone, with a [draft] of the phrase being spoken.
+ */
+class LiveText {
+    private var said = ""      // Android, finished segments
+    private var saying = ""    // Android, the segment being heard
+    private var checked = ""   // the model, finished phrases
+    private var draft = ""     // the model, the phrase being spoken
+    private var wrote = false  // Android, since the model's last phrase
+    private var unanswered = 0 // words of the model's last phrases during which Android wrote nothing
+
+    /** Whether the model writes alone. */
+    val modelAlone get() = (said.isEmpty() && saying.isEmpty()) || unanswered >= ALONE
+
+    val isEmpty get() = said.isEmpty() && saying.isEmpty() && checked.isEmpty() && draft.isEmpty()
+
+    fun androidHears(text: String) {
+        if (text.isNotBlank() && text != saying) {
+            wrote = true
+            unanswered = 0
+        }
+        saying = text
+    }
+
+    /** The end of a segment; null keeps what was heard of it. */
+    fun androidHeard(text: String? = null) {
+        if (text != null) androidHears(text)
+        said = "$said $saying".trim().takeLast(KEPT)
+        saying = ""
+    }
+
+    fun modelHears(text: String) { draft = text }
+
+    fun modelHeard(text: String) {
+        checked = "$checked $text".trim().takeLast(KEPT)
+        draft = ""
+        if (!wrote) unanswered += text.split(' ').count { it.isNotEmpty() }
+        wrote = false
+    }
+
+    fun parts(): List<HeardPart> {
+        val android = "$said $saying".trim()
+        val model = "$checked $draft".trim()
+        return when {
+            modelAlone && model.isNotEmpty() -> listOf(HeardPart(model.takeLast(SHOWN)))
+            android.isEmpty() -> emptyList()
+            checked.isEmpty() -> listOf(HeardPart(android.takeLast(SHOWN)))
+            else -> HeardCompare.preview(android, checked)
+        }
+    }
+
+    private companion object {
+        const val ALONE = 4      // words: a short "yes" Android overheard does not turn the preview around
+        const val KEPT = 4000    // characters: the preview shows the end only
+        const val SHOWN = 1500
+    }
+}
+
+/**
+ * When the speech model may try the phrase being spoken: after a second of new sound, and never more than a third of the
+ * time, so that a slow phone keeps the time for finished phrases. Times in milliseconds.
+ */
+class DraftPace {
+    private var cost = 0L
+    private var ended = 0L
+    private var seen = 0
+
+    /** [open]: samples of the phrase so far. */
+    fun due(now: Long, open: Int): Boolean {
+        return open - seen >= SPEECH_RATE && now - ended >= 2 * cost
+    }
+
+    fun tried(open: Int, began: Long, now: Long) {
+        seen = open
+        cost = now - began
+        ended = now
+    }
+
+    fun nextPhrase() { seen = 0 }
 }
 
 /** A stretch of the live preview: where both recognizers heard the same, [other] is null. Either reading may be empty. */
