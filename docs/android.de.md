@@ -45,7 +45,7 @@ Die Bilder zeigen erfundene Demo-Notizen im Stil **Modern**. Die App startet im 
 ## Auf dem Handy
 
 - **Auf diesem Handy transkribieren** (Einstellungen, Transkription; 64-Bit-Handys): NVIDIA Parakeet v3 über sherpa-onnx. Es wird kein Audio verschickt. Ist zusätzlich der Online-Dienst eingeschaltet, geht nur der Text an den Titel-Anbieter. Das Modell (etwa 670 MB) wird auf Wunsch aus einem festen Stand bei Hugging Face geladen und per SHA-256 geprüft.
-- **Live-Vorschau beim Aufnehmen** (ab Android 13 mit Spracherkennung auf dem Gerät): Android schreibt mit, Parakeet prüft jeden Satz, Abweichungen sind markiert. Die Vorschau wird nicht gespeichert; das Transkript entsteht danach aus der Aufnahme. Sie nutzt einen zweiten Mikrofon-Zugriff und fasst die Aufnahme selbst nicht an.
+- **Live-Vorschau beim Aufnehmen** (braucht das Sprachmodell oder Android 13 mit Spracherkennung auf dem Gerät): Android schreibt mit, Parakeet prüft jeden Satz, Abweichungen sind markiert. Hört Android nichts, meist weil sein Sprachpaket fehlt, schreibt Parakeet allein. Die Vorschau wird nicht gespeichert; das Transkript entsteht danach aus der Aufnahme. Sie nutzt einen zweiten Mikrofon-Zugriff und fasst die Aufnahme selbst nicht an.
 
 Noch nicht: Titel von einem Modell auf dem Handy (ohne Online-Dienst entstehen sie nach einer einfachen Regel).
 

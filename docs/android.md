@@ -45,7 +45,7 @@ The screenshots show made-up demo notes in the **Modern** style. The app starts 
 ## On the phone
 
 - **Transcribe on this phone** (Settings, Transcription; 64-bit phones): NVIDIA Parakeet v3 through sherpa-onnx. No audio is sent anywhere. With the cloud service switched on as well, only the text goes to the title provider. The model (about 670 MB) is downloaded on request from a fixed revision on Hugging Face and checked by SHA-256.
-- **Live preview while recording** (Android 13 or later with on-device speech recognition): Android writes along, Parakeet checks each phrase and differences are marked. The preview is not saved; the transcript is made from the recording afterwards. It uses a second microphone stream and never touches the recording itself.
+- **Live preview while recording** (needs the speech model, or Android 13 with on-device speech recognition): Android writes along, Parakeet checks each phrase and differences are marked. Where Android hears nothing, usually for lack of its language pack, Parakeet writes alone. The preview is not saved; the transcript is made from the recording afterwards. It uses a second microphone stream and never touches the recording itself.
 
 Not yet: titles from a model on the phone (without a cloud service a simple rule makes them).
 

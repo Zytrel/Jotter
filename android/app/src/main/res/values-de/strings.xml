@@ -411,7 +411,13 @@
     <string name="on_device">Auf diesem Handy transkribieren</string>
     <string name="on_device_note">Sprache wird auf dem Handy mit Parakeet v3 zu Text; es wird kein Audio verschickt. Titel kommen nur vom Online-Dienst, solange er unten eingeschaltet ist; er bekommt dann den Text.</string>
     <string name="live_preview">Live-Vorschau beim Aufnehmen</string>
-    <string name="live_preview_note">Zeigt, was du sagst: geschrieben von Android auf diesem Handy und, mit geladenem Sprachmodell, von Parakeet geprüft; Abweichungen sind markiert. Die Vorschau wird nicht gespeichert und braucht mehr Akku.</string>
+    <string name="live_preview_note">Zeigt, was du sagst: geschrieben von Android auf diesem Handy und vom Sprachmodell Parakeet, sobald es geladen ist. Eines von beiden genügt; schreiben beide, sind Abweichungen markiert. Die Vorschau wird nicht gespeichert und braucht mehr Akku.</string>
+    <string name="preview_loading">Das Sprachmodell wird geladen. Der Text folgt gleich.</string>
+    <string name="preview_listening">Wartet auf Sprache</string>
+    <string name="preview_slow">Dieses Handy ist für die Live-Vorschau zu langsam, der Text kommt verspätet. Die Aufnahme ist davon nicht betroffen.</string>
+    <string name="preview_no_sound">Die Live-Vorschau bekommt keinen Ton vom Mikrofon. Die Aufnahme läuft ohne sie weiter.</string>
+    <string name="preview_no_recognizer">Android erkennt auf diesem Handy keine Sprache, vermutlich fehlt das Sprachpaket. Die Live-Vorschau geht, sobald das Sprachmodell geladen ist (Einstellungen, Transkription).</string>
+    <string name="preview_model_failed">Keine Live-Vorschau: Das Sprachmodell ließ sich nicht laden. Es braucht etwa 1 GB freien Arbeitsspeicher. Die Aufnahme ist davon nicht betroffen.</string>
     <string name="speech_model_missing">Sprachmodell Parakeet v3 (NVIDIA, CC BY 4.0): etwa 670 MB von huggingface.co. Am besten über WLAN.</string>
     <string name="speech_model_download">Sprachmodell laden</string>
     <string name="speech_model_downloading">Sprachmodell wird geladen: %1$d %%</string>

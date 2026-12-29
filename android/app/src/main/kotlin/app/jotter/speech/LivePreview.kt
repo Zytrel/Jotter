@@ -11,13 +11,15 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
 import androidx.annotation.RequiresApi
-import app.jotter.core.HeardCompare
+import app.jotter.core.DraftPace
 import app.jotter.core.HeardPart
+import app.jotter.core.LiveText
 import app.jotter.core.SPEECH_RATE
 import app.jotter.core.SpeechPhrases
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,45 +30,59 @@ import java.util.Locale
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
+import kotlin.math.abs
+
+/** Why the live preview shows no text, or shows it late. */
+enum class PreviewNotice { Loading, Listening, Slow, NoSound, NoRecognizer, ModelFailed }
 
 /**
  * What is being said, shown while recording: Android's recognizer on the device writes along, and the speech model, when it
- * is downloaded, checks it phrase by phrase. Only a preview, nothing of it is saved; the transcript is made from the
- * recording afterwards. It listens with its own [AudioRecord], so that the recording never depends on it.
+ * is downloaded, checks it phrase by phrase. Where Android's hears nothing (often its language pack is missing) the model
+ * writes alone, see [LiveText]. Only a preview, nothing of it is saved; the transcript is made from the recording
+ * afterwards. It listens with its own [AudioRecord], so that the recording never depends on it.
  */
 class LivePreview private constructor(private val context: Context, private val language: String) {
+    /** What the recording page shows. */
+    data class Shown(val parts: List<HeardPart>, val notice: PreviewNotice?)
+
     @Volatile private var running = true
     @Volatile var paused = false
 
     private val main = Handler(Looper.getMainLooper())
     private val forAndroid = LinkedBlockingQueue<ShortArray>(QUEUE)
-    private val forModel = LinkedBlockingQueue<ShortArray>(QUEUE)
-    private var recognizer: SpeechRecognizer? = null
-    private var said = ""      // Android, finished segments
-    private var saying = ""    // Android, the segment being heard
-    @Volatile private var checked = ""   // the model
-    private var restarts = 0
+    private val forModel = LinkedBlockingQueue<ShortArray>(MODEL_QUEUE)
     private val checks = LocalSpeech.installed(context)
 
-    @RequiresApi(33)
+    // Main thread.
+    private var recognizer: SpeechRecognizer? = null
+    private val text = LiveText()
+    private var restarts = 0
+    private var androidGone = false
+
+    @Volatile private var modelAlone = true   // for the model's thread
+    @Volatile private var loading = checks
+    @Volatile private var modelFailed = false
+    @Volatile private var slow = false
+    @Volatile private var noSound = false
+    @Volatile private var spoken = 0          // tenths of a second that were loud enough for speech
+
     private fun start() {
-        state.value = emptyList()
         capture()
         if (checks) check()
-        listen()
+        if (Build.VERSION.SDK_INT >= 33 && androidHears(context)) listen() else androidGone = true
+        show()
     }
 
+    /** Main thread. */
     fun stop() {
         running = false
         forAndroid.clear()
         forModel.clear()
         forAndroid.offer(END)
         forModel.offer(END)
-        main.post {
-            recognizer?.destroy()
-            recognizer = null
-            state.value = emptyList()
-        }
+        recognizer?.destroy()
+        recognizer = null
+        state.value = null
     }
 
     @SuppressLint("MissingPermission")   // the recording that runs beside it already has it
@@ -79,37 +95,79 @@ class LivePreview private constructor(private val context: Context, private val 
             try {
                 record.startRecording()
                 val buffer = ShortArray(SPEECH_RATE / 10)
+                var zeros = 0
                 while (running) {
                     val n = record.read(buffer, 0, buffer.size)
-                    if (n < 0) break
+                    if (n < 0) error("read: $n")
                     if (n == 0 || paused) continue
-                    // A full queue drops the sound for the preview: it must never hold back the microphone.
                     val part = buffer.copyOf(n)
+                    // A microphone never delivers exact silence: Android gives it to an app that may not listen now.
+                    zeros = if (part.all { it == 0.toShort() }) zeros + 1 else 0
+                    val silent = zeros >= SILENT_PARTS
+                    if (silent != noSound) {
+                        noSound = silent
+                        if (silent) Log.w(TAG, "Preview: the microphone delivers only silence")
+                        main.post(::show)
+                    }
+                    if (part.any { abs(it.toInt()) > LOUD } && ++spoken == SPOKEN_PARTS) main.post(::show)
+                    // A full queue drops sound for the preview: it must never hold back the microphone.
                     forAndroid.offer(part)
-                    if (checks) forModel.offer(part)
+                    if (checks && !modelFailed) while (running && !forModel.offer(part)) {
+                        forModel.poll()
+                        slow = true
+                    }
                 }
             } finally {
                 record.release()
             }
-        }.onFailure { Log.w(TAG, "Preview: no microphone: ${it.message}") }
+        }.onFailure {
+            Log.w(TAG, "Preview: no microphone: ${it.message}")
+            noSound = true
+            main.post(::show)
+        }
     }
 
     private fun check() = thread(name = "preview-model") {
         runCatching {
-            LocalSpeech.Model(LocalSpeech.folder(context)).use { model ->
+            check(LocalSpeech.fits(context)) { "not enough free memory" }
+            val began = SystemClock.elapsedRealtime()
+            LocalSpeech.withModel(context) { model ->
+                Log.i(TAG, "Preview: speech model ready after ${SystemClock.elapsedRealtime() - began} ms")
+                loading = false
+                main.post(::show)
+                val pace = DraftPace()
                 val phrases = SpeechPhrases { phrase ->
                     if (running) {
-                        checked = "$checked ${model.hear(phrase)}".trim().takeLast(KEPT)
-                        main.post(::show)
+                        val from = SystemClock.elapsedRealtime()
+                        val heard = model.hear(phrase)
+                        val took = SystemClock.elapsedRealtime() - from
+                        val length = phrase.size * 1000L / SPEECH_RATE
+                        Log.i(TAG, "Preview: $length ms of speech heard in $took ms, ${forModel.size * 100} ms behind")
+                        if (length >= 2000) slow = took > length
+                        pace.nextPhrase()
+                        main.post { text.modelHeard(heard); show() }
                     }
                 }
                 while (running) {
                     val part = forModel.take()
                     if (part === END) break
                     phrases.feed(part)
+                    // Nobody else writes yet what is being said right now. Finished phrases and waiting sound come first.
+                    if (modelAlone && forModel.isEmpty() && pace.due(SystemClock.elapsedRealtime(), phrases.open)) {
+                        val from = SystemClock.elapsedRealtime()
+                        val sound = phrases.peek()
+                        val heard = model.hear(sound)
+                        pace.tried(sound.size, from, SystemClock.elapsedRealtime())
+                        main.post { text.modelHears(heard); show() }
+                    }
                 }
             }
-        }.onFailure { Log.w(TAG, "Preview: the speech model failed: ${it.message}") }
+        }.onFailure {
+            Log.w(TAG, "Preview: the speech model failed: ${it.message}")
+            modelFailed = true
+            forModel.clear()
+            main.post(::show)
+        }
     }
 
     /** Main thread. Android may end a session by itself (long silence, an error): then a new one takes over. */
@@ -132,30 +190,31 @@ class LivePreview private constructor(private val context: Context, private val 
             recognizer = next
             val open = AtomicBoolean(true)
 
-            fun again() {
+            fun again(forGood: Boolean = false) {
                 if (!open.getAndSet(false)) return
-                said = "$said $saying".trim().takeLast(KEPT)
-                saying = ""
+                text.androidHeard()
                 next.destroy()
                 read.close()
-                if (running && restarts++ < MAX_RESTARTS) main.postDelayed({ listen() }, 500)
+                if (forGood || restarts++ >= MAX_RESTARTS) androidGone = true
+                else if (running) main.postDelayed({ listen() }, 500)
+                show()
             }
 
-            fun text(results: Bundle?) = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+            fun heard(results: Bundle?) = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
 
             next.setRecognitionListener(object : RecognitionListener {
-                override fun onPartialResults(partialResults: Bundle?) { saying = text(partialResults); show() }
+                override fun onPartialResults(partialResults: Bundle?) { text.androidHears(heard(partialResults)); show() }
                 override fun onSegmentResults(segmentResults: Bundle) {
-                    said = "$said ${text(segmentResults)}".trim().takeLast(KEPT)
-                    saying = ""
+                    text.androidHeard(heard(segmentResults))
                     restarts = 0
                     show()
                 }
                 override fun onEndOfSegmentedSession() = again()
-                override fun onResults(results: Bundle) { saying = text(results); again() }
+                override fun onResults(results: Bundle) { text.androidHears(heard(results)); again() }
                 override fun onError(error: Int) {
                     Log.i(TAG, "Preview: Android's recognizer stopped with error $error")
-                    again()
+                    // Trying again does not bring a language pack.
+                    again(forGood = error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
                 }
                 override fun onReadyForSpeech(params: Bundle?) {}
                 override fun onBeginningOfSpeech() {}
@@ -169,7 +228,11 @@ class LivePreview private constructor(private val context: Context, private val 
                 // Fails when the recognizer gives up; the listener then starts a new one.
                 runCatching { ParcelFileDescriptor.AutoCloseOutputStream(write).use { out -> feed(out) { open.get() && running } } }
             }
-        }.onFailure { Log.w(TAG, "Preview: Android's recognizer failed: ${it.message}") }
+        }.onFailure {
+            Log.w(TAG, "Preview: Android's recognizer failed: ${it.message}")
+            androidGone = true
+            show()
+        }
     }
 
     private fun feed(out: OutputStream, wanted: () -> Boolean) {
@@ -185,25 +248,41 @@ class LivePreview private constructor(private val context: Context, private val 
     /** Main thread. */
     private fun show() {
         if (!running) return
-        val android = "$said $saying".trim()
-        state.value = if (checks && checked.isNotEmpty()) HeardCompare.preview(android, checked) else listOf(HeardPart(android.takeLast(1500)))
+        modelAlone = text.modelAlone
+        val parts = text.parts()
+        val modelWrites = checks && !modelFailed
+        state.value = Shown(parts, when {
+            noSound -> PreviewNotice.NoSound
+            modelWrites && slow -> PreviewNotice.Slow
+            parts.isNotEmpty() -> null
+            modelWrites && loading -> PreviewNotice.Loading
+            modelWrites -> PreviewNotice.Listening
+            // Android's recognizer may also stay silent without giving a reason.
+            androidGone || spoken >= SPOKEN_PARTS -> if (modelFailed) PreviewNotice.ModelFailed else PreviewNotice.NoRecognizer
+            else -> PreviewNotice.Listening
+        })
     }
 
     companion object {
         private const val TAG = "JotterPreview"
         private val END = ShortArray(0)
         private const val QUEUE = 100          // ten seconds
-        private const val KEPT = 4000          // characters: the preview shows the end only
+        private const val MODEL_QUEUE = 600    // a minute: loading the model takes a while on a phone
         private const val MAX_RESTARTS = 20    // in a row without a word
+        private const val SILENT_PARTS = 50
+        private const val SPOKEN_PARTS = 150
+        private const val LOUD = 500
 
-        /** The text to show; empty while there is none. */
-        val state = MutableStateFlow<List<HeardPart>>(emptyList())
+        /** What to show; null while there is no preview. */
+        val state = MutableStateFlow<Shown?>(null)
 
-        fun available(context: Context) = Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+        private fun androidHears(context: Context) = Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
 
-        /** On the main thread; null when this phone cannot do it. [language]: "auto" or an ISO 639-1 code. */
-        fun start(context: Context, language: String): LivePreview? {
-            if (Build.VERSION.SDK_INT < 33 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return null
+        /** Whether this phone can do it, if need be after the download of the speech model. */
+        fun available(context: Context) = LocalSpeech.supported || androidHears(context)
+
+        /** On the main thread. [language]: "auto" or an ISO 639-1 code. */
+        fun start(context: Context, language: String): LivePreview {
             val tag = when (language) {
                 "de" -> "de-DE"
                 "en" -> "en-US"
