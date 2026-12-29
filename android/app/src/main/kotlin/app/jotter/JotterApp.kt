@@ -124,6 +124,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -330,6 +331,7 @@ fun JotterApp(vm: MainViewModel) {
     val deletedText = state.pendingDelete?.let { key -> stringResource(R.string.note_deleted, state.notes.firstOrNull { it.key == key }?.title ?: key) }
     LaunchedEffect(state.pendingDelete) {
         if (state.pendingDelete != null && deletedText != null) {
+            snackbar.currentSnackbarData?.dismiss()   // another message would leave no time for "Undo"
             val answer = snackbar.showSnackbar(deletedText, undoLabel, duration = SnackbarDuration.Indefinite)
             if (answer == SnackbarResult.ActionPerformed) vm.undoDelete()
         }
@@ -1052,10 +1054,16 @@ private fun NoteDetail(
         }
         // The passage that is heard right now, while this note plays (or stands somewhere inside).
         val context = LocalContext.current
-        val playback by vm.player.state.collectAsState()
+        val playback = vm.player.state.collectAsState()
         val length = note?.durationMs ?: 0L
-        val follower = remember(state.selectedKey, text, length) { TextFollow(text, Timings.read(context, text), length) }
-        val heard = if (note != null && playback.key == note.key && (playback.playing || playback.positionMs in 1 until playback.durationMs)) follower.at(playback.positionMs) else null
+        val heard by remember(note?.key, text, length) {
+            // Reads a file and lines up all words: only once it plays, not for every letter that is typed.
+            val follower by lazy(LazyThreadSafetyMode.NONE) { TextFollow(text, Timings.read(context, text), length) }
+            derivedStateOf {
+                val now = playback.value
+                if (note != null && now.key == note.key && (now.playing || now.positionMs in 1 until now.durationMs)) follower.at(now.positionMs) else null
+            }
+        }
         TranscriptField(
             text, onEdit, noteKey = state.selectedKey, style = transcriptStyle, label = transcriptLabel,
             modifier = Modifier.widthIn(max = if (roomy) 760.dp else Dp.Unspecified).fillMaxWidth().weight(1f),

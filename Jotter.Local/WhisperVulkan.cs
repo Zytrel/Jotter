@@ -31,17 +31,21 @@ public static class WhisperVulkan
             tried = true;
             var windows = OperatingSystem.IsWindows();
             var folder = Path.Combine(AppContext.BaseDirectory, "runtimes", "vulkan", windows ? "win-x64" : "linux-x64");
-            nint whisper = 0;
+            var loaded = new Stack<nint>();
             try
             {
-                foreach (var file in Files) whisper = NativeLibrary.Load(Path.Combine(folder, windows ? file + ".dll" : $"lib{file}.so"));
+                foreach (var file in Files) loaded.Push(NativeLibrary.Load(Path.Combine(folder, windows ? file + ".dll" : $"lib{file}.so")));
             }
             catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException)
             {
                 Log.Info("Whisper's Vulkan files cannot be loaded, using the CPU: " + ex.Message);
+                // Without a Vulkan driver the first files are loaded already. They have the names of the newer CPU files that
+                // Whisper.net loads now, and Windows would connect those with the old ones.
+                foreach (var library in loaded) NativeLibrary.Free(library);
                 RuntimeOptions.RuntimeLibraryOrder = [.. RuntimeOptions.RuntimeLibraryOrder.Where(l => l != RuntimeLibrary.Vulkan)];
                 return;
             }
+            var whisper = loaded.Peek();
             NativeLibrary.SetDllImportResolver(typeof(WhisperFactory).Assembly, (name, _, _) => name == "libwhisper" ? whisper : 0);
             RuntimeOptions.LoadedLibrary = RuntimeLibrary.Vulkan;
         }

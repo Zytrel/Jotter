@@ -56,6 +56,7 @@ class LivePreview private constructor(private val context: Context, private val 
 
     // Main thread.
     private var recognizer: SpeechRecognizer? = null
+    private var pipe: ParcelFileDescriptor? = null   // the end the recognizer reads
     private val text = LiveText()
     private var restarts = 0
     private var androidGone = false
@@ -84,6 +85,8 @@ class LivePreview private constructor(private val context: Context, private val 
         forModel.offer(END)
         recognizer?.destroy()
         recognizer = null
+        pipe?.close()   // otherwise a full pipe would hold the writing thread forever
+        pipe = null
         state.value = null
     }
 
@@ -203,8 +206,11 @@ class LivePreview private constructor(private val context: Context, private val 
     @RequiresApi(33)
     private fun listen() {
         if (!running) return
+        var unused: ParcelFileDescriptor? = null
         runCatching {
             val (read, write) = ParcelFileDescriptor.createPipe()
+            pipe = read
+            unused = write
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
@@ -253,12 +259,15 @@ class LivePreview private constructor(private val context: Context, private val 
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
             next.startListening(intent)
+            unused = null   // the thread closes it
             thread(name = "preview-android") {
                 // Fails when the recognizer gives up; the listener then starts a new one.
                 runCatching { ParcelFileDescriptor.AutoCloseOutputStream(write).use { out -> feed(out) { open.get() && running } } }
             }
         }.onFailure {
             Log.w(TAG, "Preview: Android's recognizer failed: ${it.message}")
+            pipe?.close()
+            unused?.close()
             androidGone = true
             show()
         }

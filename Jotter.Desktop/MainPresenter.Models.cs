@@ -165,9 +165,9 @@ public sealed partial class MainPresenter
         Action<WhisperModelInfo, WhisperDevice, BenchmarkResult> report, CancellationToken ct)
     {
         if (quitting || Ending || Recording || recordBusy || (scanning && !await ReadyForActionAsync())) return false;
+        using var cts = runCts = CancellationTokenSource.CreateLinkedTokenSource(ct);   // closing Jotter ends it too; first, as in ScanAndProcessAsync
         scanning = true;
         trayWork = "TrayBenchmark";
-        using var cts = runCts = CancellationTokenSource.CreateLinkedTokenSource(ct);   // closing Jotter ends it too
         StatusKey = "Working"; SetStatus("");
         try
         {
@@ -182,6 +182,7 @@ public sealed partial class MainPresenter
             runCts = null; scanning = false;
             SetReady();
         }
+        _ = SyncWantedAsync();
         return true;
     }
 

@@ -34,6 +34,7 @@ import app.jotter.data.JotterSettings
 import app.jotter.data.ListCache
 import app.jotter.data.MissingKeyException
 import app.jotter.data.MissingModelException
+import app.jotter.speech.LocalSpeech
 import app.jotter.speech.ModelDownloadWorker
 import app.jotter.speech.ModelState
 import app.jotter.data.Note
@@ -568,11 +569,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val pipeline = Pipeline(getApplication(), _state.value.settings, secrets)
         var failure: CloudFailure? = null
         val outage = OutageWatch()
-        for ((i, note) in pending.withIndex()) {
-            _state.update { it.copy(status = Status.Working(i, pending.size)) }
-            val why = runOne(store, pipeline, note, allowDelete = !note.named, renameToTitle = !note.named)
-            if (why?.passes == true) failure = why
-            if (outage.endsRun(why)) break   // the service cannot be reached: the rest waits for the retry
+        LocalSpeech.keepLoaded {
+            for ((i, note) in pending.withIndex()) {
+                _state.update { it.copy(status = Status.Working(i, pending.size)) }
+                val why = runOne(store, pipeline, note, allowDelete = !note.named, renameToTitle = !note.named)
+                if (why?.passes == true) failure = why
+                if (outage.endsRun(why)) break   // the service cannot be reached: the rest waits for the retry
+            }
         }
         failure?.let { WearProcessWorker.retryLater(getApplication(), it) }   // the service is only away for the moment
         _state.update { it.copy(status = Status.Idle) }

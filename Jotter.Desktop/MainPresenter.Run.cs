@@ -82,6 +82,7 @@ public sealed partial class MainPresenter
             catch (Exception ex) { errors = 1; last = ex.Message; Log.Error("Model update failed for " + c.Name, ex); }
             finally { scanning = false; updateCts?.Dispose(); updateCts = null; }
             FinishStrip(errors, last, new List<string>());
+            await SyncWantedAsync();
         }
     }
 

@@ -15,7 +15,11 @@ import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Transcription on the phone with [SpeechModel], run by sherpa-onnx. Calls block: use a background thread. */
 object LocalSpeech {
@@ -62,6 +66,7 @@ object LocalSpeech {
 
     private var loaded: Model? = null
     private var users = 0
+    private val keeping = AtomicInteger()
 
     /**
      * Runs [work] with the model. It takes about a gigabyte of memory, so there is only one: the live preview of a recording
@@ -76,12 +81,36 @@ object LocalSpeech {
             return work(model)
         } finally {
             synchronized(this) {
-                if (--users == 0) {
-                    loaded = null
-                    model.close()
+                users--
+                releaseUnused()
+            }
+        }
+    }
+
+    /**
+     * For several recordings in a row: the model, once [work] needed it, stays loaded until its end. Loading takes seconds, for
+     * a short recording longer than hearing it.
+     */
+    suspend fun <T> keepLoaded(work: suspend () -> T): T {
+        keeping.incrementAndGet()
+        try {
+            return work()
+        } finally {
+            // Not on the main thread: the lock is held while a model is being loaded.
+            withContext(NonCancellable + Dispatchers.IO) {
+                synchronized(this@LocalSpeech) {
+                    keeping.decrementAndGet()
+                    releaseUnused()
                 }
             }
         }
+    }
+
+    /** Call with the lock held. */
+    private fun releaseUnused() {
+        if (users > 0 || keeping.get() > 0) return
+        loaded?.close()
+        loaded = null
     }
 
     /** Whether the phone has the memory for the model right now: without it Android would end the app, and with it a recording. */
