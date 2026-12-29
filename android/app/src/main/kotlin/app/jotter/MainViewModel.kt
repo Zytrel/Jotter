@@ -47,6 +47,7 @@ import app.jotter.data.SilentNotes
 import app.jotter.data.TrashItem
 import app.jotter.data.endpoint
 import app.jotter.data.UnreadTracker
+import app.jotter.update.AppUpdater
 import app.jotter.widget.WidgetNotes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -207,7 +208,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val cloudJobs = HashMap<ApiProvider, Job>()
     private val info = AudioInfoCache(app)
     val drive = DriveManager.get(app)
-    val updater = app.jotter.update.AppUpdater.get(app)
+    val updater = AppUpdater.get(app)
     private var lastPurge = 0L
     private var lastPrune = 0L
     private val peaks = PeakStore(java.io.File(app.cacheDir, "peaks"))
@@ -257,7 +258,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         // A recording that plays with the app in the background is not cut off by an update.
-        viewModelScope.launch { player.state.map { it.playing }.distinctUntilChanged().collect { updater.hold(app.jotter.update.AppUpdater.PLAYING, it) } }
+        viewModelScope.launch { player.state.map { it.playing }.distinctUntilChanged().collect { updater.hold(AppUpdater.PLAYING, it) } }
         // A recording made on the phone was saved: list and process it.
         viewModelScope.launch { Recorder.saved.drop(1).collect { showArrived(); refresh(process = true) } }
         // The Drive sync changed the folder (download, rename, removal): read it again.
@@ -1352,6 +1353,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         WearProcessWorker.viewModels--
         player.release()
-        updater.hold(app.jotter.update.AppUpdater.PLAYING, false)
+        updater.hold(AppUpdater.PLAYING, false)
     }
 }
