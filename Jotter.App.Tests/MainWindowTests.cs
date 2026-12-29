@@ -1653,16 +1653,20 @@ public class MainWindowTests(WpfApp app)
         w.NotesList.SelectedItem = Dentist;
         await Ui.Until(() => w.AudioActions.IsVisible, "the recording is measured", 30);
         AudioActionItem Done(string key) => new(Strings.Get(key), null);
-        ((IMainView)w).ShowAudioActions([Done("Declicked"), new(Strings.Get("DenoiseNow"), () => { }), Done("Normalized"), Done("Trimmed")], canRestore: true);
         var (beside, below, wrapped) = (false, false, false);
-        for (var width = 1500; width >= w.MinWidth; width -= 20)
+        AudioActionItem[] few = [Done("Normalized"), Done("Trimmed")], all = [Done("Declicked"), new(Strings.Get("DenoiseNow"), () => { }), .. few];
+        foreach (var items in new[] { few, all })
         {
-            w.Width = width;
-            w.UpdateLayout();
-            Check(w.NoteLine); Check(w.AudioActions);
-            if (w.NoteLine.RowCount == 1 && !beside) { beside = true; Picture(w, "audio-line-beside"); }
-            if (w.NoteLine.RowCount == 2 && w.AudioActions.RowCount == 1 && !below) { below = true; Assert.Empty(w.NoteLine.Dots); Picture(w, "audio-line-below"); }
-            if (w.AudioActions.RowCount > 1 && !wrapped) { wrapped = true; Assert.Empty(w.NoteLine.Dots); Picture(w, "audio-line-wrapped"); }
+            ((IMainView)w).ShowAudioActions(items, canRestore: true);
+            for (var width = 1500; width >= w.MinWidth; width -= 20)
+            {
+                w.Width = width;   // no wider than the screen, whatever is asked for
+                w.UpdateLayout();
+                Check(w.NoteLine); Check(w.AudioActions);
+                if (w.NoteLine.RowCount == 1 && !beside) { beside = true; Assert.Single(w.NoteLine.Dots); Picture(w, "audio-line-beside"); }
+                if (w.NoteLine.RowCount == 2 && w.AudioActions.RowCount == 1 && items == all && !below) { below = true; Assert.Empty(w.NoteLine.Dots); Picture(w, "audio-line-below"); }
+                if (w.AudioActions.RowCount > 1 && !wrapped) { wrapped = true; Assert.Empty(w.NoteLine.Dots); Picture(w, "audio-line-wrapped"); }
+            }
         }
         Assert.True(beside && below && wrapped, $"beside {beside}, below {below}, wrapped {wrapped}");
 
