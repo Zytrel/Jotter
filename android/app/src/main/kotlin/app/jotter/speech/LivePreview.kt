@@ -1,11 +1,8 @@
 package app.jotter.speech
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.MediaRecorder
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -17,12 +14,16 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
 import androidx.annotation.RequiresApi
+import app.jotter.audio.LiveRecording
+import app.jotter.core.AdtsReader
 import app.jotter.core.DraftPace
 import app.jotter.core.HeardPart
 import app.jotter.core.LiveText
 import app.jotter.core.SPEECH_RATE
 import app.jotter.core.SpeechPhrases
+import app.jotter.core.SpeechResampler
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.io.File
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -39,9 +40,9 @@ enum class PreviewNotice { Loading, Listening, Slow, NoSound, NoRecognizer, Mode
  * What is being said, shown while recording: Android's recognizer on the device writes along, and the speech model, when it
  * is downloaded, checks it phrase by phrase. Where Android's hears nothing (often its language pack is missing) the model
  * writes alone, see [LiveText]. Only a preview, nothing of it is saved; the transcript is made from the recording
- * afterwards. It listens with its own [AudioRecord], so that the recording never depends on it.
+ * afterwards. It listens to the file the recorder is writing ([LiveRecording]), so that the recording never depends on it.
  */
-class LivePreview private constructor(private val context: Context, private val language: String) {
+class LivePreview private constructor(private val context: Context, private val language: String, private val source: File) {
     /** What the recording page shows. */
     data class Shown(val parts: List<HeardPart>, val notice: PreviewNotice?)
 
@@ -67,7 +68,8 @@ class LivePreview private constructor(private val context: Context, private val 
     @Volatile private var spoken = 0          // tenths of a second that were loud enough for speech
 
     private fun start() {
-        capture()
+        if (source.extension == LiveRecording.EXT) capture()
+        else noSound = ready(context)   // this phone's recorder writes no stream
         if (checks) check()
         if (Build.VERSION.SDK_INT >= 33 && androidHears(context)) listen() else androidGone = true
         show()
@@ -85,46 +87,73 @@ class LivePreview private constructor(private val context: Context, private val 
         state.value = null
     }
 
-    @SuppressLint("MissingPermission")   // the recording that runs beside it already has it
+    /** Reads along in the file the recorder writes. */
     private fun capture() = thread(name = "preview-capture") {
         runCatching {
-            val record = AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION, SPEECH_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-                SPEECH_RATE * 4,
-            )
-            try {
-                record.startRecording()
-                val buffer = ShortArray(SPEECH_RATE / 10)
-                var zeros = 0
-                while (running) {
-                    val n = record.read(buffer, 0, buffer.size)
-                    if (n < 0) error("read: $n")
-                    if (n == 0 || paused) continue
-                    val part = buffer.copyOf(n)
-                    // A microphone never delivers exact silence: Android gives it to an app that may not listen now.
-                    zeros = if (part.all { it == 0.toShort() }) zeros + 1 else 0
-                    val silent = zeros >= SILENT_PARTS
-                    if (silent != noSound) {
-                        noSound = silent
-                        if (silent) Log.w(TAG, "Preview: the microphone delivers only silence")
-                        main.post(::show)
+            var decoder: LiveRecording.Decoder? = null
+            var resampler: SpeechResampler? = null
+            val part = ShortArray(SPEECH_RATE / 10)
+            var filled = 0
+            fun sound(samples: ShortArray, rate: Int, channels: Int) {
+                val mono = (resampler ?: SpeechResampler(rate, channels).also { resampler = it }).feed(samples)
+                var at = 0
+                while (at < mono.size) {
+                    val n = minOf(mono.size - at, part.size - filled)
+                    mono.copyInto(part, filled, at, at + n)
+                    at += n
+                    filled += n
+                    if (filled == part.size) {
+                        filled = 0
+                        heard(part.copyOf())
                     }
-                    if (part.any { abs(it.toInt()) > LOUD } && ++spoken == SPOKEN_PARTS) main.post(::show)
-                    // A full queue drops sound for the preview: it must never hold back the microphone.
-                    forAndroid.offer(part)
-                    if (checks && !modelFailed) while (running && !forModel.offer(part)) {
-                        forModel.poll()
-                        slow = true
+                }
+            }
+            try {
+                source.inputStream().use { input ->
+                    val reader = AdtsReader()
+                    val block = ByteArray(8192)
+                    var grew = SystemClock.elapsedRealtime()
+                    while (running) {
+                        val n = input.read(block)
+                        if (n > 0) {
+                            grew = SystemClock.elapsedRealtime()
+                            reader.feed(block, n) { frame -> (decoder ?: LiveRecording.Decoder(frame, ::sound).also { decoder = it }).feed(frame) }
+                        } else {
+                            if (paused) grew = SystemClock.elapsedRealtime()
+                            else if (SystemClock.elapsedRealtime() - grew > SILENT_PARTS * 100) silent(true)
+                            Thread.sleep(40)
+                        }
                     }
                 }
             } finally {
-                record.release()
+                decoder?.close()
             }
         }.onFailure {
-            Log.w(TAG, "Preview: no microphone: ${it.message}")
-            noSound = true
-            main.post(::show)
+            Log.w(TAG, "Preview: cannot listen to the recording: ${it.message}")
+            silent(true)
         }
+    }
+
+    private var zeros = 0
+
+    /** A tenth of a second of sound; the thread of [capture]. */
+    private fun heard(part: ShortArray) {
+        zeros = if (part.all { abs(it.toInt()) <= 1 }) zeros + 1 else 0
+        silent(zeros >= SILENT_PARTS)
+        if (part.any { abs(it.toInt()) > LOUD } && ++spoken == SPOKEN_PARTS) main.post(::show)
+        // A full queue drops sound: what is shown stays close to what is being said.
+        forAndroid.offer(part)
+        if (checks && !modelFailed) while (running && !forModel.offer(part)) {
+            forModel.poll()
+            slow = true
+        }
+    }
+
+    private fun silent(now: Boolean) {
+        if (now == noSound) return
+        noSound = now
+        if (now) Log.w(TAG, "Preview: no sound in the recording")
+        main.post(::show)
     }
 
     private fun check() = thread(name = "preview-model") {
@@ -281,14 +310,17 @@ class LivePreview private constructor(private val context: Context, private val 
         /** Whether this phone can do it, if need be after the download of the speech model. */
         fun available(context: Context) = LocalSpeech.supported || androidHears(context)
 
-        /** On the main thread. [language]: "auto" or an ISO 639-1 code. */
-        fun start(context: Context, language: String): LivePreview {
+        /** Whether anything on this phone can write along now. */
+        fun ready(context: Context) = LocalSpeech.installed(context) || androidHears(context)
+
+        /** On the main thread. [language]: "auto" or an ISO 639-1 code. [source]: the recording being made, an ADTS stream. */
+        fun start(context: Context, language: String, source: File): LivePreview {
             val tag = when (language) {
                 "de" -> "de-DE"
                 "en" -> "en-US"
                 else -> Locale.getDefault().toLanguageTag()
             }
-            return LivePreview(context.applicationContext, tag).also { it.start() }
+            return LivePreview(context.applicationContext, tag, source).also { it.start() }
         }
     }
 }

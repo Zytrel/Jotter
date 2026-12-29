@@ -1,6 +1,7 @@
 package app.jotter.data
 
 import android.content.Context
+import app.jotter.audio.LiveRecording
 import app.jotter.core.LeftoverRecordings
 import app.jotter.core.WearHeader
 import java.io.File
@@ -60,6 +61,12 @@ class WearInbox(private val context: Context) {
     fun recoverRecordings() = synchronized(FLUSH_LOCK) {
         val leftovers = File(context.filesDir, "recording").listFiles().orEmpty()
             .filter { it.isFile && it.name !in app.jotter.audio.Recorder.inUse }
+            // A recording with the live preview is a stream until it is over; what there is of it becomes an .m4a.
+            .map { f ->
+                if (f.extension != LiveRecording.EXT) f
+                else runCatching { LiveRecording.toM4a(context, f) }
+                    .onFailure { android.util.Log.w("Jotter", "Cannot finish ${f.name}: ${it.message}") }.getOrNull() ?: f
+            }.distinct()
         for (f in leftovers) {
             val duration = durationOf(f)
             when (LeftoverRecordings.step(f.length(), duration)) {

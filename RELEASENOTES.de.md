@@ -52,6 +52,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: In den Einstellungen reagiert die ganze Zeile auf einen Tipp, auch der Text: Er legt den Schalter um oder öffnet die Auswahl.
 - Android: Die Einstellungen zeigen, dass ein API-Schlüssel gespeichert ist, als ****** mit einer Zeile darunter, wie unter Windows.
 - Android: Die Live-Vorschau beim Aufnehmen läuft auch, wenn Android selbst keine Sprache erkennt, hört leise Stimmen und sagt, wenn sie nicht mitschreiben kann.
+- Android: Die Live-Vorschau läuft auch auf Handys, die das Mikrofon nur einmal hergeben.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 
