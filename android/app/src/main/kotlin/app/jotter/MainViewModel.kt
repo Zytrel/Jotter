@@ -854,11 +854,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** The notes being deleted right now: without the question, a second tap on the bin can come before the note is gone. */
     private val deleting = mutableSetOf<String>()
 
-    fun delete(key: String) {
-        val note = all.firstOrNull { it.baseName == key } ?: return
-        if (stars.isStarred(key)) { showStarredHint(); return }
-        val store = store() ?: return
-        if (!deleting.add(key)) return
+    /** [onFailed] when the note stays, for whatever reason: the list then brings back the row that was swiped away. */
+    fun delete(key: String, onFailed: () -> Unit = {}) {
+        val note = all.firstOrNull { it.baseName == key } ?: return onFailed()
+        if (stars.isStarred(key)) { showStarredHint(); return onFailed() }
+        val store = store() ?: return onFailed()
+        if (!deleting.add(key)) return onFailed()
         if (player.state.value.key == key) player.release()
         val toTrash = _state.value.settings.trash
         viewModelScope.launch {
@@ -866,7 +867,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val failure = withContext(Dispatchers.IO) {
                     runCatching { if (toTrash) store.moveToTrash(note) else store.delete(note) }.exceptionOrNull()
                 }
-                if (failure != null) _state.update { it.copy(message = text(R.string.error_delete, failure.message)) }
+                if (failure != null) {
+                    _state.update { it.copy(message = text(R.string.error_delete, failure.message)) }
+                    onFailed()
+                }
                 if (_state.value.selectedKey == key) select(null)
                 readNotes(store)
                 withContext(Dispatchers.IO) { unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
