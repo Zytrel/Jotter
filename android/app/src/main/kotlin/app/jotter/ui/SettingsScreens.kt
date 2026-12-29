@@ -62,7 +62,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,6 +79,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.material3.Surface
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -695,15 +695,19 @@ internal fun Page(content: @Composable () -> Unit) {
 @Composable
 private fun Note(text: Int) = Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
+/** The look and the touch area of a setting that is one row: a card in the modern look, else as wide as the page. [tap] makes all of it react. */
+@Composable
+private fun Modifier.settingRow(enabled: Boolean, tap: Modifier): Modifier {
+    val row = if (ModernLook) fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer) else fillMaxWidth()
+    val inner = if (ModernLook) Modifier.padding(horizontal = 16.dp, vertical = 12.dp) else Modifier.heightIn(min = 48.dp)
+    return row.then(tap).alpha(if (enabled) 1f else DISABLED).then(inner)
+}
+
+/** A setting that is on or off; the whole row switches, the text as well. */
 @Composable
 fun SwitchRow(label: String, checked: Boolean, supporting: String? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    val cards = ModernLook
-    // In a card the whole row switches; a plain row has only its switch.
-    val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
-        .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-        .alpha(if (enabled) 1f else DISABLED).padding(horizontal = 16.dp, vertical = 12.dp)
     Row(
-        if (cards) card else Modifier.fillMaxWidth().alpha(if (enabled) 1f else DISABLED),
+        Modifier.settingRow(enabled, Modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
@@ -711,7 +715,7 @@ fun SwitchRow(label: String, checked: Boolean, supporting: String? = null, enabl
             if (supporting != null) Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         // The gold of the record button in both themes; the knob takes the color of the page.
-        Switch(checked, if (cards) null else onChange, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = Gold, checkedThumbColor = MaterialTheme.colorScheme.surface))
+        Switch(checked, null, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = Gold, checkedThumbColor = MaterialTheme.colorScheme.surface))
     }
 }
 
@@ -771,7 +775,7 @@ private fun NumberPill(value: Int, range: IntRange, label: String, commitOnLeave
 
 /**
  * One setting with a few fixed [options] (id to label): the label on the left, like a switch row, and the current value in a
- * pill on the right that opens the list. Without a [label] it is the pill alone.
+ * pill on the right; a tap anywhere in the row opens the list under the pill. Without a [label] it is the pill alone.
  */
 @Composable
 fun Choice(
@@ -787,17 +791,16 @@ fun Choice(
     var open by remember { mutableStateOf(false) }
     val current = selectedText ?: options.firstOrNull { it.first == selected }?.second ?: selected
     val colors = MaterialTheme.colorScheme
-    val card = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainer).padding(horizontal = 16.dp, vertical = 8.dp)
-    Row(modifier.then(if (label == null) Modifier else if (ModernLook) card else Modifier.fillMaxWidth()).alpha(if (enabled) 1f else DISABLED), verticalAlignment = Alignment.CenterVertically) {
+    val opens = Modifier.clickable(enabled = enabled, role = Role.DropdownList) { open = true }
+        .semantics { if (label != null) contentDescription = "$label: $current" }
+    Row(
+        if (label == null) modifier.alpha(if (enabled) 1f else DISABLED) else modifier.settingRow(enabled, opens),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         if (label != null) Text(label, Modifier.weight(1f).padding(end = 12.dp))
         Box {
             Surface(
-                onClick = { open = true },
-                enabled = enabled,
-                modifier = Modifier.widthIn(max = 220.dp).semantics {
-                    role = Role.DropdownList
-                    if (label != null) contentDescription = "$label: $current"
-                },
+                modifier = Modifier.widthIn(max = 220.dp).then(if (label == null) Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(50)).then(opens) else Modifier),
                 shape = RoundedCornerShape(50),
                 color = colors.surfaceContainerHigh,
                 border = BorderStroke(1.dp, if (open) colors.primary else colors.outlineVariant),
