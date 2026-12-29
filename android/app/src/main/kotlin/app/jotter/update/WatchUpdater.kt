@@ -255,6 +255,9 @@ class WatchUpdater private constructor(private val app: Application) {
             failed(e)
         } catch (e: java.util.concurrent.TimeoutException) {
             failed(e)
+        } catch (e: Exception) {
+            _state.update { it.copy(step = null) }   // nothing goes on any more
+            throw e
         }
     }
 

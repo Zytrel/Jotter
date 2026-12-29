@@ -82,7 +82,7 @@ public sealed partial class MainPresenter
     }
 
     /// <summary>Downloads and verifies the installer, starts it silently and closes Jotter; the installer starts the new version afterwards.</summary>
-    /// <param name="automatic">Nobody asked for it right now: it does not cut off a recording that began during the download. The next check tries again.</param>
+    /// <param name="automatic">Nobody asked for it right now: it does not cut off a recording, a run or a benchmark that began during the download. The next check tries again.</param>
     async Task InstallUpdateAsync(UpdateInfo u, bool automatic = false)
     {
         if (installingUpdate || VersionInfo.IsDebug) return;
@@ -98,7 +98,8 @@ public sealed partial class MainPresenter
                 lastPercent = p;
                 ui.Post(() => SetStatus(Strings.Get("UpdateDownloading", p)));
             }, CancellationToken.None));
-            if (automatic && (Recording || recordBusy)) { installingUpdate = false; SetReady(); return; }
+            var working = scanning && !syncOnly;
+            if (automatic && (Recording || recordBusy || working)) { installingUpdate = false; if (!working) SetReady(); return; }
             if (!await LeaveEditsAsync()) { installingUpdate = false; return; }
             Log.Info("Starting the installer of " + u.Tag);
             UpdateChecker.Installer.Start(path);

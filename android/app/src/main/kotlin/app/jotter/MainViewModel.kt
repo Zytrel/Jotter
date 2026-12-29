@@ -227,6 +227,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, Connectivity.isOnline(app))
 
     init {
+        // Known before the first answer: a model that is simply there must not count as one that has just arrived.
+        _state.update { it.copy(speech = ModelState(installed = LocalSpeech.installed(getApplication()))) }
         viewModelScope.launch {
             ModelDownloadWorker.state(getApplication()).collect { speech ->
                 val before = _state.value.speech.installed
