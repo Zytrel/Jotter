@@ -109,21 +109,18 @@ class RecordingService : Service() {
             shown = true
             settings = SettingsStore(this).load()
             val dir = File(filesDir, "recording").apply { mkdirs() }
-            val target = File(dir, "${System.currentTimeMillis()}.m4a")
-            Recorder.inUse += target.name   // before the file exists: it is never taken for a leftover
-            file = target
+            val began = System.currentTimeMillis()
             val mics = MicChannels(this)
             micSetup = runCatching { mics.setup(settings.micPreset) }.getOrDefault(settings.micPreset.id)
-            channels = mics.wanted(micSetup)
+            // Only a recording with the live preview is written as a stream; every other one is made as ever.
+            var live = settings.livePreview && runCatching { LivePreview.ready(this) }.getOrDefault(false)
             recorder = try {
-                startRecorder(target).also { if (channels == 2) runCatching { mics.stereoStarted(micSetup) } }
+                startRecorder(mics, take(dir, began, live), live)
             } catch (e: Exception) {
-                if (channels == 1) throw e
-                Log.w(TAG, "No recording in stereo here: ${e.message}")
-                target.delete()
-                channels = 1
-                // Only when mono works: a microphone that is in use fails both ways and says nothing about stereo.
-                startRecorder(target).also { runCatching { mics.stereoFailed(micSetup) } }
+                if (!live) throw e
+                Log.w(TAG, "No recording as a stream here: ${e.message}")
+                live = false
+                startRecorder(mics, take(dir, began, live), live)
             }
             silentTicks = 0
             pausedByCall = false
@@ -131,26 +128,52 @@ class RecordingService : Service() {
             Recorder.state.value = RecorderState(active = true, startedAt = System.currentTimeMillis())
             tick()
             // Extra to the recording: whatever goes wrong with it, the recording runs on.
-            if (settings.livePreview) preview = runCatching { LivePreview.start(this, settings.language) }.getOrNull()
+            if (settings.livePreview) preview = runCatching { LivePreview.start(this, settings.language, file!!) }.getOrNull()
         } catch (e: Exception) {
             Log.w(TAG, "Cannot start recording: ${e.message}")
             Recorder.failed.value = true
             if (!shown) showWithoutMicrophone()
             recorder?.release()
             recorder = null
-            file?.let { it.delete(); Recorder.inUse -= it.name }
+            file?.let { it.delete(); release(it) }
             file = null
             restoreDevice()
             Recorder.state.value = RecorderState()
         }
     }
 
-    private fun startRecorder(target: File): MediaRecorder {
+    /** The file of the recording that begins; one from a try that failed goes. */
+    private fun take(dir: File, began: Long, live: Boolean): File {
+        file?.let { it.delete(); Recorder.inUse -= it.name }
+        val next = File(dir, "$began." + if (live) LiveRecording.EXT else "m4a")
+        // Before the files exist: they are never taken for leftovers. A stream becomes an .m4a in the end.
+        Recorder.inUse += next.name
+        Recorder.inUse += "$began.m4a"
+        file = next
+        return next
+    }
+
+    /** In stereo when the microphone delivers it, see [MicChannels]. */
+    private fun startRecorder(mics: MicChannels, target: File, live: Boolean): MediaRecorder {
+        channels = mics.wanted(micSetup)
+        return try {
+            startRecorder(target, live).also { if (channels == 2) runCatching { mics.stereoStarted(micSetup) } }
+        } catch (e: Exception) {
+            if (channels == 1) throw e
+            Log.w(TAG, "No recording in stereo here: ${e.message}")
+            target.delete()
+            channels = 1
+            // Only when mono works: a microphone that is in use fails both ways and says nothing about stereo.
+            startRecorder(target, live).also { runCatching { mics.stereoFailed(micSetup) } }
+        }
+    }
+
+    private fun startRecorder(target: File, live: Boolean): MediaRecorder {
         @Suppress("DEPRECATION")
         val next = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else MediaRecorder()
         try {
             next.setAudioSource(audioSource(settings))
-            next.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            next.setOutputFormat(if (live) MediaRecorder.OutputFormat.AAC_ADTS else MediaRecorder.OutputFormat.MPEG_4)
             next.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             next.setAudioChannels(channels)
             next.setAudioSamplingRate(settings.sampleRate)
@@ -262,8 +285,8 @@ class RecordingService : Service() {
         preview = null
         val startedAt = Recorder.state.value.startedAt
         val elapsed = Recorder.state.value.elapsedMs
-        // stop() throws when nothing was captured yet; such a file is unusable.
-        val usable = runCatching { r.stop() }.isSuccess
+        // stop() throws when nothing was captured yet; such a file is unusable. A stream is good up to where it ends.
+        val usable = runCatching { r.stop() }.isSuccess || (file?.extension == LiveRecording.EXT && elapsed >= 1000)
         r.release()
         restoreDevice()
         Recorder.state.value = RecorderState()
@@ -271,29 +294,48 @@ class RecordingService : Service() {
         file = null
         if (!keep || !usable) {
             recorded.delete()
-            Recorder.inUse -= recorded.name
+            release(recorded)
             if (keep) Recorder.failed.value = true
             return
         }
         val (stereo, setup) = (channels == 2) to micSetup   // the next recording may start while this one is saved
         saving++
         scope.launch {
-            if (settings.audioLossCheck && elapsed - withContext(Dispatchers.IO) { durationOf(recorded) } > LOSS_TOLERANCE_MS) {
-                Recorder.warning.value = RecordWarning.TooShort
+            val sound = withContext(Dispatchers.IO) { finished(recorded) }
+            if (sound != null) {
+                if (settings.audioLossCheck && elapsed - withContext(Dispatchers.IO) { durationOf(sound) } > LOSS_TOLERANCE_MS) {
+                    Recorder.warning.value = RecordWarning.TooShort
+                }
+                withContext(Dispatchers.IO) {
+                    if (stereo) MicChannels(applicationContext).check(sound, setup)
+                    val start = LocalDateTime.ofInstant(Instant.ofEpochMilli(startedAt), ZoneId.systemDefault())
+                    runCatching { WearInbox(applicationContext).storeLocal(start, sound) }
+                        .onFailure { Log.w(TAG, "Cannot save the recording: ${it.message}"); Recorder.failed.value = true }
+                }
             }
-            withContext(Dispatchers.IO) {
-                if (stereo) MicChannels(applicationContext).check(recorded, setup)
-                val start = LocalDateTime.ofInstant(Instant.ofEpochMilli(startedAt), ZoneId.systemDefault())
-                runCatching { WearInbox(applicationContext).storeLocal(start, recorded) }
-                    .onFailure { Log.w(TAG, "Cannot save the recording: ${it.message}"); Recorder.failed.value = true }
-            }
-            Recorder.inUse -= recorded.name   // should saving have failed, the file is still there and is picked up later
+            release(recorded)   // should saving have failed, the file is still there and is picked up later
             Recorder.saved.update { it + 1 }
             // Recorded from a widget while the app is not running: nothing else would transcribe and sync the recording.
             WearProcessWorker.onRecorded(applicationContext)
             saving--
             stopIfIdle()
         }
+    }
+
+    /** The finished recording as an .m4a; null when it has no sound or could not be made into one (then it is tried again later). */
+    private fun finished(recorded: File): File? {
+        if (recorded.extension != LiveRecording.EXT) return recorded
+        val made = runCatching { LiveRecording.toM4a(applicationContext, recorded) }
+            .onSuccess { if (it == null) recorded.delete() }
+            .onFailure { Log.w(TAG, "Cannot finish the recording: ${it.message}") }
+            .getOrNull()
+        if (made == null) Recorder.failed.value = true
+        return made
+    }
+
+    private fun release(recorded: File) {
+        Recorder.inUse -= recorded.name
+        Recorder.inUse -= recorded.nameWithoutExtension + ".m4a"
     }
 
     private fun durationOf(f: File): Long {
