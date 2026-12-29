@@ -208,7 +208,7 @@ public sealed partial class MainPresenter
     /// </summary>
     async Task<string?> SyncRunAsync()
     {
-        scanning = true; syncOnly = true; runCts = new CancellationTokenSource();
+        runCts = new CancellationTokenSource(); scanning = true; syncOnly = true;
         heldForNext = false;   // this sync holds nothing back
         try
         {

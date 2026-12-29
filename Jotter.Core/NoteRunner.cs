@@ -66,7 +66,8 @@ public static class NoteRunner
         Action? afterEach = null,
         bool collect = false,
         Action<int, int, string>? onFinishStart = null,  // collect only: the text part of a recording begins
-        HeardStore? kept = null)
+        HeardStore? kept = null,
+        Func<Exception, string>? say = null)             // the text of an error for the user; without it, the error's own message
     {
         int errors = 0; string lastError = ""; var blocked = false;
         var todo = plan.Todo;
@@ -104,7 +105,7 @@ public static class NoteRunner
             catch (Exception ex) when (FindModelLoadFailure(ex) == null && Deleted(path)) { Skip(i, path, "while it was processed (" + ex.Message + ")"); }
             catch (Exception ex)
             {
-                errors++; lastError = $"{Path.GetFileName(path)}: {ex.Message}"; onError?.Invoke(ex);
+                errors++; lastError = $"{Path.GetFileName(path)}: {say?.Invoke(ex) ?? ex.Message}"; onError?.Invoke(ex);
                 if (ex is not IOException) failedFiles.Add(path);   // file errors (still syncing, locked) are tried again
                 Log.Error("Processing failed for " + path, ex);
                 if (FindModelLoadFailure(ex) is { } load)
