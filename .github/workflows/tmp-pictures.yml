@@ -11,7 +11,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - run: dotnet test Jotter.App.Tests -c Release --filter "Name~brought_back_with_Undo|Name~first_start_asks|Name~heard_is_marked"
+      - run: dotnet test Jotter.App.Tests -c Release --filter "FullyQualifiedName~brought_back_with_Undo|FullyQualifiedName~first_start_asks|FullyQualifiedName~heard_is_marked"
         env:
           JOTTER_UITEST_SHOTS: ${{ runner.temp }}/shots
       - if: always()
