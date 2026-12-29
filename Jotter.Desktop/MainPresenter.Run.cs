@@ -54,7 +54,7 @@ public sealed partial class MainPresenter
         var modelId = PlannedWhisper().Model;
         var type = WhisperModels.Get(modelId).Type;
         var candidates = new List<(string Name, string Url, string Path, ProgressKind Kind)>();
-        if (want.Whisper) candidates.Add(($"Whisper {modelId}", WhisperTranscriber.ModelUrlBase + $"ggml-{WhisperTranscriber.Slug(type)}.bin", Path.Combine(ModelsDir, $"ggml-{type}.bin"), ProgressKind.DownloadingWhisper));
+        if (want.Whisper) candidates.Add((WhisperTranscriber.IsParakeet(type) ? modelId : $"Whisper {modelId}", WhisperTranscriber.UrlOf(type), Path.Combine(ModelsDir, WhisperTranscriber.FileName(type)), ProgressKind.DownloadingWhisper));
         if (want.Llm) candidates.Add(("Qwen2.5 3B", LocalLlm.ModelUrl, Path.Combine(ModelsDir, LocalLlm.ModelFile), ProgressKind.DownloadingLlm));
         foreach (var c in candidates)
         {
@@ -288,7 +288,7 @@ public sealed partial class MainPresenter
         syncOnly = false;   // real work from here on: a clicked action is refused, not queued
 
         var api = settings.Api;
-        var firstStart = (!api.TranscribeEnabled && !File.Exists(Path.Combine(ModelsDir, "ggml-" + WhisperModels.Get(PlannedWhisper().Model).Type + ".bin")))
+        var firstStart = (!api.TranscribeEnabled && !File.Exists(Path.Combine(ModelsDir, WhisperTranscriber.FileName(WhisperModels.Get(PlannedWhisper().Model).Type))))
                          || (settings.UseLlm && !api.TextEnabled && !File.Exists(Path.Combine(ModelsDir, LocalLlm.ModelFile)));
         ShowStrip(firstStart);
         StatusKey = "Working"; SetStatus("");

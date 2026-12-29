@@ -48,12 +48,12 @@
   </ItemGroup>
   <!--
     Whisper.net brings its native libraries for every platform along in runtimes/. A published Jotter (installer and CI package)
-    is Windows x64 only: of those it keeps the CPU runtime and the Vulkan one, and llama.cpp's Metal shader (macOS) stays out too.
+    is Windows x64 only: of those it keeps the CPU and the Vulkan runtime of Whisper and of Parakeet, and llama.cpp's Metal shader (macOS) stays out too.
   -->
   <Target Name="PublishOnlyWindowsX64Runtimes" AfterTargets="ComputeResolvedFilesToPublishList">
     <ItemGroup>
       <_PublishedFile Include="@(ResolvedFileToPublish)" Slashed="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/'))" />
-      <_ForeignFile Include="@(_PublishedFile)" Condition="$([System.String]::Copy('%(Slashed)').StartsWith('runtimes/')) and !$([System.String]::Copy('%(Slashed)').StartsWith('runtimes/win-x64/')) and !$([System.String]::Copy('%(Slashed)').StartsWith('runtimes/vulkan/win-x64/'))" />
+      <_ForeignFile Include="@(_PublishedFile)" Condition="$([System.String]::Copy('%(Slashed)').StartsWith('runtimes/')) and !$([System.String]::Copy('%(Slashed)').StartsWith('runtimes/win-x64/')) and !$([System.String]::Copy('%(Slashed)').StartsWith('runtimes/vulkan/win-x64/')) and !$([System.String]::Copy('%(Slashed)').StartsWith('runtimes/parakeet/win-x64/')) and !$([System.String]::Copy('%(Slashed)').StartsWith('runtimes/parakeet/vulkan/win-x64/'))" />
       <_ForeignFile Include="@(_PublishedFile)" Condition="'%(Extension)' == '.metal'" />
       <ResolvedFileToPublish Remove="@(_ForeignFile)" />
     </ItemGroup>

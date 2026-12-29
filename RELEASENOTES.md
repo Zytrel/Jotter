@@ -12,6 +12,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 - Windows: with a local speech model, the transcript already appears in the open note while it is being made. It is muted and cannot be edited until corrections and title are done.
 - Android: swipe a recording in the list to the left to delete it, or to the right to set or remove its star.
+- Windows: Parakeet v3 by NVIDIA can be chosen as the local speech model. It is much faster than Whisper on the CPU and understands 25 European languages.
 
 ### Changed
 

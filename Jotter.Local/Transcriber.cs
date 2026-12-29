@@ -1,5 +1,4 @@
 using Whisper.net;
-using Whisper.net.Ggml;
 using Whisper.net.LibraryLoader;
 
 using Jotter.Core;
@@ -12,9 +11,9 @@ public enum WhisperDevice { Auto, Gpu, Cpu }
 public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
 {
     readonly string modelDir;
-    readonly GgmlType preferred;
-    readonly GgmlType? cpuModel;   // smaller model for CPU runs; null: the same model everywhere
-    GgmlType type;                 // the model in use
+    readonly SpeechModel preferred;
+    readonly SpeechModel? cpuModel;   // smaller model for CPU runs; null: the same model everywhere
+    SpeechModel type;                 // the model in use
     string modelPath = "";
     readonly string language;
     readonly Action<ProgressInfo>? report;
@@ -31,10 +30,17 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     public bool UsingGpu => usingGpu;
     public bool Loaded => factory != null;
     /// <summary>The model that is loaded (or will be tried first): the CPU one after a fallback.</summary>
-    public GgmlType ActiveModel => type;
+    public SpeechModel ActiveModel => type;
 
     // Same files as Whisper.net's own downloader, but with progress reporting.
-    public const string ModelUrlBase = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/";
+    const string ModelUrlBase = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/";
+    // A fixed version: the file format has to fit the Parakeet engine that ships with Jotter.
+    const string ParakeetUrl = "https://huggingface.co/ggml-org/parakeet-GGUF/resolve/35156454d1a39de06863303dd209fd2bed6ee079/ggml-parakeet-tdt-0.6b-v3-q8_0.bin";
+
+    public static string UrlOf(SpeechModel t) => IsParakeet(t) ? ParakeetUrl : ModelUrlBase + $"ggml-{Slug(t)}.bin";
+
+    /// <summary>NVIDIA's Parakeet instead of Whisper: another engine, which finds the language by itself.</summary>
+    public static bool IsParakeet(SpeechModel t) => t == SpeechModel.ParakeetV3;
 
     /// <param name="language">Whisper language code such as "de" or "en", or "auto" for detection.</param>
     /// <param name="device">Auto: GPU if possible, CPU if the GPU fails or hangs. Gpu: GPU only. Cpu: CPU only.</param>
@@ -42,9 +48,9 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     /// <param name="cpuModel">Model for CPU runs when <paramref name="type"/> is too big for the CPU.</param>
     /// <param name="onText">Called with every piece of the transcript as soon as it is heard, on a worker thread. True for the first piece of a
     /// run: a recording can be heard a second time (on the CPU, after the card failed), and what came before does not count then.</param>
-    public WhisperTranscriber(string modelDir, string language = "auto", GgmlType type = GgmlType.LargeV3Turbo, Action<ProgressInfo>? report = null,
+    public WhisperTranscriber(string modelDir, string language = "auto", SpeechModel type = SpeechModel.LargeV3Turbo, Action<ProgressInfo>? report = null,
         ModelRepairPrompt? askRepair = null, WhisperDevice device = WhisperDevice.Auto, Action<string, bool>? onGpuFailed = null,
-        IGpuBackend? gpuBackend = null, GgmlType? cpuModel = null, ModelDownload? download = null, Action<string, bool>? onText = null)
+        IGpuBackend? gpuBackend = null, SpeechModel? cpuModel = null, ModelDownload? download = null, Action<string, bool>? onText = null)
     {
         this.report = report;
         this.askRepair = askRepair;
@@ -61,17 +67,18 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         Use(type);
     }
 
-    void Use(GgmlType t) { type = t; modelPath = Path.Combine(modelDir, FileName(t)); }
+    void Use(SpeechModel t) { type = t; modelPath = Path.Combine(modelDir, FileName(t)); }
 
     /// <summary>Smaller than this (about 95% of the real size) means the file is incomplete, e.g. an interrupted download.</summary>
-    public static long MinBytes(GgmlType t) => t switch
+    public static long MinBytes(SpeechModel t) => t switch
     {
-        GgmlType.LargeV3Turbo => 1_550_000_000, GgmlType.LargeV3 => 2_900_000_000, GgmlType.Medium => 1_400_000_000,
-        GgmlType.Small => 440_000_000, GgmlType.Base => 130_000_000, GgmlType.Tiny => 70_000_000, _ => 0
+        SpeechModel.LargeV3Turbo => 1_550_000_000, SpeechModel.LargeV3 => 2_900_000_000, SpeechModel.Medium => 1_400_000_000,
+        SpeechModel.Small => 440_000_000, SpeechModel.Base => 130_000_000, SpeechModel.Tiny => 70_000_000,
+        SpeechModel.ParakeetV3 => 635_000_000, _ => 0
     };
 
     Task DownloadAsync(CancellationToken ct) =>
-        download(ModelUrlBase + $"ggml-{Slug(type)}.bin", modelPath, ProgressKind.DownloadingWhisper, ct);
+        download(UrlOf(type), modelPath, ProgressKind.DownloadingWhisper, ct);
 
     /// <summary>Asks the user to delete the model file; true if it was deleted (the caller then downloads it again).</summary>
     async Task<bool> DeleteIfUserAgreesAsync(string reason)
@@ -116,7 +123,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         await DownloadAsync(ct);
     }
 
-    bool HasComplete(GgmlType t)
+    bool HasComplete(SpeechModel t)
     {
         var file = new FileInfo(Path.Combine(modelDir, FileName(t)));
         return file.Exists && file.Length >= MinBytes(t);
@@ -180,7 +187,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
                     if (useGpu && !usingGpu && device == WhisperDevice.Auto)
                     {
                         var wasType = type;
-                        onGpuFailed?.Invoke($"The {gpuBackend.Name} runtime is not usable on this PC (loaded: {RuntimeOptions.LoadedLibrary}). Jotter uses the CPU instead. Model: {cpuModel ?? type}.", false);
+                        onGpuFailed?.Invoke($"The {gpuBackend.Name} runtime is not usable on this PC (loaded: {LoadedRuntime}). Jotter uses the CPU instead. Model: {cpuModel ?? type}.", false);
                         if (cpuModel is { } small && small != wasType) { factory!.Dispose(); factory = null; await SelectAsync(false, ct); Load(false); }
                     }
                     else if (!useGpu && tryGpu && device == WhisperDevice.Auto) onGpuFailed?.Invoke($"The model could not be loaded on the graphics card (see log). Jotter uses the CPU instead. Model: {type}.", false);
@@ -204,7 +211,7 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     }
 
     /// <summary>Video memory to load a model and run it (measured: turbo about 2.3 GB, small 1 GB).</summary>
-    static long NeededMb(GgmlType t) => MinBytes(t) / 1_000_000 + 800;
+    static long NeededMb(SpeechModel t) => MinBytes(t) / 1_000_000 + 800;
     /// <summary>Video memory one run takes on top of the loaded model.</summary>
     const long RunMb = 600;
 
@@ -212,26 +219,32 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         Log.Info($"Loading Whisper model {Path.GetFileName(modelPath)} ({SizeOf(modelPath)}), requested device: {(useGpu ? "GPU" : "CPU")}");
-        // Flash attention is switched off explicitly: it is the least tested path on older GPUs.
-        factory = WhisperFactory.FromPath(modelPath, new WhisperFactoryOptions { UseGpu = useGpu, UseFlashAttention = false });
+        // Flash attention is switched off explicitly: it is the least tested path on older GPUs (Parakeet has no such option).
+        factory = WhisperFactory.FromPath(modelPath, IsParakeet(type)
+            ? new WhisperFactoryOptions { UseGpu = useGpu, ModelFamily = WhisperModelFamily.Parakeet }
+            : new WhisperFactoryOptions { UseGpu = useGpu, UseFlashAttention = false });
         // Whisper.net silently falls back to the CPU library when the GPU runtime cannot be loaded (missing DLLs, old card/driver).
-        usingGpu = useGpu && gpuBackend.IsLoadedRuntime(RuntimeOptions.LoadedLibrary?.ToString() ?? "");
-        if (useGpu && !usingGpu) Log.Info($"GPU requested but the loaded native runtime is {RuntimeOptions.LoadedLibrary}: running on CPU");
-        Log.Info($"Whisper model loaded in {sw.Elapsed.TotalSeconds:0.0} s; native runtime: {RuntimeOptions.LoadedLibrary}; running on {(usingGpu ? "GPU" : "CPU")}");
+        usingGpu = useGpu && gpuBackend.IsLoadedRuntime(LoadedRuntime);
+        if (useGpu && !usingGpu) Log.Info($"GPU requested but the loaded native runtime is {LoadedRuntime}: running on CPU");
+        Log.Info($"Whisper model loaded in {sw.Elapsed.TotalSeconds:0.0} s; native runtime: {LoadedRuntime}; running on {(usingGpu ? "GPU" : "CPU")}");
     }
+
+    /// <summary>The native library the engine of the model in use has loaded.</summary>
+    string LoadedRuntime => (IsParakeet(type) ? RuntimeOptions.LoadedParakeetLibrary : RuntimeOptions.LoadedLibrary)?.ToString() ?? "";
 
     static string SizeOf(string path) => File.Exists(path) ? $"{new FileInfo(path).Length / 1_000_000} MB" : "missing";
 
-    public static string FileName(GgmlType t) => $"ggml-{t}.bin";
+    public static string FileName(SpeechModel t) => $"ggml-{t}.bin";
 
-    public static string Slug(GgmlType t) => t switch
+    public static string Slug(SpeechModel t) => t switch
     {
-        GgmlType.LargeV3Turbo => "large-v3-turbo",
-        GgmlType.LargeV3 => "large-v3",
-        GgmlType.Medium => "medium",
-        GgmlType.Small => "small",
-        GgmlType.Base => "base",
-        GgmlType.Tiny => "tiny",
+        SpeechModel.LargeV3Turbo => "large-v3-turbo",
+        SpeechModel.LargeV3 => "large-v3",
+        SpeechModel.Medium => "medium",
+        SpeechModel.Small => "small",
+        SpeechModel.Base => "base",
+        SpeechModel.Tiny => "tiny",
+        SpeechModel.ParakeetV3 => "parakeet-v3",
         _ => throw new NotSupportedException($"Model {t} is not supported")
     };
 
@@ -244,8 +257,8 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
     /// the audio length for the models up to "small" (measured: 1 to 1.5 times on a 4-core CPU), thirty times for the bigger
     /// ones (measured: 5 to 11 times, so ten was not enough for a long recording on a slower PC).
     /// </summary>
-    public static TimeSpan Limit(bool gpu, double seconds, GgmlType model) =>
-        TimeSpan.FromSeconds(gpu ? 60 + 2 * seconds : 300 + (model is GgmlType.Tiny or GgmlType.Base or GgmlType.Small ? 10 : 30) * seconds);
+    public static TimeSpan Limit(bool gpu, double seconds, SpeechModel model) =>
+        TimeSpan.FromSeconds(gpu ? 60 + 2 * seconds : 300 + (model is SpeechModel.Tiny or SpeechModel.Base or SpeechModel.Small or SpeechModel.ParakeetV3 ? 10 : 30) * seconds);
 
     public async Task<string> TranscribeAsync(Stream wav, CancellationToken ct = default)
     {
@@ -332,15 +345,18 @@ public sealed class WhisperTranscriber : ITranscriber, IAsyncDisposable
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var text = await Watchdog.RunAsync(async token =>
         {
-            await using var p = f.CreateBuilder().WithLanguage(language).Build();
+            var parakeet = IsParakeet(type);
+            var builder = f.CreateBuilder();
+            await using var p = (parakeet ? builder : builder.WithLanguage(language)).Build();   // Parakeet refuses a language
             var parts = new List<string>();
-            await foreach (var seg in p.ProcessAsync(new MemoryStream(wavBytes), token))
-            {
-                parts.Add(seg.Tokens is { Length: > 0 } t
-                    ? UnclearMarker.Render(t.Select(x => (x.Text ?? "", x.Probability)), seg.Language)
-                    : seg.Text);
-                if (!token.IsCancellationRequested) onText?.Invoke(parts[^1], parts.Count == 1);   // a run given up after a hang may still wake up
-            }
+            foreach (var piece in parakeet ? ParakeetInput.Pieces(wavBytes) : [wavBytes])
+                await foreach (var seg in p.ProcessAsync(new MemoryStream(piece), token))
+                {
+                    parts.Add(seg.Tokens is not { Length: > 0 } t ? seg.Text
+                        : parakeet ? ParakeetInput.Render(t.Select(x => (x.Text ?? "", x.Probability)), language)
+                        : UnclearMarker.Render(t.Select(x => (x.Text ?? "", x.Probability)), seg.Language));
+                    if (!token.IsCancellationRequested) onText?.Invoke(parts[^1], parts.Count == 1);   // a run given up after a hang may still wake up
+                }
             return string.Join(' ', parts);
         }, limit, ct);
         Log.Info($"Transcription finished in {sw.Elapsed.TotalSeconds:0.0} s ({text.Length} characters)");
