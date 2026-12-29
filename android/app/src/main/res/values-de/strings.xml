@@ -380,6 +380,11 @@
     <string name="widget_add">Widget hinzufügen</string>
     <string name="widget_preview">Vorschau</string>
     <string name="widget_empty">Noch keine Aufnahmen.</string>
+    <string name="widget_show_all">Alle zeigen</string>
+    <string name="widget_filters">Filter</string>
+    <string name="widget_filters_hint">Ungelesene, markierte und lange Aufnahmen, nur für dieses Widget. Im Kopf, wenn sie dort passen, sonst in einer eigenen Zeile.</string>
+    <string name="widget_add_audio">Knopf zum Hinzufügen von Audio</string>
+    <string name="widget_add_audio_hint">Öffnet Jotter mit der Dateiauswahl.</string>
     <string name="widget_sample_1">Blumen für den Balkon</string>
     <string name="widget_sample_2">Fahrrad zur Inspektion bringen</string>
     <string name="widget_sample_3">Geschenkidee für Oma</string>

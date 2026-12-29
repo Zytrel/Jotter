@@ -381,6 +381,12 @@
     <string name="widget_add">Add widget</string>
     <string name="widget_preview">Preview</string>
     <string name="widget_empty">No recordings yet.</string>
+    <string name="widget_show_all">Show all</string>
+    <string name="widget_filters">Filters</string>
+    <string name="widget_filters_hint">Unread, starred and long recordings, for this widget only. In the header where they fit, otherwise in a row of their own.</string>
+    <string name="widget_add_audio">Button to add audio</string>
+    <string name="widget_add_audio_hint">Opens Jotter with the file selection.</string>
+    <string name="filter_long_short" translatable="false">&gt;2m</string>
     <string name="widget_sample_1">Flowers for the balcony</string>
     <string name="widget_sample_2">Take the bike in for a check</string>
     <string name="widget_sample_3">Gift idea for grandma</string>

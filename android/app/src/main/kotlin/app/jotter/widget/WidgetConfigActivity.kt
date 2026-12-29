@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -63,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.jotter.R
 import app.jotter.audio.RecorderState
+import app.jotter.core.WidgetFilter
 import app.jotter.core.WidgetLayout
 import app.jotter.core.WidgetNote
 import app.jotter.ui.Choice
@@ -198,13 +200,18 @@ private fun ListSettings(saved: ListWidgetOptions, heightDp: Int, known: Boolean
     var theme by rememberSaveable { mutableStateOf(saved.theme.id) }
     var background by rememberSaveable { mutableStateOf(saved.background) }
     var corners by rememberSaveable { mutableStateOf(saved.corners) }
+    var filters by rememberSaveable { mutableStateOf(saved.filters) }
+    var addAudio by rememberSaveable { mutableStateOf(saved.addAudio) }
     val options = ListWidgetOptions(
         WidgetLayout.fromId(layout), ButtonColor.fromId(color), ButtonColor.fromId(stop), transparency, WidgetTheme.fromId(theme),
-        background, corners,
+        background, corners, filters, addAudio,
     )
     // The corners the system gives widgets, which the list has until the setting is touched.
     val resources = LocalContext.current.resources
     val usualCorners = (resources.getDimension(R.dimen.widget_radius) / resources.displayMetrics.density).roundToInt()
+
+    // As wide as the frame of the preview leaves it: 16 dp around the frame, 28 dp in it.
+    val previewWidth = LocalConfiguration.current.screenWidthDp - 2 * (16 + 28)
 
     // The person's own newest recordings, as soon as they are read; three made-up ones until then and without recordings.
     val app = LocalContext.current.applicationContext
@@ -227,7 +234,10 @@ private fun ListSettings(saved: ListWidgetOptions, heightDp: Int, known: Boolean
                         Untouchable(context).apply {
                             val views = RemoteViews(context.packageName, R.layout.widget_list)
                             ListWidgetProvider.frame(context, views, options)
-                            ListWidgetProvider.header(context, views, options, if (running) Running else RecorderState(), widthDp = 0)
+                            ListWidgetProvider.header(
+                                context, views, options, if (running) Running else RecorderState(), previewWidth, heightDp = 0,
+                                WidgetFilter(), unread = notes.count { it.unread },
+                            )
                             val widget = views.apply(context, this)
                             addView(widget)
                             widget.findViewById<ListView>(R.id.widget_list)?.let { rows ->
@@ -252,6 +262,8 @@ private fun ListSettings(saved: ListWidgetOptions, heightDp: Int, known: Boolean
                 ),
             ) { layout = it }
         }
+        SwitchRow(stringResource(R.string.widget_filters), filters, stringResource(R.string.widget_filters_hint)) { filters = it }
+        SwitchRow(stringResource(R.string.widget_add_audio), addAudio, stringResource(R.string.widget_add_audio_hint)) { addAudio = it }
         ButtonChoice(stringResource(R.string.widget_record_button), color) { color = it; running = false }
         Setting(stringResource(R.string.widget_stop_button_hint)) {
             ButtonChoice(stringResource(R.string.widget_stop_button), stop) { stop = it; running = true }

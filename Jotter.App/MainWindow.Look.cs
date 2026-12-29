@@ -13,9 +13,6 @@ namespace Jotter.App;
 /// </summary>
 public partial class MainWindow
 {
-    static readonly Geometry PlusShape = Geometry.Parse("M6,0.8 V11.2 M0.8,6 H11.2");
-    static readonly Geometry FileShape = Geometry.Parse("M9,1 H3 A1.5,1.5 0 0 0 1.5,2.5 V15.5 A1.5,1.5 0 0 0 3,17 H12 A1.5,1.5 0 0 0 13.5,15.5 V5.5 Z M9,1 V5.5 H13.5 M7.5,14 V8.5 M5.2,10.7 L7.5,8.4 L9.8,10.7");
-
     bool modern;
     (DataTemplate Entry, DataTemplate Heading)? classicList;
 
@@ -28,7 +25,6 @@ public partial class MainWindow
         NotesList.ItemTemplate = modern ? (DataTemplate)FindResource("CardEntry") : classicList.Value.Entry;
         if (modern) NotesList.ItemContainerStyle = (Style)FindResource("CardRow"); else NotesList.ClearValue(ItemsControl.ItemContainerStyleProperty);
         NotesList.GroupStyle[0] = new GroupStyle { HeaderTemplate = modern ? (DataTemplate)FindResource("CardHeading") : classicList.Value.Heading };
-        AddAudioShape.Data = modern ? FileShape : PlusShape;
         AddAudioBtn.VerticalAlignment = modern ? VerticalAlignment.Top : VerticalAlignment.Center;
         ListHead.Margin = modern ? new Thickness(16, 6, 16, 0) : new Thickness(20, 14, 16, 6);
 

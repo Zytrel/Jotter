@@ -101,7 +101,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
@@ -138,7 +137,10 @@ fun NotesTopBar(
 ) {
     // In a pane there is less room: the feather only shows where it fits.
     val inPane = paneWidth != null
-    val feather = paneWidth == null || paneWidth >= Panes.FEATHER_FROM.dp
+    // On a phone the bar also has the button that adds audio, and on a narrow one that takes the feather's room; in a pane it
+    // is in the menu.
+    val feather = if (inPane) paneWidth >= Panes.FEATHER_FROM.dp
+        else LocalConfiguration.current.screenWidthDp >= Panes.featherOnPhoneFrom(icons = if (cloud == null) 4 else 5)
     val paneColor = MaterialTheme.colorScheme.surfaceContainer
     var sortOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
@@ -170,7 +172,7 @@ fun NotesTopBar(
         actions = {
             if (modern) {
                 cloud?.let { CloudButton(it, onCloud) }
-                IconButton(onClick = onImport) { Icon(Icons.Filled.UploadFile, stringResource(R.string.import_audio)) }
+                IconButton(onClick = onImport) { Icon(painterResource(R.drawable.ic_add_audio), stringResource(R.string.import_audio)) }
                 IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
                 return@TopAppBar
             }
@@ -188,10 +190,11 @@ fun NotesTopBar(
             }
             cloud?.let { CloudButton(it, onCloud) }
             RefreshButton(refreshing, onRefresh)
+            if (!inPane) IconButton(onClick = onImport) { Icon(painterResource(R.drawable.ic_add_audio), stringResource(R.string.import_audio)) }
             Box {
                 IconButton(onClick = { moreOpen = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
                 DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.import_audio)) }, onClick = { moreOpen = false; onImport() })
+                    if (inPane) DropdownMenuItem(text = { Text(stringResource(R.string.import_audio)) }, onClick = { moreOpen = false; onImport() })
                     if (onProcess != null) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.process_now)) }, onClick = { moreOpen = false; onProcess() })
                     }
@@ -321,7 +324,7 @@ fun NotesList(
         // Every word must be in the name (which holds the title); case and accents do not matter, as in the Windows app.
         val terms = NoteSearch.terms(query)
         state.notes.filter {
-            (!longOnly || (it.durationMs ?: 0L) >= LONG_MS) &&
+            (!longOnly || NoteFilter.isLong(it.durationMs)) &&
                 NoteFilter.shows(it.unread, it.starred, open = it.key == keepKey, unreadOnly, starredOnly) && NoteSearch.matches(it.fileName, terms)
         }.sortedWith(sort.comparator)
     }
@@ -449,8 +452,6 @@ private fun EmptyList(state: UiState, loading: Boolean, unreadOnly: Boolean, sta
 private const val WORKING_AFTER_MS = 300L
 /** A quick refresh still shows its rings for a moment. */
 private const val REFRESH_SHOWN_MS = 700L
-/** From this length on a recording counts as long (filter ">2m", "Long" in the modern look). */
-private const val LONG_MS = 120_000L
 
 /** How to star a recording; the star in the sentence is drawn as the button looks. */
 @Composable

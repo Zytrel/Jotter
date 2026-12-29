@@ -16,17 +16,18 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: a second style, "Modern", next to the familiar "Classic" one (Settings, Advanced, Style): cards in the list with the start of the text, filter chips, large buttons while recording.
 - Android: transcription on the phone with Parakeet v3 (Settings, Transcription), after a download of about 670 MB.
 - Android: optional live preview of what is being said while recording.
-- Android: add audio files from the list, or by sharing them to Jotter from another app.
+- Android: add audio files with the button above the list, or by sharing them to Jotter from another app.
 - Android: the passage being played is marked in the transcript.
 - Android: longer pauses are shown in the waveform, and a transcript made on the phone starts a new paragraph after them.
 - Android: remove noise from a recording, with a button in the note or automatically for new recordings.
 - Android: "Undo" right after deleting a recording.
+- Android: the list widget can show the filters for unread, starred and long recordings and a button that adds audio files. Both are off by default and can be switched on in the settings of the widget.
 - Windows: Parakeet v3 by NVIDIA can be chosen as the local speech model. It is much faster than Whisper on the CPU and understands 25 European languages.
 - Windows: "Remove noise" turns down hiss, hum and fans in a recording, by hand in the open note or for all new recordings (Settings > Tuning). Restore brings the original back.
 - Windows: while a recording plays, the passage being heard is highlighted in the transcript.
 - Windows: transcripts from a local speech model start a new paragraph after a longer pause.
 - Windows: longer pauses in speech are shown in the waveform.
-- Windows: add audio files with the plus above the list, or drop them on the window. They keep their name and are transcribed.
+- Windows: add audio files with the button above the list, or drop them on the window. They keep their name and are transcribed.
 - Windows: a deleted note can be brought back with "Undo" for a few seconds.
 - Windows: "Benchmark…" (Settings > Transcription) shows how fast each downloaded speech model is on this PC, on the graphics card and on the CPU, and which ones are too big for the card.
 - Windows: Whisper Large v3 can be chosen as the local speech model, for graphics cards from 6 GB.

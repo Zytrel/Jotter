@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The filters of the list widget in a row of their own, for a widget too narrow to have them in the header. The same views stand in widget_filters_head.xml under other names: a widget can only
+     hide and show views, not move them. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_row_filters"
+    android:layout_width="wrap_content"
+    android:layout_height="40dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:visibility="gone">
+
+    <FrameLayout
+        android:id="@+id/widget_row_unread"
+        android:layout_width="wrap_content"
+        android:layout_height="40dp"
+        android:paddingStart="6dp">
+
+        <ImageView
+            android:id="@+id/widget_row_unread_fill"
+            android:layout_width="match_parent"
+            android:layout_height="30dp"
+            android:layout_gravity="center_vertical"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_pill_fill" />
+
+        <ImageView
+            android:id="@+id/widget_row_unread_rim"
+            android:layout_width="match_parent"
+            android:layout_height="30dp"
+            android:layout_gravity="center_vertical"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_pill_rim" />
+
+        <LinearLayout
+            android:id="@+id/widget_row_unread_content"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="11dp"
+            android:paddingEnd="11dp">
+
+            <ImageView
+                android:id="@+id/widget_row_unread_dot"
+                android:layout_width="7dp"
+                android:layout_height="7dp"
+                android:layout_marginEnd="6dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/widget_dot" />
+
+            <TextView
+                android:id="@+id/widget_row_unread_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:textColor="@color/widget_muted"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/widget_row_star"
+        android:layout_width="wrap_content"
+        android:layout_height="40dp"
+        android:paddingStart="6dp">
+
+        <ImageView
+            android:id="@+id/widget_row_star_fill"
+            android:layout_width="match_parent"
+            android:layout_height="30dp"
+            android:layout_gravity="center_vertical"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_pill_fill" />
+
+        <ImageView
+            android:id="@+id/widget_row_star_rim"
+            android:layout_width="match_parent"
+            android:layout_height="30dp"
+            android:layout_gravity="center_vertical"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_pill_rim" />
+
+        <ImageView
+            android:id="@+id/widget_row_star_content"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:scaleType="center"
+            android:src="@drawable/ic_widget_filter_star" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/widget_row_long"
+        android:layout_width="wrap_content"
+        android:layout_height="40dp"
+        android:paddingStart="6dp">
+
+        <ImageView
+            android:id="@+id/widget_row_long_fill"
+            android:layout_width="match_parent"
+            android:layout_height="30dp"
+            android:layout_gravity="center_vertical"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_pill_fill" />
+
+        <ImageView
+            android:id="@+id/widget_row_long_rim"
+            android:layout_width="match_parent"
+            android:layout_height="30dp"
+            android:layout_gravity="center_vertical"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_pill_rim" />
+
+        <TextView
+            android:id="@+id/widget_row_long_content"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:maxLines="1"
+            android:paddingStart="11dp"
+            android:paddingEnd="11dp"
+            android:text="@string/filter_long_short"
+            android:textColor="@color/widget_muted"
+            android:textSize="12sp" />
+    </FrameLayout>
+</LinearLayout>

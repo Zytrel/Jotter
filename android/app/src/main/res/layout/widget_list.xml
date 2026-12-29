@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- List widget: header with feather and record button (while recording: the running time and stop), below it the recordings, which scroll. -->
+<!-- List widget: header with feather and record button (while recording: the running time and stop), on request filters and a button that adds audio, below it the recordings, which scroll. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -51,6 +51,22 @@
                 android:textColor="@color/widget_ink"
                 android:textSize="19sp" />
 
+            <!-- Filters and the button that adds audio, if they are switched on and fit. -->
+            <include layout="@layout/widget_filters_head" />
+
+            <ImageView
+                android:id="@+id/widget_add_audio"
+                android:layout_width="40dp"
+                android:layout_height="44dp"
+                android:contentDescription="@string/import_audio"
+                android:scaleType="fitCenter"
+                android:paddingStart="9dp"
+                android:paddingTop="11dp"
+                android:paddingEnd="9dp"
+                android:paddingBottom="11dp"
+                android:src="@drawable/ic_add_audio"
+                android:visibility="gone" />
+
             <!-- While recording, beside the stop button: nothing below moves when a recording starts or ends. -->
             <TextView
                 android:id="@+id/widget_running_label"
@@ -89,6 +105,32 @@
                 android:src="@drawable/ic_widget_mic_gold" />
         </LinearLayout>
 
+        <!-- The same in a row of their own where the header has no room. -->
+        <LinearLayout
+            android:id="@+id/widget_filter_row"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:gravity="end|center_vertical"
+            android:orientation="horizontal"
+            android:paddingEnd="8dp"
+            android:visibility="gone">
+
+            <include layout="@layout/widget_filters_row" />
+
+            <ImageView
+                android:id="@+id/widget_row_add_audio"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:contentDescription="@string/import_audio"
+                android:scaleType="fitCenter"
+                android:paddingStart="9dp"
+                android:paddingTop="9dp"
+                android:paddingEnd="9dp"
+                android:paddingBottom="9dp"
+                android:src="@drawable/ic_add_audio"
+                android:visibility="gone" />
+        </LinearLayout>
+
         <ListView
             android:id="@+id/widget_list"
             android:layout_width="match_parent"
@@ -100,16 +142,37 @@
             android:clipToPadding="false"
             android:scrollbars="none" />
 
-        <TextView
+        <LinearLayout
             android:id="@+id/widget_empty"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:paddingStart="16dp"
-            android:paddingTop="6dp"
-            android:paddingEnd="16dp"
-            android:text="@string/widget_empty"
-            android:textColor="@color/widget_muted"
-            android:textSize="13sp" />
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_empty_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="16dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="16dp"
+                android:text="@string/widget_empty"
+                android:textColor="@color/widget_muted"
+                android:textSize="13sp" />
+
+            <!-- Switches the filters off when they hide everything. -->
+            <TextView
+                android:id="@+id/widget_show_all"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="16dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="12dp"
+                android:text="@string/widget_show_all"
+                android:textColor="@color/widget_ink"
+                android:textSize="13sp"
+                android:visibility="gone" />
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

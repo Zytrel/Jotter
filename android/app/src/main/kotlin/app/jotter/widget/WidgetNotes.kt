@@ -122,6 +122,12 @@ object WidgetNotes {
         val snippets = if (ListWidgetProvider.wantsSnippets(app)) Snippets(app) else null
         val items = items(app, notes, snippets)
         snippets?.keepOnly(notes)
+        val store = WidgetStore(app)
+        val unread = items.count { it.unread }
+        if (unread != store.unread()) {
+            store.unread(unread)
+            ListWidgetProvider.updateHeaders(app)
+        }
         val text = WidgetList.encode(items)
         val file = file(app)
         if (file.exists() && file.readText() == text) {

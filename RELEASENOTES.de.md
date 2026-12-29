@@ -16,17 +16,18 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Ein zweiter Stil „Modern“ neben dem gewohnten „Classic“ (Einstellungen, Erweitert, Stil): Karten in der Liste mit Textanfang, Filter-Chips, große Knöpfe beim Aufnehmen.
 - Android: Transkription auf dem Handy mit Parakeet v3 (Einstellungen, Transkription), nach einem Download von etwa 670 MB.
 - Android: Auf Wunsch eine Live-Vorschau des Gesagten beim Aufnehmen.
-- Android: Audiodateien lassen sich in der Liste hinzufügen oder aus anderen Apps an Jotter teilen.
+- Android: Audiodateien lassen sich mit dem Knopf über der Liste hinzufügen oder aus anderen Apps an Jotter teilen.
 - Android: Beim Abspielen ist die Textstelle im Transkript markiert.
 - Android: Längere Sprechpausen sind in der Wellenform markiert, und ein auf dem Handy erstelltes Transkript beginnt danach einen neuen Absatz.
 - Android: Rauschen aus einer Aufnahme entfernen, mit einem Knopf in der Notiz oder automatisch bei neuen Aufnahmen.
 - Android: „Rückgängig“ direkt nach dem Löschen einer Aufnahme.
+- Android: Das Listen-Widget kann die Filter für ungelesene, markierte und lange Aufnahmen und einen Knopf zum Hinzufügen von Audiodateien zeigen. Beides ist standardmäßig aus und lässt sich in den Einstellungen des Widgets einschalten.
 - Windows: Als lokales Sprachmodell lässt sich Parakeet v3 von NVIDIA wählen. Es ist auf der CPU viel schneller als Whisper und versteht 25 europäische Sprachen.
 - Windows: „Rauschen entfernen“ dämpft Rauschen, Brummen und Lüfter in einer Aufnahme, von Hand in der geöffneten Notiz oder bei allen neuen Aufnahmen (Einstellungen > Feinabstimmung). Wiederherstellen holt das Original zurück.
 - Windows: Beim Abspielen ist die Stelle, die gerade zu hören ist, im Transkript hervorgehoben.
 - Windows: Transkripte eines lokalen Sprachmodells beginnen nach einer längeren Sprechpause einen neuen Absatz.
 - Windows: Längere Sprechpausen sind in der Wellenform zu sehen.
-- Windows: Audiodateien lassen sich mit dem Plus über der Liste hinzufügen oder auf das Fenster ziehen. Sie behalten ihren Namen und werden transkribiert.
+- Windows: Audiodateien lassen sich mit dem Knopf über der Liste hinzufügen oder auf das Fenster ziehen. Sie behalten ihren Namen und werden transkribiert.
 - Windows: Eine gelöschte Notiz lässt sich einige Sekunden lang mit „Rückgängig“ zurückholen.
 - Windows: „Benchmark…“ (Einstellungen > Transkription) zeigt, wie schnell jedes geladene Sprachmodell auf diesem PC ist, auf der Grafikkarte und auf der CPU, und welche für die Karte zu groß sind.
 - Windows: Als lokales Sprachmodell lässt sich Whisper Large v3 wählen, für Grafikkarten ab 6 GB.

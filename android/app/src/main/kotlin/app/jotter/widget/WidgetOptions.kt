@@ -1,6 +1,7 @@
 package app.jotter.widget
 
 import android.content.Context
+import app.jotter.core.WidgetFilter
 import app.jotter.core.WidgetLayout
 
 /** The record widget with a background, or the button alone. */
@@ -84,6 +85,10 @@ data class ListWidgetOptions(
     val background: Int = DEFAULT_BACKGROUND,
     /** The corners in dp, up to [LIST_CORNERS_MAX]; [DEFAULT_CORNERS] for the ones the system gives widgets. */
     val corners: Int = DEFAULT_CORNERS,
+    /** The filters "Unread", star and ">2m" ([WidgetStore.filter] says which are on). */
+    val filters: Boolean = false,
+    /** The button that adds audio files. */
+    val addAudio: Boolean = false,
 )
 
 /** The settings of every widget on the home screen, each under the id the home screen gave it. */
@@ -123,6 +128,8 @@ class WidgetStore(context: Context) {
         theme = WidgetTheme.fromId(prefs.getString("$id.theme", null)),
         background = prefs.getInt("$id.background", DEFAULT_BACKGROUND),
         corners = prefs.getInt("$id.corners", DEFAULT_CORNERS),
+        filters = prefs.getBoolean("$id.filters", false),
+        addAudio = prefs.getBoolean("$id.addAudio", false),
     )
 
     fun save(id: Int, o: ListWidgetOptions) = prefs.edit()
@@ -133,7 +140,26 @@ class WidgetStore(context: Context) {
         .putString("$id.theme", o.theme.id)
         .putInt("$id.background", o.background)
         .putInt("$id.corners", o.corners)
+        .putBoolean("$id.filters", o.filters)
+        .putBoolean("$id.addAudio", o.addAudio)
         .apply()
+
+    /** The filters that are on in a list widget; they stay on until they are tapped again. */
+    fun filter(id: Int) = WidgetFilter(
+        unread = prefs.getBoolean("$id.unreadOnly", false),
+        starred = prefs.getBoolean("$id.starredOnly", false),
+        long = prefs.getBoolean("$id.longOnly", false),
+    )
+
+    fun save(id: Int, f: WidgetFilter) = prefs.edit()
+        .putBoolean("$id.unreadOnly", f.unread)
+        .putBoolean("$id.starredOnly", f.starred)
+        .putBoolean("$id.longOnly", f.long)
+        .apply()
+
+    /** How many recordings of the widgets' list are unread, for the filter "Unread 3". */
+    fun unread() = prefs.getInt("unread", 0)
+    fun unread(count: Int) = prefs.edit().putInt("unread", count).apply()
 
     /** A widget set up before the stop button had a look of its own keeps the one of its record button. */
     private fun stop(id: Int) = ButtonColor.fromId(prefs.getString("$id.stop", null) ?: prefs.getString("$id.color", null))

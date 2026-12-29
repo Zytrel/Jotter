@@ -45,7 +45,7 @@ Die Oberfläche zeigt die nach Datum gruppierte Liste der Notizen (Heute, Gester
 - Bearbeitbares Transkript, Ungelesen-Punkt (grün) für neue Notizen, Positionsbalken, Retranskribieren, Umbenennen und Löschen.
 - Hebt beim Abspielen die Stelle hervor, die gerade zu hören ist, und zeigt längere Sprechpausen in der Wellenform.
 - Rauschen (auch Brummen und Lüfter) aus einer Aufnahme entfernen, von Hand oder bei allen neuen; Wiederherstellen holt das Original zurück.
-- Audiodateien mit dem Plus über der Liste hinzufügen oder auf das Fenster ziehen. Die Dateien bleiben, wo sie sind; die Kopien behalten ihren Namen als Titel und werden transkribiert.
+- Audiodateien mit dem Knopf über der Liste hinzufügen oder auf das Fenster ziehen. Die Dateien bleiben, wo sie sind; die Kopien behalten ihren Namen als Titel und werden transkribiert.
 - „Rückgängig“ für einige Sekunden, nachdem eine Notiz gelöscht wurde.
 - Suchfeld über der Liste (Strg+F): filtert die Notizen nach Datum, Uhrzeit, Titel und Transkripttext; jedes Wort muss vorkommen, Groß-/Kleinschreibung und Akzente spielen keine Rolle.
 - Dunkles, helles oder System-Design, jeweils in zwei Stilen: „Classic“ und „Modern“ (aus dem Android-Fork von Fabloan); Oberfläche auf Englisch und Deutsch.
