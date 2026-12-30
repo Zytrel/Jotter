@@ -61,7 +61,7 @@
                 android:resource="@drawable/tile_preview" />
         </service>
 
-        <!-- Receives the phone's acknowledgement and edited recordings, and tells us when the phone comes within reach. -->
+        <!-- Receives the phone's acknowledgement, edited recordings and its look, and tells us when the phone comes within reach. -->
         <service
             android:name=".PhoneListenerService"
             android:exported="true">
@@ -109,6 +109,13 @@
                 <data
                     android:host="*"
                     android:pathPrefix="/jotter/update/v1"
+                    android:scheme="wear" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/jotter/look/v1"
                     android:scheme="wear" />
             </intent-filter>
             <intent-filter>

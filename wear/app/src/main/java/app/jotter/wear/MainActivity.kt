@@ -51,6 +51,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -80,8 +82,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlin.math.sin
 import kotlin.math.cos
@@ -96,6 +101,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -104,6 +110,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.material.Chip
+import androidx.wear.compose.material.ChipColors
 import androidx.wear.compose.material.Colors
 import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.Icon
@@ -117,6 +124,7 @@ import androidx.wear.compose.material.TimeText
 import androidx.wear.compose.material.Scaffold
 import androidx.wear.compose.material.SwipeToDismissBox
 import androidx.wear.compose.material.ToggleChip
+import androidx.wear.compose.material.ToggleChipColors
 import androidx.wear.compose.material.ToggleChipDefaults
 import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
 import androidx.wear.compose.foundation.rememberActiveFocusRequester
@@ -135,7 +143,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.DisposableEffect
@@ -190,18 +198,23 @@ class MainActivity : ComponentActivity() {
         SendWorker.enqueue(this, now = true, force = false)
         SendWorker.schedulePeriodic(this)
         refreshPermission()
+        val looks = LookStore.get(this)
+        lifecycleScope.launch { looks.catchUp() }
         setContent {
-            MaterialTheme(colors = JotterColors, typography = JotterTypography) {
-                Screen(
-                    store = store,
-                    hasPermission = hasPermission,
-                    onAllow = ::requestPermissions,
-                    onRecord = { RecorderService.start(this) },
-                    onPause = { Recording.togglePause(this) },
-                    onDiscard = { Recording.discard(this) },
-                    onSave = { Recording.stop(this) },
-                    onOpenOnPhone = { OpenOnPhone.launch(this) },
-                )
+            val look = looks.look
+            CompositionLocalProvider(LocalLook provides look) {
+                MaterialTheme(colors = remember(look) { materialColors(look.colors) }, typography = JotterTypography) {
+                    Screen(
+                        store = store,
+                        hasPermission = hasPermission,
+                        onAllow = ::requestPermissions,
+                        onRecord = { RecorderService.start(this) },
+                        onPause = { Recording.togglePause(this) },
+                        onDiscard = { Recording.discard(this) },
+                        onSave = { Recording.stop(this) },
+                        onOpenOnPhone = { OpenOnPhone.launch(this) },
+                    )
+                }
             }
         }
         if (!hasPermission && recordRequested) requestPermissions()
@@ -265,15 +278,18 @@ class MainActivity : ComponentActivity() {
 
 private enum class Page { Main, Menu, Settings, KeepDays, FullSyncOff, Recordings, Note, Transcript, Delete }
 
-// Jotter's graphite and gold, the same palette as the Android app and Jotter.App/Themes/Dark.xaml.
-private val Gold = Color(0xFFE0B050)
-private val GoldHigh = Color(0xFFF0CB7A)
-private val GoldLow = Color(0xFFC4903A)
-private val GoldText = Color(0xFFE6BC66)
-private val Graphite = Color(0xFF1B1D20)
-private val Ink = Color(0xFFECEAE4)
-private val Bin = Color(0xFF35383D)
-private val Discard = Color(0xFFE0867C)
+/** The look set in the phone app. Colors and shapes below come from it. */
+private val LocalLook = staticCompositionLocalOf { WatchLook() }
+
+private val Modern: Boolean @Composable @ReadOnlyComposable get() = LocalLook.current.modern
+
+/** What only shows something: star, menu icons, headings, what still waits. */
+private val Secondary: Color @Composable @ReadOnlyComposable get() = Color(LocalLook.current.colors.secondary)
+private val SecondaryText: Color @Composable @ReadOnlyComposable get() = Color(LocalLook.current.colors.secondaryText)
+private val Ink: Color @Composable @ReadOnlyComposable get() = Color(LocalLook.current.colors.ink)
+
+/** The titles of the pages and the running time: in color, or in "Modern" like all other words. */
+private val TitleColor: Color @Composable @ReadOnlyComposable get() = if (Modern) Ink else SecondaryText
 
 /** Room under the big button of the main screen, the same on the tile. */
 internal const val UNDER_BUTTON_DP = 32
@@ -281,20 +297,21 @@ internal const val UNDER_BUTTON_DP = 32
 /** How far the crown turns for one step of volume. */
 private const val VOLUME_STEP_PX = 48f
 
-private val JotterColors = Colors(
-    primary = Gold,
-    primaryVariant = Gold,
-    secondary = Gold,
-    secondaryVariant = Gold,
+/** For the parts of Wear Compose: switches and radio buttons are something to tap, so they get the primary color throughout. */
+private fun materialColors(c: LookColors) = Colors(
+    primary = Color(c.primary),
+    primaryVariant = Color(c.primary),
+    secondary = Color(c.primary),
+    secondaryVariant = Color(c.primary),
     background = Color.Transparent,
-    surface = Color(0xFF222427),
-    error = Color(0xFFFF8A80),
-    onPrimary = Graphite,
-    onSecondary = Graphite,
-    onBackground = Ink,
-    onSurface = Ink,
-    onSurfaceVariant = Color(0xFFA3A6AC),
-    onError = Graphite,
+    surface = Color(c.surface),
+    error = Color(c.error),
+    onPrimary = Color(c.onPrimary),
+    onSecondary = Color(c.onPrimary),
+    onBackground = Color(c.ink),
+    onSurface = Color(c.ink),
+    onSurfaceVariant = Color(c.muted),
+    onError = Color(c.page),
 )
 
 /** Newsreader, the typeface of Jotter's titles (SIL Open Font License, see THIRD-PARTY-NOTICES.md). */
@@ -430,8 +447,9 @@ private fun Screen(
     }
     BackHandler(enabled = page != Page.Main) { if (page == Page.Transcript) closeTranscript() else back() }
 
-    // Graphite in the middle fading to black at the rim, so it blends into the watch's black bezel.
-    val fade = remember { Brush.radialGradient(0.55f to Graphite, 1f to Color.Black) }
+    // The background in the middle fading to black at the rim, so it blends into the watch's black bezel.
+    val backdropColor = LocalLook.current.colors.page
+    val fade = remember(backdropColor) { Brush.radialGradient(0.55f to Color(backdropColor), 1f to Color.Black) }
     // The time makes room: it scrolls away with a list, and the pages of a single recording need the space.
     val timeScroll = remember { mutableStateOf<Modifier>(Modifier) }
     val screenHeight = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
@@ -614,7 +632,7 @@ private fun Screen(
 }
 
 /**
- * Idle: big gold mic and "Ready to start". Recording: bin, big pause/resume, check, and the elapsed time below. At the bottom a
+ * Idle: big mic and "Ready to start". Recording: bin, big pause/resume, check, and the elapsed time below. At the bottom a
  * small sign that swiping up brings the menu; a tap on it opens the menu too.
  */
 @Composable
@@ -685,7 +703,7 @@ private fun MainContent(
             return@Column
         }
         if (!state.recording) {
-            RoundButton(R.drawable.ic_mic, R.string.record, 76, 40, onClick = onRecord)
+            RoundButton(R.drawable.ic_mic, R.string.record, 76, 40, recording = true, onClick = onRecord)
             UnderButton(gap = 10) {
                 Text(
                     text = stringResource(if (state.updating) R.string.update_running else if (state.failed) R.string.recording_failed else R.string.ready_to_start),
@@ -710,20 +728,22 @@ private fun MainContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            // Gold like its neighbours; the bin turns red only where it asks to be confirmed.
+            // Colored like its neighbours; the bin turns red only where it asks to be confirmed.
             SideButton(R.drawable.ic_delete_outline, R.string.discard) { confirmDiscard = true }
             RoundButton(
                 if (state.paused) R.drawable.ic_play else R.drawable.ic_pause,
                 if (state.paused) R.string.resume else R.string.pause,
                 76,
                 40,
+                recording = true,
+                quiet = true,
                 pulse = !state.paused,
                 onClick = onPause,
             )
-            SideButton(R.drawable.ic_check, R.string.save, onClick = onSave)
+            SideButton(R.drawable.ic_check, R.string.save, save = true, onClick = onSave)
         }
         UnderButton(gap = 8) {
-            Text(formatElapsed(elapsed), style = MaterialTheme.typography.title2, color = GoldText, textAlign = TextAlign.Center)
+            Text(formatElapsed(elapsed), style = MaterialTheme.typography.title2, color = TitleColor, textAlign = TextAlign.Center)
         }
     }
 }
@@ -743,12 +763,28 @@ private fun UnderButton(gap: Int, content: @Composable () -> Unit) {
     }
 }
 
+/** The corners of the square buttons in "Modern", as on the phone's recording screen. The tile draws the same ([TileArt]). */
+internal const val SQUARE_CORNER = 0.29f
+
 /**
- * The big gold button: a soft gradient disc with a light rim, a hairline ring around it and a drop shadow. It sinks a little
- * when pressed. [pulse] sends a ring outward in a slow loop (recording); idle the ring just rests.
+ * The big button. It sinks a little when pressed. "Classic": a soft gradient disc with a light rim, a hairline ring around it and
+ * a drop shadow. "Modern": flat, on the [recording] screen a square with round corners, and dark where it is [quiet] (pause and
+ * resume; saving has the color there). [pulse] sends a ring outward in a slow loop (recording); idle the ring just rests.
  */
 @Composable
-private fun RoundButton(icon: Int, description: Int, size: Int, iconSize: Int, pulse: Boolean = false, onClick: () -> Unit) {
+private fun RoundButton(
+    icon: Int,
+    description: Int,
+    size: Int,
+    iconSize: Int,
+    recording: Boolean = false,
+    quiet: Boolean = false,
+    pulse: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val look = LocalLook.current
+    val colors = look.colors
+    val primary = Color(colors.primary)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val press by animateFloatAsState(if (pressed) 0.92f else 1f, tween(90), label = "press")
@@ -770,10 +806,19 @@ private fun RoundButton(icon: Int, description: Int, size: Int, iconSize: Int, p
         Canvas(Modifier.fillMaxSize()) {
             val c = center
             val r = size.dp.toPx() / 2 * press
+            if (look.modern) {
+                val corner = if (recording) SQUARE_CORNER * 2 * r else r
+                if (pulse) {
+                    val ring = r + 4.dp.toPx() + 2.dp.toPx() * wave
+                    drawSquare(primary.copy(alpha = 0.5f * (1f - wave)), ring, corner + ring - r, Stroke(2.dp.toPx() * (1f - wave) + 0.5.dp.toPx()))
+                }
+                drawSquare(if (!quiet) primary else Color(if (pressed) colors.buttonHigh else colors.tonal), r, corner)
+                return@Canvas
+            }
             // Resting hairline ring, 4 dp outside the disc.
-            drawCircle(Gold.copy(alpha = 0.35f), r + 4.dp.toPx(), c, style = Stroke(1.dp.toPx()))
+            drawCircle(primary.copy(alpha = 0.35f), r + 4.dp.toPx(), c, style = Stroke(1.dp.toPx()))
             if (pulse) {
-                drawCircle(Gold.copy(alpha = 0.5f * (1f - wave)), r + 4.dp.toPx() + 2.dp.toPx() * wave, c, style = Stroke(2.dp.toPx() * (1f - wave) + 0.5.dp.toPx()))
+                drawCircle(primary.copy(alpha = 0.5f * (1f - wave)), r + 4.dp.toPx() + 2.dp.toPx() * wave, c, style = Stroke(2.dp.toPx() * (1f - wave) + 0.5.dp.toPx()))
             }
             // Shadow, then the disc, then the rim.
             drawCircle(
@@ -781,9 +826,10 @@ private fun RoundButton(icon: Int, description: Int, size: Int, iconSize: Int, p
                 r + 5.dp.toPx(),
                 c + Offset(0f, 3.dp.toPx()),
             )
-            drawCircle(Brush.verticalGradient(listOf(GoldHigh, Gold, GoldLow), c.y - r, c.y + r), r, c)
+            drawCircle(Brush.verticalGradient(listOf(Color(colors.primaryHigh), primary, Color(colors.primaryLow)), c.y - r, c.y + r), r, c)
+            val shine = Color(colors.primaryShine)
             drawCircle(
-                Brush.verticalGradient(listOf(Color(0xAAFFF0C8), Color(0x00FFF0C8), Color(0x33000000)), c.y - r, c.y + r),
+                Brush.verticalGradient(listOf(shine.copy(alpha = 0.667f), shine.copy(alpha = 0f), Color(0x33000000)), c.y - r, c.y + r),
                 r - 0.75.dp.toPx(),
                 c,
                 style = Stroke(1.5.dp.toPx()),
@@ -793,22 +839,41 @@ private fun RoundButton(icon: Int, description: Int, size: Int, iconSize: Int, p
             painter = painterResource(icon),
             contentDescription = null,
             modifier = Modifier.size((iconSize * press).dp),
-            tint = Graphite,
+            tint = Color(if (look.modern && quiet) colors.ink else colors.onPrimary),
         )
     }
 }
 
+/** A square with round corners around the middle, reaching [r] to each side; a circle when [corner] is [r] too. */
+private fun DrawScope.drawSquare(color: Color, r: Float, corner: Float, style: DrawStyle = Fill) =
+    drawRoundRect(color, center - Offset(r, r), Size(2 * r, 2 * r), CornerRadius(corner), style = style)
+
+/** The small dark disc of "Classic": a fine rim and a soft shadow, which reaches a little beyond it. */
+private fun DrawScope.drawDarkDisc(colors: LookColors, r: Float, pressed: Boolean, danger: Boolean = false) {
+    drawCircle(Color(0x4D000000), r + 1.5.dp.toPx(), center + Offset(0f, 2.dp.toPx()))
+    val fill = when {
+        !pressed -> listOf(Color(colors.buttonHigh), Color(colors.buttonLow))
+        danger -> listOf(Color(colors.dangerHigh), Color(colors.dangerLow))
+        else -> listOf(Color(colors.pressedHigh), Color(colors.pressedLow))
+    }
+    drawCircle(Brush.verticalGradient(fill, center.y - r, center.y + r), r)
+    val rim = if (pressed) 0.9f else if (danger) 0.5f else 0.4f
+    drawCircle(Color(if (danger) colors.danger else colors.primary).copy(alpha = rim), r - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
+}
+
 /**
- * The small buttons beside the big one and under a question, made like the player's volume buttons: a dark disc with a fine
- * rim and a soft shadow that sinks a little when pressed. [danger] is for confirming that something is thrown away: rim and icon in a quiet red.
+ * The small buttons beside the big one and under a question, made like the player's volume buttons; they sink a little when
+ * pressed. "Classic": a dark disc with a fine rim ([drawDarkDisc]). "Modern": flat, and the one that keeps the recording ([save])
+ * is a square in the primary color. [danger] is for confirming that something is thrown away: in a quiet red.
  */
 @Composable
-private fun SideButton(icon: Int, description: Int, danger: Boolean = false, onClick: () -> Unit) {
+private fun SideButton(icon: Int, description: Int, danger: Boolean = false, save: Boolean = false, onClick: () -> Unit) {
+    val look = LocalLook.current
+    val colors = look.colors
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val press by animateFloatAsState(if (pressed) 0.92f else 1f, tween(90), label = "press")
     val label = stringResource(description)
-    val accent = if (danger) Discard else Gold
     Box(
         modifier = Modifier
             .requiredSize(36.dp)
@@ -819,24 +884,58 @@ private fun SideButton(icon: Int, description: Int, danger: Boolean = false, onC
         // The shadow reaches a little beyond the 36 dp; nothing clips it.
         Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2 * press
-            drawCircle(Color(0x4D000000), r + 1.5.dp.toPx(), center + Offset(0f, 2.dp.toPx()))
-            val fill = when {
-                !pressed -> listOf(Color(0xFF3A3D43), Color(0xFF24272B))
-                danger -> listOf(Color(0xFF4A3838), Color(0xFF362828))
-                else -> listOf(Color(0xFF4A4538), Color(0xFF363226))
+            when {
+                !look.modern -> drawDarkDisc(colors, r, pressed, danger)
+                save -> drawSquare(Color(colors.primary), r, SQUARE_CORNER * 2 * r)
+                else -> drawSquare(Color(if (pressed) colors.buttonHigh else colors.tonal), r, r)
             }
-            drawCircle(Brush.verticalGradient(fill, center.y - r, center.y + r), r)
-            val rim = if (pressed) 0.9f else if (danger) 0.5f else 0.4f
-            drawCircle(accent.copy(alpha = rim), r - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
         }
         Icon(
             painter = painterResource(icon),
             contentDescription = null,
             modifier = Modifier.size(if (icon == R.drawable.ic_delete_outline) 20.dp else 22.dp),
-            tint = if (danger) Discard else GoldText,
+            tint = Color(if (danger) colors.danger else if (!look.modern) colors.primaryText else if (save) colors.onPrimary else colors.ink),
         )
     }
 }
+
+/** The shape of a row. In "Modern" the rows of a group belong together: round outside, nearly square between them. */
+@Composable
+private fun rowShape(index: Int, count: Int): Shape {
+    if (!Modern) return MaterialTheme.shapes.large
+    val top = if (index == 0) 24.dp else 6.dp
+    val bottom = if (index == count - 1) 24.dp else 6.dp
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
+/** The colors of a row; in "Modern" it is flat. */
+@Composable
+private fun rowColors(): ChipColors =
+    if (!Modern) ChipDefaults.secondaryChipColors()
+    else ChipDefaults.chipColors(
+        backgroundColor = MaterialTheme.colors.surface,
+        contentColor = MaterialTheme.colors.onSurface,
+        secondaryContentColor = MaterialTheme.colors.onSurfaceVariant,
+    )
+
+@Composable
+private fun toggleColors(): ToggleChipColors =
+    if (!Modern) ToggleChipDefaults.toggleChipColors()
+    else ToggleChipDefaults.toggleChipColors(
+        checkedStartBackgroundColor = MaterialTheme.colors.surface,
+        checkedEndBackgroundColor = MaterialTheme.colors.surface,
+        uncheckedStartBackgroundColor = MaterialTheme.colors.surface,
+        uncheckedEndBackgroundColor = MaterialTheme.colors.surface,
+    )
+
+/** Rows that belong together. */
+@Composable
+private fun RowGroup(content: @Composable ColumnScope.() -> Unit) = Column(
+    modifier = Modifier.fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(if (Modern) 2.dp else 4.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    content = content,
+)
 
 /** The visible area of the surrounding [WatchList], for [shrinkAtRim]. */
 private val LocalViewport = compositionLocalOf<() -> LayoutCoordinates?> { { null } }
@@ -932,39 +1031,45 @@ private fun MenuPage(
 ) {
     WatchList(modifier) {
         UpdateChip()
-        Chip(
-            onClick = onOpenOnPhone,
-            modifier = Modifier.fillMaxWidth().shrinkAtRim(),
-            label = { Text(stringResource(R.string.open_on_phone)) },
-            icon = { Icon(painterResource(R.drawable.ic_phone), null, tint = GoldText) },
-            colors = ChipDefaults.secondaryChipColors(),
-        )
-        if (hasRecordings) {
-            val waiting: (@Composable RowScope.() -> Unit)? = if (pending == 0) null else {
-                {
-                    // Red says that sending is stuck; the list tells why.
-                    Text(
-                        stringResource(R.string.waiting_to_send, pending),
-                        color = if (problem == null) Color.Unspecified else MaterialTheme.colors.error,
-                    )
+        val count = if (hasRecordings) 3 else 2
+        RowGroup {
+            Chip(
+                onClick = onOpenOnPhone,
+                modifier = Modifier.fillMaxWidth().shrinkAtRim(),
+                label = { Text(stringResource(R.string.open_on_phone)) },
+                icon = { Icon(painterResource(R.drawable.ic_phone), null, tint = SecondaryText) },
+                colors = rowColors(),
+                shape = rowShape(0, count),
+            )
+            if (hasRecordings) {
+                val waiting: (@Composable RowScope.() -> Unit)? = if (pending == 0) null else {
+                    {
+                        // Red says that sending is stuck; the list tells why.
+                        Text(
+                            stringResource(R.string.waiting_to_send, pending),
+                            color = if (problem == null) Color.Unspecified else MaterialTheme.colors.error,
+                        )
+                    }
                 }
+                Chip(
+                    onClick = onRecordings,
+                    modifier = Modifier.fillMaxWidth().shrinkAtRim(),
+                    label = { Text(stringResource(R.string.recordings)) },
+                    secondaryLabel = waiting,
+                    icon = { Icon(painterResource(R.drawable.ic_list), null, tint = SecondaryText) },
+                    colors = rowColors(),
+                    shape = rowShape(1, count),
+                )
             }
             Chip(
-                onClick = onRecordings,
+                onClick = onSettings,
                 modifier = Modifier.fillMaxWidth().shrinkAtRim(),
-                label = { Text(stringResource(R.string.recordings)) },
-                secondaryLabel = waiting,
-                icon = { Icon(painterResource(R.drawable.ic_list), null, tint = GoldText) },
-                colors = ChipDefaults.secondaryChipColors(),
+                label = { Text(stringResource(R.string.settings)) },
+                icon = { Icon(painterResource(R.drawable.ic_settings), null, tint = SecondaryText) },
+                colors = rowColors(),
+                shape = rowShape(count - 1, count),
             )
         }
-        Chip(
-            onClick = onSettings,
-            modifier = Modifier.fillMaxWidth().shrinkAtRim(),
-            label = { Text(stringResource(R.string.settings)) },
-            icon = { Icon(painterResource(R.drawable.ic_settings), null, tint = GoldText) },
-            colors = ChipDefaults.secondaryChipColors(),
-        )
     }
 }
 
@@ -994,8 +1099,9 @@ private fun UpdateChip() {
                 maxLines = 3,
             )
         },
-        icon = { Icon(painterResource(R.drawable.ic_update), null, tint = GoldText) },
-        colors = ChipDefaults.secondaryChipColors(),
+        icon = { Icon(painterResource(R.drawable.ic_update), null, tint = SecondaryText) },
+        colors = rowColors(),
+        shape = rowShape(0, 1),
     )
 }
 
@@ -1017,6 +1123,7 @@ private fun RecordingsPage(
     onDelete: (WatchNote) -> Unit,
 ) {
     val focus = rememberActiveFocusRequester()
+    val modern = Modern
     val viewport = remember { arrayOfNulls<LayoutCoordinates>(1) }
     CompositionLocalProvider(LocalViewport provides { viewport[0] }) {
         LazyColumn(
@@ -1026,11 +1133,11 @@ private fun RecordingsPage(
                 .onPlaced { viewport[0] = it }
                 .rotaryScrollable(RotaryScrollableDefaults.behavior(list), focus),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(if (modern) 2.dp else 4.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             item(key = "title") {
-                Text(stringResource(R.string.recordings), style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center)
+                Text(stringResource(R.string.recordings), style = MaterialTheme.typography.title3, color = TitleColor, textAlign = TextAlign.Center)
             }
             if (pending > 0) {
                 item(key = "send") {
@@ -1048,7 +1155,8 @@ private fun RecordingsPage(
                                 color = if (problem == null) Color.Unspecified else MaterialTheme.colors.error,
                             )
                         },
-                        colors = ChipDefaults.secondaryChipColors(),
+                        colors = rowColors(),
+                        shape = rowShape(0, 1),
                     )
                 }
             }
@@ -1059,14 +1167,17 @@ private fun RecordingsPage(
                 item(key = group.name) {
                     Text(
                         stringResource(group.title),
-                        modifier = Modifier.fillMaxWidth().shrinkAtRim().padding(start = 14.dp, top = 2.dp),
+                        modifier = Modifier.fillMaxWidth().shrinkAtRim().padding(start = 14.dp, top = if (modern) 8.dp else 2.dp, bottom = if (modern) 2.dp else 0.dp),
                         style = MaterialTheme.typography.caption1,
-                        color = GoldText,
+                        color = SecondaryText,
                     )
                 }
-                items(inGroup, key = { it.id }) { note ->
+                itemsIndexed(inGroup, key = { _, note -> note.id }) { index, note ->
                     // Rows that arrive or leave (a first "Full sync" brings many) fade and make room instead of jumping.
-                    NoteRow(note, today, canDelete = sending != note.id, modifier = Modifier.animateItem(), onOpen = { onOpen(note) }, onDelete = { onDelete(note) })
+                    NoteRow(
+                        note, today, rowShape(index, inGroup.size), canDelete = sending != note.id, modifier = Modifier.animateItem(),
+                        onOpen = { onOpen(note) }, onDelete = { onDelete(note) },
+                    )
                 }
             }
         }
@@ -1075,7 +1186,15 @@ private fun RecordingsPage(
 
 /** One recording: tapping it opens the player; the bin has the right end of the row to itself, over the full height. */
 @Composable
-private fun NoteRow(note: WatchNote, today: LocalDate, canDelete: Boolean, modifier: Modifier = Modifier, onOpen: () -> Unit, onDelete: () -> Unit) {
+private fun NoteRow(
+    note: WatchNote,
+    today: LocalDate,
+    shape: Shape,
+    canDelete: Boolean,
+    modifier: Modifier = Modifier,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
+) {
     val context = LocalContext.current
     val deleteLabel = stringResource(R.string.delete) + ", " + note.title.ifEmpty { noteLabel(context, note.startedAt) }
     Row(
@@ -1084,7 +1203,7 @@ private fun NoteRow(note: WatchNote, today: LocalDate, canDelete: Boolean, modif
             .shrinkAtRim()
             .heightIn(min = 52.dp)
             .height(IntrinsicSize.Min)
-            .clip(RoundedCornerShape(26.dp))
+            .clip(shape)
             .background(MaterialTheme.colors.surface),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1102,7 +1221,7 @@ private fun NoteRow(note: WatchNote, today: LocalDate, canDelete: Boolean, modif
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val color = if (note.sent) MaterialTheme.colors.onSurfaceVariant else GoldText
+            val color = if (note.sent) MaterialTheme.colors.onSurfaceVariant else SecondaryText
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 // Without its audio ("Full sync") the recording is on the phone: the audio comes when it is played.
                 Icon(
@@ -1121,6 +1240,8 @@ private fun NoteRow(note: WatchNote, today: LocalDate, canDelete: Boolean, modif
         }
         // Starred in the phone app: protected. The star stands where the bin would be and nothing there can be tapped. The two
         // fade into each other when a star is set or taken away, and the row keeps its shape.
+        val badge = if (Modern) Color.Transparent else Color(LocalLook.current.colors.badge)
+        val bin = if (Modern) MaterialTheme.colors.onSurfaceVariant else Ink
         Box(
             modifier = Modifier
                 .width(48.dp)
@@ -1132,13 +1253,13 @@ private fun NoteRow(note: WatchNote, today: LocalDate, canDelete: Boolean, modif
             contentAlignment = Alignment.Center,
         ) {
             Crossfade(note.starred, animationSpec = tween(180), label = "star") { starred ->
-                Box(Modifier.size(36.dp).then(if (starred) Modifier else Modifier.background(Bin, CircleShape)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(36.dp).then(if (starred) Modifier else Modifier.background(badge, CircleShape)), contentAlignment = Alignment.Center) {
                     if (starred) Star(20)
                     else Icon(
                         painterResource(R.drawable.ic_delete_outline),
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
-                        tint = if (canDelete) Ink else Ink.copy(alpha = 0.38f),
+                        tint = if (canDelete) bin else bin.copy(alpha = 0.38f),
                     )
                 }
             }
@@ -1263,16 +1384,18 @@ private fun NotePage(note: WatchNote, player: NotePlayer, fetch: AudioFetch, sli
             },
         contentAlignment = Alignment.Center,
     ) {
+        val comet = Secondary
+        val cometTip = Color(LocalLook.current.colors.secondaryHigh)
         Canvas(Modifier.fillMaxSize().padding(4.dp)) {
             // While the audio is coming from the phone, a comet circles the rim and then becomes the position. Nothing around the
             // play button moves or grows, so it never touches the buttons beside it.
             ring.comet?.let {
-                drawComet(it)
+                drawComet(it, comet, cometTip)
                 return@Canvas
             }
-            ring.leaving?.let { drawComet(it) }
+            ring.leaving?.let { drawComet(it, comet, cometTip) }
             val part = (ring.position / note.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
-            if (part > 0f) drawComet(RingArc(0f, part, 1f))
+            if (part > 0f) drawComet(RingArc(0f, part, 1f), comet, cometTip)
         }
         // Room for the transcript mark below.
         Column(Modifier.padding(bottom = if (hasTranscript) 12.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1366,7 +1489,7 @@ private fun PlayerTitle(title: String, starred: Boolean = false) {
             title,
             modifier = Modifier.weight(1f, fill = false),
             style = if (small) style.copy(fontSize = 13.sp, lineHeight = 16.sp) else style,
-            color = GoldText,
+            color = TitleColor,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -1379,7 +1502,7 @@ private fun PlayerTitle(title: String, starred: Boolean = false) {
 /** The star of a recording that is starred in the phone app (protected from deletion, here too). */
 @Composable
 private fun Star(size: Int, modifier: Modifier = Modifier) {
-    Icon(painterResource(R.drawable.ic_star), contentDescription = stringResource(R.string.starred), modifier = modifier.size(size.dp), tint = Gold)
+    Icon(painterResource(R.drawable.ic_star), contentDescription = stringResource(R.string.starred), modifier = modifier.size(size.dp), tint = Secondary)
 }
 
 /** How fast a finger leaves the screen for a flick, which opens or shuts the transcript whatever the distance. */
@@ -1488,7 +1611,7 @@ private fun TranscriptSheet(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (note.title.isNotEmpty()) {
-                Text(note.title, style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center)
+                Text(note.title, style = MaterialTheme.typography.title3, color = TitleColor, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(4.dp))
             }
             Text(
@@ -1502,7 +1625,7 @@ private fun TranscriptSheet(
 }
 
 /**
- * A round button beside the play button, with the same hairline gold ring. A tap is one step, holding goes on. The step comes
+ * A round button beside the play button, made like [SideButton]. A tap is one step, holding goes on. The step comes
  * on release, because a swipe back may begin on the button. The touch area is larger than the disc.
  */
 @Composable
@@ -1513,6 +1636,7 @@ private fun VolumeButton(icon: Int, description: Int, small: Boolean, enabled: B
     val press by animateFloatAsState(if (pressed) 0.92f else 1f, tween(90), label = "press")
     val label = stringResource(description)
     val disc = if (small) 34 else 40
+    val look = LocalLook.current
     Box(
         modifier = Modifier
             .size(width = (disc + 12).dp, height = 64.dp)
@@ -1550,12 +1674,9 @@ private fun VolumeButton(icon: Int, description: Int, small: Boolean, enabled: B
     ) {
         Canvas(Modifier.size((disc + 6).dp)) {
             val r = disc.dp.toPx() / 2 * press
-            drawCircle(Color(0x4D000000), r + 1.5.dp.toPx(), center + Offset(0f, 2.dp.toPx()))
-            val fill = if (pressed) listOf(Color(0xFF4A4538), Color(0xFF363226)) else listOf(Color(0xFF3A3D43), Color(0xFF24272B))
-            drawCircle(Brush.verticalGradient(fill, center.y - r, center.y + r), r)
-            drawCircle(Gold.copy(alpha = if (pressed) 0.9f else 0.4f), r - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
+            if (look.modern) drawCircle(Color(if (pressed) look.colors.buttonHigh else look.colors.tonal), r) else drawDarkDisc(look.colors, r, pressed)
         }
-        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp), tint = GoldText)
+        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp), tint = Color(if (look.modern) look.colors.ink else look.colors.primaryText))
     }
 }
 
@@ -1569,6 +1690,9 @@ private fun VolumeBar(volume: VolumeLevel) {
         else -> R.drawable.ic_volume_up
     }
     val label = stringResource(R.string.volume)
+    val look = LocalLook.current
+    val colors = look.colors
+    val bar = if (look.modern) listOf(Secondary, Secondary) else listOf(Color(colors.secondaryLow), Color(colors.secondaryHigh))
     Row(
         modifier = Modifier.clearAndSetSemantics {
             contentDescription = label
@@ -1581,10 +1705,10 @@ private fun VolumeBar(volume: VolumeLevel) {
             painterResource(icon),
             contentDescription = null,
             modifier = Modifier.size(16.dp),
-            tint = if (volume.muted) MaterialTheme.colors.onSurfaceVariant else GoldText,
+            tint = if (volume.muted) MaterialTheme.colors.onSurfaceVariant else SecondaryText,
         )
-        Box(Modifier.size(width = 72.dp, height = 5.dp).clip(CircleShape).background(Color(0xFF3A3D42))) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Brush.horizontalGradient(listOf(GoldLow, GoldHigh)), CircleShape))
+        Box(Modifier.size(width = 72.dp, height = 5.dp).clip(CircleShape).background(Color(colors.buttonHigh))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Brush.horizontalGradient(bar), CircleShape))
         }
     }
 }
@@ -1604,7 +1728,7 @@ private fun DeletePage(sent: Boolean, everywhere: Boolean, onCancel: () -> Unit,
         Text(
             stringResource(if (all) R.string.delete_everywhere_question else if (sent) R.string.delete_sent_question else R.string.delete_waiting_question),
             style = MaterialTheme.typography.title3,
-            color = GoldText,
+            color = TitleColor,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
@@ -1639,55 +1763,65 @@ private fun SettingsPage(onKeepDays: () -> Unit, onFullSyncOff: (withDelete: Boo
     val fullSync by settings.fullSync.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     WatchList {
-        Text(stringResource(R.string.settings), style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center)
-        ToggleChip(
-            checked = autoSync,
-            onCheckedChange = {
-                settings.setAutoSync(it)
-                if (it) SendWorker.sendWaiting(context)
-            },
-            modifier = Modifier.fillMaxWidth().shrinkAtRim(),
-            label = { Text(stringResource(R.string.auto_sync)) },
-            toggleControl = { Icon(ToggleChipDefaults.switchIcon(autoSync), null) },
-        )
-        ToggleChip(
-            checked = deleteAfterSync,
-            onCheckedChange = {
-                // Switching it on ends "Full sync" too: the same question first, as when that is switched off itself.
-                if (it && fullSync) onFullSyncOff(true) else {
-                    settings.setDeleteAfterSync(it)
-                    PhoneErase.send(context)   // says something only when "Full sync" starts or ends with it
-                    scope.launch(Dispatchers.IO) { NoteStore.get(context).tidy() }
-                }
-            },
-            modifier = Modifier.fillMaxWidth().shrinkAtRim(),
-            label = { Text(stringResource(R.string.delete_after_sync)) },
-            toggleControl = { Icon(ToggleChipDefaults.switchIcon(deleteAfterSync), null) },
-        )
-        // Only to choose while sent recordings stay on the watch: with "Delete after sync" there is nothing here to mirror.
-        ToggleChip(
-            checked = fullSync && !deleteAfterSync,
-            onCheckedChange = {
-                // Switching it off asks first what should happen to the recordings on the watch.
-                if (!it) onFullSyncOff(false) else {
-                    settings.setFullSync(true)
-                    PhoneErase.send(context)
-                }
-            },
-            enabled = !deleteAfterSync,
-            modifier = Modifier.fillMaxWidth().shrinkAtRim(),
-            label = { Text(stringResource(R.string.full_sync)) },
-            secondaryLabel = { Text(stringResource(R.string.full_sync_note)) },
-            toggleControl = { Icon(ToggleChipDefaults.switchIcon(fullSync && !deleteAfterSync), null) },
-        )
-        if (!deleteAfterSync) {
-            Chip(
-                onClick = onKeepDays,
+        Text(stringResource(R.string.settings), style = MaterialTheme.typography.title3, color = TitleColor, textAlign = TextAlign.Center)
+        val count = if (deleteAfterSync) 3 else 4
+        RowGroup {
+            ToggleChip(
+                checked = autoSync,
+                onCheckedChange = {
+                    settings.setAutoSync(it)
+                    if (it) SendWorker.sendWaiting(context)
+                },
                 modifier = Modifier.fillMaxWidth().shrinkAtRim(),
-                label = { Text(stringResource(R.string.delete_on_watch)) },
-                secondaryLabel = { Text(keepDaysLabel(keepDays)) },
-                colors = ChipDefaults.secondaryChipColors(),
+                label = { Text(stringResource(R.string.auto_sync)) },
+                toggleControl = { Icon(ToggleChipDefaults.switchIcon(autoSync), null) },
+                colors = toggleColors(),
+                shape = rowShape(0, count),
             )
+            ToggleChip(
+                checked = deleteAfterSync,
+                onCheckedChange = {
+                    // Switching it on ends "Full sync" too: the same question first, as when that is switched off itself.
+                    if (it && fullSync) onFullSyncOff(true) else {
+                        settings.setDeleteAfterSync(it)
+                        PhoneErase.send(context)   // says something only when "Full sync" starts or ends with it
+                        scope.launch(Dispatchers.IO) { NoteStore.get(context).tidy() }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().shrinkAtRim(),
+                label = { Text(stringResource(R.string.delete_after_sync)) },
+                toggleControl = { Icon(ToggleChipDefaults.switchIcon(deleteAfterSync), null) },
+                colors = toggleColors(),
+                shape = rowShape(1, count),
+            )
+            // Only to choose while sent recordings stay on the watch: with "Delete after sync" there is nothing here to mirror.
+            ToggleChip(
+                checked = fullSync && !deleteAfterSync,
+                onCheckedChange = {
+                    // Switching it off asks first what should happen to the recordings on the watch.
+                    if (!it) onFullSyncOff(false) else {
+                        settings.setFullSync(true)
+                        PhoneErase.send(context)
+                    }
+                },
+                enabled = !deleteAfterSync,
+                modifier = Modifier.fillMaxWidth().shrinkAtRim(),
+                label = { Text(stringResource(R.string.full_sync)) },
+                secondaryLabel = { Text(stringResource(R.string.full_sync_note)) },
+                toggleControl = { Icon(ToggleChipDefaults.switchIcon(fullSync && !deleteAfterSync), null) },
+                colors = toggleColors(),
+                shape = rowShape(2, count),
+            )
+            if (!deleteAfterSync) {
+                Chip(
+                    onClick = onKeepDays,
+                    modifier = Modifier.fillMaxWidth().shrinkAtRim(),
+                    label = { Text(stringResource(R.string.delete_on_watch)) },
+                    secondaryLabel = { Text(keepDaysLabel(keepDays)) },
+                    colors = rowColors(),
+                    shape = rowShape(3, count),
+                )
+            }
         }
     }
 }
@@ -1703,21 +1837,25 @@ private fun KeepDaysPage() {
     val settings = remember { WatchSettings.get(context) }
     val keepDays by settings.keepDays.collectAsStateWithLifecycle()
     WatchList {
-        Text(stringResource(R.string.delete_on_watch), style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.delete_on_watch), style = MaterialTheme.typography.title3, color = TitleColor, textAlign = TextAlign.Center)
         Text(
             stringResource(R.string.delete_on_watch_hint),
             style = MaterialTheme.typography.caption2,
             color = MaterialTheme.colors.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        for (days in WatchSettings.KEEP_DAYS) {
-            ToggleChip(
-                checked = days == keepDays,
-                onCheckedChange = { settings.setKeepDays(days) },
-                modifier = Modifier.fillMaxWidth().shrinkAtRim(),
-                label = { Text(keepDaysLabel(days)) },
-                toggleControl = { Icon(ToggleChipDefaults.radioIcon(days == keepDays), null) },
-            )
+        RowGroup {
+            WatchSettings.KEEP_DAYS.forEachIndexed { index, days ->
+                ToggleChip(
+                    checked = days == keepDays,
+                    onCheckedChange = { settings.setKeepDays(days) },
+                    modifier = Modifier.fillMaxWidth().shrinkAtRim(),
+                    label = { Text(keepDaysLabel(days)) },
+                    toggleControl = { Icon(ToggleChipDefaults.radioIcon(days == keepDays), null) },
+                    colors = toggleColors(),
+                    shape = rowShape(index, WatchSettings.KEEP_DAYS.size),
+                )
+            }
         }
     }
 }
@@ -1727,21 +1865,21 @@ private fun KeepDaysPage() {
  * turned to begin at the comet's start. The start is cut straight (a round end would reach back into the bright end of the
  * gradient); the tip gets its round end as half a dot, which does not lie over the arc and so fades evenly with it.
  */
-private fun DrawScope.drawComet(arc: RingArc) {
+private fun DrawScope.drawComet(arc: RingArc, color: Color, bright: Color) {
     val width = 4.dp.toPx()
     val length = (arc.end - arc.start).coerceIn(0f, 1f)
     val comet = Brush.sweepGradient(
-        0f to Gold.copy(alpha = 0f),
-        0.35f * length to Gold.copy(alpha = 0.3f),
-        0.75f * length to Gold.copy(alpha = 0.85f),
-        length to GoldHigh,
+        0f to color.copy(alpha = 0f),
+        0.35f * length to color.copy(alpha = 0.3f),
+        0.75f * length to color.copy(alpha = 0.85f),
+        length to bright,
     )
     rotate(360f * (arc.end - length) - 90f) {
         drawArc(comet, 0f, 360f * length, useCenter = false, alpha = arc.alpha, style = Stroke(width))
         val tip = 2.0 * PI * length
         val r = size.minDimension / 2
         val corner = center + Offset(r * cos(tip).toFloat() - width / 2, r * sin(tip).toFloat() - width / 2)
-        drawArc(GoldHigh, 360f * length, 180f, useCenter = true, topLeft = corner, size = Size(width, width), alpha = arc.alpha)
+        drawArc(bright, 360f * length, 180f, useCenter = true, topLeft = corner, size = Size(width, width), alpha = arc.alpha)
     }
 }
 
@@ -1762,7 +1900,7 @@ private fun FullSyncOffPage(onCancel: () -> Unit, onRemove: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(stringResource(R.string.full_sync_off_question), style = MaterialTheme.typography.title3, color = GoldText, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.full_sync_off_question), style = MaterialTheme.typography.title3, color = TitleColor, textAlign = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
         Text(stringResource(R.string.full_sync_off_text), style = MaterialTheme.typography.body2, textAlign = TextAlign.Center)
         Spacer(Modifier.height(14.dp))

@@ -4,7 +4,7 @@ English | [Deutsch](wear-protocol.de.md)
 
 The watch app (Pixel Watch 1, Wear OS 3.5, API 30+) only **records** and **delivers**. It never transcribes. The phone app ([android/](../android)) receives the recording, stores it in the user's audio folder and processes it like any other note.
 
-Transport: the Wearable Data Layer (Google Play services, `com.google.android.gms:play-services-wearable`). Large payloads use `ChannelClient` (a stream), small control messages use `MessageClient`.
+Transport: the Wearable Data Layer (Google Play services, `com.google.android.gms:play-services-wearable`). Large payloads use `ChannelClient` (a stream), small control messages use `MessageClient`, and the look is one data item (`DataClient`).
 
 Both apps must use the same **application id** (`app.jotter` on the phone, `app.jotter` on the watch) and be signed with the same key (the debug key is fine for the prototype), otherwise the Data Layer does not route between them.
 
@@ -154,6 +154,19 @@ The phone app finds new versions on GitHub ([android.md](android.md#updates)). A
 - **When it does not work.** The installed version stays. The phone says so once, sends a version at most three times by itself, and does not send one again that the watch refused.
 - Both APKs must be signed with the same key as the installed watch app, and the new one needs a higher `versionCode`.
 - The first watch app with this function has to be installed by hand. A build with `-Pjotter.selfUpdate=false` (Google Play) leaves it out.
+
+## Look
+
+The watch app has no setting for its look. It takes over what is set in the phone app under "UI Theme".
+
+| Path | Direction | Kind | Payload |
+|---|---|---|---|
+| `/jotter/look/v1` | phone to watch | data item (`DataClient`, urgent) | `{"v":1,"style":"classic" or "modern","colors":{…}}` |
+
+- **When.** The phone writes it when theme, colors or style change and when the app is opened. Google Play services keep the item and pass it on when the watch comes within reach; writing the same again reaches nobody. The watch keeps the last look, also without the phone, and reads the item once more when its app starts.
+- **Colors** are there only with the theme "Custom". The names are those of `LookColors` in the watch app, each value is `#RRGGBB`, and one that is missing is the watch's own. The phone works them out (`WatchLook` in `android/core`), so that everything can be read; the watch only draws.
+- **Theme.** System, light and dark leave the watch dark: its screen stays on while recording, and the black rim blends into the bezel. For the same reason a bright background of the user's own is darkened and keeps its hue. Red still means throwing something away.
+- **Compatibility.** An older watch app does not listen to this path. With an older phone app nothing arrives. In both cases the watch looks as before. An unknown style counts as "classic", unknown colors are ignored.
 
 ## Open on phone (watch menu)
 

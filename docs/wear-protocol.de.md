@@ -4,7 +4,7 @@
 
 Die Uhr-App (Pixel Watch 1, Wear OS 3.5, API 30+) **nimmt nur auf** und **liefert aus**. Sie transkribiert nie. Die Handy-App ([android/](../android)) empfängt die Aufnahme, legt sie im Audio-Ordner der Nutzerin oder des Nutzers ab und verarbeitet sie wie jede andere Notiz.
 
-Transport: die Wearable Data Layer (Google Play-Dienste, `com.google.android.gms:play-services-wearable`). Große Nutzdaten laufen über `ChannelClient` (ein Stream), kleine Steuernachrichten über `MessageClient`.
+Transport: die Wearable Data Layer (Google Play-Dienste, `com.google.android.gms:play-services-wearable`). Große Nutzdaten laufen über `ChannelClient` (ein Stream), kleine Steuernachrichten über `MessageClient`, und das Aussehen ist ein Data Item (`DataClient`).
 
 Beide Apps müssen dieselbe **Application-ID** nutzen (`app.jotter` auf dem Handy, `app.jotter` auf der Uhr) und mit demselben Schlüssel signiert sein (für den Prototyp genügt der Debug-Schlüssel), sonst routet die Data Layer nicht zwischen ihnen.
 
@@ -154,6 +154,19 @@ Die Handy-App findet neue Versionen auf GitHub ([android.de.md](android.de.md#up
 - **Wenn es nicht geht.** Die installierte Version bleibt. Das Handy sagt es einmal, sendet eine Version von selbst höchstens dreimal und schickt keine erneut, die die Uhr abgelehnt hat.
 - Die neue APK muss mit demselben Schlüssel signiert sein wie die installierte Uhr-App und einen höheren `versionCode` haben.
 - Die erste Uhr-App mit dieser Funktion muss von Hand installiert werden. Ein Build mit `-Pjotter.selfUpdate=false` (Google Play) lässt sie weg.
+
+## Aussehen
+
+Die Uhr-App hat keine eigene Einstellung für ihr Aussehen. Sie übernimmt, was in der Handy-App unter "UI Theme" eingestellt ist.
+
+| Pfad | Richtung | Art | Nutzdaten |
+|---|---|---|---|
+| `/jotter/look/v1` | Handy an Uhr | Data Item (`DataClient`, urgent) | `{"v":1,"style":"classic" oder "modern","colors":{…}}` |
+
+- **Wann.** Das Handy schreibt es, wenn sich Design, Farben oder Stil ändern und wenn die App geöffnet wird. Die Google-Play-Dienste behalten das Data Item und geben es weiter, sobald die Uhr in Reichweite kommt; dasselbe noch einmal zu schreiben, erreicht niemanden. Die Uhr behält das letzte Aussehen, auch ohne Handy, und liest das Data Item beim Start ihrer App noch einmal.
+- **Farben** gibt es nur beim Design "Eigene Farben". Die Namen sind die von `LookColors` in der Uhr-App, jeder Wert ist `#RRGGBB`, und was fehlt, behält die Farbe der Uhr. Das Handy rechnet sie aus (`WatchLook` in `android/core`), damit alles lesbar ist; die Uhr zeichnet nur.
+- **Design.** Bei System, Hell und Dunkel bleibt die Uhr dunkel: Ihr Bildschirm bleibt beim Aufnehmen an, und der schwarze Rand geht in das Gehäuse über. Aus demselben Grund wird ein heller eigener Hintergrund abgedunkelt und behält seinen Farbton. Rot heißt weiterhin, dass etwas verworfen wird.
+- **Kompatibilität.** Eine ältere Uhr-App hört nicht auf diesen Pfad. Von einer älteren Handy-App kommt nichts an. In beiden Fällen sieht die Uhr aus wie bisher. Ein unbekannter Stil zählt als "classic", unbekannte Farben werden ignoriert.
 
 ## Auf dem Handy öffnen (Uhr-Menü)
 
