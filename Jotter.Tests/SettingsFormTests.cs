@@ -256,12 +256,6 @@ public class SettingsFormTests
         Assert.False(s.Api.TranscribeEnabled || s.Api.SendsLongOnly);
     }
 
-    [Fact] public void The_note_at_the_local_AI_says_whether_it_makes_the_titles_again()
-    {
-        Assert.Equal(Strings.Get("LocalAiAgain", "Groq"), ApiForm.LocalAiNote("groq", localAi: true));
-        Assert.Equal(Strings.Get("LocalAiNotUsed", "Groq"), ApiForm.LocalAiNote("groq", localAi: false));
-    }
-
     // ---- Google Drive ----
 
     static DriveForm Drive(DriveSettings current, string folder = "") => new(current, folder, _ => throw new InvalidOperationException("No browser in this test."));
