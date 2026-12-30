@@ -23,8 +23,10 @@ import app.jotter.core.WearUpdate
 import app.jotter.core.WatchTransfer
 import app.jotter.data.JotterSettings
 import app.jotter.data.SettingsStore
+import app.jotter.data.TransferWorker
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.CapabilityClient
+import com.google.android.gms.wearable.ChannelIOException
 import com.google.android.gms.wearable.Wearable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -181,7 +183,8 @@ class WatchUpdater private constructor(private val app: Application) {
         _state.update { it.copy(error = null) }
         job = scope.launch {
             try {
-                sending.withLock { work() }
+                // Goes on when the user leaves the app meanwhile.
+                sending.withLock { TransferWorker.awake(app) { work() } }
             } catch (e: CancellationException) {
                 // Play Services can cancel its own task even when nobody tapped Cancel in Jotter.
                 if (isActive) _state.update { it.copy(step = null, error = app.getString(R.string.watch_update_unreachable)) }
@@ -243,7 +246,12 @@ class WatchUpdater private constructor(private val app: Application) {
             } catch (e: IOException) {
                 // The watch refuses a file by closing the channel, and says why (no room, for example): that is what is shown.
                 val watch = _state.value.watch
-                if (cancelled() || watch === before || watch?.stage != WearUpdate.Stage.Failed || watch?.next != version) throw e
+                if (cancelled() || watch === before || watch?.stage != WearUpdate.Stage.Failed || watch?.next != version) {
+                    // The channel went away in the middle of the file. The reason says who ended it (ChannelClient.ChannelCallback).
+                    val cut = e.cause as? ChannelIOException ?: throw e
+                    Log.w(TAG, "Channel to the watch closed after ${(_state.value.step as? WatchStep.Sending)?.percent} %, reason ${cut.closeReason}, code ${cut.appSpecificErrorCode}")
+                    throw IOException(app.getString(R.string.watch_update_cut, cut.closeReason), e)
+                }
                 _state.update { it.copy(step = null) }
                 return
             } finally {

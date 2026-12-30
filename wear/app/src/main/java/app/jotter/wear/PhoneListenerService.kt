@@ -64,6 +64,10 @@ class PhoneListenerService : WearableListenerService() {
 
     override fun onChannelOpened(channel: ChannelClient.Channel) {
         if (channel.path != Protocol.REPLACE_PATH && channel.path != Protocol.UPDATE_PATH) return
+        TransferWorker.awake(this) { receive(channel) }
+    }
+
+    private fun receive(channel: ChannelClient.Channel) {
         // Callbacks run on a worker thread of the service; blocking here is the documented way to read the stream.
         val client = Wearable.getChannelClient(this)
         try {

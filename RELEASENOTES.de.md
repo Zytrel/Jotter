@@ -81,6 +81,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows und Android: Audioverarbeitung und Transkripte, die spät fertig werden, landen nicht mehr in einer Aufnahme oder einem Text, der sich inzwischen geändert hat.
 - Android: Lehnt der Speicher einen neuen Namen ab, behalten Aufnahme und Transkript gemeinsam den alten.
 - Windows: Beim Filter „>2m“ steht in der Liste „Wird geladen …“, solange die Längen noch gelesen werden, und nicht mehr „Keine Notizen gefunden“.
+- Uhr: Lange Aufnahmen und bearbeitetes Audio brechen auf dem Weg zwischen Handy und Uhr nicht mehr ab, während Jotter nicht auf dem Bildschirm ist.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 
