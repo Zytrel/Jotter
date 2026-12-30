@@ -81,6 +81,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows and Android: audio processing and transcripts that finish late no longer end up in a recording or text that was changed meanwhile.
 - Android: when the storage refuses a new name, a recording and its transcript keep their old one together.
 - Windows: with the filter ">2m" on, the list says "Working …" while the lengths are still being read, no longer "No notes found".
+- Watch: long recordings and edited audio no longer break off on the way between phone and watch while Jotter is not on screen.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 

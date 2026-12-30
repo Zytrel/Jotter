@@ -64,7 +64,7 @@ class PhoneListenerService : WearableListenerService() {
 
     override fun onChannelOpened(channel: ChannelClient.Channel) {
         if (channel.path != Protocol.REPLACE_PATH && channel.path != Protocol.UPDATE_PATH) return
-        ReceiveWorker.awake(this) { receive(channel) }
+        TransferWorker.awake(this) { receive(channel) }
     }
 
     private fun receive(channel: ChannelClient.Channel) {

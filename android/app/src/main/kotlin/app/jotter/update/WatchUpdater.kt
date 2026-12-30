@@ -23,6 +23,7 @@ import app.jotter.core.WearUpdate
 import app.jotter.core.WatchTransfer
 import app.jotter.data.JotterSettings
 import app.jotter.data.SettingsStore
+import app.jotter.data.TransferWorker
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.ChannelIOException
@@ -182,7 +183,8 @@ class WatchUpdater private constructor(private val app: Application) {
         _state.update { it.copy(error = null) }
         job = scope.launch {
             try {
-                sending.withLock { work() }
+                // Goes on when the user leaves the app meanwhile.
+                sending.withLock { TransferWorker.awake(app) { work() } }
             } catch (e: CancellationException) {
                 // Play Services can cancel its own task even when nobody tapped Cancel in Jotter.
                 if (isActive) _state.update { it.copy(step = null, error = app.getString(R.string.watch_update_unreachable)) }

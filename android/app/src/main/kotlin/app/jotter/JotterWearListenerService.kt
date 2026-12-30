@@ -4,6 +4,7 @@ import android.util.Log
 import app.jotter.core.WearHeader
 import app.jotter.core.WearReplace
 import app.jotter.core.WearUpdate
+import app.jotter.data.TransferWorker
 import app.jotter.data.WatchCopies
 import app.jotter.data.WatchReturn
 import app.jotter.data.WearInbox
@@ -22,6 +23,10 @@ class JotterWearListenerService : WearableListenerService() {
 
     override fun onChannelOpened(channel: ChannelClient.Channel) {
         if (channel.path != PATH) return
+        TransferWorker.awake(this) { receive(channel) }
+    }
+
+    private fun receive(channel: ChannelClient.Channel) {
         // Callbacks run on a worker thread of the service; blocking here is the documented way to read the stream.
         val client = Wearable.getChannelClient(this)
         val inbox = WearInbox(this)

@@ -262,6 +262,10 @@ object WatchReturn {
      */
     fun deliver(context: Context, id: String, asked: Boolean = false) {
         synchronized(sending) { if (!sending.add(id)) return }
+        TransferWorker.awake(context) { sendAudio(context, id, asked) }
+    }
+
+    private fun sendAudio(context: Context, id: String, asked: Boolean) {
         try {
             val settings = settings(context)
             if (!settings.folderSet) return
