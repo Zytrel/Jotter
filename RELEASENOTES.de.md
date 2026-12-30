@@ -15,7 +15,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Wische eine Aufnahme in der Liste nach links, um sie zu löschen, oder nach rechts, um ihren Stern zu setzen oder zu entfernen.
 - Android: Ein zweiter Stil „Modern“ neben dem gewohnten „Classic“ (Einstellungen, Erweitert, Stil): Karten in der Liste mit Textanfang, Filter-Chips, große Knöpfe beim Aufnehmen.
 - Android: Transkription auf dem Handy mit Parakeet v3 (Einstellungen, Transkription), nach einem Download von etwa 670 MB.
-- Android: Auf Wunsch eine Live-Vorschau des Gesagten beim Aufnehmen.
+- Android: Auf Wunsch eine Live-Vorschau des Gesagten beim Aufnehmen. Ihre Sprache ist wählbar, und Jotter kann das Sprachpaket dafür von Android laden lassen.
 - Android: Audiodateien lassen sich mit dem Knopf über der Liste hinzufügen oder aus anderen Apps an Jotter teilen.
 - Android: Beim Abspielen ist die Textstelle im Transkript markiert.
 - Android: Längere Sprechpausen sind in der Wellenform markiert, und ein auf dem Handy erstelltes Transkript beginnt danach einen neuen Absatz.
@@ -59,6 +59,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Beim Verschieben in die App, Löschen und Wiederherstellen behält jede Aufnahme ihr eigenes Transkript, auch wenn zwei gleich heißen.
 - Windows: Eine neue lange Aufnahme erscheint auch bei eingeschaltetem Filter „>2m“ in der Liste.
 - Android: Ein Update installiert sich nicht mehr von selbst, wenn automatische Updates während des Downloads ausgeschaltet wurden.
+- Android: Eine geöffnete Aufnahme lässt sich weiter abspielen, wenn sie inzwischen bearbeitet oder transkribiert wurde.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 
