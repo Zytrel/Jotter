@@ -180,7 +180,13 @@ class WatchUpdater private constructor(private val app: Application) {
         if (job?.isActive == true || sending.isLocked) return
         _state.update { it.copy(error = null) }
         job = scope.launch {
-            try { sending.withLock { work() } } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            try {
+                sending.withLock { work() }
+            } catch (e: CancellationException) {
+                // Play Services can cancel its own task even when nobody tapped Cancel in Jotter.
+                if (isActive) _state.update { it.copy(step = null, error = app.getString(R.string.watch_update_unreachable)) }
+                throw e
+            } catch (e: Exception) {
                 Log.w(TAG, "Updating the watch failed: ${e.message}")
                 // "Cancel" is no error.
                 _state.update { it.copy(step = null, error = if (isActive) e.message ?: e.javaClass.simpleName else null) }
@@ -208,7 +214,16 @@ class WatchUpdater private constructor(private val app: Application) {
             val before = _state.value.watch
             val opening = channels.openChannel(node, WearUpdate.PATH)
             val channel = try {
-                Tasks.await(opening, 30, TimeUnit.SECONDS)
+                // A cancelled attempt should free the sender even if Play Services is still opening the channel.
+                val ready = java.util.concurrent.CountDownLatch(1)
+                opening.addOnCompleteListener { ready.countDown() }
+                val start = System.nanoTime()
+                while (!opening.isComplete) {
+                    if (cancelled()) throw IOException("cancelled")
+                    if (System.nanoTime() - start >= TimeUnit.SECONDS.toNanos(30)) throw java.util.concurrent.TimeoutException()
+                    ready.await(250, TimeUnit.MILLISECONDS)
+                }
+                Tasks.await(opening)
             } catch (e: Exception) {
                 opening.addOnSuccessListener { channels.close(it) }   // opened after the timeout
                 throw e
