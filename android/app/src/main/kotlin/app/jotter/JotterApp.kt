@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
@@ -831,10 +832,11 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, au
 /**
  * The audio state of the open note on its own line below the date: what was done (De-clicked, Volume normalized, Trimmed) and,
  * in gold, what can still be done (a tap runs it; with "De-click" on in Processing, Normalize and Trim filter the clicks first),
- * plus Restore once Jotter keeps the original; in the modern look as chips. Until the note is measured, only the states known from Drive are shown.
+ * plus Restore once Jotter keeps the original; in the modern look as chips.
  *
- * Measuring takes a moment, so what it adds must not move the title and the transcript below: the place of the Restore button is
- * kept free from the start, and so is the whole line while nothing is known yet.
+ * Measuring a new recording takes a moment. Until then the line says what is known from Drive and what is always offered, which is
+ * mostly the final line already. What measuring adds must not move the title and the transcript below: the room for every entry is
+ * kept free from the start, and the line never gets lower while the note is open. The place of the Restore button is always free.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -844,68 +846,77 @@ private fun AudioLine(state: UiState, vm: MainViewModel, audioMark: String) {
     val style = MaterialTheme.typography.bodySmall
     var confirm by remember(state.selectedKey) { mutableStateOf<AudioAction?>(null) }
     var confirmOpen by remember(state.selectedKey) { mutableStateOf(false) }
-    // (text, action to run, or null when it is done)
-    val items = if (audio == null) listOfNotNull(
-        if ('D' in audioMark) stringResource(R.string.audio_declicked) to null else null,
-        if ('R' in audioMark) stringResource(R.string.audio_denoised) to null else null,
-        if ('N' in audioMark) stringResource(R.string.audio_normalized) to null else null,
-        if ('T' in audioMark) stringResource(R.string.audio_trimmed) to null else null,
-    ) else listOfNotNull(
-        when {
-            audio.declicked -> stringResource(R.string.audio_declicked) to null
-            audio.offers(AudioAction.Declick) -> stringResource(R.string.audio_declick) to AudioAction.Declick
-            else -> null
-        },
-        if (audio.denoised) stringResource(R.string.audio_denoised) to null else stringResource(R.string.audio_denoise) to AudioAction.Denoise,
-        if (audio.normalized) stringResource(R.string.audio_normalized) to null else stringResource(R.string.audio_normalize) to AudioAction.Normalize,
-        when {
-            audio.trimmed -> stringResource(R.string.audio_trimmed) to null
-            audio.offers(AudioAction.Trim) -> stringResource(R.string.audio_trim) to AudioAction.Trim
-            else -> null
-        },
+    // Other formats are not edited: nothing is offered for them.
+    val editable = state.selected?.let { AudioEditor.editable(it.fileName) } ?: true
+    val measuring = audio == null && editable
+    // For each step: the text when it is done or offered (null: neither), and the action to run, or null when it is done.
+    @Composable
+    fun entry(done: Boolean, doneText: Int, offered: Boolean, offerText: Int, action: AudioAction) =
+        if (done) stringResource(doneText) to null else if (offered) stringResource(offerText) to action else null
+    @Composable
+    fun entries(unsure: Boolean) = listOfNotNull(
+        entry(audio?.declicked ?: ('D' in audioMark), R.string.audio_declicked, audio?.offers(AudioAction.Declick) ?: unsure, R.string.audio_declick, AudioAction.Declick),
+        entry(audio?.denoised ?: ('R' in audioMark), R.string.audio_denoised, editable, R.string.audio_denoise, AudioAction.Denoise),
+        entry(audio?.normalized ?: ('N' in audioMark), R.string.audio_normalized, editable, R.string.audio_normalize, AudioAction.Normalize),
+        entry(audio?.trimmed ?: ('T' in audioMark), R.string.audio_trimmed, audio?.offers(AudioAction.Trim) ?: unsure, R.string.audio_trim, AudioAction.Trim),
     )
-    if (items.isEmpty()) {
-        // Other formats are not edited, so nothing will come here.
-        val editable = state.selected?.let { AudioEditor.editable(it.fileName) } ?: true
-        if (!editable) return
-        // The chips may take more than one row: the usual ones stand there unseen until the recording is measured.
-        if (ModernLook) FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp).alpha(0f).clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(R.string.audio_denoise, R.string.audio_normalize, R.string.audio_trim).forEach { AssistChip(onClick = { }, enabled = false, label = { Text(stringResource(it)) }) }
-        } else Spacer(Modifier.padding(top = 2.dp).height(AUDIO_SLOT))
-        return
-    }
+    // Nothing known at all: rather an empty line for a moment than guesses.
+    val items = if (audio == null && audioMark.isEmpty()) emptyList() else entries(unsure = false)
+    if (items.isEmpty() && !editable) return
     fun run(action: AudioAction) {
         if (vm.editLosesOriginal()) { confirm = action; confirmOpen = true } else vm.editAudio(action)
     }
-    if (ModernLook) FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items.forEach { (text, action) ->
-            if (action == null) FilterChip(true, onClick = {}, label = { Text("✓ $text") })
-            else AssistChip(onClick = { run(action) }, enabled = !state.audioBusy, label = { Text(text) })
+    val tallest = remember(state.selectedKey) { Tallest() }
+    Box(Modifier.padding(top = if (ModernLook) 6.dp else 2.dp).fillMaxWidth().neverLower(tallest)) {
+        if (measuring) {
+            // Unseen, only for its height: every entry there could be.
+            val all = entries(unsure = true)
+            val unseen = Modifier.fillMaxWidth().alpha(0f).clearAndSetSemantics { }
+            if (ModernLook) FlowRow(unseen, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                all.forEach { (text, action) ->
+                    if (action == null) FilterChip(true, onClick = { }, enabled = false, label = { Text("✓ $text") })
+                    else AssistChip(onClick = { }, enabled = false, label = { Text(text) })
+                }
+                // Something was done: the original may be here, and with it Restore.
+                if (audioMark.isNotEmpty()) AssistChip(onClick = { }, enabled = false, label = { Text(stringResource(R.string.audio_restore)) }, leadingIcon = { Spacer(Modifier.size(18.dp)) })
+            } else DotLine(all.size, unseen) { i ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(all[i].first, Modifier.weight(1f, fill = false), style = style)
+                    if (i == all.lastIndex) Spacer(Modifier.size(AUDIO_SLOT))
+                }
+            }
         }
-        if (state.audioBusy) {
-            CircularProgressIndicator(Modifier.size(18.dp).align(Alignment.CenterVertically), strokeWidth = 2.dp, color = Gold)
-        } else if (audio?.canRestore == true) {
-            AssistChip(
-                onClick = { vm.editAudio(null) }, label = { Text(stringResource(R.string.audio_restore)) },
-                leadingIcon = { Icon(Icons.Filled.Replay, null, Modifier.size(18.dp)) },
-            )
-        }
-    } else DotLine(items.size, Modifier.fillMaxWidth().padding(top = 2.dp)) { i ->
-        val (text, action) = items[i]
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val room = Modifier.weight(1f, fill = false)
-            if (action == null) Text(text, room, style = style, color = muted)
-            else Text(
-                text, style = style, color = if (state.audioBusy) muted else GoldText,
-                modifier = room.clickable(enabled = !state.audioBusy) { run(action) },
-            )
-            // Belongs to the last text, so that it never wraps into a line of its own.
-            if (i == items.lastIndex) Box(Modifier.size(AUDIO_SLOT), contentAlignment = Alignment.Center) {
-                if (state.audioBusy) {
-                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Gold)
-                } else if (audio?.canRestore == true) {
-                    IconButton(onClick = { vm.editAudio(null) }, modifier = Modifier.size(AUDIO_SLOT)) {
-                        Icon(Icons.Filled.Replay, stringResource(R.string.audio_restore), Modifier.size(18.dp), tint = muted)
+        if (items.isEmpty()) Unit
+        else if (ModernLook) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.forEach { (text, action) ->
+                if (action == null) FilterChip(true, onClick = {}, label = { Text("✓ $text") })
+                else AssistChip(onClick = { run(action) }, enabled = !state.audioBusy, label = { Text(text) })
+            }
+            if (state.audioBusy) {
+                CircularProgressIndicator(Modifier.size(18.dp).align(Alignment.CenterVertically), strokeWidth = 2.dp, color = Gold)
+            } else if (audio?.canRestore == true) {
+                AssistChip(
+                    onClick = { vm.editAudio(null) }, label = { Text(stringResource(R.string.audio_restore)) },
+                    leadingIcon = { Icon(Icons.Filled.Replay, null, Modifier.size(18.dp)) },
+                )
+            }
+        } else DotLine(items.size, Modifier.fillMaxWidth()) { i ->
+            val (text, action) = items[i]
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val room = Modifier.weight(1f, fill = false)
+                if (action == null) Text(text, room, style = style, color = muted)
+                else Text(
+                    text, style = style, color = if (state.audioBusy) muted else GoldText,
+                    modifier = room.clickable(enabled = audio != null && !state.audioBusy) { run(action) },
+                )
+                // Belongs to the last text, so that it never wraps into a line of its own.
+                if (i == items.lastIndex) Box(Modifier.size(AUDIO_SLOT), contentAlignment = Alignment.Center) {
+                    if (state.audioBusy) {
+                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Gold)
+                    } else if (audio?.canRestore == true) {
+                        IconButton(onClick = { vm.editAudio(null) }, modifier = Modifier.size(AUDIO_SLOT)) {
+                            Icon(Icons.Filled.Replay, stringResource(R.string.audio_restore), Modifier.size(18.dp), tint = muted)
+                        }
                     }
                 }
             }
@@ -964,7 +975,18 @@ private fun DotLine(count: Int, modifier: Modifier = Modifier, entry: @Composabl
     }
 }
 
-/** The place kept free at the end of the audio line for Restore or the progress circle; also the least height of the line. */
+/** The greatest height something had at its present width. */
+private class Tallest { var width = -1; var height = 0 }
+
+/** Keeps the greatest height so far, so that what stands below does not move up again. */
+private fun Modifier.neverLower(tallest: Tallest) = layout { measurable, constraints ->
+    val it = measurable.measure(constraints)
+    if (tallest.width != it.width) { tallest.width = it.width; tallest.height = 0 }
+    tallest.height = maxOf(tallest.height, it.height)
+    layout(it.width, tallest.height) { it.placeRelative(0, 0) }
+}
+
+/** The place kept free at the end of the audio line for Restore or the progress circle. */
 private val AUDIO_SLOT = 28.dp
 
 /** One note: when it was recorded, its title (a tap renames it) and the transcript, which can be edited in place. */

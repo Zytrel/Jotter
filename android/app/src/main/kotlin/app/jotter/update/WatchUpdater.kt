@@ -247,7 +247,14 @@ class WatchUpdater private constructor(private val app: Application) {
         }
         store.tries++
         return try {
-            send(found.version, download(found, cancelled), asked = false, cancelled)
+            val file = download(found, cancelled)
+            // A long download can outlive the release, the watch's request or the user's permission.
+            val watch = _state.value.watch
+            if (cancelled() || watch == null || fitting() != found || watch.knows(found) || !quietly(found, watch)) {
+                _state.update { it.copy(step = null) }
+                return false
+            }
+            send(found.version, file, asked = false, cancelled)
             false
         } catch (e: IOException) {
             failed(e)

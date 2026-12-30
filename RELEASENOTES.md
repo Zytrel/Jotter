@@ -47,7 +47,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows and Android: a recording that arrives a second time is only removed when the same recording is certain to be kept under its title.
 - Windows: the text above the progress bar stays readable when you switch between light and dark while Jotter is transcribing.
 - Windows: opening the window while Jotter is still starting no longer leads to the error "Object reference not set to an instance of an object".
-- Android: in an open note, the title and the transcript stay in place when the line about the audio processing gets its restore button.
+- Android: in an open note, the title and the transcript stay in place when the line about the audio processing fills in, wraps or gets its restore button.
 - Windows and Android: in an open note, the line about the audio processing no longer begins with a dot when it wraps.
 - Android: in the settings, a tap anywhere in a row works, also on the text: it turns a switch on or off, or opens the list of choices.
 - Android: the settings show that an API key is stored, as ****** with a line below, like on Windows.
@@ -56,6 +56,9 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: the list no longer closes the app when two recordings have the same name and differ only in the file type, for example .m4a and .mp3.
 - Android: working files left behind when Android ended Jotter in the middle of its work no longer take up space.
 - Windows: an automatic update waits when a transcription has begun while it was downloading.
+- Android: when recordings are moved into the app, deleted or restored, each one keeps its own transcript, also when two have the same name.
+- Windows: a new long recording shows in the list while the filter ">2m" is on.
+- Android: an update no longer installs itself when automatic updates were switched off during its download.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 

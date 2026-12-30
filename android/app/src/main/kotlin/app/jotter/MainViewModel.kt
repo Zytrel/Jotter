@@ -171,11 +171,10 @@ data class UiState(
 
 /** How long a deleted recording can be brought back with "Undo". */
 private const val UNDO_MS = 4000L
-private const val PREVIEW_CHARS = 120
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Transcript beginnings by recording, each with the state of the file it was read from. */
-    private val previews = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
+    private val previews = mutableMapOf<String, Pair<String, String>>()
 
     private val settingsStore = SettingsStore(app)
     private val secrets = SecretStore(app)
@@ -335,16 +334,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** Reads the beginnings of the transcripts that changed. */
-    private fun readPreviews(store: NoteStore, notes: List<Note>) {
-        for (note in notes) {
-            if (note.transcript == null) { previews.remove(note.baseName); continue }
-            if (previews[note.baseName]?.first == note.transcriptStamp) continue
-            val text = runCatching { store.readTranscript(note) }.getOrNull() ?: continue
-            previews[note.baseName] = note.transcriptStamp to text.trim().replace(Regex("\\s+"), " ").take(PREVIEW_CHARS)
-        }
-    }
-
     private fun store(): NoteStore? {
         val s = _state.value.settings
         if (!s.folderSet) return null
@@ -388,7 +377,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // A recording that only now reaches the folder has to go to Drive, also when this refresh was asked to leave the sync out.
                 if (withContext(Dispatchers.IO) { runCatching { app.jotter.data.WearInbox(getApplication()).run { recoverRecordings(); flush(store) } } }.getOrDefault(false)) arrived = true
                 readNotes(store)
-                withContext(Dispatchers.IO) { unread.sync(s.folderUri, all.map { it.baseName }) }
+                // Another folder was chosen meanwhile: [all] is not what this store holds, so nothing may be done with it here.
+                if (allFolder != store.treeUri) { if (process) rerun = true else rerunList = true; return@withLock }
+                syncUnread()
                 publish(all)
                 // The clean-ups come after the list: they touch only the trash and the backup folders, and at the start of the
                 // app the list should not wait for them.
@@ -411,7 +402,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val removed = withContext(Dispatchers.IO) { runCatching { app.jotter.data.OldCleaner.run(getApplication(), store, s, drive.recordedDates()) }.getOrDefault(0) }
                     if (removed > 0) {
                         readNotes(store)
-                        withContext(Dispatchers.IO) { unread.sync(s.folderUri, all.map { it.baseName }) }
+                        syncUnread()
                         publish(all)
                         watchSync()   // the copies a watch kept go too
                     }
@@ -423,10 +414,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // A recording that is stored while this run is busy shows in the list at once (see [look]), but belongs to the next
                 // run: here it would get its title without its audio having been processed.
                 val scope = RunScope(all.map { it.baseName })
-                if (process && autoProcess(store, leave)) worked = true
+                if (process && allFolder == store.treeUri && autoProcess(store, leave)) worked = true
                 if (process && _state.value.canTranscribe) {
                     silent.keepOnly(all)
-                    fun pending() = all.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && !knownSilent(it) }
+                    fun pending() = if (allFolder != store.treeUri) emptyList() else all.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && !knownSilent(it) }
                     // A recording that went to Drive unfinished (the service was away then) may have got its title and transcript from
                     // another device meanwhile: look there first, so it is neither transcribed a second time nor left with two names.
                     if (drive.enabled && pending().isNotEmpty()) {
@@ -587,7 +578,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         failure?.let { WearProcessWorker.retryLater(getApplication(), it) }   // the service is only away for the moment
         _state.update { it.copy(status = Status.Idle) }
         readNotes(store)
-        withContext(Dispatchers.IO) { unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
+        syncUnread()
         publish(all)
         return true
     }
@@ -622,6 +613,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return null
     }
 
+    /** Notes which recordings are new. Never the names of one folder for another: all of that one's would lose or get their dots. */
+    private suspend fun syncUnread() {
+        val folder = allFolder
+        if (folder.isEmpty() || folder != _state.value.settings.folderUri) return
+        val names = all.map { it.baseName }
+        withContext(Dispatchers.IO) { unread.sync(folder, names) }
+    }
+
     private suspend fun readNotes(store: NoteStore) {
         val started = ++reads
         val notes = withContext(Dispatchers.IO) { store.list() }
@@ -639,7 +638,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * that has just appeared vanish again for a moment.
      */
     private fun take(store: NoteStore, notes: List<Note>, started: Int): Boolean {
+        if (store.treeUri != _state.value.settings.folderUri) return false
         if (started < readShown && allFolder == store.treeUri) return false
+        if (allFolder != store.treeUri) previews.clear()
+        if (previews.isNotEmpty()) {
+            val stamps = notes.associate { it.baseName to it.transcriptStamp }
+            previews.entries.removeAll { (name, preview) -> stamps[name] != preview.first }
+        }
         readShown = started
         all = notes
         allFolder = store.treeUri
@@ -676,10 +681,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             // Only the modern look shows how the transcripts begin.
             if (_state.value.settings.look != AppLook.MODERN) return@launch
-            val store = store() ?: return@launch
-            notes.filter { (previews[it.baseName]?.first ?: "") != it.transcriptStamp }.chunked(20).forEach { chunk ->
-                withContext(Dispatchers.IO) { readPreviews(store, chunk) }
-                publishItems(notes)
+            val missing = notes.filter { it.transcript != null && it.baseName !in previews }
+            if (missing.isEmpty()) return@launch
+            val store = withContext(Dispatchers.IO) { store() } ?: return@launch
+            missing.chunked(20).forEach { chunk ->
+                val read = withContext(Dispatchers.IO) {
+                    chunk.mapNotNull { note ->
+                        runCatching { store.preview(note) }.getOrNull()?.let { note.baseName to (note.transcriptStamp to it) }
+                    }.toMap()
+                }
+                if (notes !== all || store.treeUri != allFolder) return@launch
+                previews.putAll(read)
+                // Previews belong only to the list. Do not rebuild metadata or republish the widgets and disk cache.
+                _state.update { state -> state.copy(notes = state.notes.map { row ->
+                    read[row.key]?.let { row.copy(preview = it.second) } ?: row
+                }) }
             }
         }
     }
@@ -795,6 +811,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val store = store() ?: return
         val declick = _state.value.settings.declickAudio
         val mark = drive.state.value.audio[note.fileName]
+        // Measured before: shown with the note itself, so its lines do not change a moment after it opened.
+        if (_state.value.audio == null) {
+            val known = runCatching { AudioEditor(getApplication(), store).known(note, declick, mark) }.getOrNull()
+            if (known != null) _state.update { if (it.selectedKey == key) it.copy(audio = known) else it }
+        }
         analysisJob = viewModelScope.launch {
             val job = coroutineContext[Job]
             val audio = withContext(Dispatchers.IO) {
@@ -851,14 +872,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveTranscript(text: String) {
         val key = _state.value.selectedKey ?: return
+        val folder = allFolder
         viewModelScope.launch {
             saveLock.withLock {
                 // Looked up inside the lock: a second save must see the transcript file the first one created, otherwise the
                 // storage provider creates "<name> (1).txt" next to it.
+                if (folder != allFolder || folder != _state.value.settings.folderUri) return@withLock
                 val note = all.firstOrNull { it.baseName == key } ?: return@withLock
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        val files = store() ?: return@runCatching null
+                        val files = store()?.takeIf { it.treeUri == folder } ?: return@runCatching null
                         val before = runCatching { files.transcriptBytes(note.transcript) }.getOrNull()
                         if (before != null) app.jotter.data.Timings.move(getApplication(), String(before, Charsets.UTF_8), text)
                         files.writeTranscript(note.baseName, note.transcript, text).also {
@@ -868,8 +891,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 result.onSuccess { file ->
-                    if (file == null) return@onSuccess
+                    if (file == null || allFolder != folder || folder != _state.value.settings.folderUri) return@onSuccess
                     all = all.map { if (it.baseName == key) it.copy(transcript = file) else it }
+                    previews[key] = note.transcriptStamp to app.jotter.core.TranscriptPreview.read(text.reader())
+                    publish(all)
                     // The saved text is the shown transcript now (the Save button compares against it).
                     _state.update { if (it.selectedKey == key) it.copy(transcript = text) else it }
                     watchSync()
@@ -929,7 +954,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             readNotes(store)
             publish(all)
             if (ok) player.renamed(key, newBase, NoteNaming.titleOf(newBase))
-            if (_state.value.selectedKey == key) select(if (ok) newBase else key)
+            if (_state.value.selectedKey == key) {
+                if (ok) _state.update { it.copy(selectedKey = newBase) }   // the same audio: its line stays
+                select(if (ok) newBase else key)
+            }
             if (ok && newBase != note.baseName) watchSync()
             driveSync()
         }
@@ -963,7 +991,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (_state.value.selectedKey == key) select(null)
                 readNotes(store)
-                withContext(Dispatchers.IO) { unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
+                syncUnread()
                 publish(all)
                 if (failure == null) watchSync()   // the copy a watch kept goes too
                 driveSync()
@@ -981,6 +1009,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * in which [undoDelete] keeps it. A question before deleting comes before this.
      */
     fun deleteWithUndo(key: String) {
+        // The list on screen, which at the start is still the kept one of this folder ([showKeptList]).
+        if (_state.value.listedFolder != _state.value.settings.folderUri) return
         if (stars.isStarred(key)) { showStarredHint(); return }
         if (key in _state.value.hidden) return   // a second tap on the bin
         commitDelete()
@@ -1026,7 +1056,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val failed = results.firstNotNullOfOrNull { it.exceptionOrNull() }
             if (added.isNotEmpty()) {
                 readNotes(store)
-                withContext(Dispatchers.IO) { unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
+                syncUnread()
                 publish(all)
                 added.singleOrNull()?.let { launch.value = Launch.Open(it) }
             }
@@ -1206,6 +1236,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun moveToAppStorage(from: String) {
         val to = app.jotter.data.AppStorage.uri(getApplication())
         if (from == to || _state.value.moving) return
+        undoDelete()
         _state.update { it.copy(moving = true) }
         viewModelScope.launch {
             val result = lock.withLock {
@@ -1214,14 +1245,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // files go. Were they moved one by one, a Drive sync in between would take them for deleted. After a failure
                 // before the change the old folder is as it was.
                 runCatching {
-                    withContext(Dispatchers.IO) { app.jotter.data.FolderMove.copy(getApplication(), from, to) }
+                    val left = withContext(Dispatchers.IO) { app.jotter.data.FolderMove.copy(getApplication(), from, to) }
                     if (_state.value.settings.folderUri == from) {
                         withContext(Dispatchers.IO) {
                             unread.folderMoved(from, to)
-                            app.jotter.data.WatchCopies(getApplication()).folderMoved(from, to)
+                            app.jotter.data.WatchCopies(getApplication()).folderMoved(from, to, left)
                         }
                         updateSettings { it.copy(folderUri = to) }
                     }
+                    check(_state.value.settings.folderUri == to) { "Audio folder changed during move" }
                     withContext(Dispatchers.IO) { app.jotter.data.FolderMove.finish(getApplication(), from, to) }
                 }
             }
@@ -1308,8 +1340,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
-        _state.update { it.copy(settings = next) }
-        if (next.folderUri != before.folderUri) _state.update { it.copy(notes = emptyList(), folderSince = System.currentTimeMillis()) }
+        if (next.folderUri != before.folderUri) {
+            // A pending deletion refers to a name in the old folder. Never apply it to a namesake in the new one.
+            undoDelete()
+            infoJob?.cancel()
+            previews.clear()
+            player.release()
+            select(null)
+            _state.update { it.copy(settings = next, notes = emptyList(), listedFolder = "", folderSince = System.currentTimeMillis()) }
+        } else _state.update { it.copy(settings = next) }
         if (next.onDevice != before.onDevice) refresh(process = true)
         if (next.look != before.look && allFolder == next.folderUri) publish(all)   // the modern look shows how the transcripts begin
         when {

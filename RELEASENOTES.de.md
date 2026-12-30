@@ -47,7 +47,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows und Android: Eine Aufnahme, die ein zweites Mal ankommt, wird nur noch entfernt, wenn dieselbe Aufnahme sicher unter ihrem Titel erhalten bleibt.
 - Windows: Der Text über dem Fortschrittsbalken bleibt lesbar, wenn du während einer Transkription zwischen Hell und Dunkel wechselst.
 - Windows: Das Fenster zu öffnen, während Jotter noch startet, führt nicht mehr zum Fehler „Object reference not set to an instance of an object“.
-- Android: In einer geöffneten Notiz bleiben Titel und Transkript an ihrem Platz, wenn in der Zeile zur Audioverarbeitung der Knopf zum Wiederherstellen erscheint.
+- Android: In einer geöffneten Notiz bleiben Titel und Transkript an ihrem Platz, wenn die Zeile zur Audioverarbeitung sich füllt, umbricht oder den Knopf zum Wiederherstellen bekommt.
 - Windows und Android: In einer geöffneten Notiz beginnt die Zeile zur Audioverarbeitung nicht mehr mit einem Punkt, wenn sie umbricht.
 - Android: In den Einstellungen reagiert die ganze Zeile auf einen Tipp, auch der Text: Er legt den Schalter um oder öffnet die Auswahl.
 - Android: Die Einstellungen zeigen, dass ein API-Schlüssel gespeichert ist, als ****** mit einer Zeile darunter, wie unter Windows.
@@ -56,6 +56,9 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Die Liste beendet die App nicht mehr, wenn zwei Aufnahmen gleich heißen und sich nur im Dateityp unterscheiden, zum Beispiel .m4a und .mp3.
 - Android: Arbeitsdateien, die übrig bleiben, wenn Android Jotter mitten in der Arbeit beendet, belegen keinen Platz mehr.
 - Windows: Ein automatisches Update wartet, wenn während seines Downloads eine Transkription begonnen hat.
+- Android: Beim Verschieben in die App, Löschen und Wiederherstellen behält jede Aufnahme ihr eigenes Transkript, auch wenn zwei gleich heißen.
+- Windows: Eine neue lange Aufnahme erscheint auch bei eingeschaltetem Filter „>2m“ in der Liste.
+- Android: Ein Update installiert sich nicht mehr von selbst, wenn automatische Updates während des Downloads ausgeschaltet wurden.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 
