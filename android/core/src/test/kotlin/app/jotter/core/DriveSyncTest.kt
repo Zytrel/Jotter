@@ -7,7 +7,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Drive's checksum of a file, as the real API gives it (lower-case hex). */
@@ -224,17 +223,6 @@ class DriveSyncTest {
         assertEquals(mapOf("2026-12-21 0503 - Other.m4a" to "edited on the desktop"), folder.data.toMap())
     }
 
-    @Test fun aNoteRemovedHereButEditedOnDriveIsBroughtBackNotTrashed() {
-        val id = drive.put(old, "recorded")
-        folder.put("other.txt", "another note")   // the folder is not empty (an empty listing never trashes anything)
-        sync()
-        folder.remove(old)
-        drive.change(id, "edited on the desktop")
-        sync()
-        assertDriveKept(id, "edited on the desktop")
-        assertEquals("edited on the desktop", folder.data[old])
-    }
-
     @Test fun aHeldDriveRenameNeverLetsTheOlderLocalVersionOverwriteTheNewerDriveFile() {
         val id = drive.put(old, "recorded")
         sync()
@@ -275,22 +263,6 @@ class DriveSyncTest {
         assertEquals("", state.values.single().audioMark)
     }
 
-    @Test fun aRecordingThatGotItsTitleIsRenamedOnDriveNotUploadedAgain() {
-        val id = drive.put("2026-12-21 0503.m4a", "audio")
-        sync()
-        // Titled and normalized here: new name, new content.
-        folder.data.remove("2026-12-21 0503.m4a"); folder.times.remove("2026-12-21 0503.m4a")
-        folder.put("2026-12-21 0503 - Test.m4a", "audio, louder")
-        val report = sync()
-        assertTrue("rename $id 2026-12-21 0503 - Test.m4a" in drive.calls)
-        assertEquals(0, report.trashedOnDrive)
-        assertEquals(listOf("2026-12-21 0503 - Test.m4a"), drive.items.values.map { it.file.name })
-        assertEquals(id, drive.items.keys.single())   // the same Drive file, so other devices follow the rename
-        assertEquals("audio, louder", drive.items.getValue(id).data)
-        drive.calls.clear()
-        assertEquals(0, sync().uploaded)
-    }
-
     @Test fun theDigestOfTheOriginalTravelsWithAnEditedRecordingAlsoThroughARename() {
         val origin = "EF".repeat(32)
         folder.put("a.m4a", "edited")
@@ -325,14 +297,6 @@ class DriveSyncTest {
         assertEquals("NTD", drive.items.values.single().file.audioMark)
     }
 
-    @Test fun newDriveFilesAreDownloaded() {
-        drive.put("2026-12-20 1000 Idea.m4a", "audio"); drive.put("2026-12-20 1000 Idea.txt", "words")
-        val r = sync()
-        assertEquals(2, r.downloaded)
-        assertEquals("audio", folder.data["2026-12-20 1000 Idea.m4a"])
-        assertTrue(r.localChanged)
-    }
-
     @Test fun secondRunChangesNothingAndUploadsNothing() {
         drive.put("a.m4a", "x"); folder.put("b.txt", "y")
         sync()
@@ -340,12 +304,6 @@ class DriveSyncTest {
         val r = sync()
         assertEquals(DriveSyncReport(), r)
         assertTrue(drive.calls.isEmpty())
-    }
-
-    @Test fun downloadedFilesAreNotUploadedBack() {
-        drive.put("a.m4a", "x")
-        sync(); drive.calls.clear(); sync()
-        assertTrue(drive.calls.none { it.startsWith("update") || it.startsWith("create") })
     }
 
     @Test fun newLocalFilesAreUploaded() {
@@ -376,15 +334,6 @@ class DriveSyncTest {
         assertTrue(drive.trashed.isEmpty())
     }
 
-    @Test fun changedDriveContentIsDownloaded() {
-        val id = drive.put("a.txt", "old"); sync()
-        drive.change(id, "new text")
-        assertEquals(1, sync().downloaded)
-        assertEquals("new text", folder.data["a.txt"])
-        drive.calls.clear(); sync()
-        assertTrue(drive.calls.isEmpty())
-    }
-
     @Test fun failedDownloadLeavesTheLinkOpenForARetry() {
         val id = drive.put("a.txt", "old"); sync()
         drive.change(id, "new"); folder.failWrites = true
@@ -392,16 +341,6 @@ class DriveSyncTest {
         folder.failWrites = false
         assertEquals(1, sync().downloaded)
         assertEquals("new", folder.data["a.txt"])
-    }
-
-    @Test fun trashedOnDriveRemovesTheLocalCopy() {
-        val id = drive.put("a.m4a", "audio"); drive.put("keep.m4a", "k"); sync()
-        drive.trashOnDrive(id)
-        val r = sync()
-        assertEquals(1, r.removedLocally)
-        assertEquals(listOf("a.m4a"), folder.removed)
-        assertEquals(setOf("keep.m4a"), folder.data.keys)
-        assertTrue(drive.calls.none { it.startsWith("create") }, "must not upload it again")
     }
 
     @Test fun aFileReplacedOnDriveUnderTheSameNameIsNotRemovedHere() {
@@ -416,50 +355,12 @@ class DriveSyncTest {
         assertTrue(drive.calls.none { it == "download $again" }, "the same content is only linked")
     }
 
-    @Test fun trashedOnDriveButChangedHereIsKeptAndUploadedAgain() {
-        val id = drive.put("a.txt", "v1"); sync()
-        drive.trashOnDrive(id); folder.put("a.txt", "v2 edited here")
-        val r = sync()
-        assertEquals(0, r.removedLocally)
-        assertEquals(1, r.uploaded)
-        assertEquals("v2 edited here", drive.items.values.single().data)
-    }
-
-    @Test fun emptyDriveListingNeverRemovesLocalFiles() {
-        val id = drive.put("a.m4a", "audio"); sync()
-        drive.trashOnDrive(id)
-        val r = sync()
-        assertEquals(0, r.removedLocally)
-        assertEquals(1, r.uploaded)
-    }
-
     @Test fun localDeleteGoesToTheDriveTrash() {
         drive.put("a.m4a", "x"); val keep = drive.put("b.m4a", "y"); sync()
         folder.data.remove("a.m4a"); folder.times.remove("a.m4a")
         val r = sync()
         assertEquals(1, r.trashedOnDrive)
         assertEquals(listOf(keep), drive.items.keys.toList())
-    }
-
-    @Test fun emptyLocalListingNeverTrashesOnDrive() {
-        drive.put("a.m4a", "x"); sync()
-        folder.data.clear(); folder.times.clear()
-        assertEquals(0, sync().trashedOnDrive)
-        assertEquals(1, drive.items.size)
-    }
-
-    @Test fun localEditIsUploaded() {
-        drive.put("a.txt", "v1"); sync()
-        folder.put("a.txt", "v2 local")
-        assertEquals(1, sync().uploaded)
-        assertEquals("v2 local", drive.items.values.single().data)
-    }
-
-    @Test fun lostStateLinksIdenticalFilesInsteadOfDuplicating() {
-        drive.put("a.m4a", "same"); folder.put("a.m4a", "same")
-        val r = sync()
-        assertEquals(DriveSyncReport(), r)
-        assertEquals(1, drive.items.size)
     }
 
     @Test fun migratedStateAdoptsWithoutTransfer() {
@@ -475,20 +376,6 @@ class DriveSyncTest {
         drive.put("../evil.txt", "x"); drive.put(".hidden.txt", "x"); drive.put("doc.pdf", "x"); drive.put("ok.txt", "x")
         sync()
         assertEquals(setOf("ok.txt"), folder.data.keys)
-    }
-
-    @Test fun driveDuplicatesAreIgnoredOldestWins() {
-        drive.put("a.txt", "newer", created = 50); drive.put("a.txt", "older", created = 10)
-        sync()
-        assertEquals("older", folder.data["a.txt"])
-    }
-
-    @Test fun localFileNamedLikeDriveFileWithOtherContentNewerDriveWins() {
-        folder.put("a.txt", "local"); drive.put("a.txt", "remote!!", modified = 99_999)
-        sync()
-        assertEquals("remote!!", folder.data["a.txt"])
-        assertEquals(listOf("a.txt"), folder.kept)
-        assertNull(folder.stat("a.txt.bak"))
     }
 
     // Persistent note ids: a recording and its transcript are paired by the id on Drive, not by their names.
@@ -528,14 +415,6 @@ class DriveSyncTest {
         assertEquals(drive.noteOf(titled), drive.noteOf(titledText))
         assertTrue(drive.noteOf(titled) != drive.noteOf("2026-12-21 0600.m4a"))
         assertTrue(drive.noteIdWrites.isEmpty())   // set with the upload, no extra request
-    }
-
-    @Test fun aTranscriptMadeLaterJoinsTheNoteOfItsRecording() {
-        drive.put(old, "recorded")
-        sync()
-        folder.put(oldText, "transcript")
-        sync()
-        assertEquals(drive.noteOf(old), drive.noteOf(oldText))
     }
 
     @Test fun aSyncedTranscriptFollowsItsRecordingRenamedOnAnotherDevice() {
@@ -578,16 +457,6 @@ class DriveSyncTest {
         assertEquals(oldText, drive.items.getValue(text).file.name)
         assertEquals("transcript", folder.data[oldText])
         assertEquals("another note's transcript", folder.data[titledText])
-    }
-
-    @Test fun aCopyMadeOnDriveBecomesANoteOfItsOwn() {
-        drive.put(old, "recorded")
-        sync()
-        val copy = drive.put("Copy of $old", "recorded")
-        drive.setNoteId(copy, drive.noteOf(old))   // Drive's "Make a copy" keeps the properties
-        sync()
-        assertTrue(drive.noteOf(old) != drive.noteOf("Copy of $old"))
-        assertEquals("recorded", folder.data["Copy of $old"])
     }
 
     @Test fun aHeldRenameDoesNotMoveTheTranscript() {

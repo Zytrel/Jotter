@@ -3,7 +3,6 @@ package app.jotter.core
 import java.time.LocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 // The naming rules both apps share (named or not, counters, times, titles, recording keys) are checked by the cases in
 // testdata/shared/note-naming.json (SharedCoreTest); these are the parts only the Android app has.
@@ -34,9 +33,7 @@ class NoteNamingTest {
         assertEquals("Spenden demo", TextTasks.fixCase("spenden demo", "spenden demo ohne jede großschreibung"))
     }
 
-    @Test fun heuristicAndCleanTitle() {
+    @Test fun heuristicTitleSkipsFillers() {
         assertEquals("Buy milk tomorrow", HeuristicTitle.generate("so I need to buy milk tomorrow. And more"))
-        assertEquals("My title", TextTasks.cleanTitle("Title: \"My title.\""))
-        assertNull(TextTasks.cleanTitle(" "))
     }
 }

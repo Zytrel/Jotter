@@ -120,6 +120,9 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
     /// <summary>A download ends when no data came for this long (see <see cref="CopyAsync"/>).</summary>
     public TimeSpan StallLimit { get; init; } = TimeSpan.FromMinutes(2);
 
+    /// <summary>The wait before a refused request is sent again; each further one is twice as long.</summary>
+    public TimeSpan RetryPause { get; init; } = TimeSpan.FromSeconds(1);
+
     /// <summary>
     /// How long the upload of a file of this size may take: ten minutes, and a minute more for every 2 MB (about 270 kbit/s still
     /// gets through). One fixed time cut a long recording off on a slow line, and every sync after it started over from the beginning.
@@ -162,7 +165,7 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
             }
             var retry = (code == 429 || code >= 500) && attempt < 3 && content == null;   // only requests without a body: a used body cannot be sent twice
             if (!retry) throw Error(code, body);
-            await Task.Delay(TimeSpan.FromSeconds(Math.Pow(2, attempt)), ct);
+            await Task.Delay(RetryPause * Math.Pow(2, attempt), ct);
         }
     }
 

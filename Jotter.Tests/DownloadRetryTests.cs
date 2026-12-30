@@ -18,10 +18,14 @@ public class DownloadRetryTests : IDisposable
     }
 
     /// <summary>Delivers the first bytes, then loses the connection.</summary>
-    sealed class Broken(byte[] bytes) : MemoryStream(bytes)
+    sealed class Broken(byte[] bytes, Action? lost = null) : MemoryStream(bytes)
     {
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
-            => Position < Length ? base.ReadAsync(buffer, ct) : throw new IOException("connection reset");
+        {
+            if (Position < Length) return base.ReadAsync(buffer, ct);
+            lost?.Invoke();
+            throw new IOException("connection reset");
+        }
     }
 
     static HttpResponseMessage Status(HttpStatusCode code) => new(code);
@@ -90,8 +94,9 @@ public class DownloadRetryTests : IDisposable
 
     [Fact] public async Task Cancel_ends_a_pause_at_once()
     {
-        using var cancel = new CancellationTokenSource(200);
-        var server = new Server((n, _) => n == 0 ? Ok(new Broken(File3[..1000]), File3.Length) : throw new InvalidOperationException("asked again"));
+        using var cancel = new CancellationTokenSource();
+        // The time runs from the lost connection on, so that a slow computer is not cancelled before the pause has begun.
+        var server = new Server((n, _) => n == 0 ? Ok(new Broken(File3[..1000], () => cancel.CancelAfter(200)), File3.Length) : throw new InvalidOperationException("asked again"));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Fetch(server, cancel.Token, [TimeSpan.FromMinutes(5)]));
         Assert.Empty(Directory.GetFiles(dir));
     }

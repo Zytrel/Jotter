@@ -167,10 +167,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
     }
     static bool LocalChanged(DriveSyncEntry e, string path) { var (l, t) = Stamp(path); return l != e.LocalLength || t != e.LocalWriteTicks; }
 
-    /// <summary>Is this local file on Drive as it is now, as far as the last sync knows?</summary>
-    public bool IsSynced(string path) => SyncedCheck()(path);
-
-    /// <summary>The same question for many files, with one read of what the last sync knows.</summary>
+    /// <summary>Is a local file on Drive as it is now, as far as the last sync knows? One read of that for any number of files.</summary>
     public Func<string, bool> SyncedCheck()
     {
         var known = LoadState().Files.Values.ToLookup(e => e.Name, FileNames.Comparer);
