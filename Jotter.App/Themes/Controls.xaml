@@ -185,6 +185,8 @@
 
   <Style TargetType="ComboBox">
     <Setter Property="Foreground" Value="{DynamicResource Text}"/>
+    <!-- No dotted Windows frame inside: the gold frame shows the focus. -->
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource FieldLine}"/>
     <Setter Property="MinHeight" Value="30"/>
     <Setter Property="Template">
@@ -206,8 +208,14 @@
             </ToggleButton>
             <ContentPresenter x:Name="Shown" Margin="8,3,26,3" VerticalAlignment="Center" HorizontalAlignment="Left" IsHitTestVisible="False"
                               Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
-            <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed" Margin="1,1,26,1" Padding="5,2" MinHeight="0" BorderThickness="0" Background="Transparent" BorderBrush="Transparent"
-                     IsReadOnly="{TemplateBinding IsReadOnly}"/>
+            <!-- A template of its own without a frame: the frame around the whole field shows the focus already. -->
+            <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed" Margin="1,1,26,1" Padding="6,3" MinHeight="0" IsReadOnly="{TemplateBinding IsReadOnly}">
+              <TextBox.Template>
+                <ControlTemplate TargetType="TextBox">
+                  <ScrollViewer x:Name="PART_ContentHost" Background="Transparent" Focusable="False" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                </ControlTemplate>
+              </TextBox.Template>
+            </TextBox>
             <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False">
               <local:DropDownFrame Fill="{DynamicResource Field}" Stroke="{DynamicResource Line}" IsOpen="{TemplateBinding IsDropDownOpen}"
                                    MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="{TemplateBinding MaxDropDownHeight}">

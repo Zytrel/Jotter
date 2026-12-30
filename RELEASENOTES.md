@@ -82,6 +82,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: a new long recording shows in the list while the filter ">2m" is on.
 - Android: an update no longer installs itself when automatic updates were switched off during its download.
 - Android: an open recording can still be played after it was processed or transcribed.
+- Windows: in the settings, the field for a model has a single frame while you type in it, no longer a second one inside.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 

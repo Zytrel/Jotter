@@ -236,11 +236,12 @@
       </Setter>
     </Style>
 
-    <!-- Add audio files: a little brother of the record button, a disc in a gold ring. As large as the filters beside it are high. -->
+    <!-- Add audio files: a little brother of the record button, a disc in a gold ring. A little less high than the filters beside it (26):
+         with its bright ring and shadow it looks as high as they do. "Modern" has higher filters, see ApplyLook. -->
     <Style x:Key="AddAudioButton" TargetType="Button">
       <Setter Property="Foreground" Value="{DynamicResource GoldSign}"/>
-      <Setter Property="Width" Value="26"/>
-      <Setter Property="Height" Value="26"/>
+      <Setter Property="Width" Value="24"/>
+      <Setter Property="Height" Value="24"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
@@ -695,7 +696,9 @@
           <DockPanel x:Name="ListHead" Margin="20,14,16,6" SizeChanged="ListHead_SizeChanged">
             <!-- A sound wave with a plus, the sign Android has too (ic_add_audio). -->
             <Button x:Name="AddAudioBtn" DockPanel.Dock="Right" Style="{StaticResource AddAudioButton}" Margin="6,0,0,0" Click="AddAudio_Click">
-              <Path x:Name="AddAudioShape" Stroke="{Binding Foreground, ElementName=AddAudioBtn}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M1,6.8 V9.5 M4.2,3.5 V12.8 M7.3,5.7 V10.6 M10.4,9 V11.2 M11.5,2.1 V6.7 M9.2,4.4 H13.8"/>
+              <Path x:Name="AddAudioShape" Stroke="{Binding Foreground, ElementName=AddAudioBtn}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M1,6.8 V9.5 M4.2,3.5 V12.8 M7.3,5.7 V10.6 M10.4,9 V11.2 M11.5,2.1 V6.7 M9.2,4.4 H13.8">
+                <Path.LayoutTransform><ScaleTransform ScaleX="0.92" ScaleY="0.92"/></Path.LayoutTransform>
+              </Path>
             </Button>
             <!-- The filters of the look "Modern": those of the look "Classic" in another shape. -->
             <WrapPanel x:Name="Chips" Margin="0,0,0,-7" Visibility="{DynamicResource ModernOnly}">

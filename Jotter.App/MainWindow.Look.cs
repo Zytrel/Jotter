@@ -25,7 +25,12 @@ public partial class MainWindow
         NotesList.ItemTemplate = modern ? (DataTemplate)FindResource("CardEntry") : classicList.Value.Entry;
         if (modern) NotesList.ItemContainerStyle = (Style)FindResource("CardRow"); else NotesList.ClearValue(ItemsControl.ItemContainerStyleProperty);
         NotesList.GroupStyle[0] = new GroupStyle { HeaderTemplate = modern ? (DataTemplate)FindResource("CardHeading") : classicList.Value.Heading };
+        // On the middle line of the first row of filters, which is 28 high in "Modern".
         AddAudioBtn.VerticalAlignment = modern ? VerticalAlignment.Top : VerticalAlignment.Center;
+        AddAudioBtn.Margin = new Thickness(6, modern ? 1 : 0, 0, 0);
+        AddAudioBtn.Width = AddAudioBtn.Height = modern ? 26 : 24;
+        var sign = modern ? 1 : 0.92;
+        AddAudioShape.LayoutTransform = new System.Windows.Media.ScaleTransform(sign, sign);
         ListHead.Margin = modern ? new Thickness(16, 6, 16, 0) : new Thickness(20, 14, 16, 6);
 
         RecordBtn.Style = (Style)FindResource(modern ? "RecordPill" : "GoldRoundButton");

@@ -82,6 +82,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: Eine neue lange Aufnahme erscheint auch bei eingeschaltetem Filter „>2m“ in der Liste.
 - Android: Ein Update installiert sich nicht mehr von selbst, wenn automatische Updates während des Downloads ausgeschaltet wurden.
 - Android: Eine geöffnete Aufnahme lässt sich weiter abspielen, wenn sie inzwischen bearbeitet oder transkribiert wurde.
+- Windows: In den Einstellungen hat das Feld für ein Modell beim Tippen nur noch einen Rahmen, keinen zweiten mehr im Inneren.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 
