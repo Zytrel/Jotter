@@ -10,7 +10,6 @@ import app.jotter.core.AppColors
 import app.jotter.core.BackupPrune
 import app.jotter.core.CloudChoice
 import app.jotter.core.CloudUse
-import app.jotter.core.SpeechWay
 import app.jotter.speech.LocalSpeech
 
 data class JotterSettings(
@@ -20,7 +19,7 @@ data class JotterSettings(
     val useCloud: Boolean = false,
     /** Transcribe on this phone with the speech model. */
     val onDevice: Boolean = false,
-    /** Only recordings of two minutes or more go to the cloud service, whichever of the two ways is chosen (see [CloudUse]). */
+    /** With [onDevice]: recordings of two minutes or more go to the cloud service (see [CloudUse]). */
     val cloudLong: Boolean = false,
     /** A cloud service writes the titles, also of recordings transcribed on the phone; off = rule-based titles only. */
     val cloudTitles: Boolean = false,
@@ -128,7 +127,10 @@ data class JotterSettings(
     val folderSet get() = folderUri.isNotEmpty()
 
     /** What goes to which cloud service. */
-    val cloud get() = CloudUse(if (onDevice) SpeechWay.Phone else if (useCloud) SpeechWay.Cloud else SpeechWay.None, cloudLong, cloudTitles, provider, textProvider)
+    val cloud get() = CloudUse(CloudUse.way(onDevice, useCloud), cloudLong, cloudTitles, provider, textProvider)
+
+    /** The live preview belongs to the transcription on the phone: only there it can be switched on and off. */
+    val previews get() = livePreview && cloud.phoneSpeech
 
     /** Originals go to Drive (and come from there) only when they are kept here too. */
     val keepsOriginalsInDrive get() = backupOriginals && originalsInDrive
@@ -187,8 +189,8 @@ class SettingsStore(private val context: Context) {
     private fun load(cloud: CloudChoice) = JotterSettings(
         folderUri = prefs.getString("folderUri", "").orEmpty().ifEmpty { AppStorage.uri(context) },
         useCloud = prefs.getBoolean("useCloud", false),
-        onDevice = prefs.getBoolean("onDevice", false),
-        cloudLong = prefs.getBoolean("cloudLong", false) && LocalSpeech.supported,   // the short ones need the speech model
+        onDevice = CloudUse.onDevice(prefs.getBoolean("onDevice", false), prefs.getBoolean("useCloud", false), longBefore = prefs.getBoolean("cloudLong", false) && LocalSpeech.supported),
+        cloudLong = (storedSwitch("phoneCloudLong") ?: prefs.getBoolean("cloudLong", false)) && LocalSpeech.supported,   // the short ones need the speech model
         cloudTitles = CloudUse.titles(storedSwitch("cloudTitles"), prefs.getBoolean("useCloud", false), storedSwitch("aiTitles")),
         livePreview = prefs.getBoolean("livePreview", false),
         previewLanguage = prefs.getString("previewLanguage", "auto") ?: "auto",
@@ -260,7 +262,8 @@ class SettingsStore(private val context: Context) {
             .putString("folderUri", s.folderUri)
             .putBoolean("useCloud", s.useCloud)
             .putBoolean("onDevice", s.onDevice)
-            .putBoolean("cloudLong", s.cloudLong)
+            .putBoolean("phoneCloudLong", s.cloudLong)
+            .remove("cloudLong")   // the same switch while it also stood below the cloud service
             .putBoolean("cloudTitles", s.cloudTitles)
             .remove("aiTitles")   // "Titles from the provider" until 1.3.0
             .putBoolean("livePreview", s.livePreview)

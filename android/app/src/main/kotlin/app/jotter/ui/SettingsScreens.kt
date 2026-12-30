@@ -489,10 +489,9 @@ fun CloudSettings(state: UiState, vm: MainViewModel) {
             OnPhoneSettings(state, vm)
             if (use.longOnly && !state.speech.installed && state.speech.percent == null) Problem(stringResource(R.string.cloud_long_no_model))
         }
-        SectionLabel(stringResource(R.string.way_cloud))
-        if (LocalSpeech.supported) SwitchRow(stringResource(R.string.cloud_long), s.cloudLong, stringResource(R.string.cloud_long_note)) { v -> vm.updateSettings { it.copy(cloudLong = v) } }
+        SectionLabel(stringResource(R.string.cloud_section))
+        if (use.phoneSpeech) SwitchRow(stringResource(R.string.cloud_long), s.cloudLong, stringResource(R.string.cloud_long_note)) { v -> vm.updateSettings { it.copy(cloudLong = v) } }
         if (use.cloudSpeech) {
-            if (!use.longOnly) Note(R.string.cloud_note)
             Choice(
                 stringResource(R.string.cloud_transcription), s.provider.id,
                 ApiProvider.entries.filter { it.transcribes }.map { it.id to it.displayName },

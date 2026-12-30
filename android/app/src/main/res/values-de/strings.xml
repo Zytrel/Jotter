@@ -22,7 +22,7 @@
     <string name="cancel">Abbrechen</string>
     <string name="folder_not_set">Nicht gesetzt</string>
     <string name="key_rejected">%1$s hat diesen Schlüssel abgelehnt.</string>
-    <string name="cloud_note">Das Audio geht zum Transkribieren an den Anbieter.</string>
+    <string name="cloud_section">Clouddienst</string>
     <string name="cloud_transcription">Transkription</string>
     <string name="cloud_titles">Titel</string>
     <string name="titles_key_missing">Noch kein API-Schlüssel für %1$s. Aufnahmen bekommen einfache Titel, bis du unten einen hinterlegst.</string>
@@ -64,7 +64,7 @@
     <string name="lang_en">Englisch</string>
     <string name="lang_de">Deutsch</string>
     <string name="cloud_titles_switch">Cloud für Titel nutzen</string>
-    <string name="cloud_titles_note">Ein Anbieter bekommt den Text und schlägt einen Titel vor, auch bei Aufnahmen, die auf dem Handy transkribiert werden. Aus: einfache Titel.</string>
+    <string name="cloud_titles_note">Ein Anbieter bekommt den Text und schlägt einen Titel vor. Aus: einfache Titel.</string>
     <string name="cloud_long">Cloud nur für lange Aufnahmen (&gt;2m) nutzen</string>
     <string name="cloud_long_note">Audio ab 2 Minuten geht an den Anbieter. Kürzere Aufnahmen werden auf diesem Handy transkribiert.</string>
     <string name="cloud_long_no_key">Noch kein API-Schlüssel für %1$s. Bis du einen hinterlegst, werden auch lange Aufnahmen auf diesem Handy transkribiert.</string>
@@ -475,8 +475,8 @@
     <string name="welcome_background">Im Hintergrund weiterladen</string>
     <string name="way_phone">Auf dem Handy</string>
     <string name="way_phone_note">Privat und ohne Konto. Lädt einmalig rund 670 MB.</string>
-    <string name="way_cloud">Clouddienst</string>
-    <string name="way_cloud_note">Audio geht an den Anbieter; braucht einen API-Schlüssel.</string>
+    <string name="way_cloud">Nur Cloud</string>
+    <string name="way_cloud_note">Alles Audio geht an den Anbieter; braucht einen API-Schlüssel.</string>
     <string name="way_long">Auf dem Handy, Cloud ab 2 Minuten</string>
     <string name="way_none">Aus</string>
     <string name="way_none_note">Nur aufnehmen.</string>

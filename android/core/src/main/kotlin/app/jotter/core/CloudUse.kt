@@ -7,8 +7,8 @@ enum class SpeechWay { Phone, Cloud, None }
 enum class SpeechRoute { Phone, Cloud, Wait }
 
 /**
- * What the settings send to cloud services, and to which ones. "Use Cloud for long recordings (>2m) only" ([longChosen]) decides
- * alone when it is on, whichever [way] is chosen: the long ones go to [provider], the others to the speech model on the phone.
+ * What the settings send to cloud services, and to which ones. "Use Cloud for long recordings (>2m) only" ([longChosen]) belongs to
+ * "On the phone": the long ones go to [provider], the others to the speech model. With "Cloud only" all of them go there.
  * [titlesChosen] is "Use Cloud for Titles". Jotter.Core CloudUse has the same rule (cases in testdata/shared/cloud-use.json).
  */
 data class CloudUse(
@@ -18,11 +18,11 @@ data class CloudUse(
     val provider: ApiProvider,
     val textProvider: ApiProvider,
 ) {
-    val longOnly get() = longChosen && way != SpeechWay.None
+    val longOnly get() = longChosen && way == SpeechWay.Phone
     val titles get() = titlesChosen && way != SpeechWay.None
     /** At least some recordings are transcribed by the service, or on the phone. */
     val cloudSpeech get() = longOnly || way == SpeechWay.Cloud
-    val phoneSpeech get() = longOnly || way == SpeechWay.Phone
+    val phoneSpeech get() = way == SpeechWay.Phone
 
     /** The providers that need a key with these settings, each once: first the one that transcribes. */
     val providers get() = listOfNotNull(provider.takeIf { cloudSpeech }, textProvider.takeIf { titles }).distinct()
@@ -41,6 +41,15 @@ data class CloudUse(
     }
 
     companion object {
+        /** The way that is stored as two switches. */
+        fun way(onDevice: Boolean, useCloud: Boolean) = if (onDevice) SpeechWay.Phone else if (useCloud) SpeechWay.Cloud else SpeechWay.None
+
+        /**
+         * Whether "On the phone" is chosen, as stored. [longBefore] is the switch for long recordings from when it also stood below
+         * the cloud service: with both on, the short ones were transcribed on the phone, which is "On the phone" now.
+         */
+        fun onDevice(stored: Boolean, useCloud: Boolean, longBefore: Boolean) = stored || (useCloud && longBefore)
+
         /** A recording of unknown length does not count as long: its audio stays on the phone. */
         fun goesOnline(online: Boolean, longOnly: Boolean, durationMs: Long?) = if (longOnly) NoteFilter.isLong(durationMs) else online
 

@@ -20,17 +20,31 @@ class CloudUseTest {
     }
 
     @Test fun theLengthDecidesWhereARecordingGoes() {
-        for (way in listOf(SpeechWay.Phone, SpeechWay.Cloud)) {
-            val s = use(way, long = true)
-            assertTrue(s.cloudSpeech && s.phoneSpeech)
-            assertEquals(SpeechRoute.Cloud, s.route(120_000, cloudReady = true, phoneReady = true))
-            assertEquals(SpeechRoute.Phone, s.route(119_999, cloudReady = true, phoneReady = true))
-            assertEquals(SpeechRoute.Phone, s.route(null, cloudReady = true, phoneReady = true))
-            // Without a key the long one stays on the phone; without the model the short one waits and is never sent.
-            assertEquals(SpeechRoute.Phone, s.route(600_000, cloudReady = false, phoneReady = true))
-            assertEquals(SpeechRoute.Wait, s.route(600_000, cloudReady = false, phoneReady = false))
-            assertEquals(SpeechRoute.Wait, s.route(5_000, cloudReady = true, phoneReady = false))
+        val s = use(SpeechWay.Phone, long = true)
+        assertTrue(s.cloudSpeech && s.phoneSpeech)
+        assertEquals(SpeechRoute.Cloud, s.route(120_000, cloudReady = true, phoneReady = true))
+        assertEquals(SpeechRoute.Phone, s.route(119_999, cloudReady = true, phoneReady = true))
+        assertEquals(SpeechRoute.Phone, s.route(null, cloudReady = true, phoneReady = true))
+        // Without a key the long one stays on the phone; without the model the short one waits and is never sent.
+        assertEquals(SpeechRoute.Phone, s.route(600_000, cloudReady = false, phoneReady = true))
+        assertEquals(SpeechRoute.Wait, s.route(600_000, cloudReady = false, phoneReady = false))
+        assertEquals(SpeechRoute.Wait, s.route(5_000, cloudReady = true, phoneReady = false))
+    }
+
+    @Test fun cloudOnlySendsEveryRecording() {
+        val s = use(SpeechWay.Cloud, long = true)   // the switch of the other way stays stored, but does not count
+        assertFalse(s.longOnly || s.phoneSpeech)
+        for (ms in listOf(5_000L, 600_000L, null)) {
+            assertEquals(SpeechRoute.Cloud, s.route(ms, cloudReady = true, phoneReady = true))
+            assertEquals(SpeechRoute.Wait, s.route(ms, cloudReady = false, phoneReady = true))
         }
+    }
+
+    @Test fun theCloudServiceForLongOnesIsOnThePhoneNow() {
+        assertTrue(CloudUse.onDevice(stored = false, useCloud = true, longBefore = true))
+        assertFalse(CloudUse.onDevice(stored = false, useCloud = true, longBefore = false))
+        assertFalse(CloudUse.onDevice(stored = false, useCloud = false, longBefore = true))   // off stays off
+        assertTrue(CloudUse.onDevice(stored = true, useCloud = false, longBefore = false))
     }
 
     @Test fun withoutTheOptionTheWayDecides() {

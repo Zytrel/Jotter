@@ -49,6 +49,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 - Windows: in the tray, recordings are now always transcribed when an online service does it. The audio processing follows when you open the window. The tray option only decides about the local model and is now called "Stay active in the tray (keep transcribing with local model)".
 - Android: the transcription settings show every provider that needs an API key with the current settings, instead of a menu to choose one.
+- Android: the choice "Cloud service" is now "Cloud only" (Settings, Transcription) and no longer shows the options for transcription on the phone. The live preview and "Use Cloud for long recordings (>2m) only" belong to "On the phone"; whoever had the latter on with the cloud service is moved there.
 - Windows: a new installation starts with one page: how recordings become text, and an audio folder that is already filled in (Documents\Jotter). By Fabloan.
 - Windows: the record button only shows while a microphone is connected. It comes and goes by itself when you plug one in or out.
 - Android: new installations keep recordings in the app's own storage, so no folder has to be chosen. A chosen folder stays, and its recordings can be moved into the app. By Fabloan.
