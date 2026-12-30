@@ -267,7 +267,7 @@ public class RetranscribeTests : IDisposable
         var p = new NoteProcessor(new Audio(), new Tr("Brand new transcript."), new HeuristicTitleGenerator());
         Assert.Equal("Brand new transcript.", await p.RetranscribeAsync(a));
         Assert.Equal("Brand new transcript.", File.ReadAllText(Path.ChangeExtension(a, ".txt")));
-        Assert.True(File.Exists(a));
+        Assert.Equal([a, Path.ChangeExtension(a, ".txt")], Directory.GetFiles(dir).OrderBy(f => f.EndsWith(".txt")));
     }
 
     [Fact] public async Task EmptyResultKeepsOldTranscript()
@@ -277,14 +277,6 @@ public class RetranscribeTests : IDisposable
         var p = new NoteProcessor(new Audio(), new Tr(""), new HeuristicTitleGenerator());
         await Assert.ThrowsAsync<NoSpeechException>(() => p.RetranscribeAsync(a));
         Assert.Equal("old", File.ReadAllText(Path.ChangeExtension(a, ".txt")));
-    }
-
-    [Fact] public async Task RetranscribeNeverRenames()
-    {
-        var a = Path.Combine(dir, "2026-12-03 0505 - Old.m4a"); File.WriteAllText(a, "x");
-        var p = new NoteProcessor(new Audio(), new Tr("Completely different content here."), new HeuristicTitleGenerator());
-        await p.RetranscribeAsync(a);
-        Assert.Equal([a, Path.ChangeExtension(a, ".txt")], Directory.GetFiles(dir).OrderBy(f => f.EndsWith(".txt")));
     }
 }
 

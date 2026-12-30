@@ -854,6 +854,21 @@
       }
     },
     {
+      "case": "a copy made on Drive later becomes a note of its own",
+      "why": "Drive's \"Make a copy\" keeps the properties, so the copy arrives with the note id of a note that is synced already",
+      "steps": [
+        {"drive": "put", "name": "2026-12-21 0503.m4a", "content": "recorded", "noteId": "N1"},
+        {"sync": "A"},
+        {"drive": "put", "name": "Copy of 2026-12-21 0503.m4a", "content": "recorded", "noteId": "N1"},
+        {"sync": "A"}
+      ],
+      "expect": {
+        "drive": {"2026-12-21 0503.m4a": "recorded", "Copy of 2026-12-21 0503.m4a": "recorded"},
+        "local": {"A": {"2026-12-21 0503.m4a": "recorded", "Copy of 2026-12-21 0503.m4a": "recorded"}},
+        "notes": [["2026-12-21 0503.m4a"], ["Copy of 2026-12-21 0503.m4a"]]
+      }
+    },
+    {
       "case": "two notes of one name on Drive both come down under their own names",
       "steps": [
         {"drive": "put", "name": "2026-12-21 0503 - Test.m4a", "content": "first recording", "noteId": "N1"},

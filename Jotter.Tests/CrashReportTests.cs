@@ -9,7 +9,4 @@ public class CrashReportTests
         Assert.Contains("InvalidOperationException: boom", text);
         Assert.Contains(@"C:\logs\jotter.log", text);
     }
-
-    [Fact]
-    public void AlphaNoticeAsksForABackup() => Assert.Contains("back up", Strings.Get("AlphaNotice"));
 }

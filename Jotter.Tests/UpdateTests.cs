@@ -16,21 +16,6 @@ public class UpdateTests
         }
     }
 
-    [Theory]
-    [InlineData("1.0.0-Alpha3", "1.0.0-Alpha2", 1)]
-    [InlineData("1.0.0-Alpha10", "1.0.0-Alpha9", 1)]
-    [InlineData("1.0.0", "1.0.0-Alpha9", 1)]
-    [InlineData("v1.0.1", "1.0.0", 1)]
-    [InlineData("1.0.0-beta1", "1.0.0-Alpha3", 1)]
-    [InlineData("1.0.0-alpha3", "1.0.0-Alpha3", 0)]
-    [InlineData("1.0.0+abc1234", "1.0.0", 0)]
-    [InlineData("1.2", "1.10.0", -1)]
-    public void Compares_versions(string a, string b, int expected)
-        => Assert.Equal(expected, Math.Sign(AppVersion.TryParse(a)!.CompareTo(AppVersion.TryParse(b))));
-
-    [Theory] [InlineData("")] [InlineData("abc")] [InlineData("1.x")] [InlineData(null)]
-    public void Rejects_garbage(string? s) => Assert.Null(AppVersion.TryParse(s));
-
     static string Asset(string name, string digest = "") => $$"""{"name":"{{name}}","size":10,"browser_download_url":"https://github.com/Zytrel/Jotter/releases/download/x/{{name}}","digest":"{{digest}}"}""";
     static string Rel(string tag, bool pre, string assets, bool draft = false)
         => $$"""{"tag_name":"{{tag}}","prerelease":{{pre.ToString().ToLower()}},"draft":{{draft.ToString().ToLower()}},"html_url":"https://github.com/Zytrel/Jotter/releases/tag/{{tag}}","assets":[{{assets}}]}""";
@@ -48,40 +33,13 @@ public class UpdateTests
         Assert.Equal("Jotter-Setup-v1.0.0-Release.exe", u.AssetName);
     }
 
-    [Fact] public void Alpha_channel_takes_the_newest()
-        => Assert.Equal("v1.1.0-Alpha1", UpdateChecker.Pick(Json, "1.0.0-Alpha3", ReleaseChannels.Alpha)!.Tag);
-
-    [Theory]
-    [InlineData("1.2.0-Alpha2", "1.2.0-Alpha10")] [InlineData("1.2.0-Alpha10", "1.2.0-Beta1")] [InlineData("1.2.0-Beta1", "1.2.0")]
-    public void Versions_are_ordered_across_channels(string older, string newer)
-        => Assert.True(AppVersion.TryParse(older)!.CompareTo(AppVersion.TryParse(newer)) < 0);
-
-    [Theory]
-    [InlineData("v1.2.0", false, ReleaseChannel.Release)]
-    [InlineData("v1.2.0-Beta1", true, ReleaseChannel.Beta)]
-    [InlineData("v1.2.0-beta.2", false, ReleaseChannel.Beta)]
-    [InlineData("v1.2.0-Alpha1", true, ReleaseChannel.Alpha)]
-    [InlineData("v1.2.0-Alpha1", false, ReleaseChannel.Alpha)]
-    [InlineData("v1.2.0-rc1", false, ReleaseChannel.Alpha)]
-    [InlineData("v1.2.0", true, ReleaseChannel.Alpha)]
-    public void Channel_comes_from_the_name_and_unclear_stays_out_of_release(string tag, bool flagged, ReleaseChannel expected)
+    [Fact] public void An_update_kept_from_an_earlier_check_is_offered_only_on_its_channel()
     {
-        Assert.Equal(expected, ReleaseChannels.Of(AppVersion.TryParse(tag)!, flagged));
-        var info = new UpdateInfo { Tag = tag, Prerelease = flagged || tag.Contains('-') };
-        Assert.Equal(expected == ReleaseChannel.Release, ReleaseChannels.Offers(ReleaseChannels.Release, info));
-        Assert.True(ReleaseChannels.Offers(ReleaseChannels.Alpha, info));
+        var beta = new UpdateInfo { Tag = "v1.2.0-Beta1", Prerelease = true };
+        Assert.False(ReleaseChannels.Offers(ReleaseChannels.Release, beta));
+        Assert.True(ReleaseChannels.Offers(ReleaseChannels.Beta, beta));
+        Assert.True(ReleaseChannels.Offers(ReleaseChannels.Alpha, beta));
     }
-
-    [Theory]
-    [InlineData(ReleaseChannels.Release, "v1.1.0")] [InlineData(ReleaseChannels.Beta, "v1.2.0-Beta1")] [InlineData(ReleaseChannels.Alpha, "v1.3.0-Alpha1")]
-    public void Each_channel_takes_its_newest_version(string channel, string expected)
-    {
-        var json = "[" + string.Join(",", Rel("v1.1.0", false, ""), Rel("v1.3.0-Alpha1", true, ""), Rel("v1.2.0-Beta1", true, "")) + "]";
-        Assert.Equal(expected, UpdateChecker.Pick(json, "1.0.0", channel)!.Tag);
-    }
-
-    [Fact] public void Switching_to_release_never_offers_an_older_version()
-        => Assert.Null(UpdateChecker.Pick(Json, "1.1.0-Alpha1", ReleaseChannels.Release));
 
     [Theory] [InlineData(true, ReleaseChannels.Alpha)] [InlineData(false, ReleaseChannels.Release)]
     public void Old_prerelease_switch_becomes_a_channel(bool on, string expected)

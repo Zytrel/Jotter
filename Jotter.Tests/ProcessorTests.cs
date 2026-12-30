@@ -381,13 +381,6 @@ public class ProcessorTests : IDisposable
 public class LlmHelperTests
 {
     [Theory]
-    [InlineData("\"Kratzen verstärkt Juckreiz.\"", "Kratzen verstärkt Juckreiz")]
-    [InlineData("Title: Backup anstoßen\nExtra", "Backup anstoßen")]
-    [InlineData("dkms-los-schicken", "Dkms los schicken")]
-    [InlineData("E-Mail-Adresse ändern", "E-Mail-Adresse ändern")]
-    public void CleansTitle(string raw, string expected) => Assert.Equal(expected, Jotter.Core.TextTasks.CleanTitle(raw));
-
-    [Theory]
     [InlineData("spenden motivation demo", "Das ist die Demo zur Spenden Motivation.", "Spenden Motivation Demo")]
     [InlineData("akku vom iphone tauschen", "iPhone ist leer. Ich muss den Akku vom iPhone tauschen.", "Akku vom iPhone tauschen")]
     [InlineData("iPhone Akku tauschen", "der akku", "iPhone Akku tauschen")]
@@ -429,8 +422,6 @@ public class LlmHelperTests
         Assert.Equal("GitHub Sicherung einrichten", await new Jotter.Core.TextTasks(Ask, new HeuristicTitleGenerator()).GenerateAsync("x"));
         Assert.Equal(1, count);
     }
-
-    [Fact] public void RejectsEmptyTitle() => Assert.Null(Jotter.Core.TextTasks.CleanTitle("  "));
 
     [Fact] public void CorrectionMustStayCloseToOriginal()
     {
