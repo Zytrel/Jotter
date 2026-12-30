@@ -103,8 +103,8 @@ class WatchCopies(private val context: Context) {
         else it
     }
 
-    /** The recordings were moved to another folder under their names. */
-    fun folderMoved(from: String, to: String) = change({ it.folder == from }) { it.copy(folder = to, stamp = "", textStamp = "") }
+    /** The recordings were moved to another folder under their names, except those in [left]: that name is another recording there. */
+    fun folderMoved(from: String, to: String, left: Set<String>) = change({ it.folder == from && it.name !in left }) { it.copy(folder = to, stamp = "", textStamp = "") }
 
     /** The file [key] is not the one an entry without a folder came from. */
     fun missed(id: String, key: String) = update(id) { it.copy(miss = key) }

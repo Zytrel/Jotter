@@ -377,7 +377,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // A recording that only now reaches the folder has to go to Drive, also when this refresh was asked to leave the sync out.
                 if (withContext(Dispatchers.IO) { runCatching { app.jotter.data.WearInbox(getApplication()).run { recoverRecordings(); flush(store) } } }.getOrDefault(false)) arrived = true
                 readNotes(store)
-                withContext(Dispatchers.IO) { unread.sync(s.folderUri, all.map { it.baseName }) }
+                // Another folder was chosen meanwhile: [all] is not what this store holds, so nothing may be done with it here.
+                if (allFolder != store.treeUri) { if (process) rerun = true else rerunList = true; return@withLock }
+                syncUnread()
                 publish(all)
                 // The clean-ups come after the list: they touch only the trash and the backup folders, and at the start of the
                 // app the list should not wait for them.
@@ -400,7 +402,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val removed = withContext(Dispatchers.IO) { runCatching { app.jotter.data.OldCleaner.run(getApplication(), store, s, drive.recordedDates()) }.getOrDefault(0) }
                     if (removed > 0) {
                         readNotes(store)
-                        withContext(Dispatchers.IO) { unread.sync(s.folderUri, all.map { it.baseName }) }
+                        syncUnread()
                         publish(all)
                         watchSync()   // the copies a watch kept go too
                     }
@@ -412,10 +414,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // A recording that is stored while this run is busy shows in the list at once (see [look]), but belongs to the next
                 // run: here it would get its title without its audio having been processed.
                 val scope = RunScope(all.map { it.baseName })
-                if (process && autoProcess(store, leave)) worked = true
+                if (process && allFolder == store.treeUri && autoProcess(store, leave)) worked = true
                 if (process && _state.value.canTranscribe) {
                     silent.keepOnly(all)
-                    fun pending() = all.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && !knownSilent(it) }
+                    fun pending() = if (allFolder != store.treeUri) emptyList() else all.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && !knownSilent(it) }
                     // A recording that went to Drive unfinished (the service was away then) may have got its title and transcript from
                     // another device meanwhile: look there first, so it is neither transcribed a second time nor left with two names.
                     if (drive.enabled && pending().isNotEmpty()) {
@@ -571,7 +573,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         failure?.let { WearProcessWorker.retryLater(getApplication(), it) }   // the service is only away for the moment
         _state.update { it.copy(status = Status.Idle) }
         readNotes(store)
-        withContext(Dispatchers.IO) { unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
+        syncUnread()
         publish(all)
         return true
     }
@@ -604,6 +606,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(processingKey = null) }
         }
         return null
+    }
+
+    /** Notes which recordings are new. Never the names of one folder for another: all of that one's would lose or get their dots. */
+    private suspend fun syncUnread() {
+        val folder = allFolder
+        if (folder.isEmpty() || folder != _state.value.settings.folderUri) return
+        val names = all.map { it.baseName }
+        withContext(Dispatchers.IO) { unread.sync(folder, names) }
     }
 
     private suspend fun readNotes(store: NoteStore) {
@@ -956,7 +966,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (_state.value.selectedKey == key) select(null)
                 readNotes(store)
-                withContext(Dispatchers.IO) { unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
+                syncUnread()
                 publish(all)
                 if (failure == null) watchSync()   // the copy a watch kept goes too
                 driveSync()
@@ -974,7 +984,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * in which [undoDelete] keeps it. A question before deleting comes before this.
      */
     fun deleteWithUndo(key: String) {
-        if (allFolder != _state.value.settings.folderUri) return
+        // The list on screen, which at the start is still the kept one of this folder ([showKeptList]).
+        if (_state.value.listedFolder != _state.value.settings.folderUri) return
         if (stars.isStarred(key)) { showStarredHint(); return }
         if (key in _state.value.hidden) return   // a second tap on the bin
         commitDelete()
@@ -1020,7 +1031,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val failed = results.firstNotNullOfOrNull { it.exceptionOrNull() }
             if (added.isNotEmpty()) {
                 readNotes(store)
-                withContext(Dispatchers.IO) { unread.sync(_state.value.settings.folderUri, all.map { it.baseName }) }
+                syncUnread()
                 publish(all)
                 added.singleOrNull()?.let { launch.value = Launch.Open(it) }
             }
@@ -1209,11 +1220,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // files go. Were they moved one by one, a Drive sync in between would take them for deleted. After a failure
                 // before the change the old folder is as it was.
                 runCatching {
-                    withContext(Dispatchers.IO) { app.jotter.data.FolderMove.copy(getApplication(), from, to) }
+                    val left = withContext(Dispatchers.IO) { app.jotter.data.FolderMove.copy(getApplication(), from, to) }
                     if (_state.value.settings.folderUri == from) {
                         withContext(Dispatchers.IO) {
                             unread.folderMoved(from, to)
-                            app.jotter.data.WatchCopies(getApplication()).folderMoved(from, to)
+                            app.jotter.data.WatchCopies(getApplication()).folderMoved(from, to, left)
                         }
                         updateSettings { it.copy(folderUri = to) }
                     }
