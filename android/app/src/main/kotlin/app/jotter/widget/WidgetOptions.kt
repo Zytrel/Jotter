@@ -33,8 +33,8 @@ enum class ButtonColor(val id: String) {
 
 /** The themes of the app, for each widget on its own. System follows the phone; Custom follows the app until colors were set here. */
 enum class WidgetTheme(val id: String) {
-    System(AppTheme.SYSTEM), Light(AppTheme.LIGHT), Dark(AppTheme.DARK), Custom(AppTheme.CUSTOM),
-    Ink(AppTheme.INK), Aurora(AppTheme.AURORA), Sunset(AppTheme.SUNSET), Paper(AppTheme.PAPER);
+    System(AppTheme.SYSTEM), Light(AppTheme.LIGHT), Dark(AppTheme.DARK),
+    Ink(AppTheme.INK), Aurora(AppTheme.AURORA), Sunset(AppTheme.SUNSET), Sage(AppTheme.SAGE), Custom(AppTheme.CUSTOM);
 
     companion object {
         fun fromId(id: String?) = entries.firstOrNull { it.id == id } ?: System

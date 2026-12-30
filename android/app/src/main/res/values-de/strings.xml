@@ -411,7 +411,7 @@
     <string name="theme_ink">Tinte</string>
     <string name="theme_aurora">Polarlicht</string>
     <string name="theme_sunset">Abendrot</string>
-    <string name="theme_paper">Papier</string>
+    <string name="theme_sage">Salbei</string>
     <string name="theme_custom_note">Texte, Karten und Linien passen sich dem Hintergrund an. Eine Farbe, die darauf kaum zu sehen wäre, wird von selbst heller oder dunkler.</string>
     <string name="primary_color">Primärfarbe</string>
     <string name="primary_color_note">Knöpfe, Schalter, aktive Filter, Links</string>

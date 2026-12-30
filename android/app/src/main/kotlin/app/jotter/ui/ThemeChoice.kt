@@ -48,9 +48,9 @@ fun ThemeChoice(selected: String, own: AppColors, onSelect: (String) -> Unit) {
 
 private val Themes = listOf(
     AppTheme.SYSTEM to R.string.theme_system, AppTheme.LIGHT to R.string.theme_light,
-    AppTheme.DARK to R.string.theme_dark, AppTheme.CUSTOM to R.string.theme_custom,
-    AppTheme.INK to R.string.theme_ink, AppTheme.AURORA to R.string.theme_aurora,
-    AppTheme.SUNSET to R.string.theme_sunset, AppTheme.PAPER to R.string.theme_paper,
+    AppTheme.DARK to R.string.theme_dark, AppTheme.INK to R.string.theme_ink,
+    AppTheme.AURORA to R.string.theme_aurora, AppTheme.SUNSET to R.string.theme_sunset,
+    AppTheme.SAGE to R.string.theme_sage, AppTheme.CUSTOM to R.string.theme_custom,
 )
 
 /** The chosen one has a rim in its own color. */
