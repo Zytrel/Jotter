@@ -171,11 +171,10 @@ data class UiState(
 
 /** How long a deleted recording can be brought back with "Undo". */
 private const val UNDO_MS = 4000L
-private const val PREVIEW_CHARS = 120
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Transcript beginnings by recording, each with the state of the file it was read from. */
-    private val previews = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
+    private val previews = mutableMapOf<String, Pair<String, String>>()
 
     private val settingsStore = SettingsStore(app)
     private val secrets = SecretStore(app)
@@ -333,16 +332,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             starred = stars.isStarred(baseName),
             preview = previews[baseName]?.second.orEmpty(),
         )
-    }
-
-    /** Reads the beginnings of the transcripts that changed. */
-    private fun readPreviews(store: NoteStore, notes: List<Note>) {
-        for (note in notes) {
-            if (note.transcript == null) { previews.remove(note.baseName); continue }
-            if (previews[note.baseName]?.first == note.transcriptStamp) continue
-            val text = runCatching { store.readTranscript(note) }.getOrNull() ?: continue
-            previews[note.baseName] = note.transcriptStamp to text.trim().replace(Regex("\\s+"), " ").take(PREVIEW_CHARS)
-        }
     }
 
     private fun store(): NoteStore? {
@@ -634,7 +623,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * that has just appeared vanish again for a moment.
      */
     private fun take(store: NoteStore, notes: List<Note>, started: Int): Boolean {
+        if (store.treeUri != _state.value.settings.folderUri) return false
         if (started < readShown && allFolder == store.treeUri) return false
+        if (allFolder != store.treeUri) previews.clear()
+        if (previews.isNotEmpty()) {
+            val stamps = notes.associate { it.baseName to it.transcriptStamp }
+            previews.entries.removeAll { (name, preview) -> stamps[name] != preview.first }
+        }
         readShown = started
         all = notes
         allFolder = store.treeUri
@@ -659,10 +654,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             // Only the modern look shows how the transcripts begin.
             if (_state.value.settings.look != AppLook.MODERN) return@launch
-            val store = store() ?: return@launch
-            notes.filter { (previews[it.baseName]?.first ?: "") != it.transcriptStamp }.chunked(20).forEach { chunk ->
-                withContext(Dispatchers.IO) { readPreviews(store, chunk) }
-                publishItems(notes)
+            val missing = notes.filter { it.transcript != null && it.baseName !in previews }
+            if (missing.isEmpty()) return@launch
+            val store = withContext(Dispatchers.IO) { store() } ?: return@launch
+            missing.chunked(20).forEach { chunk ->
+                val read = withContext(Dispatchers.IO) {
+                    chunk.mapNotNull { note ->
+                        runCatching { store.preview(note) }.getOrNull()?.let { note.baseName to (note.transcriptStamp to it) }
+                    }.toMap()
+                }
+                if (notes !== all || store.treeUri != allFolder) return@launch
+                previews.putAll(read)
+                // Previews belong only to the list. Do not rebuild metadata or republish the widgets and disk cache.
+                _state.update { state -> state.copy(notes = state.notes.map { row ->
+                    read[row.key]?.let { row.copy(preview = it.second) } ?: row
+                }) }
             }
         }
     }
@@ -834,14 +840,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveTranscript(text: String) {
         val key = _state.value.selectedKey ?: return
+        val folder = allFolder
         viewModelScope.launch {
             saveLock.withLock {
                 // Looked up inside the lock: a second save must see the transcript file the first one created, otherwise the
                 // storage provider creates "<name> (1).txt" next to it.
+                if (folder != allFolder || folder != _state.value.settings.folderUri) return@withLock
                 val note = all.firstOrNull { it.baseName == key } ?: return@withLock
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        val files = store() ?: return@runCatching null
+                        val files = store()?.takeIf { it.treeUri == folder } ?: return@runCatching null
                         val before = runCatching { files.transcriptBytes(note.transcript) }.getOrNull()
                         if (before != null) app.jotter.data.Timings.move(getApplication(), String(before, Charsets.UTF_8), text)
                         files.writeTranscript(note.baseName, note.transcript, text).also {
@@ -851,8 +859,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 result.onSuccess { file ->
-                    if (file == null) return@onSuccess
+                    if (file == null || allFolder != folder || folder != _state.value.settings.folderUri) return@onSuccess
                     all = all.map { if (it.baseName == key) it.copy(transcript = file) else it }
+                    previews[key] = note.transcriptStamp to app.jotter.core.TranscriptPreview.read(text.reader())
+                    publish(all)
                     // The saved text is the shown transcript now (the Save button compares against it).
                     _state.update { if (it.selectedKey == key) it.copy(transcript = text) else it }
                     watchSync()
@@ -964,6 +974,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * in which [undoDelete] keeps it. A question before deleting comes before this.
      */
     fun deleteWithUndo(key: String) {
+        if (allFolder != _state.value.settings.folderUri) return
         if (stars.isStarred(key)) { showStarredHint(); return }
         if (key in _state.value.hidden) return   // a second tap on the bin
         commitDelete()
@@ -1189,6 +1200,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun moveToAppStorage(from: String) {
         val to = app.jotter.data.AppStorage.uri(getApplication())
         if (from == to || _state.value.moving) return
+        undoDelete()
         _state.update { it.copy(moving = true) }
         viewModelScope.launch {
             val result = lock.withLock {
@@ -1205,6 +1217,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         updateSettings { it.copy(folderUri = to) }
                     }
+                    check(_state.value.settings.folderUri == to) { "Audio folder changed during move" }
                     withContext(Dispatchers.IO) { app.jotter.data.FolderMove.finish(getApplication(), from, to) }
                 }
             }
@@ -1291,8 +1304,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
-        _state.update { it.copy(settings = next) }
-        if (next.folderUri != before.folderUri) _state.update { it.copy(notes = emptyList(), folderSince = System.currentTimeMillis()) }
+        if (next.folderUri != before.folderUri) {
+            // A pending deletion refers to a name in the old folder. Never apply it to a namesake in the new one.
+            undoDelete()
+            infoJob?.cancel()
+            previews.clear()
+            player.release()
+            select(null)
+            _state.update { it.copy(settings = next, notes = emptyList(), listedFolder = "", folderSince = System.currentTimeMillis()) }
+        } else _state.update { it.copy(settings = next) }
         if (next.onDevice != before.onDevice) refresh(process = true)
         if (next.look != before.look && allFolder == next.folderUri) publish(all)   // the modern look shows how the transcripts begin
         when {

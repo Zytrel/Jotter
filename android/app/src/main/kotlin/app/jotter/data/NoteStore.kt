@@ -7,6 +7,8 @@ import androidx.documentfile.provider.DocumentFile
 import app.jotter.core.BackupPrune
 import app.jotter.core.LocalFile
 import app.jotter.core.NoteNaming
+import app.jotter.core.NoteTransfer
+import app.jotter.core.TranscriptPreview
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDateTime
@@ -128,6 +130,9 @@ class NoteStore(private val context: Context, val treeUri: String) {
     fun readTranscript(note: Note): String =
         note.transcript?.let { f -> resolver.openInputStream(f.uri)?.use { String(it.readBytes(), Charsets.UTF_8) } }.orEmpty()
 
+    fun preview(note: Note): String? =
+        note.transcript?.let { resolver.openInputStream(it.uri)?.reader()?.use(TranscriptPreview::read) }
+
     /** The transcript file as it is stored; null when there is none. */
     fun transcriptBytes(file: DocumentFile?): ByteArray? =
         file?.let { f -> resolver.openInputStream(f.uri)?.use { it.readBytes() } }
@@ -188,11 +193,16 @@ class NoteStore(private val context: Context, val treeUri: String) {
         var i = 2
         val taken = namesIn(target)
         while (name in taken) name = (if (ext.isEmpty()) "$base ($i)" else "$base ($i).$ext").also { i++ }
+        return copyAs(file, target, mime, name)
+    }
+
+    private fun copyAs(file: DocumentFile, target: DocumentFile, mime: String, name: String): DocumentFile {
         val copy = target.createFile(mime, name) ?: error("Cannot create $name")
         try {
+            check(copy.name == name) { "Name already taken: $name" }
             resolver.openInputStream(file.uri)?.use { input ->
                 resolver.openOutputStream(copy.uri)?.use { out -> input.copyTo(out) } ?: error("Cannot write $name")
-            } ?: error("Cannot read $fileName")
+            } ?: error("Cannot read $name")
         } catch (e: Exception) {
             copy.delete()
             throw e
@@ -247,12 +257,30 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     private fun mimeOfName(name: String) = if (name.endsWith(".txt", true)) "text/plain" else mimeOfExtension(name.substringAfterLast('.', "").lowercase())
 
+    /** Choose the suffix once. Copy both files before removing either source. */
+    private fun moveNote(audio: DocumentFile, text: DocumentFile?, target: DocumentFile, base: String, ext: String): String {
+        val free = NoteTransfer(AUDIO_EXTENSIONS).freeBase(base, namesIn(target))
+        val name = "$free.$ext"
+        val recording = copyAs(audio, target, mimeOfExtension(ext), name)
+        val transcript = try {
+            text?.let { copyAs(it, target, "text/plain", "$free.txt") }
+        } catch (e: Exception) {
+            recording.delete()
+            throw e
+        }
+        if (!audio.delete()) {
+            if (audio.exists()) { recording.delete(); transcript?.delete() }
+            error("Cannot remove $base.$ext")
+        }
+        if (text != null && !text.delete()) error("Cannot remove $base.txt")
+        return name
+    }
+
     /** Moves the recording and its transcript into the "Recently deleted" folder. */
     fun moveToTrash(note: Note) {
         val trash = trashDir(create = true) ?: error("No audio folder")
-        moveInto(note.audio, trash, mimeOf(note))
+        moveNote(note.audio, note.transcript, trash, note.baseName, note.extension)
         WatchCopies(context).deleted(treeUri, note.fileName)
-        note.transcript?.let { moveInto(it, trash, "text/plain") }
     }
 
     fun listTrash(): List<TrashItem> {
@@ -270,9 +298,8 @@ class NoteStore(private val context: Context, val treeUri: String) {
     /** Moves a recording back into the audio folder. Returns false when the folder is not usable. */
     fun restore(item: TrashItem): Boolean {
         val dir = root ?: return false
-        moveInto(item.audio, dir, mimeOfExtension(item.extension))
-        WatchCopies(context).restored(treeUri, "${item.baseName}.${item.extension}")
-        item.transcript?.let { moveInto(it, dir, "text/plain") }
+        val name = moveNote(item.audio, item.transcript, dir, item.baseName, item.extension)
+        WatchCopies(context).restored(treeUri, "${item.baseName}.${item.extension}", name)
         return true
     }
 

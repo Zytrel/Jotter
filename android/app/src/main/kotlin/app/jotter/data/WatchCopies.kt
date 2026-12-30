@@ -77,7 +77,9 @@ class WatchCopies(private val context: Context) {
     fun deleted(folder: String, name: String) = change({ it.inFolder(folder) && it.name == name }) { it.copy(deleted = System.currentTimeMillis()) }
 
     /** The recording came back from "Recently deleted" before the watch was told: nothing is deleted there. */
-    fun restored(folder: String, name: String) = change({ it.wasDeletedAs(folder, name) }) { it.copy(deleted = 0, stamp = "", textStamp = "") }
+    fun restored(folder: String, name: String, restoredName: String) = change({ it.wasDeletedAs(folder, name) }) {
+        it.copy(name = restoredName, deleted = 0, stamp = "", textStamp = "")
+    }
 
     /**
      * The deleted recording's file is here again and is what the watch has ([WatchCopy.isBack]): its entry goes on, and the
