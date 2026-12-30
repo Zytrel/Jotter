@@ -849,9 +849,9 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, au
  * in gold, what can still be done (a tap runs it; with "De-click" on in Processing, Normalize and Trim filter the clicks first),
  * plus Restore once Jotter keeps the original; in the modern look as chips.
  *
- * Measuring a new recording takes a moment. Until then the line says what is known from Drive and what is always offered, which is
- * mostly the final line already. What measuring adds must not move the title and the transcript below: the room for every entry is
- * kept free from the start, and the line never gets lower while the note is open. The place of the Restore button is always free.
+ * Measuring a new recording takes a moment. The line comes with it in one piece, or before when Drive already says all of it: no
+ * entry ever moves another one aside. The title and the transcript below stay too: the room for every entry is kept free from the
+ * start, and the line never gets lower while the note is open. The place of the Restore button is always free.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -875,8 +875,8 @@ private fun AudioLine(state: UiState, vm: MainViewModel, audioMark: String) {
         entry(audio?.normalized ?: ('N' in audioMark), R.string.audio_normalized, editable, R.string.audio_normalize, AudioAction.Normalize),
         entry(audio?.trimmed ?: ('T' in audioMark), R.string.audio_trimmed, audio?.offers(AudioAction.Trim) ?: unsure, R.string.audio_trim, AudioAction.Trim),
     )
-    // Nothing known at all: rather an empty line for a moment than guesses.
-    val items = if (audio == null && audioMark.isEmpty()) emptyList() else entries(unsure = false)
+    // While measuring, the line is only shown when nothing can come between its entries any more: rather empty for a moment than moving.
+    val items = if (measuring && !('D' in audioMark && 'T' in audioMark)) emptyList() else entries(unsure = false)
     if (items.isEmpty() && !editable) return
     fun run(action: AudioAction) {
         if (vm.editLosesOriginal()) { confirm = action; confirmOpen = true } else vm.editAudio(action)

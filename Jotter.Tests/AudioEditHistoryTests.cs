@@ -145,6 +145,10 @@ public sealed class AudioEditHistoryTests : IDisposable
         Assert.True(pc.Read(path) is { Normalized: true, Trimmed: false, Declicked: false, Denoised: true, Any: true, Unsaved: false });
         Assert.Equal(original, pc.Read(path)!.Original);
         Assert.Equal(("NR:" + digest, origin), pc.ExportMark(path));
+        // The quick look says the same, without reading the recording.
+        Assert.True(pc.TryPeek(path, out var peek));
+        Assert.Equal(pc.Read(path), peek);
+        Assert.True(pc.TryPeek(Write("other.wav", "never edited by Jotter"), out var none) && none == null);
 
         pc.Commit(path, Write("b.wav", "without noise, trimmed"), false, true, null);
         Assert.True(pc.Read(path) is { Normalized: true, Trimmed: true, Denoised: true });

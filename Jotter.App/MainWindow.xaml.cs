@@ -628,9 +628,11 @@ public partial class MainWindow : Window, IMainView
     bool IMainView.WaveWorking { set => Wave.Working = value; }
     bool IMainView.AudioActionsEnabled { set => AudioActions.IsEnabled = AudioChips.IsEnabled = value; }
 
-    void IMainView.HideAudioActions() { audioLine = null; ShowAudioLine(); }
+    void IMainView.HideAudioActions() { audioLine = null; audioExpected = audioRoomKept = false; ShowAudioLine(); }
 
-    void IMainView.ShowAudioActions(IReadOnlyList<AudioActionItem> items, bool canRestore) { audioLine = (items, canRestore); ShowAudioLine(); }
+    void IMainView.ExpectAudioActions() { audioLine = null; audioExpected = audioRoomKept = true; ShowAudioLine(); }
+
+    void IMainView.ShowAudioActions(IReadOnlyList<AudioActionItem> items, bool canRestore) { audioLine = (items, canRestore); audioExpected = false; ShowAudioLine(); }
 
     void RestoreAudio_Click(object sender, RoutedEventArgs e) => presenter.RestoreAudio();
     void Transcript_Changed(object sender, TextChangedEventArgs e) => presenter.TranscriptChanged();

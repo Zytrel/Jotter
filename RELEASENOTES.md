@@ -51,6 +51,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: opening the window while Jotter is still starting no longer leads to the error "Object reference not set to an instance of an object".
 - Android: in an open note, the title and the transcript stay in place when the line about the audio processing fills in, wraps or gets its restore button.
 - Windows and Android: in an open note, the line about the audio processing no longer begins with a dot when it wraps.
+- Windows: date, audio processing and title of a note no longer jump when you open it or go to another one.
 - Android: in the settings, a tap anywhere in a row works, also on the text: it turns a switch on or off, or opens the list of choices.
 - Android: the settings show that an API key is stored, as ****** with a line below, like on Windows.
 - Android: the live preview while recording also works when Android itself recognizes no speech, hears quiet voices, and says so when it cannot write.

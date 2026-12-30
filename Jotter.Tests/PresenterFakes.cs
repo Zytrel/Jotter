@@ -180,8 +180,10 @@ sealed class FakeView : IMainView
     public bool WaveWorking { get; set; }
     public IReadOnlyList<AudioActionItem>? AudioActions;
     public bool CanRestore;
-    public void ShowAudioActions(IReadOnlyList<AudioActionItem> items, bool canRestore) { AudioActions = items; CanRestore = canRestore; }
-    public void HideAudioActions() { AudioActions = null; CanRestore = false; }
+    public void ShowAudioActions(IReadOnlyList<AudioActionItem> items, bool canRestore) { AudioActions = items; CanRestore = canRestore; AudioExpected = false; }
+    public void HideAudioActions() { AudioActions = null; CanRestore = AudioExpected = false; }
+    public bool AudioExpected;
+    public void ExpectAudioActions() { HideAudioActions(); AudioExpected = true; }
     public bool AudioActionsEnabled { get; set; } = true;
 
     // ---- Playback ----
@@ -298,6 +300,9 @@ sealed class FakeLab(string dataDir) : IAudioLab
         lock (Measured) Measured.Add((Path.GetFileNameWithoutExtension(path), aside));
         return new([0.1f, 0.6f, 0.3f], 1, null) { Pauses = [new(15_000, 30_000)] };
     }
+    /// <summary>What was measured before the test, by name.</summary>
+    public readonly Dictionary<string, AudioAnalysis> Before = new();
+    public AudioAnalysis? Known(string path, int slices, bool declick = false, bool findThumps = false) => Before.GetValueOrDefault(Path.GetFileNameWithoutExtension(path));
     public AudioProperties ReadProperties(string path) => new("aac", 64000, 44100, 1);
 }
 

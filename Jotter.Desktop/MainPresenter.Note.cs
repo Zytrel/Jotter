@@ -161,6 +161,13 @@ public sealed partial class MainPresenter
         peaksNote = name;
         var token = probes.Token;
         var declick = settings.DeclickAudio;   // the offers must match what an edit will do
+        // Measured before: shown together with the note. Reading the whole file, below, only checks it. The line used to be gone
+        // until then, and the date and the title moved with every note that was opened.
+        if (analyzedNote != name)
+        {
+            if (lab.Known(path, 400, declick, findThumps: true) is { } known && PeekAudioEdit(path, out var before)) ShowAnalysis(name, known, before);
+            else if (Loudness.CanNormalize(path)) view.ExpectAudioActions();
+        }
         // A run renames and rewrites recordings and must never find one held open by us. So during a run the waveform is
         // measured from a copy. (It used to wait for the end of the run: no waveform for minutes while a local model worked.)
         var aside = scanning;
@@ -193,15 +200,22 @@ public sealed partial class MainPresenter
         catch (Exception ex) { Log.Error("Reading audio history failed for " + path, ex); return null; }
     }
 
+    bool PeekAudioEdit(string path, out AudioEditHistory.Edit? edit)
+    {
+        edit = null;
+        return !Loudness.CanNormalize(path) || lab.History.TryPeek(path, out edit);
+    }
+
     void ShowAnalysis(string name, AudioAnalysis a, AudioEditHistory.Edit? edit)
     {
+        var same = analyzedNote == name && analysis == a && audioEdit == edit;
         analyzedNote = name;
         view.WavePauses = total <= TimeSpan.Zero ? []
             : a.Pauses.Select(p => (p.Start / total.TotalMilliseconds, Math.Min(1, p.End / total.TotalMilliseconds))).ToList();
         view.WavePeaks = a.Peaks;
         analysis = a;
         audioEdit = edit;
-        RenderAudioActions();
+        if (!same) RenderAudioActions();
     }
 
     void RenderAudioActions()

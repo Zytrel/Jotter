@@ -1675,6 +1675,25 @@ public class MainPresenterTests : IDisposable
         Assert.Empty(view.WavePauses);
     });
 
+    [Fact] public void A_recording_measured_before_has_its_audio_line_at_once() => ui.Run(async () =>
+    {
+        Note(Dentist); Note(Milk);
+        platform.Lab.Before[Dentist] = new([0.2f], 2, null);
+        platform.Lab.History.Mark(Path.Combine(folder, Dentist + ".m4a"), declicked: true);
+        await StartAsync();
+        view.SelectedNote = Dentist;
+        // No waiting here: this is what the first picture shows.
+        Assert.Equal(["De-clicked", "Remove noise", "Normalize volume"], view.AudioActions!.Select(a => a.Text));
+        Assert.NotNull(view.WavePeaks);
+        Assert.False(view.AudioExpected);
+        // Not measured yet: only the room for the line, until it is.
+        view.SelectedNote = Milk;
+        Assert.True(view.AudioExpected);
+        Assert.Null(view.AudioActions);
+        await TestUi.Until(() => view.AudioActions != null, "the recording is measured");
+        Assert.False(view.AudioExpected);
+    });
+
     [Fact] public void Removing_noise_is_offered_and_done_once() => ui.Run(async () =>
     {
         Note(Dentist);

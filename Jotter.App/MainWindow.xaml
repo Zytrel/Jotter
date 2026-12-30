@@ -741,8 +741,12 @@
             <!-- When it was recorded, and what was done with the audio: beside it, or on rows of its own where the room ends. -->
             <local:DotLine x:Name="NoteLine" VerticalAlignment="Center" DotBrush="{DynamicResource Muted}" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource Muted}">
               <TextBlock x:Name="MetaText" TextTrimming="CharacterEllipsis"/>
+              <!-- As wide and high as the longest line there can be (AudioRoom, never seen): so the date, the line and the title
+                   stand at the same place in every note, also while a recording is still being measured. -->
+              <Grid x:Name="AudioPlace" Visibility="Collapsed">
+              <local:DotLine x:Name="AudioRoom" Visibility="Hidden"/>
               <!-- The texts stand before the button (see ShowAudioLine). -->
-              <local:DotLine x:Name="AudioActions" DotBrush="{DynamicResource Muted}" Visibility="Collapsed">
+              <local:DotLine x:Name="AudioActions" DotBrush="{DynamicResource Muted}" VerticalAlignment="Top">
                 <Button x:Name="RestoreAudio" local:DotLine.Joined="True" Style="{StaticResource IconButton}" Width="24" Height="24" Margin="4,0,0,0"
                         Visibility="Collapsed" Click="RestoreAudio_Click">
                   <Path Width="14" Height="14" Stroke="{Binding Foreground, ElementName=RestoreAudio}" StrokeThickness="1.4"
@@ -750,6 +754,7 @@
                         Data="M2,5 A5,5 0 1 1 2.4,10.2 M2,1.8 V5 H5.2"/>
                 </Button>
               </local:DotLine>
+              </Grid>
             </local:DotLine>
           </DockPanel>
           <!-- The title is edited in place: Enter or the button behind it renames the note, Esc cancels. The box is only as wide as its text (see FitTitle). -->
@@ -770,7 +775,11 @@
           </DockPanel>
           <Border Grid.Row="2" Width="44" Height="2" CornerRadius="1" Background="{DynamicResource Gold}" HorizontalAlignment="Left" Margin="0,12,0,16" Visibility="{DynamicResource ClassicOnly}"/>
           <!-- Look "Modern": the audio actions as chips. Their line keeps its room, so the text does not move when a recording was measured. -->
-          <WrapPanel x:Name="AudioChips" Grid.Row="2" MinHeight="36" Margin="0,14,0,8" Visibility="{DynamicResource ModernOnly}"/>
+          <Grid Grid.Row="2" MinHeight="36" Margin="0,14,0,8" Visibility="{DynamicResource ModernOnly}">
+            <!-- Every chip there can be, never seen: keeps the room in a note whose recording was measured while it was open. -->
+            <WrapPanel x:Name="AudioChipRoom" Visibility="Collapsed"/>
+            <WrapPanel x:Name="AudioChips"/>
+          </Grid>
           <!-- Behind the text: a soft tone where the recording is being heard. -->
           <local:HeardMark x:Name="Heard" Grid.Row="3" Brush="{DynamicResource Gold}"/>
           <!-- Behind the text: the dotted lines under corrections, which a click accepts. -->

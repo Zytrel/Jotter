@@ -140,14 +140,9 @@ public class AudioTools : IAudioTools
     public static AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false, bool aside = false)
     {
         var file = new FileInfo(path);
-        var key = $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|{slices}|{declick}|{findThumps}";
-        if (Measured.TryGetValue(key, out var known)) return known;
+        if (Known(file, slices, declick, findThumps) is { } known) return known;
+        var key = KeyOf(file, slices, declick, findThumps);
         string stamp = AnalysisStore.Stamp(file), question = AnalysisStore.Question(slices, declick, findThumps);
-        if (Store.Read(stamp, question) is { } saved)
-        {
-            if (Measured.Count > 200) Measured.Clear();
-            return Measured[key] = new AudioAnalysis(saved.Peaks, saved.Gain, saved.Keep, saved.Thumps) { GainTrimmed = saved.GainTrimmed, Pauses = saved.Pauses ?? [] };
-        }
         ThumpGains? thumps = null;
         AudioAnalysis? a;
         var source = aside ? CopyAside(path) : path;
@@ -171,6 +166,19 @@ public class AudioTools : IAudioTools
             Store.Write(stamp, question, new AnalysisStore.Entry(a.Peaks, a.Gain, a.GainTrimmed, a.Keep, a.Thumps, a.Pauses));
         }
         return a;
+    }
+
+    static string KeyOf(FileInfo file, int slices, bool declick, bool findThumps) => $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|{slices}|{declick}|{findThumps}";
+
+    /// <summary>What was measured before about this version of the file, from memory or from disk; null when it has to be decoded.</summary>
+    public static AudioAnalysis? Known(FileInfo file, int slices, bool declick, bool findThumps)
+    {
+        if (!file.Exists) return null;
+        var key = KeyOf(file, slices, declick, findThumps);
+        if (Measured.TryGetValue(key, out var known)) return known;
+        if (Store.Read(AnalysisStore.Stamp(file), AnalysisStore.Question(slices, declick, findThumps)) is not { } saved) return null;
+        if (Measured.Count > 200) Measured.Clear();
+        return Measured[key] = new AudioAnalysis(saved.Peaks, saved.Gain, saved.Keep, saved.Thumps) { GainTrimmed = saved.GainTrimmed, Pauses = saved.Pauses ?? [] };
     }
 
     /// <summary>
