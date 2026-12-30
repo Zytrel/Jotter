@@ -1273,9 +1273,11 @@ public class MainPresenterTests : IDisposable
         var when = new DateTime(2026, 12, 6, 14, 5, 0);
         async Task DeleteWhileAdding(string file)
         {
-            var add = p.AddAudioAsync([file]);
+            using var deleted = new ManualResetEventSlim();
+            var add = p.AddAudioAsync(new HeldFiles([file], deleted));   // else the adding may be over before the note is deleted
             Assert.Equal(Strings.Get("AddingAudio"), view.Bar);
             await p.DeleteRowAsync(Milk);
+            deleted.Set();
             await add;
             Assert.DoesNotContain(Milk, view.Notes);
             Assert.Equal((Strings.Get("NoteDeleted", NoteNaming.TitleOf(Milk)), true), (view.Bar, view.BarUndo));
@@ -1288,6 +1290,19 @@ public class MainPresenterTests : IDisposable
         Assert.Null(view.Bar);
         Assert.Empty(Files().Where(f => f.Contains(Milk)));
     });
+
+    /// <summary>Files that can only be gone through once <paramref name="go"/> is set.</summary>
+    sealed class HeldFiles(string[] files, ManualResetEventSlim go) : IReadOnlyList<string>
+    {
+        public int Count => files.Length;
+        public string this[int index] => files[index];
+        public IEnumerator<string> GetEnumerator()
+        {
+            Assert.True(go.Wait(TimeSpan.FromSeconds(10)), "The files were not released.");
+            foreach (var f in files) yield return f;
+        }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 
     [Fact] public void Several_files_are_added_together_and_what_is_no_audio_is_named() => ui.Run(async () =>
     {
