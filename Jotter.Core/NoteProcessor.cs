@@ -434,15 +434,13 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     /// new) path of the recording.
     /// </summary>
     /// <param name="mayReplace">As for <see cref="RetranscribeAsync"/>.</param>
-    /// <param name="make">Makes the title instead of the generator of this processor; with null as the answer the note keeps its name.</param>
-    public async Task<string> RetitleAsync(string audioPath, CancellationToken ct = default, Func<bool>? mayReplace = null, Func<string, CancellationToken, Task<string?>>? make = null)
+    public async Task<string> RetitleAsync(string audioPath, CancellationToken ct = default, Func<bool>? mayReplace = null)
     {
         var oldTxt = Path.ChangeExtension(audioPath, ".txt");
         if (!File.Exists(oldTxt)) return audioPath;
         report?.Invoke(new ProgressInfo(ProgressKind.Titling));
         var text = File.ReadAllText(oldTxt);
-        var title = make == null ? await TitleAsync(text, ct) : await make(WithoutMarks(text), ct);
-        if (title == null) return audioPath;
+        var title = await TitleAsync(text, ct);
         ct.ThrowIfCancellationRequested();
         if (mayReplace?.Invoke() == false) throw new NoteInUseException();
         // The user or a sync may have changed the text while the model was generating the title. Retry with the new text.
@@ -466,12 +464,10 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         return newPath;
     }
 
-    static string WithoutMarks(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\s*\([""„“][^""„“”()]*[""“”]\?\)", "");
-
     /// <summary>The title is made from the text without the ("word"?) marks.</summary>
     async Task<string> TitleAsync(string text, CancellationToken ct)
     {
-        var clean = WithoutMarks(text);
+        var clean = System.Text.RegularExpressions.Regex.Replace(text, @"\s*\([""„“][^""„“”()]*[""“”]\?\)", "");
         var title = titles is IAsyncTitleGenerator a ? await a.GenerateAsync(clean, ct) : titles.Generate(clean);
         // A title without a single letter or digit ("[]", "...") would make a name nobody can find the note by.
         return title.Any(char.IsLetterOrDigit) ? title : new HeuristicTitleGenerator().Generate(clean);

@@ -187,17 +187,16 @@ public class ProcessorTests : IDisposable
         Assert.Empty(NoteProcessor.FindOrphanTranscripts(dir));
     }
 
+    /// <summary>Something happens while the title is being made.</summary>
+    sealed class SlowTitle(Action meanwhile) : ITitleGenerator { public string Generate(string transcript) { meanwhile(); return "Old suggestion"; } }
+
     [Fact] public async Task A_late_title_cannot_rename_a_note_whose_text_changed()
     {
-        var proc = new NoteProcessor(new FakeAudio(), new FakeTranscriber(""), new HeuristicTitleGenerator());
         var path = Make("2026-12-03 0505 - Cloud.m4a");
         var txt = Path.ChangeExtension(path, ".txt");
+        var proc = new NoteProcessor(new FakeAudio(), new FakeTranscriber(""), new SlowTitle(() => File.WriteAllText(txt, "Two")));
         File.WriteAllText(txt, "One");
-        await Assert.ThrowsAsync<NoteInUseException>(() => proc.RetitleAsync(path, make: (text, _) =>
-        {
-            File.WriteAllText(txt, "Two");
-            return Task.FromResult<string?>("Old suggestion");
-        }));
+        await Assert.ThrowsAsync<NoteInUseException>(() => proc.RetitleAsync(path));
         Assert.True(File.Exists(path));
         Assert.Equal("Two", File.ReadAllText(txt));
     }

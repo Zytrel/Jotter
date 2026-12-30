@@ -2346,78 +2346,36 @@ public class MainPresenterTests : IDisposable
         Assert.Equal(2, cloud.Requests);
     });
 
-    /// <summary>Titles from an online service ("Title of the service") and the local AI, which says <paramref name="local"/>.</summary>
-    CloudServer WithBothTitles(string? local = "Made on this computer")
+    [Theory, InlineData(false), InlineData(true)]
+    public void A_title_of_the_online_service_stays_also_with_the_local_AI_switched_on(bool listedBefore) => ui.Run(async () =>
     {
-        var cloud = WithCloud();
+        using var cloud = WithCloud();
         settings.Api.TextEnabled = true;
         settings.Api.TextProvider = "custom";
         settings.Api.For("custom").TextModel = "small";
         settings.UseLlm = true;
-        platform.Helper = () => new HostedModelTests.FakeHost((r, _, _) => Task.FromResult(new HostMessage { Op = "result", Text = local, Flag = local == null }));
-        return cloud;
-    }
-
-    [Fact] public void A_title_of_the_online_service_is_made_again_here_at_the_next_opening() => ui.Run(async () =>
-    {
-        using var cloud = WithBothTitles();
-        settings.CloseAction = "tray";
-        var p = await StartAsync();
-        Recorded("2026-11-10 0801", 20); Recorded("2026-11-10 0802", 20); Recorded("2026-11-10 0803", 20);
-        await p.ScanAndProcessAsync();
-        await p.ScanAndProcessAsync();   // the window stays open: nothing more happens
-        Assert.Equal(3, Files().Count(f => f.EndsWith("- Title of the service.txt")));
-        Assert.Equal(0, platform.HelperStarts);
-        foreach (var ext in new[] { ".m4a", ".txt" }) File.Move(Directory.GetFiles(folder, "2026-11-10 0802*" + ext).Single(), Path.Combine(folder, "2026-11-10 0802 - My own name" + ext));
-        File.AppendAllText(Path.Combine(folder, "2026-11-10 0803 - Title of the service.m4a"), ", trimmed by hand");
-        await p.ScanAndProcessAsync();
-        view.SelectedNote = "2026-11-10 0801 - Title of the service";
-        var asked = cloud.Requests;
-
-        Assert.False(await p.ClosingAsync());
-        await TrayIsIdle();
-        p.ShowFromTray();
-        await TestUi.Until(() => !File.Exists(Path.Combine(data, "later.json")), "all titles are made");
-        await TrayIsIdle();
-        Assert.Contains("2026-11-10 0801 - Made on this computer.m4a", Files());
-        Assert.Contains("2026-11-10 0801 - Made on this computer.txt", Files());
-        Assert.Contains("2026-11-10 0802 - My own name.m4a", Files());
-        Assert.Contains("2026-11-10 0803 - Made on this computer.m4a", Files());   // other audio, the same text
-        Assert.Equal("2026-11-10 0801 - Made on this computer", view.SelectedNote);
-        Assert.Equal(cloud.Text, Text("2026-11-10 0801 - Made on this computer"));
-        Assert.Equal(asked, cloud.Requests);
-    });
-
-    [Theory, InlineData(true), InlineData(false)]
-    public void A_title_of_the_service_from_the_tray_is_made_again_when_the_window_opens(bool restarted) => ui.Run(async () =>
-    {
-        using var cloud = WithBothTitles();
+        const string name = "2026-11-10 0801 - Title of the service";
         var p = await HiddenAsync();
-        Recorded("2026-11-11 0801", 20);
+        Recorded("2026-11-10 0801", 20);
         await p.ScanAndProcessAsync();
-        await p.ScanAndProcessAsync();
-        Assert.Contains("2026-11-11 0801 - Title of the service.txt", Files());
-        Assert.Equal(0, platform.HelperStarts);
-        if (restarted) { p.Closed(); view.IsVisible = true; await StartAsync(); }
+        Assert.Contains(name + ".txt", Files());
+        Assert.False(File.Exists(Path.Combine(data, "later.json")));
+        if (listedBefore)
+        {
+            // One build noted such titles, for the local AI to make them again when Jotter is opened.
+            p.Closed();
+            var f = new FileInfo(Path.Combine(folder, name + ".m4a"));
+            File.WriteAllText(Path.Combine(data, "later.json"), System.Text.Json.JsonSerializer.Serialize(new[]
+                { new { Folder = folder, f.Length, f.LastWriteTimeUtc.Ticks, Edits = false, SimpleName = (string?)null, CloudName = name, Waits = true, FileName = f.Name } }));
+            view.IsVisible = true;
+            p = await StartAsync();
+        }
         else p.ShowFromTray();
-        await TestUi.Until(() => Files().Contains("2026-11-11 0801 - Made on this computer.txt"), "the title of the local AI");
-    });
-
-    [Theory, InlineData(true), InlineData(false)]
-    public void The_title_of_the_service_stays_without_the_local_AI(bool switchedOff) => ui.Run(async () =>
-    {
-        using var cloud = WithBothTitles(local: null);   // it cannot be loaded
-        if (switchedOff) settings.UseLlm = false;
-        var p = await HiddenAsync();
-        Recorded("2026-11-12 0801", 20);
-        await p.ScanAndProcessAsync();
-        Assert.Equal(!switchedOff, File.Exists(Path.Combine(data, "later.json")));
-        var asked = cloud.Requests;
-        p.ShowFromTray();
-        await TestUi.Until(() => !File.Exists(Path.Combine(data, "later.json")), "nothing is left to do");
         await TrayIsIdle();
-        Assert.Contains("2026-11-12 0801 - Title of the service.txt", Files());
-        Assert.Equal(asked, cloud.Requests);
+        await p.ScanAndProcessAsync();
+        Assert.Contains(name + ".m4a", Files());
+        Assert.Contains(name + ".txt", Files());
+        Assert.Equal(0, platform.HelperStarts);   // so nothing is downloaded either
     });
 
     // ---- The transcript in the making ----

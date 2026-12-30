@@ -862,9 +862,11 @@ public class MainWindowTests(WpfApp app)
             {
                 for (var i = 0; i < d.Nav.Items.Count; i++) { d.ShowPage(i); d.UpdateLayout(); Picture(d, $"modern-{theme}-settings-{i}"); }
                 d.ShowPage(4);
-                foreach (var box in new[] { "tEnabled", "longOnly", "xEnabled", "localAi" }) Ui.Click(Ui.Field<CheckBox>(Ui.Field<ApiPage>(d, "api"), box));
+                foreach (var box in new[] { "tEnabled", "longOnly", "xEnabled" }) Ui.Click(Ui.Field<CheckBox>(Ui.Field<ApiPage>(d, "api"), box));
                 d.UpdateLayout();
                 Picture(d, $"modern-{theme}-settings-4-used");
+                d.ShowPage(3); d.UpdateLayout();
+                Picture(d, $"modern-{theme}-settings-3-used");
                 Ui.Click(d.CancelBtn);
             });
             Ui.Click(w.SettingsBtn);
@@ -1447,27 +1449,33 @@ public class MainWindowTests(WpfApp app)
             CheckBox Box(string name) => Ui.Field<CheckBox>(page, name);
             var stronger = Ui.Field<CheckBox>(d, "StrongerBox");
             d.ShowPage(4); d.UpdateLayout();
-            Assert.Equal(new[] { Box("tEnabled"), Box("longOnly"), Box("xEnabled"), Box("localAi") }, Ui.All<CheckBox>(d).Where(c => c.IsVisible));
+            Assert.Equal(new[] { Box("tEnabled"), Box("longOnly"), Box("xEnabled") }, Ui.All<CheckBox>(d).Where(c => c.IsVisible));
             Assert.False(Box("longOnly").IsEnabled);   // everything is transcribed on this PC
             Ui.Click(Box("tEnabled"));
             Assert.True(Box("longOnly").IsEnabled);
             Assert.False(stronger.IsEnabled);
-            var (note, again) = (Strings.Get("ApiLongOnly", "Groq"), Strings.Get("LocalAiAgain", "Groq"));
+            var note = Strings.Get("ApiLongOnly", "Groq");
             Assert.DoesNotContain(note, Ui.Texts(d));
             Ui.Click(Box("longOnly"));
             d.UpdateLayout();
             Assert.Contains(note, Ui.Texts(d));
             Assert.True(stronger.IsEnabled);   // the local model still does the short ones
-            Ui.Click(Box("xEnabled"));
-            Assert.Contains(Strings.Get("LocalAiNotUsed", "Groq"), Ui.Texts(d));
-            Ui.Click(Box("localAi"));   // never greyed out: with a provider for the titles it makes them again
-            Assert.Contains(again, Ui.Texts(d));
-            Ui.Click(Box("xEnabled"));
             Ui.Click(Box("tEnabled"));
             Assert.True(Box("longOnly") is { IsEnabled: false, IsChecked: true });   // greyed out, but kept
             Ui.Click(Box("tEnabled"));
             d.ShowPage(3); d.UpdateLayout();
             Assert.Contains(Strings.Get("ApiLongOnlyHint", "Groq"), Ui.Texts(d));
+            var localAi = Ui.Field<CheckBox>(d, "LlmBox");
+            Assert.Equal(new[] { stronger, localAi, Ui.Field<CheckBox>(d, "UpdateBox") }, Ui.All<CheckBox>(d).Where(c => c.IsVisible));
+            Assert.True(localAi.IsEnabled);
+            localAi.IsChecked = true;
+            void Switch(string name) { d.ShowPage(4); d.UpdateLayout(); Ui.Click(Box(name)); d.ShowPage(3); d.UpdateLayout(); }
+            Switch("xEnabled");   // titles and corrections from the provider: greyed out with the reason, but kept
+            Assert.True(localAi is { IsEnabled: false, IsChecked: true });
+            Assert.Contains(Strings.Get("LocalAiStandsIn", "Groq"), Ui.Texts(d));
+            Switch("xEnabled");
+            Assert.True(localAi is { IsEnabled: true, IsChecked: true });
+            Assert.DoesNotContain(Strings.Get("LocalAiStandsIn", "Groq"), Ui.Texts(d));
             var asked = Ui.Expect<JotterMessage>(x => { consent = string.Join(" ", Ui.Texts(x)); Ui.Click(Ui.ButtonWith(x, Strings.Get("Yes"))); });
             Ui.Click(d.OkBtn);
             asked.AssertAnswered();
@@ -2196,9 +2204,13 @@ public class MainWindowTests(WpfApp app)
                     d.ShowPage(page); d.UpdateLayout();
                     Shot(d, (FrameworkElement)d.Content, Path.Combine(shots, $"settings-{name}-{theme}-{language}.png"));
                 }
-                foreach (var box in new[] { "tEnabled", "longOnly", "xEnabled", "localAi" }) Ui.Click(Ui.Field<CheckBox>(Ui.Field<ApiPage>(d, "api"), box));
+                foreach (var box in new[] { "tEnabled", "longOnly", "xEnabled" }) Ui.Click(Ui.Field<CheckBox>(Ui.Field<ApiPage>(d, "api"), box));
                 d.UpdateLayout();
                 Shot(d, (FrameworkElement)d.Content, Path.Combine(shots, $"settings-online-used-{theme}-{language}.png"));
+                Ui.Field<CheckBox>(d, "LlmBox").IsChecked = true;
+                Ui.Choose(Ui.Field<ComboBox>(Ui.Field<ApiPage>(d, "api"), "fallback"), "always");
+                d.ShowPage(3); d.UpdateLayout();
+                Shot(d, (FrameworkElement)d.Content, Path.Combine(shots, $"settings-transcription-used-{theme}-{language}.png"));
                 Ui.Click(d.CancelBtn);
             });
             Ui.Click(w.SettingsBtn);

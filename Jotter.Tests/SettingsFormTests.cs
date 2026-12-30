@@ -256,10 +256,11 @@ public class SettingsFormTests
         Assert.False(s.Api.TranscribeEnabled || s.Api.SendsLongOnly);
     }
 
-    [Fact] public void The_note_at_the_local_AI_says_whether_it_makes_the_titles_again()
+    [Fact] public void The_note_at_the_greyed_local_AI_says_whether_it_stands_in()
     {
-        Assert.Equal(Strings.Get("LocalAiAgain", "Groq"), ApiForm.LocalAiNote("groq", localAi: true));
-        Assert.Equal(Strings.Get("LocalAiNotUsed", "Groq"), ApiForm.LocalAiNote("groq", localAi: false));
+        Assert.Equal(Strings.Get("LocalAiStandsIn", "Groq"), ApiForm.LocalAiNote("groq", localAi: true, "ask"));
+        Assert.Equal(Strings.Get("LocalAiNotUsed", "Groq"), ApiForm.LocalAiNote("groq", localAi: true, "never"));
+        Assert.Equal(Strings.Get("LocalAiNotUsed", "Groq"), ApiForm.LocalAiNote("groq", localAi: false, "always"));
     }
 
     // ---- Google Drive ----
