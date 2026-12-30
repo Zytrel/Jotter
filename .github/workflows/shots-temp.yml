@@ -5,15 +5,15 @@ jobs:
   shots:
     runs-on: windows-latest
     timeout-minutes: 10
-    strategy: { fail-fast: false, matrix: { code: [new, old] } }
+    strategy: { fail-fast: false, matrix: { code: [old] } }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 10.0.x }
       - if: matrix.code == 'old'
-        run: git checkout origin/main -- Jotter.App Jotter.Desktop Jotter.Core
-      - run: dotnet test Jotter.App.Tests -c Release --filter "FullyQualifiedName~Nothing_above|FullyQualifiedName~No_row_above|FullyQualifiedName~look_Modern"
+        run: git checkout origin/main -- Jotter.App Jotter.Desktop Jotter.Core Jotter.Tests
+      - run: dotnet test Jotter.App.Tests -c Release --filter "FullyQualifiedName~Nothing_above"
         env: { JOTTER_UITEST_SHOTS: "${{ runner.temp }}/shots" }
       - if: always() && matrix.code == 'new'
         shell: bash
