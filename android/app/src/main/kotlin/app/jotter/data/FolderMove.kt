@@ -60,7 +60,9 @@ object FolderMove {
         val target = folder(context, to)
         check(source.uri != target.uri) { "Source and destination are the same folder" }
         val transfer = NoteTransfer(NoteStore.AUDIO_EXTENSIONS)
-        fun entries(dir: DocumentFile) = dir.listFiles().associateBy { it.name ?: error("Missing file name") }
+        // Were a folder that cannot be read taken for an empty one, the app would change over without its recordings.
+        fun entries(dir: DocumentFile) = dir.listFiles().also { if (it.isEmpty()) NoteStore.checkReadable(context, dir) }
+            .associateBy { it.name ?: error("Missing file name") }
         fun visit(files: Map<String, DocumentFile>, into: DocumentFile, there: Map<String, DocumentFile>, inside: Boolean): List<String> {
             val names = files.filterValues { it.isFile }.keys.toList()
             return transfer.visit(names, there.keys, inside, same = { name ->

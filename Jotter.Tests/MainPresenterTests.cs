@@ -1113,6 +1113,23 @@ public class MainPresenterTests : IDisposable
         Assert.False(view.NothingFound);
     });
 
+    [Fact] public void Nothing_found_waits_until_the_lengths_are_read() => ui.Run(async () =>
+    {
+        using var read = new ManualResetEventSlim();
+        platform.Player.Reading = () => read.Wait(TimeSpan.FromSeconds(10));
+        Note(Milk);
+        var p = await StartAsync();
+        try
+        {
+            view.LongOnly = true; p.ApplyFilter(keepOpen: false);
+            Assert.Empty(view.Notes);
+            Assert.Equal((false, true), (view.NothingFound, view.ListReading));
+        }
+        finally { read.Set(); }
+        await TestUi.Until(() => view.NothingFound, "the recording is short: nothing found");
+        Assert.False(view.ListReading);
+    });
+
     [Fact] public void The_filter_for_long_recordings_goes_with_the_others() => ui.Run(async () =>
     {
         Note(Dentist); Note(Milk);

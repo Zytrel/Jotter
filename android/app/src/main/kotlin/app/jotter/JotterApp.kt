@@ -681,6 +681,8 @@ private fun FolderHints(state: UiState, onSettings: () -> Unit) {
             Text(stringResource(if (state.folderLost) R.string.folder_lost else R.string.no_folder))
             Button(onClick = onSettings) { Text(stringResource(R.string.choose_folder)) }
         }
+    } else if (state.folderFailed) {
+        Text(stringResource(R.string.error_folder_read), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
     }
 }
 

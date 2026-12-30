@@ -128,7 +128,7 @@ sealed class FakeView : IMainView
     public bool StarredOnly { get; set; }
     public bool LongOnly { get; set; }
     public int Unread;
-    public bool NothingFound;
+    public bool NothingFound, ListReading;
 
     /// <summary>Like a list box: another selection tells the presenter, the same one does not.</summary>
     public string? SelectedNote
@@ -146,7 +146,7 @@ sealed class FakeView : IMainView
     public bool RebuildsList;
     public void SetNotes(List<string> names) { Notes = names; if (RebuildsList || selected == null || !names.Contains(selected)) SelectedNote = null; }
     public void RefreshRows() => RowsRedrawn++;
-    public void ShowListHeader(int unread, bool nothingFound) { Unread = unread; NothingFound = nothingFound; }
+    public void ShowListHeader(int unread, bool nothingFound, bool reading) { Unread = unread; NothingFound = nothingFound; ListReading = reading; }
 
     /// <summary>The line over the list; null when there is none.</summary>
     public string? Bar;

@@ -39,15 +39,11 @@ object WidgetNotes {
 
     private fun file(context: Context) = File(context.filesDir, "widget_notes.json")
 
-    /** The folder could not be read when it was last tried for the widgets. */
-    @Volatile private var failed = false
+    /** Why the folder could not be read when it was last tried for the widgets; null when it could. */
+    @Volatile private var failure: Int? = null
 
     /** What an empty widget has to say instead of "No recordings yet" as long as no list was ever written; null once there is one. */
-    fun notRead(context: Context): Int? = when {
-        file(context).exists() -> null
-        failed -> R.string.folder_lost
-        else -> R.string.working
-    }
+    fun notRead(context: Context): Int? = if (file(context).exists()) null else failure ?: R.string.working
 
     /** What the widgets show; empty until the app has written a list. Blocks briefly. */
     fun read(context: Context): List<WidgetNote> =
@@ -75,9 +71,9 @@ object WidgetNotes {
         if (!ListWidgetProvider.any(app)) return
         withContext(Dispatchers.IO) {
             val settings = SettingsStore(app).load()
-            val notes = if (!settings.folderSet) emptyList()
-            else NoteStore(app, settings.folderUri).takeIf { it.available }?.list()
-            failed = notes == null
+            val store = if (settings.folderSet) NoteStore(app, settings.folderUri).takeIf { it.available } else null
+            val notes = if (!settings.folderSet) emptyList() else runCatching { store?.list() }.getOrNull()
+            failure = if (notes != null) null else if (store == null) R.string.folder_lost else R.string.error_folder_read
             if (notes == null) {
                 if (!file(app).exists()) ListWidgetProvider.updateHeaders(app)
                 return@withContext
