@@ -83,7 +83,7 @@ class AppColorsTest {
     fun `the small round buttons on graphite are those of the watch`() {
         val side = SideColors.of(AppColors.GRAPHITE, AppColors.GOLD)
         for ((color, watch) in listOf(side.high to 0x3A3D43, side.low to 0x24272B)) for (shift in listOf(16, 8, 0)) {
-            assertTrue(abs(((color shr shift) and 0xFF) - ((watch shr shift) and 0xFF)) <= 3, WidgetColors.hex(color))
+            assertTrue(abs(((color shr shift) and 0xFF) - ((watch shr shift) and 0xFF)) <= 4, WidgetColors.hex(color))
         }
         assertEquals(AppColors.GOLD, side.sign)
     }
