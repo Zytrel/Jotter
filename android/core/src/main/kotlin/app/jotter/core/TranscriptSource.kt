@@ -9,17 +9,21 @@ data class TranscriptSource(
     val cloud: Boolean, val provider: String, val model: String,
     /** A local transcript made because the cloud service could not be used, not by choice. */
     val fallback: Boolean = false,
+    /** The user changed the text since. Written behind the model's name, where older versions show it as part of the name and carry it along. */
+    val edited: Boolean = false,
 ) {
     /** What the info window lists after "Local" or "Cloud": "Groq · whisper-large-v3" or "small · GPU". */
     val details get() = (if (cloud) listOf(provider, model) else listOf(model, provider)).filter(String::isNotEmpty).joinToString(" · ")
 
-    fun encode() = "${if (cloud) "cloud" else if (fallback) "fallback" else "local"}|${provider.replace("|", "")}|${model.replace("|", "")}"
+    fun encode() = "${if (cloud) "cloud" else if (fallback) "fallback" else "local"}|${provider.replace("|", "")}|${model.replace("|", "")}${if (edited) EDITED_MARK else ""}"
 
     enum class Step { None, Push, Adopt }
 
     companion object {
         /** The Drive property of a transcript file. */
         const val PROPERTY = "jotterSource"
+
+        private const val EDITED_MARK = " (edited)"
 
         /** Drive allows 124 bytes for a property's name and value together. */
         private const val VALUE_LIMIT = 124 - 12
@@ -28,14 +32,18 @@ data class TranscriptSource(
         fun decode(text: String?): TranscriptSource? {
             val p = text?.split('|') ?: return null
             if (p.size != 3 || p[0] !in listOf("cloud", "local", "fallback") || p[2].isEmpty()) return null
-            return TranscriptSource(p[0] == "cloud", p[1], p[2], p[0] == "fallback")
+            val edited = p[2].length > EDITED_MARK.length && p[2].endsWith(EDITED_MARK)
+            return TranscriptSource(p[0] == "cloud", p[1], if (edited) p[2].dropLast(EDITED_MARK.length) else p[2], p[0] == "fallback", edited)
         }
 
         /** The property value: it names the content it describes, so that it does not survive as a claim about another text. */
         fun toProperty(md5: String, source: TranscriptSource): String {
-            var value = md5.take(8).lowercase() + "|" + source.encode()
-            while (value.toByteArray(Charsets.UTF_8).size > VALUE_LIMIT) value = value.dropLast(if (value.last().isLowSurrogate()) 2 else 1)
-            return value
+            // A long name of a model is cut, never the mark behind it.
+            var s = source
+            fun value() = md5.take(8).lowercase() + "|" + s.encode()
+            while (value().toByteArray(Charsets.UTF_8).size > VALUE_LIMIT && s.model.length > 1)
+                s = s.copy(model = s.model.dropLast(if (s.model.length > 2 && s.model.last().isLowSurrogate()) 2 else 1))
+            return value()
         }
 
         /** The source a property names for the content with this checksum; null when it is about another content. */

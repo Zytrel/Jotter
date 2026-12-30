@@ -18,6 +18,8 @@ public class Settings
     public string WhisperModel { get; set; } = "auto";
     /// <summary>"auto" (GPU, CPU if the GPU fails or hangs), "gpu" or "cpu".</summary>
     public string WhisperDevice { get; set; } = "auto";
+    /// <summary>Transcribe notes again whose unedited transcript is from a weaker model or an online service (see StrongerRedo in Jotter.Local). Off by default.</summary>
+    public bool RetranscribeStronger { get; set; }
     /// <summary>Graphics card hangs in a row while the device is "auto"; the second one sets it to "cpu".</summary>
     public int GpuHangs { get; set; }
     /// <summary>

@@ -24,7 +24,7 @@ public partial class SettingsWindow : Window
 
     readonly ComboBox UiBox = new(), ThemeBox = new(), CloseBusyBox = new() { MinWidth = 220 }, SpeechBox = new(), ModelBox = new(), DeviceBox = new(), PruneUnitBox = new() { Width = 100 };
     readonly ComboBox MicrophoneBox = new(), QualityBox = new(), SampleRateBox = new(), BitRateBox = new();
-    readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), OriginalsInDriveBox = new(), PruneBox = new(), UpdateBox = new(), LlmBox = new(), ConfirmDeleteBox = new(), NormalizeBox = new(), TrimBox = new(), DeclickBox = new(), DenoiseBox = new();
+    readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), OriginalsInDriveBox = new(), PruneBox = new(), UpdateBox = new(), StrongerBox = new(), LlmBox = new(), ConfirmDeleteBox = new(), NormalizeBox = new(), TrimBox = new(), DeclickBox = new(), DenoiseBox = new();
     readonly TextBox FolderBox = new() { IsReadOnly = true }, BackupFolderBox = new() { IsReadOnly = true };
     readonly TextBox PruneValueBox = new() { Width = 54, MaxLength = 4, TextAlignment = TextAlignment.Right, Margin = new Thickness(8, 0, 8, 0) };
     readonly CheckBox DeleteOldBox = new();
@@ -371,6 +371,8 @@ public partial class SettingsWindow : Window
         page.Note(SettingsForm.HardwareNote(gpu), indent: SettingsLayout.LabelWidth);
         Fill(DeviceBox, SettingsForm.Devices, Result.WhisperDevice);
         page.Row(Strings.Get("WhisperDevice"), DeviceBox, Strings.Get("Tip.WhisperDevice"));
+        page.Check(StrongerBox, Strings.Get("RetranscribeStronger"), Strings.Get("Tip.RetranscribeStronger"));
+        StrongerBox.IsChecked = Result.RetranscribeStronger;
         apiHint = page.Note("", "Accent");
 
         page.Group(Strings.Get("GroupModels"));
@@ -468,6 +470,7 @@ public partial class SettingsWindow : Window
     {
         var provider = api.TranscribeProvider;
         apiHint.Visibility = provider == null ? Visibility.Collapsed : Visibility.Visible;
+        StrongerBox.IsEnabled = provider == null;   // online, the local model only stands in
         if (provider != null) apiHint.Text = Strings.Get("ApiOverridesLocal", ApiProviders.Get(provider).Name);
     }
 
@@ -513,7 +516,7 @@ public partial class SettingsWindow : Window
             BackupOriginals: BackupBox.IsChecked == true, OriginalsInDrive: OriginalsInDriveBox.IsChecked == true,
             BackupPrune: PruneBox.IsChecked == true, BackupPruneValue: PruneValueBox.Text, BackupPruneUnit: Pick(PruneUnitBox),
             DeleteOld: DeleteOldBox.IsChecked == true, DeleteOldValue: DeleteOldValueBox.Text, DeleteOldUnit: Pick(DeleteOldUnitBox),
-            SpeechLanguage: Pick(SpeechBox), WhisperModel: Pick(ModelBox), WhisperDevice: Pick(DeviceBox),
+            SpeechLanguage: Pick(SpeechBox), WhisperModel: Pick(ModelBox), WhisperDevice: Pick(DeviceBox), RetranscribeStronger: StrongerBox.IsChecked == true,
             UseLlm: LlmBox.IsChecked == true, CheckModelUpdates: UpdateBox.IsChecked == true,
             CheckForUpdates: UpdateCheckBox.IsChecked == true, UpdateChannel: Pick(ChannelBox),
             AutoUpdate: AutoUpdateBox.IsChecked == true, UpdatePopup: PopupBox.IsChecked == true,

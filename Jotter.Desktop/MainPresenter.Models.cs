@@ -17,6 +17,9 @@ public sealed partial class MainPresenter
         /// <summary>The models take turns on the card: a run makes all transcripts first, then all titles.</summary>
         public bool Collect;
         public readonly List<string> Warnings = [];
+        /// <summary>What made the transcript that was heard last.</summary>
+        public Func<TranscriptSource?> UsedBy = () => null;
+        public TranscriptSource? Used => UsedBy();
         // Whisper and the AI model are shared between runs (see CreateServices) and are not disposed with the run.
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
@@ -284,6 +287,7 @@ public sealed partial class MainPresenter
 
         // The transcriber that really ran (the cloud or the local fallback) is noted for the transcript it made.
         TranscriptSource? used = null;
+        s.UsedBy = () => used;
         IReadOnlyList<TimedWord> words = [];   // an online service gives no times
         Exception? serviceError = null;   // why the local model stood in
         // The model and the device of the run itself, not of the settings: the helper may have gone over to the CPU.
@@ -327,7 +331,7 @@ public sealed partial class MainPresenter
                 TranscriptWritten = (txt, titled) =>
                 {
                     if (used is not { } by || SourceKey(txt) is not { } key) return;
-                    sources.Set(key, by, dirty: true);
+                    sources.Set(key, by, dirty: true, asMade: true);
                     if (by.Fallback && serviceError != null && CloudFailures.Of(serviceError).Passes()) redo.Add(txt, key, titled);
                 },
             };

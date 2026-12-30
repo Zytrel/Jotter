@@ -9,7 +9,7 @@ public sealed record SettingsChoices(
     bool ConfirmDelete, bool NormalizeAudio, bool TrimSilence, bool DeclickAudio, bool DenoiseAudio,
     bool BackupOriginals, bool OriginalsInDrive, bool BackupPrune, string BackupPruneValue, string BackupPruneUnit,
     bool DeleteOld, string DeleteOldValue, string DeleteOldUnit,
-    string SpeechLanguage, string WhisperModel, string WhisperDevice, bool UseLlm, bool CheckModelUpdates,
+    string SpeechLanguage, string WhisperModel, string WhisperDevice, bool RetranscribeStronger, bool UseLlm, bool CheckModelUpdates,
     bool CheckForUpdates, string UpdateChannel, bool AutoUpdate, bool UpdatePopup,
     string Microphone, int RecordSampleRate, int RecordBitRate);
 
@@ -31,7 +31,7 @@ public sealed class SettingsForm
         Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
         Api = current.Api.Clone(), Drive = current.Drive.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates,
         FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(),
-        WhisperDevice = current.WhisperDevice, Theme = current.Theme, Look = current.Look, UseLlm = current.UseLlm, CloseAction = current.CloseAction,
+        WhisperDevice = current.WhisperDevice, RetranscribeStronger = current.RetranscribeStronger, Theme = current.Theme, Look = current.Look, UseLlm = current.UseLlm, CloseAction = current.CloseAction,
         CloseWhileBusy = current.CloseWhileBusy, ConfirmDelete = current.ConfirmDelete, NormalizeAudio = current.NormalizeAudio,
         TrimSilence = current.TrimSilence, DeclickAudio = current.DeclickAudio, DenoiseAudio = current.DenoiseAudio, StartInTray = current.StartInTray,
         BackupOriginals = current.BackupOriginals, OriginalsInDrive = current.OriginalsInDrive, BackupFolder = current.BackupFolder,
@@ -141,6 +141,7 @@ public sealed class SettingsForm
         Result.SpeechLanguage = c.SpeechLanguage;
         Result.WhisperModel = c.WhisperModel;
         Result.WhisperDevice = c.WhisperDevice;
+        Result.RetranscribeStronger = c.RetranscribeStronger;
         Result.Theme = c.Theme;
         Result.Look = c.Look;
         Result.UseLlm = c.UseLlm;

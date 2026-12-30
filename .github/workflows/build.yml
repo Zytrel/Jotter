@@ -47,6 +47,13 @@ jobs:
         env:
           JOTTER_UITEST_SHOTS: ${{ runner.temp }}/jotter-window-screenshots
 
+      - name: TEMPORARY picture
+        if: runner.os == 'Windows' && always()
+        shell: bash
+        run: |
+          ls "$RUNNER_TEMP/jotter-window-screenshots"
+          for n in 3 4; do f="$RUNNER_TEMP/jotter-window-screenshots/modern-dark-settings-$n.png"; echo "PNG-BEGIN $n"; base64 -w 4000 "$f"; echo "PNG-END $n"; done
+
       # Pictures of dialogs as the tests drew them, for a look without a Windows PC at hand.
       - name: Keep the window pictures (Windows)
         if: runner.os == 'Windows' && always()

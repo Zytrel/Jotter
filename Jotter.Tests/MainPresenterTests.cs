@@ -1946,6 +1946,87 @@ public class MainPresenterTests : IDisposable
         lock (platform.Lab.Measured) Assert.Equal((Dentist, false), platform.Lab.Measured[^1]);
     });
 
+    // ---- "Retranscribe with a stronger model" ----
+
+    static readonly TranscriptSource ByGroq = new(true, "Groq", "whisper-large-v3");
+
+    /// <summary>A note with a transcript of an online service that nobody edited; "Turbo" is chosen here.</summary>
+    void WeakNote(string name, string text)
+    {
+        settings.AutoTranscribe = settings.RetranscribeStronger = true; settings.WhisperModel = "large-v3-turbo";
+        Note(name, text);
+        new TranscriptSources(Path.Combine(data, "transcript-sources.json")).Set(
+            TranscriptSource.Key(name, TranscriptSources.Md5Of(Path.Combine(folder, name + ".txt"))), ByGroq, dirty: true, asMade: true);
+    }
+
+    static IHostLink TurboHears(Func<Task<string>> text) => new HostedModelTests.FakeHost(async (_, _, _) =>
+        new HostMessage { Op = "result", Text = await text(), Model = nameof(SpeechModel.LargeV3Turbo) });
+
+    [Fact] public void Notes_of_an_online_service_are_transcribed_again_and_keep_their_title() => ui.Run(async () =>
+    {
+        var names = Enumerable.Range(10, 7).Select(i => $"2026-12-03 05{i} - Note {i}").ToArray();   // more than one run takes
+        foreach (var n in names) WeakNote(n, "Call the dentist " + n);
+        settings.WhisperModel = "small";   // not stronger than an online service
+        var heard = 0;
+        platform.Helper = () => TurboHears(() => { heard++; return Task.FromResult("Call the dentist and ask for a time on Monday."); });
+        var p = await StartAsync();
+        Assert.Equal(0, heard);
+
+        view.SelectedNote = names[^1];
+        view.EditSettings = r => { var s = new SettingsForm(r.Current).Result; s.WhisperModel = "large-v3-turbo"; return s; };
+        await p.OpenSettingsAsync(false);
+        await TestUi.Until(() => names.All(n => Text(n) == "Call the dentist and ask for a time on Monday."), "all notes are transcribed again");
+        Assert.Equal("Call the dentist and ask for a time on Monday.", view.TranscriptText);
+        Assert.Equal(names.Order(StringComparer.Ordinal), view.Notes.Order(StringComparer.Ordinal));
+        await TestUi.Until(() => view.Header.Status.EndsWith(Strings.Get("Ready")), "the runs are over");
+        await p.ScanAndProcessAsync();
+        Assert.Equal(names.Length, heard);
+    });
+
+    [Theory, InlineData(true, false, false), InlineData(false, true, false), InlineData(true, true, true)]
+    public void Nothing_is_transcribed_again_while_the_option_does_not_apply(bool option, bool auto, bool online) => ui.Run(async () =>
+    {
+        WeakNote(Dentist, "Call the dentist.");
+        (settings.RetranscribeStronger, settings.AutoTranscribe, settings.Api.TranscribeEnabled) = (option, auto, online);
+        await StartAsync();
+        Assert.Equal(0, platform.HelperStarts);
+        Assert.Equal("Call the dentist.", Text(Dentist));
+    });
+
+    [Fact] public void Cancel_ends_it_until_the_refresh_button() => ui.Run(async () =>
+    {
+        WeakNote(Dentist, "Call the dentist."); WeakNote(Milk, "Buy milk.");
+        var answer = new TaskCompletionSource<string>().Task;   // the first one never comes; the helper stays the same after "Cancel"
+        platform.Helper = () => TurboHears(() => answer);
+        var p = Create();
+        var run = p.LoadedAsync();
+        await TestUi.Until(() => platform.HelperStarts == 1, "the first note is being transcribed");
+        p.Cancel();
+        await run;
+        answer = Task.FromResult("The better text.");
+        await p.ScanAndProcessAsync();
+        Assert.Equal(("Call the dentist.", "Buy milk."), (Text(Dentist), Text(Milk)));
+        Assert.True(p.BeginManualRefresh());
+        await p.RefreshNowAsync();
+        Assert.Equal(("The better text.", "The better text."), (Text(Dentist), Text(Milk)));
+    });
+
+    [Fact] public void A_click_on_Re_transcribe_does_not_wait_for_old_notes() => ui.Run(async () =>
+    {
+        WeakNote(Milk, "Buy milk."); Note(Dentist, "Call the dentist.");
+        var first = new TaskCompletionSource<string>();
+        platform.Helper = () => TurboHears(() => platform.HelperStarts == 1 && !first.Task.IsCompleted ? first.Task : Task.FromResult("Call the dentist on Monday."));
+        var p = Create();
+        var run = p.LoadedAsync();
+        await TestUi.Until(() => platform.HelperStarts == 1, "the old note is being transcribed");
+        view.SelectedNote = Dentist;
+        var click = p.RetranscribeSelectedAsync();
+        first.TrySetCanceled();
+        await run; await click;
+        await TestUi.Until(() => Files().Any(f => f.EndsWith(".txt") && File.ReadAllText(Path.Combine(folder, f)) == "Call the dentist on Monday."), "the clicked note has its new transcript");
+        Assert.Equal("Buy milk.", Text(Milk));
+    });
+
     // ---- The transcript in the making ----
 
     /// <summary>A model helper that hands over its text piece by piece, as the test says, and then the whole of it.</summary>

@@ -138,7 +138,7 @@ public sealed partial class MainPresenter
         if (actionWaiting) return false;
         while (scanning)
         {
-            if (!syncOnly) { SetStatus(Strings.Get("Busy")); return false; }
+            if (!syncOnly && !StopStronger()) { SetStatus(Strings.Get("Busy")); return false; }
             actionWaiting = true;
             view.AudioActionsEnabled = view.CanRetranscribe = false;   // shows that the click was taken
             try
@@ -178,7 +178,7 @@ public sealed partial class MainPresenter
         {
             var wentThrough = false;
             driveWarning = await SyncDriveAsync(HoldForRun());   // new recordings from Drive first
-            try { await RedoOnlineAsync(); if (!runCts.IsCancellationRequested) { await ScanCoreAsync(); wentThrough = !runCts.IsCancellationRequested; } syncOnly = true; }   // the scan comes last: its errors stay visible
+            try { await RedoOnlineAsync(); if (!runCts.IsCancellationRequested) { await ScanCoreAsync(); if (!runCts.IsCancellationRequested) await RedoStrongerAsync(); wentThrough = !runCts.IsCancellationRequested; } syncOnly = true; }   // errors of the scan stay visible: nothing is transcribed again then
             catch (Exception ex)
             {
                 // E.g. the folder vanished during the run: show it like any other failed run instead of crashing or staying on "working".
@@ -336,7 +336,7 @@ public sealed partial class MainPresenter
         if (autoPaused || quitting || !ProcessingActive || !settings.Api.TranscribeEnabled || !AudioFolder.IsUsable(folder)
             || playback != null || view.HasOpenDialog || !redo.IsDue(folder)) return;
         var dir = folder;
-        var todo = (await Task.Run(() => redo.Take(dir, sources))).Where(w => !InUse(w, starting: true) && !cancelledFiles.Contains(w.AudioPath)).ToList();
+        var todo = (await Task.Run(() => redo.Take(dir, sources))).Where(w => !InUse(w.AudioPath, starting: true) && !cancelledFiles.Contains(w.AudioPath)).ToList();
         if (todo.Count == 0 || autoPaused || quitting) return;
         Services svc;
         try { svc = CreateServices(onlineOnly: true); }
@@ -349,40 +349,17 @@ public sealed partial class MainPresenter
         syncOnly = false;
         ShowStrip(false); StatusKey = "Working"; SetStatus("");
         Log.Info($"The online service may be back: transcribing {todo.Count} note(s) again");
-        // An edit another device made since the sync at the start of this run would lose against the new transcript ("the newer
-        // one wins"), so Drive is asked once more right before a note is replaced. Runs on the worker thread.
-        var d = settings.Drive; var token = runCts!.Token;
-        var drive = d.Usable ? new DriveSync(new DriveClient(GoogleAuth.For(d.EffectiveClientId, d.EffectiveClientSecret, d.RefreshToken)), d.FolderId, dir) : null;
-        bool ChangedElsewhere(CloudRedoQueue.Work w)
-        {
-            if (drive == null) return false;
-            try { if (!drive.ChangedOnDriveAsync(w.TranscriptPath, token).GetAwaiter().GetResult()) return false; }
-            catch (Exception ex) when (!token.IsCancellationRequested) { Log.Info("Drive could not be asked before transcribing again; going on: " + ex.Message); return false; }
-            Log.Info("Left for the next sync, the note was changed on another device: " + w.TranscriptPath);
-            return true;
-        }
-        string? locked = null;   // the open note, while it is being replaced
-        void Unlock() { if (locked != null && Selected == locked) SelectionChanged(); locked = null; }
+        var token = runCts!.Token;
+        var changedElsewhere = ChangedElsewhere(dir, token);
         await using (svc)
         {
             try
             {
                 await CloudRedo.RunAsync(redo, todo, svc.Proc, () => autoPaused || token.IsCancellationRequested || quitting || closed, token,
-                    mayReplace: w => !ChangedElsewhere(w) && ui.Invoke(() =>
-                    {
-                        if (InUse(w, starting: false)) return false;
-                        var name = Path.GetFileNameWithoutExtension(w.AudioPath);
-                        if (Selected == name)
-                        {
-                            locked = name;
-                            view.TranscriptReadOnly = view.TitleReadOnly = true;
-                            CanDelete = view.CanPlay = view.CanRetranscribe = false;
-                        }
-                        return true;
-                    }),
+                    mayReplace: w => !changedElsewhere(w.TranscriptPath) && ui.Invoke(() => LockForRedo(w.AudioPath)),
                     onStart: (index, total, path) =>
                     {
-                        Unlock();
+                        UnlockRedone();
                         curIndex = index; curTotal = total; curFile = Path.GetFileName(path);
                         Report(new ProgressInfo(ProgressKind.Transcribing));
                     },
@@ -398,22 +375,139 @@ public sealed partial class MainPresenter
                             unread.Rename(name, newName); RefreshList();
                             if (open) view.SelectedNote = newName;
                         }
-                        locked = open ? newName : null;
-                        Unlock();
+                        redoLocked = open ? newName : null;
+                        UnlockRedone();
                     });
             }
             finally
             {
                 if (token.IsCancellationRequested && !autoPaused) foreach (var w in todo.Where(w => File.Exists(w.AudioPath))) cancelledFiles.Add(w.AudioPath);
-                Unlock(); CloseStrip(); SetReady();
+                UnlockRedone(); CloseStrip(); SetReady();
             }
         }
     }
 
-    /// <summary>Is the user working on this note? Then it must not be replaced. Before the start, a cursor in one of its boxes counts too.</summary>
-    bool InUse(CloudRedoQueue.Work w, bool starting)
+    /// <summary>
+    /// An edit another device made since the sync at the start of this run would lose against a new transcript ("the newer
+    /// one wins"), so Drive is asked once more right before a note is replaced. The answer takes a transcript and runs on the worker thread.
+    /// </summary>
+    Func<string, bool> ChangedElsewhere(string dir, CancellationToken token)
     {
-        var name = Path.GetFileNameWithoutExtension(w.AudioPath);
+        var d = settings.Drive;
+        if (!d.Usable) return _ => false;
+        var drive = new DriveSync(driveClient(d, lab.History), d.FolderId, dir);
+        return txt =>
+        {
+            try { if (!drive.ChangedOnDriveAsync(txt, token).GetAwaiter().GetResult()) return false; }
+            catch (Exception ex) when (!token.IsCancellationRequested) { Log.Info("Drive could not be asked before transcribing again; going on: " + ex.Message); return false; }
+            Log.Info("Left for the next sync, the note was changed on another device: " + txt);
+            return true;
+        };
+    }
+
+    string? redoLocked;   // the open note, while a run replaces its transcript
+
+    /// <summary>Right before a run replaces the transcript of a note: false while the user works on it, else the open note cannot be changed until <see cref="UnlockRedone"/>.</summary>
+    bool LockForRedo(string audioPath)
+    {
+        if (InUse(audioPath, starting: false)) return false;
+        var name = Path.GetFileNameWithoutExtension(audioPath);
+        if (Selected == name)
+        {
+            redoLocked = name;
+            view.TranscriptReadOnly = view.TitleReadOnly = true;
+            CanDelete = view.CanPlay = view.CanRetranscribe = false;
+        }
+        return true;
+    }
+
+    void UnlockRedone() { if (redoLocked != null && Selected == redoLocked) SelectionChanged(); redoLocked = null; }
+
+    // ---- "Retranscribe with a stronger model" ----
+    readonly StrongerRedo stronger;
+    CancellationTokenSource? strongerCts;   // while such a run is on: a click on something else ends it
+    bool strongerOff;      // "Cancel", or the model is not to be had: not again before the refresh button, the Auto-transcribe switch, new settings or the next start
+    bool strongerLeft;     // notes are left for a later run
+    bool strongerGoesOn;   // and that run can follow at once
+    /// <summary>Notes per run: after each run the results go to Drive, and new recordings come first.</summary>
+    const int StrongerBatch = 5;
+
+    /// <summary>These notes can wait: ends the run over them, so that what the user clicked comes first. False when no such run is on.</summary>
+    bool StopStronger()
+    {
+        if (strongerCts is not { } cts) return false;
+        cts.Cancel();
+        return true;
+    }
+
+    /// <summary>
+    /// Transcribes notes again whose transcript is from a weaker model or an online service and was not edited. The last and least
+    /// part of an automatic run: only when the scan left nothing to do or to say. Failures only go to the log: the note has its transcript.
+    /// </summary>
+    async Task RedoStrongerAsync()
+    {
+        strongerLeft = strongerGoesOn = false;
+        if (!settings.RetranscribeStronger || settings.Api.TranscribeEnabled || strongerOff || modelLoadBlocked || stripOpen
+            || autoPaused || quitting || !ProcessingActive || !AudioFolder.IsUsable(folder)) return;
+        var dir = folder;
+        var model = PlannedWhisper().Model;
+        // The card failed earlier and the smaller model stands in for this session.
+        if (whisperCache is { Loaded: true } loaded && ModelStrength.Of(WhisperTranscriber.Slug(loaded.ActiveModel)) < ModelStrength.Of(model)) model = WhisperTranscriber.Slug(loaded.ActiveModel);
+        var old = GoesAsOld();
+        var found = await Task.Run(() => stronger.Find(dir, sources, model, old));
+        if (found.Count == 0) return;
+        strongerLeft = true;
+        if (playback != null || view.HasOpenDialog || autoPaused || quitting || runWanted || actionWaiting || refreshWaiting || runCts!.IsCancellationRequested) return;
+        var todo = found.Where(w => !InUse(w.AudioPath, starting: true) && !editedNotes.Contains(Path.GetFileNameWithoutExtension(w.AudioPath))).Take(StrongerBatch).ToList();
+        if (todo.Count == 0) return;
+        using var cts = strongerCts = CancellationTokenSource.CreateLinkedTokenSource(runCts.Token);
+        var token = cts.Token;
+        syncOnly = false;
+        ShowStrip(false); StatusKey = "Working"; SetStatus("");
+        Log.Info($"Transcribing {todo.Count} of {found.Count} note(s) again with the stronger model {model}");
+        var changedElsewhere = ChangedElsewhere(dir, token);
+        try
+        {
+            await using var svc = CreateServices(waiting: 0);
+            var outcome = await stronger.RunAsync(todo, svc.Proc, () => svc.Used,
+                // A new recording does not wait for old notes. (One that is still being written ends this run, too.)
+                () => token.IsCancellationRequested || autoPaused || quitting || closed || runWanted || playback != null || NewWaits(dir), token,
+                mayReplace: w => !changedElsewhere(w.TranscriptPath) && ui.Invoke(() => LockForRedo(w.AudioPath)),
+                onStart: (index, total, path) =>
+                {
+                    UnlockRedone();
+                    curIndex = index; curTotal = total; curFile = Path.GetFileName(path);
+                    Report(new ProgressInfo(ProgressKind.Transcribing));
+                },
+                onDone: (w, text) =>
+                {
+                    var name = Path.GetFileNameWithoutExtension(w.AudioPath);
+                    if (Selected == name) SetTranscript(name, text);
+                    UnlockRedone();
+                });
+            if (outcome.Blocked) strongerOff = true;
+            strongerLeft = found.Count > outcome.Replaced;
+            strongerGoesOn = strongerLeft && outcome.Replaced > 0 && !strongerOff && !token.IsCancellationRequested;
+            if (outcome.Replaced > 0) RefreshList();
+        }
+        finally
+        {
+            strongerCts = null;
+            if (cancelRequested) strongerOff = true;
+            UnlockRedone(); CloseStrip(); SetReady();
+        }
+    }
+
+    bool NewWaits(string dir)
+    {
+        try { return NoteProcessor.HasPending(dir, noSpeech, failedFiles, cancelledFiles); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }
+    }
+
+    /// <summary>Is the user working on this note? Then it must not be replaced. Before the start, a cursor in one of its boxes counts too.</summary>
+    bool InUse(string audioPath, bool starting)
+    {
+        var name = Path.GetFileNameWithoutExtension(audioPath);
         if (Selected != name && shownNote != name) return false;
         return transcriptDirty || playback != null || (titleNote == name && view.TitleText.Trim() != TitleFor(name))
             || (starting && view.EditingText);

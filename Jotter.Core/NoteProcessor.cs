@@ -27,6 +27,9 @@ public record ProcessResult(string OriginalPath, string? NewPath, string Transcr
 
 public sealed class NoSpeechException(string message) : InvalidOperationException(message);
 
+/// <summary>The caller did not want the new transcript; the note keeps the one it has.</summary>
+public sealed class TranscriptRefusedException() : InvalidOperationException("The new transcript is not better than the one there is.");
+
 /// <summary>The caller did not allow the note to be replaced now; nothing was changed.</summary>
 public sealed class NoteInUseException() : InvalidOperationException("The note is in use.");
 
@@ -330,7 +333,8 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     /// Throws if no speech is found, so a good transcript is not replaced by an empty one.
     /// </summary>
     /// <param name="mayReplace">Asked right before anything is written; false leaves the note as it is (<see cref="NoteInUseException"/>).</param>
-    public async Task<string> RetranscribeAsync(string audioPath, CancellationToken ct = default, Func<bool>? mayReplace = null)
+    /// <param name="accept">Asked with the new transcript as the model heard it; false leaves the note as it is (<see cref="TranscriptRefusedException"/>).</param>
+    public async Task<string> RetranscribeAsync(string audioPath, CancellationToken ct = default, Func<bool>? mayReplace = null, Func<string, bool>? accept = null)
     {
         Log.Info($"Re-transcribing {audioPath}");
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
@@ -339,6 +343,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         // A recording that is still being written or synced can look silent so far: that must not count as "no speech" (the scan
         // would then remember it as silent and never try again), it is an error that leaves the file queued for the next scan.
         if (IsNoSpeech(audioPath, text)) { EnsureUnchanged(audioPath, before); throw new NoSpeechException("No speech found; the existing transcript was kept."); }
+        if (accept?.Invoke(text) == false) throw new TranscriptRefusedException();
         if (corrector != null) { report?.Invoke(new ProgressInfo(ProgressKind.Correcting)); text = await CorrectAsync(corrector, text, ct); }
         ct.ThrowIfCancellationRequested();   // the old transcript stays untouched when cancelled
         EnsureUnchanged(audioPath, before);   // never keep a transcript of a recording that is still being synced
