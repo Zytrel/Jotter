@@ -24,6 +24,7 @@ import app.jotter.core.PeakStore
 import app.jotter.core.RunScope
 import app.jotter.data.TranscriptSources
 import app.jotter.data.WatchEraser
+import app.jotter.data.WatchLookSender
 import app.jotter.data.WatchReturn
 import app.jotter.data.WearProcessWorker
 import app.jotter.data.AudioAction
@@ -257,6 +258,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         WearProcessWorker.viewModels++
         reloadSettings()
+        WatchLookSender.send(getApplication())   // a watch app that is new, or a phone app that is newer than its look there
         showKeptList()
         checkCloud()
         refresh(process = true)
@@ -1423,6 +1425,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(settings = next, notes = emptyList(), listedFolder = "", folderSince = System.currentTimeMillis()) }
         } else _state.update { it.copy(settings = next) }
         if (next.onDevice != before.onDevice) refresh(process = true)
+        if (next.theme != before.theme || next.look != before.look || next.colors != before.colors) WatchLookSender.send(getApplication())
         if (next.look != before.look && allFolder == next.folderUri) publish(all)   // the modern look shows how the transcripts begin
         when {
             next.useCloud != before.useCloud || next.provider != before.provider -> checkCloud(thenProcess = true)

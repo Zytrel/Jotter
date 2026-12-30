@@ -3,12 +3,14 @@ package app.jotter.wear
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.CapabilityInfo
 import com.google.android.gms.wearable.ChannelClient
+import com.google.android.gms.wearable.DataEvent
+import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 
 /**
- * Handles the phone's ack (delete the note), titles, transcripts, edited recordings and deletions coming back, and the phone becoming
+ * Handles the phone's ack (delete the note), titles, transcripts, edited recordings and deletions coming back, the look set there, and the phone becoming
  * reachable (send queued notes).
  */
 class PhoneListenerService : WearableListenerService() {
@@ -35,6 +37,12 @@ class PhoneListenerService : WearableListenerService() {
             // Not answered while the recording still waits to be handed over: the phone says it again.
             Protocol.DELETE_PATH -> if (NoteStore.get(this).deletedOnPhone(id)) reply(event.sourceNodeId, Protocol.GONE_PATH, id)
         }
+    }
+
+    /** The look set in the phone app. When the phone app is removed, the watch keeps the last one. */
+    override fun onDataChanged(events: DataEventBuffer) {
+        events.filter { it.type == DataEvent.TYPE_CHANGED && it.dataItem.uri.path == Protocol.LOOK_PATH }
+            .forEach { event -> event.dataItem.data?.let { LookStore.get(this).take(String(it, Charsets.UTF_8)) } }
     }
 
     private fun takeText(event: MessageEvent) {
