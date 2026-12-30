@@ -360,7 +360,8 @@ fun NotesList(
     val waiting = loading || longOnly && state.notes.any { it.durationMs == null }
     val slow = takesLong(waiting)
     val visible = notes.filter { it.key !in state.hidden }
-    val empty = visible.isEmpty() && (!waiting || slow)
+    // A folder that could not be read is neither empty nor being read: the line above the list says so.
+    val empty = visible.isEmpty() && !(state.folderFailed && state.notes.isEmpty()) && (!waiting || slow)
     if (empty && !modern) EmptyList(state, waiting, unreadOnly, starredOnly)
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()

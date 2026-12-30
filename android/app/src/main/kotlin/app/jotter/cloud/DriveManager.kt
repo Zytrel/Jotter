@@ -121,7 +121,7 @@ class DriveManager private constructor(private val app: Application) {
         // removes is in the trash of Drive at least (on this phone it may be gone for good). No listing: nothing this time.
         val files = runCatching { noteStore.fileStamps() }.getOrNull() ?: return false
         val waiting = OldRecordings.notOnDrive(files, known)
-        return OldCleaner.run(app, noteStore, s, RecordedDate.byNote(known)) { it in waiting } > 0
+        return runCatching { OldCleaner.run(app, noteStore, s, RecordedDate.byNote(known)) { it in waiting } }.getOrDefault(0) > 0
     }
 
     private val transcriptDocs = TranscriptDocs(log = { android.util.Log.i("Jotter", it) })

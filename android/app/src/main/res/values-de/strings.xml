@@ -311,6 +311,7 @@
     <string name="error_save_transcript">Das Transkript konnte nicht gespeichert werden: %1$s</string>
     <string name="error_rename_refused">Der Speicheranbieter hat das Umbenennen der Datei abgelehnt.</string>
     <string name="error_delete">Die Aufnahme konnte nicht gelöscht werden: %1$s</string>
+    <string name="error_folder_read">Der Audio-Ordner konnte nicht gelesen werden. Aktualisiere die Liste, um es erneut zu versuchen.</string>
     <string name="error_trash_read">Die gelöschten Aufnahmen konnten nicht geladen werden. Bitte öffne die Seite erneut.</string>
     <string name="error_trash_restore">Die Aufnahme konnte nicht wiederhergestellt werden: %1$s</string>
     <string name="error_trash_delete">Die Aufnahme konnte nicht endgültig gelöscht werden: %1$s</string>

@@ -338,6 +338,21 @@ public class MainWindowTests(WpfApp app)
         Assert.Equal("Call the dentist.", s.Text(Dentist));
     });
 
+    [Fact] public void An_empty_list_says_Working_while_lengths_are_read() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Milk);
+        var w = await s.Start();
+        ((IMainView)w).ShowListHeader(0, false, true);
+        Assert.Equal(Visibility.Collapsed, w.NoResults.Visibility);   // a quick read shows nothing in between
+        await Ui.Until(() => w.NoResults.Visibility == Visibility.Visible, "\"Working\" shows after a moment");
+        Assert.Equal(Strings.Get("ListReading"), w.NoResults.Text);
+        ((IMainView)w).ShowListHeader(0, true, false);
+        Assert.Equal((Visibility.Visible, Strings.Get("NoNotesFound")), (w.NoResults.Visibility, w.NoResults.Text));
+        ((IMainView)w).ShowListHeader(0, false, false);
+        Assert.Equal(Visibility.Collapsed, w.NoResults.Visibility);
+    });
+
     [Fact] public void The_search_box_filters_the_list() => app.Run(async () =>
     {
         using var s = new Session(app);
@@ -448,7 +463,7 @@ public class MainWindowTests(WpfApp app)
                 foreach (var width in new[] { 260.0, 340, 460 })
                 {
                     w.ListColumn.Width = new GridLength(width);
-                    ((IMainView)w).ShowListHeader(unread, false);
+                    ((IMainView)w).ShowListHeader(unread, false, false);
                     w.UpdateLayout();
                     var parts = new FrameworkElement[] { w.ListHeader, w.CountText, w.UnreadFilter, w.StarFilter, w.LongFilter, w.AddAudioBtn }.Where(e => e.IsVisible).ToList();
                     for (var i = 0; i < parts.Count; i++)

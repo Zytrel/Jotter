@@ -70,8 +70,11 @@ class AppStorage : DocumentsProvider() {
         return MatrixCursor(projection ?: COLUMNS).also { add(it, file) }
     }
 
-    override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?): Cursor =
-        MatrixCursor(projection ?: COLUMNS).also { cursor -> file(parentDocumentId).listFiles()?.forEach { add(cursor, it) } }
+    override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?): Cursor {
+        // Without an answer from the storage this fails: an empty folder would look as if everything had been deleted.
+        val files = file(parentDocumentId).listFiles() ?: throw FileNotFoundException("Cannot read $parentDocumentId")
+        return MatrixCursor(projection ?: COLUMNS).also { cursor -> files.forEach { add(cursor, it) } }
+    }
 
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor =
         ParcelFileDescriptor.open(file(documentId), ParcelFileDescriptor.parseMode(mode))

@@ -110,7 +110,7 @@ public partial class MainWindow : Window, IMainView
         DraftNote.Text = Strings.Get("DraftNote");
         StarFilter.ToolTip = Strings.Get("StarredOnly");
         System.Windows.Automation.AutomationProperties.SetName(StarFilter, Strings.Get("StarredOnly"));
-        NoResults.Text = Strings.Get("NoNotesFound");
+        NoResults.Text = Strings.Get(listReading ? "ListReading" : "NoNotesFound");
         EmptyText.Text = Strings.Get("NoNoteSelected");
         BarUndo.Content = Strings.Get("Undo");
         Name(AddAudioBtn, "AddAudio"); Name(RecordBtn, "StartRecording"); Name(RecordDiscardBtn, "DiscardChanges"); Name(RecordStopBtn, "StopRecording");
@@ -526,13 +526,25 @@ public partial class MainWindow : Window, IMainView
         }
     }
 
-    void IMainView.ShowListHeader(int unread, bool nothingFound)
+    bool listReading;
+    System.Windows.Threading.DispatcherTimer? readingTimer;
+
+    void IMainView.ShowListHeader(int unread, bool nothingFound, bool reading)
     {
         unreadCount = unread;
         UnreadChip.Content = Strings.Get("UnreadCount", unread);
         System.Windows.Automation.AutomationProperties.SetName(UnreadFilter, Strings.Get("UnreadCount", unread));
         FitListHead();
+        if (reading && listReading) return;   // "Working" shows already, or soon
+        listReading = reading;
+        readingTimer?.Stop();
+        NoResults.Text = Strings.Get(reading ? "ListReading" : "NoNotesFound");
         NoResults.Visibility = nothingFound ? Visibility.Visible : Visibility.Collapsed;
+        if (!reading) return;
+        // Only after a moment, so that a quick read does not flash "Working".
+        readingTimer ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(300), System.Windows.Threading.DispatcherPriority.Normal,
+            (_, _) => { readingTimer!.Stop(); NoResults.Visibility = Visibility.Visible; }, Dispatcher) { IsEnabled = false };
+        readingTimer.Start();
     }
 
     void NotesList_SelectionChanged(object sender, SelectionChangedEventArgs e) { presenter.SelectionChanged(); UpdateNoteStar(); }

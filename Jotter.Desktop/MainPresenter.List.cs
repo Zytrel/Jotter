@@ -226,7 +226,10 @@ public sealed partial class MainPresenter
     void UpdateListHeader()
     {
         var filtering = view.SearchText.Trim().Length > 0 || view.UnreadOnly || view.StarredOnly || view.LongOnly;
-        view.ShowListHeader(allNames.Count(unread.IsUnread), filtering && (listed?.Count ?? 0) == 0);
+        var none = filtering && (listed?.Count ?? 0) == 0;
+        // Which recordings are long is only known once the length of each has been read.
+        var reading = none && view.LongOnly && audioPaths.Keys.Any(n => !NoteRows.Durations.ContainsKey(n));
+        view.ShowListHeader(allNames.Count(unread.IsUnread), none && !reading, reading);
     }
 
     // ---- Lengths for the list and the waveform of the open note: read in the background ----
