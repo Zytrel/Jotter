@@ -9,14 +9,21 @@ import app.jotter.core.ApiProvider
 import app.jotter.core.AppColors
 import app.jotter.core.BackupPrune
 import app.jotter.core.CloudChoice
+import app.jotter.core.CloudUse
+import app.jotter.core.SpeechWay
+import app.jotter.speech.LocalSpeech
 
 data class JotterSettings(
     /** Persisted tree URI of the audio folder (Storage Access Framework); the app's own storage ([AppStorage]) by default. */
     val folderUri: String = "",
-    /** Send recordings to the provider for transcription and titles; off = the app only records, plays and syncs. */
+    /** Transcribe with the cloud service, unless [onDevice] is on. With both off the app only records, plays and syncs. */
     val useCloud: Boolean = false,
-    /** Transcribe on this phone with the speech model: the audio then goes to no service; [useCloud] only adds AI titles. */
+    /** Transcribe on this phone with the speech model. */
     val onDevice: Boolean = false,
+    /** Only recordings of two minutes or more go to the cloud service, whichever of the two ways is chosen (see [CloudUse]). */
+    val cloudLong: Boolean = false,
+    /** A cloud service writes the titles, also of recordings transcribed on the phone; off = rule-based titles only. */
+    val cloudTitles: Boolean = false,
     /** Show what is being said while recording (Android's recognizer, checked by the speech model when it is there). */
     val livePreview: Boolean = false,
     /** The language Android's recognizer writes the live preview in: "auto" (that of the phone) or an ISO 639-1 code. */
@@ -43,8 +50,6 @@ data class JotterSettings(
     val backupPruneValue: Int = 90,
     /** "days", "weeks" or "months". */
     val backupPruneUnit: String = "days",
-    /** Ask the provider for a title; off = rule-based title only. */
-    val aiTitles: Boolean = true,
 
     // Tuning
     /** What the microphone is set up for: picks the source and with it the device's processing (see [MicPreset]). */
@@ -122,6 +127,9 @@ data class JotterSettings(
 ) {
     val folderSet get() = folderUri.isNotEmpty()
 
+    /** What goes to which cloud service. */
+    val cloud get() = CloudUse(if (onDevice) SpeechWay.Phone else if (useCloud) SpeechWay.Cloud else SpeechWay.None, cloudLong, cloudTitles, provider, textProvider)
+
     /** Originals go to Drive (and come from there) only when they are kept here too. */
     val keepsOriginalsInDrive get() = backupOriginals && originalsInDrive
 
@@ -180,6 +188,8 @@ class SettingsStore(private val context: Context) {
         folderUri = prefs.getString("folderUri", "").orEmpty().ifEmpty { AppStorage.uri(context) },
         useCloud = prefs.getBoolean("useCloud", false),
         onDevice = prefs.getBoolean("onDevice", false),
+        cloudLong = prefs.getBoolean("cloudLong", false) && LocalSpeech.supported,   // the short ones need the speech model
+        cloudTitles = CloudUse.titles(storedSwitch("cloudTitles"), prefs.getBoolean("useCloud", false), storedSwitch("aiTitles")),
         livePreview = prefs.getBoolean("livePreview", false),
         previewLanguage = prefs.getString("previewLanguage", "auto") ?: "auto",
         provider = cloud.provider,
@@ -190,7 +200,6 @@ class SettingsStore(private val context: Context) {
         language = prefs.getString("language", "auto") ?: "auto",
         backupOriginals = prefs.getBoolean("backupOriginals", true),
         originalsInDrive = prefs.getBoolean("originalsInDrive", true),
-        aiTitles = prefs.getBoolean("aiTitles", true),
         backupPrune = prefs.getBoolean("backupPrune", false),
         backupPruneValue = prefs.getInt("backupPruneValue", 90).coerceAtLeast(1),
         backupPruneUnit = prefs.getString("backupPruneUnit", "days")?.takeIf { it in BackupPrune.UNITS } ?: "days",
@@ -233,6 +242,7 @@ class SettingsStore(private val context: Context) {
         driveDocsTrash = prefs.getBoolean("driveDocsTrash", false),
     )
 
+    private fun storedSwitch(name: String) = if (prefs.contains(name)) prefs.getBoolean(name, false) else null
     private fun storedColor(name: String) = if (prefs.contains(name)) prefs.getInt(name, 0) else null
 
     /** Set to Low while that level still was 32 kHz with 64 kbps: it stays Low and takes the new bitrate, instead of turning into "Custom". */
@@ -250,6 +260,9 @@ class SettingsStore(private val context: Context) {
             .putString("folderUri", s.folderUri)
             .putBoolean("useCloud", s.useCloud)
             .putBoolean("onDevice", s.onDevice)
+            .putBoolean("cloudLong", s.cloudLong)
+            .putBoolean("cloudTitles", s.cloudTitles)
+            .remove("aiTitles")   // "Titles from the provider" until 1.3.0
             .putBoolean("livePreview", s.livePreview)
             .putString("previewLanguage", s.previewLanguage)
             .apply { CloudChoice(s.provider, s.textProvider, s.transcribeModels, s.textModels).write().forEach { (name, value) -> putString(name, value) } }   // null removes
@@ -257,7 +270,6 @@ class SettingsStore(private val context: Context) {
             .putString("language", s.language)
             .putBoolean("backupOriginals", s.backupOriginals)
             .putBoolean("originalsInDrive", s.originalsInDrive)
-            .putBoolean("aiTitles", s.aiTitles)
             .putBoolean("backupPrune", s.backupPrune)
             .putInt("backupPruneValue", s.backupPruneValue)
             .putString("backupPruneUnit", s.backupPruneUnit)

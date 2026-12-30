@@ -21,10 +21,10 @@ import app.jotter.R
 import app.jotter.cloud.Connectivity
 import app.jotter.speech.DraftTranscript
 import app.jotter.speech.LocalSpeech
-import app.jotter.core.ApiProvider
 import app.jotter.core.CloudFailure
 import app.jotter.core.OutageWatch
 import app.jotter.core.RunScope
+import app.jotter.core.SpeechRoute
 import app.jotter.cloud.DriveManager
 import app.jotter.widget.WidgetNotes
 import kotlinx.coroutines.CancellationException
@@ -101,13 +101,12 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             }
 
             var looked = false   // Drive was synced a moment ago and nothing was changed since
-            val secrets = SecretStore(app)
-            val askable = if (settings.provider == ApiProvider.CUSTOM) settings.customUrl.isNotBlank() else secrets.hasKey(settings.provider)
-            val local = settings.onDevice
-            if (if (local) LocalSpeech.installed(app) else settings.useCloud && askable) {
+            if (settings.cloud.phoneSpeech || settings.cloud.cloudSpeech) {
+                val pipeline = Pipeline(app, settings, SecretStore(app))
                 val silent = SilentNotes(app).apply { keepOnly(notes) }
-                var pending = notes.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && it !in silent }
-                val online = local || pending.isEmpty() || Connectivity.isOnline(app)
+                // Without its key or the speech model a recording waits, and shows as not processed.
+                fun open() = notes.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && it !in silent && pipeline.route(it) != SpeechRoute.Wait }
+                var pending = open()
                 val cloud = DriveManager.get(app)
                 if (pending.isNotEmpty() && Connectivity.isOnline(app) && cloud.enabled && cloud.known().let { known -> pending.any { it.fileName in known } }) {
                     // A recording that went to Drive unfinished (the service was away then) may have got its title and transcript from
@@ -116,34 +115,37 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                     looked = true
                     notes = store.list()
                     silent.keepOnly(notes)
-                    pending = notes.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && it !in silent }
+                    pending = open()
                 }
                 // Those that were recorded meanwhile asked for that run themselves; those the sync just brought did not.
                 if (notes.any { !scope.covers(it.baseName, it.named) }) enqueue(app, needsNetwork = false)
-                if (pending.isNotEmpty() && !online) {
+                if (pending.any { pipeline.route(it) == SpeechRoute.Cloud } && !Connectivity.isOnline(app)) {
                     enqueue(app, needsNetwork = true)   // try again as soon as there is a connection
-                } else if (pending.isNotEmpty()) {
+                    pending = pending.filter { pipeline.route(it) == SpeechRoute.Phone }
+                }
+                if (pending.isNotEmpty()) {
                     looked = false   // whatever the processing gets done goes up below
-                    val pipeline = Pipeline(app, settings, secrets)
                     var failure: CloudFailure? = null
                     val outage = OutageWatch()
+                    var away = false   // the service cannot be reached: what goes there waits for the retry
                     LocalSpeech.keepLoaded {
                         for (note in pending) {
+                            if (away && pipeline.route(note) == SpeechRoute.Cloud) continue
                             val why = try {
                                 val outcome = pipeline.process(store, note, allowDeleteWithoutSpeech = !note.named, renameToTitle = !note.named)
                                 if (outcome is Outcome.Renamed && outcome.newBase != outcome.oldBase) unread.rename(outcome.oldBase, outcome.newBase)
-                                cloudWorks(app)
+                                if (!pipeline.onPhone) cloudWorks(app)
                                 null
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
                                 android.util.Log.w(TAG, "Transcribing ${note.fileName} failed: ${e.message}")   // the note shows as not processed
-                                if (local) null else CloudFailure.of(e)
+                                if (pipeline.onPhone) null else CloudFailure.of(e)
                             } finally {
                                 DraftTranscript.end()   // an app that was opened meanwhile shows the note as it is now
                             }
                             if (why?.passes == true) failure = why
-                            if (outage.endsRun(why)) break   // the service cannot be reached: the rest waits for the retry
+                            if (!pipeline.onPhone && outage.endsRun(why)) away = true
                         }
                     }
                     failure?.let { retryLater(app, it, fromRetry = isRetry) }

@@ -37,12 +37,16 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: "Benchmark…" (Settings > Transcription) shows how fast each downloaded speech model is on this PC, on the graphics card and on the CPU, and which ones are too big for the card.
 - Windows: Whisper Large v3 can be chosen as the local speech model, for graphics cards from 6 GB.
 - Windows: "Retranscribe with a stronger model" (Settings > Transcription) transcribes recordings again whose transcript is from a weaker model or an online service. Edited transcripts and titles stay. Off by default.
+- Windows and Android: "Use Cloud for long recordings (>2m) only" (Settings, Transcription) sends only recordings of 2 minutes or more to the online service; shorter ones are transcribed locally. Off by default.
+- Android: "Use Cloud for Titles" (Settings, Transcription) lets a provider suggest the titles, also for recordings transcribed on the phone. Off by default; whoever had titles from the provider keeps them.
 - Windows and Android: ">2m" next to the star filter shows only recordings of 2 minutes or more, in the style "Classic" too. By Fabloan.
 - Android: Jotter looks for new versions by itself and can install them (Settings, Updates), with the same options as on Windows. Android has to allow it once.
 - Watch: The phone app can send a new version of the watch app to the watch. It installs there from Wear OS 4 on.
 
 ### Changed
 
+- Windows: in the tray, recordings are now always transcribed when an online service does it. The audio processing follows when you open the window. The tray option only decides about the local model and is now called "Stay active in the tray (keep transcribing with local model)".
+- Android: the transcription settings show every provider that needs an API key with the current settings, instead of a menu to choose one.
 - Windows: a new installation starts with one page: how recordings become text, and an audio folder that is already filled in (Documents\Jotter). By Fabloan.
 - Windows: the record button only shows while a microphone is connected. It comes and goes by itself when you plug one in or out.
 - Android: new installations keep recordings in the app's own storage, so no folder has to be chosen. A chosen folder stays, and its recordings can be moved into the app. By Fabloan.

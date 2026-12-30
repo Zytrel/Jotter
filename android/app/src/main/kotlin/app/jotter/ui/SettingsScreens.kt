@@ -73,6 +73,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.key
+import androidx.compose.ui.semantics.heading
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -111,6 +113,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.jotter.KeyState
 import app.jotter.update.AppUpdater
+import app.jotter.core.CloudUse
+import app.jotter.core.SpeechWay
 import app.jotter.core.ApiProvider
 import app.jotter.speech.LivePreview
 import app.jotter.speech.LocalSpeech
@@ -142,7 +146,12 @@ fun SettingsHome(state: UiState, vm: MainViewModel, onTrash: () -> Unit, modifie
     val drive by vm.drive.state.collectAsState()
     val update by vm.updater.state.collectAsState()
     val beside = selected != null
-    val transcription = stringResource(if (s.onDevice) R.string.way_phone else if (s.useCloud) R.string.way_cloud else R.string.way_none)
+    val transcription = stringResource(when {
+        s.cloud.longOnly -> R.string.way_long
+        s.cloud.way == SpeechWay.Phone -> R.string.way_phone
+        s.cloud.way == SpeechWay.Cloud -> R.string.way_cloud
+        else -> R.string.way_none
+    })
     val storage = if (app.jotter.data.AppStorage.isAppStorage(context, s.folderUri)) stringResource(R.string.folder_app) else android.net.Uri.decode(s.folderUri).substringAfterLast(':')
     // The classic look explains the categories without a value, the cards leave them bare.
     @Composable
@@ -464,54 +473,51 @@ private fun SilenceRow(checked: Boolean, onChange: (Boolean) -> Unit) {
 @Composable
 fun CloudSettings(state: UiState, vm: MainViewModel) {
     val s = state.settings
-    var accessId by rememberSaveable { mutableStateOf(s.provider.id) }
-    // Choosing a provider for a task shows its access right below, as in the Windows app.
-    fun show(provider: ApiProvider) {
-        accessId = provider.id
-        if (provider !in state.models) vm.checkProvider(provider)
-    }
-    val cloud = !s.onDevice && s.useCloud
+    val use = s.cloud
     Page {
         Group {
-            if (LocalSpeech.supported) RadioRow(stringResource(R.string.way_phone), stringResource(R.string.way_phone_note), s.onDevice) {
+            if (LocalSpeech.supported) RadioRow(stringResource(R.string.way_phone), stringResource(R.string.way_phone_note), use.way == SpeechWay.Phone) {
                 vm.updateSettings { it.copy(onDevice = true) }
             }
-            RadioRow(stringResource(R.string.way_cloud), stringResource(R.string.way_cloud_note), cloud) { vm.updateSettings { it.copy(onDevice = false, useCloud = true) } }
-            RadioRow(stringResource(R.string.way_none), stringResource(R.string.way_none_note), !s.onDevice && !s.useCloud) {
+            RadioRow(stringResource(R.string.way_cloud), stringResource(R.string.way_cloud_note), use.way == SpeechWay.Cloud) { vm.updateSettings { it.copy(onDevice = false, useCloud = true) } }
+            RadioRow(stringResource(R.string.way_none), stringResource(R.string.way_none_note), use.way == SpeechWay.None) {
                 vm.updateSettings { it.copy(onDevice = false, useCloud = false) }
             }
         }
-        if (s.onDevice) {
+        if (use.way == SpeechWay.None) return@Page
+        if (use.phoneSpeech) {
             OnPhoneSettings(state, vm)
-            SectionLabel(stringResource(R.string.settings_titles))
-            SwitchRow(stringResource(R.string.use_cloud), s.useCloud, stringResource(R.string.cloud_note_titles)) { v -> vm.updateSettings { it.copy(useCloud = v) } }
+            if (use.longOnly && !state.speech.installed && state.speech.percent == null) Problem(stringResource(R.string.cloud_long_no_model))
         }
-        if (s.useCloud) {
-            if (cloud) {
-                SectionLabel(stringResource(R.string.settings_cloud))
-                Note(R.string.cloud_note)
-                Choice(
-                    stringResource(R.string.cloud_transcription), s.provider.id,
-                    ApiProvider.entries.filter { it.transcribes }.map { it.id to it.displayName },
-                ) { id -> vm.updateSettings { it.copy(provider = ApiProvider.fromId(id)) }; accessId = id }
-                Choice(
-                    stringResource(R.string.speech_language), s.language,
-                    listOf("auto", "en", "de").map { it to languageName(it) },
-                ) { code -> vm.updateSettings { it.copy(language = code) } }
-            }
-            SwitchRow(stringResource(R.string.ai_titles), s.aiTitles, stringResource(R.string.ai_titles_note)) { v -> vm.updateSettings { it.copy(aiTitles = v) } }
+        SectionLabel(stringResource(R.string.way_cloud))
+        if (LocalSpeech.supported) SwitchRow(stringResource(R.string.cloud_long), s.cloudLong, stringResource(R.string.cloud_long_note)) { v -> vm.updateSettings { it.copy(cloudLong = v) } }
+        if (use.cloudSpeech) {
+            if (!use.longOnly) Note(R.string.cloud_note)
+            Choice(
+                stringResource(R.string.cloud_transcription), s.provider.id,
+                ApiProvider.entries.filter { it.transcribes }.map { it.id to it.displayName },
+            ) { id -> vm.updateSettings { it.copy(provider = ApiProvider.fromId(id)) } }
+            Choice(
+                stringResource(R.string.speech_language), s.language,
+                listOf("auto", "en", "de").map { it to languageName(it) },
+            ) { code -> vm.updateSettings { it.copy(language = code) } }
+            if (use.longOnly && state.speech.installed && s.provider != ApiProvider.CUSTOM && !state.hasKey) Problem(stringResource(R.string.cloud_long_no_key, s.provider.displayName))
+        }
+        SwitchRow(stringResource(R.string.cloud_titles_switch), s.cloudTitles, stringResource(R.string.cloud_titles_note)) { v -> vm.updateSettings { it.copy(cloudTitles = v) } }
+        if (use.titles) {
             Choice(
                 stringResource(R.string.cloud_titles), s.textProvider.id,
                 ApiProvider.entries.filter { it.texts }.map { it.id to it.displayName },
-                enabled = s.aiTitles,
-            ) { id -> vm.updateSettings { it.copy(textProvider = ApiProvider.fromId(id)) }; accessId = id }
-            if (s.aiTitles && s.textProvider != s.provider && s.textProvider != ApiProvider.CUSTOM && s.textProvider !in state.keys) {
-                Text(stringResource(R.string.titles_key_missing, s.textProvider.displayName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
-            ProviderAccess(state, vm, ApiProvider.fromId(accessId), onShow = ::show)
+            ) { id -> vm.updateSettings { it.copy(textProvider = ApiProvider.fromId(id)) } }
+            if (s.textProvider != ApiProvider.CUSTOM && s.textProvider !in state.keys) Problem(stringResource(R.string.titles_key_missing, s.textProvider.displayName))
         }
+        if (use.providers.isNotEmpty()) ProviderAccess(state, vm, use)
     }
 }
+
+/** What is missing for a chosen option, in red below it. */
+@Composable
+private fun Problem(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 
 /** The speech model on the phone and the live preview. */
 @Composable
@@ -580,63 +586,71 @@ private fun PreviewLanguage(setting: String, onSelect: (String) -> Unit) {
 @Composable
 fun SyncSettings(vm: MainViewModel) = Page { DriveSection(vm) }
 
-/** Address (own server only), key and models of [provider]. */
+/** The access of every provider that the settings need right now, one below the other. Stored keys of the others stay. */
 @Composable
-private fun ProviderAccess(state: UiState, vm: MainViewModel, provider: ApiProvider, onShow: (ApiProvider) -> Unit) {
-    val s = state.settings
-    val on = s.useCloud
-    val saved = provider in state.keys
-    var key by remember(provider, saved) { mutableStateOf(KeyField.atStart(saved)) }   // the real key is never shown, only that one is stored
+private fun ProviderAccess(state: UiState, vm: MainViewModel, use: CloudUse) {
     var help by rememberSaveable { mutableStateOf(false) }
-    Text(stringResource(R.string.provider_access), style = MaterialTheme.typography.titleSmall, color = SecondaryText)
-    Choice(
-        stringResource(R.string.provider), provider.id,
-        ApiProvider.entries.map { it.id to it.displayName },
-        enabled = on,
-    ) { id -> onShow(ApiProvider.fromId(id)) }
-    if (provider == ApiProvider.CUSTOM) {
-        OutlinedTextField(s.customUrl, { v -> vm.updateSettings { it.copy(customUrl = v) } }, label = { Text(stringResource(R.string.endpoint)) }, singleLine = true, enabled = on, modifier = Modifier.fillMaxWidth())
-    }
-    // Not tied to the main switch, so switching it doesn't make the page jump.
-    val keyLine = KeyField.state(saved, key)
-    val rejected = keyLine == KeyField.State.Saved && state.keyStates[provider] == KeyState.Rejected
-    OutlinedTextField(
-        value = key, onValueChange = { key = KeyField.edited(key, it) }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),   // no suggestions, and the keyboard does not learn the key
-        label = { Text(stringResource(R.string.api_key)) },
-        isError = rejected,
-        enabled = on,
-        supportingText = {
-            Text(
-                when {
-                    rejected -> stringResource(R.string.key_rejected, provider.displayName)
-                    keyLine == KeyField.State.Pending -> stringResource(R.string.key_pending)
-                    keyLine == KeyField.State.Saved -> stringResource(R.string.key_saved)
-                    else -> stringResource(R.string.key_none)
-                },
-            )
-        },
-        // Left empty, a stored key stays: show it again.
-        modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused && key.isEmpty()) key = KeyField.atStart(saved) },
-    )
-    // Readable before the service is switched on, too: a key is what one needs first.
+    SectionLabel(stringResource(R.string.provider_access))
     LinkText(stringResource(R.string.key_help)) { help = true }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { vm.saveKey(provider, key); key = KeyField.PLACEHOLDER }, enabled = on && KeyField.isNew(key)) { Text(stringResource(R.string.save_key)) }
-        if (saved) OutlinedButton(onClick = { vm.saveKey(provider, "") }, enabled = on) { Text(stringResource(R.string.remove_key)) }
-    }
-    val listed = state.models[provider].orEmpty()
-    if (provider.transcribes) {
-        ModelChoice(stringResource(R.string.transcribe_model), s.transcribeModels[provider].orEmpty(), provider, listed, transcription = true, enabled = on) { v ->
-            vm.updateSettings { it.copy(transcribeModels = it.transcribeModels.with(provider, v)) }
-        }
-    }
-    if (provider.texts) {
-        ModelChoice(stringResource(R.string.text_model), s.textModels[provider].orEmpty(), provider, listed, transcription = false, enabled = on) { v ->
-            vm.updateSettings { it.copy(textModels = it.textModels.with(provider, v)) }
-        }
+    for (provider in use.providers) key(provider) {
+        ProviderKey(state, vm, provider, speech = use.cloudSpeech && provider == use.provider, titles = use.titles && provider == use.textProvider)
     }
     if (help) ApiKeyHelpDialog { help = false }
+}
+
+/** Address (own server only), key and the models of [provider] for what it does: transcribe ([speech]), write [titles], or both. */
+@Composable
+private fun ProviderKey(state: UiState, vm: MainViewModel, provider: ApiProvider, speech: Boolean, titles: Boolean) {
+    val s = state.settings
+    val saved = provider in state.keys
+    var key by remember(provider, saved) { mutableStateOf(KeyField.atStart(saved)) }   // the real key is never shown, only that one is stored
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(if (ModernLook) 8.dp else 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(provider.displayName, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            Text(
+                listOfNotNull(R.string.cloud_transcription.takeIf { speech }, R.string.cloud_titles.takeIf { titles }).map { stringResource(it) }.joinToString(", "),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (provider == ApiProvider.CUSTOM) {
+            OutlinedTextField(s.customUrl, { v -> vm.updateSettings { it.copy(customUrl = v) } }, label = { Text(stringResource(R.string.endpoint)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        }
+        val keyLine = KeyField.state(saved, key)
+        val rejected = keyLine == KeyField.State.Saved && state.keyStates[provider] == KeyState.Rejected
+        OutlinedTextField(
+            value = key, onValueChange = { key = KeyField.edited(key, it) }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),   // no suggestions, and the keyboard does not learn the key
+            label = { Text(stringResource(R.string.api_key)) },
+            isError = rejected,
+            supportingText = {
+                Text(
+                    when {
+                        rejected -> stringResource(R.string.key_rejected, provider.displayName)
+                        keyLine == KeyField.State.Pending -> stringResource(R.string.key_pending)
+                        keyLine == KeyField.State.Saved -> stringResource(R.string.key_saved)
+                        else -> stringResource(R.string.key_none)
+                    },
+                )
+            },
+            // Left empty, a stored key stays: show it again.
+            modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused && key.isEmpty()) key = KeyField.atStart(saved) },
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { vm.saveKey(provider, key); key = KeyField.PLACEHOLDER }, enabled = KeyField.isNew(key)) { Text(stringResource(R.string.save_key)) }
+            if (saved) OutlinedButton(onClick = { vm.saveKey(provider, "") }) { Text(stringResource(R.string.remove_key)) }
+        }
+        val listed = state.models[provider].orEmpty()
+        if (speech) {
+            ModelChoice(stringResource(R.string.transcribe_model), s.transcribeModels[provider].orEmpty(), provider, listed, transcription = true) { v ->
+                vm.updateSettings { it.copy(transcribeModels = it.transcribeModels.with(provider, v)) }
+            }
+        }
+        if (titles) {
+            ModelChoice(stringResource(R.string.text_model), s.textModels[provider].orEmpty(), provider, listed, transcription = false) { v ->
+                vm.updateSettings { it.copy(textModels = it.textModels.with(provider, v)) }
+            }
+        }
+    }
 }
 
 private fun Map<ApiProvider, String>.with(provider: ApiProvider, model: String) = if (model.isEmpty()) this - provider else this + (provider to model)
@@ -646,20 +660,20 @@ private fun Map<ApiProvider, String>.with(provider: ApiProvider, model: String) 
  * until that answer is there), and the stored model if it is none of them. An own server without a list keeps a text field.
  */
 @Composable
-private fun ModelChoice(label: String, selected: String, provider: ApiProvider, listed: List<String>, transcription: Boolean, enabled: Boolean = true, onSelect: (String) -> Unit) {
+private fun ModelChoice(label: String, selected: String, provider: ApiProvider, listed: List<String>, transcription: Boolean, onSelect: (String) -> Unit) {
     val models = remember(provider, listed, transcription) {
         ModelCatalog.pick(listed, provider, transcription).ifEmpty { ModelCatalog.known(provider, transcription) }
     }
     val default = if (transcription) provider.transcribeModel else provider.textModel
     if (models.isEmpty()) {
-        OutlinedTextField(selected, { v -> onSelect(v.trim()) }, singleLine = true, enabled = enabled, modifier = Modifier.fillMaxWidth(), label = { Text(label) }, placeholder = { Text(default) })
+        OutlinedTextField(selected, { v -> onSelect(v.trim()) }, singleLine = true, modifier = Modifier.fillMaxWidth(), label = { Text(label) }, placeholder = { Text(default) })
         return
     }
     val byProvider = stringResource(R.string.model_provider_default)   // the provider picks the model itself
     val options = listOf("" to if (default.isEmpty()) byProvider else stringResource(R.string.model_default, default)) +
         (listOfNotNull(selected.takeIf { it.isNotEmpty() && it !in models }) + models).filter { it != default }.map { it to it }
     // The pill shows the plain model name; the menu says which one is the default.
-    Choice(label, if (selected == default) "" else selected, options, enabled = enabled, selectedText = selected.ifEmpty { default.ifEmpty { byProvider } }, onSelect = onSelect)
+    Choice(label, if (selected == default) "" else selected, options, selectedText = selected.ifEmpty { default.ifEmpty { byProvider } }, onSelect = onSelect)
 }
 
 /** The "Recently deleted" folder: restore a recording or remove it for good. */

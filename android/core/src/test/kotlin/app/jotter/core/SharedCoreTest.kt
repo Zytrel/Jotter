@@ -95,6 +95,13 @@ class SharedCoreTest {
         for (c in cases("decide")) assertEquals(str(c["expected"]), Star.decide(Star.decode(str(c["local"])), Star.decode(str(c["remote"]))).name)
     }
 
+    @org.junit.jupiter.api.Test fun cloudUse() {
+        for (c in SharedCases.file("cloud-use.json").getValue("goesOnline").jsonArray.map { it.jsonObject }) {
+            val ms = c["seconds"]?.takeUnless(::isNull)?.let { (double(it) * 1000).toLong() }
+            assertEquals(bool(c["expect"]), CloudUse.goesOnline(bool(c["online"]), bool(c["longOnly"]), ms), c.toString())
+        }
+    }
+
     @org.junit.jupiter.api.Test fun cloudFailure() {
         for (c in SharedCases.file("cloud-failure.json").getValue("status").jsonArray.map { it.jsonObject }) {
             assertEquals(str(c["expect"]), CloudFailure.ofStatus(int(c["status"]), str(c["body"])!!).name)

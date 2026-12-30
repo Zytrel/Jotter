@@ -21,9 +21,8 @@
     <string name="ok">OK</string>
     <string name="cancel">Abbrechen</string>
     <string name="folder_not_set">Nicht gesetzt</string>
-    <string name="use_cloud">Clouddienst verwenden</string>
     <string name="key_rejected">%1$s hat diesen Schlüssel abgelehnt.</string>
-    <string name="cloud_note">Aufnahmen werden an den Anbieter für die Transkription gesendet, ihr Text an den Anbieter für Titel.</string>
+    <string name="cloud_note">Das Audio geht zum Transkribieren an den Anbieter.</string>
     <string name="cloud_transcription">Transkription</string>
     <string name="cloud_titles">Titel</string>
     <string name="titles_key_missing">Noch kein API-Schlüssel für %1$s. Aufnahmen bekommen einfache Titel, bis du unten einen hinterlegst.</string>
@@ -50,7 +49,6 @@
     <string name="credit_gemini_step3">Füge ihn in Jotter unter \"Anbieter-Zugang\" ein.</string>
     <string name="credit_gemini_pay">Oder lade das Rechnungskonto auf. Dann funktioniert dein jetziger Schlüssel wieder.</string>
     <string name="open_settings">Einstellungen</string>
-    <string name="provider">Anbieter</string>
     <string name="endpoint">Endpunkt-URL (https)</string>
     <string name="api_key">API-Schlüssel</string>
     <string name="key_saved">✓ gespeichert, verschlüsselt abgelegt (angezeigt als ******; zum Ersetzen einen neuen Schlüssel eingeben)</string>
@@ -65,8 +63,12 @@
     <string name="lang_auto">Automatisch erkennen</string>
     <string name="lang_en">Englisch</string>
     <string name="lang_de">Deutsch</string>
-    <string name="ai_titles">Titel vom Anbieter</string>
-    <string name="ai_titles_note">Aus: einfache regelbasierte Titel</string>
+    <string name="cloud_titles_switch">Cloud für Titel nutzen</string>
+    <string name="cloud_titles_note">Ein Anbieter bekommt den Text und schlägt einen Titel vor, auch bei Aufnahmen, die auf dem Handy transkribiert werden. Aus: einfache Titel.</string>
+    <string name="cloud_long">Cloud nur für lange Aufnahmen (&gt;2m) nutzen</string>
+    <string name="cloud_long_note">Audio ab 2 Minuten geht an den Anbieter. Kürzere Aufnahmen werden auf diesem Handy transkribiert.</string>
+    <string name="cloud_long_no_key">Noch kein API-Schlüssel für %1$s. Bis du einen hinterlegst, werden auch lange Aufnahmen auf diesem Handy transkribiert.</string>
+    <string name="cloud_long_no_model">Kurze Aufnahmen warten, bis das Sprachmodell geladen ist.</string>
     <string name="decrease">Weniger</string>
     <string name="increase">Mehr</string>
     <string name="backup_originals">Originale im Ordner „Backup“ behalten</string>
@@ -418,8 +420,6 @@
     <string name="look_classic">Classic</string>
     <string name="look_modern">Modern</string>
     <string name="select_note">Wähle eine Aufnahme aus der Liste.</string>
-    <string name="on_device">Auf diesem Handy transkribieren</string>
-    <string name="on_device_note">Sprache wird auf dem Handy mit Parakeet v3 zu Text; es wird kein Audio verschickt. Titel kommen nur vom Online-Dienst, solange er unten eingeschaltet ist; er bekommt dann den Text.</string>
     <string name="live_preview">Live-Vorschau beim Aufnehmen</string>
     <string name="live_preview_note">Zeigt, was du sagst: geschrieben von Android auf diesem Handy und vom Sprachmodell Parakeet, sobald es geladen ist. Eines von beiden genügt; schreiben beide, sind Abweichungen markiert. Die Vorschau wird nicht gespeichert und braucht mehr Akku.</string>
     <string name="preview_language">Sprache der Live-Vorschau</string>
@@ -472,6 +472,7 @@
     <string name="way_phone_note">Privat und ohne Konto. Lädt einmalig rund 670 MB.</string>
     <string name="way_cloud">Clouddienst</string>
     <string name="way_cloud_note">Audio geht an den Anbieter; braucht einen API-Schlüssel.</string>
+    <string name="way_long">Auf dem Handy, Cloud ab 2 Minuten</string>
     <string name="way_none">Aus</string>
     <string name="way_none_note">Nur aufnehmen.</string>
     <string name="filter_all">Alle</string>
@@ -497,7 +498,6 @@
     <string name="settings_titles">Titel</string>
     <string name="speech_model">Sprachmodell</string>
     <string name="off">Aus</string>
-    <string name="cloud_note_titles">Der Dienst bekommt nur den Text, um einen Titel vorzuschlagen.</string>
     <string name="filter_starred">Markiert</string>
     <string name="import_audio">Audio hinzufügen</string>
     <string name="importing">Audio wird hinzugefügt …</string>

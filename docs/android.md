@@ -44,10 +44,10 @@ The screenshots show made-up demo notes in the **Modern** style. The app starts 
 
 ## On the phone
 
-- **Transcribe on this phone** (Settings, Transcription; 64-bit phones): NVIDIA Parakeet v3 through sherpa-onnx. No audio is sent anywhere. With the cloud service switched on as well, only the text goes to the title provider. The model (about 670 MB) is downloaded on request from a fixed revision on Hugging Face and checked by SHA-256.
+- **Transcribe on this phone** (Settings, Transcription; 64-bit phones): NVIDIA Parakeet v3 through sherpa-onnx. No audio is sent anywhere. With "Use Cloud for Titles" only the text goes to the title provider; with "Use Cloud for long recordings (>2m) only" the audio of recordings of 2 minutes or more goes to the transcription provider. Both are off by default and also there when the cloud service transcribes. The page asks for the API key of every provider these settings need. The model (about 670 MB) is downloaded on request from a fixed revision on Hugging Face and checked by SHA-256.
 - **Live preview while recording** (needs the speech model, or Android 13 with on-device speech recognition): Android writes along, Parakeet checks each phrase and differences are marked. Where Android hears nothing, usually for lack of its language pack, Parakeet writes alone. Its language is chosen below the switch (otherwise it is that of the phone); when the language pack is missing, Jotter offers there and while recording to have Android load it. The preview is not saved; the transcript is made from the recording afterwards. It reads along in the file the recorder writes (some phones give a second microphone stream only silence): such a recording is made as an ADTS stream and put into an `.m4a` when it ends, without encoding it again.
 
-Not yet: titles from a model on the phone (without a cloud service a simple rule makes them).
+Not yet: titles from a model on the phone (without "Use Cloud for Titles" a simple rule makes them).
 
 ## Updates
 
