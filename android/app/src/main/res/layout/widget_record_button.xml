@@ -15,6 +15,15 @@
         android:padding="18dp"
         android:src="@drawable/ic_widget_mic_gold" />
 
+    <!-- The disc of the stop button in the color of the theme: it is drawn, and only an ImageView can show that. -->
+    <ImageView
+        android:id="@+id/widget_running_disc"
+        android:layout_width="62dp"
+        android:layout_height="62dp"
+        android:layout_gravity="center"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
     <!-- While recording: the stop button in its own look, with the stop square and the running time on it. -->
     <LinearLayout
         android:id="@+id/widget_running"

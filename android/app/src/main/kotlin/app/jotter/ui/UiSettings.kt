@@ -101,7 +101,7 @@ fun UiSettings(state: UiState, vm: MainViewModel) {
 
 /** One of the colors; a tap opens the picker below it. */
 @Composable
-private fun ColorSetting(title: String, note: String, color: Int, open: Boolean, onOpen: () -> Unit, onChange: (Int) -> Unit) {
+fun ColorSetting(title: String, note: String, color: Int, open: Boolean, onOpen: () -> Unit, onChange: (Int) -> Unit) {
     val code = WidgetColors.hex(color)
     Column(Modifier.fillMaxWidth()) {
         Row(

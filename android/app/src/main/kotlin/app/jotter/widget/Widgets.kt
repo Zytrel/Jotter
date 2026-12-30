@@ -18,7 +18,9 @@ import app.jotter.R
 import app.jotter.audio.Recorder
 import app.jotter.audio.RecorderState
 import app.jotter.audio.RecordingService
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -53,6 +55,23 @@ object Widgets {
         }
         scope.launch { runCatching { ListWidgetProvider.dayChanged(app) } }
     }
+
+    /**
+     * The theme or the colors of the app changed: widgets on "Custom" that have no colors of their own follow. Waits a moment,
+     * so that they are not drawn for each color that is only tried out.
+     */
+    fun colorsChanged(context: Context) {
+        val app = context.applicationContext
+        recoloring?.cancel()
+        recoloring = scope.launch {
+            delay(RECOLOR_MS)
+            updateAll(app)
+            runCatching { ListWidgetProvider.rowsChanged(app) }
+        }
+    }
+
+    private var recoloring: Job? = null
+    private const val RECOLOR_MS = 400L
 
     /** Draws every widget again: its settings, the theme or the microphone permission may have changed. */
     fun updateAll(context: Context) {
@@ -106,18 +125,27 @@ object Widgets {
 
     fun noteFillIn(key: String): Intent = Intent().putExtra(EXTRA_NOTE, key)
 
-    /** The round record button with the microphone. */
-    fun micButton(context: Context, views: RemoteViews, id: Int, color: ButtonColor) {
-        views.setInt(id, "setBackgroundResource", disc(color))
-        symbol(views, id, mic(color))
+    /** The round record button with the microphone; [tint] as in [button]. */
+    fun micButton(context: Context, views: RemoteViews, id: Int, color: ButtonColor, tint: Int?, sizeDp: Int, symbolDp: Int) {
+        button(context, views, id, color, tint, sizeDp, symbolDp, ButtonArt.Sign.Mic, mic(color))
         views.setContentDescription(id, context.getString(R.string.start_recording))
     }
 
     /** The round stop button with the square. */
-    fun stopButton(context: Context, views: RemoteViews, id: Int, color: ButtonColor) {
-        views.setInt(id, "setBackgroundResource", disc(color))
-        symbol(views, id, stopSquare(color))
+    fun stopButton(context: Context, views: RemoteViews, id: Int, color: ButtonColor, tint: Int?, sizeDp: Int, symbolDp: Int) {
+        button(context, views, id, color, tint, sizeDp, symbolDp, ButtonArt.Sign.Stop, stopSquare(color))
         views.setContentDescription(id, context.getString(R.string.stop_recording))
+    }
+
+    /** A theme in colors has its primary color ([tint]) where the others have gold. Red stays red. */
+    private fun button(
+        context: Context, views: RemoteViews, id: Int, color: ButtonColor, tint: Int?, sizeDp: Int, symbolDp: Int, sign: ButtonArt.Sign, picture: Int,
+    ) {
+        val drawn = tint != null && !color.red
+        views.setInt(id, "setBackgroundResource", if (drawn) 0 else disc(color))
+        val pad = if (drawn) 0 else dp(context, (sizeDp - symbolDp) / 2)
+        views.setViewPadding(id, pad, pad, pad, pad)
+        if (drawn) views.setImageViewBitmap(id, ButtonArt.button(context, tint!!, color.dark, sizeDp, sign, symbolDp)) else symbol(views, id, picture)
     }
 
     /**

@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,14 +67,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.jotter.R
 import app.jotter.audio.RecorderState
+import app.jotter.core.AppColors
 import app.jotter.core.WidgetFilter
 import app.jotter.core.WidgetLayout
 import app.jotter.core.WidgetNote
 import app.jotter.ui.Choice
-import app.jotter.ui.ColorPicker
+import app.jotter.ui.ColorSetting
 import app.jotter.ui.JotterTheme
-import app.jotter.ui.QuickColors
 import app.jotter.ui.SwitchRow
+import app.jotter.ui.ThemeChoice
 import kotlin.math.roundToInt
 
 /**
@@ -135,11 +137,11 @@ private fun RecordSettings(saved: RecordWidgetOptions, known: Boolean, onBack: (
     var stop by rememberSaveable { mutableStateOf(saved.stop.id) }
     var transparency by rememberSaveable { mutableStateOf(saved.transparency) }
     var theme by rememberSaveable { mutableStateOf(saved.theme.id) }
-    var background by rememberSaveable { mutableStateOf(saved.background) }
+    var own by remember { mutableStateOf(saved.own) }
     var corners by rememberSaveable { mutableStateOf(saved.corners) }
     val options = RecordWidgetOptions(
         WidgetShape.fromId(shape), feather, ButtonColor.fromId(color), ButtonColor.fromId(stop), transparency, WidgetTheme.fromId(theme),
-        background, corners,
+        own, corners,
     )
     val tile = options.shape == WidgetShape.Tile
 
@@ -181,14 +183,11 @@ private fun RecordSettings(saved: RecordWidgetOptions, known: Boolean, onBack: (
             stringResource(R.string.widget_feather), feather, stringResource(R.string.widget_feather_hint),
             enabled = tile && !options.round,
         ) { feather = it }
-        ButtonChoice(stringResource(R.string.widget_record_button), color) { color = it }
+        ButtonChoice(stringResource(R.string.widget_record_button), color, options.theme, own) { color = it }
         Setting(stringResource(R.string.widget_stop_button_hint)) {
-            ButtonChoice(stringResource(R.string.widget_stop_button), stop) { stop = it }
+            ButtonChoice(stringResource(R.string.widget_stop_button), stop, options.theme, own) { stop = it }
         }
-        BackgroundChoice(theme, background, enabled = tile) { chosen, picked ->
-            theme = chosen
-            background = picked
-        }
+        WidgetThemeChoice(theme, own, { theme = it }) { own = it }
         Transparency(transparency, enabled = tile) { transparency = it }
         Corners(corners, usual = TILE_USUAL_CORNERS, max = TILE_CORNERS_MAX, roundAtMax = true, enabled = tile) { corners = it }
     }
@@ -203,13 +202,13 @@ private fun ListSettings(saved: ListWidgetOptions, heightDp: Int, known: Boolean
     var running by rememberSaveable { mutableStateOf(false) }
     var transparency by rememberSaveable { mutableStateOf(saved.transparency) }
     var theme by rememberSaveable { mutableStateOf(saved.theme.id) }
-    var background by rememberSaveable { mutableStateOf(saved.background) }
+    var own by remember { mutableStateOf(saved.own) }
     var corners by rememberSaveable { mutableStateOf(saved.corners) }
     var filters by rememberSaveable { mutableStateOf(saved.filters) }
     var addAudio by rememberSaveable { mutableStateOf(saved.addAudio) }
     val options = ListWidgetOptions(
         WidgetLayout.fromId(layout), ButtonColor.fromId(color), ButtonColor.fromId(stop), transparency, WidgetTheme.fromId(theme),
-        background, corners, filters, addAudio,
+        own, corners, filters, addAudio,
     )
     // The corners the system gives widgets, which the list has until the setting is touched.
     val resources = LocalContext.current.resources
@@ -270,14 +269,11 @@ private fun ListSettings(saved: ListWidgetOptions, heightDp: Int, known: Boolean
         }
         SwitchRow(stringResource(R.string.widget_filters), filters, stringResource(R.string.widget_filters_hint)) { filters = it }
         SwitchRow(stringResource(R.string.widget_add_audio), addAudio, stringResource(R.string.widget_add_audio_hint)) { addAudio = it }
-        ButtonChoice(stringResource(R.string.widget_record_button), color) { color = it; running = false }
+        ButtonChoice(stringResource(R.string.widget_record_button), color, options.theme, own) { color = it; running = false }
         Setting(stringResource(R.string.widget_stop_button_hint)) {
-            ButtonChoice(stringResource(R.string.widget_stop_button), stop) { stop = it; running = true }
+            ButtonChoice(stringResource(R.string.widget_stop_button), stop, options.theme, own) { stop = it; running = true }
         }
-        BackgroundChoice(theme, background) { chosen, picked ->
-            theme = chosen
-            background = picked
-        }
+        WidgetThemeChoice(theme, own, { theme = it }) { own = it }
         Transparency(transparency) { transparency = it }
         Corners(corners, usual = usualCorners, max = LIST_CORNERS_MAX) { corners = it }
     }
@@ -344,13 +340,16 @@ private fun Setting(hint: String, enabled: Boolean = true, content: @Composable 
 
 /** The look of the record button or of the stop button. */
 @Composable
-private fun ButtonChoice(label: String, selected: String, onSelect: (String) -> Unit) {
+private fun ButtonChoice(label: String, selected: String, theme: WidgetTheme, own: AppColors?, onSelect: (String) -> Unit) {
+    // In a theme in colors its primary color takes the place of gold.
+    val context = LocalContext.current
+    val tinted = remember(theme, own) { WidgetSkin(context, theme, own).button != null }
     Choice(
         label, selected,
         listOf(
-            ButtonColor.Gold.id to stringResource(R.string.widget_color_gold),
+            ButtonColor.Gold.id to stringResource(if (tinted) R.string.primary_color else R.string.widget_color_gold),
             ButtonColor.Red.id to stringResource(R.string.widget_color_red),
-            ButtonColor.DarkGold.id to stringResource(R.string.widget_color_dark_gold),
+            ButtonColor.DarkGold.id to stringResource(if (tinted) R.string.widget_color_dark_primary else R.string.widget_color_dark_gold),
             ButtonColor.DarkRed.id to stringResource(R.string.widget_color_dark_red),
         ),
         onSelect = onSelect,
@@ -361,29 +360,31 @@ private fun ButtonChoice(label: String, selected: String, onSelect: (String) -> 
 private val Running = RecorderState(active = true, elapsedMs = 6_000)
 
 /**
- * The background: as the phone, light, dark, or a color of the person's own. With "Custom" the color picker stands right
- * below, so that the preview at the top stays in view; it starts with the color the widget had until then.
+ * The theme, as in the app. "Custom" shows the colors of the app and follows them ([own] is null) until one is changed here:
+ * from then on the widget has its own three, and the way back is offered.
  */
 @Composable
-private fun BackgroundChoice(theme: String, background: Int, enabled: Boolean = true, onChange: (theme: String, background: Int) -> Unit) {
+private fun WidgetThemeChoice(theme: String, own: AppColors?, onTheme: (String) -> Unit, onOwn: (AppColors?) -> Unit) {
     val context = LocalContext.current
-    Setting(stringResource(R.string.widget_colors_hint), enabled) {
-        Choice(
-            stringResource(R.string.widget_colors), theme,
-            listOf(
-                WidgetTheme.System.id to stringResource(R.string.widget_colors_system),
-                WidgetTheme.Light.id to stringResource(R.string.widget_colors_light),
-                WidgetTheme.Dark.id to stringResource(R.string.widget_colors_dark),
-                WidgetTheme.Custom.id to stringResource(R.string.widget_colors_custom),
-            ),
-            enabled = enabled,
-        ) { chosen ->
-            val start = if (chosen == WidgetTheme.Custom.id && theme != chosen) WidgetSkin(context, WidgetTheme.fromId(theme), background).now.bg
-            else background
-            onChange(chosen, start)
-        }
+    val ofApp = remember { WidgetSkin.ofApp(context) }
+    val colors = own ?: ofApp
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    ThemeChoice(theme, colors, onTheme)
+    if (theme != WidgetTheme.Custom.id) return
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(if (own == null) R.string.widget_custom_follows else R.string.widget_custom_own),
+            Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (own != null) TextButton(onClick = { onOwn(null); open = null }) { Text(stringResource(R.string.widget_custom_reset)) }
     }
-    if (enabled && theme == WidgetTheme.Custom.id) ColorPicker(background, QuickColors) { onChange(theme, it) }
+    @Composable
+    fun setting(id: String, title: Int, note: Int, color: Int, onChange: (Int) -> Unit) =
+        ColorSetting(stringResource(title), stringResource(note), color, open == id, { open = if (open == id) null else id }, onChange)
+    val all = colors.copy(background = colors.page)
+    setting("primary", R.string.primary_color, R.string.widget_primary_note, colors.primary) { onOwn(all.copy(primary = it)) }
+    setting("secondary", R.string.secondary_color, R.string.widget_secondary_note, colors.secondary) { onOwn(all.copy(secondary = it)) }
+    setting("background", R.string.background_color, R.string.widget_background_note, colors.page) { onOwn(all.copy(background = it)) }
 }
 
 /** The corners of the tile until "Round corners" is touched, dp (res/drawable/widget_tile.xml). */

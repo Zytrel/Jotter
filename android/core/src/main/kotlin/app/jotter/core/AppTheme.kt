@@ -28,6 +28,15 @@ object AppTheme {
     fun colors(theme: String, own: AppColors): AppColors? = if (theme == CUSTOM) own else READY[theme]
 
     /**
+     * The colors "Custom" has while nobody has set any for it: those of a ready theme that is on, otherwise gold on the page of
+     * the light or the dark theme, whichever shows. Once colors were set, they are it ([own]), whatever theme is on.
+     */
+    fun custom(theme: String, own: AppColors, systemDark: Boolean): AppColors = when {
+        theme == CUSTOM || own.background != null -> own
+        else -> READY[theme] ?: own.copy(background = if (isDark(theme, systemDark)) AppColors.GRAPHITE else AppColors.LIGHT_PAGE)
+    }
+
+    /**
      * The theme for what the settings hold: the [saved] choice when there is a valid one. Without one, an installation that
      * already [hadSettings] is from the time the app was dark only and stays dark; a fresh one follows the system.
      */
