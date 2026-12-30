@@ -163,6 +163,16 @@ class NoteStore(private val context: Context, val treeUri: String) {
         else -> "application/octet-stream"
     }
 
+    /**
+     * [note] as it is in the folder now, also under a name it got since it was listed (see [trail]); null when it is gone.
+     * [before]: the names in the folder at an earlier time, for a rename nobody told about.
+     */
+    fun current(note: Note, before: Collection<String> = emptyList()): Note? {
+        val notes = list().filter { it.extension == note.extension }
+        val name = trail.find(note.baseName, before, notes.map { it.baseName }) ?: return null
+        return notes.first { it.baseName == name }
+    }
+
     /** Renames the recording and its transcript to [newBase]. Returns false if the provider refused. */
     fun rename(note: Note, newBase: String): Boolean {
         trail.renamed(note.baseName, newBase)
@@ -377,7 +387,8 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     /** Replaces the content of the recording with [source]; [previous] is what it holds now, if the caller has that. See [put]. */
     fun replaceAudio(note: Note, source: java.io.File, previous: java.io.File? = null) {
-        put(note.fileName, source, note.audio, previous)
+        val now = current(note) ?: error("${note.fileName} is gone")   // it can have been renamed while it was edited
+        put(now.fileName, source, now.audio, previous)
     }
 
     /**
@@ -619,6 +630,12 @@ class NoteStore(private val context: Context, val treeUri: String) {
     companion object {
         /** Every rename of a recording in the audio folder, by the app or the Drive sync. */
         val trail = NoteTrail()
+
+        /**
+         * Held while a recording is looked up and gets its name or its transcript, by hand or at the end of its transcription:
+         * otherwise one of the two would write under a name the other has just changed.
+         */
+        val NAMING = Any()
 
         const val BACKUP_FOLDER = "Backup"
         const val REPLACED_FOLDER = "Replaced"
