@@ -39,6 +39,7 @@ public sealed partial class MainPresenter
         stars = new(In("stars.json"));
         sources = new(In("transcript-sources.json"));
         redo = new(In("cloud-redo.json"));
+        stronger = new(In("stronger-redo.json"));
         noSpeech = new(In("no-speech.json") ?? NoSpeechMemory.DefaultFile);
         wordTimes = new(In("word-times") ?? WordTimes.DefaultFolder);
         heardStore = new(In("heard.json") ?? HeardStore.DefaultFile);
@@ -105,6 +106,7 @@ public sealed partial class MainPresenter
         Log.Info(autoPaused ? "Auto-transcribe switched off by the user" : "Auto-transcribe switched on by the user");
         if (autoPaused && scanning) { StatusKey = "Pausing"; SetStatus(""); runCts?.Cancel(); }   // abort at once; nothing half-done is left behind
         cancelledFiles = new();   // the switch is a fresh start either way
+        strongerOff = false;
         UpdatePauseUi();
         if (!autoPaused) _ = ScanAndProcessAsync();
     }
@@ -232,6 +234,8 @@ public sealed partial class MainPresenter
             && await ConfirmOldRuleAsync(r, oldRuleBefore);
         modelLoadBlocked = false;
         redo.Reset();   // maybe another key or model
+        strongerOff = false;
+        var modelBefore = (settings.RetranscribeStronger, settings.WhisperModel, settings.WhisperDevice, settings.Api.TranscribeEnabled);
         var oldFolder = folderBefore;
         TakeDrive(r.Drive);
         var driveChanged = (r.Drive.Usable ? r.Drive.FolderId : "") != driveBefore;   // switched on/off or another Drive folder: sync (import) right away
@@ -243,7 +247,7 @@ public sealed partial class MainPresenter
         settings.BackupPrune = r.BackupPrune; settings.BackupPruneValue = r.BackupPruneValue; settings.BackupPruneUnit = r.BackupPruneUnit;
         if (oldRuleChanged) { settings.DeleteOld = r.DeleteOld; settings.DeleteOldValue = r.DeleteOldValue; settings.DeleteOldUnit = r.DeleteOldUnit; OldRuleChanged(); }
         settings.WhisperModel = r.WhisperModel; if (settings.WhisperDevice != r.WhisperDevice) settings.GpuHangs = 0;
-        settings.WhisperDevice = r.WhisperDevice; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
+        settings.WhisperDevice = r.WhisperDevice; settings.RetranscribeStronger = r.RetranscribeStronger; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
         var declickChanged = settings.DeclickAudio != r.DeclickAudio;
         settings.DeclickAudio = r.DeclickAudio; settings.DenoiseAudio = r.DenoiseAudio;
         settings.Microphone = r.Microphone; settings.MicrophoneName = r.MicrophoneName; settings.RecordSampleRate = r.RecordSampleRate; settings.RecordBitRate = r.RecordBitRate;
@@ -270,6 +274,11 @@ public sealed partial class MainPresenter
             try { RefreshList(); } catch (Exception ex) { Log.Error("Listing the new folder failed", ex); }   // never show the old folder's notes for the new folder
             _ = ScanAndProcessAsync();
             if (folderChanged) _ = RecoverRecordingsAsync();   // what could not be saved in the old one
+        }
+        else if (settings.RetranscribeStronger && !autoPaused && modelBefore != (true, settings.WhisperModel, settings.WhisperDevice, settings.Api.TranscribeEnabled))
+        {
+            strongerLeft = true;   // in case a sync is on right now: the next look at the folder starts it then
+            _ = ScanAndProcessAsync();   // the notes the chosen model can do better, without waiting for the next look at Drive
         }
     }
 

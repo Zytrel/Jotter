@@ -85,7 +85,7 @@ public sealed partial class MainPresenter
         {
             if (!AudioFolder.IsUsable(folder)) return;
             RefreshList();
-            if (!autoPaused && ProcessingActive && (NoteProcessor.HasPending(folder, noSpeech, failedFiles, cancelledFiles) || (settings.Api.TranscribeEnabled && redo.IsDue(folder)))) _ = ScanAndProcessAsync();
+            if (!autoPaused && ProcessingActive && (NoteProcessor.HasPending(folder, noSpeech, failedFiles, cancelledFiles) || (settings.Api.TranscribeEnabled && redo.IsDue(folder)) || (strongerLeft && !strongerOff && playback == null))) _ = ScanAndProcessAsync();
             // No run takes up what the last one left for it (Auto-transcribe was switched off, the window went to the tray): it goes up as it is.
             else if (heldForNext) { heldForNext = false; _ = SyncDriveOnlyAsync(); }
         }

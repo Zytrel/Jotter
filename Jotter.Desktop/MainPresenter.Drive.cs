@@ -67,6 +67,11 @@ public sealed partial class MainPresenter
             else _ = SyncDriveOnlyAsync();
         }
         else if (heldForNext && quietTimer is { IsEnabled: false }) quietTimer.Start();
+        else if (strongerGoesOn && !actionWaiting && !refreshWaiting && ProcessingActive)
+        {
+            strongerGoesOn = false;   // the run may do something else (Auto-transcribe was switched off): it must not start the next one then
+            _ = ScanAndProcessAsync();
+        }
     }
 
     /// <summary>Syncs the local working copy with the Drive folder. Returns a warning text when it failed (local work is never blocked by it), else null. Call only while holding <see cref="scanning"/>.</summary>
@@ -237,9 +242,9 @@ public sealed partial class MainPresenter
     /// </summary>
     public bool BeginManualRefresh()
     {
-        if (scanning && (autoPaused || !syncOnly || actionWaiting || refreshWaiting)) return false;
+        if (scanning && (autoPaused || (!syncOnly && strongerCts == null) || actionWaiting || refreshWaiting)) return false;
         driveManualSync = settings.Drive.Usable;
-        if (!autoPaused) { cancelledFiles = new(); modelLoadBlocked = false; }
+        if (!autoPaused) { cancelledFiles = new(); modelLoadBlocked = strongerOff = false; }
         return true;
     }
 
@@ -251,7 +256,7 @@ public sealed partial class MainPresenter
         {
             while (scanning)
             {
-                if (!syncOnly) return;
+                if (!syncOnly && !StopStronger()) return;
                 idle ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 await idle.Task;
             }

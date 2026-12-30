@@ -1243,11 +1243,15 @@ public class MainWindowTests(WpfApp app)
             Ui.Choose(Ui.Field<ComboBox>(d, "ThemeBox"), "light");
             Ui.Choose(Ui.Field<ComboBox>(d, "UiBox"), "de");
             Ui.Field<CheckBox>(d, "ConfirmDeleteBox").IsChecked = false;
+            var stronger = Ui.Field<CheckBox>(d, "StrongerBox");
+            Assert.True(stronger is { IsChecked: false, IsEnabled: true });   // "Retranscribe with a stronger model": off unless the user switches it on
+            stronger.IsChecked = true;
             Ui.Click(d.OkBtn);
         });
         Ui.Click(w.SettingsBtn);
         await opened.Done();
         Assert.Equal(9, pages);
+        Assert.True(s.Saved().RetranscribeStronger);
         Assert.Equal(Visibility.Collapsed, w.Scrim.Visibility);
         Assert.False(Theme.IsDark);
         Assert.Equal("de", Strings.Language);

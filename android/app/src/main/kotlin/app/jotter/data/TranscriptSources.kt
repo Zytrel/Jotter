@@ -18,12 +18,12 @@ class TranscriptSources(context: Context) : SourceStore {
         prefs.edit().putString(key, (if (dirty) "1" else "0") + source.encode()).apply()
     }
 
-    /** The transcript was edited by hand: what made it stays with the new text. */
+    /** The transcript was edited by hand: what made it stays with the new text, and that it was edited (Windows does not transcribe it again then). */
     fun move(oldKey: String, newKey: String) {
         val source = get(oldKey).first ?: return
         if (oldKey == newKey) return
         prefs.edit().remove(oldKey).apply()
-        set(newKey, source, true)
+        set(newKey, source.copy(edited = true), true)
     }
 
     companion object {

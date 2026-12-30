@@ -11,9 +11,12 @@ namespace Jotter.Core;
 /// A local transcript has no provider; that place says what computed it ("GPU" or "CPU", empty when unknown), so that older
 /// versions, which read exactly three parts, still understand the value.
 /// <paramref name="Fallback"/> marks a local transcript made because the cloud service could not be used, not by choice.
+/// <paramref name="Edited"/> says that the user changed the text since. It is written behind the model's name, where older
+/// versions show it as part of the name and carry it along.
 /// </summary>
-public sealed record TranscriptSource(bool Cloud, string Provider, string Model, bool Fallback = false)
+public sealed record TranscriptSource(bool Cloud, string Provider, string Model, bool Fallback = false, bool Edited = false)
 {
+    const string EditedMark = " (edited)";
     /// <summary>The Drive property of a transcript file.</summary>
     public const string Property = "jotterSource";
     /// <summary>Drive allows 124 bytes for a property's name and value together.</summary>
@@ -22,17 +25,22 @@ public sealed record TranscriptSource(bool Cloud, string Provider, string Model,
     /// <summary>What the info window lists after "Local" or "Cloud": "Groq · whisper-large-v3" or "small · GPU".</summary>
     public string Details => string.Join(" · ", (Cloud ? new[] { Provider, Model } : [Model, Provider]).Where(p => p.Length > 0));
 
-    public string Encode() => $"{(Cloud ? "cloud" : Fallback ? "fallback" : "local")}|{Provider.Replace("|", "")}|{Model.Replace("|", "")}";
+    public string Encode() => $"{(Cloud ? "cloud" : Fallback ? "fallback" : "local")}|{Provider.Replace("|", "")}|{Model.Replace("|", "")}{(Edited ? EditedMark : "")}";
 
     public static TranscriptSource? Decode(string? text) =>
         text?.Split('|') is [var kind, var provider, var model] && kind is "cloud" or "local" or "fallback" && model.Length > 0
-            ? new(kind == "cloud", provider, model, kind == "fallback") : null;
+            ? model.Length > EditedMark.Length && model.EndsWith(EditedMark, StringComparison.Ordinal)
+                ? new(kind == "cloud", provider, model[..^EditedMark.Length], kind == "fallback", Edited: true)
+                : new(kind == "cloud", provider, model, kind == "fallback")
+            : null;
 
     /// <summary>The property value: it names the content it describes, so that it does not survive as a claim about another text.</summary>
     public static string ToProperty(string md5, TranscriptSource source)
     {
-        var value = md5[..8].ToLowerInvariant() + "|" + source.Encode();
-        while (Encoding.UTF8.GetByteCount(value) > ValueLimit) value = value[..^(char.IsLowSurrogate(value[^1]) ? 2 : 1)];
+        string value;
+        // A long name of a model is cut, never the mark behind it.
+        while (Encoding.UTF8.GetByteCount(value = md5[..8].ToLowerInvariant() + "|" + source.Encode()) > ValueLimit && source.Model.Length > 1)
+            source = source with { Model = source.Model[..^(source.Model.Length > 2 && char.IsLowSurrogate(source.Model[^1]) ? 2 : 1)] };
         return value;
     }
 
@@ -64,7 +72,8 @@ public sealed record TranscriptSource(bool Cloud, string Provider, string Model,
 /// <summary>Remembers on this PC what made each transcript.</summary>
 public sealed class TranscriptSources(string? path = null)
 {
-    public sealed record Entry(string Source, bool Dirty);
+    /// <param name="AsMade">The text is known to be exactly what the model wrote (see <see cref="IsAsMade"/>).</param>
+    public sealed record Entry(string Source, bool Dirty, bool AsMade = false);
 
     readonly string path = path ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "transcript-sources.json");
     readonly object gate = new();
@@ -98,18 +107,36 @@ public sealed class TranscriptSources(string? path = null)
         lock (gate) return All.TryGetValue(key, out var e) ? (TranscriptSource.Decode(e.Source), e.Dirty) : (null, false);
     }
 
-    public void Set(string key, TranscriptSource source, bool dirty)
+    public void Set(string key, TranscriptSource source, bool dirty, bool asMade = false)
     {
-        lock (gate) { All[key] = new(source.Encode(), dirty); Save(); }
+        lock (gate) { All[key] = new(source.Encode(), dirty, asMade); Save(); }
     }
 
-    /// <summary>The transcript was edited by hand: what made it stays with the new text.</summary>
+    /// <summary>
+    /// Is this text certainly the work of the model alone? The key names the text, so an edit anywhere ends it. False also when
+    /// it is not known: transcripts from before this was recorded, unless Drive shows it (<see cref="UploadedAsMade"/>).
+    /// </summary>
+    public bool IsAsMade(string key)
+    {
+        lock (gate) return All.TryGetValue(key, out var e) && e.AsMade && TranscriptSource.Decode(e.Source) is { Edited: false };
+    }
+
+    /// <summary>How long after it was written a transcript goes to Drive at the latest to count as new there.</summary>
+    static readonly TimeSpan FirstUpload = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// Drive's word that nobody edited a transcript: its content was last written before the file first came to Drive, and only
+    /// shortly before. An edit is written after that. A file that came to Drive again later (another Drive folder) says nothing.
+    /// </summary>
+    public static bool UploadedAsMade(DriveFile f) => f.Edited is { } written && written <= f.Created && f.Created - written <= FirstUpload;
+
+    /// <summary>The transcript was edited by hand: what made it stays with the new text, and that it was edited.</summary>
     public void Move(string oldKey, string newKey)
     {
         lock (gate)
         {
             if (oldKey == newKey || !All.Remove(oldKey, out var e)) return;
-            All[newKey] = e with { Dirty = true };
+            All[newKey] = new((TranscriptSource.Decode(e.Source) is { } by ? by with { Edited = true } : null)?.Encode() ?? e.Source, Dirty: true);
             Save();
         }
     }
@@ -117,20 +144,29 @@ public sealed class TranscriptSources(string? path = null)
     /// <summary>Shares the sources through Drive. Call after the file sync, with its listing.</summary>
     public async Task SyncAsync(IDriveApi api, IReadOnlyList<DriveFile> listing, CancellationToken ct = default)
     {
+        var asMade = new List<string>();
         foreach (var f in listing.Where(f => !f.IsFolder && f.Md5.Length >= 8 && f.Name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)))
         {
             var key = TranscriptSource.Key(Path.GetFileNameWithoutExtension(f.Name), f.Md5);
             var (local, dirty) = Get(key);
             var remote = TranscriptSource.FromProperty(f.Source, f.Md5);
+            if (UploadedAsMade(f) && !IsAsMade(key)) asMade.Add(key);
             switch (TranscriptSource.Decide(local, dirty, remote))
             {
                 case TranscriptSource.Step.Push:
                     ct.ThrowIfCancellationRequested();
                     await api.SetSourceAsync(f.Id, TranscriptSource.ToProperty(f.Md5, local!), ct);
-                    Set(key, local!, false);
+                    Set(key, local!, false, IsAsMade(key));
                     break;
-                case TranscriptSource.Step.Adopt: Set(key, remote!, false); break;
+                case TranscriptSource.Step.Adopt: Set(key, remote!, false, IsAsMade(key)); break;
             }
+        }
+        lock (gate)
+        {
+            var known = false;
+            foreach (var key in asMade)
+                if (All.TryGetValue(key, out var e) && TranscriptSource.Decode(e.Source) is { Edited: false }) { All[key] = e with { AsMade = true }; known = true; }
+            if (known) Save();
         }
     }
 }
