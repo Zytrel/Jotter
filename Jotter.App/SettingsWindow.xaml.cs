@@ -33,7 +33,7 @@ public partial class SettingsWindow : Window
     readonly StackPanel deleteOldPanel = new() { ClipToBounds = true, Margin = new Thickness(SettingsLayout.Indent, 0, 0, 0) };
     readonly TextBlock deleteOldNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 2, 0, 6) };
     DockPanel? backupFolderRow;
-    TextBlock pruneWarning = null!, apiHint = null!;
+    TextBlock pruneWarning = null!, apiHint = null!, llmHint = null!;
     readonly ApiPage api;
     int accessPageIndex;
 
@@ -87,7 +87,9 @@ public partial class SettingsWindow : Window
         VersionText.MouseLeftButtonUp += (_, _) => ShowPage(aboutPageIndex);
         api.TranscribeChanged += UpdateApiHint;
         api.Changed += UpdateSublines;
+        api.Changed += UpdateLlmHint;
         UpdateApiHint();
+        UpdateLlmHint();
         UpdateSublines();
         UpdateEnabled();
         Nav.SelectedIndex = 0;
@@ -378,6 +380,7 @@ public partial class SettingsWindow : Window
         page.Group(Strings.Get("GroupModels"));
         page.Check(LlmBox, Strings.Get("UseLlm"));
         LlmBox.IsChecked = Result.UseLlm;
+        llmHint = page.Note("", "Accent");
         page.Check(UpdateBox, Strings.Get("CheckModelUpdates"));
         UpdateBox.IsChecked = Result.CheckModelUpdates;
         var models = new Button { Content = Strings.Get("ModelsButton") };
@@ -472,6 +475,15 @@ public partial class SettingsWindow : Window
         apiHint.Visibility = provider == null ? Visibility.Collapsed : Visibility.Visible;
         StrongerBox.IsEnabled = provider == null || api.SendsLongOnly;   // with everything online, the local model only stands in
         if (provider != null) apiHint.Text = Strings.Get(api.SendsLongOnly ? "ApiLongOnlyHint" : "ApiOverridesLocal", ApiProviders.Get(provider).Name);
+    }
+
+    /// <summary>With titles and corrections from an online service, the local AI has nothing to decide: greyed out with the reason, its value stays.</summary>
+    void UpdateLlmHint()
+    {
+        var provider = api.TextProvider;
+        LlmBox.IsEnabled = provider == null;
+        llmHint.Text = provider == null ? "" : ApiForm.LocalAiNote(provider, LlmBox.IsChecked == true, api.FallbackMode);
+        llmHint.Visibility = provider == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>A long path is shortened in the middle ("C:\Users\…\Audio Notes") so its end stays readable; the tooltip has all of it.</summary>

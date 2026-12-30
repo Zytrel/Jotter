@@ -26,15 +26,17 @@ sealed class ApiPage : StackPanel
 
     /// <summary>The online transcription provider as currently chosen; null when transcription stays on this PC.</summary>
     public string? TranscribeProvider => tEnabled.IsChecked == true ? Pick(tProvider) : null;
+    /// <summary>The provider that makes titles and corrections as currently chosen; null when that stays on this PC.</summary>
+    public string? TextProvider => xEnabled.IsChecked == true ? Pick(xProvider) : null;
     readonly CheckBox longOnly = new();
     readonly TextBlock longNote;
     /// <summary>Only the long recordings go online: the local model does the others.</summary>
     public bool SendsLongOnly => tEnabled.IsChecked == true && longOnly.IsChecked == true;
     public string FallbackMode => Pick(fallback);
     /// <summary>The providers that are in use as currently chosen.</summary>
-    public IReadOnlyList<string> Providers => new[] { TranscribeProvider, xEnabled.IsChecked == true ? Pick(xProvider) : null }.OfType<string>().Distinct().ToList();
+    public IReadOnlyList<string> Providers => new[] { TranscribeProvider, TextProvider }.OfType<string>().Distinct().ToList();
     public event Action? TranscribeChanged;
-    /// <summary>Another choice of who does what.</summary>
+    /// <summary>Another choice of who does what, or of what happens when a service fails.</summary>
     public event Action? Changed;
 
     public ApiPage(ApiSettings current, string fallbackMode)
@@ -82,6 +84,7 @@ sealed class ApiPage : StackPanel
         xEnabled.Click += (_, _) => { if (xEnabled.IsChecked == true) Edit(Pick(xProvider)); };
         foreach (var box in new[] { tProvider, xProvider }) box.SelectionChanged += (_, _) => Changed?.Invoke();
         foreach (var box in new[] { tEnabled, xEnabled }) box.Click += (_, _) => Changed?.Invoke();
+        fallback.SelectionChanged += (_, _) => Changed?.Invoke();
         longOnly.Click += (_, _) => TranscribeChanged?.Invoke();
         TranscribeChanged += ShowUse;
         ShowUse();

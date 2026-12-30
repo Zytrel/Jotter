@@ -256,6 +256,13 @@ public class SettingsFormTests
         Assert.False(s.Api.TranscribeEnabled || s.Api.SendsLongOnly);
     }
 
+    [Fact] public void The_note_at_the_greyed_local_AI_says_whether_it_stands_in()
+    {
+        Assert.Equal(Strings.Get("LocalAiStandsIn", "Groq"), ApiForm.LocalAiNote("groq", localAi: true, "ask"));
+        Assert.Equal(Strings.Get("LocalAiNotUsed", "Groq"), ApiForm.LocalAiNote("groq", localAi: true, "never"));
+        Assert.Equal(Strings.Get("LocalAiNotUsed", "Groq"), ApiForm.LocalAiNote("groq", localAi: false, "always"));
+    }
+
     // ---- Google Drive ----
 
     static DriveForm Drive(DriveSettings current, string folder = "") => new(current, folder, _ => throw new InvalidOperationException("No browser in this test."));

@@ -39,6 +39,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Geändert
 
+- Windows: „Lokale KI für Titel und Korrekturen“ ist grau, solange ein Online-Dienst die Titel macht.
 - Windows: Im Tray werden Aufnahmen jetzt immer transkribiert, wenn ein Online-Dienst das übernimmt. Die Audioverarbeitung folgt, wenn du das Fenster öffnest. Die Tray-Option entscheidet nur noch über das lokale Modell und heißt jetzt „Im Tray aktiv bleiben (mit lokalem Modell weiter transkribieren)“.
 - Android: Die Transkriptions-Einstellungen zeigen alle Anbieter, die mit den aktuellen Einstellungen einen API-Schlüssel brauchen, statt eines Menüs zur Auswahl.
 - Android: Die Auswahl „Clouddienst“ heißt jetzt „Nur Cloud“ (Einstellungen, Transkription) und zeigt keine Optionen mehr für die Transkription auf dem Handy. Die Live-Vorschau und „Cloud nur für lange Aufnahmen (>2m) nutzen“ gehören zu „Auf dem Handy“; wer Letzteres beim Clouddienst an hatte, landet dort.

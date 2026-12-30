@@ -336,6 +336,8 @@ public static class Strings
         ["ThemeLight"] = ("Light", "Hell"),
         ["ThemeSystem"] = ("Follow system", "System folgen"),
         ["UseLlm"] = ("Local AI for titles and corrections (about 2 GB download once)", "Lokale KI für Titel und Korrekturen (einmalig ca. 2 GB Download)"),
+        ["LocalAiStandsIn"] = ("Titles and corrections come from {0} (page \"Online services\"). The local AI only stands in when the service fails.", "Titel und Korrekturen kommen von {0} (Seite \"Online-Dienste\"). Die lokale KI springt nur ein, wenn der Dienst ausfällt."),
+        ["LocalAiNotUsed"] = ("Titles and corrections come from {0} (page \"Online services\"). The local AI is not used.", "Titel und Korrekturen kommen von {0} (Seite \"Online-Dienste\"). Die lokale KI wird nicht benutzt."),
         ["PhaseDownloadWhisper"] = ("Downloading speech model {0}", "Lade Sprachmodell {0}"),
         ["PhaseDownloadLlm"] = ("Downloading AI model {0}", "Lade KI-Modell {0}"),
         ["PhaseLoading"] = ("Loading model…", "Lade Modell…"),

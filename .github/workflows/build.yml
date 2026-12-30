@@ -62,7 +62,7 @@ jobs:
         shell: bash
         run: |
           cd "$RUNNER_TEMP/jotter-window-screenshots"
-          for f in settings-transcription-*.png settings-online-*.png modern-*-settings-3.png modern-*-settings-4*.png; do
+          for f in settings-transcription-*.png settings-online-*.png modern-*-settings-3*.png modern-*-settings-4*.png; do
             [ -f "$f" ] || continue
             echo "@@FILE $f"; base64 -w 4000 "$f" | sed 's/^/@@/'; echo; echo "@@END"
           done

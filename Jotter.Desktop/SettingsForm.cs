@@ -236,6 +236,13 @@ public sealed class ApiForm(ApiSettings current)
         return null;
     }
 
+    /// <summary>
+    /// Why the switch "Local AI for titles and corrections" is greyed out while <paramref name="provider"/> does both. Its value stays
+    /// and goes on deciding whether the local AI stands in when the service fails.
+    /// </summary>
+    public static string LocalAiNote(string provider, bool localAi, string fallbackMode) =>
+        Strings.Get(localAi && fallbackMode != "never" ? "LocalAiStandsIn" : "LocalAiNotUsed", ApiProviders.Get(provider).Name);
+
     /// <summary>After <see cref="Apply"/>: sending data to a provider needs an explicit yes whenever an online service gets switched on or its provider changes.</summary>
     public bool NeedsConsent =>
         (Result.TranscribeEnabled && (!original.TranscribeEnabled || original.TranscribeProvider != Result.TranscribeProvider))

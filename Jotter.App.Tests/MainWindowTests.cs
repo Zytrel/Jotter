@@ -865,6 +865,8 @@ public class MainWindowTests(WpfApp app)
                 foreach (var box in new[] { "tEnabled", "longOnly", "xEnabled" }) Ui.Click(Ui.Field<CheckBox>(Ui.Field<ApiPage>(d, "api"), box));
                 d.UpdateLayout();
                 Picture(d, $"modern-{theme}-settings-4-used");
+                d.ShowPage(3); d.UpdateLayout();
+                Picture(d, $"modern-{theme}-settings-3-used");
                 Ui.Click(d.CancelBtn);
             });
             Ui.Click(w.SettingsBtn);
@@ -1463,7 +1465,16 @@ public class MainWindowTests(WpfApp app)
             Ui.Click(Box("tEnabled"));
             d.ShowPage(3); d.UpdateLayout();
             Assert.Contains(Strings.Get("ApiLongOnlyHint", "Groq"), Ui.Texts(d));
-            Assert.Equal(new[] { stronger, Ui.Field<CheckBox>(d, "LlmBox"), Ui.Field<CheckBox>(d, "UpdateBox") }, Ui.All<CheckBox>(d).Where(c => c.IsVisible));
+            var localAi = Ui.Field<CheckBox>(d, "LlmBox");
+            Assert.Equal(new[] { stronger, localAi, Ui.Field<CheckBox>(d, "UpdateBox") }, Ui.All<CheckBox>(d).Where(c => c.IsVisible));
+            Assert.True(localAi.IsEnabled);
+            localAi.IsChecked = true;
+            Ui.Click(Box("xEnabled"));   // titles and corrections from the provider: greyed out with the reason, but kept
+            Assert.True(localAi is { IsEnabled: false, IsChecked: true });
+            Assert.Contains(Strings.Get("LocalAiStandsIn", "Groq"), Ui.Texts(d));
+            Ui.Click(Box("xEnabled"));
+            Assert.True(localAi is { IsEnabled: true, IsChecked: true });
+            Assert.DoesNotContain(Strings.Get("LocalAiStandsIn", "Groq"), Ui.Texts(d));
             var asked = Ui.Expect<JotterMessage>(x => { consent = string.Join(" ", Ui.Texts(x)); Ui.Click(Ui.ButtonWith(x, Strings.Get("Yes"))); });
             Ui.Click(d.OkBtn);
             asked.AssertAnswered();
@@ -2195,6 +2206,10 @@ public class MainWindowTests(WpfApp app)
                 foreach (var box in new[] { "tEnabled", "longOnly", "xEnabled" }) Ui.Click(Ui.Field<CheckBox>(Ui.Field<ApiPage>(d, "api"), box));
                 d.UpdateLayout();
                 Shot(d, (FrameworkElement)d.Content, Path.Combine(shots, $"settings-online-used-{theme}-{language}.png"));
+                Ui.Field<CheckBox>(d, "LlmBox").IsChecked = true;
+                Ui.Choose(Ui.Field<ComboBox>(Ui.Field<ApiPage>(d, "api"), "fallback"), "always");
+                d.ShowPage(3); d.UpdateLayout();
+                Shot(d, (FrameworkElement)d.Content, Path.Combine(shots, $"settings-transcription-used-{theme}-{language}.png"));
                 Ui.Click(d.CancelBtn);
             });
             Ui.Click(w.SettingsBtn);
