@@ -651,17 +651,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun pipeline() = _state.value.let { Pipeline(getApplication(), it.settings, secrets, it.cloudReady) }
 
     /** Returns why the cloud service could not be used, or null. */
-    private suspend fun runOne(store: NoteStore, pipeline: Pipeline, note: Note, allowDelete: Boolean, renameToTitle: Boolean = true): CloudFailure? {
+    private suspend fun runOne(store: NoteStore, pipeline: Pipeline, note: Note, allowDelete: Boolean, renameToTitle: Boolean = true, asked: Boolean = false): CloudFailure? {
         // Renamed while it waited for its turn, or while it is transcribed (see [rename]): what is shown belongs to the name it has.
         _state.update { it.copy(processingKey = NoteStore.trail.find(note.baseName, emptyList(), all.map { n -> n.baseName }, store.treeUri) ?: note.baseName) }
         fun key() = _state.value.processingKey ?: note.baseName
         try {
-            val outcome = withContext(Dispatchers.IO) { pipeline.process(store, note, allowDelete, renameToTitle) }
+            val outcome = withContext(Dispatchers.IO) { pipeline.process(store, note, allowDelete, renameToTitle, asked) }
             errors.remove(key())
             if (!pipeline.onPhone) WearProcessWorker.cloudWorks(getApplication())
             if (outcome is Outcome.Renamed && outcome.newBase != outcome.oldBase) {
                 unread.rename(outcome.oldBase, outcome.newBase)
                 renamedWhilePending(outcome.oldBase, outcome.newBase)
+            }
+            if (outcome is Outcome.Changed) {
+                if (asked) _state.update { it.copy(message = text(R.string.retranscribe_changed)) }
+                else if (outcome.open) processLater()
             }
             // A new name is followed as soon as the list has it (see followOpen), so that the note is never without its title.
             if (outcome is Outcome.DeletedNoSpeech && _state.value.selectedKey == key()) closeGone(R.string.open_note_silent)
@@ -744,9 +748,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (player.stamp != stamp) player.replaced(note.audio.uri, stamp)
     }
 
+    /**
+     * The names the open note was last looked for in (see [followOpen]); null before the first time and after a change of the
+     * folder. Not the names on screen: [publishItems] alone can already show the new name of a note that is still open under its old one.
+     */
+    private var followed: List<String>? = null
+
     private fun publish(notes: List<Note>) {
-        val before = _state.value.notes.map { it.key }
+        val before = followed ?: _state.value.notes.map { it.key }
         publishItems(notes)
+        followed = notes.map { it.baseName }
         followOpen(before)
         followPlayer()   // after the names: the player knows the recording by its new one then
         // The open note's file changed (processed, downloaded from Drive): measure it again for its status line.
@@ -1020,7 +1031,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         current = all.firstOrNull { it.baseName == key } ?: note
                     }
                 }
-                runOne(store, pipeline(), current, allowDelete = false)
+                runOne(store, pipeline(), current, allowDelete = false, asked = true)
                 _state.update { it.copy(status = Status.Idle) }
                 readNotes(store)
                 publish(all)
@@ -1471,6 +1482,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             undoDelete()
             infoJob?.cancel()
             previews.clear()
+            followed = null
             player.release()
             select(null)
             _state.update { it.copy(settings = next, notes = emptyList(), listedFolder = "", folderFailed = false, folderSince = System.currentTimeMillis()) }

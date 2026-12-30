@@ -191,15 +191,15 @@ class NoteStore(private val context: Context, val treeUri: String) {
         return sameType.first { it.baseName == name }
     }
 
-    /** Renames the recording and its transcript to [newBase]. Returns false if the provider refused. */
+    /**
+     * Renames the recording and its transcript to [newBase]. Returns false if the provider refused; the recording then has its old
+     * name. If it cannot get that back, it counts as renamed: its star and its copy on a watch must follow it.
+     */
     fun rename(note: Note, newBase: String): Boolean {
         val moved = trail.rename(treeUri, note.baseName, newBase) {
             if (!note.audio.renameTo("$newBase.${note.extension}")) false
             else if (note.transcript?.renameTo("$newBase.txt") != false) true
-            else {
-                if (!note.audio.renameTo(note.fileName)) error("Could not restore the name of ${note.fileName}")
-                false
-            }
+            else !note.audio.renameTo(note.fileName)
         }
         if (!moved) return false
         WatchCopies(context).renamed(treeUri, note.fileName, "$newBase.${note.extension}")

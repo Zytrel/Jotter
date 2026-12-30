@@ -128,7 +128,8 @@ public sealed class LaterWork(string? file = null)
         if (!Any(folder) || !Directory.Exists(folder)) return [];   // a drive that is away says nothing about its notes
         var dir = Path.GetFullPath(folder);
         var audio = new DirectoryInfo(dir).EnumerateFiles().Where(f => NoteFiles.IsAudio(f.Name)).ToList();
-        var byName = audio.ToDictionary(f => f.Name, FileNames.Comparer);
+        // A Windows folder can be set to tell upper and lower case apart: two such names must not end the run.
+        var byName = audio.DistinctBy(f => f.Name, FileNames.Comparer).ToDictionary(f => f.Name, FileNames.Comparer);
         ILookup<string, FileInfo>? byStem = null;
         ILookup<(long, long), FileInfo>? byStamp = null;
         lock (gate)

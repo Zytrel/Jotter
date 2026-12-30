@@ -56,6 +56,7 @@ object WatchTransfer {
                         throw TimeoutException()
                     }
                 } catch (e: ExecutionException) {
+                    (e.cause as? TimeoutException)?.let { throw it }   // the channel gave no stream in time
                     throw IOException(e.cause?.message, e.cause)
                 }
             }

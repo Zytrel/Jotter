@@ -211,7 +211,9 @@ class WatchUpdater private constructor(private val app: Application) {
             val header = WearUpdate.header(version, size, AudioEdits.sha256(file), asked)
             val channels = Wearable.getChannelClient(app)
             if (cancelled()) throw IOException("cancelled")
+            // What the watch said before it can have the whole file is not about this transfer, unless it refuses the file.
             val before = _state.value.watch
+            var early = before
             val opening = channels.openChannel(node, WearUpdate.PATH)
             val channel = try {
                 // A cancelled attempt should free the sender even if Play Services is still opening the channel.
@@ -234,9 +236,16 @@ class WatchUpdater private constructor(private val app: Application) {
                         open = { Tasks.await(channels.getOutputStream(channel), 30, TimeUnit.SECONDS) },
                         cancelled = cancelled,
                         progress = { percent ->
+                            if (percent < 99) early = _state.value.watch
                             _state.update { if (it.step is WatchStep.Sending) it.copy(step = WatchStep.Sending(percent)) else it }
                         })
                 }
+            } catch (e: IOException) {
+                // The watch refuses a file by closing the channel, and says why (no room, for example): that is what is shown.
+                val watch = _state.value.watch
+                if (cancelled() || watch === before || watch?.stage != WearUpdate.Stage.Failed || watch?.next != version) throw e
+                _state.update { it.copy(step = null) }
+                return
             } finally {
                 // In particular, break a blocked write on timeout or Cancel without waiting on the same connection.
                 runCatching { channels.close(channel) }
@@ -245,7 +254,8 @@ class WatchUpdater private constructor(private val app: Application) {
             // The watch can answer before the output stream finishes closing. Do not cover that answer with "Waiting".
             val sent = WatchStep.Sent(node)
             _state.update {
-                val answered = it.watch !== before && (it.watch?.next == version || it.watch?.version == version)
+                // Not by the version alone: a build picked as a file often has the version name the watch already runs.
+                val answered = it.watch !== early && (it.watch?.next == version || it.watch?.version == version && early?.version != version)
                 if (it.step is WatchStep.Sending) it.copy(step = if (answered) null else sent) else it
             }
             if (_state.value.step === sent) scope.launch {

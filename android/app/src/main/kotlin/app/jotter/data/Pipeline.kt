@@ -20,8 +20,10 @@ sealed interface Outcome {
     /** The note now has a title name; [newBase] is its name without extension. */
     data class Renamed(val oldBase: String, val newBase: String) : Outcome
     data object DeletedNoSpeech : Outcome
-    /** The recording disappeared or the files changed while it was transcribed: nothing was written. */
+    /** The recording was deleted while it was transcribed: nothing was written. */
     data object Gone : Outcome
+    /** Its audio or its transcript changed meanwhile: nothing was written. [open]: it still has no transcript, so it needs another run. */
+    data class Changed(val open: Boolean) : Outcome
 }
 
 class MissingKeyException : Exception("No API key set. Open the settings and enter the key of your provider.")
@@ -75,15 +77,23 @@ class Pipeline(
 
     /**
      * [listed]: the recording as the run listed it. It can get another name while it waits or is transcribed: the transcript goes
-     * to the name it has then, and a title given meanwhile stays.
+     * to the name it has then, and a title given meanwhile stays. [asked]: by the user, who wants the present transcript replaced;
+     * a run by itself leaves one alone that came since the listing.
      */
-    fun process(store: NoteStore, listed: Note, allowDeleteWithoutSpeech: Boolean, renameToTitle: Boolean = true): Outcome {
+    fun process(store: NoteStore, listed: Note, allowDeleteWithoutSpeech: Boolean, renameToTitle: Boolean = true, asked: Boolean = false): Outcome {
         val initial = store.list()
         val before = initial.map { it.baseName }
-        val note = store.current(listed, notes = initial)?.takeIf { listed.version.canCommit(it.version) } ?: return Outcome.Gone
+        // Nothing was heard yet: newer audio than in the listing is simply what gets transcribed.
+        val note = store.current(listed, notes = initial) ?: return Outcome.Gone
+        if (!asked && note.transcriptStamp != listed.transcriptStamp) return Outcome.Changed(open = note.transcript == null)
         // Follow a rename, but never commit an old answer over new audio or text.
-        fun unchanged(previous: Note, notes: List<Note> = store.list()) =
-            store.current(previous, before, notes)?.takeIf { previous.version.canCommit(it.version) }
+        var lost: Outcome = Outcome.Gone
+        fun unchanged(previous: Note, notes: List<Note> = store.list()): Note? {
+            val now = store.current(previous, before, notes)
+            if (now != null && previous.version.canCommit(now.version)) return now
+            lost = if (now == null) Outcome.Gone else Outcome.Changed(open = now.transcript == null)
+            return null
+        }
         fun titled(now: Note) = NoteNaming.titledSince(listed.baseName, now.baseName)
 
         val route = route(note)
@@ -96,12 +106,12 @@ class Pipeline(
         }
 
         // A stock phrase the speech model invents for noise is no speech either, if the audio agrees.
-        val heard = unchanged(note) ?: return Outcome.Gone
+        val heard = unchanged(note) ?: return lost
         if (isNoSpeech(text) || (PhantomText.isStockPhrase(text) && !AudioEditor(context, store).hasSound(heard))) {
             // The model on the phone finding no words is not enough to delete a recording with sound in it.
             val sound = allowDeleteWithoutSpeech && onPhone && AudioEditor(context, store).hasSound(heard)
             return synchronized(NoteStore.NAMING) {
-                val now = unchanged(heard) ?: return Outcome.Gone
+                val now = unchanged(heard) ?: return lost
                 if (!allowDeleteWithoutSpeech || sound || titled(now) || Stars(context).isStarred(now.baseName)) {
                     SilentNotes(context).add(now)   // it stays: not sent again by itself until it changes
                     throw IllegalStateException(context.getString(R.string.pipeline_no_speech, now.fileName))
@@ -126,7 +136,7 @@ class Pipeline(
 
         return synchronized(NoteStore.NAMING) {
             val notes = store.list()
-            val now = unchanged(heard, notes) ?: return Outcome.Gone
+            val now = unchanged(heard, notes) ?: return lost
             val newBase = if (title == null || titled(now)) now.baseName else {
                 val others = notes.map { it.baseName }.filter { it != now.baseName }
                 NoteNaming.renamedFor(now.baseName, title, others, store.fallbackTime(now))

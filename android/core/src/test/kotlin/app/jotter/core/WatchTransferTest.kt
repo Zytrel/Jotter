@@ -36,6 +36,21 @@ class WatchTransferTest {
         assertTrue(stopped.await(2, TimeUnit.SECONDS))
     }
 
+    @Test fun a_stream_that_does_not_open_in_time_counts_as_stalled() {
+        assertFailsWith<TimeoutException> {
+            WatchTransfer.send("header", "apk".byteInputStream(), 3, { throw TimeoutException("Timed out waiting for Task") }, { false }, { error("unexpected progress") })
+        }
+    }
+
+    @Test fun a_slow_transfer_that_goes_on_is_not_given_up() {
+        val target = object : ByteArrayOutputStream() {
+            override fun write(b: ByteArray, off: Int, len: Int) { Thread.sleep(150); super.write(b, off, len) }
+        }
+        val apk = ByteArray(8 * 32 * 1024)
+        WatchTransfer.send("header", apk.inputStream(), apk.size.toLong(), { target }, { false }, { }, idleMs = 600)
+        assertEquals("header\n".length + apk.size, target.size())
+    }
+
     @Test fun a_stuck_close_times_out_even_when_all_bytes_have_been_written() {
         val progress = mutableListOf<Int>()
         val release = CountDownLatch(1)
