@@ -142,8 +142,10 @@ data class UiState(
     val folderLost: Boolean = false,
     /** Recordings are being moved into the app's storage. */
     val moving: Boolean = false,
-    /** Contents of the "Recently deleted" folder; loaded when that screen opens. */
-    val trash: List<TrashItem> = emptyList(),
+    /** Contents of the "Recently deleted" folder, read when that screen opens; null until it has been read. */
+    val trash: List<TrashItem>? = null,
+    /** The "Recently deleted" folder could not be read: [trash] is null then. */
+    val trashFailed: Boolean = false,
     /** The open note's audio state (null while it is measured, or when it cannot be edited). */
     val audio: NoteAudio? = null,
     /** An audio action (or Restore) runs on the open note. */
@@ -1294,10 +1296,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Recently deleted ---
 
-    fun loadTrash() {
-        viewModelScope.launch {
-            val items = withContext(Dispatchers.IO) { runCatching { store()?.listTrash().orEmpty() }.getOrDefault(emptyList()) }
-            _state.update { it.copy(trash = items) }
+    private var trashOpen = false
+    private var trashJob: Job? = null
+
+    /** The screen opened: reads the folder. */
+    fun openTrash() {
+        trashOpen = true
+        readTrash()
+    }
+
+    /** The screen is gone. What it showed is forgotten: it may be out of date when the screen opens the next time. */
+    fun closeTrash() {
+        trashOpen = false
+        trashJob?.cancel()
+        _state.update { it.copy(trash = null, trashFailed = false) }
+    }
+
+    /** What is on screen stays until the folder has been read. */
+    private fun readTrash() {
+        trashJob?.cancel()
+        if (!trashOpen) return
+        trashJob = viewModelScope.launch {
+            val items = withContext(Dispatchers.IO) {
+                runCatching { if (_state.value.settings.folderSet) checkNotNull(store()) { "No audio folder" }.listTrash() else emptyList() }
+                    .onFailure { android.util.Log.w("Jotter", "Reading Recently deleted failed: ${it.message}") }
+            }
+            _state.update { it.copy(trash = items.getOrNull(), trashFailed = items.isFailure) }
         }
     }
 
@@ -1310,8 +1334,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val failure = withContext(Dispatchers.IO) { runCatching { action(store) }.exceptionOrNull() }
             if (failure != null) _state.update { it.copy(message = text(error, failure.message)) }
-            val items = withContext(Dispatchers.IO) { runCatching { store.listTrash() }.getOrDefault(emptyList()) }
-            _state.update { it.copy(trash = items) }
+            readTrash()
             readNotes(store)
             publish(all)
         }

@@ -191,10 +191,9 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     // --- Recently deleted ---
 
-    private fun trashDir(create: Boolean): DocumentFile? {
-        val dir = root ?: return null
-        return subfolder(dir, TRASH_FOLDER, create) ?: if (create) error("Cannot create the Recently deleted folder") else null
-    }
+    /** The folder; created when it is missing. */
+    private fun trashDir(): DocumentFile =
+        subfolder(root ?: error("No audio folder"), TRASH_FOLDER, create = true) ?: error("Cannot create the Recently deleted folder")
 
     private val transfer = NoteTransfer(AUDIO_EXTENSIONS)
     /** The parts of a note that go to "Recently deleted" one after the other (see [removeFile]). */
@@ -251,7 +250,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
         val name = file.name.orEmpty()
         check(name.isNotEmpty()) { "Unnamed file" }
         if (toTrash) {
-            val trash = trashDir(create = true) ?: error("No audio folder")
+            val trash = trashDir()
             moveAs(file, trash, pairs.nameFor(name, namesIn(root!!), namesIn(trash)))
         } else check(file.delete()) { "Cannot remove $name" }
         WatchCopies(context).run { if (deleted) deleted(treeUri, name) else removed(treeUri, name) }
@@ -287,19 +286,20 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     /** Moves the recording and its transcript into the "Recently deleted" folder. */
     fun moveToTrash(note: Note) {
-        val trash = trashDir(create = true) ?: error("No audio folder")
+        val trash = trashDir()
         moveNote(note.audio, note.transcript, trash, note.baseName, note.extension) { WatchCopies(context).deleted(treeUri, note.fileName) }
     }
 
+    /** Throws when the folder cannot be read: that must not look as if nothing had been deleted. */
     fun listTrash(): List<TrashItem> {
-        val trash = trashDir(create = false) ?: return emptyList()
-        val entries = trash.listFiles().mapNotNull { f -> f.name?.let { f to it } }
-        val transcripts = entries.filter { (f, name) -> name.endsWith(".txt", true) && f.isFile }.associate { (f, name) -> name.dropLast(4).lowercase() to f }
-        return entries.mapNotNull { (f, name) ->
-            val ext = name.substringAfterLast('.', "").lowercase()
-            if (ext !in AUDIO_EXTENSIONS || !f.isFile) return@mapNotNull null
-            val base = name.dropLast(ext.length + 1)
-            TrashItem(base, ext, f, transcripts[base.lowercase()], f.lastModified())
+        val trash = entries(strict = true).firstOrNull { it.name == TRASH_FOLDER && !it.isFile }?.file ?: return emptyList()
+        val entries = entries(trash, strict = true)
+        val transcripts = entries.filter { it.isFile && it.name.endsWith(".txt", true) }.associateBy { it.name.dropLast(4).lowercase() }
+        return entries.mapNotNull { e ->
+            val ext = e.name.substringAfterLast('.', "").lowercase()
+            if (ext !in AUDIO_EXTENSIONS || !e.isFile) return@mapNotNull null
+            val base = e.name.dropLast(ext.length + 1)
+            TrashItem(base, ext, e.file, transcripts[base.lowercase()]?.file, e.modified)
         }.sortedByDescending { it.deletedAt }
     }
 
