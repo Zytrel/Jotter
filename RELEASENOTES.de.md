@@ -6,6 +6,13 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
+## Unreleased
+
+### Geändert
+
+- Windows: Die About-Seite hat einen Link zur Seite der Android-App.
+- Android: Der Homepage-Link auf der About-Seite öffnet die Seite der Android-App.
+
 ## 1.3.0-Alpha1 (2026-12-29)
 
 ### Neu

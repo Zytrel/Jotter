@@ -6,6 +6,13 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
+## Unreleased
+
+### Changed
+
+- Windows: the About page has a link to the page of the Android app.
+- Android: the homepage link on the About page opens the page of the Android app.
+
 ## 1.3.0-Alpha1 (2026-12-29)
 
 ### New
