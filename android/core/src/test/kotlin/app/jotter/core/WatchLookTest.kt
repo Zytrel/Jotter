@@ -39,6 +39,13 @@ class WatchLookTest {
     }
 
     @Test
+    fun `a ready theme reaches the watch as its colors`() {
+        val none = AppColors()
+        val ink = AppTheme.colors(AppTheme.INK, none)!!
+        assertEquals(WatchLook.payload(AppTheme.CUSTOM, AppLook.CLASSIC, ink), WatchLook.payload(AppTheme.INK, AppLook.CLASSIC, none))
+    }
+
+    @Test
     fun `a dark background stays and a bright one is darkened in its hue`() {
         assertEquals(rgb(0x0F1B2D), WatchLook.page(rgb(0x0F1B2D)))
         assertEquals(AppColors.GRAPHITE, WatchLook.page(AppColors.GRAPHITE))

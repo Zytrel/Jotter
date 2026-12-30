@@ -53,6 +53,7 @@ import app.jotter.data.endpoint
 import app.jotter.data.UnreadTracker
 import app.jotter.update.AppUpdater
 import app.jotter.widget.WidgetNotes
+import app.jotter.widget.Widgets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
@@ -1436,6 +1437,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(settings = next, notes = emptyList(), listedFolder = "", folderSince = System.currentTimeMillis()) }
         } else _state.update { it.copy(settings = next) }
         if (next.theme != before.theme || next.look != before.look || next.colors != before.colors) WatchLookSender.send(getApplication())
+        if (next.theme != before.theme || next.colors != before.colors) Widgets.colorsChanged(getApplication())
         if (next.look != before.look && allFolder == next.folderUri) publish(all)   // the modern look shows how the transcripts begin
         // A provider that is needed from now on is asked about its key first; if it transcribes, what waits is processed after that.
         val added = next.cloud.providers - before.cloud.providers.toSet()

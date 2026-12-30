@@ -18,7 +18,7 @@ object WatchLook {
 
     fun payload(theme: String, look: String, colors: AppColors): String {
         val fields = linkedMapOf<String, JsonElement>("v" to JsonPrimitive(1), "style" to JsonPrimitive(look))
-        val own = if (theme == AppTheme.CUSTOM) colors(colors) else emptyMap()
+        val own = AppTheme.colors(theme, colors)?.let { colors(it) }.orEmpty()
         if (own.isNotEmpty()) fields["colors"] = JsonObject(own.mapValues { JsonPrimitive(WidgetColors.hex(it.value)) })
         return JsonObject(fields).toString()
     }

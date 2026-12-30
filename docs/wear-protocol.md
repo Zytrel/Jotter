@@ -164,7 +164,7 @@ The watch app has no setting for its look. It takes over what is set in the phon
 | `/jotter/look/v1` | phone to watch | data item (`DataClient`, urgent) | `{"v":1,"style":"classic" or "modern","colors":{…}}` |
 
 - **When.** The phone writes it when theme, colors or style change and when the app is opened. Google Play services keep the item and pass it on when the watch comes within reach; writing the same again reaches nobody. The watch keeps the last look, also without the phone, and reads the item once more when its app starts.
-- **Colors** are there only with the theme "Custom". The names are those of `LookColors` in the watch app, each value is `#RRGGBB`, and one that is missing is the watch's own. The phone works them out (`WatchLook` in `android/core`), so that everything can be read; the watch only draws.
+- **Colors** are there only with a theme in colors: "Custom", or one of the ready ones, which the watch need not know by name. The names are those of `LookColors` in the watch app, each value is `#RRGGBB`, and one that is missing is the watch's own. The phone works them out (`WatchLook` in `android/core`), so that everything can be read; the watch only draws.
 - **Theme.** System, light and dark leave the watch dark: its screen stays on while recording, and the black rim blends into the bezel. For the same reason a bright background of the user's own is darkened and keeps its hue. Red still means throwing something away.
 - **Compatibility.** An older watch app does not listen to this path. With an older phone app nothing arrives. In both cases the watch looks as before. An unknown style counts as "classic", unknown colors are ignored.
 

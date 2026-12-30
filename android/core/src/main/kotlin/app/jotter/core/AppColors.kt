@@ -19,6 +19,8 @@ data class AppColors(val primary: Int = GOLD, val secondary: Int = GOLD, val bac
         const val GOLD = 0xFFE0B050.toInt()
         /** The background of the dark theme. */
         const val GRAPHITE = 0xFF1B1D20.toInt()
+        /** The background of the light theme. */
+        const val LIGHT_PAGE = 0xFFF6F6F7.toInt()
 
         /** What the settings hold; a color that was never chosen is null. */
         fun stored(primary: Int?, secondary: Int?, background: Int?) =

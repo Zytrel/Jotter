@@ -76,17 +76,9 @@ fun UiSettings(state: UiState, vm: MainViewModel) {
 
     Page {
         val page = MaterialTheme.colorScheme.background.toArgb()
-        Choice(
-            stringResource(R.string.theme), s.theme,
-            listOf(
-                AppTheme.SYSTEM to stringResource(R.string.theme_system),
-                AppTheme.LIGHT to stringResource(R.string.theme_light),
-                AppTheme.DARK to stringResource(R.string.theme_dark),
-                AppTheme.CUSTOM to stringResource(R.string.theme_custom),
-            ),
-        ) { v ->
+        ThemeChoice(s.theme, colors) { v ->
             // The first time "Custom" starts with what is on screen.
-            if (v == AppTheme.CUSTOM && colors.background == null) colors = colors.copy(background = page)
+            if (v == AppTheme.CUSTOM && colors.background == null) colors = AppTheme.colors(s.theme, colors) ?: colors.copy(background = page)
             vm.updateSettings { it.copy(theme = v, colors = colors) }
         }
         if (s.theme == AppTheme.CUSTOM) {
@@ -109,7 +101,7 @@ fun UiSettings(state: UiState, vm: MainViewModel) {
 
 /** One of the colors; a tap opens the picker below it. */
 @Composable
-private fun ColorSetting(title: String, note: String, color: Int, open: Boolean, onOpen: () -> Unit, onChange: (Int) -> Unit) {
+fun ColorSetting(title: String, note: String, color: Int, open: Boolean, onOpen: () -> Unit, onChange: (Int) -> Unit) {
     val code = WidgetColors.hex(color)
     Column(Modifier.fillMaxWidth()) {
         Row(
