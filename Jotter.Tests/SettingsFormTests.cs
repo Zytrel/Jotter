@@ -22,7 +22,7 @@ public class SettingsFormTests
         s.ConfirmDelete, s.NormalizeAudio, s.TrimSilence, s.DeclickAudio, s.DenoiseAudio,
         s.BackupOriginals, s.OriginalsInDrive, s.BackupPrune, s.BackupPruneValue.ToString(), s.BackupPruneUnit,
         s.DeleteOld, s.DeleteOldValue.ToString(), s.DeleteOldUnit,
-        s.SpeechLanguage, s.WhisperModel, s.WhisperDevice, s.UseLlm, s.CheckModelUpdates,
+        s.SpeechLanguage, s.WhisperModel, s.WhisperDevice, s.RetranscribeStronger, s.UseLlm, s.CheckModelUpdates,
         s.CheckForUpdates, s.UpdateChannel, s.AutoUpdate, s.UpdatePopup,
         s.Microphone, s.RecordSampleRate, s.RecordBitRate);
 
