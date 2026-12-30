@@ -2,6 +2,7 @@ package app.jotter.widget
 
 import android.content.Context
 import android.util.Log
+import app.jotter.R
 import app.jotter.core.NoteNaming
 import app.jotter.core.WidgetList
 import app.jotter.core.WidgetNote
@@ -38,6 +39,16 @@ object WidgetNotes {
 
     private fun file(context: Context) = File(context.filesDir, "widget_notes.json")
 
+    /** The folder could not be read when it was last tried for the widgets. */
+    @Volatile private var failed = false
+
+    /** What an empty widget has to say instead of "No recordings yet" as long as no list was ever written; null once there is one. */
+    fun notRead(context: Context): Int? = when {
+        file(context).exists() -> null
+        failed -> R.string.folder_lost
+        else -> R.string.working
+    }
+
     /** What the widgets show; empty until the app has written a list. Blocks briefly. */
     fun read(context: Context): List<WidgetNote> =
         WidgetList.decode(runCatching { file(context).takeIf { it.exists() }?.readText() }.getOrNull())
@@ -65,7 +76,12 @@ object WidgetNotes {
         withContext(Dispatchers.IO) {
             val settings = SettingsStore(app).load()
             val notes = if (!settings.folderSet) emptyList()
-            else NoteStore(app, settings.folderUri).takeIf { it.available }?.list() ?: return@withContext
+            else NoteStore(app, settings.folderUri).takeIf { it.available }?.list()
+            failed = notes == null
+            if (notes == null) {
+                if (!file(app).exists()) ListWidgetProvider.updateHeaders(app)
+                return@withContext
+            }
             lock.withLock { write(app, notes) }
             // The folder was listed anyway: the app shows this state with its first picture when it is opened next.
             if (settings.folderSet) ListCache.publish(app, settings.folderUri, notes)
@@ -130,7 +146,8 @@ object WidgetNotes {
         }
         val text = WidgetList.encode(items)
         val file = file(app)
-        if (file.exists() && file.readText() == text) {
+        val first = !file.exists()
+        if (!first && file.readText() == text) {
             ListWidgetProvider.dayChanged(app)
             return
         }
@@ -141,6 +158,7 @@ object WidgetNotes {
             file.writeText(text)
             fresh.delete()
         }
+        if (first) ListWidgetProvider.updateHeaders(app)   // an empty widget no longer says "Working"
         ListWidgetProvider.rowsChanged(app)
     }
 

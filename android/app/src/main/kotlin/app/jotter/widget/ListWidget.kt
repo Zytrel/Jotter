@@ -254,12 +254,12 @@ class ListWidgetProvider : AppWidgetProvider() {
             val besideButton = !state.active && bar.addAudio != WidgetBar.Place.Header
             views.setViewPadding(R.id.widget_head_filters, 0, 0, if (besideButton) Widgets.dp(context, FILTERS_END_DP) else 0, 0)
 
-            // What an empty list says: that there is nothing yet, or that the filters hide everything.
+            // What an empty list says: that it has not been read, that there is nothing yet, or that the filters hide everything.
             val on = if (bar.filters == WidgetBar.Place.None) WidgetFilter() else filter
             views.setTextViewText(
                 R.id.widget_empty_text,
                 context.getString(
-                    when (on) {
+                    WidgetNotes.notRead(context) ?: when (on) {
                         WidgetFilter() -> R.string.widget_empty
                         WidgetFilter(unread = true) -> R.string.no_unread
                         WidgetFilter(starred = true) -> R.string.no_starred

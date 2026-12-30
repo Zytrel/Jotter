@@ -312,6 +312,7 @@
     <string name="error_save_transcript">Could not save the transcript: %1$s</string>
     <string name="error_rename_refused">The storage provider refused to rename the file.</string>
     <string name="error_delete">Could not delete the recording: %1$s</string>
+    <string name="error_trash_read">The deleted recordings could not be loaded. Please open this page again.</string>
     <string name="error_trash_restore">Could not restore the recording: %1$s</string>
     <string name="error_trash_delete">Could not delete the recording for good: %1$s</string>
     <string name="error_trash_empty">Could not empty the folder: %1$s</string>

@@ -356,19 +356,12 @@ fun NotesList(
         }
     }
 
-    // Only after a moment, so that a quick read does not flash "Working".
-    var slow by remember { mutableStateOf(false) }
-    LaunchedEffect(loading) {
-        slow = false
-        if (loading) {
-            delay(WORKING_AFTER_MS)
-            slow = true
-        }
-    }
-
+    // Which recordings are long is only known once the length of each has been read.
+    val waiting = loading || longOnly && state.notes.any { it.durationMs == null }
+    val slow = takesLong(waiting)
     val visible = notes.filter { it.key !in state.hidden }
-    val empty = visible.isEmpty() && (!loading || slow)
-    if (empty && !modern) EmptyList(state, loading, unreadOnly, starredOnly)
+    val empty = visible.isEmpty() && (!waiting || slow)
+    if (empty && !modern) EmptyList(state, waiting, unreadOnly, starredOnly)
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val pull = rememberPullToRefreshState()
@@ -385,7 +378,7 @@ fun NotesList(
         // Room at the end, so the record button never covers the last recording.
         val side = if (modern) 16.dp else 0.dp
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = side, end = side, bottom = 128.dp)) {
-            if (empty && modern) item(key = "\u0000empty") { EmptyList(state, loading, unreadOnly, starredOnly) }
+            if (empty && modern) item(key = "\u0000empty") { EmptyList(state, waiting, unreadOnly, starredOnly) }
             fun group(note: NoteItem) =
                 if (!grouped) 0 else dayGroup(Instant.ofEpochMilli(note.recordedAt).atZone(ZoneId.systemDefault()).toLocalDate(), today, firstDayOfWeek)
             // The rows on their way out count for nothing: a heading goes with the last one under it, and the next card gets the corners.
@@ -448,6 +441,19 @@ private fun EmptyList(state: UiState, loading: Boolean, unreadOnly: Boolean, sta
         )
         if (!loading && !none && noStars) StarHint()
     }
+}
+
+/** Whether [loading] has gone on for a moment: only then is "Working" shown, so that a quick read does not flash it. */
+@Composable
+internal fun takesLong(loading: Boolean): Boolean {
+    var slow by remember(loading) { mutableStateOf(false) }
+    LaunchedEffect(loading) {
+        if (loading) {
+            delay(WORKING_AFTER_MS)
+            slow = true
+        }
+    }
+    return slow
 }
 
 private const val WORKING_AFTER_MS = 300L

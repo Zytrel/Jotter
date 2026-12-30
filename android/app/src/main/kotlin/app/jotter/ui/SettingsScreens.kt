@@ -73,6 +73,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.key
 import androidx.compose.ui.semantics.heading
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -678,15 +679,24 @@ fun TrashScreen(state: UiState, vm: MainViewModel) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     var emptying by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { vm.loadTrash() }
+    DisposableEffect(Unit) {
+        vm.openTrash()
+        onDispose { vm.closeTrash() }
+    }
+    val trash = state.trash
+    val slow = takesLong(trash == null && !state.trashFailed)
 
     Column(Modifier.fillMaxSize()) {
-        if (state.trash.isEmpty()) {
+        if (state.trashFailed) {
+            Text(stringResource(if (state.folderLost) R.string.folder_lost else R.string.error_trash_read), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+        } else if (trash == null) {
+            if (slow) Text(stringResource(R.string.working), Modifier.padding(16.dp))
+        } else if (trash.isEmpty()) {
             Text(stringResource(R.string.trash_empty_state), Modifier.padding(16.dp))
         } else {
             OutlinedButton(onClick = { emptying = true }, Modifier.padding(16.dp)) { Text(stringResource(R.string.empty_trash)) }
             LazyColumn(Modifier.fillMaxSize()) {
-                items(state.trash, key = { it.audio.uri.toString() }) { item ->
+                items(trash, key = { it.audio.uri.toString() }) { item ->
                     val deleted = remember(item.deletedAt, locale) {
                         DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale)
                             .format(Instant.ofEpochMilli(item.deletedAt).atZone(ZoneId.systemDefault()))
