@@ -113,15 +113,25 @@ public class MainPresenterTests : IDisposable
         Note("2026-12-05 0711 - Length read at the start");   // a name of its own: lengths are remembered for the whole test run
         var p = Create();
         var window = Thread.CurrentThread;
-        var opened = false;
+        bool reading = false, opened = false;
         platform.Player.Reading = () =>
         {
             platform.Player.Reading = null;
+            Volatile.Write(ref reading, true);
             for (var waits = 0; waits < 10; Thread.Sleep(20)) waits = window.ThreadState.HasFlag(ThreadState.WaitSleepJoin) ? waits + 1 : 0;
             SynchronizationContext.SetSynchronizationContext(ui);   // the window's thread stands still: this is what it would do meanwhile
             try { p.ShowFromTray(); opened = true; } finally { SynchronizationContext.SetSynchronizationContext(null); }
         };
+        // The notice comes between the list and the run. On a busy machine the reading may not have begun by then, and the run would
+        // end it before it does: wait for it. Not with Sleep, which counts as standing still.
+        settings.AlphaNoticeShown = false;
+        view.Answer = _ =>
+        {
+            for (var since = Environment.TickCount64; !Volatile.Read(ref reading) && Environment.TickCount64 - since < 10_000;) Thread.Yield();
+            return Answer.Ok;
+        };
         var start = p.LoadedAsync();
+        Assert.True(reading, "The length is read as soon as the list is there");
         Assert.True(opened, "A second run started: it waits for the same length as the first");
         Assert.Equal(1, view.DriveSyncs);
         gate.SetResult("token");
@@ -2038,8 +2048,11 @@ public class MainPresenterTests : IDisposable
         var click = p.RetranscribeSelectedAsync();
         first.TrySetCanceled();
         await run; await click;
-        await TestUi.Until(() => Files().Any(f => f.EndsWith(".txt") && File.ReadAllText(Path.Combine(folder, f)) == "Call the dentist on Monday."), "the clicked note has its new transcript");
+        await TestUi.Until(() => Files().Any(f => f.EndsWith(".txt") && Read(f) == "Call the dentist on Monday."), "the clicked note has its new transcript");
         Assert.Equal("Buy milk.", Text(Milk));
+
+        // The note gets its new name just now: a file that was listed may be gone again.
+        string? Read(string file) { try { return File.ReadAllText(Path.Combine(folder, file)); } catch (IOException) { return null; } }
     });
 
     // ---- The transcript in the making ----
