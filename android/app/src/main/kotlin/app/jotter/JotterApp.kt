@@ -71,7 +71,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.jotter.audio.Recorder
@@ -233,7 +238,8 @@ fun JotterApp(vm: MainViewModel) {
         state.message?.let { snackbar.showSnackbar(it); vm.consumeMessage() }
     }
     // A deleted note clears the selection: leave the detail screen.
-    LaunchedEffect(state.selectedKey) { if (state.selectedKey == null && screen == Screen.Detail) stored = Screen.Main }
+    // Also when it went while the settings stood above it. Asked of the view model: a note being opened is known there first.
+    LaunchedEffect(state.selectedKey, screen) { if (screen == Screen.Detail && vm.state.value.selectedKey == null) stored = Screen.Main }
 
     ScreenBehaviour(vm, state.settings)
 
@@ -294,7 +300,16 @@ fun JotterApp(vm: MainViewModel) {
     var confirmDiscard by remember { mutableStateOf(false) }
     // The note to open once the typed text of the open one is discarded; null when the question came from going back.
     var openAfterDiscard by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(state.selectedKey) { if (state.selectedKey == null) { draft = null; confirmDiscard = false; openAfterDiscard = null } }
+    val clipboard = LocalClipboardManager.current
+    LaunchedEffect(state.selectedKey) {
+        if (state.selectedKey == null) {
+            // The recording was deleted elsewhere while text was being typed: there is nothing left to save it to.
+            draft?.takeIf { state.gone && it.isNotBlank() }?.let { clipboard.setText(AnnotatedString(it)); vm.showTypedTextKept() }
+            draft = null
+            confirmDiscard = false
+            openAfterDiscard = null
+        }
+    }
     LaunchedEffect(state.transcript) { if (draft == state.transcript) draft = null }
     fun back() {
         // Back while a note from a widget still waits for the list: to where the app was (the list after a fresh start).
@@ -312,7 +327,7 @@ fun JotterApp(vm: MainViewModel) {
                 stored = Screen.Main
             }
             // Side by side, the categories are no step of their own to go back to.
-            Screen.SettingsPage -> if (settingsBeside && pageReturn == Screen.Settings) stored = Screen.Main else { stored = pageReturn; pageReturn = Screen.Settings }
+            Screen.SettingsPage -> if (settingsBeside && pageReturn == Screen.Settings) stored = Screen.Main else { stored = if (pageReturn == Screen.Detail && state.selectedKey == null) Screen.Main else pageReturn; pageReturn = Screen.Settings }
             Screen.Trash -> stored = trashReturn
             else -> stored = Screen.Main
         }
@@ -1089,10 +1104,17 @@ private fun NoteDetail(
                 if (note != null && now.key == note.key && (now.playing || now.positionMs in 1 until now.durationMs)) follower.at(now.positionMs) else null
             }
         }
-        TranscriptField(
-            text, onEdit, noteKey = state.selectedKey, style = transcriptStyle, label = transcriptLabel,
-            modifier = Modifier.widthIn(max = if (roomy) 760.dp else Dp.Unspecified).fillMaxWidth().weight(1f),
-            follow = heard,
+        // The finished transcript opens where its draft was being read.
+        val place = remember(state.opened) { ScrollState(0) }
+        val page = Modifier.widthIn(max = if (roomy) 760.dp else Dp.Unspecified).fillMaxWidth().weight(1f)
+        // While the speech model writes, its text so far stands in the place of the transcript; text that was typed is never covered.
+        if (state.heard.isNotEmpty() && text == state.transcript) {
+            Box(page) {   // its own: SelectionContainer does not hand the weight on
+                SelectionContainer { Text(state.heard, Modifier.fillMaxSize().verticalScroll(place), style = transcriptStyle, color = muted) }
+            }
+            Text(stringResource(R.string.transcript_draft), Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = GoldText)
+        } else TranscriptField(
+            text, onEdit, note = state.opened, scroll = place, style = transcriptStyle, label = transcriptLabel, modifier = page, follow = heard,
         )
         if (text != state.transcript) {
             Button(onClick = { vm.saveTranscript(text) }, Modifier.align(Alignment.End).padding(vertical = 8.dp)) { Text(stringResource(R.string.save)) }

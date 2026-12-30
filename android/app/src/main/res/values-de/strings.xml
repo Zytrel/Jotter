@@ -474,6 +474,10 @@
     <string name="record_title">Aufnahme</string>
     <string name="undo">Rückgängig</string>
     <string name="note_deleted">%1$s gelöscht</string>
+    <string name="open_note_gone">Die geöffnete Aufnahme wurde gelöscht.</string>
+    <string name="open_note_silent">In der geöffneten Aufnahme wurde keine Sprache gefunden. Sie wurde gelöscht.</string>
+    <string name="open_note_gone_typed">Die geöffnete Aufnahme wurde gelöscht. Dein getippter Text liegt in der Zwischenablage.</string>
+    <string name="transcript_draft">Vorläufiger Text, noch in Arbeit</string>
     <string name="settings_transcription">Transkription</string>
     <string name="settings_storage">Speicher</string>
     <string name="settings_sync">Synchronisation</string>

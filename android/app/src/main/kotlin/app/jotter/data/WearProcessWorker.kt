@@ -19,6 +19,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import app.jotter.R
 import app.jotter.cloud.Connectivity
+import app.jotter.speech.DraftTranscript
 import app.jotter.speech.LocalSpeech
 import app.jotter.core.ApiProvider
 import app.jotter.core.CloudFailure
@@ -138,6 +139,8 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                             } catch (e: Exception) {
                                 android.util.Log.w(TAG, "Transcribing ${note.fileName} failed: ${e.message}")   // the note shows as not processed
                                 if (local) null else CloudFailure.of(e)
+                            } finally {
+                                DraftTranscript.end()   // an app that was opened meanwhile shows the note as it is now
                             }
                             if (why?.passes == true) failure = why
                             if (outage.endsRun(why)) break   // the service cannot be reached: the rest waits for the retry

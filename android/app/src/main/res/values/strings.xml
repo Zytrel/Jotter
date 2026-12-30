@@ -476,6 +476,10 @@
     <string name="record_title">Recording</string>
     <string name="undo">Undo</string>
     <string name="note_deleted">%1$s deleted</string>
+    <string name="open_note_gone">The open recording was deleted.</string>
+    <string name="open_note_silent">No speech was found in the open recording. It was deleted.</string>
+    <string name="open_note_gone_typed">The open recording was deleted. The text you typed is on the clipboard.</string>
+    <string name="transcript_draft">Preliminary text, still in progress</string>
     <string name="settings_transcription">Transcription</string>
     <string name="settings_storage">Storage</string>
     <string name="settings_sync">Sync</string>

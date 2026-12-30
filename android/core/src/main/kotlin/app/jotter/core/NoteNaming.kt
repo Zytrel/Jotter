@@ -117,6 +117,17 @@ object NoteNaming {
         return "${g[1]} ${g[2]} ${g[3].ifEmpty { "1" }}"
     }
 
+    /**
+     * The name a note has now when something else renamed it between two looks at the folder: its old name is gone, and exactly
+     * one note has its date, time and counter, one that was not there before. Null in every other case: still there, deleted, a
+     * name without a time, or more than one that fits.
+     */
+    fun renamedTo(name: String, before: Collection<String>, now: Collection<String>): String? {
+        val key = recordingKey(name) ?: return null
+        if (name in now || name !in before) return null
+        return now.filter { recordingKey(it) == key }.singleOrNull()?.takeIf { it !in before }
+    }
+
     /** The title of a named note ("2026-12-03 0505 (2) - Title" gives "Title"); the whole name if it has no date part. */
     fun titleOf(nameWithoutExtension: String): String =
         titlePart.find(nameWithoutExtension)?.groupValues?.get(1) ?: nameWithoutExtension

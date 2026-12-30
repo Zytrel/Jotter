@@ -40,10 +40,9 @@ import app.jotter.core.UnclearPassage
 import app.jotter.core.UnclearPassages
 
 /** The text of the field and what the rest of the app last knew of it, so that an edit and a new text from outside are told apart. */
-private class TranscriptText(text: String) {
+private class TranscriptText(text: String, val scroll: ScrollState) {
     val field = TextFieldState(text, TextRange.Zero)
     var known = text
-    val scroll = ScrollState(0)
     var layout: (() -> TextLayoutResult?)? by mutableStateOf(null)
     val passages by derivedStateOf { field.text.toString().let { it to UnclearPassages.find(it) } }
     var pressed by mutableStateOf<UnclearPassage?>(null)
@@ -93,11 +92,14 @@ private class TranscriptText(text: String) {
  */
 @Composable
 fun TranscriptField(
-    text: String, onEdit: (String) -> Unit, noteKey: String?, style: TextStyle, label: String, modifier: Modifier = Modifier,
+    text: String, onEdit: (String) -> Unit,
+    /** Another value for every note that is opened; the same one while the note only gets another name. */
+    note: Int,
+    scroll: ScrollState, style: TextStyle, label: String, modifier: Modifier = Modifier,
     /** The passage that is heard right now: marked, and scrolled into view when it changes. */
     follow: IntRange? = null,
 ) {
-    val transcript = remember(noteKey) { TranscriptText(text) }
+    val transcript = remember(note) { TranscriptText(text, scroll) }
     val edited by rememberUpdatedState(onEdit)
     // Another text from outside (read from the file, a new version from Drive, discarded edits).
     SideEffect {
