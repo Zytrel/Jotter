@@ -22,9 +22,11 @@ public static class ModelStrength
         "base" => 2,
         "small" => 3,
         "medium" => 4,
-        // Measured on German sentences, these two make about the same number of mistakes. "Parakeet v3" is what the phone calls it.
-        "large-v3-turbo" or "parakeet-v3" or "parakeet v3" => 5,
-        "large-v3" => 6,
+        // On trial: measured on German speech, Turbo did better on a long piece (5.2 against 6.6 % wrong words) but worse on single
+        // sentences (7.8 against 5.4 %). It ranks higher so that it redoes what the phone made with Parakeet.
+        "parakeet-v3" or "parakeet v3" => 5,   // the second is what the phone calls it
+        "large-v3-turbo" => 6,
+        "large-v3" => 7,
         _ => null,
     };
 
