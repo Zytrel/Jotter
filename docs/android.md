@@ -24,7 +24,7 @@ The screenshots show made-up demo notes in the **Modern** style. The app starts 
 - The player has a waveform colored by loudness (play, 5 seconds back and forward, speed). Longer pauses in speech (1.5 s or more) have a blue background.
 - While a recording plays, the passage being heard is marked in the transcript. The mark is exact for transcripts made on the phone; otherwise the place is estimated.
 - Star, re-transcribe, share (title and transcript as text, the audio file, or both; the app of the last share stands on top), info and delete are at the top. Modern keeps the star there and puts the rest under **More**.
-- For `.m4a` recordings: **De-click** (short, dull thumps such as the record button), **Remove noise** (steady hiss, hum or fans), **Normalize volume** and **Trim silence**. With the original kept, **Restore original recording** takes the changes back. Each step can also run by itself for new recordings (Settings, Processing).
+- For `.m4a` recordings: **Remove noise** (steady hiss, hum or fans), **De-click** (short, dull thumps such as the record button), **Trim silence** and **Normalize volume**. With the original kept, **Restore original recording** takes the changes back. Each step can also run by itself for new recordings (Settings, Processing).
 
 ### Storage and files
 
