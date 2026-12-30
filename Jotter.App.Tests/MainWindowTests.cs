@@ -1390,7 +1390,7 @@ public class MainWindowTests(WpfApp app)
             Assert.True(stronger.IsEnabled);   // the model above still works for the short ones
             d.ShowPage(4); d.UpdateLayout();
             Assert.Contains(Strings.Get("ApiLongOnly"), Ui.Texts(d));
-            var asked = Ui.Expect<Window>(x => { consent = string.Join(" ", Ui.Texts(x)); Ui.Click(Ui.All<Button>(x).First(b => b.IsDefault), mustBeVisible: false); });
+            var asked = Ui.Expect<JotterMessage>(x => { consent = string.Join(" ", Ui.Texts(x)); Ui.Click(Ui.ButtonWith(x, Strings.Get("Yes"))); });
             Ui.Click(d.OkBtn);
             asked.AssertAnswered();
         });
