@@ -50,9 +50,12 @@ public class StrongerRedoTests : IDisposable
     [InlineData("local|GPU|large-v3-turbo", "large-v3-turbo", false)]
     [InlineData("local|GPU|large-v3-turbo", "small", false)]
     [InlineData("local|GPU|large-v3-turbo", "large-v3", true)]
-    [InlineData("local|GPU|large-v3-turbo", "parakeet-v3", false)]   // equally good: no change back and forth
-    [InlineData("local|GPU|parakeet-v3", "large-v3-turbo", false)]
-    [InlineData("local|CPU|Parakeet v3", "large-v3-turbo", false)]   // the phone's name for it
+    [InlineData("local|GPU|large-v3-turbo", "parakeet-v3", false)]   // only the other way round: no change back and forth
+    [InlineData("local|GPU|parakeet-v3", "large-v3-turbo", true)]
+    [InlineData("local|GPU|medium", "parakeet-v3", true)]
+    [InlineData("local|GPU|parakeet-v3", "medium", false)]
+    [InlineData("local|GPU|parakeet-v3", "large-v3", true)]
+    [InlineData("local|CPU|Parakeet v3", "large-v3-turbo", true)]   // the phone's name for it
     [InlineData("cloud|Groq|whisper-large-v3", "large-v3-turbo", true)]
     [InlineData("cloud|OpenAI|gpt-transcribe", "parakeet-v3", true)]
     [InlineData("cloud|Groq|whisper-large-v3", "medium", false)]
