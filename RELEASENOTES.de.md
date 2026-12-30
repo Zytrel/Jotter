@@ -47,7 +47,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows und Android: Eine Aufnahme, die ein zweites Mal ankommt, wird nur noch entfernt, wenn dieselbe Aufnahme sicher unter ihrem Titel erhalten bleibt.
 - Windows: Der Text über dem Fortschrittsbalken bleibt lesbar, wenn du während einer Transkription zwischen Hell und Dunkel wechselst.
 - Windows: Das Fenster zu öffnen, während Jotter noch startet, führt nicht mehr zum Fehler „Object reference not set to an instance of an object“.
-- Android: In einer geöffneten Notiz bleiben Titel und Transkript an ihrem Platz, wenn in der Zeile zur Audioverarbeitung der Knopf zum Wiederherstellen erscheint.
+- Android: In einer geöffneten Notiz bleiben Titel und Transkript an ihrem Platz, wenn die Zeile zur Audioverarbeitung sich füllt, umbricht oder den Knopf zum Wiederherstellen bekommt.
 - Windows und Android: In einer geöffneten Notiz beginnt die Zeile zur Audioverarbeitung nicht mehr mit einem Punkt, wenn sie umbricht.
 - Android: In den Einstellungen reagiert die ganze Zeile auf einen Tipp, auch der Text: Er legt den Schalter um oder öffnet die Auswahl.
 - Android: Die Einstellungen zeigen, dass ein API-Schlüssel gespeichert ist, als ****** mit einer Zeile darunter, wie unter Windows.

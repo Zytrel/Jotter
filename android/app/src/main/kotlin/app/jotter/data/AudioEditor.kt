@@ -164,7 +164,7 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
 
     private fun work(): Work = Work(File(context.cacheDir, "audio-edit-" + System.nanoTime()).apply { mkdirs() })
 
-    private fun stampOf(note: Note) = "${note.fileName}|${note.audio.length()}|${note.modifiedAt}"
+    private fun stampOf(note: Note, size: Long = note.audio.length()) = "${note.fileName}|$size|${note.modifiedAt}"
 
     /** Copies the recording into [w] and returns its digest. */
     private fun read(note: Note, w: Work): String {
@@ -200,6 +200,18 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
         val copy = store.findBackup(name) ?: return null
         store.copyOut(copy, w.original)
         return w.original.takeIf { AudioEdits.sha256(it).equals(digest, ignoreCase = true) }
+    }
+
+    /**
+     * What [analyze] will most likely say, from what was remembered and without opening a file: quick enough for the moment a note
+     * is opened. Null when the recording was not measured yet. That the original is still in the Backup folder is taken for granted.
+     */
+    fun known(note: Note, declick: Boolean, drive: SyncedAudio?): NoteAudio? {
+        if (!editable(note) || note.size <= 0) return null
+        val digest = edits.digestOf(stampOf(note, note.size)) ?: return null
+        val analysis = edits.analysisOf(digest, declick) ?: return null
+        val edit = editOf(digest, drive)
+        return NoteAudio(digest, analysis, edit, originalHere = edit?.original != null && edit.flags.any)
     }
 
     /**

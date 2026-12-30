@@ -778,6 +778,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val store = store() ?: return
         val declick = _state.value.settings.declickAudio
         val mark = drive.state.value.audio[note.fileName]
+        // Measured before: shown with the note itself, so its lines do not change a moment after it opened.
+        if (_state.value.audio == null) {
+            val known = runCatching { AudioEditor(getApplication(), store).known(note, declick, mark) }.getOrNull()
+            if (known != null) _state.update { if (it.selectedKey == key) it.copy(audio = known) else it }
+        }
         analysisJob = viewModelScope.launch {
             val job = coroutineContext[Job]
             val audio = withContext(Dispatchers.IO) {
@@ -912,7 +917,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             readNotes(store)
             publish(all)
             if (ok) player.renamed(key, newBase, NoteNaming.titleOf(newBase))
-            if (_state.value.selectedKey == key) select(if (ok) newBase else key)
+            if (_state.value.selectedKey == key) {
+                if (ok) _state.update { it.copy(selectedKey = newBase) }   // the same audio: its line stays
+                select(if (ok) newBase else key)
+            }
             if (ok && newBase != note.baseName) watchSync()
             driveSync()
         }
