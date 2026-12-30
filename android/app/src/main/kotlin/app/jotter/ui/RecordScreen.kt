@@ -78,9 +78,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.OutlinedIconButton
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.material3.Surface
@@ -244,7 +241,7 @@ fun RecordScreen() {
                 MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface, state.active,
             ) { view.tick(); Recorder.togglePause(context); if (warning == RecordWarning.Paused) Recorder.warning.value = null }
             else {
-                RimButton(ImageVector.vectorResource(R.drawable.ic_delete_outline), stringResource(R.string.discard), state.active) { confirmDiscard = true }
+                SideButton(ImageVector.vectorResource(R.drawable.ic_delete_outline), stringResource(R.string.discard), 56.dp, state.active) { confirmDiscard = true }
                 BigButton(
                     icon = if (state.paused) Icons.Filled.Mic else Icons.Filled.Pause,
                     description = stringResource(if (state.paused) R.string.resume else R.string.pause),
@@ -253,7 +250,7 @@ fun RecordScreen() {
                     pulse = state.active && !state.paused,
                     enabled = state.active,
                 )
-                RimButton(Icons.Filled.Check, stringResource(R.string.stop_recording), state.active) { Recorder.stop(context) }
+                SideButton(Icons.Filled.Check, stringResource(R.string.stop_recording), 56.dp, state.active, iconSize = 26.dp) { Recorder.stop(context) }
             }
             if (cards) SquareButton(Icons.Filled.Check, stringResource(R.string.stop_recording), PrimaryFill, OnPrimaryFill, state.active) { view.tick(); Recorder.stop(context) }
         }
@@ -321,18 +318,6 @@ private fun SquareButton(icon: ImageVector, description: String, color: Color, c
     Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(28.dp), color = color, contentColor = content, modifier = Modifier.size(84.dp).alpha(if (enabled) 1f else 0.38f)) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, description, Modifier.size(34.dp)) }
     }
-}
-
-/** The buttons beside the big one: a sign in a thin rim. */
-@Composable
-private fun RimButton(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
-    OutlinedIconButton(
-        onClick = onClick,
-        modifier = Modifier.size(56.dp).alpha(if (enabled) 1f else 0.38f),
-        enabled = enabled,
-        colors = IconButtonDefaults.outlinedIconButtonColors(contentColor = PrimaryText, disabledContentColor = PrimaryText),
-        border = BorderStroke(1.dp, Primary),
-    ) { Icon(icon, description) }
 }
 
 /** In color and breathing while the microphone is live, grey while paused. */

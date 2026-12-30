@@ -54,6 +54,8 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: the record button only shows while a microphone is connected. It comes and goes by itself when you plug one in or out.
 - Android: new installations keep recordings in the app's own storage, so no folder has to be chosen. A chosen folder stays, and its recordings can be moved into the app. By Fabloan.
 - Android: the settings are regrouped, with pages of their own for transcription, storage and sync. A new installation asks how to transcribe at the first start. By Fabloan.
+- Windows and Android: in the style "Classic", the round buttons for back, forward, discard and save look as on the watch: a curved disc with a fine rim.
+- Windows: the button that adds audio files is a small disc with a gold rim.
 
 ### Fixed
 

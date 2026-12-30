@@ -734,6 +734,42 @@ public class MainWindowTests(WpfApp app)
         Assert.True(w.TitleRow.TranslatePoint(new Point(), w).Y > w.MetaRow.TranslatePoint(new Point(), w).Y);
     });
 
+    /// <summary>
+    /// "Classic" has the round buttons of the watch beside the big gold one, "Modern" keeps its own. The disc of the button that
+    /// adds audio files is in both.
+    /// </summary>
+    [Fact] public void The_round_buttons_of_the_watch_are_in_the_look_Classic_only() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist, "Call the dentist and ask for Friday."); s.Note(Milk);
+        var w = await s.Start();
+        w.NotesList.SelectedItem = Dentist;
+        static bool Round(Button b) => b.Template.FindName("Disc", b) is System.Windows.Shapes.Ellipse { Fill: System.Windows.Media.LinearGradientBrush };
+        foreach (var (look, theme) in new[] { ("classic", "dark"), ("modern", "dark"), ("modern", "light"), ("classic", "light") })
+        {
+            ((IMainView)w).ApplyTheme(theme, look);
+            await Ui.Settle();
+            Assert.True(Round(w.AddAudioBtn));
+            Assert.Equal(26, w.AddAudioBtn.ActualHeight);
+            foreach (var b in new[] { w.BackBtn, w.ForwardBtn }) Assert.Equal(look == "classic", Round(b));
+            Picture(w, $"round-buttons-{look}-{theme}");
+            Ui.Click(w.RecordBtn);
+            await Ui.Until(() => w.RecordPage.Opacity == 1, "the recording page has faded in");
+            s.Platform.Recorder.Speak(2);
+            w.UpdateLayout();
+            foreach (var b in new[] { w.RecordDiscardBtn, w.RecordStopBtn })
+            {
+                Assert.Equal(look == "classic", Round(b));
+                Assert.Equal((56, 56), (b.ActualWidth, b.ActualHeight));
+            }
+            Picture(w, $"round-buttons-{look}-{theme}-recording");
+            var question = Ui.Expect<ConfirmWindow>(d => Ui.Click(Ui.ButtonWith(d, Strings.Get("DiscardChanges"))));
+            Ui.Click(w.RecordDiscardBtn);
+            await question.Done();
+            await Ui.Until(() => w.RecordPage.Visibility == Visibility.Collapsed, "the page is gone");
+        }
+    });
+
     [Fact] public void The_chips_of_the_look_Modern_filter_the_list() => app.Run(async () =>
     {
         using var s = new Session(app);
