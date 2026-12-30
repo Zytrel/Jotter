@@ -20,7 +20,7 @@ def adb(cmd, **k):
     return sh([ADB, "shell", cmd], **k)
 
 
-emulator = subprocess.Popen([SDK + "/emulator/emulator", "-avd", "p", "-no-window", "-gpu", "swiftshader_indirect", "-no-snapshot", "-no-boot-anim", "-no-audio", "-memory", "4096", "-cores", "4"],
+emulator = subprocess.Popen([SDK + "/emulator/emulator", "-avd", "p", "-no-window", "-gpu", "lavapipe", "-no-snapshot", "-no-boot-anim", "-no-audio", "-memory", "4096", "-cores", "4"],
                  stdout=open("/tmp/emu.log", "w"), stderr=subprocess.STDOUT)
 time.sleep(15)
 print(open("/tmp/emu.log").read()[-3000:], flush=True)
@@ -106,7 +106,11 @@ def bar():
 
 
 def shot(name):
-    open(f"{OUT}/{name}.png", "wb").write(sh([ADB, "exec-out", "screencap", "-p"]))
+    data = sh([ADB, "exec-out", "screencap", "-p"], check=False)
+    if emulator.poll() is not None:
+        print("EMULATOR ENDED", name, emulator.returncode, open("/tmp/emu.log").read()[-3000:], flush=True)
+        raise SystemExit(1)
+    if data: open(f"{OUT}/{name}.png", "wb").write(data)
 
 
 def back():
@@ -242,6 +246,7 @@ def buttons():
     cases = [("classic", "dark", ""), ("classic", "light", ""), ("classic", "custom", own("FF8FC7FF", "FF1C2A44")), ("classic", "custom", own("FF4E1C28", "FFF1E6CF")),
              ("classic", "custom", own("FFE0B050", "FF7A7A7A")), ("modern", "dark", ""), ("modern", "light", ""), ("classic", "dark", "tablet")]
     for i, (look, theme, extra) in enumerate(cases):
+        if i % 2 != int(sys.argv[2]): continue
         adb(f"am force-stop {APP}")
         if extra == "tablet":
             adb("wm density 240"); extra = ""; theme = "dark"
