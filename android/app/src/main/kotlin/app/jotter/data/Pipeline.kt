@@ -12,6 +12,7 @@ import app.jotter.core.LongAudio
 import app.jotter.core.NoteNaming
 import app.jotter.core.PhantomText
 import app.jotter.core.SpeechModel
+import app.jotter.core.SpeechRoute
 import app.jotter.speech.DraftTranscript
 import app.jotter.speech.LocalSpeech
 
@@ -31,27 +32,46 @@ class MissingModelException : Exception("The speech model is not downloaded. Ope
 /**
  * One recording through the pipeline, on the phone or with a cloud service: transcribe, delete if there is no speech, title,
  * rename, write the transcript. Whoever runs it calls [DraftTranscript.end] after each recording.
+ * [cloudReady]: the service that transcribes can be used; without more knowledge, when it has a key (an own server: an address).
  */
-class Pipeline(private val context: android.content.Context, private val settings: JotterSettings, private val secrets: SecretStore) {
+class Pipeline(
+    private val context: android.content.Context,
+    private val settings: JotterSettings,
+    private val secrets: SecretStore,
+    private val cloudReady: Boolean = settings.cloud.cloudSpeech &&
+        if (settings.provider == ApiProvider.CUSTOM) settings.customUrl.isNotBlank() else secrets.hasKey(settings.provider),
+) {
+    private val cloud = settings.cloud
+    private val lengths by lazy { AudioInfoCache(context) }
+
+    /** The last recording was transcribed on the phone: what failed there does not get better with a connection. */
+    var onPhone = false
+        private set
+
+    /** Where [note] is transcribed now. Reads its length when that decides: call on a background dispatcher. */
+    fun route(note: Note): SpeechRoute {
+        val length = if (cloud.longOnly) (lengths.cached(note) ?: run { lengths.read(note); lengths.cached(note) })?.durationMs else null
+        return cloud.route(length, cloudReady, LocalSpeech.installed(context))
+    }
+
     private val endpoint = settings.endpoint(secrets, settings.provider)
     private val client by lazy { ApiClient(endpoint) }
 
-    /**
-     * Writes titles and repairs capitals. Null when its provider has no key yet: the recording then gets a plain title. With titles
-     * from the provider switched off, the text goes to no other service than the one that made it.
-     */
-    private val textClient by lazy {
-        // Transcribed on the phone: a service only gets the text, and only when the cloud service is switched on.
-        val same = !settings.onDevice && settings.textProvider == settings.provider
+    /** Writes titles. Null when they do not come from a service, or its provider has no key yet: the recording then gets a plain title. */
+    private val titleClient by lazy {
         when {
-            settings.onDevice && !(settings.useCloud && settings.aiTitles) -> null
-            same && settings.provider.texts -> client
-            same || !settings.aiTitles -> null
+            !cloud.titles -> null
             settings.textProvider == ApiProvider.CUSTOM && settings.customUrl.isBlank() -> null
             settings.textProvider != ApiProvider.CUSTOM && !secrets.hasKey(settings.textProvider) -> null
             else -> ApiClient(settings.endpoint(secrets, settings.textProvider))
         }
     }
+
+    /**
+     * Repairs capitals in a transcript of the service. With titles from the cloud switched off, the text goes to no other service
+     * than the one that made it.
+     */
+    private val repairClient by lazy { if (settings.provider.texts && (!cloud.titles || settings.textProvider == settings.provider)) client else titleClient }
 
     /**
      * [listed]: the recording as the run listed it. It can get another name while it waits or is transcribed: the transcript goes
@@ -62,13 +82,20 @@ class Pipeline(private val context: android.content.Context, private val setting
         val note = store.current(listed) ?: return Outcome.Gone
         fun titled(now: Note) = NoteNaming.titledSince(listed.baseName, now.baseName)
 
-        var text = if (settings.onDevice) onPhone(store, note) else Annotations.strip(inCloud(store, note))
+        val route = route(note)
+        onPhone = route == SpeechRoute.Phone
+        var text = when (route) {
+            SpeechRoute.Phone -> onPhone(store, note)
+            SpeechRoute.Cloud -> Annotations.strip(inCloud(store, note))
+            // Both ways may be missing: say what this recording is meant for.
+            SpeechRoute.Wait -> throw if (cloud.cloudSpeech && (!cloud.longOnly || cloud.goesOnline(lengths.cached(note)?.durationMs))) MissingKeyException() else MissingModelException()
+        }
 
         // A stock phrase the speech model invents for noise is no speech either, if the audio agrees.
         val heard = store.current(note, before) ?: return Outcome.Gone
         if (isNoSpeech(text) || (PhantomText.isStockPhrase(text) && !AudioEditor(context, store).hasSound(heard))) {
             // The model on the phone finding no words is not enough to delete a recording with sound in it.
-            val sound = allowDeleteWithoutSpeech && settings.onDevice && AudioEditor(context, store).hasSound(heard)
+            val sound = allowDeleteWithoutSpeech && onPhone && AudioEditor(context, store).hasSound(heard)
             return synchronized(NoteStore.NAMING) {
                 val now = store.current(heard, before) ?: return Outcome.Gone
                 if (!allowDeleteWithoutSpeech || sound || titled(now) || Stars(context).isStarred(now.baseName)) {
@@ -82,16 +109,16 @@ class Pipeline(private val context: android.content.Context, private val setting
         }
 
         // Whisper sometimes answers all lowercase without punctuation; the model on the phone writes both itself.
-        if (!settings.onDevice) textClient?.let { text = it.restore(text) }
+        if (!onPhone) repairClient?.let { text = it.restore(text) }
 
         // What made the transcript, noted under the name the note ends up with.
         fun remember(name: String) = TranscriptSources(context).set(TranscriptSources.key(name, text.toByteArray(Charsets.UTF_8)),
-            if (settings.onDevice) TranscriptSource(false, "CPU", SpeechModel.NAME)
+            if (onPhone) TranscriptSource(false, "CPU", SpeechModel.NAME)
             else TranscriptSource(true, settings.provider.displayName, endpoint.transcribeModel.ifEmpty { "default" }), dirty = true)
 
         // Asked for before the names are held: a service can take its time.
         val title = if (!renameToTitle || titled(heard)) null
-            else (if (settings.aiTitles) runCatching { textClient?.title(text) }.getOrNull() else null) ?: HeuristicTitle.generate(text)
+            else runCatching { titleClient?.title(text) }.getOrNull() ?: HeuristicTitle.generate(text)
 
         return synchronized(NoteStore.NAMING) {
             val now = store.current(heard, before) ?: return Outcome.Gone

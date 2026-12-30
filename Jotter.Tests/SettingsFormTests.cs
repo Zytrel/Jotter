@@ -222,6 +222,25 @@ public class SettingsFormTests
         Assert.False(off.NeedsConsent);
     }
 
+    [Fact] public void Only_long_recordings_online_needs_the_key_and_the_yes_like_all_of_them()
+    {
+        var form = new ApiForm(new ApiSettings());
+        Assert.False(form.Result.LongOnly);   // off unless chosen
+        Assert.Equal("groq", form.Apply(false, "groq", false, "groq", [Access("groq")], longOnly: true));
+        Assert.Equal((true, false, true, false), (form.Result.LongOnly, form.Result.TranscribeEnabled, form.Result.TranscribesOnline, form.Result.TranscribesAll));
+
+        var current = new ApiSettings { TranscribeProvider = "groq" };
+        current.For("groq").KeyProtected = "k";
+        var on = new ApiForm(current);
+        Assert.Null(on.Apply(false, "groq", false, "groq", [Access("groq")], longOnly: true));
+        Assert.True(on.NeedsConsent);
+
+        var fewer = new ApiForm(new ApiSettings { TranscribeEnabled = true, TranscribeProvider = "groq" });   // all before, now only the long ones
+        fewer.Apply(true, "groq", false, "groq", [Access("groq")], longOnly: true);
+        Assert.False(fewer.NeedsConsent);
+        Assert.False(fewer.Result.TranscribesAll);
+    }
+
     // ---- Google Drive ----
 
     static DriveForm Drive(DriveSettings current, string folder = "") => new(current, folder, _ => throw new InvalidOperationException("No browser in this test."));

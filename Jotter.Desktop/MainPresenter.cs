@@ -43,6 +43,7 @@ public sealed partial class MainPresenter
         noSpeech = new(In("no-speech.json") ?? NoSpeechMemory.DefaultFile);
         wordTimes = new(In("word-times") ?? WordTimes.DefaultFolder);
         heardStore = new(In("heard.json") ?? HeardStore.DefaultFile);
+        later = new(In("later.json") ?? LaterWork.DefaultFile);
         recordings = new(In("recording") ?? RecordingStore.DefaultDir);
         defaultFolder = In("Jotter") ?? DefaultFolder();
     }
@@ -134,7 +135,8 @@ public sealed partial class MainPresenter
     volatile bool loadTextAhead;   // set there too: the local text model is on the CPU and has a title to make after each transcript
     readonly StatusLights lights = new();
 
-    LightInputs LightState() => new(settings.Api.TranscribeEnabled, settings.Api.TextEnabled, settings.UseLlm, llmCache is { OnGpu: true }, LocalOnGpu());
+    bool longOnline;   // "long recordings only": the recording being transcribed goes to the online service
+    LightInputs LightState() => new(settings.Api.TranscribesAll || (settings.Api.LongOnly && longOnline), settings.Api.TextEnabled, settings.UseLlm, llmCache is { OnGpu: true }, LocalOnGpu());
     void MarkFailed() { lights.MarkFailed(LightState()); UpdateLights(); }
     bool LocalOnGpu() => whisperCache is { } w && (w.Loaded ? w.UsingGpu : plannedGpu);
 
@@ -159,7 +161,7 @@ public sealed partial class MainPresenter
         view.ShowLights(
             Light(cpu, true, lights.CpuFailed, "CPU", "LightCpuInfo", off: string.Equals(settings.WhisperDevice, "gpu", StringComparison.OrdinalIgnoreCase)),
             Light(gpu, Gpu != null, lights.GpuFailed, "GPU", "LightGpuInfo", off: string.Equals(settings.WhisperDevice, "cpu", StringComparison.OrdinalIgnoreCase)),
-            Light(cloud, settings.Api.TranscribeEnabled || settings.Api.TextEnabled, lights.CloudFailed, Strings.Get("LightCloudName"), "LightCloudInfo"));
+            Light(cloud, settings.Api.TranscribesOnline || settings.Api.TextEnabled, lights.CloudFailed, Strings.Get("LightCloudName"), "LightCloudInfo"));
     }
 
     int? recordingCount;   // recordings in the folder at the last listing; null: not known yet
@@ -233,8 +235,9 @@ public sealed partial class MainPresenter
             && await ConfirmOldRuleAsync(r, oldRuleBefore);
         modelLoadBlocked = false;
         redo.Reset();   // maybe another key or model
+        ResetCloudInTray();
         strongerOff = false;
-        var modelBefore = (settings.RetranscribeStronger, settings.WhisperModel, settings.WhisperDevice, settings.Api.TranscribeEnabled);
+        var modelBefore = (settings.RetranscribeStronger, settings.WhisperModel, settings.WhisperDevice, settings.Api.TranscribesAll);
         var oldFolder = folderBefore;
         TakeDrive(r.Drive);
         var driveChanged = (r.Drive.Usable ? r.Drive.FolderId : "") != driveBefore;   // switched on/off or another Drive folder: sync (import) right away
@@ -274,7 +277,7 @@ public sealed partial class MainPresenter
             _ = ScanAndProcessAsync();
             if (folderChanged) _ = RecoverRecordingsAsync();   // what could not be saved in the old one
         }
-        else if (settings.RetranscribeStronger && !autoPaused && modelBefore != (true, settings.WhisperModel, settings.WhisperDevice, settings.Api.TranscribeEnabled))
+        else if (settings.RetranscribeStronger && !autoPaused && modelBefore != (true, settings.WhisperModel, settings.WhisperDevice, settings.Api.TranscribesAll))
         {
             strongerLeft = true;   // in case a sync is on right now: the next look at the folder starts it then
             _ = ScanAndProcessAsync();   // the notes the chosen model can do better, without waiting for the next look at Drive
@@ -385,6 +388,7 @@ public sealed partial class MainPresenter
     {
         StopNotifyCheck();
         view.ShowWindow(activate: true);
+        ResetCloudInTray();
         _ = CheckMicrophoneAsync();
         UpdateWatching();
         UpdateDrivePoll();   // the open window has its own time
@@ -404,12 +408,12 @@ public sealed partial class MainPresenter
         UpdateWatching();
         UpdateDrivePoll();   // the tray has its own time
         ScheduleModelRelease();
-        if (settings.CloseAction == "background") _ = ScanAndProcessAsync();   // files that arrived before hiding
+        if (settings.CloseAction == "background" || CloudInTray) _ = ScanAndProcessAsync();   // files that arrived before hiding
         if (recording != null) tray.ShowHint("Jotter", Strings.Get("TrayHintRecording"));   // every time: nobody should forget it
         else if (!trayTipShown)
         {
             trayTipShown = true;
-            tray.ShowHint("Jotter", Strings.Get(settings.CloseAction == "background" ? "TrayHintBackground" : "TrayHint"));
+            tray.ShowHint("Jotter", Strings.Get(settings.CloseAction == "background" ? "TrayHintBackground" : CloudInTray ? "TrayHintCloud" : "TrayHint"));
         }
         return true;
     }

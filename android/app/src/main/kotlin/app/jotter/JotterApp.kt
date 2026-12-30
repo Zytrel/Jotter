@@ -38,6 +38,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
+import app.jotter.core.SpeechWay
 import app.jotter.core.Panes
 import app.jotter.ui.GeminiCreditCard
 import app.jotter.ui.OnPrimaryFill
@@ -737,7 +738,7 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, au
         actions = {
             if (!modern) {
                 // Transcribing again needs the speech model or a usable cloud service: without either it is not offered.
-                if (state.canTranscribe) {
+                if (state.canTranscribe(note)) {
                     IconButton(onClick = { vm.retranscribe() }, enabled = note != null && state.status == Status.Idle) {
                         Icon(Icons.Filled.Autorenew, stringResource(R.string.retranscribe))
                     }
@@ -818,7 +819,7 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, au
             } else {
                 item(stringResource(R.string.rename), Icons.Filled.Edit) { menuOpen = false; renameOpen = true }
                 // Transcribing again needs the speech model or a usable cloud service: without either it is not offered.
-                if (state.canTranscribe && state.status == Status.Idle) item(stringResource(R.string.retranscribe), Icons.Filled.Replay) { menuOpen = false; vm.retranscribe() }
+                if (state.canTranscribe(note) && state.status == Status.Idle) item(stringResource(R.string.retranscribe), Icons.Filled.Replay) { menuOpen = false; vm.retranscribe() }
                 item(stringResource(R.string.share), Icons.Filled.Share) { if (transcript.isBlank()) { menuOpen = false; share(ShareKind.Audio) } else shareOpen = true }
                 item(stringResource(R.string.info), Icons.Outlined.Info) { menuOpen = false; infoOpen = true }
                 item(stringResource(R.string.delete), Icons.Filled.Delete, color = MaterialTheme.colorScheme.error) {
@@ -1064,7 +1065,7 @@ private fun NoteDetail(
                         Text(stringResource(R.string.transcription_failed), color = MaterialTheme.colorScheme.error)
                         Text(error, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
-                    if (state.canTranscribe) TextButton(onClick = { vm.retranscribe() }, enabled = state.status == Status.Idle) { Text(stringResource(R.string.try_again)) }
+                    if (state.canTranscribe(note)) TextButton(onClick = { vm.retranscribe() }, enabled = state.status == Status.Idle) { Text(stringResource(R.string.try_again)) }
                 }
             }
         }
@@ -1075,9 +1076,9 @@ private fun NoteDetail(
         }
         // Why this note has no transcript yet, as a card that leads to where it is fixed.
         val keyProblem = when {
-            note == null || note.named -> null
-            state.settings.onDevice -> if (state.speech.installed) null else stringResource(R.string.speech_model_needed)
-            !state.settings.useCloud || state.settings.provider == ApiProvider.CUSTOM -> null
+            note == null || note.named || state.settings.cloud.way == SpeechWay.None || state.canTranscribe(note) -> null
+            !state.settings.cloud.goesOnline(note.durationMs) -> stringResource(R.string.speech_model_needed)
+            state.settings.provider == ApiProvider.CUSTOM -> null
             !state.hasKey -> stringResource(R.string.key_missing, state.settings.provider.displayName)
             state.keyState == KeyState.Rejected -> stringResource(R.string.key_rejected, state.settings.provider.displayName)
             else -> null

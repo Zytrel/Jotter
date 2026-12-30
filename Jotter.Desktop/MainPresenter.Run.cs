@@ -47,7 +47,7 @@ public sealed partial class MainPresenter
     /// <summary>Once a day: asks the server (HEAD only) whether the chosen models changed and asks before downloading anything.</summary>
     async Task CheckModelUpdatesAsync()
     {
-        var want = ModelUpdates.Wanted(settings.CheckModelUpdates, settings.Api.TranscribeEnabled, settings.Api.TextEnabled, settings.UseLlm);
+        var want = ModelUpdates.Wanted(settings.CheckModelUpdates, settings.Api.TranscribesAll, settings.Api.TextEnabled, settings.UseLlm);
         if ((!want.Whisper && !want.Llm) || scanning || DateTime.Now - settings.LastModelCheck < TimeSpan.FromHours(24)) return;
         settings.LastModelCheck = DateTime.Now;
         try { SaveSettings(); } catch { }
@@ -171,6 +171,7 @@ public sealed partial class MainPresenter
         if (modelLoadBlocked) return;   // the model could not be loaded: no new attempt for every folder change, only after Retry, the refresh button or a settings change
         runCts = new CancellationTokenSource();   // first: Exit in the tray menu can come in while the next line waits
         scanning = true;
+        trayRun = !ProcessingActive;
         syncOnly = true;   // until ScanCoreAsync finds recordings to process
         runWorked = syncWanted = uploadsHeld = heldForNext = false;   // what was left for a run is taken up by this one
         string? driveWarning = null;
@@ -178,7 +179,7 @@ public sealed partial class MainPresenter
         {
             var wentThrough = false;
             driveWarning = await SyncDriveAsync(HoldForRun());   // new recordings from Drive first
-            try { await RedoOnlineAsync(); if (!runCts.IsCancellationRequested) { await ScanCoreAsync(); if (!runCts.IsCancellationRequested) await RedoStrongerAsync(); wentThrough = !runCts.IsCancellationRequested; } syncOnly = true; }   // errors of the scan stay visible: nothing is transcribed again then
+            try { await RedoOnlineAsync(); if (!runCts.IsCancellationRequested) { await FinishLaterAsync(); if (!runCts.IsCancellationRequested) await ScanCoreAsync(); if (!runCts.IsCancellationRequested) await RedoStrongerAsync(); wentThrough = !runCts.IsCancellationRequested; } syncOnly = true; }   // errors of the scan stay visible: nothing is transcribed again then
             catch (Exception ex)
             {
                 // E.g. the folder vanished during the run: show it like any other failed run instead of crashing or staying on "working".
@@ -235,7 +236,7 @@ public sealed partial class MainPresenter
         // Cancel is offered for downloads and for work of the local models, not while the online service transcribes.
         var cancellable = scanning && (updateCts ?? runCts) != null
             && (p.Kind is ProgressKind.DownloadingWhisper or ProgressKind.DownloadingLlm
-                || !settings.Api.TranscribeEnabled || lights.TranscribeFellBack || lights.Current(LightState()) is Backend.Cpu or Backend.Gpu);
+                || !LightState().TranscribeApi || lights.TranscribeFellBack || lights.Current(LightState()) is Backend.Cpu or Backend.Gpu);
         view.StripProgress(phaseText, p.Percent, cancellable);
         if (phaseLog.ShouldLog(p, phaseText)) Log.Info("Phase: " + phaseText);
     });
@@ -286,25 +287,36 @@ public sealed partial class MainPresenter
         runWanted = false;   // a recording saved here up to now is in this listing
         var plan = ScanPlan.Build(files, noSpeech, cancelledFiles, GoesAsOld());
         if (plan.Left > 0) oldDue = true;   // too old: the clean-up takes them (with Drive after the next sync, else after this run)
+        var tray = !ProcessingActive;   // only the online service works then, and only on what goes there
+        if (tray) plan.OnlyRecordings(GoesOnlineInTray);
         var todo = plan.Todo; var transcribeOnly = plan.TranscribeOnly;
         if (todo.Count == 0) { SetReady(); CloseStrip(); return; }
         syncOnly = false;   // real work from here on: a clicked action is refused, not queued
 
         var api = settings.Api;
-        var firstStart = (!api.TranscribeEnabled && !File.Exists(Path.Combine(ModelsDir, WhisperTranscriber.FileName(WhisperModels.Get(PlannedWhisper().Model).Type))))
-                         || (settings.UseLlm && !api.TextEnabled && !File.Exists(Path.Combine(ModelsDir, LocalLlm.ModelFile)));
+        var firstStart = !tray && (!api.TranscribesAll && !File.Exists(Path.Combine(ModelsDir, WhisperTranscriber.FileName(WhisperModels.Get(PlannedWhisper().Model).Type))))
+                         || (!tray && settings.UseLlm && !api.TextEnabled && !File.Exists(Path.Combine(ModelsDir, LocalLlm.ModelFile)));
         ShowStrip(firstStart);
         StatusKey = "Working"; SetStatus("");
 
-        await using var svc = CreateServices(waiting: todo.Count - transcribeOnly.Count);
+        Services made;
+        try { made = tray ? CreateServices(onlineOnly: true, finishLater: true) : CreateServices(waiting: todo.Count - transcribeOnly.Count); }
+        catch (Exception ex) when (tray)
+        {
+            Log.Error("The online service is not usable, the recordings wait until Jotter is opened", ex);
+            PauseCloudInTray(); CloseStrip(); SetReady();
+            return;
+        }
+        await using var svc = made;
         heardStore.Prune();
         curTotal = todo.Count;
         var token = runCts!.Token;
         string? curPath = null;
+        var cloudAway = false;   // in the tray: the service cannot be used now, so the others wait too
         RunResult result;
-        try { result = await NoteRunner.RunAsync(plan, svc.Proc, noSpeech, failedFiles, () => autoPaused || token.IsCancellationRequested || quitting || closed, token,
+        try { result = await NoteRunner.RunAsync(plan, svc.Proc, noSpeech, tray ? new() : failedFiles, () => autoPaused || cloudAway || token.IsCancellationRequested || quitting || closed, token,
             onStart: (index, total, path) => { BeginDraft(curPath = path); curIndex = index; curTotal = total; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Transcribing)); },
-            onError: _ => MarkFailed(),
+            onError: ex => { MarkFailed(); if (tray) cloudAway = !NoteFailedInTray(curPath, ex); },
             afterEach: () => FinishDraft(curPath, () => RefreshList()), say: Said,
             collect: svc.Collect,
             onFinishStart: (index, total, path) => { curPath = path; curIndex = index; curTotal = total; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Titling)); },
@@ -321,9 +333,110 @@ public sealed partial class MainPresenter
             if (!autoPaused) foreach (var path in todo.Where(File.Exists)) cancelledFiles.Add(path);   // the finished ones are renamed or have their text
             CloseStrip(); SetReady(); return;
         }
+        if (tray)
+        {
+            // Nobody looks, and nothing is lost: what failed waits, for a later try here or for the open window with its local model.
+            if (errors == 0) cloudPause = TimeSpan.Zero;
+            else if (cloudAway) PauseCloudInTray();
+            CloseStrip(); SetReady(); return;
+        }
         // Failed recordings keep their old name, so a new scan picks up exactly those (plus anything new).
         if (errors > 0) retryAction = () => _ = ScanAndProcessAsync();
         FinishStrip(errors, lastError, svc.Warnings);
+    }
+
+    // ---- In the tray without "Stay active in the tray": only the online service works ----
+    readonly LaterWork later;   // what these notes still need: audio edits, a title by the AI model
+    bool trayRun;               // the run in progress (or the last one) began that way
+    TimeSpan cloudPause;        // how long the online service was left alone after the last failure
+    DateTime cloudNotBefore;
+    NoSpeechMemory cloudRefused = new();   // recordings the service refuses (too large, unknown model): not sent again and again
+
+    bool RedoInTray => CloudInTray && (settings.Api.TextEnabled || !settings.UseLlm);
+
+    void ResetCloudInTray() { cloudPause = TimeSpan.Zero; cloudNotBefore = default; cloudRefused = new(); }
+
+    /// <summary>Leaves the service alone for 5 minutes, then twice as long after each failure, at most an hour.</summary>
+    void PauseCloudInTray()
+    {
+        cloudPause = cloudPause == TimeSpan.Zero ? TimeSpan.FromMinutes(5) : TimeSpan.FromMinutes(Math.Min(60, cloudPause.TotalMinutes * 2));
+        cloudNotBefore = DateTime.Now + cloudPause;
+        Log.Info($"In the tray: the next try with the online service in {cloudPause.TotalMinutes:0} minutes or when Jotter is opened");
+    }
+
+    /// <summary>Is this recording one that the online service transcribes while Jotter is hidden as "inactive"?</summary>
+    bool GoesOnlineInTray(string path)
+    {
+        var api = settings.Api;
+        return CloudInTray && DateTime.Now >= cloudNotBefore && !cloudRefused.Contains(path)
+            && CloudUse.GoesOnline(api.TranscribeEnabled, api.LongOnly, api.LongOnly ? LengthOf(path) : null);
+    }
+
+    bool WaitsForCloudInTray() =>
+        ScanPlan.Build(NoteProcessor.ListFiles(folder), noSpeech, cancelledFiles, GoesAsOld()).OnlyRecordings(GoesOnlineInTray).Todo.Count > 0
+        || (RedoInTray && redo.IsDue(folder));
+
+    /// <summary>True when only this recording is concerned; false when the others would fail the same way now.</summary>
+    bool NoteFailedInTray(string? path, Exception ex)
+    {
+        if (CloudFailures.Of(ex) != CloudFailure.Rejected) return false;
+        if (path != null && File.Exists(path)) cloudRefused.Add(path);
+        return true;
+    }
+
+    /// <summary>The window is open (or Jotter may work in the tray): does what the notes from the time in the tray still need.</summary>
+    async Task FinishLaterAsync()
+    {
+        if (autoPaused || quitting || !ProcessingActive || playback != null || !AudioFolder.IsUsable(folder) || !later.Any(folder)) return;
+        var dir = folder;
+        var todo = (await Task.Run(() => later.Take(dir))).Where(w => !InUse(w.AudioPath, starting: true)).ToList();
+        if (todo.Count == 0 || autoPaused || quitting) return;
+        syncOnly = false;
+        ShowStrip(false); StatusKey = "Working"; SetStatus("");
+        Log.Info($"Finishing {todo.Count} note(s) that were transcribed online in the tray");
+        var token = runCts!.Token;
+        await using var svc = CreateServices(waiting: todo.Count);
+        try
+        {
+            for (var i = 0; i < todo.Count && !autoPaused && !token.IsCancellationRequested && !quitting && !closed; i++)
+            {
+                var w = todo[i];
+                UnlockRedone();
+                curIndex = i + 1; curTotal = todo.Count; curFile = Path.GetFileName(w.AudioPath);
+                var (path, entry) = (w.AudioPath, w.Entry);
+                bool May() => ui.Invoke(() => LockForRedo(path));
+                try
+                {
+                    if (w.NewTitle)
+                    {
+                        var name = Path.GetFileNameWithoutExtension(path);
+                        try { path = await Task.Run(() => svc.Proc.RetitleAsync(w.AudioPath, token, May)); }
+                        catch (Exception ex) when (ex is not NoteInUseException && !token.IsCancellationRequested) { Log.Error("No new title, the note keeps its name: " + path, ex); }
+                        entry = later.Titled(entry);
+                        var newName = Path.GetFileNameWithoutExtension(path);
+                        if (newName != name)
+                        {
+                            var open = Selected == name;
+                            if (open) SetTranscript(newName, view.TranscriptText);
+                            unread.Rename(name, newName); RefreshList();
+                            if (open) { view.SelectedNote = newName; redoLocked = newName; }
+                        }
+                    }
+                    if (entry.Edits)
+                    {
+                        await Task.Run(() => svc.Proc.EditLaterAsync(path, token, May));
+                        var name = Path.GetFileNameWithoutExtension(path);
+                        NoteRows.Durations.TryRemove(name, out _);
+                        if (Selected == name) { view.WavePeaks = null; UpdateAudioLength(name); }   // the waveform is read again after the run
+                    }
+                    later.Done(entry);
+                }
+                catch (NoteInUseException) { Log.Info("Left for later, the note is in use: " + w.AudioPath); }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+                catch (Exception ex) { Log.Error("Finishing the note failed, it is tried again later: " + w.AudioPath, ex); }
+            }
+        }
+        finally { UnlockRedone(); CloseStrip(); SetReady(); RefreshList(); }
     }
 
     /// <summary>
@@ -332,10 +445,11 @@ public sealed partial class MainPresenter
     /// </summary>
     async Task RedoOnlineAsync()
     {
-        if (autoPaused || quitting || !ProcessingActive || !settings.Api.TranscribeEnabled || !AudioFolder.IsUsable(folder)
+        // In the tray as "inactive" no local AI model makes the new title: such notes wait for the open window.
+        if (autoPaused || quitting || !(ProcessingActive || RedoInTray) || !settings.Api.TranscribesOnline || !AudioFolder.IsUsable(folder)
             || playback != null || view.HasOpenDialog || !redo.IsDue(folder)) return;
         var dir = folder;
-        var todo = (await Task.Run(() => redo.Take(dir, sources))).Where(w => !InUse(w.AudioPath, starting: true) && !cancelledFiles.Contains(w.AudioPath)).ToList();
+        var todo = (await Task.Run(() => redo.Take(dir, sources, wanted: settings.Api.LongOnly ? path => CloudUse.IsLong(LengthOf(path)) : null))).Where(w => !InUse(w.AudioPath, starting: true) && !cancelledFiles.Contains(w.AudioPath)).ToList();
         if (todo.Count == 0 || autoPaused || quitting) return;
         Services svc;
         try { svc = CreateServices(onlineOnly: true); }
@@ -446,14 +560,16 @@ public sealed partial class MainPresenter
     async Task RedoStrongerAsync()
     {
         strongerLeft = strongerGoesOn = false;
-        if (!settings.RetranscribeStronger || settings.Api.TranscribeEnabled || strongerOff || modelLoadBlocked || stripOpen
+        if (!settings.RetranscribeStronger || settings.Api.TranscribesAll || strongerOff || modelLoadBlocked || stripOpen
             || autoPaused || quitting || !ProcessingActive || !AudioFolder.IsUsable(folder)) return;
         var dir = folder;
         var model = PlannedWhisper().Model;
         // The card failed earlier and the smaller model stands in for this session.
         if (whisperCache is { Loaded: true } loaded && ModelStrength.Of(WhisperTranscriber.Slug(loaded.ActiveModel)) < ModelStrength.Of(model)) model = WhisperTranscriber.Slug(loaded.ActiveModel);
         var old = GoesAsOld();
-        var found = await Task.Run(() => stronger.Find(dir, sources, model, old));
+        // The long ones are meant to come from the online service: its transcripts stay, whichever model is chosen here.
+        var longOnly = settings.Api.LongOnly;
+        var found = await Task.Run(() => stronger.Find(dir, sources, model, old, keep: (audio, made) => longOnly && made.Cloud && CloudUse.IsLong(LengthOf(audio))));
         if (found.Count == 0) return;
         strongerLeft = true;
         if (playback != null || view.HasOpenDialog || autoPaused || quitting || runWanted || actionWaiting || refreshWaiting || runCts!.IsCancellationRequested) return;
@@ -467,7 +583,7 @@ public sealed partial class MainPresenter
         var changedElsewhere = ChangedElsewhere(dir, token);
         try
         {
-            await using var svc = CreateServices(waiting: 0);
+            await using var svc = CreateServices(waiting: 0, localSpeech: true);
             var outcome = await stronger.RunAsync(todo, svc.Proc, () => svc.Used,
                 // A new recording does not wait for old notes. (One that is still being written ends this run, too.)
                 () => token.IsCancellationRequested || autoPaused || quitting || closed || runWanted || playback != null || NewWaits(dir), token,
@@ -495,6 +611,14 @@ public sealed partial class MainPresenter
             if (cancelRequested) strongerOff = true;
             UnlockRedone(); CloseStrip(); SetReady();
         }
+    }
+
+    /// <summary>The length of a recording, as the list shows it. Reads the file when the list has not got to it yet; zero when it cannot be read.</summary>
+    TimeSpan LengthOf(string audioPath)
+    {
+        if (NoteRows.Durations.TryGetValue(Path.GetFileNameWithoutExtension(audioPath), out var known)) return known;
+        try { return platform.AudioPlayer.Duration(audioPath); }
+        catch (Exception ex) { Log.Info($"The length of {audioPath} cannot be read: {ex.Message}"); return TimeSpan.Zero; }
     }
 
     bool NewWaits(string dir)

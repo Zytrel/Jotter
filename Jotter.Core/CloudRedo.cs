@@ -94,7 +94,8 @@ public sealed class CloudRedoQueue(string? path = null, Func<DateTime>? clock = 
     /// The next notes to transcribe again, the least tried first. Notes that were edited, replaced, deleted or transcribed by
     /// another device since then are dropped from the list.
     /// </summary>
-    public List<Work> Take(string folder, TranscriptSources sources, int max = 5)
+    /// <param name="wanted">False for a recording that is not to go to the service any more: it keeps its local transcript and leaves the list.</param>
+    public List<Work> Take(string folder, TranscriptSources sources, int max = 5, Func<string, bool>? wanted = null)
     {
         var work = new List<Work>();
         if (!Directory.Exists(folder)) return work;   // a drive that is away says nothing about its notes
@@ -105,7 +106,11 @@ public sealed class CloudRedoQueue(string? path = null, Func<DateTime>? clock = 
             if (work.Count >= max) break;
             try
             {
-                if (sources.Get(e.Key).Source is { Fallback: true } && Find(e) is { } w) work.Add(w);
+                if (sources.Get(e.Key).Source is { Fallback: true } && Find(e) is { } w)
+                {
+                    if (wanted?.Invoke(w.AudioPath) != false) work.Add(w);
+                    else { Log.Info("Not transcribed again, only long recordings go to the online service now: " + e.Name); Done(e); }
+                }
                 else { Log.Info("Not transcribed again, the note was changed or removed: " + e.Name); Done(e); }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Info($"{e.Name} cannot be read now: {ex.Message}"); }

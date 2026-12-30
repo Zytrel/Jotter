@@ -11,6 +11,7 @@ import app.jotter.share.ShareKind
 import app.jotter.audio.Recorder
 import app.jotter.cloud.Connectivity
 import app.jotter.cloud.DriveManager
+import app.jotter.core.SpeechRoute
 import app.jotter.core.ApiClient
 import app.jotter.core.ApiException
 import app.jotter.core.ApiProvider
@@ -168,14 +169,17 @@ data class UiState(
     val keyState get() = keyStates[settings.provider] ?: KeyState.Unchecked
 
     /**
-     * Whether recordings can be transcribed: the cloud service is switched on and has a key the provider did not reject
-     * (an own server needs an address instead). Everything about transcription is only offered while this holds.
+     * Whether the cloud service can transcribe what is meant for it: it has a key the provider did not reject (an own server
+     * needs an address instead).
      */
-    val cloudReady get() = settings.useCloud && keyState != KeyState.Rejected &&
+    val cloudReady get() = settings.cloud.cloudSpeech && keyState != KeyState.Rejected &&
         (hasKey || (settings.provider == ApiProvider.CUSTOM && settings.customUrl.isNotBlank()))
 
-    /** Whether recordings can be transcribed, on the phone or by the cloud service. Everything about transcription hangs on this. */
-    val canTranscribe get() = if (settings.onDevice) speech.installed else cloudReady
+    /** Whether recordings can be transcribed, on the phone or by the cloud service: all, or with "long recordings only" at least some. */
+    val canTranscribe get() = cloudReady || (settings.cloud.phoneSpeech && speech.installed)
+
+    /** Whether this one can. Everything about the transcription of a note is only offered while this holds. */
+    fun canTranscribe(note: NoteItem?) = if (note == null) canTranscribe else settings.cloud.route(note.durationMs, cloudReady, speech.installed) != SpeechRoute.Wait
 }
 
 /** How long a deleted recording can be brought back with "Undo". */
@@ -244,7 +248,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val before = _state.value.speech.installed
                 _state.update { it.copy(speech = speech) }
                 // The model has just arrived: what waited for it is transcribed now.
-                if (speech.installed && !before && _state.value.settings.onDevice) refresh(process = true)
+                if (speech.installed && !before && _state.value.settings.cloud.phoneSpeech) refresh(process = true)
             }
         }
     }
@@ -616,17 +620,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** False when there was nothing to transcribe or name. */
-    private suspend fun runPipeline(store: NoteStore, pending: List<Note>): Boolean {
+    private suspend fun runPipeline(store: NoteStore, listed: List<Note>): Boolean {
+        if (listed.isEmpty()) return false
+        val pipeline = pipeline()
+        // Meant for a service without a key, or for a speech model that is not there: those wait.
+        val pending = withContext(Dispatchers.IO) { listed.filter { pipeline.route(it) != SpeechRoute.Wait } }
         if (pending.isEmpty()) return false
-        val pipeline = Pipeline(getApplication(), _state.value.settings, secrets)
+        var away = false   // the service cannot be reached: what goes there waits for the retry
         var failure: CloudFailure? = null
         val outage = OutageWatch()
         LocalSpeech.keepLoaded {
             for ((i, note) in pending.withIndex()) {
+                if (away && withContext(Dispatchers.IO) { pipeline.route(note) } == SpeechRoute.Cloud) continue
                 _state.update { it.copy(status = Status.Working(i, pending.size)) }
                 val why = runOne(store, pipeline, note, allowDelete = !note.named, renameToTitle = !note.named)
                 if (why?.passes == true) failure = why
-                if (outage.endsRun(why)) break   // the service cannot be reached: the rest waits for the retry
+                if (!pipeline.onPhone && outage.endsRun(why)) away = true
             }
         }
         failure?.let { WearProcessWorker.retryLater(getApplication(), it) }   // the service is only away for the moment
@@ -637,6 +646,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
+    private fun pipeline() = _state.value.let { Pipeline(getApplication(), it.settings, secrets, it.cloudReady) }
+
     /** Returns why the cloud service could not be used, or null. */
     private suspend fun runOne(store: NoteStore, pipeline: Pipeline, note: Note, allowDelete: Boolean, renameToTitle: Boolean = true): CloudFailure? {
         // Renamed while it waited for its turn, or while it is transcribed (see [rename]): what is shown belongs to the name it has.
@@ -645,7 +656,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         try {
             val outcome = withContext(Dispatchers.IO) { pipeline.process(store, note, allowDelete, renameToTitle) }
             errors.remove(key())
-            WearProcessWorker.cloudWorks(getApplication())
+            if (!pipeline.onPhone) WearProcessWorker.cloudWorks(getApplication())
             if (outcome is Outcome.Renamed && outcome.newBase != outcome.oldBase) {
                 unread.rename(outcome.oldBase, outcome.newBase)
                 renamedWhilePending(outcome.oldBase, outcome.newBase)
@@ -662,7 +673,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) {
             errors[key()] = e.message ?: e.javaClass.simpleName
             // Nothing that failed on the phone itself gets better with a connection.
-            return if (_state.value.settings.onDevice) null else CloudFailure.of(e)
+            return if (pipeline.onPhone) null else CloudFailure.of(e)
         } finally {
             _state.update { it.copy(processingKey = null) }
             DraftTranscript.end()
@@ -974,7 +985,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val saveLock = Mutex()
 
     fun retranscribe() {
-        if (!_state.value.canTranscribe) return
+        if (_state.value.let { !it.canTranscribe(it.selected) }) return
         val key = _state.value.selectedKey ?: return
         val note = all.firstOrNull { it.baseName == key } ?: return
         val store = store() ?: return
@@ -996,7 +1007,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         current = all.firstOrNull { it.baseName == key } ?: note
                     }
                 }
-                runOne(store, Pipeline(getApplication(), s, secrets), current, allowDelete = false)
+                runOne(store, pipeline(), current, allowDelete = false)
                 _state.update { it.copy(status = Status.Idle) }
                 readNotes(store)
                 publish(all)
@@ -1425,15 +1436,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             select(null)
             _state.update { it.copy(settings = next, notes = emptyList(), listedFolder = "", folderSince = System.currentTimeMillis()) }
         } else _state.update { it.copy(settings = next) }
-        if (next.onDevice != before.onDevice) refresh(process = true)
         if (next.theme != before.theme || next.look != before.look || next.colors != before.colors) WatchLookSender.send(getApplication())
         if (next.theme != before.theme || next.colors != before.colors) Widgets.colorsChanged(getApplication())
         if (next.look != before.look && allFolder == next.folderUri) publish(all)   // the modern look shows how the transcripts begin
-        when {
-            next.useCloud != before.useCloud || next.provider != before.provider -> checkCloud(thenProcess = true)
-            next.textProvider != before.textProvider -> checkProvider(next.textProvider)
-            next.customUrl != before.customUrl -> checkProvider(ApiProvider.CUSTOM, thenProcess = true)
-        }
+        // A provider that is needed from now on is asked about its key first; if it transcribes, what waits is processed after that.
+        val added = next.cloud.providers - before.cloud.providers.toSet()
+        added.forEach { checkProvider(it, thenProcess = true) }
+        fun speech(s: JotterSettings) = listOf(s.cloud.way, s.cloud.longOnly, s.provider.takeIf { s.cloud.cloudSpeech })
+        if (speech(next) != speech(before) && !(next.provider in added && next.provider in _state.value.keys)) refresh(process = true)
+        if (next.customUrl != before.customUrl) checkProvider(ApiProvider.CUSTOM, thenProcess = true)
     }
 
     fun downloadSpeechModel() = ModelDownloadWorker.start(getApplication())
@@ -1452,22 +1463,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** [checkProvider] for the providers in use. */
-    fun checkCloud(thenProcess: Boolean = false) {
-        val s = _state.value.settings
-        setOf(s.provider, s.textProvider).forEach { checkProvider(it, thenProcess) }
-    }
+    fun checkCloud() = _state.value.settings.cloud.providers.forEach { checkProvider(it) }
 
     /**
      * Asks a provider for its model list: that fills the model menus and shows whether the key is accepted (401 = rejected;
      * any other failure, such as being offline, says nothing about the key). With [thenProcess], waiting recordings are
-     * processed once the service is usable, if it is the one that transcribes. A provider without a model list is not asked.
+     * processed after that, if it is the one that transcribes. A provider without a model list is not asked.
      */
     fun checkProvider(provider: ApiProvider, thenProcess: Boolean = false) {
         cloudJobs.remove(provider)?.cancel()
         val s = _state.value.settings
         _state.update { it.copy(keyStates = it.keyStates - provider, models = it.models - provider) }
         val askable = if (provider == ApiProvider.CUSTOM) s.customUrl.startsWith("https://") && s.customUrl.length > 8 else secrets.hasKey(provider)
-        if (!s.useCloud || !askable) return
+        if (provider !in s.cloud.providers || !askable) return
         cloudJobs[provider] = viewModelScope.launch {
             if (ModelCatalog.canList(provider)) {
                 val answer = withContext(Dispatchers.IO) { runCatching { ApiClient(s.endpoint(secrets, provider)).modelIds() } }
@@ -1475,7 +1483,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val key = if (answer.isSuccess) KeyState.Valid else if (rejected) KeyState.Rejected else KeyState.Unchecked
                 _state.update { it.copy(keyStates = it.keyStates + (provider to key), models = it.models + (provider to answer.getOrDefault(emptyList()))) }
             }
-            if (thenProcess && provider == _state.value.settings.provider && _state.value.cloudReady) refresh(process = true)
+            if (thenProcess && _state.value.let { provider == it.settings.provider && it.settings.cloud.cloudSpeech && it.canTranscribe }) refresh(process = true)
         }
     }
 

@@ -1118,8 +1118,8 @@ public class MainPresenterTests : IDisposable
         Note(Dentist); Note(Milk);
         var p = await StartAsync();
         await TestUi.Until(() => NoteRows.Durations.ContainsKey(Milk) && NoteRows.Durations.ContainsKey(Dentist), "the lengths are read");   // or the background scan replaces the ones below
-        NoteRows.Durations[Milk] = NoteRows.Long;
-        NoteRows.Durations[Dentist] = NoteRows.Long - TimeSpan.FromSeconds(1);
+        NoteRows.Durations[Milk] = CloudUse.Long;
+        NoteRows.Durations[Dentist] = CloudUse.Long - TimeSpan.FromSeconds(1);
         view.LongOnly = true; p.ApplyFilter(keepOpen: false);
         Assert.Equal([Milk], view.Notes);
         view.StarredOnly = true; p.ApplyFilter(keepOpen: false);
@@ -2089,6 +2089,244 @@ public class MainPresenterTests : IDisposable
 
         // The note gets its new name just now: a file that was listed may be gone again.
         string? Read(string file) { try { return File.ReadAllText(Path.Combine(folder, file)); } catch (IOException) { return null; } }
+    });
+
+    // ---- "Use Cloud for long recordings only", and the online service in the tray ----
+
+    /// <summary>An own transcription server on this computer: answers with <c>Text</c>, or refuses with <c>Status</c>.</summary>
+    sealed class CloudServer : IDisposable
+    {
+        readonly System.Net.HttpListener http = new();
+        public readonly string Url;
+        public string Text = "Heard by the online service, all of it.";
+        public int Status = 200, Requests;
+        public Task Gate = Task.CompletedTask;
+
+        public CloudServer()
+        {
+            var free = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            free.Start();
+            Url = $"http://localhost:{((System.Net.IPEndPoint)free.LocalEndpoint).Port}";
+            free.Stop();
+            http.Prefixes.Add(Url + "/");
+            http.Start();
+            _ = AnswerAsync();
+        }
+
+        async Task AnswerAsync()
+        {
+            try
+            {
+                while (true)
+                {
+                    var c = await http.GetContextAsync();
+                    await c.Request.InputStream.CopyToAsync(Stream.Null);
+                    Interlocked.Increment(ref Requests);
+                    await Gate;
+                    c.Response.StatusCode = Status;
+                    c.Response.ContentType = "application/json";
+                    await c.Response.OutputStream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(new { text = Text })));
+                    c.Response.Close();
+                }
+            }
+            catch (Exception ex) when (ex is System.Net.HttpListenerException or ObjectDisposedException or InvalidOperationException) { /* the test is over */ }
+        }
+
+        public void Dispose() => http.Close();
+    }
+
+    CloudServer WithCloud(bool all = true, bool longOnly = false)
+    {
+        var server = new CloudServer();
+        settings.Api.TranscribeEnabled = all;
+        settings.Api.LongOnly = longOnly;
+        settings.Api.TranscribeProvider = "custom";
+        settings.Api.For("custom").Endpoint = server.Url;
+        settings.Api.For("custom").TranscribeModel = "whisper-1";
+        settings.AutoTranscribe = true;
+        settings.FallbackMode = "always";
+        return server;
+    }
+
+    /// <summary>A new recording of this length.</summary>
+    string Recorded(string name, int seconds)
+    {
+        Note(name, transcript: null);
+        platform.Player.Lengths[name] = TimeSpan.FromSeconds(seconds);
+        File.SetLastWriteTimeUtc(Path.Combine(folder, name + ".m4a"), DateTime.UtcNow.AddMinutes(-platform.Player.Lengths.Count));   // two files of one moment look the same here
+        var before = platform.SoundOf;
+        platform.SoundOf = path => Path.GetFileName(path).StartsWith(name, StringComparison.Ordinal) ? new byte[44 + 32000 * seconds] : before?.Invoke(path);
+        return name;
+    }
+
+    string? TextOf(string start) => Directory.GetFiles(folder, start + "*.txt").Select(File.ReadAllText).SingleOrDefault();
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Only_long_recordings_go_online_and_the_short_ones_stay_here(bool all) => ui.Run(async () =>
+    {
+        using var cloud = WithCloud(all, longOnly: true);
+        platform.Helper = () => Hears("Heard on this computer, word by word.");
+        Recorded("2026-11-01 0801", 119); Recorded("2026-11-01 0802", 120);
+        await StartAsync();
+        Assert.Equal("Heard on this computer, word by word.", TextOf("2026-11-01 0801"));
+        Assert.Equal(cloud.Text, TextOf("2026-11-01 0802"));
+        Assert.Equal(1, cloud.Requests);
+    });
+
+    [Fact] public void Long_online_transcripts_stay_when_a_stronger_model_goes_over_the_notes() => ui.Run(async () =>
+    {
+        using var cloud = WithCloud(all: false, longOnly: true);
+        const string longNote = "2026-11-02 0801 - Long talk", shortNote = "2026-11-02 0802 - Short word";
+        WeakNote(longNote, "The long talk of Monday."); WeakNote(shortNote, "The short word of Monday.");
+        platform.Player.Lengths[longNote] = TimeSpan.FromMinutes(5);
+        platform.Helper = () => TurboHears(() => Task.FromResult("The much better text of Monday."));
+        await StartAsync();
+        Assert.Equal("The long talk of Monday.", Text(longNote));
+        Assert.Equal("The much better text of Monday.", Text(shortNote));
+        Assert.Equal(0, cloud.Requests);   // and nothing old is sent
+    });
+
+    /// <summary>Hidden with "Stay active in the tray" off, and the run of that moment is over.</summary>
+    async Task<MainPresenter> HiddenAsync()
+    {
+        settings.CloseAction = "tray";
+        var p = await StartAsync();
+        Assert.False(await p.ClosingAsync());
+        await TrayIsIdle();
+        return p;
+    }
+
+    Task TrayIsIdle() => TestUi.Until(() => !platform.Tray.Working && !view.DriveBusy && view.Header.Status.EndsWith(Strings.Get("Ready")), "the run in the tray is over");
+
+    [Fact] public void In_the_tray_the_online_service_goes_on_and_the_audio_edits_follow_in_the_open_window() => ui.Run(async () =>
+    {
+        using var cloud = WithCloud();
+        settings.NormalizeAudio = true; settings.BackupOriginals = true;
+        var edited = new List<string>();
+        platform.Normalizing = path => { edited.Add(Path.GetFileNameWithoutExtension(path)); File.AppendAllText(path, ", louder"); };
+        var p = await HiddenAsync();
+        Assert.Equal([Strings.Get("TrayHintCloud")], platform.Tray.Hints);
+        Recorded("2026-11-03 0801", 20);
+        await p.ScanAndProcessAsync();
+        Assert.Equal(cloud.Text, TextOf("2026-11-03 0801"));
+        Assert.Empty(edited);
+        Assert.Equal(0, platform.HelperStarts);
+        var name = Path.GetFileNameWithoutExtension(Assert.Single(Files(), f => f.EndsWith(".txt")));
+        await p.ScanAndProcessAsync();   // still hidden: nothing more
+        Assert.Empty(edited);
+
+        p.ShowFromTray();
+        await TestUi.Until(() => edited.Count > 0 && !view.StripIsOpen(), "the audio edits are made up for");
+        Assert.Equal([name], edited);
+        Assert.Equal("audio of 2026-11-03 0801, louder", File.ReadAllText(Path.Combine(folder, name + ".m4a")));
+        Assert.Equal("audio of 2026-11-03 0801", File.ReadAllText(Assert.Single(Directory.GetFiles(Path.Combine(folder, "Backup"), name + ".m4a"))));
+        Assert.Equal(cloud.Text, Text(name));
+        await p.ScanAndProcessAsync();
+        Assert.Single(edited);          // once
+        Assert.Equal(1, cloud.Requests);   // and never transcribed again
+        Assert.Equal(0, platform.HelperStarts);
+    });
+
+    [Fact] public void Audio_that_changed_since_gets_no_edits_later() => ui.Run(async () =>
+    {
+        using var cloud = WithCloud();
+        settings.NormalizeAudio = true;
+        var edited = 0;
+        platform.Normalizing = _ => edited++;
+        var p = await HiddenAsync();
+        Recorded("2026-11-04 0801", 20);
+        await p.ScanAndProcessAsync();
+        File.WriteAllText(Directory.GetFiles(folder, "2026-11-04 0801*.m4a").Single(), "edited on the phone");
+        p.ShowFromTray();
+        await TestUi.Until(() => !File.Exists(Path.Combine(data, "later.json")), "nothing is left to do");
+        await TrayIsIdle();
+        Assert.Equal(0, edited);
+    });
+
+    [Fact] public void In_the_tray_short_recordings_wait_when_only_long_ones_go_online() => ui.Run(async () =>
+    {
+        using var cloud = WithCloud(all: false, longOnly: true);
+        platform.Helper = () => Hears("Heard on this computer, word by word.");
+        var p = await HiddenAsync();
+        Recorded("2026-11-05 0801", 30); Recorded("2026-11-05 0802", 300);
+        await p.ScanAndProcessAsync();
+        Assert.Null(TextOf("2026-11-05 0801"));
+        Assert.Equal(cloud.Text, TextOf("2026-11-05 0802"));
+        Assert.Equal(0, platform.HelperStarts);
+        p.ShowFromTray();
+        await TestUi.Until(() => TextOf("2026-11-05 0801") != null, "the short one is transcribed in the open window");
+        Assert.Equal("Heard on this computer, word by word.", TextOf("2026-11-05 0801"));
+        Assert.Equal(1, cloud.Requests);
+    });
+
+    [Fact] public void Without_an_online_service_nothing_is_transcribed_in_the_tray() => ui.Run(async () =>
+    {
+        settings.AutoTranscribe = true;
+        var p = await HiddenAsync();
+        Assert.Equal([Strings.Get("TrayHint")], platform.Tray.Hints);
+        Recorded("2026-11-06 0801", 300);
+        await p.ScanAndProcessAsync();
+        Assert.Null(TextOf("2026-11-06 0801"));
+        Assert.Equal(0, platform.HelperStarts);
+    });
+
+    [Theory, InlineData(503), InlineData(401), InlineData(413)]
+    public void A_failure_in_the_tray_costs_one_try_and_the_window_takes_it_up(int status) => ui.Run(async () =>
+    {
+        using var cloud = WithCloud();
+        cloud.Status = status;
+        platform.Helper = () => Hears("Heard on this computer, word by word.");
+        var p = await HiddenAsync();
+        var name = Recorded($"2026-11-07 0{status}", 20);
+        await p.ScanAndProcessAsync();
+        var tried = cloud.Requests;
+        Assert.True(tried > 0);
+        await p.ScanAndProcessAsync();
+        Assert.Equal(tried, cloud.Requests);
+        Assert.Null(TextOf(name));
+        Assert.Equal(0, platform.HelperStarts);   // the local model does not stand in here
+        Assert.False(view.StripIsOpen());
+
+        p.ShowFromTray();
+        await TestUi.Until(() => TextOf(name) != null, "the open window transcribes it, with the local model as the settings say");
+        Assert.Equal("Heard on this computer, word by word.", TextOf(name));
+    });
+
+    [Fact] public void Opened_during_a_run_of_the_tray_the_rest_follows_at_once() => ui.Run(async () =>
+    {
+        using var cloud = WithCloud(all: false, longOnly: true);
+        platform.Helper = () => Hears("Heard on this computer, word by word.");
+        var p = await HiddenAsync();
+        var gate = new TaskCompletionSource();
+        cloud.Gate = gate.Task;
+        Recorded("2026-11-08 0801", 30); Recorded("2026-11-08 0802", 300);
+        var run = p.ScanAndProcessAsync();
+        await TestUi.Until(() => cloud.Requests == 1, "the long one is on its way");
+        p.ShowFromTray();
+        gate.SetResult();
+        await run;
+        await TestUi.Until(() => TextOf("2026-11-08 0801") != null, "the short one follows without another event");
+        Assert.Equal(cloud.Text, TextOf("2026-11-08 0802"));
+    });
+
+    [Fact] public void An_AI_title_of_this_computer_follows_in_the_open_window() => ui.Run(async () =>
+    {
+        using var cloud = WithCloud();
+        settings.UseLlm = true;
+        platform.Helper = () => new HostedModelTests.FakeHost((r, _, _) => Task.FromResult(new HostMessage { Op = "result", Text = "Online service" }));
+        var p = await HiddenAsync();
+        Recorded("2026-11-09 0801", 20); Recorded("2026-11-09 0802", 20);
+        await p.ScanAndProcessAsync();
+        Assert.Equal(0, platform.HelperStarts);
+        Assert.Equal(2, Files().Count(f => f.EndsWith(".txt")));
+        // One gets a name from the user: that stays.
+        foreach (var ext in new[] { ".m4a", ".txt" }) File.Move(Directory.GetFiles(folder, "2026-11-09 0802*" + ext).Single(), Path.Combine(folder, "2026-11-09 0802 - My own name" + ext));
+        p.ShowFromTray();
+        await TestUi.Until(() => Files().Contains("2026-11-09 0801 - Online service.txt"), "the better title");
+        Assert.Contains("2026-11-09 0801 - Online service.m4a", Files());
+        Assert.Contains("2026-11-09 0802 - My own name.m4a", Files());
+        Assert.Equal(cloud.Text, Text("2026-11-09 0801 - Online service"));
+        Assert.Equal(2, cloud.Requests);
     });
 
     // ---- The transcript in the making ----

@@ -25,7 +25,22 @@ sealed class ApiPage : StackPanel
     readonly ComboBox tProvider = new(), xProvider = new(), edit = new(), fallback = new();
 
     /// <summary>The online transcription provider as currently chosen; null when transcription stays on this PC.</summary>
-    public string? TranscribeProvider => tEnabled.IsChecked == true ? Pick(tProvider) : null;
+    public string? TranscribeProvider => tEnabled.IsChecked == true || longOnly ? Pick(tProvider) : null;
+    readonly TextBlock longNote;
+    bool longOnly;
+    /// <summary>"Use Cloud for long recordings only" from the transcription page: decides alone what goes online, so this page says so.</summary>
+    public bool LongOnly
+    {
+        get => longOnly;
+        set
+        {
+            longOnly = value;
+            longNote.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+            if (value) Edit(Pick(tProvider));
+            TranscribeChanged?.Invoke();
+            Changed?.Invoke();
+        }
+    }
     public string FallbackMode => Pick(fallback);
     /// <summary>The providers that are in use as currently chosen.</summary>
     public IReadOnlyList<string> Providers => new[] { TranscribeProvider, xEnabled.IsChecked == true ? Pick(xProvider) : null }.OfType<string>().Distinct().ToList();
@@ -40,6 +55,9 @@ sealed class ApiPage : StackPanel
         this.Group(Strings.Get("GroupUse"));
         this.Note(Strings.Get("ApiNotice"), "Danger");
         TaskRow(tEnabled, tProvider, "ApiSecTranscribe", Result.TranscribeEnabled, Result.TranscribeProvider, p => p.Transcribes);
+        longNote = this.Note(Strings.Get("ApiLongOnly"), "Accent");
+        longOnly = Result.LongOnly;
+        longNote.Visibility = longOnly ? Visibility.Visible : Visibility.Collapsed;
         TaskRow(xEnabled, xProvider, "ApiSecText", Result.TextEnabled, Result.TextProvider, p => p.Texts);
         Children.Add(HelpLink());
         foreach (var (mode, label) in ApiForm.FallbackModes)
@@ -211,7 +229,7 @@ sealed class ApiPage : StackPanel
     public bool TryApply(Window owner, Action show)
     {
         var missing = form.Apply(tEnabled.IsChecked == true, Pick(tProvider), xEnabled.IsChecked == true, Pick(xProvider),
-            blocks.Select(b => new ApiForm.Access(b.Info, b.Endpoint.Text, b.TModel?.Text, b.XModel?.Text, b.Key.Password)));
+            blocks.Select(b => new ApiForm.Access(b.Info, b.Endpoint.Text, b.TModel?.Text, b.XModel?.Text, b.Key.Password)), longOnly);
         if (missing != null)
         {
             show(); Edit(missing);

@@ -30,6 +30,18 @@ public sealed class ScanPlan
         return plan;
     }
 
+    /// <summary>
+    /// Leaves only the recordings that are wanted now, and no transcript-only notes: for a run that uses nothing but the online
+    /// transcription. The others wait for the next full run.
+    /// </summary>
+    public ScanPlan OnlyRecordings(Func<string, bool> wanted)
+    {
+        Todo.RemoveAll(f => Retitle.Contains(f) || !wanted(f));
+        TranscribeOnly.IntersectWith(Todo);
+        Retitle.Clear();
+        return this;
+    }
+
     /// <summary>What the list marks: by name without extension, whether a note to handle waits or failed (and is unchanged since).</summary>
     public Dictionary<string, NoteStatus> Statuses(NoSpeechMemory failedFiles)
     {

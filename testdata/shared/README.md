@@ -13,6 +13,7 @@ cases for those rules as data. Both test suites read them and must give the same
 | `stars.json` | `SharedCoreTests.Stars_rules` | `SharedCoreTest.starRules` |
 | `recorded-date.json` | `SharedCoreTests.Recorded_date` | `SharedCoreTest.recordedDate` |
 | `cloud-failure.json` | `SharedCoreTests.Cloud_failure` | `SharedCoreTest.cloudFailure` |
+| `cloud-use.json` | `SharedCoreTests.Cloud_use` | `SharedCoreTest.cloudUse` |
 | `annotations.json` | `SharedCoreTests.Annotation_rules` | `SharedCoreTest.annotationRules` |
 | `titles.json` | `SharedCoreTests.Title_rules` | `SharedCoreTest.titleRules` |
 | `audio.json` | `SharedCoreTests.Audio_rules` | `SharedCoreTest.audioRules` |
@@ -52,6 +53,11 @@ the option on the "Jotter" folder, left there when the docs folder was deleted. 
 makes while this one writes its first. `newer` is a file that arrives after the listing was read. `removeBeforeAgain` is a file ID removed between passes. `fail` names a doc that Drive refuses to write or trash. `expect`
 is every request in order (`list folder`, `list docs`, `write <doc or new> <name>`, ...), `again` the requests of a second pass
 with nothing changed, `option` the option afterwards (`optionAgain` after the second pass, when it differs).
+
+## cloud-use.json
+
+`goesOnline`: does the online service transcribe a recording of this length (`seconds`, `null` = unknown)? `online` is the
+transcription by the service, `longOnly` "Use Cloud for long recordings (>2m) only".
 
 ## updates.json
 

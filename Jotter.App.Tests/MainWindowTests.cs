@@ -1282,6 +1282,7 @@ public class MainWindowTests(WpfApp app)
             var stronger = Ui.Field<CheckBox>(d, "StrongerBox");
             Assert.True(stronger is { IsChecked: false, IsEnabled: true });   // "Retranscribe with a stronger model": off unless the user switches it on
             stronger.IsChecked = true;
+            Assert.False(Ui.Field<CheckBox>(d, "LongOnlyBox").IsChecked);         // so is "Use Cloud for long recordings only"
             Ui.Click(d.OkBtn);
         });
         Ui.Click(w.SettingsBtn);
@@ -1367,6 +1368,36 @@ public class MainWindowTests(WpfApp app)
         await opened.Done();
         Assert.Equal("gsk-new-key", s.Saved().Api.For("groq").Key);
         Assert.DoesNotContain("gsk-new-key", File.ReadAllText(Path.Combine(s.Data, "settings.json")));
+    });
+
+    [Fact] public void Only_long_recordings_online_is_chosen_below_the_stronger_model_and_shown_with_the_online_services() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Settings.Api.For("groq").Key = "gsk-key";
+        s.Settings.Api.TranscribeProvider = "groq";
+        var w = await s.Start();
+        var consent = "";
+        var opened = Ui.Expect<SettingsWindow>(d =>
+        {
+            d.ShowPage(3); d.UpdateLayout();
+            var (stronger, box) = (Ui.Field<CheckBox>(d, "StrongerBox"), Ui.Field<CheckBox>(d, "LongOnlyBox"));
+            var checks = Ui.All<CheckBox>(d).Where(c => c.IsVisible).ToList();
+            Assert.Equal(checks.IndexOf(stronger) + 1, checks.IndexOf(box));
+            var hint = Strings.Get("ApiLongOnlyHint", "Groq");
+            Assert.DoesNotContain(hint, Ui.Texts(d));
+            Ui.Click(box);
+            Assert.Contains(hint, Ui.Texts(d));
+            Assert.True(stronger.IsEnabled);   // the model above still works for the short ones
+            d.ShowPage(4); d.UpdateLayout();
+            Assert.Contains(Strings.Get("ApiLongOnly"), Ui.Texts(d));
+            var asked = Ui.Expect<JotterMessage>(x => { consent = string.Join(" ", Ui.Texts(x)); Ui.Click(Ui.ButtonWith(x, Strings.Get("Yes"))); });
+            Ui.Click(d.OkBtn);
+            asked.AssertAnswered();
+        });
+        Ui.Click(w.SettingsBtn);
+        await opened.Done();
+        Assert.Contains(Strings.Get("ApiConfirm"), consent);
+        Assert.True(s.Saved().Api is { LongOnly: true, TranscribeEnabled: false });
     });
 
     [Fact] public void The_Drive_dialog_and_the_model_list_open_from_the_settings() => app.Run(async () =>
@@ -2082,7 +2113,7 @@ public class MainWindowTests(WpfApp app)
             await Ui.Until(() => w.RecordPage.Visibility == Visibility.Collapsed, "the recording is saved", 30);
             var opened = Ui.Expect<SettingsWindow>(d =>
             {
-                foreach (var (page, name) in new[] { (1, "files"), (2, "tuning") })
+                foreach (var (page, name) in new[] { (0, "general"), (1, "files"), (2, "tuning"), (3, "transcription"), (4, "online") })
                 {
                     d.ShowPage(page); d.UpdateLayout();
                     Shot(d, (FrameworkElement)d.Content, Path.Combine(shots, $"settings-{name}-{theme}-{language}.png"));

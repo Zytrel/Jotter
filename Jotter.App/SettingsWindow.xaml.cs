@@ -24,7 +24,7 @@ public partial class SettingsWindow : Window
 
     readonly ComboBox UiBox = new(), ThemeBox = new(), CloseBusyBox = new() { MinWidth = 220 }, SpeechBox = new(), ModelBox = new(), DeviceBox = new(), PruneUnitBox = new() { Width = 100 };
     readonly ComboBox MicrophoneBox = new(), QualityBox = new(), SampleRateBox = new(), BitRateBox = new();
-    readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), OriginalsInDriveBox = new(), PruneBox = new(), UpdateBox = new(), StrongerBox = new(), LlmBox = new(), ConfirmDeleteBox = new(), NormalizeBox = new(), TrimBox = new(), DeclickBox = new(), DenoiseBox = new();
+    readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), OriginalsInDriveBox = new(), PruneBox = new(), UpdateBox = new(), StrongerBox = new(), LongOnlyBox = new(), LlmBox = new(), ConfirmDeleteBox = new(), NormalizeBox = new(), TrimBox = new(), DeclickBox = new(), DenoiseBox = new();
     readonly TextBox FolderBox = new() { IsReadOnly = true }, BackupFolderBox = new() { IsReadOnly = true };
     readonly TextBox PruneValueBox = new() { Width = 54, MaxLength = 4, TextAlignment = TextAlignment.Right, Margin = new Thickness(8, 0, 8, 0) };
     readonly CheckBox DeleteOldBox = new();
@@ -151,7 +151,7 @@ public partial class SettingsWindow : Window
         page.Group(Strings.Get("GroupStartTray"));
         page.Check(AutoBox, Strings.Get("RunAtStartup"));
         page.Check(CloseBox, Strings.Get("CloseToTray"));
-        page.Check(ActiveBox, Strings.Get("TrayActive"), indent: SettingsLayout.Indent);
+        page.Check(ActiveBox, Strings.Get("TrayActive"), Strings.Get("Tip.TrayActive"), indent: SettingsLayout.Indent);
         Fill(CloseBusyBox, SettingsForm.CloseWhileBusyChoices, Result.CloseWhileBusy);
         closeBusyRow = Theme.IsModern ? new DockPanel() : new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(SettingsLayout.Indent, 4, 0, 4) };
         closeBusyLabel = new TextBlock { Text = Strings.Get("CloseBusySetting"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
@@ -373,6 +373,9 @@ public partial class SettingsWindow : Window
         page.Row(Strings.Get("WhisperDevice"), DeviceBox, Strings.Get("Tip.WhisperDevice"));
         page.Check(StrongerBox, Strings.Get("RetranscribeStronger"), Strings.Get("Tip.RetranscribeStronger"));
         StrongerBox.IsChecked = Result.RetranscribeStronger;
+        page.Check(LongOnlyBox, Strings.Get("CloudLongOnly"), Strings.Get("Tip.CloudLongOnly"));
+        LongOnlyBox.IsChecked = api.LongOnly;
+        LongOnlyBox.Click += (_, _) => api.LongOnly = LongOnlyBox.IsChecked == true;
         apiHint = page.Note("", "Accent");
 
         page.Group(Strings.Get("GroupModels"));
@@ -470,8 +473,8 @@ public partial class SettingsWindow : Window
     {
         var provider = api.TranscribeProvider;
         apiHint.Visibility = provider == null ? Visibility.Collapsed : Visibility.Visible;
-        StrongerBox.IsEnabled = provider == null;   // online, the local model only stands in
-        if (provider != null) apiHint.Text = Strings.Get("ApiOverridesLocal", ApiProviders.Get(provider).Name);
+        StrongerBox.IsEnabled = provider == null || api.LongOnly;   // with everything online, the local model only stands in
+        if (provider != null) apiHint.Text = Strings.Get(api.LongOnly ? "ApiLongOnlyHint" : "ApiOverridesLocal", ApiProviders.Get(provider).Name);
     }
 
     /// <summary>A long path is shortened in the middle ("C:\Users\…\Audio Notes") so its end stays readable; the tooltip has all of it.</summary>

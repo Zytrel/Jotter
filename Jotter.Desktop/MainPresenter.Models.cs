@@ -157,7 +157,7 @@ public sealed partial class MainPresenter
     {
         var (model, _, cpuModel) = PlannedWhisper();
         var api = settings.Api;
-        return (ModelManager.Used(model, cpuModel, settings.UseLlm, api.TranscribeEnabled, api.TextEnabled, settings.FallbackMode), scanning);
+        return (ModelManager.Used(model, cpuModel, settings.UseLlm, api.TranscribesAll, api.TextEnabled, settings.FallbackMode), scanning);
     }
 
     /// <summary>
@@ -193,8 +193,11 @@ public sealed partial class MainPresenter
 
     /// <param name="onlineOnly">No local speech model in place of the online service, and no questions (<see cref="RedoOnlineAsync"/>).</param>
     /// <param name="waiting">How many notes of this run get a title: with many, "Automatic" may put the text model on a small card.</param>
-    Services CreateServices(bool onlineOnly = false, int waiting = 1)
+    /// <param name="finishLater">For new recordings in the tray: no audio edits now, they are noted for later (<see cref="LaterWork"/>). With <paramref name="onlineOnly"/>.</param>
+    /// <param name="localSpeech">The local speech model for every recording, whatever goes online otherwise (<see cref="RedoStrongerAsync"/>).</param>
+    Services CreateServices(bool onlineOnly = false, int waiting = 1, bool localSpeech = false, bool finishLater = false)
     {
+        longOnline = onlineOnly;
         releaseTimer?.Stop();   // the models are about to be used: the idle time starts again after this run
         var s = new Services();
         void Warn(string w) { lock (s.Warnings) if (!s.Warnings.Contains(w)) s.Warnings.Add(w); }
@@ -254,7 +257,7 @@ public sealed partial class MainPresenter
         // - "Automatic": the title model on the CPU next to the loaded speech model, unless so many notes wait that turns
         //   are faster by the times measured on this PC.
         var strict = settings.WhisperDevice == "gpu";
-        var bothLocal = settings.UseLlm && !settings.Api.TextEnabled && !settings.Api.TranscribeEnabled;   // both steps really run here
+        var bothLocal = settings.UseLlm && !settings.Api.TextEnabled && !settings.Api.TranscribesAll;   // both steps really run here
         var turns = SmallCard && (device == WhisperDevice.Gpu || device == WhisperDevice.Auto && bothLocal && !onlineOnly && CardTimings.CardPays(settings, waiting));
         var llmOnGpu = device == WhisperDevice.Cpu || !SmallCard || turns;
         s.Collect = turns && bothLocal;
@@ -273,11 +276,14 @@ public sealed partial class MainPresenter
         // The title model on the CPU is loaded while the card still transcribes. Not when an online service makes the titles
         // (the local model only stands in for it then), and not on the card, where the two would load at the same time.
         loadTextAhead = settings.UseLlm && !llmOnGpu && !settings.Api.TextEnabled;
-        s.Llm = llmCache;
+        s.Llm = onlineOnly && !ProcessingActive ? null : llmCache;   // in the tray as "inactive" no model runs on this PC
         var api = settings.Api;
-        Log.Info(api.TranscribeEnabled ? $"Transcription backend: online ({api.TranscribeProvider}); local {modelId} on {device} is used only as fallback (mode {settings.FallbackMode})" : $"Transcription backend: local {modelId} on {device}");
+        Log.Info(localSpeech ? $"Transcription backend: local {modelId} on {device}"
+            : api.LongOnly ? $"Transcription backend: local {modelId} on {device}; recordings of 2 minutes or more online ({api.TranscribeProvider}, fallback mode {settings.FallbackMode})"
+            : api.TranscribeEnabled ? $"Transcription backend: online ({api.TranscribeProvider}); local {modelId} on {device} is used only as fallback (mode {settings.FallbackMode})" : $"Transcription backend: local {modelId} on {device}");
         var policy = new FallbackPolicy(settings.FallbackMode switch
         {
+            _ when finishLater => (_, _) => Task.FromResult(true),   // the simple title stands in, a better one follows later
             "always" when !onlineOnly => (_, error) => FallbackBySetting(true, error),
             "never" when !onlineOnly => (_, error) => FallbackBySetting(false, error),
             "never" => (_, _) => Task.FromResult(false),
@@ -300,7 +306,7 @@ public sealed partial class MainPresenter
         ITranscriber transcriber = local;
         // Used in place of the cloud service: noted as such, so that it can be told from a local transcript by choice.
         var fallback = new TrackedTranscriber(s.Whisper, new(false, "", modelId, Fallback: true), UsedLocal);
-        if (api.TranscribeEnabled)
+        if (api.TranscribesOnline && !localSpeech)
         {
             try
             {
@@ -310,26 +316,35 @@ public sealed partial class MainPresenter
                 transcriber = onlineOnly ? cloud : new FallbackTranscriber(cloud, fallback, w => { CloudFailed(false); Warn(w); }, policy, ex => serviceError = ex);
             }
             catch (Exception ex) when (!onlineOnly) { transcriber = fallback; Log.Error("API transcription is not usable", ex); CloudFailed(false); Warn("API transcription is not usable (" + ex.Message + "). Using local Whisper."); }
+            if (api.LongOnly && !onlineOnly) transcriber = new ByLengthTranscriber(transcriber, local, online => ui.Post(() => { longOnline = online; UpdateLights(); }));
         }
 
         ITitleGenerator localTitles = s.Llm != null ? s.Llm : new HeuristicTitleGenerator();
         ITitleGenerator titles = localTitles;
         ITranscriptCorrector? corrector = s.Llm;
+        var aiTitles = settings.UseLlm || api.TextEnabled;
+        var simpleTitle = !api.TextEnabled;   // only looked at with finishLater
         if (api.TextEnabled)
         {
             var tasks = new TextTasks(new ApiTextClient(api.ToEndpoint(api.TextProvider, false)).AskAsync, new HeuristicTitleGenerator());
-            var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, w => { CloudFailed(true); Warn(w); }, policy);
+            var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, w => { simpleTitle = true; CloudFailed(true); Warn(w); }, policy);
             titles = fb; corrector = fb;
         }
-        s.Proc = new NoteProcessor(platform.CreateAudioTools(settings.DeclickAudio, settings.DenoiseAudio), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder))
+        var edits = settings.NormalizeAudio || settings.TrimSilence || settings.DeclickAudio || settings.DenoiseAudio;
+        s.Proc = new NoteProcessor(platform.CreateAudioTools(settings.DeclickAudio && !finishLater, settings.DenoiseAudio && !finishLater), transcriber, titles, corrector, Report, OriginalBackup.FromSettings(settings.BackupOriginals, settings.BackupFolder, settings.Folder))
             {
-                Normalize = settings.NormalizeAudio, Trim = settings.TrimSilence, Stars = stars,
+                Normalize = settings.NormalizeAudio && !finishLater, Trim = settings.TrimSilence && !finishLater, Stars = stars,
                 // A transcript that waits for its title (collected run) keeps its own source: "used" is the one of the recording heard last.
                 HeardWith = () => used?.Encode(),
                 WordsHeard = () => words, WordTimes = wordTimes,
                 FinishingWith = source => { if (TranscriptSource.Decode(source) is { } by) used = by; },
                 TranscriptWritten = (txt, titled) =>
                 {
+                    if (finishLater && titled && NoteFiles.FindAudio(Path.GetDirectoryName(txt)!, Path.GetFileNameWithoutExtension(txt)) is { } made)
+                    {
+                        later.Add(made, edits, aiTitles && simpleTitle);
+                        simpleTitle = !api.TextEnabled;
+                    }
                     if (used is not { } by || SourceKey(txt) is not { } key) return;
                     sources.Set(key, by, dirty: true, asMade: true);
                     if (by.Fallback && serviceError != null && CloudFailures.Of(serviceError).Passes()) redo.Add(txt, key, titled);

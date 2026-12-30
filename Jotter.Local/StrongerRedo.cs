@@ -69,7 +69,8 @@ public sealed class StrongerRedo(string? path = null)
 
     /// <summary>The notes the model can do better, the newest first.</summary>
     /// <param name="leave">Recordings to leave out.</param>
-    public List<Work> Find(string folder, TranscriptSources sources, string model, Func<string, bool>? leave = null)
+    /// <param name="keep">Recordings whose transcript is to stay as it is, by what made it. Only asked about those the model could do better.</param>
+    public List<Work> Find(string folder, TranscriptSources sources, string model, Func<string, bool>? leave = null, Func<string, TranscriptSource, bool>? keep = null)
     {
         var work = new List<Work>();
         if (ModelStrength.Of(model) is not { } strength || !Directory.Exists(folder)) return work;
@@ -83,7 +84,7 @@ public sealed class StrongerRedo(string? path = null)
                 || sources.Get(key).Source is not { } made || !ModelStrength.Beats(model, made)) continue;
             lock (gate)
                 if (errors.GetValueOrDefault(key) >= MaxErrors || (Settled.TryGetValue(key, out var tried) && ModelStrength.Of(tried) >= strength)) continue;
-            if (leave?.Invoke(audio) != true) work.Add(new(audio, key, made));
+            if (leave?.Invoke(audio) != true && keep?.Invoke(audio, made) != true) work.Add(new(audio, key, made));
         }
         return work;
     }

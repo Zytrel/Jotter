@@ -99,7 +99,7 @@ public interface IMainView
     string SearchText { get; }
     bool UnreadOnly { get; }
     bool StarredOnly { get; }
-    /// <summary>Only recordings of <see cref="NoteRows.Long"/> or more (the look "Modern" has this filter).</summary>
+    /// <summary>Only recordings of <see cref="CloudUse.Long"/> or more (the look "Modern" has this filter).</summary>
     bool LongOnly { get; }
     void ShowListHeader(int unread, bool nothingFound);
     /// <summary>A line over the lower end of the list, with a button for <see cref="MainPresenter.UndoDelete"/> when <paramref name="undo"/> is set; null takes it away.</summary>
