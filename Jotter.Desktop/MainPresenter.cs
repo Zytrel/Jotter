@@ -136,7 +136,7 @@ public sealed partial class MainPresenter
     readonly StatusLights lights = new();
 
     bool longOnline;   // "long recordings only": the recording being transcribed goes to the online service
-    LightInputs LightState() => new(settings.Api.TranscribesAll || (settings.Api.LongOnly && longOnline), settings.Api.TextEnabled, settings.UseLlm, llmCache is { OnGpu: true }, LocalOnGpu());
+    LightInputs LightState() => new(settings.Api.TranscribesAll || (settings.Api.SendsLongOnly && longOnline), settings.Api.TextEnabled, settings.UseLlm, llmCache is { OnGpu: true }, LocalOnGpu());
     void MarkFailed() { lights.MarkFailed(LightState()); UpdateLights(); }
     bool LocalOnGpu() => whisperCache is { } w && (w.Loaded ? w.UsingGpu : plannedGpu);
 
@@ -161,7 +161,7 @@ public sealed partial class MainPresenter
         view.ShowLights(
             Light(cpu, true, lights.CpuFailed, "CPU", "LightCpuInfo", off: string.Equals(settings.WhisperDevice, "gpu", StringComparison.OrdinalIgnoreCase)),
             Light(gpu, Gpu != null, lights.GpuFailed, "GPU", "LightGpuInfo", off: string.Equals(settings.WhisperDevice, "cpu", StringComparison.OrdinalIgnoreCase)),
-            Light(cloud, settings.Api.TranscribesOnline || settings.Api.TextEnabled, lights.CloudFailed, Strings.Get("LightCloudName"), "LightCloudInfo"));
+            Light(cloud, settings.Api.TranscribeEnabled || settings.Api.TextEnabled, lights.CloudFailed, Strings.Get("LightCloudName"), "LightCloudInfo"));
     }
 
     int? recordingCount;   // recordings in the folder at the last listing; null: not known yet

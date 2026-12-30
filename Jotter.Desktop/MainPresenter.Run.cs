@@ -369,7 +369,7 @@ public sealed partial class MainPresenter
     {
         var api = settings.Api;
         return CloudInTray && DateTime.Now >= cloudNotBefore && !cloudRefused.Contains(path)
-            && CloudUse.GoesOnline(api.TranscribeEnabled, api.LongOnly, api.LongOnly ? LengthOf(path) : null);
+            && CloudUse.GoesOnline(api.TranscribeEnabled, api.SendsLongOnly, api.SendsLongOnly ? LengthOf(path) : null);
     }
 
     bool WaitsForCloudInTray() =>
@@ -446,10 +446,10 @@ public sealed partial class MainPresenter
     async Task RedoOnlineAsync()
     {
         // In the tray as "inactive" no local AI model makes the new title: such notes wait for the open window.
-        if (autoPaused || quitting || !(ProcessingActive || RedoInTray) || !settings.Api.TranscribesOnline || !AudioFolder.IsUsable(folder)
+        if (autoPaused || quitting || !(ProcessingActive || RedoInTray) || !settings.Api.TranscribeEnabled || !AudioFolder.IsUsable(folder)
             || playback != null || view.HasOpenDialog || !redo.IsDue(folder)) return;
         var dir = folder;
-        var todo = (await Task.Run(() => redo.Take(dir, sources, wanted: settings.Api.LongOnly ? path => CloudUse.IsLong(LengthOf(path)) : null))).Where(w => !InUse(w.AudioPath, starting: true) && !cancelledFiles.Contains(w.AudioPath)).ToList();
+        var todo = (await Task.Run(() => redo.Take(dir, sources, wanted: settings.Api.SendsLongOnly ? path => CloudUse.IsLong(LengthOf(path)) : null))).Where(w => !InUse(w.AudioPath, starting: true) && !cancelledFiles.Contains(w.AudioPath)).ToList();
         if (todo.Count == 0 || autoPaused || quitting) return;
         Services svc;
         try { svc = CreateServices(onlineOnly: true); }
@@ -568,7 +568,7 @@ public sealed partial class MainPresenter
         if (whisperCache is { Loaded: true } loaded && ModelStrength.Of(WhisperTranscriber.Slug(loaded.ActiveModel)) < ModelStrength.Of(model)) model = WhisperTranscriber.Slug(loaded.ActiveModel);
         var old = GoesAsOld();
         // The long ones are meant to come from the online service: its transcripts stay, whichever model is chosen here.
-        var longOnly = settings.Api.LongOnly;
+        var longOnly = settings.Api.SendsLongOnly;
         var found = await Task.Run(() => stronger.Find(dir, sources, model, old, keep: (audio, made) => longOnly && made.Cloud && CloudUse.IsLong(LengthOf(audio))));
         if (found.Count == 0) return;
         strongerLeft = true;

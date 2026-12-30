@@ -192,7 +192,7 @@ public sealed class ApiForm(ApiSettings current)
         (info.Transcribes ? Strings.Get("AbilityTranscribe") : "") + (info.Transcribes && info.Texts ? " + " : "") + (info.Texts ? Strings.Get("AbilityText") : "");
 
     /// <summary>The page to open first: the provider of the task that is switched on.</summary>
-    public string FirstShown(string transcribeProvider, string textProvider) => Result.TextEnabled && !Result.TranscribesOnline ? textProvider : transcribeProvider;
+    public string FirstShown(string transcribeProvider, string textProvider) => Result.TextEnabled && !Result.TranscribeEnabled ? textProvider : transcribeProvider;
 
     public bool HasKey(string providerId) => Result.For(providerId).KeyProtected.Length > 0;
     public string KeyFieldAtStart(string providerId) => HasKey(providerId) ? KeyPlaceholder : "";
@@ -211,7 +211,7 @@ public sealed class ApiForm(ApiSettings current)
     /// Writes the page into <see cref="Result"/>. Returns the provider that was chosen for a task but has no key (the dialog then
     /// stays open and shows its access data); null when nothing is missing.
     /// </summary>
-    /// <param name="longOnly">"Use Cloud for long recordings only": needs the provider too, also with <paramref name="transcribe"/> off.</param>
+    /// <param name="longOnly">"Use Cloud for long recordings only": stored as it is, also while <paramref name="transcribe"/> is off.</param>
     public string? Apply(bool transcribe, string transcribeProvider, bool text, string textProvider, IEnumerable<Access> providers, bool longOnly = false)
     {
         Result.TranscribeEnabled = transcribe;
@@ -231,14 +231,21 @@ public sealed class ApiForm(ApiSettings current)
         }
 
         // A selected provider needs a key (except a custom/local server, which may not use one).
-        foreach (var (on, id) in new[] { (Result.TranscribesOnline, Result.TranscribeProvider), (Result.TextEnabled, Result.TextProvider) })
+        foreach (var (on, id) in new[] { (Result.TranscribeEnabled, Result.TranscribeProvider), (Result.TextEnabled, Result.TextProvider) })
             if (on && id != "custom" && !HasKey(id)) return id;
         return null;
     }
 
+    /// <summary>
+    /// What the switch "Local AI for titles and corrections" is still for while <paramref name="provider"/> does both: it decides
+    /// whether the local AI stands in for the service.
+    /// </summary>
+    public static string LocalAiNote(string provider, bool localAi, string fallbackMode) =>
+        Strings.Get(localAi && fallbackMode != "never" ? "LocalAiStandsIn" : "LocalAiNotUsed", ApiProviders.Get(provider).Name);
+
     /// <summary>After <see cref="Apply"/>: sending data to a provider needs an explicit yes whenever an online service gets switched on or its provider changes.</summary>
     public bool NeedsConsent =>
-        (Result.TranscribesOnline && (!original.TranscribesOnline || original.TranscribeProvider != Result.TranscribeProvider))
+        (Result.TranscribeEnabled && (!original.TranscribeEnabled || original.TranscribeProvider != Result.TranscribeProvider))
         || (Result.TextEnabled && (!original.TextEnabled || original.TextProvider != Result.TextProvider));
 }
 

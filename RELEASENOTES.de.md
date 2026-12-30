@@ -31,7 +31,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: „Benchmark…“ (Einstellungen > Transkription) zeigt, wie schnell jedes geladene Sprachmodell auf diesem PC ist, auf der Grafikkarte und auf der CPU, und welche für die Karte zu groß sind.
 - Windows: Als lokales Sprachmodell lässt sich Whisper Large v3 wählen, für Grafikkarten ab 6 GB.
 - Windows: „Mit einem stärkeren Modell neu transkribieren“ (Einstellungen > Transkription) transkribiert Aufnahmen neu, deren Transkript von einem schwächeren Modell oder einem Online-Dienst stammt. Bearbeitete Transkripte und Titel bleiben. Standardmäßig aus.
-- Windows und Android: „Cloud nur für lange Aufnahmen (>2m) nutzen“ (Einstellungen, Transkription) schickt nur Aufnahmen ab 2 Minuten an den Online-Dienst; kürzere werden lokal transkribiert. Standardmäßig aus.
+- Windows und Android: „Cloud nur für lange Aufnahmen (>2m) nutzen“ (Einstellungen; unter Windows bei Online-Dienste, unter Android bei Transkription) schickt nur Aufnahmen ab 2 Minuten an den Online-Dienst; kürzere werden lokal transkribiert. Standardmäßig aus.
 - Android: Mit „Cloud für Titel nutzen“ (Einstellungen, Transkription) schlägt ein Anbieter die Titel vor, auch bei Aufnahmen, die auf dem Handy transkribiert werden. Standardmäßig aus; wer schon Titel vom Anbieter hatte, behält sie.
 - Windows und Android: „>2m“ neben dem Stern-Filter zeigt nur Aufnahmen ab 2 Minuten, jetzt auch im Stil „Classic“. Von Fabloan.
 - Android: Jotter sucht selbst nach neuen Versionen und kann sie installieren (Einstellungen, Updates), mit denselben Optionen wie unter Windows. Android muss das einmal erlauben.
@@ -39,6 +39,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Geändert
 
+- Windows: „Lokale KI für Titel und Korrekturen“ steht jetzt auf der Einstellungsseite „Online-Dienste“, unter „Titel und Korrekturen“.
 - Windows: Im Tray werden Aufnahmen jetzt immer transkribiert, wenn ein Online-Dienst das übernimmt. Die Audioverarbeitung folgt, wenn du das Fenster öffnest. Die Tray-Option entscheidet nur noch über das lokale Modell und heißt jetzt „Im Tray aktiv bleiben (mit lokalem Modell weiter transkribieren)“.
 - Android: Die Transkriptions-Einstellungen zeigen alle Anbieter, die mit den aktuellen Einstellungen einen API-Schlüssel brauchen, statt eines Menüs zur Auswahl.
 - Android: Die Auswahl „Clouddienst“ heißt jetzt „Nur Cloud“ (Einstellungen, Transkription) und zeigt keine Optionen mehr für die Transkription auf dem Handy. Die Live-Vorschau und „Cloud nur für lange Aufnahmen (>2m) nutzen“ gehören zu „Auf dem Handy“; wer Letzteres beim Clouddienst an hatte, landet dort.

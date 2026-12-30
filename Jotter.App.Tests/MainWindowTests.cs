@@ -846,6 +846,10 @@ public class MainWindowTests(WpfApp app)
             var opened = Ui.Expect<SettingsWindow>(d =>
             {
                 for (var i = 0; i < d.Nav.Items.Count; i++) { d.ShowPage(i); d.UpdateLayout(); Picture(d, $"modern-{theme}-settings-{i}"); }
+                d.ShowPage(4);
+                foreach (var box in new[] { "tEnabled", "longOnly", "xEnabled" }) Ui.Click(Ui.Field<CheckBox>(Ui.Field<ApiPage>(d, "api"), box));
+                d.UpdateLayout();
+                Picture(d, $"modern-{theme}-settings-4-used");
                 Ui.Click(d.CancelBtn);
             });
             Ui.Click(w.SettingsBtn);
@@ -1288,7 +1292,7 @@ public class MainWindowTests(WpfApp app)
             var stronger = Ui.Field<CheckBox>(d, "StrongerBox");
             Assert.True(stronger is { IsChecked: false, IsEnabled: true });   // "Retranscribe with a stronger model": off unless the user switches it on
             stronger.IsChecked = true;
-            Assert.False(Ui.Field<CheckBox>(d, "LongOnlyBox").IsChecked);         // so is "Use Cloud for long recordings only"
+            Assert.False(Ui.Field<CheckBox>(Ui.Field<ApiPage>(d, "api"), "longOnly").IsChecked);   // so is "Use Cloud for long recordings only"
             Ui.Click(d.OkBtn);
         });
         Ui.Click(w.SettingsBtn);
@@ -1415,7 +1419,7 @@ public class MainWindowTests(WpfApp app)
         }
     });
 
-    [Fact] public void Only_long_recordings_online_is_chosen_below_the_stronger_model_and_shown_with_the_online_services() => app.Run(async () =>
+    [Fact] public void Only_long_recordings_online_is_a_part_of_the_online_transcription() => app.Run(async () =>
     {
         using var s = new Session(app);
         s.Settings.Api.For("groq").Key = "gsk-key";
@@ -1424,17 +1428,30 @@ public class MainWindowTests(WpfApp app)
         var consent = "";
         var opened = Ui.Expect<SettingsWindow>(d =>
         {
-            d.ShowPage(3); d.UpdateLayout();
-            var (stronger, box) = (Ui.Field<CheckBox>(d, "StrongerBox"), Ui.Field<CheckBox>(d, "LongOnlyBox"));
-            var checks = Ui.All<CheckBox>(d).Where(c => c.IsVisible).ToList();
-            Assert.Equal(checks.IndexOf(stronger) + 1, checks.IndexOf(box));
-            var hint = Strings.Get("ApiLongOnlyHint", "Groq");
-            Assert.DoesNotContain(hint, Ui.Texts(d));
-            Ui.Click(box);
-            Assert.Contains(hint, Ui.Texts(d));
-            Assert.True(stronger.IsEnabled);   // the model above still works for the short ones
+            var page = Ui.Field<ApiPage>(d, "api");
+            CheckBox Box(string name) => Ui.Field<CheckBox>(page, name);
+            var stronger = Ui.Field<CheckBox>(d, "StrongerBox");
             d.ShowPage(4); d.UpdateLayout();
-            Assert.Contains(Strings.Get("ApiLongOnly"), Ui.Texts(d));
+            Assert.Equal(new[] { Box("tEnabled"), Box("longOnly"), Box("xEnabled"), Box("localAi") }, Ui.All<CheckBox>(d).Where(c => c.IsVisible));
+            Assert.False(Box("longOnly").IsEnabled);   // everything is transcribed on this PC
+            Ui.Click(Box("tEnabled"));
+            Assert.True(Box("longOnly").IsEnabled);
+            Assert.False(stronger.IsEnabled);
+            var (note, stands) = (Strings.Get("ApiLongOnly", "Groq"), Strings.Get("LocalAiStandsIn", "Groq"));
+            Assert.DoesNotContain(note, Ui.Texts(d));
+            Ui.Click(Box("longOnly"));
+            d.UpdateLayout();
+            Assert.Contains(note, Ui.Texts(d));
+            Assert.True(stronger.IsEnabled);   // the local model still does the short ones
+            Ui.Click(Box("xEnabled"));
+            d.UpdateLayout();
+            Assert.Contains(stands, Ui.Texts(d));
+            Ui.Click(Box("xEnabled"));
+            Ui.Click(Box("tEnabled"));
+            Assert.True(Box("longOnly") is { IsEnabled: false, IsChecked: true });   // greyed out, but kept
+            Ui.Click(Box("tEnabled"));
+            d.ShowPage(3); d.UpdateLayout();
+            Assert.Contains(Strings.Get("ApiLongOnlyHint", "Groq"), Ui.Texts(d));
             var asked = Ui.Expect<JotterMessage>(x => { consent = string.Join(" ", Ui.Texts(x)); Ui.Click(Ui.ButtonWith(x, Strings.Get("Yes"))); });
             Ui.Click(d.OkBtn);
             asked.AssertAnswered();
@@ -1442,7 +1459,7 @@ public class MainWindowTests(WpfApp app)
         Ui.Click(w.SettingsBtn);
         await opened.Done();
         Assert.Contains(Strings.Get("ApiConfirm"), consent);
-        Assert.True(s.Saved().Api is { LongOnly: true, TranscribeEnabled: false });
+        Assert.True(s.Saved().Api is { LongOnly: true, TranscribeEnabled: true });
     });
 
     [Fact] public void The_Drive_dialog_and_the_model_list_open_from_the_settings() => app.Run(async () =>
@@ -2163,6 +2180,9 @@ public class MainWindowTests(WpfApp app)
                     d.ShowPage(page); d.UpdateLayout();
                     Shot(d, (FrameworkElement)d.Content, Path.Combine(shots, $"settings-{name}-{theme}-{language}.png"));
                 }
+                foreach (var box in new[] { "tEnabled", "longOnly", "xEnabled" }) Ui.Click(Ui.Field<CheckBox>(Ui.Field<ApiPage>(d, "api"), box));
+                d.UpdateLayout();
+                Shot(d, (FrameworkElement)d.Content, Path.Combine(shots, $"settings-online-used-{theme}-{language}.png"));
                 Ui.Click(d.CancelBtn);
             });
             Ui.Click(w.SettingsBtn);

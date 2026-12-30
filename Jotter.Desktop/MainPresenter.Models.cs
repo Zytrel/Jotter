@@ -279,7 +279,7 @@ public sealed partial class MainPresenter
         s.Llm = onlineOnly && !ProcessingActive ? null : llmCache;   // in the tray as "inactive" no model runs on this PC
         var api = settings.Api;
         Log.Info(localSpeech ? $"Transcription backend: local {modelId} on {device}"
-            : api.LongOnly ? $"Transcription backend: local {modelId} on {device}; recordings of 2 minutes or more online ({api.TranscribeProvider}, fallback mode {settings.FallbackMode})"
+            : api.SendsLongOnly ? $"Transcription backend: local {modelId} on {device}; recordings of 2 minutes or more online ({api.TranscribeProvider}, fallback mode {settings.FallbackMode})"
             : api.TranscribeEnabled ? $"Transcription backend: online ({api.TranscribeProvider}); local {modelId} on {device} is used only as fallback (mode {settings.FallbackMode})" : $"Transcription backend: local {modelId} on {device}");
         var policy = new FallbackPolicy(settings.FallbackMode switch
         {
@@ -306,7 +306,7 @@ public sealed partial class MainPresenter
         ITranscriber transcriber = local;
         // Used in place of the cloud service: noted as such, so that it can be told from a local transcript by choice.
         var fallback = new TrackedTranscriber(s.Whisper, new(false, "", modelId, Fallback: true), UsedLocal);
-        if (api.TranscribesOnline && !localSpeech)
+        if (api.TranscribeEnabled && !localSpeech)
         {
             try
             {
@@ -316,7 +316,7 @@ public sealed partial class MainPresenter
                 transcriber = onlineOnly ? cloud : new FallbackTranscriber(cloud, fallback, w => { CloudFailed(false); Warn(w); }, policy, ex => serviceError = ex);
             }
             catch (Exception ex) when (!onlineOnly) { transcriber = fallback; Log.Error("API transcription is not usable", ex); CloudFailed(false); Warn("API transcription is not usable (" + ex.Message + "). Using local Whisper."); }
-            if (api.LongOnly && !onlineOnly) transcriber = new ByLengthTranscriber(transcriber, local, online => ui.Post(() => { longOnline = online; UpdateLights(); }));
+            if (api.SendsLongOnly && !onlineOnly) transcriber = new ByLengthTranscriber(transcriber, local, online => ui.Post(() => { longOnline = online; UpdateLights(); }));
         }
 
         ITitleGenerator localTitles = s.Llm != null ? s.Llm : new HeuristicTitleGenerator();

@@ -109,7 +109,7 @@ public class Settings
     public bool AlphaNoticeShown { get; set; }
     /// <summary>Settings file generation; used to apply changed defaults once to existing files.</summary>
     public int Version { get; set; } = CurrentVersion;
-    public const int CurrentVersion = 7;
+    public const int CurrentVersion = 8;
     /// <summary>Process new recordings automatically. Off on a fresh install (the user switches it on); existing settings files keep the old behaviour (on) through the v5 migration.</summary>
     public bool AutoTranscribe { get; set; } = false;
 
@@ -184,6 +184,7 @@ public class Settings
         if (Version < 5) { AutoTranscribe = true; Version = 5; }   // v5: auto-transcribe became a saved switch (off on a fresh install); people who already used Jotter had it always on
         if (Version < 6) { Api.ForgetRetiredOpenAiModels(); Version = 6; }   // v6: OpenAI retires gpt-4o-mini, gpt-4.1-mini (2027-01-14) and whisper-1, gpt-4o(-mini)-transcribe (2027-02-26)
         if (Version < 7) { if (UpdatePrereleases) UpdateChannel = ReleaseChannels.Alpha; Version = 7; }   // v7: the pre-release switch became the release channel
+        if (Version < 8) { if (Api.LongOnly) Api.TranscribeEnabled = true; Version = 8; }   // v8: "long recordings only" became a part of the online transcription; before, it was on by itself
         return Version != old;
     }
 
@@ -215,12 +216,13 @@ public class ApiSettings
     public bool TranscribeEnabled { get; set; }
     public string TranscribeProvider { get; set; } = "groq";
     /// <summary>
-    /// "Use Cloud for long recordings (>2m) only": <see cref="TranscribeProvider"/> gets the recordings from 2 minutes on and the
-    /// local model does the others, whether or not <see cref="TranscribeEnabled"/> is on (<see cref="CloudUse"/>). Off by default.
+    /// The switch "Use Cloud for long recordings (>2m) only": <see cref="TranscribeProvider"/> gets the recordings from 2 minutes on
+    /// and the local model does the others. Kept while <see cref="TranscribeEnabled"/> is off, but it only counts while that is on:
+    /// ask <see cref="SendsLongOnly"/>. Off by default.
     /// </summary>
     public bool LongOnly { get; set; }
-    /// <summary>The online service transcribes at least some recordings.</summary>
-    [JsonIgnore] public bool TranscribesOnline => TranscribeEnabled || LongOnly;
+    /// <summary>The online service transcribes the long recordings, the local speech model the others (<see cref="CloudUse"/>).</summary>
+    [JsonIgnore] public bool SendsLongOnly => TranscribeEnabled && LongOnly;
     /// <summary>The online service transcribes every recording; the local speech model only stands in for it.</summary>
     [JsonIgnore] public bool TranscribesAll => TranscribeEnabled && !LongOnly;
     public bool TextEnabled { get; set; }

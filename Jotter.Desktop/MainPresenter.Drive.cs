@@ -304,7 +304,7 @@ public sealed partial class MainPresenter
     /// Hidden as "inactive" nothing uses the processor or the graphics card of this PC, but the online service still transcribes:
     /// all recordings, or the long ones. Their audio edits and AI titles follow when the window is open (<see cref="LaterWork"/>).
     /// </summary>
-    bool CloudInTray => !ProcessingActive && !autoPaused && settings.Api.TranscribesOnline;
+    bool CloudInTray => !ProcessingActive && !autoPaused && settings.Api.TranscribeEnabled;
 
     void DrivePoll_Tick(object? sender, EventArgs e)
     {

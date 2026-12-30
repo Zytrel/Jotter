@@ -2135,10 +2135,10 @@ public class MainPresenterTests : IDisposable
         public void Dispose() => http.Close();
     }
 
-    CloudServer WithCloud(bool all = true, bool longOnly = false)
+    CloudServer WithCloud(bool online = true, bool longOnly = false)
     {
         var server = new CloudServer();
-        settings.Api.TranscribeEnabled = all;
+        settings.Api.TranscribeEnabled = online;
         settings.Api.LongOnly = longOnly;
         settings.Api.TranscribeProvider = "custom";
         settings.Api.For("custom").Endpoint = server.Url;
@@ -2162,20 +2162,20 @@ public class MainPresenterTests : IDisposable
     string? TextOf(string start) => Directory.GetFiles(folder, start + "*.txt").Select(File.ReadAllText).SingleOrDefault();
 
     [Theory, InlineData(false), InlineData(true)]
-    public void Only_long_recordings_go_online_and_the_short_ones_stay_here(bool all) => ui.Run(async () =>
+    public void Only_long_recordings_go_online_and_the_short_ones_stay_here(bool online) => ui.Run(async () =>
     {
-        using var cloud = WithCloud(all, longOnly: true);
+        using var cloud = WithCloud(online, longOnly: true);   // the switch alone sends nothing
         platform.Helper = () => Hears("Heard on this computer, word by word.");
         Recorded("2026-11-01 0801", 119); Recorded("2026-11-01 0802", 120);
         await StartAsync();
         Assert.Equal("Heard on this computer, word by word.", TextOf("2026-11-01 0801"));
-        Assert.Equal(cloud.Text, TextOf("2026-11-01 0802"));
-        Assert.Equal(1, cloud.Requests);
+        Assert.Equal(online ? cloud.Text : "Heard on this computer, word by word.", TextOf("2026-11-01 0802"));
+        Assert.Equal(online ? 1 : 0, cloud.Requests);
     });
 
     [Fact] public void Long_online_transcripts_stay_when_a_stronger_model_goes_over_the_notes() => ui.Run(async () =>
     {
-        using var cloud = WithCloud(all: false, longOnly: true);
+        using var cloud = WithCloud(longOnly: true);
         const string longNote = "2026-11-02 0801 - Long talk", shortNote = "2026-11-02 0802 - Short word";
         WeakNote(longNote, "The long talk of Monday."); WeakNote(shortNote, "The short word of Monday.");
         platform.Player.Lengths[longNote] = TimeSpan.FromMinutes(5);
@@ -2245,7 +2245,7 @@ public class MainPresenterTests : IDisposable
 
     [Fact] public void In_the_tray_short_recordings_wait_when_only_long_ones_go_online() => ui.Run(async () =>
     {
-        using var cloud = WithCloud(all: false, longOnly: true);
+        using var cloud = WithCloud(longOnly: true);
         platform.Helper = () => Hears("Heard on this computer, word by word.");
         var p = await HiddenAsync();
         Recorded("2026-11-05 0801", 30); Recorded("2026-11-05 0802", 300);
@@ -2294,7 +2294,7 @@ public class MainPresenterTests : IDisposable
 
     [Fact] public void Opened_during_a_run_of_the_tray_the_rest_follows_at_once() => ui.Run(async () =>
     {
-        using var cloud = WithCloud(all: false, longOnly: true);
+        using var cloud = WithCloud(longOnly: true);
         platform.Helper = () => Hears("Heard on this computer, word by word.");
         var p = await HiddenAsync();
         var gate = new TaskCompletionSource();

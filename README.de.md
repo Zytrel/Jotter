@@ -81,7 +81,7 @@ Der Button **Retranskribieren** erzeugt das Transkript der gewählten Notiz neu 
 
 Einstellungen, Seite "Online-Dienste": Du kannst statt der lokalen Modelle einen Online-Anbieter nutzen, getrennt für die Transkription und für Titel/Korrekturen. Jeder Anbieter hat eigene Angaben (Endpunkt, Modelle, Schlüssel; angezeigt für den gewählten) mit Voreinstellungen, die du überschreiben kannst; ein kleines **?** neben jeder Eigenschaft erklärt sie beim Darüberfahren kurz (was es ist, was es kostet bzw. Gratis-Tarif, was mit den Daten passiert). „So bekommst du API-Schlüssel“ auf dieser Seite listet die Anbieter mit einem Link zu der Seite, die den Schlüssel erstellt.
 
-„Cloud nur für lange Aufnahmen (>2m) nutzen“ (Seite "Transkription", standardmäßig aus) schickt nur Aufnahmen ab 2 Minuten an den Online-Dienst, kürzere transkribiert das lokale Modell. Der Schalter entscheidet allein, egal ob auf der Seite "Online-Dienste" ein Haken bei "Transkription" ist. Titel folgen ihrer eigenen Einstellung.
+„Cloud nur für lange Aufnahmen (>2m) nutzen“ (auf dieser Seite unter "Transkription", standardmäßig aus) schickt nur Aufnahmen ab 2 Minuten an den Online-Dienst, kürzere transkribiert das lokale Modell. Ist "Transkription" aus, ist der Schalter grau, weil dann alles auf diesem PC transkribiert wird. Titel folgen ihrer eigenen Einstellung; "Lokale KI für Titel und Korrekturen" steht direkt darunter.
 
 | Anbieter | Transkription | Titel/Korrekturen | Hinweise |
 |---|---|---|---|
