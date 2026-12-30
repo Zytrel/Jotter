@@ -68,7 +68,7 @@ public sealed partial class MainPresenter
             if (ProcessingActive || CloudInTray) _ = ScanAndProcessAsync();
             else _ = SyncDriveOnlyAsync();
         }
-        else if (trayRun && ProcessingActive) _ = ScanAndProcessAsync();   // opened while only the online service worked: now the rest
+        else if ((trayRun || openedMeanwhile) && ProcessingActive) _ = ScanAndProcessAsync();   // opened while only the online service worked: now the rest
         else if (heldForNext && quietTimer is { IsEnabled: false }) quietTimer.Start();
         else if (strongerGoesOn && !actionWaiting && !refreshWaiting && ProcessingActive)
         {

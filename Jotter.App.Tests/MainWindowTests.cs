@@ -847,7 +847,7 @@ public class MainWindowTests(WpfApp app)
             {
                 for (var i = 0; i < d.Nav.Items.Count; i++) { d.ShowPage(i); d.UpdateLayout(); Picture(d, $"modern-{theme}-settings-{i}"); }
                 d.ShowPage(4);
-                foreach (var box in new[] { "tEnabled", "longOnly", "xEnabled" }) Ui.Click(Ui.Field<CheckBox>(Ui.Field<ApiPage>(d, "api"), box));
+                foreach (var box in new[] { "tEnabled", "longOnly", "xEnabled", "localAi" }) Ui.Click(Ui.Field<CheckBox>(Ui.Field<ApiPage>(d, "api"), box));
                 d.UpdateLayout();
                 Picture(d, $"modern-{theme}-settings-4-used");
                 Ui.Click(d.CancelBtn);
@@ -1437,15 +1437,16 @@ public class MainWindowTests(WpfApp app)
             Ui.Click(Box("tEnabled"));
             Assert.True(Box("longOnly").IsEnabled);
             Assert.False(stronger.IsEnabled);
-            var (note, stands) = (Strings.Get("ApiLongOnly", "Groq"), Strings.Get("LocalAiStandsIn", "Groq"));
+            var (note, again) = (Strings.Get("ApiLongOnly", "Groq"), Strings.Get("LocalAiAgain", "Groq"));
             Assert.DoesNotContain(note, Ui.Texts(d));
             Ui.Click(Box("longOnly"));
             d.UpdateLayout();
             Assert.Contains(note, Ui.Texts(d));
             Assert.True(stronger.IsEnabled);   // the local model still does the short ones
             Ui.Click(Box("xEnabled"));
-            d.UpdateLayout();
-            Assert.Contains(stands, Ui.Texts(d));
+            Assert.Contains(Strings.Get("LocalAiNotUsed", "Groq"), Ui.Texts(d));
+            Ui.Click(Box("localAi"));   // never greyed out: with a provider for the titles it makes them again
+            Assert.Contains(again, Ui.Texts(d));
             Ui.Click(Box("xEnabled"));
             Ui.Click(Box("tEnabled"));
             Assert.True(Box("longOnly") is { IsEnabled: false, IsChecked: true });   // greyed out, but kept
@@ -2180,7 +2181,7 @@ public class MainWindowTests(WpfApp app)
                     d.ShowPage(page); d.UpdateLayout();
                     Shot(d, (FrameworkElement)d.Content, Path.Combine(shots, $"settings-{name}-{theme}-{language}.png"));
                 }
-                foreach (var box in new[] { "tEnabled", "longOnly", "xEnabled" }) Ui.Click(Ui.Field<CheckBox>(Ui.Field<ApiPage>(d, "api"), box));
+                foreach (var box in new[] { "tEnabled", "longOnly", "xEnabled", "localAi" }) Ui.Click(Ui.Field<CheckBox>(Ui.Field<ApiPage>(d, "api"), box));
                 d.UpdateLayout();
                 Shot(d, (FrameworkElement)d.Content, Path.Combine(shots, $"settings-online-used-{theme}-{language}.png"));
                 Ui.Click(d.CancelBtn);

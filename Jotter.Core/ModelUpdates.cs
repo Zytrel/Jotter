@@ -11,11 +11,11 @@ public sealed record ModelUpdate(string Name, string Url, string Path, string Re
 public static class ModelUpdates
 {
     /// <summary>
-    /// Which local models take part in the startup update check. A model is skipped when the user chose an API backend
-    /// for that task (or switched the local AI off): it is then neither checked, offered nor downloaded.
+    /// Which local models take part in the startup update check. The speech model is skipped when the user chose an API
+    /// backend for it, the title model when the local AI is switched off: it is then neither checked, offered nor downloaded.
     /// </summary>
-    public static (bool Whisper, bool Llm) Wanted(bool checkSetting, bool apiTranscribe, bool apiText, bool useLlm)
-        => (checkSetting && !apiTranscribe, checkSetting && !apiText && useLlm);
+    public static (bool Whisper, bool Llm) Wanted(bool checkSetting, bool apiTranscribe, bool useLlm)
+        => (checkSetting && !apiTranscribe, checkSetting && useLlm);
 
     public static async Task<ModelUpdate?> CheckAsync(string name, string url, string path, CancellationToken ct, HttpMessageHandler? handler = null)
     {

@@ -30,18 +30,18 @@ public class ModelManagerTests : IDisposable
     [Fact] public void Used_local_only()
     {
         Assert.Equal(new[] { "large-v3-turbo", "small", ModelManager.LlmId }.Order(),
-            ModelManager.Used("large-v3-turbo", "small", true, false, false, "never").Order());
-        Assert.Equal(["medium"], ModelManager.Used("medium", null, false, false, false, "ask"));
+            ModelManager.Used("large-v3-turbo", "small", true, false, "never").Order());
+        Assert.Equal(["medium"], ModelManager.Used("medium", null, false, false, "ask"));
     }
 
     [Theory]
     [InlineData("ask", true)]
     [InlineData("always", true)]
     [InlineData("never", false)]
-    public void Used_online_counts_local_models_only_as_stand_in(string fallbackMode, bool used)
+    public void Used_online_counts_the_local_speech_model_only_as_stand_in(string fallbackMode, bool used)
     {
-        var set = ModelManager.Used("small", null, true, true, true, fallbackMode);
+        var set = ModelManager.Used("small", null, true, true, fallbackMode);
         Assert.Equal(used, set.Contains("small"));
-        Assert.Equal(used, set.Contains(ModelManager.LlmId));
+        Assert.Contains(ModelManager.LlmId, set);   // it also makes the titles of the service again
     }
 }

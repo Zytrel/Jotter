@@ -237,11 +237,11 @@ public sealed class ApiForm(ApiSettings current)
     }
 
     /// <summary>
-    /// What the switch "Local AI for titles and corrections" is still for while <paramref name="provider"/> does both: it decides
-    /// whether the local AI stands in for the service.
+    /// What the switch "Local AI for titles and corrections" does while <paramref name="provider"/> does both: the local AI makes the
+    /// titles again the next time Jotter is opened.
     /// </summary>
-    public static string LocalAiNote(string provider, bool localAi, string fallbackMode) =>
-        Strings.Get(localAi && fallbackMode != "never" ? "LocalAiStandsIn" : "LocalAiNotUsed", ApiProviders.Get(provider).Name);
+    public static string LocalAiNote(string provider, bool localAi) =>
+        Strings.Get(localAi ? "LocalAiAgain" : "LocalAiNotUsed", ApiProviders.Get(provider).Name);
 
     /// <summary>After <see cref="Apply"/>: sending data to a provider needs an explicit yes whenever an online service gets switched on or its provider changes.</summary>
     public bool NeedsConsent =>

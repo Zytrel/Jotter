@@ -47,7 +47,7 @@ public sealed partial class MainPresenter
     /// <summary>Once a day: asks the server (HEAD only) whether the chosen models changed and asks before downloading anything.</summary>
     async Task CheckModelUpdatesAsync()
     {
-        var want = ModelUpdates.Wanted(settings.CheckModelUpdates, settings.Api.TranscribesAll, settings.Api.TextEnabled, settings.UseLlm);
+        var want = ModelUpdates.Wanted(settings.CheckModelUpdates, settings.Api.TranscribesAll, settings.UseLlm);
         if ((!want.Whisper && !want.Llm) || scanning || DateTime.Now - settings.LastModelCheck < TimeSpan.FromHours(24)) return;
         settings.LastModelCheck = DateTime.Now;
         try { SaveSettings(); } catch { }
@@ -171,7 +171,7 @@ public sealed partial class MainPresenter
         if (modelLoadBlocked) return;   // the model could not be loaded: no new attempt for every folder change, only after Retry, the refresh button or a settings change
         runCts = new CancellationTokenSource();   // first: Exit in the tray menu can come in while the next line waits
         scanning = true;
-        trayRun = !ProcessingActive;
+        trayRun = !ProcessingActive; openedMeanwhile = false;
         syncOnly = true;   // until ScanCoreAsync finds recordings to process
         runWorked = syncWanted = uploadsHeld = heldForNext = false;   // what was left for a run is taken up by this one
         string? driveWarning = null;
@@ -392,8 +392,9 @@ public sealed partial class MainPresenter
         var todo = (await Task.Run(() => later.Take(dir))).Where(w => !InUse(w.AudioPath, starting: true)).ToList();
         if (todo.Count == 0 || autoPaused || quitting) return;
         syncOnly = false;
-        ShowStrip(false); StatusKey = "Working"; SetStatus("");
-        Log.Info($"Finishing {todo.Count} note(s) that were transcribed online in the tray");
+        ShowStrip(settings.UseLlm && todo.Exists(w => w.NewTitle) && !File.Exists(Path.Combine(ModelsDir, LocalLlm.ModelFile)));
+        StatusKey = "Working"; SetStatus("");
+        Log.Info($"Finishing {todo.Count} note(s): audio edits from the time in the tray, titles by the local AI");
         var token = runCts!.Token;
         await using var svc = CreateServices(waiting: todo.Count);
         try
@@ -410,7 +411,19 @@ public sealed partial class MainPresenter
                     if (w.NewTitle)
                     {
                         var name = Path.GetFileNameWithoutExtension(path);
-                        try { path = await Task.Run(() => svc.Proc.RetitleAsync(w.AudioPath, token, May)); }
+                        try
+                        {
+                            // The local AI first, when it is switched on. Without an answer from it, a title of the online service
+                            // stays, and a simple one gets what the settings say.
+                            var made = false;
+                            if (settings.UseLlm && svc.Llm is { } ai)
+                            {
+                                titlingHere = true;
+                                path = await Task.Run(() => svc.Proc.RetitleAsync(w.AudioPath, token, May, async (text, ct) => { var title = await ai.TitleOrNullAsync(text, ct); made = title != null; return title; }));
+                                titlingHere = false;
+                            }
+                            if (!made && entry.SimpleName != null) path = await Task.Run(() => svc.Proc.RetitleAsync(w.AudioPath, token, May));
+                        }
                         catch (Exception ex) when (ex is not NoteInUseException && !token.IsCancellationRequested) { Log.Error("No new title, the note keeps its name: " + path, ex); }
                         entry = later.Titled(entry);
                         var newName = Path.GetFileNameWithoutExtension(path);
@@ -418,6 +431,7 @@ public sealed partial class MainPresenter
                         {
                             var open = Selected == name;
                             if (open) SetTranscript(newName, view.TranscriptText);
+                            if (editedNotes.Remove(name)) editedNotes.Add(newName);
                             unread.Rename(name, newName); RefreshList();
                             if (open) { view.SelectedNote = newName; redoLocked = newName; }
                         }
@@ -436,7 +450,17 @@ public sealed partial class MainPresenter
                 catch (Exception ex) { Log.Error("Finishing the note failed, it is tried again later: " + w.AudioPath, ex); }
             }
         }
-        finally { UnlockRedone(); CloseStrip(); SetReady(); RefreshList(); }
+        finally { titlingHere = false; if (cancelRequested) later.Postpone(); UnlockRedone(); CloseStrip(); SetReady(); RefreshList(); }
+    }
+
+    bool titlingHere;      // the local AI makes a title although an online service is chosen for it
+    bool openedMeanwhile;   // the window was opened during a run: the notes that waited for it are next
+
+    /// <summary>The window is opened: titles of the online service that waited for it are made again by the local AI.</summary>
+    void Opened()
+    {
+        later.Opened();
+        openedMeanwhile = scanning && later.Any(folder);
     }
 
     /// <summary>

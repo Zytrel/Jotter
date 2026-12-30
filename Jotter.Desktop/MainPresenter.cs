@@ -136,7 +136,7 @@ public sealed partial class MainPresenter
     readonly StatusLights lights = new();
 
     bool longOnline;   // "long recordings only": the recording being transcribed goes to the online service
-    LightInputs LightState() => new(settings.Api.TranscribesAll || (settings.Api.SendsLongOnly && longOnline), settings.Api.TextEnabled, settings.UseLlm, llmCache is { OnGpu: true }, LocalOnGpu());
+    LightInputs LightState() => new(settings.Api.TranscribesAll || (settings.Api.SendsLongOnly && longOnline), settings.Api.TextEnabled && !titlingHere, settings.UseLlm, llmCache is { OnGpu: true }, LocalOnGpu());
     void MarkFailed() { lights.MarkFailed(LightState()); UpdateLights(); }
     bool LocalOnGpu() => whisperCache is { } w && (w.Loaded ? w.UsingGpu : plannedGpu);
 
@@ -387,7 +387,9 @@ public sealed partial class MainPresenter
     public void ShowFromTray()
     {
         StopNotifyCheck();
+        var wasHidden = !IsVisible;
         view.ShowWindow(activate: true);
+        if (wasHidden) Opened();
         ResetCloudInTray();
         _ = CheckMicrophoneAsync();
         UpdateWatching();
@@ -504,6 +506,7 @@ public sealed partial class MainPresenter
     public async Task LoadedAsync()
     {
         if (settings.StartInTray && settings.CloseAction != "exit") HideToTray();   // "Start in the tray" option: begin hidden
+        if (IsVisible) Opened();
         StartUpdateChecks();
         UpdateHeader();
         UpdateDrivePoll();

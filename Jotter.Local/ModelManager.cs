@@ -55,12 +55,12 @@ public static class ModelManager
 
     /// <summary>
     /// The models Jotter works with under the given settings, whether or not one is loaded right now: the speech model, the
-    /// smaller one "Automatic" falls back to on the CPU, and the title model. With an online service the local model only
+    /// smaller one "Automatic" falls back to on the CPU, and the title model. With an online service the local speech model only
     /// counts while it may stand in for it (fallback mode not "never").
     /// </summary>
     /// <param name="whisperModelId">The planned speech model.</param>
     /// <param name="cpuModelId">The planned reserve for CPU runs, or null.</param>
-    public static ISet<string> Used(string whisperModelId, string? cpuModelId, bool useLlm, bool apiTranscribe, bool apiText, string fallbackMode)
+    public static ISet<string> Used(string whisperModelId, string? cpuModelId, bool useLlm, bool apiTranscribe, string fallbackMode)
     {
         var mayStandIn = fallbackMode != "never";
         var set = new HashSet<string>();
@@ -69,7 +69,7 @@ public static class ModelManager
             set.Add(whisperModelId);
             if (cpuModelId != null) set.Add(cpuModelId);
         }
-        if (useLlm && (!apiText || mayStandIn)) set.Add(LlmId);
+        if (useLlm) set.Add(LlmId);   // also with titles from an online service: it makes them again at the next opening
         return set;
     }
 }

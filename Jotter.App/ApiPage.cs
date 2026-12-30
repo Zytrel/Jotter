@@ -89,7 +89,6 @@ sealed class ApiPage : StackPanel
         foreach (var box in new[] { tEnabled, xEnabled }) box.Click += (_, _) => Changed?.Invoke();
         longOnly.Click += (_, _) => TranscribeChanged?.Invoke();
         localAi.Click += (_, _) => ShowUse();
-        fallback.SelectionChanged += (_, _) => ShowUse();
         TranscribeChanged += ShowUse;
         Changed += ShowUse;
         ShowUse();
@@ -98,15 +97,19 @@ sealed class ApiPage : StackPanel
 
     /// <summary>
     /// Says what goes where. "Long recordings only" is a part of the online transcription and greyed out without it. The local AI
-    /// stays a choice while an online service makes titles and corrections: it stands in when the service fails.
+    /// stays a choice while an online service makes the titles: it makes them again the next time Jotter is opened.
     /// </summary>
     void ShowUse()
     {
         longOnly.IsEnabled = tEnabled.IsChecked == true;
-        longNote.Visibility = SendsLongOnly ? Visibility.Visible : Visibility.Collapsed;
-        longNote.Text = Strings.Get("ApiLongOnly", ApiProviders.Get(Pick(tProvider)).Name);
-        localAiNote.Visibility = xEnabled.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        localAiNote.Text = ApiForm.LocalAiNote(Pick(xProvider), UseLlm, FallbackMode);
+        Say(longNote, SendsLongOnly ? Strings.Get("ApiLongOnly", ApiProviders.Get(Pick(tProvider)).Name) : "");
+        Say(localAiNote, xEnabled.IsChecked == true ? ApiForm.LocalAiNote(Pick(xProvider), UseLlm) : "");
+
+        static void Say(TextBlock note, string text)
+        {
+            note.Text = text;
+            note.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
     }
 
     /// <summary>"How to get API keys": opens the window with the key pages of the providers.</summary>

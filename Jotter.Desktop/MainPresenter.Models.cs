@@ -157,7 +157,7 @@ public sealed partial class MainPresenter
     {
         var (model, _, cpuModel) = PlannedWhisper();
         var api = settings.Api;
-        return (ModelManager.Used(model, cpuModel, settings.UseLlm, api.TranscribesAll, api.TextEnabled, settings.FallbackMode), scanning);
+        return (ModelManager.Used(model, cpuModel, settings.UseLlm, api.TranscribesAll, settings.FallbackMode), scanning);
     }
 
     /// <summary>
@@ -324,10 +324,13 @@ public sealed partial class MainPresenter
         ITranscriptCorrector? corrector = s.Llm;
         var aiTitles = settings.UseLlm || api.TextEnabled;
         var simpleTitle = !api.TextEnabled;   // only looked at with finishLater
+        var cloudTitle = false;   // the title made last is from the online service
+        var again = api.TextEnabled && settings.UseLlm;   // the local AI makes it again the next time Jotter is opened
+        var isOpen = ProcessingActive;   // else the title can only follow in the window: that is the next opening
         if (api.TextEnabled)
         {
             var tasks = new TextTasks(new ApiTextClient(api.ToEndpoint(api.TextProvider, false)).AskAsync, new HeuristicTitleGenerator());
-            var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, w => { simpleTitle = true; CloudFailed(true); Warn(w); }, policy);
+            var fb = new FallbackText(new TrackedTitles(tasks, made => cloudTitle = made), tasks, localTitles, s.Llm, w => { simpleTitle = true; CloudFailed(true); Warn(w); }, policy);
             titles = fb; corrector = fb;
         }
         var edits = settings.NormalizeAudio || settings.TrimSilence || settings.DeclickAudio || settings.DenoiseAudio;
@@ -340,9 +343,9 @@ public sealed partial class MainPresenter
                 FinishingWith = source => { if (TranscriptSource.Decode(source) is { } by) used = by; },
                 TranscriptWritten = (txt, titled) =>
                 {
-                    if (finishLater && titled && NoteFiles.FindAudio(Path.GetDirectoryName(txt)!, Path.GetFileNameWithoutExtension(txt)) is { } made)
+                    if (titled && (finishLater || again) && NoteFiles.FindAudio(Path.GetDirectoryName(txt)!, Path.GetFileNameWithoutExtension(txt)) is { } made)
                     {
-                        later.Add(made, edits, aiTitles && simpleTitle);
+                        later.Add(made, finishLater && edits, finishLater && aiTitles && simpleTitle, again && cloudTitle, waits: isOpen);
                         simpleTitle = !api.TextEnabled;
                     }
                     if (used is not { } by || SourceKey(txt) is not { } key) return;
