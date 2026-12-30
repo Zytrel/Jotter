@@ -757,6 +757,8 @@ public class MainWindowTests(WpfApp app)
             await Ui.Until(() => w.RecordPage.Opacity == 1, "the recording page has faded in");
             s.Platform.Recorder.Speak(2);
             w.UpdateLayout();
+            // The gold ones too: a disc in "Classic", a square with round corners in "Modern".
+            foreach (var b in new[] { w.PlayBtn, w.RecordPauseBtn }) Assert.Equal(look == "classic", b.Template.FindName("E", b) is System.Windows.Shapes.Ellipse);
             foreach (var b in new[] { w.RecordDiscardBtn, w.RecordStopBtn })
             {
                 Assert.Equal(look == "classic", Round(b));

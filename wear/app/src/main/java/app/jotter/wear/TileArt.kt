@@ -20,8 +20,8 @@ internal class TileArt(private val look: WatchLook, private val density: Float) 
         RecordTileService.BACKGROUND to background(),
         RecordTileService.DISC to if (look.modern) square(88, 38f, colors.primary, SQUARE_CORNER * 76) else disc(),
         RecordTileService.PAUSE_DISC to if (look.modern) square(88, 38f, colors.tonal, SQUARE_CORNER * 76) else disc(),
-        RecordTileService.SIDE_DISC to if (look.modern) square(44, 18f, colors.tonal, 18f) else side(colors.primary, 0.4f),
-        RecordTileService.SIDE_DISC_DISCARD to if (look.modern) square(44, 18f, colors.tonal, 18f) else side(colors.danger, 0.5f),
+        RecordTileService.SIDE_DISC to if (look.modern) square(44, 18f, colors.tonal, SQUARE_CORNER * 36) else side(colors.primary, 0.4f),
+        RecordTileService.SIDE_DISC_DISCARD to if (look.modern) square(44, 18f, colors.tonal, SQUARE_CORNER * 36) else side(colors.danger, 0.5f),
         RecordTileService.SAVE_DISC to if (look.modern) square(44, 18f, colors.primary, SQUARE_CORNER * 36) else side(colors.primary, 0.4f),
     )
 

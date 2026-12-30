@@ -18,7 +18,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: four themes in color, "Ink", "Aurora", "Sunset" and "Sage" (Settings, UI Theme). All themes are now chosen from small pictures.
 - Android: each widget can have any theme of the app. With "Custom" it follows your colors in the app until you change one in its settings.
 - Watch: the watch app and its tile take over the themes in color and your own colors from the phone (Settings, UI Theme). A bright background becomes a dark one of the same hue there.
-- Watch: the style "Modern" chosen on the phone now also applies to the watch app and its tile: flat buttons, square ones for recording, rows in groups. By Fabloan.
+- Watch: the style "Modern" chosen on the phone now also applies to the watch app and its tile: flat buttons with rounded corners, rows in groups. By Fabloan.
 - Android: transcription on the phone with Parakeet v3 (Settings, Transcription), after a download of about 670 MB. By Fabloan.
 - Android: optional live preview of what is being said while recording. By Fabloan.
 - Android: the language of the live preview can be chosen, and Jotter can have Android load the language pack for it.
