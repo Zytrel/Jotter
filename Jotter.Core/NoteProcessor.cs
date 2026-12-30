@@ -445,6 +445,8 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         if (title == null) return audioPath;
         ct.ThrowIfCancellationRequested();
         if (mayReplace?.Invoke() == false) throw new NoteInUseException();
+        // The user or a sync may have changed the text while the model was generating the title. Retry with the new text.
+        if (!File.Exists(oldTxt) || File.ReadAllText(oldTxt) != text) throw new NoteInUseException();
         var folder = Path.GetDirectoryName(audioPath)!;
         var oldName = Path.GetFileNameWithoutExtension(audioPath);
         var others = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>().Where(n => !FileNames.Same(n, oldName));

@@ -187,6 +187,21 @@ public class ProcessorTests : IDisposable
         Assert.Empty(NoteProcessor.FindOrphanTranscripts(dir));
     }
 
+    [Fact] public async Task A_late_title_cannot_rename_a_note_whose_text_changed()
+    {
+        var proc = new NoteProcessor(new FakeAudio(), new FakeTranscriber(""), new HeuristicTitleGenerator());
+        var path = Make("2026-12-03 0505 - Cloud.m4a");
+        var txt = Path.ChangeExtension(path, ".txt");
+        File.WriteAllText(txt, "One");
+        await Assert.ThrowsAsync<NoteInUseException>(() => proc.RetitleAsync(path, make: (text, _) =>
+        {
+            File.WriteAllText(txt, "Two");
+            return Task.FromResult<string?>("Old suggestion");
+        }));
+        Assert.True(File.Exists(path));
+        Assert.Equal("Two", File.ReadAllText(txt));
+    }
+
     [Fact] public void Transcripts_without_recording_are_found_as_orphans()
     {
         Make("2026-12-03 0505 - A.m4a");

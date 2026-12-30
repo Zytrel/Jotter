@@ -5,7 +5,7 @@ namespace Jotter.Core;
 /// <summary>
 /// New recordings that an online service transcribed while Jotter was in the tray without processing anything on this PC
 /// ("Stay active in the tray" off): their audio edits, and a title by the local AI model, are still to do when Jotter is opened.
-/// A recording is known by its size and time, not by its name: it may get another title meanwhile. When its audio is not the
+/// A recording is found by name, or after a rename by its size and time if unambiguous. When its audio is not the
 /// same any more (edited by hand, restored, replaced by another device), nothing is left to do for it.
 /// <para>Also the notes with a title from an online service while the local AI is switched on: it makes the title again the next
 /// time Jotter is opened. The list is on this PC only, so one PC does it, and only once.</para>
@@ -16,11 +16,15 @@ public sealed class LaterWork(string? file = null)
     /// <param name="SimpleName">The name with a title by the simple rule, where a better one can follow; null when the title is final.</param>
     /// <param name="CloudName">The name with a title of the online service, which the local AI makes again; null when there is none.</param>
     /// <param name="Waits">The new title waits until Jotter is opened the next time (<see cref="Opened"/>).</param>
-    public sealed record Entry(string Folder, long Length, long Ticks, bool Edits, string? SimpleName, string? CloudName = null, bool Waits = false);
+    /// <param name="FileName">Includes the audio extension. Older lists only recorded names for pending titles.</param>
+    public sealed record Entry(string Folder, long Length, long Ticks, bool Edits, string? SimpleName, string? CloudName = null, bool Waits = false, string? FileName = null);
     public sealed record Work(Entry Entry, string AudioPath)
     {
+        /// <summary>Check again just before writing. A queue can take long enough for the user to replace the audio.</summary>
+        public bool CanFinish(string path) => !Entry.Edits || new FileInfo(path) is { Exists: true } f && Is(Entry, f);
+
         /// <summary>The note still has the name that Jotter gave it in a hurry; one that the user chose stays.</summary>
-        public bool NewTitle => !Entry.Waits && (Entry.SimpleName ?? Entry.CloudName) is { } given && FileNames.Same(given, Path.GetFileNameWithoutExtension(AudioPath));
+        public bool NewTitle => !Entry.Waits && (Entry.SimpleName ?? Entry.CloudName) is { } given && given == Path.GetFileNameWithoutExtension(AudioPath);
     }
 
     /// <summary>Where the app keeps the list.</summary>
@@ -57,6 +61,17 @@ public sealed class LaterWork(string? file = null)
 
     static bool Is(Entry e, FileInfo f) => e.Length == f.Length && e.Ticks == f.LastWriteTimeUtc.Ticks;
 
+    static bool CanFollowRename(Entry e, FileInfo candidate)
+    {
+        // A title alone is harmless: NewTitle will leave a different name alone.
+        if (!e.Edits) return true;
+        if (e.FileName != null && !FileNames.Same(Path.GetExtension(e.FileName), candidate.Extension)) return false;
+        var old = e.FileName == null ? e.SimpleName ?? e.CloudName : Path.GetFileNameWithoutExtension(e.FileName);
+        if (old == null) return true;   // older, nameless entry with a unique size and time
+        // Date and counter survive a title change. Size and time alone might belong to a different recording.
+        return NoteNaming.RecordingKey(old) is { } key && key == NoteNaming.RecordingKey(Path.GetFileNameWithoutExtension(candidate.Name));
+    }
+
     /// <param name="cloudTitle">The online service made the title, and the local AI is to make it again.</param>
     /// <param name="waits">Not in this session of the open window, but when it is opened the next time.</param>
     public void Add(string audioPath, bool edits, bool simpleTitle, bool cloudTitle = false, bool waits = false)
@@ -68,8 +83,10 @@ public sealed class LaterWork(string? file = null)
         {
             var dir = f.DirectoryName!;
             var name = Path.GetFileNameWithoutExtension(audioPath);
-            Known.RemoveAll(e => FileNames.Same(e.Folder, dir) && (Is(e, f) || !e.Edits && e.CloudName != null && FileNames.Same(e.CloudName, name)));
-            Known.Add(new(dir, f.Length, f.LastWriteTimeUtc.Ticks, edits, simpleTitle ? name : null, !simpleTitle && cloudTitle ? name : null, waits && !simpleTitle && cloudTitle));
+            Known.RemoveAll(e => FileNames.Same(e.Folder, dir) && (e.FileName != null
+                ? FileNames.Same(e.FileName, f.Name)
+                : (e.SimpleName ?? e.CloudName) is { } old && FileNames.Same(old, name)));
+            Known.Add(new(dir, f.Length, f.LastWriteTimeUtc.Ticks, edits, simpleTitle ? name : null, !simpleTitle && cloudTitle ? name : null, waits && !simpleTitle && cloudTitle, f.Name));
             Save();
         }
     }
@@ -77,7 +94,8 @@ public sealed class LaterWork(string? file = null)
     /// <summary>Is there something to do in this folder now?</summary>
     public bool Any(string folder)
     {
-        lock (gate) return Known.Exists(e => IsDue(e) && FileNames.Same(e.Folder, Path.GetFullPath(folder)));
+        var dir = Path.GetFullPath(folder);
+        lock (gate) return Known.Exists(e => IsDue(e) && FileNames.Same(e.Folder, dir));
     }
 
     static bool IsDue(Entry e) => e.Edits || !e.Waits;
@@ -108,25 +126,46 @@ public sealed class LaterWork(string? file = null)
     public List<Work> Take(string folder)
     {
         if (!Any(folder) || !Directory.Exists(folder)) return [];   // a drive that is away says nothing about its notes
-        var audio = NoteProcessor.ListFiles(folder).Where(NoteFiles.IsAudio).Select(f => new FileInfo(f)).ToList();
+        var dir = Path.GetFullPath(folder);
+        var audio = new DirectoryInfo(dir).EnumerateFiles().Where(f => NoteFiles.IsAudio(f.Name)).ToList();
+        var byName = audio.ToDictionary(f => f.Name, FileNames.Comparer);
+        ILookup<string, FileInfo>? byStem = null;
+        ILookup<(long, long), FileInfo>? byStamp = null;
         lock (gate)
         {
             var work = new List<Work>();
-            foreach (var e in Known.Where(e => IsDue(e) && FileNames.Same(e.Folder, Path.GetFullPath(folder))).ToList())
+            var here = Known.Where(e => FileNames.Same(e.Folder, dir)).ToLookup(e => (e.Length, e.Ticks));
+            var dropped = new HashSet<Entry>();
+            foreach (var group in here)
+            foreach (var e in group.Where(IsDue))
             {
-                // For a title alone it does not matter whether the audio is still the same.
-                if ((audio.Find(f => Is(e, f)) ?? audio.Find(f => !e.Edits && e.CloudName != null && FileNames.Same(e.CloudName, Path.GetFileNameWithoutExtension(f.Name)))) is { } f) work.Add(new(e, f.FullName));
-                else { Log.Info("Nothing to finish any more, the recording was changed or removed: " + (e.SimpleName ?? e.CloudName ?? e.Folder)); Known.Remove(e); }
+                FileInfo? match = null;
+                if (e.FileName != null) byName.TryGetValue(e.FileName, out match);
+                else if ((e.SimpleName ?? e.CloudName) is { } name)
+                {
+                    byStem ??= audio.ToLookup(f => Path.GetFileNameWithoutExtension(f.Name), FileNames.Comparer);
+                    match = byStem[name].FirstOrDefault(f => Is(e, f)) ?? byStem[name].FirstOrDefault();
+                }
+                // A rename is plausible only for one recording and one entry (including titles that still wait).
+                if (match == null && group.Count() == 1)
+                {
+                    byStamp ??= audio.ToLookup(f => (f.Length, f.LastWriteTimeUtc.Ticks));
+                    var candidates = byStamp[group.Key];
+                    if (candidates.Count() == 1 && CanFollowRename(e, candidates.First())) match = candidates.First();
+                }
+                // A cloud title alone can still be improved after an audio edit.
+                if (match != null && (!e.Edits && e.CloudName != null || Is(e, match))) work.Add(new(e, match.FullName));
+                else { Log.Info("Recording changed, missing or ambiguous: " + (e.FileName ?? e.SimpleName ?? e.CloudName ?? e.Folder)); dropped.Add(e); }
             }
-            Save();
+            if (dropped.Count != 0) { Known.RemoveAll(dropped.Contains); Save(); }
             return work.OrderByDescending(w => w.Entry.Ticks).ToList();
         }
     }
 
     /// <summary>The title is done (or not to be had): only the audio edits are left.</summary>
-    public Entry Titled(Entry entry)
+    public Entry Titled(Entry entry, string audioPath)
     {
-        var next = entry with { SimpleName = null, CloudName = null, Waits = false };
+        var next = entry with { SimpleName = null, CloudName = null, Waits = false, FileName = Path.GetFileName(audioPath) };
         lock (gate)
         {
             var i = Known.IndexOf(entry);

@@ -405,7 +405,7 @@ public sealed partial class MainPresenter
                 UnlockRedone();
                 curIndex = i + 1; curTotal = todo.Count; curFile = Path.GetFileName(w.AudioPath);
                 var (path, entry) = (w.AudioPath, w.Entry);
-                bool May() => ui.Invoke(() => LockForRedo(path));
+                bool May() => w.CanFinish(path) && ui.Invoke(() => LockForRedo(path));
                 try
                 {
                     if (w.NewTitle)
@@ -425,7 +425,7 @@ public sealed partial class MainPresenter
                             if (!made && entry.SimpleName != null) path = await Task.Run(() => svc.Proc.RetitleAsync(w.AudioPath, token, May));
                         }
                         catch (Exception ex) when (ex is not NoteInUseException && !token.IsCancellationRequested) { Log.Error("No new title, the note keeps its name: " + path, ex); }
-                        entry = later.Titled(entry);
+                        entry = later.Titled(entry, path);
                         var newName = Path.GetFileNameWithoutExtension(path);
                         if (newName != name)
                         {
