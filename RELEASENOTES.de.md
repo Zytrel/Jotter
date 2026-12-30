@@ -56,6 +56,9 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Die Liste beendet die App nicht mehr, wenn zwei Aufnahmen gleich heißen und sich nur im Dateityp unterscheiden, zum Beispiel .m4a und .mp3.
 - Android: Arbeitsdateien, die übrig bleiben, wenn Android Jotter mitten in der Arbeit beendet, belegen keinen Platz mehr.
 - Windows: Ein automatisches Update wartet, wenn während seines Downloads eine Transkription begonnen hat.
+- Android: Beim Verschieben in die App, Löschen und Wiederherstellen behält jede Aufnahme ihr eigenes Transkript, auch wenn zwei gleich heißen.
+- Windows: Eine neue lange Aufnahme erscheint auch bei eingeschaltetem Filter „>2m“ in der Liste.
+- Android: Ein Update installiert sich nicht mehr von selbst, wenn automatische Updates während des Downloads ausgeschaltet wurden.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 

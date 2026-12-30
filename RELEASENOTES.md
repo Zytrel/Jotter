@@ -56,6 +56,9 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: the list no longer closes the app when two recordings have the same name and differ only in the file type, for example .m4a and .mp3.
 - Android: working files left behind when Android ended Jotter in the middle of its work no longer take up space.
 - Windows: an automatic update waits when a transcription has begun while it was downloading.
+- Android: when recordings are moved into the app, deleted or restored, each one keeps its own transcript, also when two have the same name.
+- Windows: a new long recording shows in the list while the filter ">2m" is on.
+- Android: an update no longer installs itself when automatic updates were switched off during its download.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 

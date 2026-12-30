@@ -105,7 +105,7 @@ public sealed partial class MainPresenter
             // The end of a run also changes the status text: "off" instead of "idle" when Auto-transcribe was switched off meanwhile.
             if (ended) UpdateHeader(); else UpdateLights();
             // The start of a run stopped a waveform that was still being read: read it again, now from a copy (see LoadPeaks).
-            if (ended || started) ui.Post(() => { if (ended && listed is { } shown) StartDurationScan(shown); if (Selected is { } open && view.WavePeaks == null && HasAudio(open)) LoadPeaks(open); });
+            if (ended || started) ui.Post(() => { if (ended) StartDurationScan(); if (Selected is { } open && view.WavePeaks == null && HasAudio(open)) LoadPeaks(open); });
             if (ended) WakeWaitingAction();
             if (ended) ui.Post(StartNextRun);
             if (ended) ScheduleModelRelease();

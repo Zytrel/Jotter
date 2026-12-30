@@ -299,8 +299,8 @@ fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit) {
                 stringResource(if (state.moving) R.string.moving else if (appStorage) R.string.move_from_folder else R.string.move_to_app),
                 onClick = if (state.moving) null else { { if (appStorage) source.launch(null) else moveFrom = s.folderUri } },
             )
-            if (!appStorage) NavRow(stringResource(R.string.folder_use_app), onClick = { vm.useAppStorage() })
-            NavRow(stringResource(R.string.choose_folder), onClick = { picker.launch(null) })
+            if (!appStorage) NavRow(stringResource(R.string.folder_use_app), onClick = if (state.moving) null else { { vm.useAppStorage() } })
+            NavRow(stringResource(R.string.choose_folder), onClick = if (state.moving) null else { { picker.launch(null) } })
             NavRow(stringResource(R.string.default_file_name), sample, onClick = null)
         }
         moveFrom?.let { from ->

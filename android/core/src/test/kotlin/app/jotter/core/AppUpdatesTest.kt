@@ -121,6 +121,15 @@ class AppUpdatesTest {
         assertEquals(1, server.requestCount)
     }
 
+    @Test fun `cancelling while checking a cached app leaves it intact and does not return it for installation`(@TempDir dir: File) {
+        val data = ByteArray(200_000) { it.toByte() }
+        val release = update(data)
+        val file = File(dir, release.fileName).apply { writeBytes(data) }
+        var checks = 0
+        assertFailsWith<IOException> { AppUpdates().download(release, dir, cancelled = { ++checks >= 3 }) }
+        assertContentEquals(data, file.readBytes())
+    }
+
     @Test fun `what does not fit leaves nothing behind`(@TempDir dir: File) = MockWebServer().use { server ->
         val data = "app".toByteArray()
         fun fails(body: String, trust: Boolean = true, cancel: Boolean = false) {
