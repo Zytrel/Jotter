@@ -124,17 +124,20 @@ object LocalSpeech {
     private const val MEMORY = 1_200_000_000L   // measured: 1.05 GB
     private val lock = Any()
 
-    /** The text of a whole decoded recording; a long one is heard in pieces and read from its file as it goes. */
-    fun transcribe(context: Context, sound: PcmSource, timed: MutableList<TimedWord>? = null): String = synchronized(lock) {
+    /**
+     * The text of a whole decoded recording; a long one is heard in pieces and read from its file as it goes. [heard] gets all
+     * the text so far after each piece.
+     */
+    fun transcribe(context: Context, sound: PcmSource, timed: MutableList<TimedWord>? = null, heard: (String) -> Unit = {}): String = synchronized(lock) {
         // Loading it while memory is short could end the app, and with it the recording that runs: that one comes first.
         while (Recorder.state.value.active && !fits(context)) Thread.sleep(500)
         withModel(context) { model ->
             val text = StringBuilder()
-            var heard = 0L   // samples before the piece: the pieces follow one another without gaps
+            var samples = 0L   // samples before the piece: the pieces follow one another without gaps
             val pieces = SpeechPieces { piece ->
-                val at = (heard * 1000 / app.jotter.core.SPEECH_RATE).toInt()
-                heard += piece.size
-                model.hear(piece, timed, at).takeIf { it.isNotEmpty() }?.let { text.append(it).append(' ') }
+                val at = (samples * 1000 / app.jotter.core.SPEECH_RATE).toInt()
+                samples += piece.size
+                model.hear(piece, timed, at).takeIf { it.isNotEmpty() }?.let { text.append(it).append(' '); heard(text.toString()) }
             }
             val resampler = SpeechResampler(sound.sampleRate, sound.channels)
             sound.open().use { reader ->

@@ -12,6 +12,7 @@ import app.jotter.core.LongAudio
 import app.jotter.core.NoteNaming
 import app.jotter.core.PhantomText
 import app.jotter.core.SpeechModel
+import app.jotter.speech.DraftTranscript
 import app.jotter.speech.LocalSpeech
 
 sealed interface Outcome {
@@ -25,7 +26,10 @@ class MissingKeyException : Exception("No API key set. Open the settings and ent
 /** Transcription on the phone is chosen but the model is not downloaded. */
 class MissingModelException : Exception("The speech model is not downloaded. Open the settings to download it.")
 
-/** One recording through the pipeline, on the phone or with a cloud service: transcribe, delete if there is no speech, title, rename, write the transcript. */
+/**
+ * One recording through the pipeline, on the phone or with a cloud service: transcribe, delete if there is no speech, title,
+ * rename, write the transcript. Whoever runs it calls [DraftTranscript.end] after each recording.
+ */
 class Pipeline(private val context: android.content.Context, private val settings: JotterSettings, private val secrets: SecretStore) {
     private val endpoint = settings.endpoint(secrets, settings.provider)
     private val client by lazy { ApiClient(endpoint) }
@@ -94,7 +98,7 @@ class Pipeline(private val context: android.content.Context, private val setting
         if (!LocalSpeech.installed(context)) throw MissingModelException()
         val words = mutableListOf<app.jotter.core.TimedWord>()
         val text = AudioEditor(context, store).withSound(note) { sound ->
-            val heard = LocalSpeech.transcribe(context, sound, words)
+            val heard = LocalSpeech.transcribe(context, sound, words) { DraftTranscript.heard(note.baseName, Annotations.strip(it)) }
             // The paragraphs come after the clean-up, which makes one line of everything.
             Pauses.paragraphs(Annotations.strip(heard), words, Pauses.find(AudioAnalyzer.levels(sound)))
         }

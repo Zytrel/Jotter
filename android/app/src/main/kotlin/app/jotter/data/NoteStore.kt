@@ -7,6 +7,7 @@ import androidx.documentfile.provider.DocumentFile
 import app.jotter.core.BackupPrune
 import app.jotter.core.LocalFile
 import app.jotter.core.NoteNaming
+import app.jotter.core.NoteTrail
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDateTime
@@ -159,6 +160,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     /** Renames the recording and its transcript to [newBase]. Returns false if the provider refused. */
     fun rename(note: Note, newBase: String): Boolean {
+        trail.renamed(note.baseName, newBase)
         if (!note.audio.renameTo("$newBase.${note.extension}")) return false
         note.transcript?.renameTo("$newBase.txt")
         WatchCopies(context).renamed(treeUri, note.fileName, "$newBase.${note.extension}")
@@ -591,6 +593,9 @@ class NoteStore(private val context: Context, val treeUri: String) {
         LocalDateTime.ofInstant(Instant.ofEpochMilli(if (note.modifiedAt > 0) note.modifiedAt else System.currentTimeMillis()), ZoneId.systemDefault())
 
     companion object {
+        /** Every rename of a recording in the audio folder, by the app or the Drive sync. */
+        val trail = NoteTrail()
+
         const val BACKUP_FOLDER = "Backup"
         const val REPLACED_FOLDER = "Replaced"
         const val TRASH_FOLDER = "Recently deleted"
