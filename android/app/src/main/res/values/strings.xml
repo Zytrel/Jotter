@@ -151,7 +151,7 @@
     <string name="audio_edit_backup">Backups are off. Save a copy of the original in “Backup” for this edit so you can restore it later?</string>
     <string name="audio_edit_backup_yes">Save a copy</string>
     <string name="settings_processing">Processing</string>
-    <string name="settings_processing_summary">De-click, normalize, trim silence</string>
+    <string name="settings_processing_summary">De-click, trim silence, normalize</string>
     <string name="processing_intro">Applied automatically to new recordings. Each step can also be run on a single note: tap it below the date.</string>
     <string name="denoise_audio">Remove noise</string>
     <string name="denoise_audio_note">Turns down steady background noise such as hiss, hum or fans. Such a recording can also be normalized more strongly.</string>
@@ -414,6 +414,17 @@
     <string name="on_device_note">Speech is turned into text on the phone with Parakeet v3; no audio is sent anywhere. Titles come from the cloud service only while it is switched on below, which then gets the text.</string>
     <string name="live_preview">Live preview while recording</string>
     <string name="live_preview_note">Shows what you say, written by Android on this phone and by the speech model Parakeet once it is downloaded. One of them is enough; where both write, differences are marked. It is not saved and uses more battery.</string>
+    <string name="preview_language">Language of the live preview</string>
+    <string name="preview_language_phone">As the phone (%1$s)</string>
+    <string name="pack_installed">Android\'s language pack for %1$s is there.</string>
+    <string name="pack_missing">Android has no language pack for %1$s yet. With it the live preview writes along word by word.</string>
+    <string name="pack_loading">The language pack for %1$s is being loaded.</string>
+    <string name="pack_loading_percent">The language pack for %1$s is being loaded: %2$d %%</string>
+    <string name="pack_scheduled">Android loads the language pack for %1$s by itself. That can take a while.</string>
+    <string name="pack_unavailable">Android has no language pack for %1$s. The live preview then needs the speech model.</string>
+    <string name="pack_failed">Android could not load the language pack for %1$s. It may work in Android\'s settings for speech input.</string>
+    <string name="pack_load">Load language pack</string>
+    <string name="pack_settings">Open settings</string>
     <string name="preview_loading">Loading the speech model. The text follows in a moment.</string>
     <string name="preview_listening">Waiting for speech</string>
     <string name="preview_slow">This phone is too slow for the live preview, the text comes late. The recording is not affected.</string>

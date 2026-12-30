@@ -1,7 +1,9 @@
 package app.jotter.speech
 
+import android.app.LocaleManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Resources
 import android.media.AudioFormat
 import android.os.Build
 import android.os.Bundle
@@ -19,6 +21,7 @@ import app.jotter.core.AdtsReader
 import app.jotter.core.DraftPace
 import app.jotter.core.HeardPart
 import app.jotter.core.LiveText
+import app.jotter.core.RecognizerLanguage
 import app.jotter.core.SPEECH_RATE
 import app.jotter.core.SpeechPhrases
 import app.jotter.core.SpeechResampler
@@ -42,9 +45,13 @@ enum class PreviewNotice { Loading, Listening, Slow, NoSound, NoRecognizer, Mode
  * writes alone, see [LiveText]. Only a preview, nothing of it is saved; the transcript is made from the recording
  * afterwards. It listens to the file the recorder is writing ([LiveRecording]), so that the recording never depends on it.
  */
-class LivePreview private constructor(private val context: Context, private val language: String, private val source: File) {
+class LivePreview private constructor(private val context: Context, private val asked: String, private val source: File) {
     /** What the recording page shows. */
-    data class Shown(val parts: List<HeardPart>, val notice: PreviewNotice?)
+    data class Shown(
+        val parts: List<HeardPart>, val notice: PreviewNotice?,
+        /** Android's recognizer lacks the language: the page offers its pack, see [LanguagePack]. */
+        val packMissing: Boolean = false,
+    )
 
     @Volatile private var running = true
     @Volatile var paused = false
@@ -60,6 +67,8 @@ class LivePreview private constructor(private val context: Context, private val 
     private val text = LiveText()
     private var restarts = 0
     private var androidGone = false
+    private var language = asked        // with the region of the pack that is there
+    private var packMissing = false
 
     @Volatile private var modelAlone = true   // for the model's thread
     @Volatile private var loading = checks
@@ -83,6 +92,7 @@ class LivePreview private constructor(private val context: Context, private val 
         forModel.clear()
         forAndroid.offer(END)
         forModel.offer(END)
+        if (current === this) current = null
         recognizer?.destroy()
         recognizer = null
         pipe?.close()   // otherwise a full pipe would hold the writing thread forever
@@ -249,7 +259,9 @@ class LivePreview private constructor(private val context: Context, private val 
                 override fun onError(error: Int) {
                     Log.i(TAG, "Preview: Android's recognizer stopped with error $error")
                     // Trying again does not bring a language pack.
-                    again(forGood = error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+                    val lacks = error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
+                    if (lacks && open.get()) askForPack()
+                    again(forGood = lacks)
                 }
                 override fun onReadyForSpeech(params: Bundle?) {}
                 override fun onBeginningOfSpeech() {}
@@ -271,6 +283,29 @@ class LivePreview private constructor(private val context: Context, private val 
             androidGone = true
             show()
         }
+    }
+
+    /** Android's recognizer lacks the language. It may have it for another region; otherwise the recording page offers the pack. */
+    @RequiresApi(33)
+    private fun askForPack() {
+        packMissing = true
+        val tried = language
+        LanguagePack.check(context, asked) { pack ->
+            if (running && pack.state == LanguagePack.State.Installed && pack.heard != tried) arrived(pack.heard)
+        }
+    }
+
+    /** Main thread. The pack for the language is there now: Android's recognizer writes along from here on. */
+    @RequiresApi(33)
+    private fun arrived(tag: String) {
+        if (!running || !androidGone) return
+        language = tag
+        packMissing = false
+        androidGone = false
+        restarts = 0
+        forAndroid.clear()   // what was said before is written already
+        listen()
+        show()
     }
 
     private fun feed(out: OutputStream, wanted: () -> Boolean) {
@@ -298,7 +333,7 @@ class LivePreview private constructor(private val context: Context, private val 
             // Android's recognizer may also stay silent without giving a reason.
             androidGone || spoken >= SPOKEN_PARTS -> if (modelFailed) PreviewNotice.ModelFailed else PreviewNotice.NoRecognizer
             else -> PreviewNotice.Listening
-        })
+        }, packMissing)
     }
 
     companion object {
@@ -314,7 +349,7 @@ class LivePreview private constructor(private val context: Context, private val 
         /** What to show; null while there is no preview. */
         val state = MutableStateFlow<Shown?>(null)
 
-        private fun androidHears(context: Context) = Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+        fun androidHears(context: Context) = Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
 
         /** Whether this phone can do it, if need be after the download of the speech model. */
         fun available(context: Context) = LocalSpeech.supported || androidHears(context)
@@ -322,14 +357,23 @@ class LivePreview private constructor(private val context: Context, private val 
         /** Whether anything on this phone can write along now. */
         fun ready(context: Context) = LocalSpeech.installed(context) || androidHears(context)
 
-        /** On the main thread. [language]: "auto" or an ISO 639-1 code. [source]: the recording being made, an ADTS stream. */
+        /** The preview of the recording that runs. Main thread. */
+        private var current: LivePreview? = null
+
+        /** Main thread: Android has loaded the language pack [tag]. */
+        @RequiresApi(33)
+        fun packArrived(tag: String) { current?.let { if (it.asked == tag) it.arrived(tag) } }
+
+        /** The language of the phone, not the one chosen for this app: people speak that of the phone. */
+        fun languageTag(context: Context, setting: String): String {
+            val phone = if (Build.VERSION.SDK_INT >= 33) context.getSystemService(LocaleManager::class.java).systemLocales[0]
+            else Resources.getSystem().configuration.locales[0]
+            return RecognizerLanguage.tag(setting, phone ?: Locale.getDefault())
+        }
+
+        /** On the main thread. [language]: "auto" (that of the phone) or an ISO 639-1 code. [source]: the recording being made, an ADTS stream. */
         fun start(context: Context, language: String, source: File): LivePreview {
-            val tag = when (language) {
-                "de" -> "de-DE"
-                "en" -> "en-US"
-                else -> Locale.getDefault().toLanguageTag()
-            }
-            return LivePreview(context.applicationContext, tag, source).also { it.start() }
+            return LivePreview(context.applicationContext, languageTag(context, language), source).also { current = it; it.start() }
         }
     }
 }

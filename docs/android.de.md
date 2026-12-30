@@ -24,7 +24,7 @@ Die Bilder zeigen erfundene Demo-Notizen im Stil **Modern**. Die App startet im 
 - Der Player hat eine nach Lautstärke eingefärbte Wellenform (Abspielen, 5 Sekunden zurück und vor, Tempo). Längere Sprechpausen (ab 1,5 s) sind blau hinterlegt.
 - Beim Abspielen ist die gerade gehörte Textstelle im Transkript markiert. Genau ist die Markierung bei Transkripten vom Handy; sonst wird die Stelle geschätzt.
 - Stern, Neu transkribieren, Teilen (Titel und Transkript als Text, die Audiodatei oder beides; die zuletzt benutzte App steht oben), Info und Löschen sitzen oben. Modern lässt dort den Stern und legt den Rest unter **Mehr**.
-- Für `.m4a`-Aufnahmen: **Klicks filtern** (kurze, dumpfe Stöße wie der Aufnahmeknopf), **Rauschen entfernen** (gleichmäßiges Rauschen, Brummen oder Lüfter), **Lautstärke normalisieren** und **Stille kürzen**. Wurde das Original gesichert, macht **Originalaufnahme wiederherstellen** alles rückgängig. Jeder Schritt kann auch von selbst für neue Aufnahmen laufen (Einstellungen, Verarbeitung).
+- Für `.m4a`-Aufnahmen: **Rauschen entfernen** (gleichmäßiges Rauschen, Brummen oder Lüfter), **Klicks filtern** (kurze, dumpfe Stöße wie der Aufnahmeknopf), **Stille kürzen** und **Lautstärke normalisieren**. Wurde das Original gesichert, macht **Originalaufnahme wiederherstellen** alles rückgängig. Jeder Schritt kann auch von selbst für neue Aufnahmen laufen (Einstellungen, Verarbeitung).
 
 ### Speicher und Dateien
 
@@ -45,7 +45,7 @@ Die Bilder zeigen erfundene Demo-Notizen im Stil **Modern**. Die App startet im 
 ## Auf dem Handy
 
 - **Auf diesem Handy transkribieren** (Einstellungen, Transkription; 64-Bit-Handys): NVIDIA Parakeet v3 über sherpa-onnx. Es wird kein Audio verschickt. Ist zusätzlich der Online-Dienst eingeschaltet, geht nur der Text an den Titel-Anbieter. Das Modell (etwa 670 MB) wird auf Wunsch aus einem festen Stand bei Hugging Face geladen und per SHA-256 geprüft.
-- **Live-Vorschau beim Aufnehmen** (braucht das Sprachmodell oder Android 13 mit Spracherkennung auf dem Gerät): Android schreibt mit, Parakeet prüft jeden Satz, Abweichungen sind markiert. Hört Android nichts, meist weil sein Sprachpaket fehlt, schreibt Parakeet allein. Die Vorschau wird nicht gespeichert; das Transkript entsteht danach aus der Aufnahme. Sie liest in der Datei mit, die der Rekorder schreibt (manche Handys geben einem zweiten Mikrofon-Zugriff nur Stille): Eine solche Aufnahme entsteht als ADTS-Strom und kommt am Ende ohne neues Kodieren in eine `.m4a`.
+- **Live-Vorschau beim Aufnehmen** (braucht das Sprachmodell oder Android 13 mit Spracherkennung auf dem Gerät): Android schreibt mit, Parakeet prüft jeden Satz, Abweichungen sind markiert. Hört Android nichts, meist weil sein Sprachpaket fehlt, schreibt Parakeet allein. Die Sprache dafür steht unter dem Schalter (sonst gilt die des Handys); fehlt ihr Sprachpaket, bietet Jotter dort und beim Aufnehmen an, es von Android laden zu lassen. Die Vorschau wird nicht gespeichert; das Transkript entsteht danach aus der Aufnahme. Sie liest in der Datei mit, die der Rekorder schreibt (manche Handys geben einem zweiten Mikrofon-Zugriff nur Stille): Eine solche Aufnahme entsteht als ADTS-Strom und kommt am Ende ohne neues Kodieren in eine `.m4a`.
 
 Noch nicht: Titel von einem Modell auf dem Handy (ohne Online-Dienst entstehen sie nach einer einfachen Regel).
 

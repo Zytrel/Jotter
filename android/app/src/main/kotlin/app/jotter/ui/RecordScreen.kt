@@ -43,6 +43,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import app.jotter.speech.LivePreview
+import app.jotter.speech.LanguagePack
 import app.jotter.speech.PreviewNotice
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -293,7 +294,11 @@ private fun LivePreviewText(modifier: Modifier) {
             }
         }
         if (parts.isNotEmpty()) Text(text, Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scroll), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-        if (notice != null) Text(
+        val pack by LanguagePack.pack.collectAsState()
+        val offered = pack?.takeIf { shown?.packMissing == true && it.state != LanguagePack.State.Installed && it.state != LanguagePack.State.Unavailable }
+        if (offered != null) LanguagePackLine(offered, Modifier.padding(top = if (parts.isEmpty()) 0.dp else 8.dp), centered = true)
+        // Why there is no text is said by the line about the pack then.
+        if (notice != null && !(offered != null && notice == PreviewNotice.NoRecognizer)) Text(
             stringResource(
                 when (notice) {
                     PreviewNotice.Loading -> R.string.preview_loading

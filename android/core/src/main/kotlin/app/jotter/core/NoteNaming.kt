@@ -128,6 +128,9 @@ object NoteNaming {
         return now.filter { recordingKey(it) == key }.singleOrNull()?.takeIf { it !in before }
     }
 
+    /** A recording listed as [listed] got a title of its own since, by hand or on another device: that one stays. */
+    fun titledSince(listed: String, now: String): Boolean = now != listed && isAlreadyNamed(now)
+
     /** The title of a named note ("2026-12-03 0505 (2) - Title" gives "Title"); the whole name if it has no date part. */
     fun titleOf(nameWithoutExtension: String): String =
         titlePart.find(nameWithoutExtension)?.groupValues?.get(1) ?: nameWithoutExtension

@@ -93,6 +93,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import android.os.Build
+import androidx.annotation.RequiresApi
+import app.jotter.speech.LanguagePack
+import java.util.Locale
+import kotlinx.coroutines.delay
 import app.jotter.MainViewModel
 import app.jotter.R
 import androidx.compose.foundation.background
@@ -238,10 +243,10 @@ fun ProcessingSettings(state: UiState, vm: MainViewModel) {
     val s = state.settings
     Page {
         Note(R.string.processing_intro)
-        SwitchRow(stringResource(R.string.declick_audio), s.declickAudio, stringResource(R.string.declick_audio_note)) { v -> vm.updateSettings { it.copy(declickAudio = v) } }
         SwitchRow(stringResource(R.string.denoise_audio), s.denoiseAudio, stringResource(R.string.denoise_audio_note)) { v -> vm.updateSettings { it.copy(denoiseAudio = v) } }
-        SwitchRow(stringResource(R.string.normalize_audio), s.normalizeAudio, stringResource(R.string.normalize_audio_note)) { v -> vm.updateSettings { it.copy(normalizeAudio = v) } }
+        SwitchRow(stringResource(R.string.declick_audio), s.declickAudio, stringResource(R.string.declick_audio_note)) { v -> vm.updateSettings { it.copy(declickAudio = v) } }
         SwitchRow(stringResource(R.string.trim_silence), s.trimSilence, stringResource(R.string.trim_silence_note)) { v -> vm.updateSettings { it.copy(trimSilence = v) } }
+        SwitchRow(stringResource(R.string.normalize_audio), s.normalizeAudio, stringResource(R.string.normalize_audio_note)) { v -> vm.updateSettings { it.copy(normalizeAudio = v) } }
         Separator()
         if (s.backupOriginals) Note(R.string.processing_backup_note)
         else Text(stringResource(R.string.processing_backup_off), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -550,6 +555,7 @@ private fun OnPhoneSettings(state: UiState, vm: MainViewModel) {
         }
         if (LivePreview.available(context)) {
             SwitchRow(stringResource(R.string.live_preview), s.livePreview, stringResource(R.string.live_preview_note)) { v -> vm.updateSettings { it.copy(livePreview = v) } }
+            if (s.livePreview && Build.VERSION.SDK_INT >= 33 && LivePreview.androidHears(context)) PreviewLanguage(s.previewLanguage) { code -> vm.updateSettings { it.copy(previewLanguage = code) } }
         }
     }
     if (confirmDelete) {
@@ -561,6 +567,25 @@ private fun OnPhoneSettings(state: UiState, vm: MainViewModel) {
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+}
+
+/** In which language Android's recognizer writes the live preview, and its pack for that. (The speech model finds the language itself.) */
+@RequiresApi(33)
+@Composable
+private fun PreviewLanguage(setting: String, onSelect: (String) -> Unit) {
+    val context = LocalContext.current
+    val phone = remember { LivePreview.languageTag(context, "auto") }
+    val name = Locale.forLanguageTag(phone).getDisplayLanguage(LocalConfiguration.current.locales[0])
+    Choice(
+        stringResource(R.string.preview_language), setting,
+        listOf("auto" to stringResource(R.string.preview_language_phone, name), "en" to languageName("en"), "de" to languageName("de")),
+        onSelect = onSelect,
+    )
+    val tag = remember(setting) { LivePreview.languageTag(context, setting) }
+    val pack by LanguagePack.pack.collectAsState()
+    // Again and again: a pack that Android loads by itself, or that was loaded in its settings, arrives without a word.
+    LaunchedEffect(tag) { while (true) { LanguagePack.check(context, tag); delay(5000) } }
+    pack?.takeIf { it.tag == tag }?.let { LanguagePackLine(it) }
 }
 
 /** Google Drive sync, a page of its own. */

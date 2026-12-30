@@ -6,6 +6,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
+import android.util.Log
 import app.jotter.core.PeakStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,8 @@ class AudioPlayer(
     private val takeFocus: () -> Boolean = { false },
     /** Where the waveforms are remembered, so a recording is decoded for its outline once and not at every opening. */
     private val peakStore: PeakStore? = null,
+    /** Where the audio of the note with this key is now, null when it is gone: for opening it again (see [reopen]). */
+    private val find: (String) -> Uri? = { null },
     private val onError: (String) -> Unit,
 ) {
     private var focus: AudioFocusRequest? = null
@@ -46,19 +49,16 @@ class AudioPlayer(
     private val _state = MutableStateFlow(PlayerState())
     val state = _state.asStateFlow()
 
+    /** The version of the audio that is loaded, as given to [load]. */
+    var stamp: String? = null
+        private set
+
     /** [stamp] tells one version of the audio from another (see [PeakStore]); null: the waveform is not remembered. */
     fun load(key: String, title: String, uri: Uri, start: Boolean, stamp: String? = null) {
         release()
         try {
-            val next = MediaPlayer()
-            player = next
-            next.setDataSource(context, uri)
-            next.setOnCompletionListener {
-                ticker?.cancel()
-                abandonFocus()
-                _state.update { it.copy(playing = false, positionMs = it.durationMs) }
-            }
-            next.prepare()
+            this.stamp = stamp
+            val next = open(uri)
             _state.update { it.copy(key = key, title = title, durationMs = next.duration.coerceAtLeast(0)) }
             if (start) resume()
             peaksJob = scope.launch {
@@ -66,12 +66,68 @@ class AudioPlayer(
                     stamp?.let { peakStore?.read(it, PEAK_SLICES) }
                         ?: Peaks.of(context, uri, PEAK_SLICES)?.also { measured -> if (stamp != null) peakStore?.write(stamp, measured) }
                 }
-                _state.update { if (it.key == key) it.copy(peaks = peaks) else it }
+                _state.update { it.copy(peaks = peaks) }   // another recording would have ended this job; this one may have a new name by now
             }
         } catch (e: Exception) {
             release()
             onError(e.message ?: e.javaClass.simpleName)
         }
+    }
+
+    private fun open(uri: Uri): MediaPlayer {
+        val next = MediaPlayer()
+        player = next
+        next.setDataSource(context, uri)
+        next.setOnCompletionListener {
+            ticker?.cancel()
+            abandonFocus()
+            _state.update { it.copy(playing = false, positionMs = it.durationMs) }
+        }
+        // The media service died, or the file was written anew under the player: this player is of no use any more. The note
+        // stays loaded where it is, and the next tap on play opens it again.
+        next.setOnErrorListener { _, what, extra ->
+            Log.w(TAG, "The player stopped with error $what, $extra")
+            if (player === next) letGo()
+            true
+        }
+        next.prepare()
+        return next
+    }
+
+    /** Without a player, but still showing the note. */
+    private fun letGo() {
+        ticker?.cancel()
+        abandonFocus()
+        player?.release()
+        player = null
+        _state.update { it.copy(playing = false) }
+    }
+
+    /** A new player for the note that is shown, at the place where the last one stopped. */
+    private fun reopen(): MediaPlayer? {
+        val now = _state.value
+        val key = now.key ?: return null
+        letGo()
+        try {
+            val next = open(find(key) ?: error("The recording is gone"))
+            _state.update { it.copy(durationMs = next.duration.coerceAtLeast(0)) }
+            if (now.positionMs < now.durationMs) seekTo(now.positionMs)   // at the end: from the start, as ever
+            return next
+        } catch (e: Exception) {
+            letGo()
+            onError(e.message ?: e.javaClass.simpleName)
+            return null
+        }
+    }
+
+    /** The audio of the loaded note was written anew (processed, or another version from Drive): goes on with that. */
+    fun replaced(uri: Uri, stamp: String) {
+        val now = _state.value
+        val key = now.key ?: return
+        load(key, now.title, uri, start = false, stamp = stamp)
+        if (_state.value.key == null) return
+        if (now.positionMs < now.durationMs) seekTo(now.positionMs)
+        if (now.playing) resume()
     }
 
     fun toggle() {
@@ -96,13 +152,17 @@ class AudioPlayer(
     }
 
     private fun resume() {
-        val p = player ?: return
+        var p = player ?: reopen() ?: return
         requestFocus()
-        // A player that ran into an error (the media service died, the file became unreadable) refuses to start by throwing.
-        try { p.start() } catch (e: IllegalStateException) {
-            release()
-            onError(e.message ?: e.javaClass.simpleName)
-            return
+        // A player that ran into an error refuses to start by throwing: once more with a new one.
+        try { p.start() } catch (_: IllegalStateException) {
+            p = reopen() ?: return
+            requestFocus()
+            try { p.start() } catch (e: IllegalStateException) {
+                letGo()
+                onError(e.message ?: e.javaClass.simpleName)
+                return
+            }
         }
         // Setting the speed of a paused player would start it, so it is applied only here and while playing.
         applySpeed(p)
@@ -110,7 +170,8 @@ class AudioPlayer(
         ticker?.cancel()
         ticker = scope.launch {
             while (isActive) {
-                _state.update { it.copy(positionMs = p.currentPosition) }
+                val now = runCatching { p.currentPosition }.getOrNull() ?: break   // a player in its error state
+                _state.update { it.copy(positionMs = now) }
                 delay(200)
             }
         }
@@ -120,14 +181,14 @@ class AudioPlayer(
         val p = player ?: return
         ticker?.cancel()
         abandonFocus()
-        if (p.isPlaying) p.pause()
-        _state.update { it.copy(playing = false, positionMs = p.currentPosition) }
+        val now = runCatching { if (p.isPlaying) p.pause(); p.currentPosition }.getOrNull()   // null: a player in its error state
+        _state.update { it.copy(playing = false, positionMs = now ?: it.positionMs) }
     }
 
     fun seekTo(ms: Int) {
-        val p = player ?: return
+        val p = player
         val target = ms.coerceIn(0, _state.value.durationMs)
-        try { p.seekTo(target.toLong(), MediaPlayer.SEEK_CLOSEST) } catch (e: IllegalStateException) { return }   // a player in its error state
+        try { p?.seekTo(target.toLong(), MediaPlayer.SEEK_CLOSEST) } catch (e: IllegalStateException) { return }   // a player in its error state
         _state.update { it.copy(positionMs = target) }
     }
 
@@ -135,7 +196,7 @@ class AudioPlayer(
 
     fun setSpeed(next: Float) {
         _state.update { it.copy(speed = next) }
-        player?.let { if (it.isPlaying) applySpeed(it) }
+        player?.let { if (_state.value.playing) applySpeed(it) }
     }
 
     private fun applySpeed(p: MediaPlayer) {
@@ -153,11 +214,13 @@ class AudioPlayer(
         abandonFocus()
         player?.release()
         player = null
+        stamp = null
         _state.update { PlayerState(speed = it.speed) }
     }
 
     companion object {
         val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
         private const val PEAK_SLICES = 400
+        private const val TAG = "JotterPlayer"
     }
 }

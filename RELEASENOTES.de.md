@@ -15,7 +15,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Wische eine Aufnahme in der Liste nach links, um sie zu löschen, oder nach rechts, um ihren Stern zu setzen oder zu entfernen.
 - Android: Ein zweiter Stil „Modern“ neben dem gewohnten „Classic“ (Einstellungen, Erweitert, Stil): Karten in der Liste mit Textanfang, Filter-Chips, große Knöpfe beim Aufnehmen.
 - Android: Transkription auf dem Handy mit Parakeet v3 (Einstellungen, Transkription), nach einem Download von etwa 670 MB.
-- Android: Auf Wunsch eine Live-Vorschau des Gesagten beim Aufnehmen.
+- Android: Auf Wunsch eine Live-Vorschau des Gesagten beim Aufnehmen. Ihre Sprache ist wählbar, und Jotter kann das Sprachpaket dafür von Android laden lassen.
 - Android: Mit dem Sprachmodell auf dem Handy erscheint der Text einer längeren Aufnahme schon während der Transkription in der geöffneten Notiz.
 - Android: Audiodateien lassen sich mit dem Knopf über der Liste hinzufügen oder aus anderen Apps an Jotter teilen.
 - Android: Beim Abspielen ist die Textstelle im Transkript markiert.
@@ -57,12 +57,14 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Die Live-Vorschau läuft auch auf Handys, die das Mikrofon nur einmal hergeben.
 - Android: Eine geöffnete Notiz kehrt zur Liste zurück, wenn ihre Aufnahme anderswo gelöscht wurde, und bleibt offen, wenn sie nur einen neuen Namen bekommt.
 - Android: Ein fertiges Transkript erscheint von selbst in der geöffneten Notiz.
+- Android: Eine Aufnahme lässt sich umbenennen, während sie transkribiert wird: Sie bekommt ihr Transkript und behält deinen Titel.
 - Android: Die Liste beendet die App nicht mehr, wenn zwei Aufnahmen gleich heißen und sich nur im Dateityp unterscheiden, zum Beispiel .m4a und .mp3.
 - Android: Arbeitsdateien, die übrig bleiben, wenn Android Jotter mitten in der Arbeit beendet, belegen keinen Platz mehr.
 - Windows: Ein automatisches Update wartet, wenn während seines Downloads eine Transkription begonnen hat.
 - Android: Beim Verschieben in die App, Löschen und Wiederherstellen behält jede Aufnahme ihr eigenes Transkript, auch wenn zwei gleich heißen.
 - Windows: Eine neue lange Aufnahme erscheint auch bei eingeschaltetem Filter „>2m“ in der Liste.
 - Android: Ein Update installiert sich nicht mehr von selbst, wenn automatische Updates während des Downloads ausgeschaltet wurden.
+- Android: Eine geöffnete Aufnahme lässt sich weiter abspielen, wenn sie inzwischen bearbeitet oder transkribiert wurde.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 

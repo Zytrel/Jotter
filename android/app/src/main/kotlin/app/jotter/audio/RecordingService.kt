@@ -128,7 +128,7 @@ class RecordingService : Service() {
             Recorder.state.value = RecorderState(active = true, startedAt = System.currentTimeMillis())
             tick()
             // Extra to the recording: whatever goes wrong with it, the recording runs on.
-            if (settings.livePreview) preview = runCatching { LivePreview.start(this, settings.language, file!!) }.getOrNull()
+            if (settings.livePreview) preview = runCatching { LivePreview.start(this, settings.previewLanguage, file!!) }.getOrNull()
         } catch (e: Exception) {
             Log.w(TAG, "Cannot start recording: ${e.message}")
             Recorder.failed.value = true
