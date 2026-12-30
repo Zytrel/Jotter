@@ -106,7 +106,7 @@ def pictures(k):
 def tile(k):
     look(k)
     adb("input keyevent 3"); time.sleep(2)
-    surface("show-tile", "--ei index 0"); time.sleep(6)
+    print("SURFACE", adb("am broadcast -a com.google.android.wearable.app.DEBUG_SYSUI --es operation show-tile --ei index 0", check=False).decode()[-150:].replace("\n", " "), flush=True); time.sleep(7)
     shot(f"{k}-8-tile")
     b = [b for t, d, b in nodes() if "Aufnehmen" in (t, d)]
     print("CASE tile", k, b, flush=True)
@@ -163,12 +163,18 @@ try:
             private(f"files/notes/{i}.text", json.dumps({"title": title, "text": "Im Frühjahr will ich das Hochbeet neu aufbauen.", "star": star}).encode())
         private(f"files/notes/{i}." + ("sent" if sent else "json"), json.dumps(meta).encode())
         private(f"files/notes/{i}.m4a", open("/tmp/n.m4a", "rb").read())
-    for k in CASES:
-        pictures(k)
-    probe()
+    for k in ("classic", "modern", "blue-modern", "cream-classic"):
+        look(k); start(); tap("Menü"); tap("Aufnahmen")
+        adb("input swipe 192 300 192 90 600"); time.sleep(2); shot(f"{k}-5b-list")
+        adb("input swipe 192 300 192 90 600"); time.sleep(2); shot(f"{k}-5c-list")
     surface("add-tile", f"--ecn component {APP}/app.jotter.wear.RecordTileService"); time.sleep(8)
     for k in ("classic", "modern", "blue-classic", "blue-modern", "cream-classic"):
         tile(k)
+    # A new look while the tile is on screen.
+    look("classic"); adb("input keyevent 3"); time.sleep(2)
+    adb("am broadcast -a com.google.android.wearable.app.DEBUG_SYSUI --es operation show-tile --ei index 0"); time.sleep(6); shot("live-1")
+    for k in ("cream-modern", "blue-classic"):
+        adb(f"am broadcast -a app.jotter.wear.PROBE -n {APP}/.wear.LookProbe --es look " + base64.b64encode(CASES[k].encode()).decode()); time.sleep(8); shot(f"live-{k}")
     print("CASE tile log", adb("logcat -d -s Tiles TileService ProtoLayout TilesResources AndroidRuntime", check=False).decode()[-2500:])
 finally:
     for f in sorted(os.listdir(OUT)):
