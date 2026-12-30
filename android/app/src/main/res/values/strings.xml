@@ -311,6 +311,7 @@
     <string name="error_edit_audio">Could not edit the recording: %1$s</string>
     <string name="error_save_transcript">Could not save the transcript: %1$s</string>
     <string name="error_rename_refused">The storage provider refused to rename the file.</string>
+    <string name="retranscribe_changed">The recording or its text changed meanwhile. The transcript was not replaced.</string>
     <string name="error_delete">Could not delete the recording: %1$s</string>
     <string name="error_folder_read">The audio folder could not be read. Refresh the list to try again.</string>
     <string name="error_trash_read">The deleted recordings could not be loaded. Please open this page again.</string>
@@ -564,6 +565,8 @@
     <string name="watch_update_file">From file…</string>
     <string name="watch_update_sending">Sending to the watch… %1$d%%</string>
     <string name="watch_update_sent">Sent. Waiting for the watch…</string>
+    <string name="watch_update_timeout">Transfer stalled. Check the connection to the watch and try again.</string>
+    <string name="watch_update_no_reply">No confirmation from the watch. Check the version on the watch before trying again.</string>
     <string name="watch_update_waiting">%1$s is on the watch. It will be installed once nothing is recorded there and all recordings are sent.</string>
     <string name="watch_update_ask">%1$s is on the watch. Tap the update there, in the Jotter menu.</string>
     <string name="watch_update_blocked">The watch does not allow Jotter to install the update.</string>

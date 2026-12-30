@@ -128,12 +128,14 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                     var failure: CloudFailure? = null
                     val outage = OutageWatch()
                     var away = false   // the service cannot be reached: what goes there waits for the retry
+                    var changed = false   // a recording got new audio meanwhile: it gets its transcript in the next run
                     LocalSpeech.keepLoaded {
                         for (note in pending) {
                             if (away && pipeline.route(note) == SpeechRoute.Cloud) continue
                             val why = try {
                                 val outcome = pipeline.process(store, note, allowDeleteWithoutSpeech = !note.named, renameToTitle = !note.named)
                                 if (outcome is Outcome.Renamed && outcome.newBase != outcome.oldBase) unread.rename(outcome.oldBase, outcome.newBase)
+                                if (outcome is Outcome.Changed && outcome.open) changed = true
                                 if (!pipeline.onPhone) cloudWorks(app)
                                 null
                             } catch (e: CancellationException) {
@@ -149,6 +151,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                         }
                     }
                     failure?.let { retryLater(app, it, fromRetry = isRetry) }
+                    if (changed) enqueue(app, needsNetwork = false)
                     unread.sync(settings.folderUri, store.list().map { it.baseName })
                 }
             }

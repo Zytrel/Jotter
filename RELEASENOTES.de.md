@@ -78,6 +78,8 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: In den Einstellungen hat das Feld für ein Modell beim Tippen nur noch einen Rahmen, keinen zweiten mehr im Inneren.
 - Android: „Zuletzt gelöscht“, der Filter „>2m“ und ein neues Listen-Widget zeigen „Wird geladen …“, solange sie noch lesen, und nicht mehr, dass es keine Aufnahmen gibt.
 - Android: Lässt sich der Audio-Ordner gerade nicht lesen, bleibt die Liste stehen und eine Zeile sagt es; es sieht nicht mehr so aus, als gäbe es keine Aufnahmen.
+- Windows und Android: Audioverarbeitung und Transkripte, die spät fertig werden, landen nicht mehr in einer Aufnahme oder einem Text, der sich inzwischen geändert hat.
+- Android: Lehnt der Speicher einen neuen Namen ab, behalten Aufnahme und Transkript gemeinsam den alten.
 - Windows: Beim Filter „>2m“ steht in der Liste „Wird geladen …“, solange die Längen noch gelesen werden, und nicht mehr „Keine Notizen gefunden“.
 
 ## 1.2.1-Alpha2 (2026-12-26)

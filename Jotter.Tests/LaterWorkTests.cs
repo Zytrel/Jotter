@@ -45,6 +45,62 @@ public sealed class LaterWorkTests : IDisposable
         Assert.False(Assert.Single(later.Take(Notes)).NewTitle);
     }
 
+    [Fact] public void Identical_size_and_time_do_not_mix_up_edits_and_titles()
+    {
+        var one = Recording("One");
+        var two = Recording("Two");
+        File.SetLastWriteTimeUtc(two, File.GetLastWriteTimeUtc(one));
+        var later = new LaterWork(ListFile);
+        later.Add(one, edits: true, simpleTitle: false);
+        later.Add(two, edits: false, simpleTitle: false, cloudTitle: true);
+
+        var work = new LaterWork(ListFile).Take(Notes);
+        Assert.Equal(2, work.Count);
+        Assert.Equal(one, Assert.Single(work, w => w.Entry.Edits).AudioPath);
+        Assert.Equal(two, Assert.Single(work, w => w.NewTitle).AudioPath);
+    }
+
+    [Fact] public void A_missing_recording_does_not_pass_its_edits_to_the_other_queued_note()
+    {
+        var one = Recording("One");
+        var two = Recording("Two");
+        File.SetLastWriteTimeUtc(two, File.GetLastWriteTimeUtc(one));
+        var later = new LaterWork(ListFile);
+        later.Add(two, edits: false, simpleTitle: false, cloudTitle: true, waits: true);
+        later.Add(one, edits: true, simpleTitle: false);
+        File.Delete(one);
+        Assert.Empty(later.Take(Notes));
+        later.Opened();
+        Assert.True(Assert.Single(later.Take(Notes)).NewTitle);
+    }
+
+    [Fact] public void A_cloud_title_survives_an_audio_edit_even_if_another_file_has_the_old_stamp()
+    {
+        var one = Recording("One");
+        var two = Recording("Two");
+        File.SetLastWriteTimeUtc(two, File.GetLastWriteTimeUtc(one));
+        var later = new LaterWork(ListFile);
+        later.Add(one, edits: false, simpleTitle: false, cloudTitle: true);
+        File.AppendAllText(one, " edited");
+        Assert.Equal(one, Assert.Single(later.Take(Notes)).AudioPath);
+    }
+
+    [Fact] public void A_rename_keeps_the_edits_but_a_different_recording_does_not_inherit_them()
+    {
+        var one = Recording("2026-12-03 0505 - One");
+        var later = new LaterWork(ListFile);
+        later.Add(one, edits: true, simpleTitle: true);
+        var mine = Path.Combine(Notes, "2026-12-03 0505 - Mine.m4a");
+        File.Move(one, mine);
+        var work = Assert.Single(later.Take(Notes));
+        Assert.False(work.NewTitle);
+        Assert.True(work.CanFinish(mine));
+        File.Move(mine, Path.Combine(Notes, "2026-12-03 0506 - Two.m4a"));
+        Assert.Empty(later.Take(Notes));
+        File.WriteAllText(mine, "replacement");
+        Assert.False(work.CanFinish(mine));
+    }
+
     [Fact] public void A_list_of_the_version_before_is_still_read()
     {
         var f = new FileInfo(Recording("One"));

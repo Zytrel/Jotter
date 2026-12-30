@@ -11,21 +11,21 @@ class NoteTrailTest {
 
     @Test fun a_note_that_is_still_there_keeps_its_name() {
         val trail = NoteTrail()
-        trail.renamed("2026-12-03 0505", "2026-12-03 0505 - Refused")   // the rename failed
+        trail.rename("", "2026-12-03 0505", "2026-12-03 0505 - Refused") { false }
         assertEquals("2026-12-03 0505", trail.find("2026-12-03 0505", before, before))
     }
 
     @Test fun a_renamed_note_is_followed_over_several_names() {
         val trail = NoteTrail()
-        trail.renamed("Interview", "2026-12-05 0900 - Interview")
-        trail.renamed("2026-12-05 0900 - Interview", "2026-12-05 0900 - Talk")
+        trail.rename("", "Interview", "2026-12-05 0900 - Interview") { true }
+        trail.rename("", "2026-12-05 0900 - Interview", "2026-12-05 0900 - Talk") { true }
         assertEquals("2026-12-05 0900 - Talk", trail.find("Interview", before, listOf("2026-12-05 0900 - Talk")))
         assertNull(trail.find("Interview", before, listOf("2026-12-04 1830 - Buy milk")))
     }
 
     @Test fun a_note_renamed_before_anyone_looked_is_followed_too() {
         val trail = NoteTrail()
-        trail.renamed("2026-12-03 0505", "2026-12-03 0505 - Dentist")
+        trail.rename("", "2026-12-03 0505", "2026-12-03 0505 - Dentist") { true }
         assertEquals("2026-12-03 0505 - Dentist", trail.find("2026-12-03 0505", emptyList(), listOf("2026-12-03 0505 - Dentist")))
     }
 
@@ -38,9 +38,32 @@ class NoteTrailTest {
 
     @Test fun names_that_go_in_a_circle_end() {
         val trail = NoteTrail()
-        trail.renamed("a", "b")
-        trail.renamed("b", "a")
+        trail.rename("", "a", "b") { true }
+        trail.rename("", "b", "a") { true }
         assertNull(trail.find("a", listOf("a"), listOf("c")))
+    }
+
+    @Test fun a_refused_move_another_folder_and_an_existing_target_do_not_redirect_a_note() {
+        val trail = NoteTrail()
+        val now = listOf("Draft")
+        trail.rename("A", "Interview", "Draft") { false }
+        assertNull(trail.find("Interview", before, now, "A"))
+        trail.rename("A", "Interview", "Draft") { true }
+        assertEquals("Draft", trail.find("Interview", before, now, "A"))
+        assertNull(trail.find("Interview", before, now, "B"))
+        assertNull(trail.find("Interview", before + "Draft", now, "A"))
+    }
+
+    @Test fun slow_work_can_follow_a_rename_but_must_leave_changed_files_alone() {
+        val heard = NoteTrail.Version("Interview", 300, 10, "")
+        val renamed = heard.copy(name = "Talk", modified = 11)
+        assertTrue(heard.canCommit(renamed))
+        assertFalse(heard.canCommit(renamed.copy(size = 400)))
+        assertFalse(heard.canCommit(heard.copy(modified = 11)))
+        val written = heard.copy(transcript = "11-42")
+        assertTrue(heard.sameAudio(written))
+        assertFalse(heard.canCommit(written))
+        assertFalse(written.canCommit(written.copy(transcript = "12-42")))
     }
 
     @Test fun a_rename_nobody_told_about_is_known_by_date_time_and_counter() {

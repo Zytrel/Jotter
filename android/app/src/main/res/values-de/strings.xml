@@ -310,6 +310,7 @@
     <string name="error_edit_audio">Die Aufnahme konnte nicht bearbeitet werden: %1$s</string>
     <string name="error_save_transcript">Das Transkript konnte nicht gespeichert werden: %1$s</string>
     <string name="error_rename_refused">Der Speicheranbieter hat das Umbenennen der Datei abgelehnt.</string>
+    <string name="retranscribe_changed">Die Aufnahme oder ihr Text hat sich inzwischen geändert. Das Transkript wurde nicht ersetzt.</string>
     <string name="error_delete">Die Aufnahme konnte nicht gelöscht werden: %1$s</string>
     <string name="error_folder_read">Der Audio-Ordner konnte nicht gelesen werden. Aktualisiere die Liste, um es erneut zu versuchen.</string>
     <string name="error_trash_read">Die gelöschten Aufnahmen konnten nicht geladen werden. Bitte öffne die Seite erneut.</string>
@@ -562,6 +563,8 @@
     <string name="watch_update_file">Aus Datei…</string>
     <string name="watch_update_sending">Sende an die Uhr… %1$d %%</string>
     <string name="watch_update_sent">Gesendet. Warte auf die Uhr…</string>
+    <string name="watch_update_timeout">Die Übertragung stockt. Prüfe die Verbindung zur Uhr und versuche es erneut.</string>
+    <string name="watch_update_no_reply">Keine Bestätigung von der Uhr. Prüfe vor einem neuen Versuch die Version auf der Uhr.</string>
     <string name="watch_update_waiting">%1$s ist auf der Uhr. Installiert wird, sobald dort nichts aufgenommen wird und alle Aufnahmen gesendet sind.</string>
     <string name="watch_update_ask">%1$s ist auf der Uhr. Tippe dort im Jotter-Menü auf das Update.</string>
     <string name="watch_update_blocked">Die Uhr erlaubt Jotter nicht, das Update zu installieren.</string>
