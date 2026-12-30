@@ -14,13 +14,13 @@ adb("settings put global cached_apps_freezer enabled"); sh(ADB,"reboot"); time.s
 print("API",adb("getprop ro.build.version.sdk"),adb("dumpsys activity | grep -i -m5 freezer"))
 print(sh(ADB,"install","-g","/tmp/a.apk"))
 for awake in ("false","true"):
-    adb("am force-stop app.jotter"); adb("logcat -c")
-    adb("am start -W -n app.jotter/.wear.MainActivity"); time.sleep(4); adb("input keyevent 3"); time.sleep(3)
-    adb(f"am broadcast -n app.jotter/.wear.TrialReceiver --ez awake {awake}")
-    for i in range(7):
+    adb("am force-stop app.jotter"); time.sleep(2); adb("logcat -c")
+    adb(f"am broadcast --include-stopped-packages -n app.jotter/.wear.TrialReceiver --ez awake {awake}")
+    for i in range(4):
         time.sleep(10)
         print("==",awake,(i+1)*10,"s",adb("dumpsys activity processes | grep -A60 'app.jotter/' | grep -m4 -iE 'curAdj|curProcState|frozen'").strip().replace("\n"," | "),flush=True)
         print("   last:",adb("logcat -d -s JotterTrial | tail -1").strip(),flush=True)
     print(adb("logcat -d | grep -iE 'freez|froze' | grep -iE 'jotter|app.jotter' | head"))
-    print(adb("logcat -d -s WM-WorkerWrapper WM-SystemJobService JotterTrial AndroidRuntime | tail -15"))
+    print("TICKS", adb("logcat -d -s JotterTrial | grep -c tick").strip(), "in 40 s")
+    print(adb("logcat -d -s WM-WorkerWrapper WM-SystemJobService JotterTrial AndroidRuntime | tail -5"))
 print(adb("dumpsys activity exit-info app.jotter")[:3000])

@@ -564,6 +564,7 @@
     <string name="watch_update_sending">Sende an die Uhr… %1$d %%</string>
     <string name="watch_update_sent">Gesendet. Warte auf die Uhr…</string>
     <string name="watch_update_timeout">Die Übertragung stockt. Prüfe die Verbindung zur Uhr und versuche es erneut.</string>
+    <string name="watch_update_cut">Die Verbindung zur Uhr endete, bevor alles gesendet war (Grund %1$d). Versuche es erneut.</string>
     <string name="watch_update_no_reply">Keine Bestätigung von der Uhr. Prüfe vor einem neuen Versuch die Version auf der Uhr.</string>
     <string name="watch_update_waiting">%1$s ist auf der Uhr. Installiert wird, sobald dort nichts aufgenommen wird und alle Aufnahmen gesendet sind.</string>
     <string name="watch_update_ask">%1$s ist auf der Uhr. Tippe dort im Jotter-Menü auf das Update.</string>
