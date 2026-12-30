@@ -1469,10 +1469,11 @@ public class MainWindowTests(WpfApp app)
             Assert.Equal(new[] { stronger, localAi, Ui.Field<CheckBox>(d, "UpdateBox") }, Ui.All<CheckBox>(d).Where(c => c.IsVisible));
             Assert.True(localAi.IsEnabled);
             localAi.IsChecked = true;
-            Ui.Click(Box("xEnabled"));   // titles and corrections from the provider: greyed out with the reason, but kept
+            void Switch(string name) { d.ShowPage(4); d.UpdateLayout(); Ui.Click(Box(name)); d.ShowPage(3); d.UpdateLayout(); }
+            Switch("xEnabled");   // titles and corrections from the provider: greyed out with the reason, but kept
             Assert.True(localAi is { IsEnabled: false, IsChecked: true });
             Assert.Contains(Strings.Get("LocalAiStandsIn", "Groq"), Ui.Texts(d));
-            Ui.Click(Box("xEnabled"));
+            Switch("xEnabled");
             Assert.True(localAi is { IsEnabled: true, IsChecked: true });
             Assert.DoesNotContain(Strings.Get("LocalAiStandsIn", "Groq"), Ui.Texts(d));
             var asked = Ui.Expect<JotterMessage>(x => { consent = string.Join(" ", Ui.Texts(x)); Ui.Click(Ui.ButtonWith(x, Strings.Get("Yes"))); });
