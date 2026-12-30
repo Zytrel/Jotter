@@ -217,7 +217,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val peaks = PeakStore(java.io.File(app.cacheDir, "peaks"))
     /** The same audio keeps its stamp when the note is renamed; an edit or a new download changes the file's size or time. */
     private fun peakStamp(note: Note) = "${note.extension}-${note.size}-${note.modifiedAt}"
-    val player = AudioPlayer(app, viewModelScope, takeFocus = { _state.value.settings.pauseOthersPlaying }, peakStore = peaks) { message -> _state.update { it.copy(message = text(R.string.error_play, message)) } }
+    val player = AudioPlayer(app, viewModelScope, takeFocus = { _state.value.settings.pauseOthersPlaying }, peakStore = peaks, find = { key -> note(key)?.audio?.uri }) { message -> _state.update { it.copy(message = text(R.string.error_play, message)) } }
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -542,9 +542,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         var changed = false
         pending.forEachIndexed { i, note ->
             _state.update { it.copy(status = Status.Working(i, pending.size), processingKey = note.baseName) }
-            withContext(Dispatchers.IO) {
-                runCatching { if (editor.autoProcess(note, s, drive.state.value.audio[note.fileName])) changed = true }
-                    .onFailure { android.util.Log.w("Jotter", "Processing ${note.fileName} failed: ${it.message}") }
+            val done = withContext(Dispatchers.IO) {
+                runCatching { editor.autoProcess(note, s, drive.state.value.audio[note.fileName]) }
+                    .onFailure { android.util.Log.w("Jotter", "Processing ${note.fileName} failed: ${it.message}") }.getOrDefault(false)
+            }
+            if (done) {
+                changed = true
+                // In the player right now: it gets the new sound at once, not after all the others were processed.
+                if (player.state.value.key == note.baseName) { readNotes(store); followPlayer() }
             }
         }
         _state.update { it.copy(status = Status.Idle, processingKey = null) }
@@ -642,8 +647,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
+    /**
+     * The player goes on with the recording as it is in the folder now. Processing and the Drive sync write it anew under the
+     * same name, and a player that has it open would go on in a file that no longer is what it was, also when the note is
+     * closed and opened again.
+     */
+    private fun followPlayer() {
+        val note = player.state.value.key?.let(::note) ?: return
+        val stamp = peakStamp(note)
+        if (player.stamp != stamp) player.replaced(note.audio.uri, stamp)
+    }
+
     private fun publish(notes: List<Note>) {
         publishItems(notes)
+        followPlayer()
         settleOpen()
         // The open note's file changed (processed, downloaded from Drive): measure it again for its status line.
         _state.value.selectedKey?.let { key ->
@@ -756,7 +773,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(selectedKey = key, transcript = "", audio = if (it.selectedKey == key) it.audio else null) }
         analyzeAudio(key)
         publishItems(all)
-        if (player.state.value.key != key) play(key, start = false)
+        if (player.state.value.key != key) play(key, start = false) else followPlayer()
         viewModelScope.launch {
             val note = all.firstOrNull { it.baseName == key } ?: return@launch
             // The file may be gone by now (renamed or removed by the Drive sync or the background run a moment ago, before the

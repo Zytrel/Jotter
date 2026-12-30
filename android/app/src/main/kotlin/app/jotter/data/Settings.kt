@@ -18,6 +18,8 @@ data class JotterSettings(
     val onDevice: Boolean = false,
     /** Show what is being said while recording (Android's recognizer, checked by the speech model when it is there). */
     val livePreview: Boolean = false,
+    /** The language Android's recognizer writes the live preview in: "auto" (that of the phone) or an ISO 639-1 code. */
+    val previewLanguage: String = "auto",
     /** Who transcribes, and who writes the titles (and repairs capitals); each may be another provider with its own key. */
     val provider: ApiProvider = ApiProvider.GROQ,
     val textProvider: ApiProvider = ApiProvider.GROQ,
@@ -174,6 +176,7 @@ class SettingsStore(private val context: Context) {
         useCloud = prefs.getBoolean("useCloud", false),
         onDevice = prefs.getBoolean("onDevice", false),
         livePreview = prefs.getBoolean("livePreview", false),
+        previewLanguage = prefs.getString("previewLanguage", "auto") ?: "auto",
         provider = cloud.provider,
         textProvider = cloud.textProvider,
         customUrl = prefs.getString("customUrl", "") ?: "",
@@ -240,6 +243,7 @@ class SettingsStore(private val context: Context) {
             .putBoolean("useCloud", s.useCloud)
             .putBoolean("onDevice", s.onDevice)
             .putBoolean("livePreview", s.livePreview)
+            .putString("previewLanguage", s.previewLanguage)
             .apply { CloudChoice(s.provider, s.textProvider, s.transcribeModels, s.textModels).write().forEach { (name, value) -> putString(name, value) } }   // null removes
             .putString("customUrl", s.customUrl)
             .putString("language", s.language)
