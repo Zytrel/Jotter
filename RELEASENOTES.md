@@ -12,37 +12,38 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 - Windows: a second style, "Modern", in light and dark (Settings > General > Style): notes as cards with the first words of the transcript, filters for unread, starred and long recordings. "Classic" stays the default. By Fabloan.
 - Windows: with a local speech model, the transcript already appears in the open note while it is being made. It is muted and cannot be edited until corrections and title are done.
-- Android: swipe a recording in the list to the left to delete it, or to the right to set or remove its star.
-- Android: a second style, "Modern", next to the familiar "Classic" one (Settings, Advanced, Style): cards in the list with the start of the text, filter chips, large buttons while recording.
-- Android: transcription on the phone with Parakeet v3 (Settings, Transcription), after a download of about 670 MB.
-- Android: optional live preview of what is being said while recording. You can choose its language, and Jotter can have Android load the language pack for it.
+- Android: swipe a recording in the list to the left to delete it, or to the right to set or remove its star. By Fabloan.
+- Android: a second style, "Modern", next to the familiar "Classic" one (Settings, Advanced, Style): cards in the list with the start of the text, filter chips, large buttons while recording. By Fabloan.
+- Android: transcription on the phone with Parakeet v3 (Settings, Transcription), after a download of about 670 MB. By Fabloan.
+- Android: optional live preview of what is being said while recording. By Fabloan.
+- Android: the language of the live preview can be chosen, and Jotter can have Android load the language pack for it.
 - Android: with the speech model on the phone, the text of a longer recording already appears in the open note while it is being transcribed.
-- Android: add audio files with the button above the list, or by sharing them to Jotter from another app.
-- Android: the passage being played is marked in the transcript.
-- Android: longer pauses are shown in the waveform, and a transcript made on the phone starts a new paragraph after them.
-- Android: remove noise from a recording, with a button in the note or automatically for new recordings.
-- Android: "Undo" right after deleting a recording.
+- Android: add audio files with the button above the list, or by sharing them to Jotter from another app. By Fabloan.
+- Android: the passage being played is marked in the transcript. By Fabloan.
+- Android: longer pauses are shown in the waveform, and a transcript made on the phone starts a new paragraph after them. By Fabloan.
+- Android: remove noise from a recording, with a button in the note or automatically for new recordings. By Fabloan.
+- Android: "Undo" right after deleting a recording. By Fabloan.
 - Android: the list widget can show the filters for unread, starred and long recordings and a button that adds audio files. Both are off by default and can be switched on in the settings of the widget.
-- Windows: Parakeet v3 by NVIDIA can be chosen as the local speech model. It is much faster than Whisper on the CPU and understands 25 European languages.
-- Windows: "Remove noise" turns down hiss, hum and fans in a recording, by hand in the open note or for all new recordings (Settings > Tuning). Restore brings the original back.
-- Windows: while a recording plays, the passage being heard is highlighted in the transcript.
-- Windows: transcripts from a local speech model start a new paragraph after a longer pause.
-- Windows: longer pauses in speech are shown in the waveform.
-- Windows: add audio files with the button above the list, or drop them on the window. They keep their name and are transcribed.
-- Windows: a deleted note can be brought back with "Undo" for a few seconds.
+- Windows: Parakeet v3 by NVIDIA can be chosen as the local speech model. It is much faster than Whisper on the CPU and understands 25 European languages. By Fabloan.
+- Windows: "Remove noise" turns down hiss, hum and fans in a recording, by hand in the open note or for all new recordings (Settings > Tuning). Restore brings the original back. By Fabloan.
+- Windows: while a recording plays, the passage being heard is highlighted in the transcript. By Fabloan.
+- Windows: transcripts from a local speech model start a new paragraph after a longer pause. By Fabloan.
+- Windows: longer pauses in speech are shown in the waveform. By Fabloan.
+- Windows: add audio files with the button above the list, or drop them on the window. They keep their name and are transcribed. By Fabloan.
+- Windows: a deleted note can be brought back with "Undo" for a few seconds. By Fabloan.
 - Windows: "Benchmark…" (Settings > Transcription) shows how fast each downloaded speech model is on this PC, on the graphics card and on the CPU, and which ones are too big for the card.
 - Windows: Whisper Large v3 can be chosen as the local speech model, for graphics cards from 6 GB.
 - Windows: "Retranscribe with a stronger model" (Settings > Transcription) transcribes recordings again whose transcript is from a weaker model or an online service. Edited transcripts and titles stay. Off by default.
-- Windows and Android: ">2m" next to the star filter shows only recordings of 2 minutes or more, in the style "Classic" too.
+- Windows and Android: ">2m" next to the star filter shows only recordings of 2 minutes or more, in the style "Classic" too. By Fabloan.
 - Android: Jotter looks for new versions by itself and can install them (Settings, Updates), with the same options as on Windows. Android has to allow it once.
 - Watch: The phone app can send a new version of the watch app to the watch. It installs there from Wear OS 4 on.
 
 ### Changed
 
-- Windows: a new installation starts with one page: how recordings become text, and an audio folder that is already filled in (Documents\Jotter).
+- Windows: a new installation starts with one page: how recordings become text, and an audio folder that is already filled in (Documents\Jotter). By Fabloan.
 - Windows: the record button only shows while a microphone is connected. It comes and goes by itself when you plug one in or out.
-- Android: new installations keep recordings in the app's own storage, so no folder has to be chosen. A chosen folder stays, and its recordings can be moved into the app.
-- Android: the settings are regrouped, with pages of their own for transcription, storage and sync. A new installation asks how to transcribe at the first start.
+- Android: new installations keep recordings in the app's own storage, so no folder has to be chosen. A chosen folder stays, and its recordings can be moved into the app. By Fabloan.
+- Android: the settings are regrouped, with pages of their own for transcription, storage and sync. A new installation asks how to transcribe at the first start. By Fabloan.
 
 ### Fixed
 
