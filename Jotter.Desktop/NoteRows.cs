@@ -25,10 +25,8 @@ public static class NoteRows
     /// <summary>How the transcripts begin, filled in the background by the presenter while the look "Modern" shows it (name without extension).</summary>
     public static ConcurrentDictionary<string, (DateTime Written, string Text)> Openings { get; } = new();
 
-    /// <summary>From this length on a recording counts as long (filter "Long"). Same as in the Android app.</summary>
-    public static readonly TimeSpan Long = TimeSpan.FromMinutes(2);
-
-    public static bool IsLong(string name) => Durations.TryGetValue(name, out var d) && d >= Long;
+    /// <summary>Is the recording a long one (filter "Long")?</summary>
+    public static bool IsLong(string name) => Durations.TryGetValue(name, out var d) && CloudUse.IsLong(d);
 
     /// <summary>The first words of a transcript in one line, without the marks of unclear words; "" while there is none.</summary>
     public static string Opening(string name) => Openings.TryGetValue(name, out var o) ? o.Text : "";

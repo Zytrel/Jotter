@@ -19,7 +19,7 @@ public sealed partial class MainPresenter
     /// has seen never waits again, whatever became of it, so nothing can stay behind.
     /// </summary>
     Func<string, bool>? HoldArrived() =>
-        runSaw == null || autoPaused || modelLoadBlocked || !ProcessingActive || quitting || Ending ? null : HoldUnfinished(arrivedOnly: true);
+        runSaw == null || autoPaused || modelLoadBlocked || !(ProcessingActive || CloudInTray) || quitting || Ending ? null : HoldUnfinished(arrivedOnly: true);
 
     HashSet<string>? runSaw;   // the recordings in the folder when the run in progress looked at it; null when its syncs hold nothing
     bool heldForNext;          // the closing sync of the last run left recordings for the next one, which has to come
@@ -38,6 +38,8 @@ public sealed partial class MainPresenter
             var files = NoteProcessor.ListFiles(folder);
             var fresh = NoteProcessor.FindNew(files)
                 .Where(f => !noSpeech.Contains(f) && !failedFiles.Contains(f) && !cancelledFiles.Contains(f)).ToList();
+            // In the tray only what the online service takes gets its transcript now: the others go up as they are.
+            if (!ProcessingActive) fresh.RemoveAll(f => !GoesOnlineInTray(f));
             // What "Delete old recordings" takes next is not processed: it goes up as it is, and the clean-up after this sync takes it.
             if (GoesAsOld() is { } old && fresh.RemoveAll(f => old(f)) > 0) oldDue = true;
             var here = files.Where(NoteFiles.IsAudio).Select(f => Path.GetFileName(f)).ToHashSet(FileNames.Comparer);
@@ -63,9 +65,10 @@ public sealed partial class MainPresenter
         if (runWanted || (heldForNext && quietTimer == null))
         {
             runWanted = false;
-            if (ProcessingActive) _ = ScanAndProcessAsync();
+            if (ProcessingActive || CloudInTray) _ = ScanAndProcessAsync();
             else _ = SyncDriveOnlyAsync();
         }
+        else if (trayRun && ProcessingActive) _ = ScanAndProcessAsync();   // opened while only the online service worked: now the rest
         else if (heldForNext && quietTimer is { IsEnabled: false }) quietTimer.Start();
         else if (strongerGoesOn && !actionWaiting && !refreshWaiting && ProcessingActive)
         {
@@ -297,9 +300,15 @@ public sealed partial class MainPresenter
     /// <summary>False while the window is hidden in the tray as "inactive": new recordings are only detected then, not processed.</summary>
     bool ProcessingActive => IsVisible || settings.CloseAction == "background";
 
+    /// <summary>
+    /// Hidden as "inactive" nothing uses the processor or the graphics card of this PC, but the online service still transcribes:
+    /// all recordings, or the long ones. Their audio edits and AI titles follow when the window is open (<see cref="LaterWork"/>).
+    /// </summary>
+    bool CloudInTray => !ProcessingActive && !autoPaused && settings.Api.TranscribesOnline;
+
     void DrivePoll_Tick(object? sender, EventArgs e)
     {
-        if (!ProcessingActive) { _ = SyncDriveOnlyAsync(); return; }   // hidden as "inactive": fetch new recordings, no processing
+        if (!ProcessingActive && !CloudInTray) { _ = SyncDriveOnlyAsync(); return; }   // hidden as "inactive": fetch new recordings, no processing
         _ = ScanAndProcessAsync();
     }
 

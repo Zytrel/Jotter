@@ -214,6 +214,15 @@ public class ApiSettings
 {
     public bool TranscribeEnabled { get; set; }
     public string TranscribeProvider { get; set; } = "groq";
+    /// <summary>
+    /// "Use Cloud for long recordings (>2m) only": <see cref="TranscribeProvider"/> gets the recordings from 2 minutes on and the
+    /// local model does the others, whether or not <see cref="TranscribeEnabled"/> is on (<see cref="CloudUse"/>). Off by default.
+    /// </summary>
+    public bool LongOnly { get; set; }
+    /// <summary>The online service transcribes at least some recordings.</summary>
+    [JsonIgnore] public bool TranscribesOnline => TranscribeEnabled || LongOnly;
+    /// <summary>The online service transcribes every recording; the local speech model only stands in for it.</summary>
+    [JsonIgnore] public bool TranscribesAll => TranscribeEnabled && !LongOnly;
     public bool TextEnabled { get; set; }
     public string TextProvider { get; set; } = "groq";
     public Dictionary<string, ProviderConfig> Providers { get; set; } = new();

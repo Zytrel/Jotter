@@ -192,7 +192,7 @@ public sealed class ApiForm(ApiSettings current)
         (info.Transcribes ? Strings.Get("AbilityTranscribe") : "") + (info.Transcribes && info.Texts ? " + " : "") + (info.Texts ? Strings.Get("AbilityText") : "");
 
     /// <summary>The page to open first: the provider of the task that is switched on.</summary>
-    public string FirstShown(string transcribeProvider, string textProvider) => Result.TextEnabled && !Result.TranscribeEnabled ? textProvider : transcribeProvider;
+    public string FirstShown(string transcribeProvider, string textProvider) => Result.TextEnabled && !Result.TranscribesOnline ? textProvider : transcribeProvider;
 
     public bool HasKey(string providerId) => Result.For(providerId).KeyProtected.Length > 0;
     public string KeyFieldAtStart(string providerId) => HasKey(providerId) ? KeyPlaceholder : "";
@@ -211,9 +211,11 @@ public sealed class ApiForm(ApiSettings current)
     /// Writes the page into <see cref="Result"/>. Returns the provider that was chosen for a task but has no key (the dialog then
     /// stays open and shows its access data); null when nothing is missing.
     /// </summary>
-    public string? Apply(bool transcribe, string transcribeProvider, bool text, string textProvider, IEnumerable<Access> providers)
+    /// <param name="longOnly">"Use Cloud for long recordings only": needs the provider too, also with <paramref name="transcribe"/> off.</param>
+    public string? Apply(bool transcribe, string transcribeProvider, bool text, string textProvider, IEnumerable<Access> providers, bool longOnly = false)
     {
         Result.TranscribeEnabled = transcribe;
+        Result.LongOnly = longOnly;
         Result.TranscribeProvider = transcribeProvider;
         Result.TextEnabled = text;
         Result.TextProvider = textProvider;
@@ -229,14 +231,14 @@ public sealed class ApiForm(ApiSettings current)
         }
 
         // A selected provider needs a key (except a custom/local server, which may not use one).
-        foreach (var (on, id) in new[] { (Result.TranscribeEnabled, Result.TranscribeProvider), (Result.TextEnabled, Result.TextProvider) })
+        foreach (var (on, id) in new[] { (Result.TranscribesOnline, Result.TranscribeProvider), (Result.TextEnabled, Result.TextProvider) })
             if (on && id != "custom" && !HasKey(id)) return id;
         return null;
     }
 
     /// <summary>After <see cref="Apply"/>: sending data to a provider needs an explicit yes whenever an online service gets switched on or its provider changes.</summary>
     public bool NeedsConsent =>
-        (Result.TranscribeEnabled && (!original.TranscribeEnabled || original.TranscribeProvider != Result.TranscribeProvider))
+        (Result.TranscribesOnline && (!original.TranscribesOnline || original.TranscribeProvider != Result.TranscribeProvider))
         || (Result.TextEnabled && (!original.TextEnabled || original.TextProvider != Result.TextProvider));
 }
 

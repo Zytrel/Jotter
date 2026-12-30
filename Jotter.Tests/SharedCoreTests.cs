@@ -84,6 +84,13 @@ public class SharedCoreTests
     }
 
     [Fact]
+    public void Cloud_use()
+    {
+        foreach (var c in SharedCases.Load("cloud-use.json")["goesOnline"]!.AsArray())
+            Assert.True((bool)c!["expect"]! == CloudUse.GoesOnline((bool)c["online"]!, (bool)c["longOnly"]!, (double?)c["seconds"] is { } s ? TimeSpan.FromSeconds(s) : null), c.ToJsonString());
+    }
+
+    [Fact]
     public void Transcript_source()
     {
         var all = SharedCases.Load("transcript-source.json");

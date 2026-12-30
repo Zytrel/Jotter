@@ -411,6 +411,56 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         return new(text, newPath);
     }
 
+    /// <summary>
+    /// The audio edits of a new recording, for a note that only got its transcript so far (<see cref="LaterWork"/>). The transcript
+    /// is not touched. If they fail, the recording keeps its original audio.
+    /// </summary>
+    /// <param name="mayReplace">As for <see cref="RetranscribeAsync"/>.</param>
+    public async Task EditLaterAsync(string audioPath, CancellationToken ct = default, Func<bool>? mayReplace = null)
+    {
+        if (!(Normalize || Trim || audio.Declick || audio.Denoise)) return;
+        Log.Info("Audio edits that were left for later: " + audioPath);
+        await EnsureStableAsync(audioPath, ct);
+        ct.ThrowIfCancellationRequested();
+        if (mayReplace?.Invoke() == false) throw new NoteInUseException();
+        report?.Invoke(new ProgressInfo(ProgressKind.Normalizing));
+        var copy = backup?.Backup(audioPath);   // if the copy fails, the error leaves the recording untouched
+        try { audio.EditInPlace(audioPath, Normalize, Trim, copy); }
+        catch (Exception ex) { Log.Error("Normalizing/trimming failed, keeping the original audio of " + audioPath, ex); }
+    }
+
+    /// <summary>
+    /// A new title from the transcript there is: the recording and its transcript are renamed, the text stays. Returns the (possibly
+    /// new) path of the recording.
+    /// </summary>
+    /// <param name="mayReplace">As for <see cref="RetranscribeAsync"/>.</param>
+    public async Task<string> RetitleAsync(string audioPath, CancellationToken ct = default, Func<bool>? mayReplace = null)
+    {
+        var oldTxt = Path.ChangeExtension(audioPath, ".txt");
+        if (!File.Exists(oldTxt)) return audioPath;
+        report?.Invoke(new ProgressInfo(ProgressKind.Titling));
+        var title = await TitleAsync(File.ReadAllText(oldTxt), ct);
+        ct.ThrowIfCancellationRequested();
+        if (mayReplace?.Invoke() == false) throw new NoteInUseException();
+        var folder = Path.GetDirectoryName(audioPath)!;
+        var oldName = Path.GetFileNameWithoutExtension(audioPath);
+        var others = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>().Where(n => !FileNames.Same(n, oldName));
+        var name = NoteNaming.RenamedFor(oldName, title, others, File.GetCreationTime(audioPath), File.GetLastWriteTime(audioPath));
+        var newPath = Path.Combine(folder, name + Path.GetExtension(audioPath));
+        var newTxt = Path.Combine(folder, name + ".txt");
+        if (name == oldName || File.Exists(newPath) || File.Exists(newTxt)) return audioPath;   // never overwrite another note
+        File.Move(audioPath, newPath);
+        try { File.Move(oldTxt, newTxt); }
+        catch
+        {
+            try { File.Move(newPath, audioPath); } catch (Exception undo) { Log.Error("Could not restore the original name " + audioPath, undo); }
+            throw;
+        }
+        Log.Info($"Renamed to {newPath}");
+        Stars?.Move(oldName, name);
+        return newPath;
+    }
+
     /// <summary>The title is made from the text without the ("word"?) marks.</summary>
     async Task<string> TitleAsync(string text, CancellationToken ct)
     {

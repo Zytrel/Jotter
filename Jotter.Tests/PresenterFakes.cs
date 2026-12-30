@@ -116,6 +116,7 @@ sealed class FakeView : IMainView
     public void StripCancelling(string text) { Strip.Add("cancelling"); StripText = text; }
     public void StripDone(string? problem, bool retry) { Strip.Add(problem == null ? "done" : "problem: " + problem); StripRetry = retry; }
     public void StripClose() => Strip.Add("close");
+    public bool StripIsOpen() => Strip.Count > 0 && Strip[^1] is not ("close" or "done");
     public void StripRetryTaken() => StripRetry = false;
 
     // ---- The list ----
@@ -269,7 +270,7 @@ sealed class FakePlatform(string dataDir) : IDesktopPlatform
         HelperStarts++;
         return Helper?.Invoke() ?? throw new InvalidOperationException("This test does not expect a model helper.");
     };
-    public IAudioTools CreateAudioTools(bool declick = false, bool denoise = false) { ToolsAsked.Add((declick, denoise)); return new Tools(Sound); }
+    public IAudioTools CreateAudioTools(bool declick = false, bool denoise = false) { ToolsAsked.Add((declick, denoise)); return new Tools(this); }
     /// <summary>Every recording as the speech model gets it.</summary>
     public byte[] Sound = [1, 2, 3];
     /// <summary>What the audio tools were made for, in order.</summary>
@@ -290,10 +291,15 @@ sealed class FakePlatform(string dataDir) : IDesktopPlatform
         public void PrepareTextModel() { }
     }
 
-    sealed class Tools(byte[] sound) : IAudioTools
+    /// <summary>Called when a recording gets its audio edits, with its path; does the edit.</summary>
+    public Action<string>? Normalizing;
+    /// <summary>The sound of one recording, where <see cref="Sound"/> is not enough.</summary>
+    public Func<string, byte[]?>? SoundOf;
+
+    sealed class Tools(FakePlatform platform) : IAudioTools
     {
-        public Stream DecodeTo16kWav(string path) => new MemoryStream(sound);
-        public void NormalizeInPlace(string path) { }
+        public Stream DecodeTo16kWav(string path) => new MemoryStream(platform.SoundOf?.Invoke(path) ?? platform.Sound);
+        public void NormalizeInPlace(string path) => platform.Normalizing?.Invoke(path);
     }
 }
 
@@ -389,7 +395,9 @@ sealed class FakePlayer : IAudioPlayer
     public readonly List<FakePlayback> Opened = new();
     /// <summary>Runs on the background thread that reads a length, before the answer: a file that takes its time.</summary>
     public Action? Reading;
-    public TimeSpan Duration(string path) { Reading?.Invoke(); return File.Exists(path) ? Length : throw new FileNotFoundException(path); }
+    /// <summary>The length of one recording, where <see cref="Length"/> is not enough.</summary>
+    public readonly Dictionary<string, TimeSpan> Lengths = new();
+    public TimeSpan Duration(string path) { Reading?.Invoke(); return File.Exists(path) ? Lengths.GetValueOrDefault(Path.GetFileNameWithoutExtension(path), Length) : throw new FileNotFoundException(path); }
     public IAudioPlayback Open(string path) => Open(path, 1);
     public IAudioPlayback Open(string path, double speed) { var p = new FakePlayback(Length, speed); Opened.Add(p); return p; }
 }

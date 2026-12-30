@@ -82,6 +82,8 @@ The **Re-transcribe** button creates the transcript of the selected note again (
 
 Settings, page "Online services": you can use an online provider instead of the local models, separately for transcription and for titles/corrections. Each provider has its own endpoint, models and key (shown for the one you pick), with defaults you can override; a small **?** next to each property explains it on hover (what it is, cost / free tier, privacy). "How to get API keys" on that page lists the providers with a link to the page that creates the key.
 
+"Use Cloud for long recordings (>2m) only" (page "Transcription", off by default) sends only recordings of 2 minutes or more to the online service and leaves the shorter ones to the local model. It decides alone, whether or not "Transcription" is ticked on the page "Online services". Titles follow their own setting.
+
 | Provider | Transcription | Titles/corrections | Notes |
 |---|---|---|---|
 | Groq | yes (`whisper-large-v3-turbo`) | yes (`qwen/qwen3.8-27b`) | OpenAI-compatible API |
@@ -126,7 +128,7 @@ The Android app has the same page and the same choices, see [docs/android.md](do
 The tray icon is always shown while Jotter runs; like the window and taskbar icon it is dark while the dark theme is shown. While the window is open, the audio folder is watched, so recordings that are copied or synced in later are processed too. Settings for the tray and for starting Jotter:
 
 1. **Move to the tray when the window is closed** (default: on). Off: closing ends the app.
-2. **Stay active in the tray** (only if 1 is on; default: off). On: Jotter keeps watching the audio folder and transcribes new recordings (after a short quiet period). Off: Jotter does nothing while hidden and processes new recordings when you open it again. If processing is running when you close in this mode, Jotter asks whether to finish in the background or keep the window open. Tick "Don't ask again" to remember the answer; you can change it later in the settings under **Closing while processing** (Ask, Move to the tray and finish, Keep the window open).
+2. **Stay active in the tray (keep transcribing with local model)** (only if 1 is on; default: off). On: Jotter keeps watching the audio folder and transcribes new recordings (after a short quiet period). Off: while hidden, Jotter uses neither the processor nor the graphics card for transcribing. Recordings that go to an online service are still transcribed there; their audio processing, and a title by the local AI model, follow when you open Jotter again. All other recordings wait until then. If processing is running when you close in this mode, Jotter asks whether to finish in the background or keep the window open. Tick "Don't ask again" to remember the answer; you can change it later in the settings under **Closing while processing** (Ask, Move to the tray and finish, Keep the window open).
 
 3. **Start minimized in the tray** (only if 1 is on; default: off). On: Jotter starts hidden in the tray on every start; off: the window is shown. It is independent of the next option.
 4. **Run at startup** (default: off). Starts Jotter when you sign in to Windows (a value under `HKCU\...\Run`, no admin rights). The Debug build uses its own entry.
