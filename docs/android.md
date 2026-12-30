@@ -10,7 +10,7 @@ Native Kotlin app (Jetpack Compose) in [`android/`](../android). Recordings are 
 | --- | --- | --- | --- |
 | ![List of notes](screenshots/android-list.png) | ![Note with transcript and player](screenshots/android-note.png) | ![More menu of a note](screenshots/android-menu.png) | ![Recording screen](screenshots/android-record.png) |
 
-The screenshots show made-up demo notes in the **Modern** style. The app starts in the **Classic** style; the choice is under Settings > Advanced and troubleshooting > Style. Both have the same functions unless noted, and both come in dark and light.
+The screenshots show made-up demo notes in the **Modern** style. The app starts in the **Classic** style; the choice is under Settings > UI Theme > Style. Both have the same functions unless noted, and both come in dark and light.
 
 ### List
 
@@ -36,7 +36,7 @@ The screenshots show made-up demo notes in the **Modern** style. The app starts 
 
 ### Other
 
-- Dark or light ("Theme" under Settings > Advanced and troubleshooting; a new installation follows the system). On tablets and a phone held sideways the list stays on the left and the note stands beside it.
+- Dark or light ("Theme" under Settings > UI Theme; a new installation follows the system). "Custom" there is a theme in your own colors, one for what you tap, one for what only shows something and one for the background; text and cards adapt to it. On tablets and a phone held sideways the list stays on the left and the note stands beside it.
 - Optional Google Drive sync, see [android-google-drive.md](android-google-drive.md).
 - API keys are stored encrypted (Android Keystore). The key field stays empty and shows "Saved".
 - English by default, German available (system language or Android's per-app language setting).

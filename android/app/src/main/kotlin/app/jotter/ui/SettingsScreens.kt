@@ -6,8 +6,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import app.jotter.core.AppLook
-import app.jotter.core.AppTheme
 import app.jotter.core.OldRecordings
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.res.pluralStringResource
@@ -37,6 +35,7 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -130,7 +129,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 /** Where the settings screens lead to. */
-enum class SettingsPage { Tuning, Processing, Files, Sync, Advanced, Cloud, Updates, About, ReleaseNotes }
+enum class SettingsPage { Ui, Tuning, Processing, Files, Sync, Advanced, Cloud, Updates, About, ReleaseNotes }
 
 /**
  * The settings categories, with what is set where it matters; in the modern look in two groups. With [selected] they stand
@@ -150,6 +149,7 @@ fun SettingsHome(state: UiState, vm: MainViewModel, onTrash: () -> Unit, modifie
     fun category(page: SettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector, title: Int, value: String? = null, summary: Int? = null) =
         CategoryRow(icon, stringResource(title), value ?: summary?.takeUnless { ModernLook }?.let { stringResource(it) }, beside, selected == page) { onOpen(page) }
     val main = @Composable {
+        category(SettingsPage.Ui, Icons.Filled.Palette, R.string.settings_ui, summary = R.string.settings_ui_summary)
         category(SettingsPage.Cloud, Icons.Filled.Cloud, R.string.settings_transcription, transcription)
         category(SettingsPage.Tuning, Icons.Filled.Tune, R.string.settings_tuning, summary = R.string.settings_tuning_summary)
         category(SettingsPage.Processing, Icons.Filled.GraphicEq, R.string.settings_processing, summary = R.string.settings_processing_summary)
@@ -182,7 +182,7 @@ private fun CategoryRow(icon: androidx.compose.ui.graphics.vector.ImageVector, t
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = value?.let { { Text(it, maxLines = if (cards) 1 else 2, overflow = TextOverflow.Ellipsis) } },
-        leadingContent = { Icon(icon, null, tint = Gold) },
+        leadingContent = { Icon(icon, null, tint = Secondary) },
         trailingContent = if (beside && !cards) null else { { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) } },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clip(RoundedCornerShape(if (beside && !cards) 12.dp else 0.dp)).background(mark).clickable(onClick = onClick),
@@ -192,6 +192,7 @@ private fun CategoryRow(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 @Composable
 fun SettingsTitle(page: SettingsPage) = stringResource(
     when (page) {
+        SettingsPage.Ui -> R.string.settings_ui
         SettingsPage.Tuning -> R.string.settings_tuning
         SettingsPage.Processing -> R.string.settings_processing
         SettingsPage.Files -> R.string.settings_storage
@@ -231,7 +232,7 @@ fun TuningSettings(state: UiState, vm: MainViewModel) {
         Text(
             stringResource(R.string.quality_detail, s.bitRate / 8 * 3600 / 1_000_000),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = SecondaryText,
         )
         Note(R.string.quality_hint)
     }
@@ -413,19 +414,6 @@ fun FilesSettings(state: UiState, vm: MainViewModel, onTrash: () -> Unit) {
 fun AdvancedSettings(state: UiState, vm: MainViewModel) {
     val s = state.settings
     Page {
-        Choice(
-            stringResource(R.string.theme), s.theme,
-            listOf(
-                AppTheme.SYSTEM to stringResource(R.string.theme_system),
-                AppTheme.LIGHT to stringResource(R.string.theme_light),
-                AppTheme.DARK to stringResource(R.string.theme_dark),
-            ),
-        ) { v -> vm.updateSettings { it.copy(theme = v) } }
-        Choice(
-            stringResource(R.string.look), s.look,
-            listOf(AppLook.CLASSIC to stringResource(R.string.look_classic), AppLook.MODERN to stringResource(R.string.look_modern)),
-        ) { v -> vm.updateSettings { it.copy(look = v) } }
-        Separator()
         SwitchRow(stringResource(R.string.dim_screen), s.dimScreen, stringResource(R.string.dim_screen_note)) { v -> vm.updateSettings { it.copy(dimScreen = v) } }
         SwitchRow(stringResource(R.string.audio_loss_check), s.audioLossCheck, stringResource(R.string.audio_loss_note)) { v -> vm.updateSettings { it.copy(audioLossCheck = v) } }
         SwitchRow(stringResource(R.string.background_playback), s.backgroundPlayback, stringResource(R.string.background_playback_note)) { v -> vm.updateSettings { it.copy(backgroundPlayback = v) } }
@@ -539,7 +527,7 @@ private fun OnPhoneSettings(state: UiState, vm: MainViewModel) {
             when {
                 percent != null -> {
                     Text(stringResource(R.string.speech_model_downloading, percent))
-                    LinearProgressIndicator(progress = { percent / 100f }, Modifier.fillMaxWidth().padding(vertical = 8.dp), color = Gold)
+                    LinearProgressIndicator(progress = { percent / 100f }, Modifier.fillMaxWidth().padding(vertical = 8.dp), color = Secondary)
                     TextButton(onClick = { vm.cancelSpeechModel() }) { Text(stringResource(R.string.cancel)) }
                 }
                 speech.installed -> {
@@ -600,7 +588,7 @@ private fun ProviderAccess(state: UiState, vm: MainViewModel, provider: ApiProvi
     val saved = provider in state.keys
     var key by remember(provider, saved) { mutableStateOf(KeyField.atStart(saved)) }   // the real key is never shown, only that one is stored
     var help by rememberSaveable { mutableStateOf(false) }
-    Text(stringResource(R.string.provider_access), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    Text(stringResource(R.string.provider_access), style = MaterialTheme.typography.titleSmall, color = SecondaryText)
     Choice(
         stringResource(R.string.provider), provider.id,
         ApiProvider.entries.map { it.id to it.displayName },
@@ -734,7 +722,7 @@ private fun Note(text: Int) = Text(stringResource(text), style = MaterialTheme.t
 
 /** The look and the touch area of a setting that is one row: a card in the modern look, else as wide as the page. [tap] makes all of it react. */
 @Composable
-private fun Modifier.settingRow(enabled: Boolean, tap: Modifier): Modifier {
+internal fun Modifier.settingRow(enabled: Boolean, tap: Modifier): Modifier {
     val row = if (ModernLook) fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer) else fillMaxWidth()
     val inner = if (ModernLook) Modifier.padding(horizontal = 16.dp, vertical = 12.dp) else Modifier.heightIn(min = 48.dp)
     return row.then(tap).alpha(if (enabled) 1f else DISABLED).then(inner)
@@ -751,8 +739,8 @@ fun SwitchRow(label: String, checked: Boolean, supporting: String? = null, enabl
             Text(label)
             if (supporting != null) Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        // The gold of the record button in both themes; the knob takes the color of the page.
-        Switch(checked, null, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = Gold, checkedThumbColor = MaterialTheme.colorScheme.surface))
+        // The color of what is tapped; the knob takes the color of the page.
+        Switch(checked, null, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = Primary, checkedThumbColor = MaterialTheme.colorScheme.surface))
     }
 }
 

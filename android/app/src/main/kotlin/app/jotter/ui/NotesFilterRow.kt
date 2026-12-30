@@ -133,7 +133,7 @@ fun NotesFilterRow(
         AnimatedVisibility(!typing || unreadOnly) {
             FilterPill(unreadOnly, onUnreadOnly, label, Modifier.padding(start = if (inPane) 6.dp else 8.dp)) {
                 Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Box(Modifier.size(7.dp).background(Gold, CircleShape))
+                    Box(Modifier.size(7.dp).background(Secondary, CircleShape))
                     Text(if (short) unread.toString() else label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
                 }
             }
@@ -141,7 +141,7 @@ fun NotesFilterRow(
         AnimatedVisibility(!typing || starredOnly) {
             FilterPill(starredOnly, onStarredOnly, stringResource(R.string.starred_only), Modifier.padding(start = if (inPane) 2.dp else 4.dp)) {
                 Box(Modifier.widthIn(min = 40.dp), contentAlignment = Alignment.Center) {
-                    if (starredOnly) Icon(Icons.Filled.Star, null, Modifier.size(18.dp), tint = Gold)
+                    if (starredOnly) Icon(Icons.Filled.Star, null, Modifier.size(18.dp), tint = Secondary)
                     else Icon(Icons.Outlined.StarOutline, null, Modifier.size(18.dp))
                 }
             }
@@ -162,7 +162,7 @@ private fun SearchField(
     query: String, onQuery: (String) -> Unit, typing: Boolean, source: MutableInteractionSource, inPane: Boolean, onDone: () -> Unit, modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val line by animateColorAsState(if (typing) Gold else colors.outlineVariant, label = "line")
+    val line by animateColorAsState(if (typing) Primary else colors.outlineVariant, label = "line")
     val hint = stringResource(R.string.search)
     BasicTextField(
         value = query,
@@ -170,7 +170,7 @@ private fun SearchField(
         modifier = modifier.semantics { contentDescription = hint },
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.onSurface),
-        cursorBrush = SolidColor(Gold),
+        cursorBrush = SolidColor(Primary),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onDone() }),
         interactionSource = source,
@@ -194,11 +194,11 @@ private fun SearchField(
     }
 }
 
-/** An outlined pill that is gold while its filter is on, like those of the Windows app. */
+/** An outlined pill that is colored while its filter is on, like those of the Windows app. */
 @Composable
 private fun FilterPill(on: Boolean, onChange: (Boolean) -> Unit, description: String, modifier: Modifier, content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val line by animateColorAsState(if (on) Gold else colors.outlineVariant, label = "line")
+    val line by animateColorAsState(if (on) Primary else colors.outlineVariant, label = "line")
     val fill by animateColorAsState(SelectedRow.copy(alpha = if (on) 1f else 0f), label = "fill")
     Surface(
         checked = on,
@@ -224,7 +224,7 @@ private fun BigSearchField(query: String, onQuery: (String) -> Unit, source: Mut
         modifier = Modifier.fillMaxWidth().semantics { contentDescription = hint },
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
-        cursorBrush = SolidColor(Gold),
+        cursorBrush = SolidColor(Primary),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onDone() }),
         interactionSource = source,
@@ -253,7 +253,7 @@ private fun FilterChips(
     longOnly: Boolean, onLongOnly: (Boolean) -> Unit, onAll: () -> Unit, sort: SortOrder, onSort: (SortOrder) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val chip = FilterChipDefaults.filterChipColors(selectedContainerColor = Gold, selectedLabelColor = Color(0xFF231A05))
+        val chip = FilterChipDefaults.filterChipColors(selectedContainerColor = PrimaryFill, selectedLabelColor = OnPrimaryFill)
         FilterChip(!unreadOnly && !starredOnly && !longOnly, onClick = onAll, label = { Text(stringResource(R.string.filter_all)) }, colors = chip)
         if (unread > 0 || unreadOnly) FilterChip(unreadOnly, onClick = { onUnreadOnly(!unreadOnly) }, label = { Text(stringResource(R.string.unread_count, unread)) }, colors = chip)
         FilterChip(starredOnly, onClick = { onStarredOnly(!starredOnly) }, label = { Text(stringResource(R.string.filter_starred)) }, colors = chip)

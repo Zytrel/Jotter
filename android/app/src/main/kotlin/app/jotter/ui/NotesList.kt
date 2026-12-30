@@ -151,7 +151,7 @@ fun NotesTopBar(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (feather || modern) {
-                    Icon(painterResource(R.drawable.ic_stat_feather), null, Modifier.size(if (modern) 28.dp else 26.dp), tint = Gold)
+                    Icon(painterResource(R.drawable.ic_stat_feather), null, Modifier.size(if (modern) 28.dp else 26.dp), tint = Secondary)
                     Spacer(Modifier.size(10.dp))
                 }
                 if (modern) Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, maxLines = 1)
@@ -258,7 +258,7 @@ fun CloudButton(cloud: CloudIndicator, onClick: () -> Unit) {
         IconButton(onClick = onClick) {
             CloudGlyph(
                 alert = cloud != CloudIndicator.Ok && cloud != CloudIndicator.Syncing,
-                accent = MaterialTheme.colorScheme.primary,
+                accent = SecondaryText,
                 pulse = { pulse?.value ?: 0f },
                 color = LocalContentColor.current,
                 danger = MaterialTheme.colorScheme.error,
@@ -432,7 +432,7 @@ private fun EmptyList(state: UiState, loading: Boolean, unreadOnly: Boolean, sta
         if (modern) Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 72.dp) else Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
         horizontalAlignment = if (modern) Alignment.CenterHorizontally else Alignment.Start,
     ) {
-        if (modern && !loading) Icon(painterResource(R.drawable.ic_stat_feather), null, Modifier.padding(bottom = 16.dp).size(64.dp), tint = Gold)
+        if (modern && !loading) Icon(painterResource(R.drawable.ic_stat_feather), null, Modifier.padding(bottom = 16.dp).size(64.dp), tint = Secondary)
         Text(
             stringResource(
                 when {
@@ -486,12 +486,12 @@ private fun GroupHeading(text: String) {
         (if (modern) Modifier.fillMaxWidth().padding(start = 4.dp, top = 18.dp, bottom = 8.dp) else Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 16.dp, bottom = 6.dp))
             .semantics { heading() },
         style = if (modern) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
-        color = if (modern) GoldText else MaterialTheme.colorScheme.onSurfaceVariant,
+        color = if (modern) SecondaryText else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
 /**
- * One recording: gold dot while new, title, and when it was recorded; [timeOnly] under a heading that already names the day.
+ * One recording: dot while new, title, and when it was recorded; [timeOnly] under a heading that already names the day.
  * Without [cloud] (nothing can transcribe) a recording is just a recording: nothing about waiting for transcription.
  * In the modern look it is a part of a [card] with these corners, with a [gap] to the next one, and shows how its text begins.
  */
@@ -542,7 +542,7 @@ private fun NoteRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(8.dp).background(if (note.unread) Gold else Color.Transparent, CircleShape)
+                Modifier.size(8.dp).background(if (note.unread) Secondary else Color.Transparent, CircleShape)
                     .then(if (note.unread) Modifier.semantics { contentDescription = unreadLabel } else Modifier),
             )
             Spacer(Modifier.size(8.dp))
@@ -564,7 +564,7 @@ private fun NoteRow(
             // Only set stars show here: a swipe to the right or the note's screen sets and removes them.
             if (note.starred) {
                 Spacer(Modifier.size(8.dp))
-                Icon(Icons.Filled.Star, stringResource(R.string.starred), Modifier.size(18.dp), tint = Gold)
+                Icon(Icons.Filled.Star, stringResource(R.string.starred), Modifier.size(18.dp), tint = Secondary)
             }
             if (waiting || failed) Spacer(Modifier.size(if (note.starred) 12.dp else 8.dp))
             if (waiting) Icon(Icons.Filled.Schedule, stringResource(R.string.cloud_pending), Modifier.size(18.dp), tint = muted)
@@ -573,7 +573,7 @@ private fun NoteRow(
     }
 }
 
-/** What a row of the modern look says: title (with a gold dot while new), how its text begins or what happens to it, and [meta]. */
+/** What a row of the modern look says: title (with a dot while new), how its text begins or what happens to it, and [meta]. */
 @Composable
 private fun CardRow(note: NoteItem, meta: String, cloud: Boolean, busy: Boolean, modifier: Modifier) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -586,7 +586,7 @@ private fun CardRow(note: NoteItem, meta: String, cloud: Boolean, busy: Boolean,
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (note.unread) {
-                    Box(Modifier.size(8.dp).background(Gold, CircleShape).semantics { contentDescription = unreadLabel })
+                    Box(Modifier.size(8.dp).background(Secondary, CircleShape).semantics { contentDescription = unreadLabel })
                     Spacer(Modifier.size(8.dp))
                 }
                 Text(
@@ -600,7 +600,7 @@ private fun CardRow(note: NoteItem, meta: String, cloud: Boolean, busy: Boolean,
             val error = note.error
             when {
                 busy -> Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp, color = Gold)
+                    CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp, color = Secondary)
                     Spacer(Modifier.size(8.dp))
                     Text(stringResource(R.string.transcribing), style = small, color = muted)
                 }
@@ -615,7 +615,7 @@ private fun CardRow(note: NoteItem, meta: String, cloud: Boolean, busy: Boolean,
         }
         if (note.starred) {
             Spacer(Modifier.size(12.dp))
-            Icon(Icons.Filled.Star, stringResource(R.string.starred), Modifier.size(18.dp), tint = Gold)
+            Icon(Icons.Filled.Star, stringResource(R.string.starred), Modifier.size(18.dp), tint = Secondary)
         }
     }
 }

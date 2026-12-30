@@ -1,11 +1,12 @@
 package app.jotter.core
 
-/** The "Theme" setting of the phone app: follow the system, or always light or dark. */
+/** The "Theme" setting of the phone app: follow the system, always light or dark, or in colors of the person's own ([AppColors]). */
 object AppTheme {
     const val SYSTEM = "system"
     const val LIGHT = "light"
     const val DARK = "dark"
-    val ALL = listOf(SYSTEM, LIGHT, DARK)
+    const val CUSTOM = "custom"
+    val ALL = listOf(SYSTEM, LIGHT, DARK, CUSTOM)
 
     /**
      * The theme for what the settings hold: the [saved] choice when there is a valid one. Without one, an installation that
@@ -17,10 +18,11 @@ object AppTheme {
         else -> SYSTEM
     }
 
-    /** Whether [theme] is the dark look while the system itself is dark or not ([systemDark]). */
-    fun isDark(theme: String, systemDark: Boolean) = when (theme) {
+    /** Whether [theme] is the dark look while the system itself is dark or not ([systemDark]); [CUSTOM] is what its background is. */
+    fun isDark(theme: String, systemDark: Boolean, colors: AppColors = AppColors()) = when (theme) {
         DARK -> true
         LIGHT -> false
+        CUSTOM -> PageColors.isDark(colors.page)
         else -> systemDark
     }
 }

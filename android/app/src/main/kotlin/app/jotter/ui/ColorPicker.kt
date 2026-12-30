@@ -1,4 +1,4 @@
-package app.jotter.widget
+package app.jotter.ui
 
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.Canvas
@@ -87,7 +87,7 @@ private class PickerState(color: Int) {
  * to start from ([presets]). All colors are opaque Android color ints.
  */
 @Composable
-fun WidgetColorPicker(color: Int, presets: List<Int>, onChange: (Int) -> Unit) {
+fun ColorPicker(color: Int, presets: List<Int>, onChange: (Int) -> Unit) {
     val current = WidgetColors.opaque(color)
     val state = remember { PickerState(current) }
     // Set from outside, as when the picker opens on another color: field and bar follow.
@@ -117,7 +117,7 @@ fun WidgetColorPicker(color: Int, presets: List<Int>, onChange: (Int) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Saturation from left to right, brightness from bottom to top.
-        val fieldLabel = stringResource(R.string.widget_color_field)
+        val fieldLabel = stringResource(R.string.color_field)
         Canvas(
             Modifier
                 .fillMaxWidth()
@@ -142,7 +142,7 @@ fun WidgetColorPicker(color: Int, presets: List<Int>, onChange: (Int) -> Unit) {
             knob(Offset(hsv.saturation * size.width, (1f - hsv.value) * size.height), Color(hsv.color()))
         }
 
-        val hueLabel = stringResource(R.string.widget_color_hue)
+        val hueLabel = stringResource(R.string.color_hue)
         Canvas(
             Modifier
                 .fillMaxWidth()
@@ -178,7 +178,7 @@ fun WidgetColorPicker(color: Int, presets: List<Int>, onChange: (Int) -> Unit) {
             var text by remember { mutableStateOf(WidgetColors.hex(current)) }
             var typing by remember { mutableStateOf(false) }
             if (!typing && text != WidgetColors.hex(current)) text = WidgetColors.hex(current)
-            val codeLabel = stringResource(R.string.widget_color_code)
+            val codeLabel = stringResource(R.string.color_code)
             BasicTextField(
                 value = text,
                 onValueChange = { typed ->
@@ -227,6 +227,11 @@ fun WidgetColorPicker(color: Int, presets: List<Int>, onChange: (Int) -> Unit) {
         }
     }
 }
+
+/** Colors to start from in the picker, in this order: cream, gold, white, night blue, wine red, fir green. */
+val QuickColors = listOf(
+    0xFFF1E6CF.toInt(), 0xFFD9A441.toInt(), 0xFFFFFFFF.toInt(), 0xFF1C2A44.toInt(), 0xFF4E1C28.toInt(), 0xFF1F3A2E.toInt(),
+)
 
 /** The round handle on the field and on the bar, filled with the color it stands on. */
 private fun DrawScope.knob(center: Offset, fill: Color) {

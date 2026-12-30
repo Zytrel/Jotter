@@ -6,6 +6,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import app.jotter.core.ApiEndpoint
 import app.jotter.core.ApiProvider
+import app.jotter.core.AppColors
 import app.jotter.core.BackupPrune
 import app.jotter.core.CloudChoice
 
@@ -79,11 +80,15 @@ data class JotterSettings(
     /** Keep a ".nomedia" file in the audio folder so gallery and music apps skip it. */
     val hideFromMedia: Boolean = true,
 
-    // Advanced and troubleshooting
-    /** The look of the app: one of [app.jotter.core.AppTheme.ALL] (follow the system, light or dark). */
+    // UI
+    /** The look of the app: one of [app.jotter.core.AppTheme.ALL] (follow the system, light, dark or [colors]). */
     val theme: String = app.jotter.core.AppTheme.SYSTEM,
     /** How the screens are built: one of [app.jotter.core.AppLook.ALL]. */
     val look: String = app.jotter.core.AppLook.CLASSIC,
+    /** The colors of the theme "Custom". */
+    val colors: AppColors = AppColors(),
+
+    // Advanced and troubleshooting
     /** Dim the screen while recording or playing. */
     val dimScreen: Boolean = false,
     /** Warn when a recording picks up no sound or comes out shorter than it ran. */
@@ -209,6 +214,7 @@ class SettingsStore(private val context: Context) {
         // The app was dark only before it had a theme: whoever has settings from then keeps the dark look until they choose.
         theme = app.jotter.core.AppTheme.stored(prefs.getString("theme", null), hadSettings = prefs.all.isNotEmpty()),
         look = app.jotter.core.AppLook.stored(prefs.getString("look", null)),
+        colors = AppColors.stored(storedColor("primaryColor"), storedColor("secondaryColor"), storedColor("backgroundColor")),
         dimScreen = prefs.getBoolean("dimScreen", false),
         audioLossCheck = prefs.getBoolean("audioLossCheck", true),
         backgroundPlayback = prefs.getBoolean("backgroundPlayback", true),
@@ -226,6 +232,8 @@ class SettingsStore(private val context: Context) {
         driveDocsAt = prefs.getLong("driveDocsAt", 0),
         driveDocsTrash = prefs.getBoolean("driveDocsTrash", false),
     )
+
+    private fun storedColor(name: String) = if (prefs.contains(name)) prefs.getInt(name, 0) else null
 
     /** Set to Low while that level still was 32 kHz with 64 kbps: it stays Low and takes the new bitrate, instead of turning into "Custom". */
     private fun hadOldLow() = prefs.getInt("levels", 1) < LEVELS && prefs.getInt("sampleRate", 0) == 32_000 && prefs.getInt("bitRate", 0) == 64_000
@@ -272,6 +280,9 @@ class SettingsStore(private val context: Context) {
             .putBoolean("hideFromMedia", s.hideFromMedia)
             .putString("theme", s.theme)
             .putString("look", s.look)
+            .putInt("primaryColor", s.colors.primary)
+            .putInt("secondaryColor", s.colors.secondary)
+            .apply { s.colors.background?.let { putInt("backgroundColor", it) } }
             .putBoolean("dimScreen", s.dimScreen)
             .putBoolean("audioLossCheck", s.audioLossCheck)
             .putBoolean("backgroundPlayback", s.backgroundPlayback)

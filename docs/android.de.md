@@ -10,7 +10,7 @@ Native Kotlin-App (Jetpack Compose) in [`android/`](../android). Aufnahmen werde
 | --- | --- | --- | --- |
 | ![Liste der Notizen](screenshots/android-list-de.png) | ![Notiz mit Transkript und Player](screenshots/android-note-de.png) | ![Mehr-Menü einer Notiz](screenshots/android-menu-de.png) | ![Aufnahmebildschirm](screenshots/android-record-de.png) |
 
-Die Bilder zeigen erfundene Demo-Notizen im Stil **Modern**. Die App startet im Stil **Classic**; die Auswahl steht unter Einstellungen > Erweitert und Fehlersuche > Stil. Beide können dasselbe, wenn nichts anderes dabeisteht, und beide gibt es in Dunkel und Hell.
+Die Bilder zeigen erfundene Demo-Notizen im Stil **Modern**. Die App startet im Stil **Classic**; die Auswahl steht unter Einstellungen > UI Theme > Stil. Beide können dasselbe, wenn nichts anderes dabeisteht, und beide gibt es in Dunkel und Hell.
 
 ### Liste
 
@@ -36,7 +36,7 @@ Die Bilder zeigen erfundene Demo-Notizen im Stil **Modern**. Die App startet im 
 
 ### Sonstiges
 
-- Dunkel oder hell („Design“ unter Einstellungen > Erweitert und Fehlersuche; eine neue Installation folgt dem System). Auf Tablets und einem quer gehaltenen Handy bleibt die Liste links stehen, die Notiz steht daneben.
+- Dunkel oder hell („Design“ unter Einstellungen > UI Theme; eine neue Installation folgt dem System). „Eigene Farben“ ist dort ein Design in drei selbst gewählten Farben: für alles zum Antippen, für alles, was nur anzeigt, und für den Hintergrund; Texte und Karten passen sich an. Auf Tablets und einem quer gehaltenen Handy bleibt die Liste links stehen, die Notiz steht daneben.
 - Optionale Google-Drive-Synchronisierung, siehe [android-google-drive.de.md](android-google-drive.de.md).
 - API-Schlüssel werden verschlüsselt gespeichert (Android Keystore). Das Schlüsselfeld bleibt leer und zeigt "Gespeichert".
 - Standardmäßig Englisch, Deutsch verfügbar (Systemsprache oder Android-Einstellung "Sprache pro App").
