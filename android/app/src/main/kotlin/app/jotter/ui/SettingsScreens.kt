@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -68,11 +67,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.key
 import androidx.compose.ui.semantics.heading
 import androidx.compose.runtime.Composable
@@ -761,7 +758,7 @@ fun SwitchRow(label: String, checked: Boolean, supporting: String? = null, enabl
 private const val DISABLED = 0.45f
 
 /**
- * A whole number in the pill look of [Choice]: minus and plus at the ends, the number in between can also be typed.
+ * A whole number in the look of [Choice]: minus and plus at the ends, the number in between can also be typed.
  * Empty or out of [range] while typing changes nothing; leaving the field shows the stored value again.
  * With [commitOnLeave] a typed number is taken only when the field is left or the keyboard's Done is pressed.
  */
@@ -772,7 +769,7 @@ private fun NumberPill(value: Int, range: IntRange, label: String, commitOnLeave
     var focused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = ButtonShape,
         color = colors.surfaceContainerHigh,
         border = BorderStroke(1.dp, if (focused) colors.primary else colors.outlineVariant),
     ) {
@@ -838,8 +835,8 @@ fun Choice(
         if (label != null) Text(label, Modifier.weight(1f).padding(end = 12.dp))
         Box {
             Surface(
-                modifier = Modifier.widthIn(max = 220.dp).then(if (label == null) Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(50)).then(opens) else Modifier),
-                shape = RoundedCornerShape(50),
+                modifier = Modifier.widthIn(max = 220.dp).then(if (label == null) Modifier.minimumInteractiveComponentSize().clip(ButtonShape).then(opens) else Modifier),
+                shape = ButtonShape,
                 color = colors.surfaceContainerHigh,
                 border = BorderStroke(1.dp, if (open) colors.primary else colors.outlineVariant),
             ) {

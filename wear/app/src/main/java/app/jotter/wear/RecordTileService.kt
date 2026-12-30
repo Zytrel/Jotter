@@ -356,7 +356,7 @@ class RecordTileService : TileService() {
     }
 
     internal companion object {
-        private const val RESOURCES_VERSION = "7"
+        private const val RESOURCES_VERSION = "8"
         const val BACKGROUND = "background"
         private const val TEXT_READY = "ready"
         private const val TEXT_FAILED = "failed"

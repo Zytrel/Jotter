@@ -62,7 +62,7 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
-              <Border x:Name="B" Width="32" Height="32" CornerRadius="16" Background="Transparent">
+              <Border x:Name="B" Width="32" Height="32" CornerRadius="{DynamicResource PillRadius}" Background="Transparent">
                 <Path Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M0,0 L10,10 M10,0 L0,10"
                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Border>

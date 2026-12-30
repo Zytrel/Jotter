@@ -18,7 +18,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Vier farbige Designs, „Tinte“, „Polarlicht“, „Abendrot“ und „Salbei“ (Einstellungen, UI Theme). Alle Designs werden jetzt über kleine Bilder ausgewählt.
 - Android: Jedes Widget kann jedes Design der App haben. Mit „Eigene Farben“ folgt es deinen Farben in der App, bis du in seinen Einstellungen eine änderst.
 - Uhr: Die Uhr-App und ihre Kachel übernehmen die farbigen Designs und deine eigenen Farben vom Handy (Einstellungen, UI Theme). Aus einem hellen Hintergrund wird dort ein dunkler im selben Farbton.
-- Uhr: Der auf dem Handy gewählte Stil „Modern“ gilt jetzt auch für die Uhr-App und ihre Kachel: flache Knöpfe, eckige beim Aufnehmen, Zeilen in Gruppen. Von Fabloan.
+- Uhr: Der auf dem Handy gewählte Stil „Modern“ gilt jetzt auch für die Uhr-App und ihre Kachel: flache Knöpfe mit runden Ecken, Zeilen in Gruppen. Von Fabloan.
 - Android: Transkription auf dem Handy mit Parakeet v3 (Einstellungen, Transkription), nach einem Download von etwa 670 MB. Von Fabloan.
 - Android: Auf Wunsch eine Live-Vorschau des Gesagten beim Aufnehmen. Von Fabloan.
 - Android: Die Sprache der Live-Vorschau ist wählbar, und Jotter kann das Sprachpaket dafür von Android laden lassen.

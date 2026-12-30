@@ -3,6 +3,9 @@
   <Visibility x:Key="ClassicOnly">Collapsed</Visibility>
   <Visibility x:Key="ModernOnly">Visible</Visibility>
   <CornerRadius x:Key="FieldRadius">10</CornerRadius>
+  <!-- Behind a sign or a quiet text; every button here is a square or a bar with round corners. -->
+  <CornerRadius x:Key="IconRadius">10</CornerRadius>
+  <CornerRadius x:Key="PillRadius">10</CornerRadius>
   <CornerRadius x:Key="PlayerRadius">22</CornerRadius>
   <Thickness x:Key="PlayerMargin">8,0,18,14</Thickness>
   <Thickness x:Key="PlayerPadding">20,14</Thickness>

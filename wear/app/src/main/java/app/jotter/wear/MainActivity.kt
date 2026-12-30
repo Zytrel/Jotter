@@ -703,7 +703,7 @@ private fun MainContent(
             return@Column
         }
         if (!state.recording) {
-            RoundButton(R.drawable.ic_mic, R.string.record, 76, 40, recording = true, onClick = onRecord)
+            RoundButton(R.drawable.ic_mic, R.string.record, 76, 40, onClick = onRecord)
             UnderButton(gap = 10) {
                 Text(
                     text = stringResource(if (state.updating) R.string.update_running else if (state.failed) R.string.recording_failed else R.string.ready_to_start),
@@ -735,7 +735,6 @@ private fun MainContent(
                 if (state.paused) R.string.resume else R.string.pause,
                 76,
                 40,
-                recording = true,
                 quiet = true,
                 pulse = !state.paused,
                 onClick = onPause,
@@ -768,8 +767,8 @@ internal const val SQUARE_CORNER = 0.29f
 
 /**
  * The big button. It sinks a little when pressed. "Classic": a soft gradient disc with a light rim, a hairline ring around it and
- * a drop shadow. "Modern": flat, on the [recording] screen a square with round corners, and dark where it is [quiet] (pause and
- * resume; saving has the color there). [pulse] sends a ring outward in a slow loop (recording); idle the ring just rests.
+ * a drop shadow. "Modern": a flat square with round corners, dark where it is [quiet] (pause and resume; saving has the color there).
+ * [pulse] sends a ring outward in a slow loop (recording); idle the ring just rests.
  */
 @Composable
 private fun RoundButton(
@@ -777,7 +776,6 @@ private fun RoundButton(
     description: Int,
     size: Int,
     iconSize: Int,
-    recording: Boolean = false,
     quiet: Boolean = false,
     pulse: Boolean = false,
     onClick: () -> Unit,
@@ -807,7 +805,7 @@ private fun RoundButton(
             val c = center
             val r = size.dp.toPx() / 2 * press
             if (look.modern) {
-                val corner = if (recording) SQUARE_CORNER * 2 * r else r
+                val corner = SQUARE_CORNER * 2 * r
                 if (pulse) {
                     val ring = r + 4.dp.toPx() + 2.dp.toPx() * wave
                     drawSquare(primary.copy(alpha = 0.5f * (1f - wave)), ring, corner + ring - r, Stroke(2.dp.toPx() * (1f - wave) + 0.5.dp.toPx()))
@@ -844,7 +842,7 @@ private fun RoundButton(
     }
 }
 
-/** A square with round corners around the middle, reaching [r] to each side; a circle when [corner] is [r] too. */
+/** A square with round corners around the middle, reaching [r] to each side. */
 private fun DrawScope.drawSquare(color: Color, r: Float, corner: Float, style: DrawStyle = Fill) =
     drawRoundRect(color, center - Offset(r, r), Size(2 * r, 2 * r), CornerRadius(corner), style = style)
 
@@ -863,8 +861,8 @@ private fun DrawScope.drawDarkDisc(colors: LookColors, r: Float, pressed: Boolea
 
 /**
  * The small buttons beside the big one and under a question, made like the player's volume buttons; they sink a little when
- * pressed. "Classic": a dark disc with a fine rim ([drawDarkDisc]). "Modern": flat, and the one that keeps the recording ([save])
- * is a square in the primary color. [danger] is for confirming that something is thrown away: in a quiet red.
+ * pressed. "Classic": a dark disc with a fine rim ([drawDarkDisc]). "Modern": a flat square with round corners, in the primary color
+ * for the one that keeps the recording ([save]). [danger] is for confirming that something is thrown away: in a quiet red.
  */
 @Composable
 private fun SideButton(icon: Int, description: Int, danger: Boolean = false, save: Boolean = false, onClick: () -> Unit) {
@@ -884,11 +882,8 @@ private fun SideButton(icon: Int, description: Int, danger: Boolean = false, sav
         // The shadow reaches a little beyond the 36 dp; nothing clips it.
         Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2 * press
-            when {
-                !look.modern -> drawDarkDisc(colors, r, pressed, danger)
-                save -> drawSquare(Color(colors.primary), r, SQUARE_CORNER * 2 * r)
-                else -> drawSquare(Color(if (pressed) colors.buttonHigh else colors.tonal), r, r)
-            }
+            if (!look.modern) drawDarkDisc(colors, r, pressed, danger)
+            else drawSquare(Color(if (save) colors.primary else if (pressed) colors.buttonHigh else colors.tonal), r, SQUARE_CORNER * 2 * r)
         }
         Icon(
             painter = painterResource(icon),
@@ -1625,7 +1620,7 @@ private fun TranscriptSheet(
 }
 
 /**
- * A round button beside the play button, made like [SideButton]. A tap is one step, holding goes on. The step comes
+ * A button beside the play button, made like [SideButton]. A tap is one step, holding goes on. The step comes
  * on release, because a swipe back may begin on the button. The touch area is larger than the disc.
  */
 @Composable
@@ -1674,7 +1669,8 @@ private fun VolumeButton(icon: Int, description: Int, small: Boolean, enabled: B
     ) {
         Canvas(Modifier.size((disc + 6).dp)) {
             val r = disc.dp.toPx() / 2 * press
-            if (look.modern) drawCircle(Color(if (pressed) look.colors.buttonHigh else look.colors.tonal), r) else drawDarkDisc(look.colors, r, pressed)
+            if (look.modern) drawSquare(Color(if (pressed) look.colors.buttonHigh else look.colors.tonal), r, SQUARE_CORNER * 2 * r)
+            else drawDarkDisc(look.colors, r, pressed)
         }
         Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp), tint = Color(if (look.modern) look.colors.ink else look.colors.primaryText))
     }

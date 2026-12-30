@@ -20,9 +20,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -33,8 +38,8 @@ import androidx.compose.ui.unit.dp
 
 /**
  * The big round button (gold in the light and the dark theme), same look as on the watch: a soft gradient disc with a light rim and a drop shadow, a hairline ring
- * around it, sinking a little when pressed. In the modern look a plain disc. [pulse] sends a ring outward in a slow loop (recording, playback). The ring and the shadow
- * lie outside [size], so the button takes [size] + 12 dp.
+ * around it, sinking a little when pressed. In the modern look a plain square with round corners, like the buttons of a recording there.
+ * [pulse] sends a ring outward in a slow loop (recording, playback). The ring and the shadow lie outside [size], so the button takes [size] + 12 dp.
  */
 @Composable
 fun BigButton(
@@ -70,13 +75,14 @@ fun BigButton(
             val c = center
             val r = size.toPx() / 2 * press
             val ring = r + 4.dp.toPx()
-            if (!flat) drawCircle(color.copy(alpha = 0.35f), ring, c, style = Stroke(1.dp.toPx()))
+            if (flat) {
+                wave?.value?.let { w -> square(color.copy(alpha = 0.5f * (1f - w)), ring + 2.dp.toPx() * w, r * 2 * SQUARE_CORNER + ring - r + 2.dp.toPx() * w, Stroke(2.dp.toPx() * (1f - w) + 0.5.dp.toPx())) }
+                square(fill, r, r * 2 * SQUARE_CORNER)
+                return@Canvas
+            }
+            drawCircle(color.copy(alpha = 0.35f), ring, c, style = Stroke(1.dp.toPx()))
             wave?.value?.let { w ->
                 drawCircle(color.copy(alpha = 0.5f * (1f - w)), ring + 2.dp.toPx() * w, c, style = Stroke(2.dp.toPx() * (1f - w) + 0.5.dp.toPx()))
-            }
-            if (flat) {
-                drawCircle(fill, r, c)
-                return@Canvas
             }
             val shadow = c + Offset(0f, 3.dp.toPx())
             drawCircle(Brush.radialGradient(listOf(Color(0x66000000), Color.Transparent), shadow, r + 5.dp.toPx()), r + 5.dp.toPx(), shadow)
@@ -91,3 +97,7 @@ fun BigButton(
         Icon(icon, null, Modifier.size(size * 0.45f * press), tint = if (ModernLook) OnPrimaryFill else OnDisc)
     }
 }
+
+/** A square with round corners around the middle, reaching [r] to each side. */
+private fun DrawScope.square(color: Color, r: Float, corner: Float, style: DrawStyle = Fill) =
+    drawRoundRect(color, center - Offset(r, r), Size(2 * r, 2 * r), CornerRadius(corner), style)

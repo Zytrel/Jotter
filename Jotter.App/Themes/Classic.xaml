@@ -3,6 +3,8 @@
   <Visibility x:Key="ClassicOnly">Visible</Visibility>
   <Visibility x:Key="ModernOnly">Collapsed</Visibility>
   <CornerRadius x:Key="FieldRadius">8</CornerRadius>
+  <CornerRadius x:Key="IconRadius">17</CornerRadius>
+  <CornerRadius x:Key="PillRadius">16</CornerRadius>
   <CornerRadius x:Key="PlayerRadius">0</CornerRadius>
   <Thickness x:Key="PlayerMargin">0</Thickness>
   <Thickness x:Key="PlayerPadding">20,12</Thickness>
