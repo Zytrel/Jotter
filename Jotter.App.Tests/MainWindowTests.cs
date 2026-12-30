@@ -750,7 +750,11 @@ public class MainWindowTests(WpfApp app)
             ((IMainView)w).ApplyTheme(theme, look);
             await Ui.Settle();
             Assert.True(Round(w.AddAudioBtn));
-            Assert.Equal(26, w.AddAudioBtn.ActualHeight);
+            // A little less high than the filters beside it, on their middle line.
+            FrameworkElement filter = look == "classic" ? w.LongFilter : (FrameworkElement)w.AllChip.Template.FindName("B", w.AllChip);
+            double Middle(FrameworkElement e) => e.TranslatePoint(new Point(0, e.ActualHeight / 2), w).Y;
+            Assert.Equal(filter.ActualHeight - 2, w.AddAudioBtn.ActualHeight, 1);
+            Assert.Equal(Middle(filter), Middle(w.AddAudioBtn), 1);
             foreach (var b in new[] { w.BackBtn, w.ForwardBtn }) Assert.Equal(look == "classic", Round(b));
             Picture(w, $"round-buttons-{look}-{theme}");
             Ui.Click(w.RecordBtn);
