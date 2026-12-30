@@ -150,7 +150,7 @@
     <string name="audio_edit_backup">Sicherungen sind ausgeschaltet. Für diese Bearbeitung das Original in „Backup“ sichern, damit du es später wiederherstellen kannst?</string>
     <string name="audio_edit_backup_yes">Kopie sichern</string>
     <string name="settings_processing">Verarbeitung</string>
-    <string name="settings_processing_summary">Klicks filtern, normalisieren, Stille kürzen</string>
+    <string name="settings_processing_summary">Klicks filtern, Stille kürzen, normalisieren</string>
     <string name="processing_intro">Wird automatisch auf neue Aufnahmen angewendet. Jeder Schritt lässt sich auch für eine einzelne Notiz ausführen: unter dem Datum antippen.</string>
     <string name="denoise_audio">Rauschen entfernen</string>
     <string name="denoise_audio_note">Dämpft gleichmäßige Hintergrundgeräusche wie Rauschen, Brummen oder Lüfter. So eine Aufnahme kann auch stärker normalisiert werden.</string>
