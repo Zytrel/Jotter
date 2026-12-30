@@ -1720,8 +1720,12 @@ public class MainWindowTests(WpfApp app)
         AudioActionItem Done(string key) => new(Strings.Get(key), null);
         var (beside, below, wrapped) = (false, false, false);
         AudioActionItem[] few = [Done("Normalized"), Done("Trimmed")], all = [Done("Declicked"), new(Strings.Get("DenoiseNow"), () => { }), .. few];
+        var date = w.MetaText.Text;
         foreach (var items in new[] { few, all })
         {
+            // The room beside the date is that of the longest line, so on the narrow screen of a build machine only a short date leaves it.
+            w.MetaText.Text = items == few ? "0:12" : date;
+            w.ListColumn.Width = new GridLength(items == few ? 260 : 340);
             ((IMainView)w).ShowAudioActions(items, canRestore: true);
             for (var width = 1500; width >= w.MinWidth; width -= 20)
             {
@@ -1751,6 +1755,57 @@ public class MainWindowTests(WpfApp app)
             Assert.Equal(found, line.Dots.Count);
             // The restore button never stands alone on a row.
             foreach (var button in all.Where(DotLine.GetJoined).Select(Place)) Assert.True(button.Left >= entries[^1].Right - 1 && button.Top < entries[^1].Bottom);
+        }
+    });
+
+    /// <summary>From the first picture of a note on, everything above its transcript stands where it stays, whether the recording was measured before or not.</summary>
+    [Fact] public void Nothing_above_the_transcript_moves_when_a_note_is_opened() => app.Run(async () =>
+    {
+        foreach (var look in new[] { "classic", "modern" })
+        {
+            using var s = new Session(app);
+            s.Settings.Look = look;
+            Theme.Apply("dark", look);
+            // One with silence to trim (an offer more than the other), one without.
+            var quiet = s.Note(Dentist);
+            var loud = Milk;
+            File.WriteAllText(Path.Combine(s.Folder, loud + ".txt"), "Some words.");
+            Wav.WriteTone(Path.Combine(s.Folder, loud + ".wav"), 5, 16_000);
+            AudioTools.History.Mark(Path.Combine(s.Folder, loud + ".wav"), normalized: true, declicked: true);
+            var w = await s.Start();
+            foreach (var width in new[] { 1000, 860 })
+            {
+                w.Width = width;
+                await Ui.Settle();
+                foreach (var (name, first) in new[] { (quiet, width == 1000), (loud, width == 1000), (quiet, false), (loud, false) })
+                {
+                    var places = new List<string>();
+                    void Look(object? sender, EventArgs e)
+                    {
+                        if (w.NotesList.SelectedItem as string != name || !w.TitleBox.IsVisible) return;
+                        string Of(FrameworkElement f) { var p = f.TranslatePoint(new Point(), w); return $"{p.X:0},{p.Y:0}"; }
+                        var line = look == "modern" ? (Panel)w.AudioChips : w.AudioActions;
+                        // The entries count from the moment they are seen.
+                        var entries = line.IsVisible ? line.Children.Cast<FrameworkElement>().Where(c => c.IsVisible).Select(Of).ToArray() : [];
+                        var place = $"date {Of(w.MetaText)} title {Of(w.TitleBox)} text {Of(w.TranscriptBox)} line {string.Join(" ", entries)}";
+                        if (places.Count == 0 || places[^1] != place) places.Add(place);
+                    }
+                    w.NotesList.SelectedItem = name;
+                    w.UpdateLayout();
+                    Look(null, EventArgs.Empty);
+                    // Measured before: the whole line is there at once.
+                    if (!first) Assert.True(look == "modern" ? w.AudioChips.Children.Count > 0 : w.AudioActions.IsVisible, $"{look} {name}: the line is not there at once");
+                    w.LayoutUpdated += Look;
+                    await Ui.Until(() => look == "modern" ? w.AudioChips.Children.Count > 0 : w.AudioActions.IsVisible, "the recording is measured", 30);
+                    await Task.Delay(150);   // the check of the whole file, which runs in the background
+                    w.UpdateLayout();
+                    w.LayoutUpdated -= Look;
+                    // The line may come once, in one piece; the date, the title and the text never move.
+                    Assert.Single(places.Select(p => p[..p.IndexOf(" line")]).Distinct());
+                    Assert.True(places.Select(p => p[(p.IndexOf(" line") + 5)..].Trim()).Where(l => l.Length > 0).Distinct().Count() == 1, $"{look} {name}: " + string.Join(" | ", places));
+                    if (look == "classic") Picture(w, $"audio-line-{width}-{(name == quiet ? "offers" : "done")}");
+                }
+            }
         }
     });
 

@@ -81,13 +81,15 @@ public sealed class AudioEditHistory(string directory)
         return true;
     }
 
-    string Receipt(string path, string? digest = null)
+    /// <summary>The first part of a receipt's name: the version of the file by folder, type, time and size.</summary>
+    static string Version(string path)
     {
         var file = new FileInfo(path);
         var key = $"{file.DirectoryName}|{file.Extension}|{file.LastWriteTimeUtc.Ticks}|{file.Length}";
-        var prefix = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key.ToUpperInvariant())));
-        return Path.Combine(directory, prefix + "-" + (digest ?? Hash(path)) + ".json");
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key.ToUpperInvariant())));
     }
+
+    string Receipt(string path, string? digest = null) => Path.Combine(directory, Version(path) + "-" + (digest ?? Hash(path)) + ".json");
 
     static Edit? Load(string receipt) => File.Exists(receipt)
         ? JsonSerializer.Deserialize<Edit>(File.ReadAllText(receipt)) : null;
@@ -162,6 +164,32 @@ public sealed class AudioEditHistory(string directory)
         if (edit.Original is { } original && IsOriginal(original, path, edit.OriginalHash)) return edit;
         // Edited further or renamed by another device and synced back: the original is the one an earlier receipt kept.
         return edit with { Original = edit.OriginalHash is { } hash ? FindOriginal(hash, path) : null };
+    }
+
+    /// <summary>
+    /// What <see cref="Read"/> will most likely say, without reading the recording or its original: for the first look at a note,
+    /// until Read has answered. False when that cannot be told.
+    /// </summary>
+    public bool TryPeek(string path, out Edit? edit)
+    {
+        edit = null;
+        try
+        {
+            if (!Directory.Exists(directory)) return true;
+            var receipts = Directory.GetFiles(directory, Version(path) + "-*.json");
+            if (receipts.Length == 0) return true;
+            if (receipts.Length > 1 || Load(receipts[0]) is not { } found) return false;
+            if (found.Original == null || !File.Exists(found.Original))
+            {
+                string? other = null;
+                lock (gate)
+                    if (found.OriginalHash is { } hash && originals?.TryGetValue(hash, out var list) == true) other = list.FirstOrDefault(File.Exists);
+                found = found with { Original = other };
+            }
+            edit = found;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>

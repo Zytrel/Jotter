@@ -45,6 +45,8 @@ static class PlatformServices
         public AnalysisStore Store => AudioTools.Store;
         public AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false, bool aside = false) =>
             AudioTools.Analyze(path, slices, cancelled, declick, findThumps, aside);
+        public AudioAnalysis? Known(string path, int slices, bool declick = false, bool findThumps = false) =>
+            AudioTools.Known(new FileInfo(path), slices, declick, findThumps);
         public AudioProperties ReadProperties(string path) => WindowsAudioProperties.Read(path);
     }
 }

@@ -60,7 +60,7 @@ public sealed class DotLine : Panel
             item[0].Measure(new Size(Math.Max(0, available.Width - joined), double.PositiveInfinity));
             var (width, height) = (item[0].DesiredSize.Width + joined, item.Max(c => c.DesiredSize.Height));
             // A line inside this one that needs more than one row starts on a row of its own, not beside what stands before it.
-            var beside = rows.Count > 0 && rows[^1].Width + gap + width <= available.Width && item[0] is not DotLine { RowCount: > 1 };
+            var beside = rows.Count > 0 && rows[^1].Width + gap + width <= available.Width && !Wrapped(item[0]);
             if (!beside) rows.Add(new Row());
             var row = rows[^1];
             row.Items.Add(item);
@@ -69,6 +69,8 @@ public sealed class DotLine : Panel
         }
         return rows.Count == 0 ? new Size() : new Size(Math.Min(rows.Max(r => r.Width), available.Width), rows.Sum(r => r.Height));
     }
+
+    static bool Wrapped(UIElement item) => item is DotLine { RowCount: > 1 } || item is Grid grid && grid.Children.OfType<DotLine>().Any(Wrapped);
 
     protected override Size ArrangeOverride(Size final)
     {
@@ -82,7 +84,7 @@ public sealed class DotLine : Panel
             {
                 if (x > 0)
                 {
-                    next.Add(new Point(x, y + (row.Height - text.Height) / 2));
+                    if (item[0].Visibility == Visibility.Visible) next.Add(new Point(x, y + (row.Height - text.Height) / 2));
                     x += text.WidthIncludingTrailingWhitespace;
                 }
                 foreach (var child in item)

@@ -117,24 +117,48 @@ public partial class MainWindow
     }
 
     (IReadOnlyList<AudioActionItem> Items, bool CanRestore)? audioLine;
+    /// <summary>The recording is being measured, and whether it was since the note was opened.</summary>
+    bool audioExpected, audioRoomKept;
+    string? audioRoomLanguage;
+
+    /// <summary>What the line can say for each step: done or offered. The longer of the two texts sets the room.</summary>
+    static readonly (string Done, string Offer)[] AudioSteps = [("Declicked", "DeclickNow"), ("Denoised", "DenoiseNow"), ("Normalized", "NormalizeNow"), ("Trimmed", "TrimNow")];
+
+    /// <summary>Fills the unseen copies of the line and the chips that keep the room (see MainWindow.xaml).</summary>
+    void FillAudioRoom()
+    {
+        if (audioRoomLanguage == Strings.Language) return;
+        audioRoomLanguage = Strings.Language;
+        AudioRoom.Children.Clear();
+        AudioChipRoom.Children.Clear();
+        foreach (var (done, offer) in AudioSteps)
+        {
+            AudioRoom.Children.Add(Either(new TextBlock { Text = Strings.Get(done), TextWrapping = TextWrapping.Wrap }, new TextBlock { Text = Strings.Get(offer), TextWrapping = TextWrapping.Wrap }));
+            AudioChipRoom.Children.Add(Either(DoneChip(Strings.Get(done)), Chip(Strings.Get(offer), () => { })));
+        }
+        var button = new Border { Width = RestoreAudio.Width + RestoreAudio.Margin.Left, Height = RestoreAudio.Height };
+        DotLine.SetJoined(button, true);
+        AudioRoom.Children.Add(button);
+        AudioChipRoom.Children.Add(Chip(Strings.Get("RestoreAudio"), () => { }));
+
+        static Grid Either(UIElement a, UIElement b) => new() { Children = { a, b } };
+    }
 
     /// <summary>What was done and can be done with the audio: a line of text behind the date, or chips in the look "Modern".</summary>
     void ShowAudioLine()
     {
         AudioActions.Children.RemoveRange(0, AudioActions.Children.Count - 1);   // all but the restore button
         AudioChips.Children.Clear();
-        AudioActions.Visibility = audioLine != null && !modern ? Visibility.Visible : Visibility.Collapsed;
+        FillAudioRoom();
+        AudioPlace.Visibility = modern ? Visibility.Collapsed : audioLine != null ? Visibility.Visible : audioExpected ? Visibility.Hidden : Visibility.Collapsed;
+        AudioChipRoom.Visibility = audioRoomKept ? Visibility.Hidden : Visibility.Collapsed;
+        NoteLine.InvalidateMeasure();   // hidden to visible alone would not draw its dot
         if (audioLine is not { } line) return;
         if (modern)
         {
             foreach (var item in line.Items)
                 if (item.Click is { } click) AudioChips.Children.Add(Chip(item.Text, click));
-                else
-                {
-                    var done = new TextBlock { Text = "✓ " + item.Text, FontSize = 12, Height = 28, Padding = new Thickness(0, 6, 0, 0), Margin = new Thickness(0, 0, 14, 8) };
-                    done.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-                    AudioChips.Children.Add(done);
-                }
+                else AudioChips.Children.Add(DoneChip(item.Text));
             if (line.CanRestore) AudioChips.Children.Add(Chip(Strings.Get("RestoreAudio"), presenter.RestoreAudio));
             return;
         }
@@ -149,7 +173,14 @@ public partial class MainWindow
             link.Click += (_, _) => click();
             entry.Inlines.Add(link);
         }
-        RestoreAudio.Visibility = line.CanRestore ? Visibility.Visible : Visibility.Collapsed;
+        RestoreAudio.Visibility = line.CanRestore ? Visibility.Visible : Visibility.Hidden;   // its place stays free
+    }
+
+    static TextBlock DoneChip(string text)
+    {
+        var done = new TextBlock { Text = "✓ " + text, FontSize = 12, Height = 28, Padding = new Thickness(0, 6, 0, 0), Margin = new Thickness(0, 0, 14, 8) };
+        done.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        return done;
     }
 
     Button Chip(string text, Action click)

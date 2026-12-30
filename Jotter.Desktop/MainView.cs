@@ -143,6 +143,8 @@ public interface IMainView
     /// <summary>The bars move like a wave while the recording is edited.</summary>
     bool WaveWorking { set; }
     void ShowAudioActions(IReadOnlyList<AudioActionItem> items, bool canRestore);
+    /// <summary>The recording is still being measured: nothing is shown, but the room for the line is kept, so that nothing moves when it comes.</summary>
+    void ExpectAudioActions();
     void HideAudioActions();
     bool AudioActionsEnabled { set; }
 

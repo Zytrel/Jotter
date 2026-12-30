@@ -100,6 +100,11 @@ public interface IAudioLab
     /// copy takes, and a rename goes through even then. For reading while a run works on the folder.
     /// </summary>
     AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false, bool aside = false);
+    /// <summary>
+    /// What <see cref="Analyze"/> answers for a recording that was measured before; null when it was not. Never opens the
+    /// recording: quick enough for the moment a note is shown.
+    /// </summary>
+    AudioAnalysis? Known(string path, int slices, bool declick = false, bool findThumps = false);
     /// <summary>Reads the stream as it is stored, not as it is decoded for playback. Blocks: call off the UI thread.</summary>
     AudioProperties ReadProperties(string path);
 }
