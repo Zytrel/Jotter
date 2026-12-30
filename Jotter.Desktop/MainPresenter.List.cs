@@ -94,11 +94,10 @@ public sealed partial class MainPresenter
             FollowRename(open, renamed);
             if (sel == open || sel == null) sel = renamed;
         }
-        var unreadBefore = unread.Count;
         var marksBefore = listed?.Distinct().ToDictionary(n => n, Marks);   // "Note.m4a" beside "Note.wav" is listed twice
         var dotsChanged = unread.Sync(folder, known);
-        if (!IsVisible && unread.Count > unreadBefore) SetBadge(true);   // new notes while hidden in the tray
         if (sel != null && IsVisible && unread.MarkRead(sel)) { dotsChanged = true; SyncReadSoon(); }   // the note on screen is not "new" any more
+        UpdateBadge();   // new notes while hidden in the tray, or the last of them is gone
         var statuses = ScanPlan.Build(files, noSpeech).Statuses(failedFiles);
         if (statuses.Count != NoteRows.Statuses.Count || statuses.Except(NoteRows.Statuses).Any()) dotsChanged = true;   // the rows are redrawn
         NoteRows.Statuses = statuses;

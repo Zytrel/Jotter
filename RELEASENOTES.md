@@ -49,6 +49,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows and Android: a recording that arrives a second time is only removed when the same recording is certain to be kept under its title.
 - Windows: the text above the progress bar stays readable when you switch between light and dark while Jotter is transcribing.
 - Windows: opening the window while Jotter is still starting no longer leads to the error "Object reference not set to an instance of an object".
+- Windows: the light on the tray icon for new transcripts goes out by itself once they were all read on another device or deleted.
 - Android: in an open note, the title and the transcript stay in place when the line about the audio processing fills in, wraps or gets its restore button.
 - Windows and Android: in an open note, the line about the audio processing no longer begins with a dot when it wraps.
 - Android: in the settings, a tap anywhere in a row works, also on the text: it turns a switch on or off, or opens the list of choices.

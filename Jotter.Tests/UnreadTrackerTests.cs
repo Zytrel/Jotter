@@ -59,6 +59,27 @@ public class UnreadTrackerTests : IDisposable
     }
 
     [Fact]
+    public void ArrivedNotesCountUntilReadGoneOrSeen()
+    {
+        var t = new UnreadTracker(StateFile);
+        t.Sync("A", ["n1"]);
+        t.Sync("A", ["n1", "n2"]);
+        Assert.True(t.AnyArrived);
+        t.SeenAll();
+        Assert.False(t.AnyArrived);
+        Assert.True(t.IsUnread("n2"));
+        t.Rename("n2", "n2 title");       // no news under its new name either
+        Assert.False(t.AnyArrived);
+        t.Sync("A", ["n1", "n2 title", "n3", "n4"]);
+        t.Rename("n3", "n3 title");
+        t.ApplyRead(["n4"]);
+        Assert.True(t.AnyArrived);
+        t.Sync("A", ["n1", "n2 title", "n4"]);   // n3 was deleted
+        Assert.False(t.AnyArrived);
+        Assert.True(new Func<bool>(() => { var again = new UnreadTracker(StateFile); again.Sync("A", ["n1", "n2 title", "n4"]); return again.AnyArrived; })());   // after a start, what is unread counts
+    }
+
+    [Fact]
     public void DeletedNotesAreForgotten_AndFolderChangeResets()
     {
         var t = new UnreadTracker(StateFile);
