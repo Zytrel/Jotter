@@ -123,7 +123,8 @@ private fun WatchUpdates() {
     when {
         step is WatchStep.Downloading -> Text(stringResource(R.string.update_downloading, step.percent), color = SecondaryText)
         step is WatchStep.Sending -> Text(stringResource(R.string.watch_update_sending, step.percent), color = SecondaryText)
-        step == WatchStep.Sent -> Text(stringResource(R.string.watch_update_sent), color = SecondaryText)
+        step is WatchStep.Sent && step.noReply -> Text(stringResource(R.string.watch_update_no_reply), color = red)
+        step is WatchStep.Sent -> Text(stringResource(R.string.watch_update_sent), color = SecondaryText)
         error != null -> Text(stringResource(R.string.watch_update_failed, error), color = red)
         watch.stage == WearUpdate.Stage.Waiting -> Text(stringResource(R.string.watch_update_waiting, watch.next), color = SecondaryText)
         watch.stage == WearUpdate.Stage.Ask -> Text(stringResource(R.string.watch_update_ask, watch.next), color = SecondaryText)

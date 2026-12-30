@@ -20,6 +20,7 @@ import app.jotter.core.AppUpdates
 import app.jotter.data.AudioEdits
 import app.jotter.core.WearReplace
 import app.jotter.core.WearUpdate
+import app.jotter.core.WatchTransfer
 import app.jotter.data.JotterSettings
 import app.jotter.data.SettingsStore
 import com.google.android.gms.tasks.Tasks
@@ -30,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -55,7 +57,7 @@ sealed interface WatchStep {
     data class Downloading(val percent: Int) : WatchStep
     data class Sending(val percent: Int) : WatchStep
     /** The watch has it and did not answer yet. */
-    data object Sent : WatchStep
+    class Sent(val node: String, val noReply: Boolean = false) : WatchStep
 }
 
 /**
@@ -122,7 +124,7 @@ class WatchUpdater private constructor(private val app: Application) {
         val watch = WearUpdate.parse(payload) ?: return
         store.watch = payload
         store.node = node
-        _state.update { it.copy(watch = watch, step = it.step.takeIf { s -> s != WatchStep.Sent }) }
+        _state.update { it.copy(watch = watch, step = it.step.takeUnless { s -> s is WatchStep.Sent && s.node == node }) }
         val found = fitting()
         if (found == null) { UpdateNotes.clearWatch(app); return }
         if (sending.isLocked) return
@@ -202,28 +204,44 @@ class WatchUpdater private constructor(private val app: Application) {
             val size = file.length()
             val header = WearUpdate.header(version, size, AudioEdits.sha256(file), asked)
             val channels = Wearable.getChannelClient(app)
-            val channel = Tasks.await(channels.openChannel(node, WearUpdate.PATH), 30, TimeUnit.SECONDS)
-            try {
-                Tasks.await(channels.getOutputStream(channel), 30, TimeUnit.SECONDS).use { out ->
-                    out.write((header + "\n").toByteArray(Charsets.UTF_8))
-                    file.inputStream().use { input ->
-                        val buffer = ByteArray(1 shl 15)
-                        var sent = 0L
-                        while (true) {
-                            if (cancelled()) throw IOException("cancelled")
-                            val n = input.read(buffer)
-                            if (n < 0) break
-                            out.write(buffer, 0, n)
-                            sent += n
-                            _state.update { it.copy(step = WatchStep.Sending((sent * 100 / size).toInt())) }
-                        }
-                    }
-                    out.flush()
-                }
-                _state.update { it.copy(step = WatchStep.Sent) }
-            } finally {
-                runCatching { Tasks.await(channels.close(channel), 10, TimeUnit.SECONDS) }
+            if (cancelled()) throw IOException("cancelled")
+            val before = _state.value.watch
+            val opening = channels.openChannel(node, WearUpdate.PATH)
+            val channel = try {
+                Tasks.await(opening, 30, TimeUnit.SECONDS)
+            } catch (e: Exception) {
+                opening.addOnSuccessListener { channels.close(it) }   // opened after the timeout
+                throw e
             }
+            try {
+                file.inputStream().use { input ->
+                    WatchTransfer.send(header, input, size,
+                        open = { Tasks.await(channels.getOutputStream(channel), 30, TimeUnit.SECONDS) },
+                        cancelled = cancelled,
+                        progress = { percent ->
+                            _state.update { if (it.step is WatchStep.Sending) it.copy(step = WatchStep.Sending(percent)) else it }
+                        })
+                }
+            } finally {
+                // In particular, break a blocked write on timeout or Cancel without waiting on the same connection.
+                runCatching { channels.close(channel) }
+            }
+            if (cancelled()) return
+            // The watch can answer before the output stream finishes closing. Do not cover that answer with "Waiting".
+            val sent = WatchStep.Sent(node)
+            _state.update {
+                val answered = it.watch !== before && (it.watch?.next == version || it.watch?.version == version)
+                if (it.step is WatchStep.Sending) it.copy(step = if (answered) null else sent) else it
+            }
+            if (_state.value.step === sent) scope.launch {
+                delay(5_000)
+                if (_state.value.step !== sent) return@launch
+                ask()
+                delay(30_000)
+                _state.update { if (it.step === sent) it.copy(step = WatchStep.Sent(node, noReply = true)) else it }
+            }
+        } catch (e: java.util.concurrent.TimeoutException) {
+            throw IOException(app.getString(R.string.watch_update_timeout), e)
         } finally {
             updater.hold(HOLD, false)
         }

@@ -564,6 +564,8 @@
     <string name="watch_update_file">From file…</string>
     <string name="watch_update_sending">Sending to the watch… %1$d%%</string>
     <string name="watch_update_sent">Sent. Waiting for the watch…</string>
+    <string name="watch_update_timeout">Transfer stalled. Check the connection to the watch and try again.</string>
+    <string name="watch_update_no_reply">No confirmation from the watch. Check the version on the watch before trying again.</string>
     <string name="watch_update_waiting">%1$s is on the watch. It will be installed once nothing is recorded there and all recordings are sent.</string>
     <string name="watch_update_ask">%1$s is on the watch. Tap the update there, in the Jotter menu.</string>
     <string name="watch_update_blocked">The watch does not allow Jotter to install the update.</string>
