@@ -64,13 +64,14 @@ private fun ThemeTile(theme: String, name: String, selected: Boolean, own: AppCo
     ) {
         val sample = themeSample(theme, own)
         val dark = themeSample(AppTheme.DARK, own)
+        val modern = ModernLook
         Canvas(
             Modifier.fillMaxWidth().height(68.dp).clip(shape)
                 .border(if (selected) 2.dp else 1.dp, if (selected) Primary else scheme.outlineVariant, shape),
         ) {
-            drawSample(sample)
+            drawSample(sample, modern)
             // "System" is both: light at the top left, dark at the bottom right.
-            if (theme == AppTheme.SYSTEM) clipPath(Path().apply { moveTo(size.width, 0f); lineTo(size.width, size.height); lineTo(0f, size.height); close() }) { drawSample(dark) }
+            if (theme == AppTheme.SYSTEM) clipPath(Path().apply { moveTo(size.width, 0f); lineTo(size.width, size.height); lineTo(0f, size.height); close() }) { drawSample(dark, modern) }
         }
         Text(
             name, Modifier.padding(top = 6.dp).fillMaxWidth(), color = if (selected) PrimaryText else scheme.onSurfaceVariant,
@@ -87,7 +88,7 @@ internal data class ThemeSample(
 )
 
 /** The app in small: a title, a new note with its waveform, a switch and the record button. */
-private fun DrawScope.drawSample(s: ThemeSample) {
+private fun DrawScope.drawSample(s: ThemeSample, modern: Boolean) {
     fun bar(color: Color, x: Float, y: Float, w: Float, h: Float) = drawRoundRect(color, Offset(x, y), Size(w, h), CornerRadius(h / 2))
     val u = 1.dp.toPx()
     val left = 9 * u
@@ -108,7 +109,9 @@ private fun DrawScope.drawSample(s: ThemeSample) {
     bar(s.track, left, 49 * u, 18 * u, 10 * u)
     drawCircle(s.primary, 3.6f * u, Offset(left + 13 * u, 54 * u))
     val c = Offset(size.width - left - 8 * u, 54 * u)
-    drawCircle(Brush.verticalGradient(s.disc, c.y - 8.5f * u, c.y + 8.5f * u), 8.5f * u, c)
+    val r = 8.5f * u
+    if (modern) drawRoundRect(s.disc[1], c - Offset(r, r), Size(2 * r, 2 * r), CornerRadius(r * 2 * SQUARE_CORNER))
+    else drawCircle(Brush.verticalGradient(s.disc, c.y - r, c.y + r), r, c)
     bar(s.onDisc, c.x - 1.5f * u, c.y - 4 * u, 3 * u, 6 * u)
     bar(s.onDisc, c.x - 3 * u, c.y + 3 * u, 6 * u, 1.2f * u)
 }

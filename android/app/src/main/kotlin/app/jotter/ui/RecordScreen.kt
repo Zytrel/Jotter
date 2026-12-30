@@ -36,7 +36,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.SpanStyle
@@ -315,7 +314,7 @@ private fun LivePreviewText(modifier: Modifier) {
 /** The two big buttons under the level in the modern look. */
 @Composable
 private fun SquareButton(icon: ImageVector, description: String, color: Color, content: Color, enabled: Boolean, onClick: () -> Unit) {
-    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(28.dp), color = color, contentColor = content, modifier = Modifier.size(84.dp).alpha(if (enabled) 1f else 0.38f)) {
+    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(84.dp * SQUARE_CORNER), color = color, contentColor = content, modifier = Modifier.size(84.dp).alpha(if (enabled) 1f else 0.38f)) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, description, Modifier.size(34.dp)) }
     }
 }

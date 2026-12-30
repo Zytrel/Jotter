@@ -33,7 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
+import app.jotter.ui.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,7 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.jotter.ui.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,6 +71,7 @@ import app.jotter.core.AppColors
 import app.jotter.core.WidgetFilter
 import app.jotter.core.WidgetLayout
 import app.jotter.core.WidgetNote
+import app.jotter.data.SettingsStore
 import app.jotter.ui.Choice
 import app.jotter.ui.ColorSetting
 import app.jotter.ui.JotterTheme
@@ -101,8 +102,9 @@ class WidgetConfigActivity : ComponentActivity() {
         val store = WidgetStore(this)
         val known = store.known(id)
         val list = provider == ListWidgetProvider::class.java.name
+        val look = SettingsStore(this).load().look
         setContent {
-            JotterTheme {
+            JotterTheme(look = look) {
                 if (list) {
                     ListSettings(store.list(id), store.height(id), known, onBack = { finish() }) { options ->
                         store.save(id, options)
