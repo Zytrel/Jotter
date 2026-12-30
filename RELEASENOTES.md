@@ -57,6 +57,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: the live preview works on phones that give the microphone to one listener only.
 - Android: an open note goes back to the list when its recording is deleted elsewhere, and stays open when it gets another name.
 - Android: a finished transcript appears in the open note by itself.
+- Android: a recording can be renamed while it is being transcribed: it gets its transcript and keeps your title.
 - Android: the list no longer closes the app when two recordings have the same name and differ only in the file type, for example .m4a and .mp3.
 - Android: working files left behind when Android ended Jotter in the middle of its work no longer take up space.
 - Windows: an automatic update waits when a transcription has begun while it was downloading.

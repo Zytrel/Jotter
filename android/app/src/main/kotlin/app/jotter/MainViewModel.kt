@@ -636,26 +636,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Returns why the cloud service could not be used, or null. */
     private suspend fun runOne(store: NoteStore, pipeline: Pipeline, note: Note, allowDelete: Boolean, renameToTitle: Boolean = true): CloudFailure? {
-        _state.update { it.copy(processingKey = note.baseName) }
+        // Renamed while it waited for its turn, or while it is transcribed (see [rename]): what is shown belongs to the name it has.
+        _state.update { it.copy(processingKey = NoteStore.trail.find(note.baseName, emptyList(), all.map { n -> n.baseName }) ?: note.baseName) }
+        fun key() = _state.value.processingKey ?: note.baseName
         try {
             val outcome = withContext(Dispatchers.IO) { pipeline.process(store, note, allowDelete, renameToTitle) }
-            errors.remove(note.baseName)
+            errors.remove(key())
             WearProcessWorker.cloudWorks(getApplication())
             if (outcome is Outcome.Renamed && outcome.newBase != outcome.oldBase) {
                 unread.rename(outcome.oldBase, outcome.newBase)
                 renamedWhilePending(outcome.oldBase, outcome.newBase)
             }
             // A new name is followed as soon as the list has it (see followOpen), so that the note is never without its title.
-            if (outcome is Outcome.DeletedNoSpeech && _state.value.selectedKey == note.baseName) closeGone(R.string.open_note_silent)
+            if (outcome is Outcome.DeletedNoSpeech && _state.value.selectedKey == key()) closeGone(R.string.open_note_silent)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: MissingModelException) {
-            errors.remove(note.baseName)
+            errors.remove(key())
         } catch (e: MissingKeyException) {
             // Not an error to shout about: the list just shows "Not processed yet"; the hint lives in Settings and the detail view.
-            errors.remove(note.baseName)
+            errors.remove(key())
         } catch (e: Exception) {
-            errors[note.baseName] = e.message ?: e.javaClass.simpleName
+            errors[key()] = e.message ?: e.javaClass.simpleName
             // Nothing that failed on the phone itself gets better with a connection.
             return if (_state.value.settings.onDevice) null else CloudFailure.of(e)
         } finally {
@@ -1009,9 +1011,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             var newBase = note.baseName
             val ok = withContext(Dispatchers.IO) {
-                val others = store.existingBaseNames().filter { it != note.baseName }
-                newBase = NoteNaming.renamedFor(note.baseName, newTitle, others, store.fallbackTime(note))
-                (newBase == note.baseName || store.rename(note, newBase)).also { if (it) { unread.rename(note.baseName, newBase); stars.move(note.baseName, newBase) } }
+                synchronized(NoteStore.NAMING) {
+                    // Its transcription may have ended a moment ago: then it has a transcript now, and maybe a title.
+                    val now = store.current(note) ?: return@withContext false
+                    val others = store.existingBaseNames().filter { it != now.baseName }
+                    newBase = NoteNaming.renamedFor(now.baseName, newTitle, others, store.fallbackTime(now))
+                    (newBase == now.baseName || store.rename(now, newBase)).also { if (it) { unread.rename(now.baseName, newBase); stars.move(now.baseName, newBase) } }
+                }
+            }
+            if (ok) {
+                // It is being transcribed right now: the list and the open note go on showing that.
+                DraftTranscript.renamed(key, newBase)
+                _state.update { if (it.processingKey == key) it.copy(processingKey = newBase) else it }
             }
             if (!ok) _state.update { it.copy(message = text(R.string.error_rename_refused)) }
             readNotes(store)

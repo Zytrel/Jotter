@@ -57,6 +57,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Die Live-Vorschau läuft auch auf Handys, die das Mikrofon nur einmal hergeben.
 - Android: Eine geöffnete Notiz kehrt zur Liste zurück, wenn ihre Aufnahme anderswo gelöscht wurde, und bleibt offen, wenn sie nur einen neuen Namen bekommt.
 - Android: Ein fertiges Transkript erscheint von selbst in der geöffneten Notiz.
+- Android: Eine Aufnahme lässt sich umbenennen, während sie transkribiert wird: Sie bekommt ihr Transkript und behält deinen Titel.
 - Android: Die Liste beendet die App nicht mehr, wenn zwei Aufnahmen gleich heißen und sich nur im Dateityp unterscheiden, zum Beispiel .m4a und .mp3.
 - Android: Arbeitsdateien, die übrig bleiben, wenn Android Jotter mitten in der Arbeit beendet, belegen keinen Platz mehr.
 - Windows: Ein automatisches Update wartet, wenn während seines Downloads eine Transkription begonnen hat.
