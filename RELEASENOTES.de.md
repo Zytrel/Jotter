@@ -16,6 +16,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Ein zweiter Stil „Modern“ neben dem gewohnten „Classic“ (Einstellungen, Erweitert, Stil): Karten in der Liste mit Textanfang, Filter-Chips, große Knöpfe beim Aufnehmen.
 - Android: Transkription auf dem Handy mit Parakeet v3 (Einstellungen, Transkription), nach einem Download von etwa 670 MB.
 - Android: Auf Wunsch eine Live-Vorschau des Gesagten beim Aufnehmen.
+- Android: Mit dem Sprachmodell auf dem Handy erscheint der Text einer längeren Aufnahme schon während der Transkription in der geöffneten Notiz.
 - Android: Audiodateien lassen sich mit dem Knopf über der Liste hinzufügen oder aus anderen Apps an Jotter teilen.
 - Android: Beim Abspielen ist die Textstelle im Transkript markiert.
 - Android: Längere Sprechpausen sind in der Wellenform markiert, und ein auf dem Handy erstelltes Transkript beginnt danach einen neuen Absatz.
@@ -54,6 +55,8 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Die Einstellungen zeigen, dass ein API-Schlüssel gespeichert ist, als ****** mit einer Zeile darunter, wie unter Windows.
 - Android: Die Live-Vorschau beim Aufnehmen läuft auch, wenn Android selbst keine Sprache erkennt, hört leise Stimmen und sagt, wenn sie nicht mitschreiben kann.
 - Android: Die Live-Vorschau läuft auch auf Handys, die das Mikrofon nur einmal hergeben.
+- Android: Eine geöffnete Notiz kehrt zur Liste zurück, wenn ihre Aufnahme anderswo gelöscht wurde, und bleibt offen, wenn sie nur einen neuen Namen bekommt.
+- Android: Ein fertiges Transkript erscheint von selbst in der geöffneten Notiz.
 - Android: Die Liste beendet die App nicht mehr, wenn zwei Aufnahmen gleich heißen und sich nur im Dateityp unterscheiden, zum Beispiel .m4a und .mp3.
 - Android: Arbeitsdateien, die übrig bleiben, wenn Android Jotter mitten in der Arbeit beendet, belegen keinen Platz mehr.
 - Windows: Ein automatisches Update wartet, wenn während seines Downloads eine Transkription begonnen hat.

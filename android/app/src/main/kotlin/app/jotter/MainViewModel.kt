@@ -34,6 +34,7 @@ import app.jotter.data.JotterSettings
 import app.jotter.data.ListCache
 import app.jotter.data.MissingKeyException
 import app.jotter.data.MissingModelException
+import app.jotter.speech.DraftTranscript
 import app.jotter.speech.LocalSpeech
 import app.jotter.speech.ModelDownloadWorker
 import app.jotter.speech.ModelState
@@ -126,6 +127,12 @@ data class UiState(
     val folderSince: Long = 0,
     val selectedKey: String? = null,
     val transcript: String = "",
+    /** What the speech model on the phone has written so far of the open note, while it is at it; never edited or saved. */
+    val heard: String = "",
+    /** Counts the notes that were opened: stays the same while the open one gets another name. */
+    val opened: Int = 0,
+    /** The open note was closed because its recording is gone. */
+    val gone: Boolean = false,
     val status: Status = Status.Idle,
     /** A one-off message for a snackbar (already worded, English: provider errors are not translated). */
     val message: String? = null,
@@ -196,6 +203,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var listRead = false
     /** A note that was opened from the kept list: it gets its transcript and its player as soon as the folder has been read. */
     private var openOwed: String? = null
+    /** [Note.transcriptStamp] of the text the open note shows; null while it is being read. */
+    private var shownStamp: String? = null
     private val errors = mutableMapOf<String, String>()
     private var job: Job? = null
     private var rerun = false
@@ -256,9 +265,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // "Full sync" on the watch: a recording deleted there was deleted here too.
         viewModelScope.launch {
             WatchEraser.erased.collect { key ->
-                if (player.state.value.key == key) player.release()
-                if (_state.value.selectedKey == key) select(null)
+                if (_state.value.selectedKey == key) closeGone()
+                else if (player.state.value.key == key) player.release()
                 refresh(process = false)
+            }
+        }
+        // The transcript of the open note while it is being made, here or by the background worker.
+        viewModelScope.launch {
+            DraftTranscript.now.collect { draft ->
+                if (draft != null) _state.update { if (it.selectedKey == draft.note) it.copy(heard = draft.text) else it }
+            }
+        }
+        // A recording is finished while others may still wait for their turn: its title and transcript show now.
+        viewModelScope.launch {
+            DraftTranscript.over.collect {
+                look()
+                if (_state.value.heard.isNotEmpty()) _state.value.selectedKey?.let { loadTranscript(it) }
             }
         }
         // A recording that plays with the app in the background is not cut off by an update.
@@ -370,7 +392,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     listRead = true
                     ListCache.clear(getApplication())
                     _state.update { it.copy(folderLost = true, notes = emptyList(), listedFolder = "") }
-                    settleOpen()
+                    if (openOwed != null) select(null)
                     return@withLock
                 }
                 _state.update { it.copy(folderLost = false) }
@@ -472,14 +494,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * The folder has been read for the first time: a note that was opened from the kept list gets its transcript and its player
-     * now. When it is gone (deleted or renamed while the app was closed) its screen closes and the list shows.
+     * The folder has been read: the open note goes on under the name its files have now, or closes when they are gone. [before]:
+     * the names listed until then. A rename is never taken for a deletion (see [NoteStore.trail]).
      */
-    private fun settleOpen() {
-        val key = openOwed ?: return
-        openOwed = null
-        if (_state.value.selectedKey != key) return
-        select(if (all.any { it.baseName == key }) key else null)
+    private fun followOpen(before: List<String>) {
+        val key = _state.value.selectedKey ?: return
+        val now = NoteStore.trail.find(key, before, all.map { it.baseName })
+        if (now == null) {
+            if (all.isNotEmpty()) { closeGone(); return }
+            // An empty list can also be a folder that cannot be read right now: asked again in a way that says so.
+            viewModelScope.launch {
+                val empty = withContext(Dispatchers.IO) { runCatching { store()!!.fileStamps() }.isSuccess }
+                if (empty && all.isEmpty() && _state.value.selectedKey == key) closeGone()
+            }
+            return
+        }
+        if (now != key) {
+            app.jotter.data.OldCleaner.openNote = now
+            if (openOwed == key) openOwed = now
+            _state.update { it.copy(selectedKey = now) }
+            player.renamed(key, now, if (NoteNaming.isAlreadyNamed(now)) NoteNaming.titleOf(now) else now)
+            if (_state.value.audio == null) analyzeAudio(now)   // measured under the old name, the answer would be dropped
+        }
+        if (openOwed != null) {
+            // Opened from the kept list: it gets its transcript and its player now.
+            openOwed = null
+            select(now)
+        } else {
+            val stamp = all.firstOrNull { it.baseName == now }?.transcriptStamp
+            if (stamp != shownStamp) viewModelScope.launch { loadTranscript(now) }
+        }
+    }
+
+    /** The recording of the open note is gone (deleted on another device, or it held no speech): back to the list. */
+    private fun closeGone(message: Int = R.string.open_note_gone) {
+        if (player.state.value.key == _state.value.selectedKey) player.release()
+        select(null)
+        _state.update { it.copy(gone = true, message = text(message)) }
     }
 
     /**
@@ -587,10 +638,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             WearProcessWorker.cloudWorks(getApplication())
             if (outcome is Outcome.Renamed && outcome.newBase != outcome.oldBase) {
                 unread.rename(outcome.oldBase, outcome.newBase)
-                player.renamed(outcome.oldBase, outcome.newBase, NoteNaming.titleOf(outcome.newBase))
                 renamedWhilePending(outcome.oldBase, outcome.newBase)
-                if (_state.value.selectedKey == outcome.oldBase) _state.update { it.copy(selectedKey = outcome.newBase) }
             }
+            // A new name is followed as soon as the list has it (see followOpen), so that the note is never without its title.
+            if (outcome is Outcome.DeletedNoSpeech && _state.value.selectedKey == note.baseName) closeGone(R.string.open_note_silent)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: MissingModelException) {
@@ -604,6 +655,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return if (_state.value.settings.onDevice) null else CloudFailure.of(e)
         } finally {
             _state.update { it.copy(processingKey = null) }
+            DraftTranscript.end()
         }
         return null
     }
@@ -648,8 +700,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun publish(notes: List<Note>) {
+        val before = _state.value.notes.map { it.key }
         publishItems(notes)
-        settleOpen()
+        followOpen(before)
         // The open note's file changed (processed, downloaded from Drive): measure it again for its status line.
         _state.value.selectedKey?.let { key ->
             val note = notes.firstOrNull { it.baseName == key }
@@ -765,21 +818,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun select(key: String?) {
         app.jotter.data.OldCleaner.openNote = key
         analysisJob?.cancel()
-        if (key == null) { openOwed = null; _state.update { it.copy(selectedKey = null, transcript = "", audio = null) }; return }
+        if (key == null) { openOwed = null; _state.update { it.copy(selectedKey = null, transcript = "", heard = "", audio = null) }; return }
         markRead(key)
-        // Opened from the list kept from the last start: its files are known once the folder has been read (see settleOpen).
+        // Opened from the list kept from the last start: its files are known once the folder has been read (see followOpen).
         openOwed = key.takeIf { !listRead }
-        _state.update { it.copy(selectedKey = key, transcript = "", audio = if (it.selectedKey == key) it.audio else null) }
+        shownStamp = null
+        // Opened again (after a run): what is on screen stays until the new text is there.
+        _state.update {
+            if (it.selectedKey == key) it.copy(gone = false)
+            else it.copy(selectedKey = key, transcript = "", heard = DraftTranscript.of(key), audio = null, opened = it.opened + 1, gone = false)
+        }
         analyzeAudio(key)
         publishItems(all)
         if (player.state.value.key != key) play(key, start = false)
-        viewModelScope.launch {
-            val note = all.firstOrNull { it.baseName == key } ?: return@launch
-            // The file may be gone by now (renamed or removed by the Drive sync or the background run a moment ago, before the
-            // list was read again): opening it throws then, and nothing would catch that here.
-            val text = withContext(Dispatchers.IO) { runCatching { store()?.readTranscript(note).orEmpty() }.getOrDefault("") }
-            _state.update { if (it.selectedKey == key) it.copy(transcript = text) else it }
-        }
+        viewModelScope.launch { loadTranscript(key) }
+    }
+
+    /** Reads the transcript of the open note from its file. */
+    private suspend fun loadTranscript(key: String) = saveLock.withLock {   // not while a save is writing it
+        val note = all.firstOrNull { it.baseName == key } ?: return@withLock
+        // The file may be gone by now (renamed or removed by the Drive sync or the background run a moment ago, before the
+        // list was read again): opening it throws then, and nothing would catch that here.
+        val text = withContext(Dispatchers.IO) { runCatching { store()?.readTranscript(note) }.getOrNull() }
+        if (_state.value.selectedKey != key) return@withLock
+        shownStamp = note.transcriptStamp.takeIf { text != null }   // could not be read: the next listing tries again
+        _state.update { it.copy(transcript = text.orEmpty(), heard = DraftTranscript.of(key)) }
     }
 
     private var analysisJob: Job? = null
@@ -936,11 +999,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (!ok) _state.update { it.copy(message = text(R.string.error_rename_refused)) }
             readNotes(store)
             publish(all)
-            if (ok) player.renamed(key, newBase, NoteNaming.titleOf(newBase))
-            if (_state.value.selectedKey == key) {
-                if (ok) _state.update { it.copy(selectedKey = newBase) }   // the same audio: its line stays
-                select(if (ok) newBase else key)
-            }
+            if (ok) player.renamed(key, newBase, NoteNaming.titleOf(newBase))   // the open note was followed already
             if (ok && newBase != note.baseName) watchSync()
             driveSync()
         }
@@ -1050,6 +1109,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (added.isNotEmpty()) refresh(process = true)
         }
     }
+
+    /** The open note went while text was typed into it: where that text is now. */
+    fun showTypedTextKept() = _state.update { it.copy(message = text(R.string.open_note_gone_typed)) }
 
     /** Why delete does nothing on a starred note. */
     fun showStarredHint() = _state.update { it.copy(message = text(R.string.starred_delete)) }
