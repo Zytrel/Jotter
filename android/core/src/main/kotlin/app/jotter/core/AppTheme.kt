@@ -37,6 +37,13 @@ object AppTheme {
     }
 
     /**
+     * Whether the colors of "Custom" ([own]) were really picked. "Custom" starts with those of the theme that was on, so they can
+     * also be just the ones of a ready theme, or gold on the page of the dark or the light one.
+     */
+    fun picked(own: AppColors): Boolean =
+        own.background != null && own !in READY.values && own != AppColors(background = AppColors.GRAPHITE) && own != AppColors(background = AppColors.LIGHT_PAGE)
+
+    /**
      * The theme for what the settings hold: the [saved] choice when there is a valid one. Without one, an installation that
      * already [hadSettings] is from the time the app was dark only and stays dark; a fresh one follows the system.
      */

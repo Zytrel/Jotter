@@ -417,6 +417,10 @@
     <string name="theme_aurora">Polarlicht</string>
     <string name="theme_sunset">Abendrot</string>
     <string name="theme_sage">Salbei</string>
+    <string name="replace_colors">Eigene Farben überschreiben?</string>
+    <string name="replace_colors_text">Du hast schon eigene Farben gespeichert. Sollen sie mit den Farben von „%1$s“ überschrieben werden?</string>
+    <string name="replace_colors_yes">Überschreiben</string>
+    <string name="replace_colors_no">Behalten</string>
     <string name="theme_custom_note">Texte, Karten und Linien passen sich dem Hintergrund an. Eine Farbe, die darauf kaum zu sehen wäre, wird von selbst heller oder dunkler.</string>
     <string name="primary_color">Primärfarbe</string>
     <string name="primary_color_note">Knöpfe, Schalter, aktive Filter, Links</string>

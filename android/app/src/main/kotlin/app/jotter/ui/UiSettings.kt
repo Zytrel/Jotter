@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -74,12 +74,20 @@ fun UiSettings(state: UiState, vm: MainViewModel) {
     // Which of the colors has its picker open.
     var open by rememberSaveable { mutableStateOf<String?>(null) }
 
+    val dark = isSystemInDarkTheme()
+    var asking by rememberSaveable { mutableStateOf(false) }
+    fun choose(theme: String) = vm.updateSettings { it.copy(theme = theme, colors = colors) }
+    fun customFromTheme() { colors = AppTheme.custom(s.theme, AppColors(), dark); choose(AppTheme.CUSTOM) }
+    if (asking && s.theme != AppTheme.CUSTOM) ReplaceColorsDialog(themeName(s.theme), onDismiss = { asking = false }) { replace ->
+        if (replace) customFromTheme() else choose(AppTheme.CUSTOM)
+    }
+
     Page {
-        val page = MaterialTheme.colorScheme.background.toArgb()
         ThemeChoice(s.theme, colors) { v ->
-            // The first time "Custom" starts with what is on screen.
-            if (v == AppTheme.CUSTOM && colors.background == null) colors = AppTheme.colors(s.theme, colors) ?: colors.copy(background = page)
-            vm.updateSettings { it.copy(theme = v, colors = colors) }
+            // "Custom" starts with what is on screen; colors that were picked are only replaced after a question.
+            if (v != AppTheme.CUSTOM || s.theme == AppTheme.CUSTOM) choose(v)
+            else if (AppTheme.picked(colors)) asking = true
+            else customFromTheme()
         }
         if (s.theme == AppTheme.CUSTOM) {
             @Composable

@@ -419,6 +419,10 @@
     <string name="theme_aurora">Aurora</string>
     <string name="theme_sunset">Sunset</string>
     <string name="theme_sage">Sage</string>
+    <string name="replace_colors">Replace your colors?</string>
+    <string name="replace_colors_text">You already have colors of your own. Replace them with the colors of \"%1$s\"?</string>
+    <string name="replace_colors_yes">Replace</string>
+    <string name="replace_colors_no">Keep mine</string>
     <string name="theme_custom_note">Text, cards and lines adapt to the background. A color that would hardly show on it gets brighter or darker by itself.</string>
     <string name="primary_color">Primary color</string>
     <string name="primary_color_note">Buttons, switches, active filters, links</string>
