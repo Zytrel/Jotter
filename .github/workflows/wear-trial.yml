@@ -18,7 +18,7 @@ jobs:
       - name: Build
         run: |
           cp tools/wear-trial/TrialReceiver.kt wear/app/src/main/java/app/jotter/wear/
-          sed -i 's#^    </application>#        <receiver android:name=".TrialReceiver" android:exported="true" />\n    </application>#' wear/app/src/main/AndroidManifest.xml
+          sed -i 's#^    </application>#        <receiver android:name=".TrialReceiver" android:exported="true" />\n        <service android:name=".TrialJob" android:permission="android.permission.BIND_JOB_SERVICE" />\n    </application>#' wear/app/src/main/AndroidManifest.xml
           cd wear && ./gradlew :app:assembleDebug --console=plain -q && cp app/build/outputs/apk/debug/app-debug.apk /tmp/a.apk && ls -l /tmp/a.apk
       - name: Emulator
         run: |

@@ -13,14 +13,23 @@ boot()
 adb("settings put global cached_apps_freezer enabled"); sh(ADB,"reboot"); time.sleep(15); boot(); time.sleep(20)
 print("API",adb("getprop ro.build.version.sdk"),adb("dumpsys activity | grep -i -m5 freezer"))
 print(sh(ADB,"install","-g","/tmp/a.apk"))
-for awake in ("false","true"):
-    adb("am force-stop app.jotter"); time.sleep(2); adb("logcat -c")
-    adb(f"am broadcast --include-stopped-packages -n app.jotter/.wear.TrialReceiver --ez awake {awake}")
-    for i in range(4):
-        time.sleep(10)
-        print("==",awake,(i+1)*10,"s",adb("dumpsys activity processes | grep -A60 'app.jotter/' | grep -m4 -iE 'curAdj|curProcState|frozen'").strip().replace("\n"," | "),flush=True)
-        print("   last:",adb("logcat -d -s JotterTrial | tail -1").strip(),flush=True)
-    print(adb("logcat -d | grep -iE 'freez|froze' | grep -iE 'jotter|app.jotter' | head"))
-    print("TICKS", adb("logcat -d -s JotterTrial | grep -c tick").strip(), "in 40 s")
-    print(adb("logcat -d -s WM-WorkerWrapper WM-SystemJobService JotterTrial AndroidRuntime | tail -5"))
-print(adb("dumpsys activity exit-info app.jotter")[:3000])
+print("bucket after install", adb("am get-standby-bucket app.jotter").strip())
+def run(state, mode):
+    adb("am force-stop app.jotter"); time.sleep(1)
+    if state=="used":   # opened once, left, then its process is gone
+        adb("am start -n app.jotter/.wear.MainActivity"); time.sleep(5)
+        adb("input keyevent KEYCODE_HOME"); time.sleep(3)
+        adb("run-as app.jotter sh -c 'kill -9 $(pidof app.jotter)'"); time.sleep(2)
+    print("\n=====",state,mode,"pid before:",adb("pidof app.jotter").strip(),"bucket",adb("am get-standby-bucket app.jotter").strip())
+    adb("logcat -c")
+    adb(f"am broadcast --include-stopped-packages -n app.jotter/.wear.TrialReceiver --es mode {mode}")
+    for wait in (3,5,7,10):
+        time.sleep(wait)
+        print("--",adb("dumpsys activity processes | grep -A60 'app.jotter/' | grep -m3 -iE 'curProcState|frozen'").strip().replace("\n"," | ")[:220],"| last:",adb("logcat -d -s JotterTrial | tail -1").strip()[-30:],flush=True)
+        if wait==3 and mode!="none":
+            print(adb("dumpsys jobscheduler app.jotter | grep -A45 'JOB #.*app.jotter' | head -90"))
+            print(adb("dumpsys jobscheduler | grep -iE 'app.jotter' | head -20"))
+    print("TICKS", adb("logcat -d -s JotterTrial | grep -c tick").strip(), "in 25 s")
+    print(adb("logcat -d | grep -iE 'WM-|JobSched|TrialJob|job started|job stopped|scheduled|AndroidRuntime' | head -25"))
+for state in ("stopped","used"):
+    for mode in ("none","worker","job"): run(state,mode)
