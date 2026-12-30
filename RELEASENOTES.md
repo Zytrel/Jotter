@@ -15,7 +15,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: swipe a recording in the list to the left to delete it, or to the right to set or remove its star.
 - Android: a second style, "Modern", next to the familiar "Classic" one (Settings, Advanced, Style): cards in the list with the start of the text, filter chips, large buttons while recording.
 - Android: transcription on the phone with Parakeet v3 (Settings, Transcription), after a download of about 670 MB.
-- Android: optional live preview of what is being said while recording.
+- Android: optional live preview of what is being said while recording. You can choose its language, and Jotter can have Android load the language pack for it.
 - Android: with the speech model on the phone, the text of a longer recording already appears in the open note while it is being transcribed.
 - Android: add audio files with the button above the list, or by sharing them to Jotter from another app.
 - Android: the passage being played is marked in the transcript.
@@ -63,6 +63,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: when recordings are moved into the app, deleted or restored, each one keeps its own transcript, also when two have the same name.
 - Windows: a new long recording shows in the list while the filter ">2m" is on.
 - Android: an update no longer installs itself when automatic updates were switched off during its download.
+- Android: an open recording can still be played after it was processed or transcribed.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 

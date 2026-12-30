@@ -412,6 +412,17 @@
     <string name="on_device_note">Sprache wird auf dem Handy mit Parakeet v3 zu Text; es wird kein Audio verschickt. Titel kommen nur vom Online-Dienst, solange er unten eingeschaltet ist; er bekommt dann den Text.</string>
     <string name="live_preview">Live-Vorschau beim Aufnehmen</string>
     <string name="live_preview_note">Zeigt, was du sagst: geschrieben von Android auf diesem Handy und vom Sprachmodell Parakeet, sobald es geladen ist. Eines von beiden genügt; schreiben beide, sind Abweichungen markiert. Die Vorschau wird nicht gespeichert und braucht mehr Akku.</string>
+    <string name="preview_language">Sprache der Live-Vorschau</string>
+    <string name="preview_language_phone">Wie das Handy (%1$s)</string>
+    <string name="pack_installed">Androids Sprachpaket für %1$s ist da.</string>
+    <string name="pack_missing">Android hat noch kein Sprachpaket für %1$s. Damit schreibt die Live-Vorschau Wort für Wort mit.</string>
+    <string name="pack_loading">Das Sprachpaket für %1$s wird geladen.</string>
+    <string name="pack_loading_percent">Das Sprachpaket für %1$s wird geladen: %2$d %%</string>
+    <string name="pack_scheduled">Android lädt das Sprachpaket für %1$s von selbst. Das kann etwas dauern.</string>
+    <string name="pack_unavailable">Android hat kein Sprachpaket für %1$s. Die Live-Vorschau braucht dann das Sprachmodell.</string>
+    <string name="pack_failed">Android konnte das Sprachpaket für %1$s nicht laden. Vielleicht geht es in den Android-Einstellungen für die Spracheingabe.</string>
+    <string name="pack_load">Sprachpaket laden</string>
+    <string name="pack_settings">Einstellungen öffnen</string>
     <string name="preview_loading">Das Sprachmodell wird geladen. Der Text folgt gleich.</string>
     <string name="preview_listening">Wartet auf Sprache</string>
     <string name="preview_slow">Dieses Handy ist für die Live-Vorschau zu langsam, der Text kommt verspätet. Die Aufnahme ist davon nicht betroffen.</string>

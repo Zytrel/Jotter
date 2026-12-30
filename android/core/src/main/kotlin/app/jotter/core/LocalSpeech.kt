@@ -203,8 +203,8 @@ class LiveText {
 }
 
 /**
- * When the speech model may try the phrase being spoken: after a second of new sound, and never more than a third of the
- * time, so that a slow phone keeps the time for finished phrases. Times in milliseconds.
+ * When the speech model may try the phrase being spoken: after a second of new sound, and never more than half of the
+ * time, so that a slow phone keeps time for finished phrases. Times in milliseconds.
  */
 class DraftPace {
     private var cost = 0L
@@ -213,7 +213,7 @@ class DraftPace {
 
     /** [open]: samples of the phrase so far. */
     fun due(now: Long, open: Int): Boolean {
-        return open - seen >= SPEECH_RATE && now - ended >= 2 * cost
+        return open - seen >= SPEECH_RATE && now - ended >= cost
     }
 
     fun tried(open: Int, began: Long, now: Long) {
