@@ -6,13 +6,6 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
-## Unreleased
-
-### Changed
-
-- Windows: the About page has a link to the page of the Android app.
-- Android: the homepage link on the About page opens the page of the Android app.
-
 ## 1.3.0-Alpha1 (2026-12-29)
 
 ### New
@@ -56,6 +49,8 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: the settings are regrouped, with pages of their own for transcription, storage and sync. A new installation asks how to transcribe at the first start. By Fabloan.
 - Windows and Android: in the style "Classic", the round buttons for back, forward, discard and save look as on the watch: a curved disc with a fine rim.
 - Windows: the button that adds audio files is a small disc with a gold rim.
+- Windows: the About page has a link to the page of the Android app.
+- Android: the homepage link on the About page opens the page of the Android app.
 
 ### Fixed
 
