@@ -1266,6 +1266,15 @@ public class MainPresenterTests : IDisposable
         Assert.Equal(3, Files().Length);
     });
 
+    /// <summary>Files that are only added once the test says so: a small file is otherwise done before the test can look.</summary>
+    sealed class HeldFiles(IReadOnlyList<string> files, ManualResetEventSlim go) : IReadOnlyList<string>
+    {
+        public int Count => files.Count;
+        public string this[int index] => files[index];
+        public IEnumerator<string> GetEnumerator() { go.Wait(TimeSpan.FromSeconds(10)); return files.GetEnumerator(); }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     [Fact] public void A_note_deleted_while_files_are_added_can_be_brought_back_or_goes_in_the_end() => ui.Run(async () =>
     {
         Note(Milk); Note(Dentist);
@@ -1273,9 +1282,11 @@ public class MainPresenterTests : IDisposable
         var when = new DateTime(2026, 12, 6, 14, 5, 0);
         async Task DeleteWhileAdding(string file)
         {
-            var add = p.AddAudioAsync([file]);
+            using var deleted = new ManualResetEventSlim();
+            var add = p.AddAudioAsync(new HeldFiles([file], deleted));
             Assert.Equal(Strings.Get("AddingAudio"), view.Bar);
             await p.DeleteRowAsync(Milk);
+            deleted.Set();
             await add;
             Assert.DoesNotContain(Milk, view.Notes);
             Assert.Equal((Strings.Get("NoteDeleted", NoteNaming.TitleOf(Milk)), true), (view.Bar, view.BarUndo));
