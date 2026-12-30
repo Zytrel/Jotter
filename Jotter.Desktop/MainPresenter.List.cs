@@ -46,6 +46,7 @@ public sealed partial class MainPresenter
 
     // The list shows the notes that pass the search box and the filters; allNames is everything in the folder.
     List<string> allNames = new();
+    Dictionary<string, string> audioPaths = new(FileNames.Comparer);
     string listedFolder = "";
     readonly Dictionary<string, (DateTime Written, string Text)> searchTexts = new();   // transcripts read for the search, by note name
     List<string>? listed;   // the notes the list shows
@@ -56,19 +57,36 @@ public sealed partial class MainPresenter
         var sel = Selected;
         if (!AudioFolder.IsUsable(folder))
         {
-            recordingCount = null; allNames = new();
+            recordingCount = null; allNames = new(); audioPaths = new(FileNames.Comparer);
             if (listed is { Count: > 0 }) SetNotes(new List<string>());
             UpdateListHeader();
             return;
         }
         var before = listedFolder == folder ? allNames : null;
-        if (listedFolder != folder) { listedFolder = folder; NoteRows.Durations.Clear(); NoteRows.Openings.Clear(); searchTexts.Clear(); }   // same names in another folder are other notes
+        if (listedFolder != folder)
+        {
+            if (listedFolder.Length != 0) ReleaseAudioProbes();
+            listedFolder = folder;
+            audioPaths = new(FileNames.Comparer);
+            NoteRows.Durations.Clear(); NoteRows.Openings.Clear(); searchTexts.Clear();
+        }
         // (the unread state is synced below, once the names are known)
         var files = NoteProcessor.ListFiles(folder);
         var known = NoteFiles.Names(files);
         allNames = WithoutPending(known, before);   // a note that can still be brought back is not listed
         ReadOpenings();
-        recordingCount = files.Count(f => NoteFiles.IsAudio(f) && (pendingDelete is not { } gone || Path.GetFileNameWithoutExtension(f) != gone.Name));
+        // Keep the paths from this listing. Looking up each length separately would search the directory once per recording.
+        var audio = new Dictionary<string, string>(FileNames.Comparer);
+        int count = 0;
+        foreach (var path in files.Where(NoteFiles.IsAudio))
+        {
+            var name = Path.GetFileNameWithoutExtension(path);
+            if (pendingDelete is { } gone && name == gone.Name) continue;
+            audio.TryAdd(name, path);
+            count++;
+        }
+        if (readLengths) audioPaths = audio;
+        recordingCount = count;
         // The open note has another name now (a run gave it its title, a sync brought the name from another device): the page
         // goes with it. It used to lose its note: without edits it closed, and edits that were typed could not be saved any more.
         if ((shownNote ?? sel) is { } open && before != null && NoteNaming.RenamedTo(open, before, allNames) is { } renamed)
@@ -91,7 +109,7 @@ public sealed partial class MainPresenter
             if (sel != null) PickUpTranscript(sel);
             UpdateHeader();
             UpdateListHeader();
-            if (readLengths) StartDurationScan(names);
+            if (readLengths) StartDurationScan();
             return;
         }
         NoteRows.IsUnread = unread.IsUnread;
@@ -111,7 +129,7 @@ public sealed partial class MainPresenter
         }
         UpdateHeader();
         UpdateListHeader();
-        if (readLengths) StartDurationScan(names);
+        if (readLengths) StartDurationScan();
     }
 
     (bool Unread, NoteStatus? Status) Marks(string name) => (unread.IsUnread(name), NoteRows.Statuses.TryGetValue(name, out var s) ? s : null);
@@ -228,23 +246,35 @@ public sealed partial class MainPresenter
     }
 
     /// <summary>Reads the length of the recordings that have none yet, for the second line of the list entries.</summary>
-    void StartDurationScan(List<string> names)
+    void StartDurationScan()
     {
-        if (scanning || driveSyncing || durationTask is { IsCompleted: false }) return;
-        var todo = names.Where(n => NoteNaming.IsAlreadyNamed(n) && !NoteRows.Durations.ContainsKey(n)).ToList();
+        if (scanning || driveSyncing || durationTask != null || listedFolder != folder) return;
+        // LongOnly cannot include a recording until its duration is known, even if it is still untitled.
+        var paths = audioPaths;
+        var todo = paths.Where(pair => !NoteRows.Durations.ContainsKey(pair.Key)).ToList();
         if (todo.Count == 0) return;
-        var dir = folder; var token = probes.Token;
+        var token = probes.Token;
         durationTask = Task.Run(() =>
         {
             int done = 0;
-            foreach (var n in todo)
+            foreach (var (n, path) in todo)
             {
                 if (token.IsCancellationRequested) return;
-                try { NoteRows.Durations[n] = NoteFiles.FindAudio(dir, n) is { } path ? platform.AudioPlayer.Duration(path) : TimeSpan.Zero; }
-                catch { NoteRows.Durations[n] = TimeSpan.Zero; }   // unreadable: the entry simply shows no length
+                TimeSpan length;
+                try { length = platform.AudioPlayer.Duration(path); }
+                catch { length = TimeSpan.Zero; }
+                if (token.IsCancellationRequested) return;
+                NoteRows.Durations[n] = length;
                 if (++done % 40 == 0) ui.Post(RefreshRows);
             }
-            ui.Post(() => { RefreshRows(); if (view.LongOnly) ApplyFilter(); });
+            ui.Post(() =>
+            {
+                if (token.IsCancellationRequested) return;
+                durationTask = null;
+                RefreshRows();
+                if (view.LongOnly) ApplyFilter();
+                if (paths != audioPaths) StartDurationScan();
+            });
         });
     }
 
