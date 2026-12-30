@@ -70,7 +70,9 @@ import app.jotter.core.WidgetFilter
 import app.jotter.core.WidgetLayout
 import app.jotter.core.WidgetNote
 import app.jotter.ui.Choice
+import app.jotter.ui.ColorPicker
 import app.jotter.ui.JotterTheme
+import app.jotter.ui.QuickColors
 import app.jotter.ui.SwitchRow
 import kotlin.math.roundToInt
 
@@ -381,13 +383,8 @@ private fun BackgroundChoice(theme: String, background: Int, enabled: Boolean = 
             onChange(chosen, start)
         }
     }
-    if (enabled && theme == WidgetTheme.Custom.id) WidgetColorPicker(background, QuickColors) { onChange(theme, it) }
+    if (enabled && theme == WidgetTheme.Custom.id) ColorPicker(background, QuickColors) { onChange(theme, it) }
 }
-
-/** Colors to start from in the picker, in this order: cream, gold, white, night blue, wine red, fir green. */
-private val QuickColors = listOf(
-    0xFFF1E6CF.toInt(), 0xFFD9A441.toInt(), 0xFFFFFFFF.toInt(), 0xFF1C2A44.toInt(), 0xFF4E1C28.toInt(), 0xFF1F3A2E.toInt(),
-)
 
 /** The corners of the tile until "Round corners" is touched, dp (res/drawable/widget_tile.xml). */
 private const val TILE_USUAL_CORNERS = 22

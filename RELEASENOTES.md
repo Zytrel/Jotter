@@ -13,7 +13,8 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: a second style, "Modern", in light and dark (Settings > General > Style): notes as cards with the first words of the transcript, filters for unread, starred and long recordings. "Classic" stays the default. By Fabloan.
 - Windows: with a local speech model, the transcript already appears in the open note while it is being made. It is muted and cannot be edited until corrections and title are done.
 - Android: swipe a recording in the list to the left to delete it, or to the right to set or remove its star. By Fabloan.
-- Android: a second style, "Modern", next to the familiar "Classic" one (Settings, Advanced, Style): cards in the list with the start of the text, filter chips, large buttons while recording. By Fabloan.
+- Android: a second style, "Modern", next to the familiar "Classic" one (Settings, UI Theme, Style): cards in the list with the start of the text, filter chips, large buttons while recording. By Fabloan.
+- Android: a theme in your own colors (Settings, UI Theme, Theme, Custom): one for buttons, switches and links, one for dots, stars, icons and the waveform, and one for the background. Theme and style moved to the new page "UI Theme".
 - Android: transcription on the phone with Parakeet v3 (Settings, Transcription), after a download of about 670 MB. By Fabloan.
 - Android: optional live preview of what is being said while recording. By Fabloan.
 - Android: the language of the live preview can be chosen, and Jotter can have Android load the language pack for it.

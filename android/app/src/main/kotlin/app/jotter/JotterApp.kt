@@ -40,7 +40,11 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import app.jotter.core.Panes
 import app.jotter.ui.GeminiCreditCard
-import app.jotter.ui.GoldText
+import app.jotter.ui.OnPrimaryFill
+import app.jotter.ui.Primary
+import app.jotter.ui.PrimaryFill
+import app.jotter.ui.PrimaryText
+import app.jotter.ui.SecondaryText
 
 import android.app.Activity
 import androidx.compose.animation.AnimatedContent
@@ -98,6 +102,7 @@ import app.jotter.ui.SettingsTitle
 import app.jotter.ui.TrashScreen
 import app.jotter.ui.TuningSettings
 import app.jotter.ui.UpdateDialogs
+import app.jotter.ui.UiSettings
 import app.jotter.ui.UpdatesSettings
 import app.jotter.update.AppUpdater
 import androidx.compose.foundation.clickable
@@ -151,7 +156,7 @@ import app.jotter.ui.NotesFilterRow
 import app.jotter.ui.NotesTopBar
 import androidx.compose.ui.platform.LocalFocusManager
 import app.jotter.ui.PlayerBar
-import app.jotter.ui.Gold
+import app.jotter.ui.Secondary
 import app.jotter.ui.ModernLook
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -216,7 +221,7 @@ fun JotterApp(vm: MainViewModel) {
     LaunchedEffect(panes, stored, state.selectedKey) { if (panes && stored == Screen.Main && state.selectedKey != null) stored = Screen.Detail }
     // Lives outside the screens, so the list is where it was after coming back from a note.
     val listState = rememberLazyListState()
-    var page by rememberSaveable { mutableStateOf(SettingsPage.Tuning) }
+    var page by rememberSaveable { mutableStateOf(SettingsPage.Ui) }
     // Where "back" goes from the Recently deleted screen.
     var trashReturn by rememberSaveable { mutableStateOf(Screen.Main) }
     // Where "back" goes from a settings page: the settings list, or the note that led there.
@@ -479,8 +484,8 @@ fun JotterApp(vm: MainViewModel) {
                         // TalkBack reads the button by its icon: Material hides the text from it.
                         icon = { Icon(if (recordingNow) Icons.Filled.GraphicEq else Icons.Filled.Mic, stringResource(if (recordingNow) R.string.recording else R.string.start_recording)) },
                         text = { Text(stringResource(if (recordingNow) R.string.recording else R.string.record_action)) },
-                        containerColor = Gold,
-                        contentColor = Color(0xFF231A05),
+                        containerColor = PrimaryFill,
+                        contentColor = OnPrimaryFill,
                     )
                 }
             }
@@ -488,6 +493,7 @@ fun JotterApp(vm: MainViewModel) {
     }
     val settingsPage: @Composable (SettingsPage) -> Unit = { which ->
         when (which) {
+            SettingsPage.Ui -> UiSettings(state, vm)
             SettingsPage.Tuning -> TuningSettings(state, vm)
             SettingsPage.Processing -> ProcessingSettings(state, vm)
             SettingsPage.Files -> FilesSettings(
@@ -737,7 +743,7 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, au
                     }
                 }
                 IconButton(onClick = { note?.let { vm.toggleStar(it.key) } }, enabled = note != null) {
-                    if (note?.starred == true) Icon(Icons.Filled.Star, stringResource(R.string.star_remove), tint = Gold)
+                    if (note?.starred == true) Icon(Icons.Filled.Star, stringResource(R.string.star_remove), tint = Secondary)
                     else Icon(Icons.Outlined.StarOutline, stringResource(R.string.star_add))
                 }
                 IconButton(onClick = { infoOpen = true }, enabled = note != null) { Icon(Icons.Outlined.Info, stringResource(R.string.info)) }
@@ -772,7 +778,7 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, au
                 return@TopAppBar
             }
             IconButton(onClick = { view.tick(); note?.let { vm.toggleStar(it.key) } }, enabled = note != null) {
-                if (note?.starred == true) Icon(Icons.Filled.Star, stringResource(R.string.star_remove), tint = Gold)
+                if (note?.starred == true) Icon(Icons.Filled.Star, stringResource(R.string.star_remove), tint = Secondary)
                 else Icon(Icons.Outlined.StarOutline, stringResource(R.string.star_add))
             }
             IconButton(onClick = { lastShare = LastShare.load(context); shareOpen = false; menuOpen = true }, enabled = note != null) {
@@ -846,7 +852,7 @@ private fun NoteTopBar(state: UiState, vm: MainViewModel, transcript: String, au
 
 /**
  * The audio state of the open note on its own line below the date: what was done (De-clicked, Volume normalized, Trimmed) and,
- * in gold, what can still be done (a tap runs it; with "De-click" on in Processing, Normalize and Trim filter the clicks first),
+ * in color, what can still be done (a tap runs it; with "De-click" on in Processing, Normalize and Trim filter the clicks first),
  * plus Restore once Jotter keeps the original; in the modern look as chips.
  *
  * Measuring a new recording takes a moment. The line comes with it in one piece, or before when Drive already says all of it: no
@@ -908,7 +914,7 @@ private fun AudioLine(state: UiState, vm: MainViewModel, audioMark: String) {
                 else AssistChip(onClick = { run(action) }, enabled = !state.audioBusy, label = { Text(text) })
             }
             if (state.audioBusy) {
-                CircularProgressIndicator(Modifier.size(18.dp).align(Alignment.CenterVertically), strokeWidth = 2.dp, color = Gold)
+                CircularProgressIndicator(Modifier.size(18.dp).align(Alignment.CenterVertically), strokeWidth = 2.dp, color = Secondary)
             } else if (audio?.canRestore == true) {
                 AssistChip(
                     onClick = { vm.editAudio(null) }, label = { Text(stringResource(R.string.audio_restore)) },
@@ -921,13 +927,13 @@ private fun AudioLine(state: UiState, vm: MainViewModel, audioMark: String) {
                 val room = Modifier.weight(1f, fill = false)
                 if (action == null) Text(text, room, style = style, color = muted)
                 else Text(
-                    text, style = style, color = if (state.audioBusy) muted else GoldText,
+                    text, style = style, color = if (state.audioBusy) muted else PrimaryText,
                     modifier = room.clickable(enabled = audio != null && !state.audioBusy) { run(action) },
                 )
                 // Belongs to the last text, so that it never wraps into a line of its own.
                 if (i == items.lastIndex) Box(Modifier.size(AUDIO_SLOT), contentAlignment = Alignment.Center) {
                     if (state.audioBusy) {
-                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Gold)
+                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Secondary)
                     } else if (audio?.canRestore == true) {
                         IconButton(onClick = { vm.editAudio(null) }, modifier = Modifier.size(AUDIO_SLOT)) {
                             Icon(Icons.Filled.Replay, stringResource(R.string.audio_restore), Modifier.size(18.dp), tint = muted)
@@ -1047,7 +1053,7 @@ private fun NoteDetail(
             DotLine(meta.size) { Text(meta[it], style = MaterialTheme.typography.bodySmall, color = muted) }
             AudioLine(state, vm, audioMark)
             title(Modifier.padding(top = 6.dp))
-            Box(Modifier.padding(top = 14.dp, bottom = 14.dp).size(width = 40.dp, height = 2.dp).background(Gold))
+            Box(Modifier.padding(top = 14.dp, bottom = 14.dp).size(width = 40.dp, height = 2.dp).background(Secondary))
         }
         if (note?.noGeminiCredit == true) GeminiCreditCard(onCloudSettings)
         else note?.error?.let { error ->
@@ -1063,7 +1069,7 @@ private fun NoteDetail(
             }
         }
         if (modern && note != null && note.key == state.processingKey) Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Gold)
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Secondary)
             Spacer(Modifier.size(10.dp))
             Text(stringResource(R.string.transcribing), color = muted)
         }
@@ -1081,14 +1087,14 @@ private fun NoteDetail(
                 onClick = onCloudSettings,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                 shape = RoundedCornerShape(12.dp),
-                color = Gold.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, Gold.copy(alpha = 0.55f)),
+                color = Primary.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, Primary.copy(alpha = 0.55f)),
             ) {
                 Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Key, null, Modifier.size(20.dp), tint = Gold)
+                    Icon(Icons.Filled.Key, null, Modifier.size(20.dp), tint = Primary)
                     Spacer(Modifier.size(12.dp))
                     Text(keyProblem, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.settings_cloud), tint = Gold)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.settings_cloud), tint = Primary)
                 }
             }
         }
@@ -1112,7 +1118,7 @@ private fun NoteDetail(
             Box(page) {   // its own: SelectionContainer does not hand the weight on
                 SelectionContainer { Text(state.heard, Modifier.fillMaxSize().verticalScroll(place), style = transcriptStyle, color = muted) }
             }
-            Text(stringResource(R.string.transcript_draft), Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = GoldText)
+            Text(stringResource(R.string.transcript_draft), Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = SecondaryText)
         } else TranscriptField(
             text, onEdit, note = state.opened, scroll = place, style = transcriptStyle, label = transcriptLabel, modifier = page, follow = heard,
         )

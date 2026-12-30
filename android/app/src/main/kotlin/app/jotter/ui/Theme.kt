@@ -11,79 +11,150 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import app.jotter.R
+import app.jotter.core.AppColors
 import app.jotter.core.AppLook
 import app.jotter.core.AppTheme
+import app.jotter.core.ColorShades
+import app.jotter.core.PageColors
 
-/** The colors one theme is made of; the names are those of the desktop app (Jotter.App/Themes/Dark.xaml and Light.xaml). */
+/** One color of the app in the shades a theme needs; what each is for: [ColorShades]. */
+private data class Tint(
+    /** The round button: its gradient from top to bottom, the light rim at its top, and its sign. */
+    val high: Color, val disc: Color, val low: Color, val rim: Color, val onDisc: Color,
+    val fill: Color, val onFill: Color, val mark: Color, val onMark: Color, val text: Color, val onText: Color,
+    val quiet: Color, val loud: Color, val selected: Color,
+) {
+    fun towards(other: Tint, t: Float) = Tint(
+        lerp(high, other.high, t), lerp(disc, other.disc, t), lerp(low, other.low, t), lerp(rim, other.rim, t), lerp(onDisc, other.onDisc, t),
+        lerp(fill, other.fill, t), lerp(onFill, other.onFill, t), lerp(mark, other.mark, t), lerp(onMark, other.onMark, t),
+        lerp(text, other.text, t), lerp(onText, other.onText, t),
+        lerp(quiet, other.quiet, t), lerp(loud, other.loud, t), lerp(selected, other.selected, t),
+    )
+}
+
+/**
+ * The colors one theme is made of; the names are those of the desktop app (Jotter.App/Themes/Dark.xaml and Light.xaml).
+ * [primary] is for what is tapped, [secondary] for what only shows something: both are gold in the light and the dark theme.
+ */
 private data class Palette(
     val bg: Color, val panel: Color, val raised: Color, val tonal: Color, val line: Color, val ink: Color, val muted: Color,
-    val danger: Color, val gold: Color, val accent: Color, val onAccent: Color, val wave: Color, val waveLoud: Color,
-    val goldQuiet: Color, val selected: Color,
+    val danger: Color, val wave: Color, val primary: Tint, val secondary: Tint = primary,
 ) {
     /** The colors on the way from this theme ([t] = 0) to [other] ([t] = 1). */
     fun towards(other: Palette, t: Float) = if (t <= 0f) this else if (t >= 1f) other else Palette(
         lerp(bg, other.bg, t), lerp(panel, other.panel, t), lerp(raised, other.raised, t), lerp(tonal, other.tonal, t),
         lerp(line, other.line, t), lerp(ink, other.ink, t), lerp(muted, other.muted, t), lerp(danger, other.danger, t),
-        lerp(gold, other.gold, t), lerp(accent, other.accent, t), lerp(onAccent, other.onAccent, t), lerp(wave, other.wave, t),
-        lerp(waveLoud, other.waveLoud, t), lerp(goldQuiet, other.goldQuiet, t), lerp(selected, other.selected, t),
+        lerp(wave, other.wave, t), primary.towards(other.primary, t), secondary.towards(other.secondary, t),
     )
+
+    fun tint(color: Int): Tint {
+        val s = ColorShades.of(color, bg.toArgb(), panel.toArgb(), raised.toArgb(), wave.toArgb())
+        return Tint(
+            high = Color(s.high), disc = Color(s.fill), low = Color(s.low), rim = Color.White, onDisc = Color(s.onFill),
+            fill = Color(s.fill), onFill = Color(s.onFill), mark = Color(s.mark), onMark = Color(s.onMark), text = Color(s.text), onText = Color(s.onText),
+            quiet = Color(s.quiet), loud = Color(s.loud), selected = Color(s.selected),
+        )
+    }
 }
 
-// Graphite with the gold of the feather icon.
+// The gold of the feather icon, on graphite.
+private val DarkGold = Tint(
+    high = Color(0xFFF0CB7A), disc = Color(0xFFE0B050), low = Color(0xFFC4903A), rim = Color(0xFFFFF0C8), onDisc = Color(0xFF1B1D20),
+    fill = Color(0xFFE0B050), onFill = Color(0xFF231A05), mark = Color(0xFFE0B050), onMark = Color(0xFF1B1D20), text = Color(0xFFE0B050), onText = Color(0xFF1B1D20),
+    quiet = Color(0xFFA47C34), loud = Color(0xFF8F836B), selected = Color(0xFF332D1F),
+)
+
+// In the light theme gold is too pale to read as text: words and thin lines take a darker tone. The round button is the same.
+private val LightGold = DarkGold.copy(
+    fill = Color(0xFFC8932B), mark = Color(0xFFC8932B), onMark = Color.White, text = Color(0xFF7A5406), onText = Color.White,
+    quiet = Color(0xFFE2C386), loud = Color(0xFF8C8372), selected = Color(0xFFF1E4C3),
+)
+
 private val Dark = Palette(
     bg = Color(0xFF1B1D20), panel = Color(0xFF222427), raised = Color(0xFF2B2E32), tonal = Color(0xFF2B2E32),
     line = Color(0xFF35383D), ink = Color(0xFFECEAE4), muted = Color(0xFFA3A6AC), danger = Color(0xFFFF8A80),
-    gold = Color(0xFFE0B050), accent = Color(0xFFE0B050), onAccent = Color(0xFF1B1D20), wave = Color(0xFF4A4E55),
-    waveLoud = Color(0xFF8F836B), goldQuiet = Color(0xFFA47C34), selected = Color(0xFF332D1F),
+    wave = Color(0xFF4A4E55), primary = DarkGold,
 )
 
-// The light theme of the desktop app. Gold is too pale to read as text on it: words and thin lines take the darker accent.
 private val Light = Palette(
     bg = Color(0xFFF6F6F7), panel = Color(0xFFECEDEF), raised = Color(0xFFFFFFFF), tonal = Color(0xFFE1E3E6),
     line = Color(0xFFD3D5D9), ink = Color(0xFF1F2124), muted = Color(0xFF5A5D64), danger = Color(0xFFB3261E),
-    gold = Color(0xFFC8932B), accent = Color(0xFF7A5406), onAccent = Color(0xFFFFFFFF), wave = Color(0xFFB4B7BD),
-    waveLoud = Color(0xFF8C8372), goldQuiet = Color(0xFFE2C386), selected = Color(0xFFF1E4C3),
+    wave = Color(0xFFB4B7BD), primary = LightGold,
 )
+
+/** The theme "Custom". With the background and the gold of one of the two themes it looks just like that theme. */
+private fun custom(colors: AppColors): Palette {
+    val page = Color(colors.page)
+    val ready = listOf(Dark, Light).firstOrNull { it.bg == page }
+    val base = ready ?: PageColors.of(colors.page).run {
+        Dark.copy(
+            bg = page, panel = Color(panel), raised = Color(raised), tonal = Color(tonal), line = Color(line),
+            ink = Color(ink), muted = Color(muted), danger = Color(danger), wave = Color(wave),
+        )
+    }
+    fun tint(color: Int) = if (ready != null && color == AppColors.GOLD) ready.primary else base.tint(color)
+    return base.copy(primary = tint(colors.primary), secondary = tint(colors.secondary))
+}
 
 /** The colors on screen right now: [JotterTheme] provides them, and moves them step by step while the theme changes. */
 private val LocalPalette = staticCompositionLocalOf { Dark }
 
-/** The one accent: primary controls (record, play, switches), marks (new notes, stars) and the played part of a waveform. */
-val Gold: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.gold
+/** What is tapped: switches, the rim of an active filter or of a button. */
+val Primary: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.primary.mark
 
-/** The accent for words and thin lines: the gold itself in dark, a darker tone in light, where gold is too pale to read. */
-val GoldText: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.accent
+/** What is tapped, as words or thin signs: strong enough to read. */
+val PrimaryText: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.primary.text
+
+/** What is tapped, as an area: the wide record button, a chosen chip; [OnPrimaryFill] is for what is written on it. */
+val PrimaryFill: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.primary.fill
+val OnPrimaryFill: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.primary.onFill
+
+/** The round button ([BigButton]): the gradient from top to bottom, its light rim, and the sign on it. */
+val DiscGradient: List<Color> @Composable @ReadOnlyComposable get() = LocalPalette.current.primary.run { listOf(high, disc, low) }
+val DiscRim: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.primary.rim
+val OnDisc: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.primary.onDisc
+
+/** What only shows something: feather, new notes, stars, icons, progress and the played part of a waveform. */
+val Secondary: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.secondary.mark
+
+/** What is drawn on an area of [Secondary]. */
+val OnSecondary: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.secondary.onMark
+
+/** Headings, states and the running time. */
+val SecondaryText: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.secondary.text
+
+/** The quietest played bars of a waveform; louder ones brighten towards [Secondary]. */
+val SecondaryQuiet: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.secondary.quiet
 
 /** The quiet part of a level meter or seek bar. */
 val Wave: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.wave
 
 /** The loudest bars of a waveform that were not played yet; quieter ones fade towards [Wave]. */
-val WaveLoud: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.waveLoud
+val WaveLoud: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.secondary.loud
 
-/** The quietest played bars of a waveform; louder ones brighten towards [Gold]. */
-val GoldQuiet: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.goldQuiet
-
-/** Behind the note that is open, in the list beside it (tablet), and behind the chosen settings category. */
-val SelectedRow: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.selected
+/** Behind the note that is open, in the list beside it (tablet), behind the chosen settings category and in an active filter. */
+val SelectedRow: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.primary.selected
 
 private val LocalModernLook = staticCompositionLocalOf { false }
 
 /** Whether the "Style" setting is the modern look ([AppLook.MODERN]) and not the classic one. */
 val ModernLook: Boolean @Composable @ReadOnlyComposable get() = LocalModernLook.current
 
-/** Whether [theme] (the "Theme" setting, see [AppTheme]) means the dark look right now. */
+/** Whether [theme] (the "Theme" setting, see [AppTheme]) means the dark look right now; [colors] are those of "Custom". */
 @Composable
-fun isDarkTheme(theme: String) = AppTheme.isDark(theme, isSystemInDarkTheme())
+fun isDarkTheme(theme: String, colors: AppColors) = AppTheme.isDark(theme, isSystemInDarkTheme(), colors)
 
 /** Newsreader, the typeface of titles and transcripts (SIL Open Font License, see THIRD-PARTY-NOTICES.md). */
 val Serif = FontFamily(Font(R.font.newsreader_text, FontWeight.Normal))
@@ -100,25 +171,31 @@ private val Type = Typography().let {
 
 /**
  * Jotter's look. [theme] is the "Theme" setting; a change (in the settings, or of the system's own theme) fades from one set
- * of colors to the other instead of jumping. [look] is the "Style" setting; the colors are the same in both.
+ * of colors to the other instead of jumping. [colors] are those of the theme "Custom". [look]
+ * is the "Style" setting; the colors are the same in both.
  */
 @Composable
-fun JotterTheme(theme: String = AppTheme.DARK, look: String = AppLook.CLASSIC, content: @Composable () -> Unit) {
-    val dark = isDarkTheme(theme)
+fun JotterTheme(theme: String = AppTheme.DARK, look: String = AppLook.CLASSIC, colors: AppColors = AppColors(), content: @Composable () -> Unit) {
+    val dark = isDarkTheme(theme, colors)
     // 0 = dark, 1 = light. The first picture is in the right theme at once.
     val light by animateFloatAsState(if (dark) 0f else 1f, tween(THEME_FADE_MS), label = "theme")
-    val p = Dark.towards(Light, light)
+    val own by animateFloatAsState(if (theme == AppTheme.CUSTOM) 1f else 0f, tween(THEME_FADE_MS), label = "custom theme")
+    val custom = remember(colors) { custom(colors) }
+    val p = Dark.towards(Light, light).towards(custom, own)
+    // The message bar at the bottom has the ink as its background: there the color for what is tapped is the other theme's.
+    val onInk = if (own < 0.5f) (if (light < 0.5f) Light else Dark).primary.text
+    else Color(ColorShades.visible(p.primary.text.toArgb(), listOf(p.ink.toArgb()), ColorShades.TEXT_CONTRAST))
     val scheme = (if (light < 0.5f) darkColorScheme() else lightColorScheme()).copy(
-        primary = p.accent,
-        onPrimary = p.onAccent,
+        primary = p.primary.text,
+        onPrimary = p.primary.onText,
         primaryContainer = p.tonal,
         onPrimaryContainer = p.ink,
-        secondary = p.accent,
-        onSecondary = p.onAccent,
+        secondary = p.secondary.text,
+        onSecondary = p.secondary.onText,
         secondaryContainer = p.tonal,
         onSecondaryContainer = p.ink,
-        tertiary = p.accent,
-        onTertiary = p.onAccent,
+        tertiary = p.secondary.text,
+        onTertiary = p.secondary.onText,
         tertiaryContainer = p.tonal,
         onTertiaryContainer = p.ink,
         background = p.bg,
@@ -136,10 +213,9 @@ fun JotterTheme(theme: String = AppTheme.DARK, look: String = AppLook.CLASSIC, c
         outlineVariant = p.line,
         error = p.danger,
         onError = p.bg,
-        // The message bar at the bottom: the other theme's page and ink, its action in gold.
         inverseSurface = p.ink,
         inverseOnSurface = p.bg,
-        inversePrimary = if (light < 0.5f) Light.accent else Dark.accent,
+        inversePrimary = onInk,
     )
     // Menus and text fields get the rounder corners of the desktop app.
     val shapes = Shapes(extraSmall = RoundedCornerShape(10.dp))

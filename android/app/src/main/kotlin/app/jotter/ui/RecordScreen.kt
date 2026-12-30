@@ -132,10 +132,10 @@ fun rememberRecordStarter(player: AudioPlayer): RecordStarter {
     }
 }
 
-/** The gold button under the list: starts a recording, or leads back to the one that is running. */
+/** The big button under the list: starts a recording, or leads back to the one that is running. */
 @Composable
 fun RecordButton(recording: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    GoldButton(
+    BigButton(
         icon = if (recording) Icons.Filled.GraphicEq else Icons.Filled.Mic,
         description = stringResource(if (recording) R.string.recording else R.string.start_recording),
         onClick = onClick,
@@ -245,7 +245,7 @@ fun RecordScreen() {
             ) { view.tick(); Recorder.togglePause(context); if (warning == RecordWarning.Paused) Recorder.warning.value = null }
             else {
                 RimButton(ImageVector.vectorResource(R.drawable.ic_delete_outline), stringResource(R.string.discard), state.active) { confirmDiscard = true }
-                GoldButton(
+                BigButton(
                     icon = if (state.paused) Icons.Filled.Mic else Icons.Filled.Pause,
                     description = stringResource(if (state.paused) R.string.resume else R.string.pause),
                     onClick = { Recorder.togglePause(context); if (warning == RecordWarning.Paused) Recorder.warning.value = null },
@@ -255,7 +255,7 @@ fun RecordScreen() {
                 )
                 RimButton(Icons.Filled.Check, stringResource(R.string.stop_recording), state.active) { Recorder.stop(context) }
             }
-            if (cards) SquareButton(Icons.Filled.Check, stringResource(R.string.stop_recording), Gold, Color(0xFF231A05), state.active) { view.tick(); Recorder.stop(context) }
+            if (cards) SquareButton(Icons.Filled.Check, stringResource(R.string.stop_recording), PrimaryFill, OnPrimaryFill, state.active) { view.tick(); Recorder.stop(context) }
         }
     }
     }
@@ -280,7 +280,7 @@ private fun LivePreviewText(modifier: Modifier) {
     val shown by LivePreview.state.collectAsState()
     val parts = shown?.parts.orEmpty()
     val notice = shown?.notice
-    val mark = Gold.copy(alpha = 0.3f)
+    val mark = Secondary.copy(alpha = 0.3f)
     val scroll = rememberScrollState()
     LaunchedEffect(parts, scroll.maxValue) { scroll.animateScrollTo(scroll.maxValue) }
     if (shown == null) { Box(modifier); return }
@@ -323,19 +323,19 @@ private fun SquareButton(icon: ImageVector, description: String, color: Color, c
     }
 }
 
-/** The buttons beside the big one: a gold sign in a thin gold rim. */
+/** The buttons beside the big one: a sign in a thin rim. */
 @Composable
 private fun RimButton(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
     OutlinedIconButton(
         onClick = onClick,
         modifier = Modifier.size(56.dp).alpha(if (enabled) 1f else 0.38f),
         enabled = enabled,
-        colors = IconButtonDefaults.outlinedIconButtonColors(contentColor = GoldText, disabledContentColor = GoldText),
-        border = BorderStroke(1.dp, Gold),
+        colors = IconButtonDefaults.outlinedIconButtonColors(contentColor = PrimaryText, disabledContentColor = PrimaryText),
+        border = BorderStroke(1.dp, Primary),
     ) { Icon(icon, description) }
 }
 
-/** Gold and breathing while the microphone is live, grey while paused. */
+/** In color and breathing while the microphone is live, grey while paused. */
 @Composable
 private fun RecordingDot(running: Boolean) {
     val pulse = if (running) {
@@ -346,7 +346,7 @@ private fun RecordingDot(running: Boolean) {
             label = "dot",
         )
     } else null
-    Box(Modifier.size(8.dp).alpha(pulse?.value ?: 1f).background(if (running) Gold else Wave, CircleShape))
+    Box(Modifier.size(8.dp).alpha(pulse?.value ?: 1f).background(if (running) Secondary else Wave, CircleShape))
 }
 
 /**
@@ -375,8 +375,8 @@ private fun Levels(levels: List<Float>, count: Int) {
     }
     val step = with(LocalDensity.current) { 4.dp.toPx() }
     val empty = Wave
-    val quiet = GoldQuiet
-    val gold = Gold
+    val quiet = SecondaryQuiet
+    val loud = Secondary
     Canvas(Modifier.fillMaxWidth().height(64.dp).onSizeChanged { bars = ceil(it.width / step).toInt() }.waveFade(used = 0.85f)) {
         frame   // read here, so a new frame draws again
         val (shown, total) = heard
@@ -394,7 +394,7 @@ private fun Levels(levels: List<Float>, count: Int) {
             val height = if (level != null) live.height(level) else LiveWave.LOWEST
             val h = maxOf(3.dp.toPx(), height * size.height * 0.85f) * part
             drawRoundRect(
-                color = if (level != null) lerp(quiet, gold, height) else empty,
+                color = if (level != null) lerp(quiet, loud, height) else empty,
                 topLeft = Offset(x, (size.height - h) / 2),
                 size = Size(step - gap, h),
                 cornerRadius = radius,

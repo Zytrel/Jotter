@@ -58,7 +58,7 @@ fun WelcomeScreen(state: UiState, vm: MainViewModel, onDone: (cloud: Boolean) ->
     }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 40.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Icon(painterResource(R.drawable.ic_stat_feather), null, Modifier.size(96.dp).align(Alignment.CenterHorizontally), tint = Gold)
+            Icon(painterResource(R.drawable.ic_stat_feather), null, Modifier.size(96.dp).align(Alignment.CenterHorizontally), tint = Secondary)
             Text(stringResource(R.string.welcome_title), style = MaterialTheme.typography.headlineMedium)
             Text(stringResource(R.string.welcome_question), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Group {
@@ -73,10 +73,10 @@ fun WelcomeScreen(state: UiState, vm: MainViewModel, onDone: (cloud: Boolean) ->
                     speech.installed -> Text(stringResource(R.string.speech_model_ready))
                     percent != null -> {
                         Text(stringResource(R.string.speech_model_downloading, percent), style = MaterialTheme.typography.bodySmall)
-                        LinearProgressIndicator(progress = { percent / 100f }, Modifier.fillMaxWidth().height(6.dp), color = Gold)
+                        LinearProgressIndicator(progress = { percent / 100f }, Modifier.fillMaxWidth().height(6.dp), color = Secondary)
                     }
                     speech.error != null -> Text(speech.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    else -> LinearProgressIndicator(Modifier.fillMaxWidth().height(6.dp), color = Gold)
+                    else -> LinearProgressIndicator(Modifier.fillMaxWidth().height(6.dp), color = Secondary)
                 }
             }
             Button(
@@ -92,7 +92,7 @@ fun WelcomeScreen(state: UiState, vm: MainViewModel, onDone: (cloud: Boolean) ->
                     }
                 },
                 modifier = Modifier.fillMaxWidth().height(52.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color(0xFF231A05)),
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryFill, contentColor = OnPrimaryFill),
             ) {
                 Text(
                     stringResource(

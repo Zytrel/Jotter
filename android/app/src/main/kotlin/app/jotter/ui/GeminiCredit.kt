@@ -38,15 +38,15 @@ fun GeminiCreditCard(onSettings: () -> Unit) {
         onClick = { open = true },
         modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
         shape = RoundedCornerShape(12.dp),
-        color = Gold.copy(alpha = 0.12f),
-        border = BorderStroke(1.dp, Gold.copy(alpha = 0.55f)),
+        color = Primary.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, Primary.copy(alpha = 0.55f)),
     ) {
         Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.credit_gemini_card), style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.credit_gemini_help), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Gold)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Primary)
         }
     }
     if (open) GeminiCreditDialog(onDismiss = { open = false }, onSettings = { open = false; onSettings() })

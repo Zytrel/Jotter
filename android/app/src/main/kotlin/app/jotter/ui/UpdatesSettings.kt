@@ -96,10 +96,10 @@ fun UpdatesSettings(state: UiState, vm: MainViewModel) {
         }
         val error = u.checkError
         when {
-            u.checking -> Text(stringResource(R.string.update_checking), color = GoldText)
+            u.checking -> Text(stringResource(R.string.update_checking), color = SecondaryText)
             error != null -> Text(stringResource(R.string.update_check_failed, error), color = MaterialTheme.colorScheme.error)
-            found != null -> Text(stringResource(R.string.update_available, found.version), color = GoldText)
-            u.upToDate -> Text(stringResource(R.string.update_up_to_date), color = GoldText)
+            found != null -> Text(stringResource(R.string.update_available, found.version), color = SecondaryText)
+            u.upToDate -> Text(stringResource(R.string.update_up_to_date), color = SecondaryText)
         }
         if (found != null && !u.checking && allowed && updater.quietly(found, s)) Text(stringResource(R.string.update_soon), style = small, color = muted)
         if (BuildConfig.DEBUG) Text(stringResource(R.string.update_debug), style = small, color = muted)
@@ -124,15 +124,15 @@ private fun WatchUpdates() {
     SectionLabel(stringResource(R.string.watch_update_title))
     Text(stringResource(R.string.watch_update_version, watch.version), color = MaterialTheme.colorScheme.onSurfaceVariant)
     when {
-        step is WatchStep.Downloading -> Text(stringResource(R.string.update_downloading, step.percent), color = GoldText)
-        step is WatchStep.Sending -> Text(stringResource(R.string.watch_update_sending, step.percent), color = GoldText)
-        step == WatchStep.Sent -> Text(stringResource(R.string.watch_update_sent), color = GoldText)
+        step is WatchStep.Downloading -> Text(stringResource(R.string.update_downloading, step.percent), color = SecondaryText)
+        step is WatchStep.Sending -> Text(stringResource(R.string.watch_update_sending, step.percent), color = SecondaryText)
+        step == WatchStep.Sent -> Text(stringResource(R.string.watch_update_sent), color = SecondaryText)
         error != null -> Text(stringResource(R.string.watch_update_failed, error), color = red)
-        watch.stage == WearUpdate.Stage.Waiting -> Text(stringResource(R.string.watch_update_waiting, watch.next), color = GoldText)
-        watch.stage == WearUpdate.Stage.Ask -> Text(stringResource(R.string.watch_update_ask, watch.next), color = GoldText)
+        watch.stage == WearUpdate.Stage.Waiting -> Text(stringResource(R.string.watch_update_waiting, watch.next), color = SecondaryText)
+        watch.stage == WearUpdate.Stage.Ask -> Text(stringResource(R.string.watch_update_ask, watch.next), color = SecondaryText)
         watch.stage == WearUpdate.Stage.Blocked -> Text(stringResource(R.string.watch_update_blocked), color = red)
         watch.stage == WearUpdate.Stage.Failed -> Text(stringResource(R.string.watch_update_failed, watch.why), color = red)
-        found != null -> Text(stringResource(R.string.watch_update_available, found.version), color = GoldText)
+        found != null -> Text(stringResource(R.string.watch_update_available, found.version), color = SecondaryText)
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (step is WatchStep.Downloading || step is WatchStep.Sending) OutlinedButton(onClick = { updater.cancel() }) { Text(stringResource(R.string.cancel)) }
@@ -170,10 +170,10 @@ fun UpdateDialogs(updater: AppUpdater) {
                     when (step) {
                         is InstallStep.Downloading -> {
                             Text(stringResource(R.string.update_downloading, step.percent))
-                            LinearProgressIndicator(progress = { step.percent / 100f }, Modifier.fillMaxWidth(), color = Gold)
+                            LinearProgressIndicator(progress = { step.percent / 100f }, Modifier.fillMaxWidth(), color = Secondary)
                         }
-                        InstallStep.Waiting -> { Text(stringResource(R.string.update_waiting)); LinearProgressIndicator(Modifier.fillMaxWidth(), color = Gold) }
-                        InstallStep.Installing -> { Text(stringResource(R.string.update_installing)); LinearProgressIndicator(Modifier.fillMaxWidth(), color = Gold) }
+                        InstallStep.Waiting -> { Text(stringResource(R.string.update_waiting)); LinearProgressIndicator(Modifier.fillMaxWidth(), color = Secondary) }
+                        InstallStep.Installing -> { Text(stringResource(R.string.update_installing)); LinearProgressIndicator(Modifier.fillMaxWidth(), color = Secondary) }
                     }
                 }
             },

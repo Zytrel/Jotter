@@ -89,8 +89,8 @@ fun SwipeRow(
     val quietIcon = MaterialTheme.colorScheme.onSurfaceVariant
     val deleteColor by animateColorAsState(if (toDelete) MaterialTheme.colorScheme.error else quiet, label = "delete")
     val deleteIcon by animateColorAsState(if (toDelete) MaterialTheme.colorScheme.onError else quietIcon, label = "delete icon")
-    val starColor by animateColorAsState(if (toStar) Gold else quiet, label = "star")
-    val starIcon by animateColorAsState(if (toStar) MaterialTheme.colorScheme.onPrimary else quietIcon, label = "star icon")
+    val starColor by animateColorAsState(if (toStar) Secondary else quiet, label = "star")
+    val starIcon by animateColorAsState(if (toStar) OnSecondary else quietIcon, label = "star icon")
 
     Box(
         modifier

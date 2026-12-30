@@ -87,7 +87,7 @@ private class TranscriptText(text: String, val scroll: ScrollState) {
 }
 
 /**
- * The transcript, edited in place. Corrections and unclear words are underlined with gold dots; a tap on one keeps the
+ * The transcript, edited in place. Corrections and unclear words are underlined with dots; a tap on one keeps the
  * correction and removes the mark, without opening the keyboard. Everywhere else it is a normal text field.
  */
 @Composable
@@ -113,7 +113,7 @@ fun TranscriptField(
             if (it != transcript.known) { transcript.known = it; edited(it) }
         }
     }
-    val gold = Gold
+    val accent = Secondary
     LaunchedEffect(transcript, follow) {
         val areas = follow?.let { transcript.areas(it.first, it.last + 1) }.orEmpty()
         val first = areas.firstOrNull() ?: return@LaunchedEffect
@@ -151,7 +151,7 @@ fun TranscriptField(
                 heard?.let { range ->
                     clipRect {
                         for (area in transcript.areas(range.first, range.last + 1)) {
-                            drawRoundRect(gold.copy(alpha = 0.28f), Offset(area.left - 2.dp.toPx(), area.top - transcript.scroll.value), Size(area.width + 4.dp.toPx(), area.height), CornerRadius(4.dp.toPx()))
+                            drawRoundRect(accent.copy(alpha = 0.28f), Offset(area.left - 2.dp.toPx(), area.top - transcript.scroll.value), Size(area.width + 4.dp.toPx(), area.height), CornerRadius(4.dp.toPx()))
                         }
                     }
                 }
@@ -163,15 +163,15 @@ fun TranscriptField(
                         val top = area.top - transcript.scroll.value
                         if (top > size.height || top + area.height < 0) continue
                         if (passage == transcript.pressed) {
-                            drawRoundRect(gold.copy(alpha = 0.18f), Offset(area.left - 3.dp.toPx(), top), Size(area.width + 6.dp.toPx(), area.height), CornerRadius(4.dp.toPx()))
+                            drawRoundRect(accent.copy(alpha = 0.18f), Offset(area.left - 3.dp.toPx(), top), Size(area.width + 6.dp.toPx(), area.height), CornerRadius(4.dp.toPx()))
                         }
                         val y = transcript.baseline(area) - transcript.scroll.value + 5.dp.toPx()
-                        drawLine(gold, Offset(area.left + dot / 2, y), Offset(area.right - dot / 2, y), dot, StrokeCap.Round, dots)
+                        drawLine(accent, Offset(area.left + dot / 2, y), Offset(area.right - dot / 2, y), dot, StrokeCap.Round, dots)
                     }
                 }
             },
         textStyle = style,
-        cursorBrush = SolidColor(gold),
+        cursorBrush = SolidColor(Primary),
         onTextLayout = { transcript.layout = it },
         scrollState = transcript.scroll,
         decorator = { field ->

@@ -24,13 +24,13 @@ import androidx.compose.ui.unit.dp
 import app.jotter.R
 
 /**
- * Pull to refresh in Jotter's look: a gold disc with a microphone comes down with the finger, filling as it gets closer to
+ * Pull to refresh in Jotter's look: a disc with a microphone comes down with the finger, filling as it gets closer to
  * letting go, and sends rings outward while the refresh runs, like the record button.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MicRefreshIndicator(state: PullToRefreshState, refreshing: Boolean, modifier: Modifier = Modifier) {
-    val gold = Gold
+    val color = PrimaryFill
     val wave = if (refreshing) {
         rememberInfiniteTransition(label = "refresh").animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearOutSlowInEasing)), label = "ring")
     } else null
@@ -48,15 +48,15 @@ fun MicRefreshIndicator(state: PullToRefreshState, refreshing: Boolean, modifier
         Canvas(Modifier.size(64.dp)) {
             val disc = 22.dp.toPx()
             val pull = minOf(state.distanceFraction, 1f)
-            drawCircle(gold, disc, alpha = if (refreshing) 1f else 0.45f + 0.55f * pull)
+            drawCircle(color, disc, alpha = if (refreshing) 1f else 0.45f + 0.55f * pull)
             val ring = wave?.value
-            if (ring != null) drawCircle(gold.copy(alpha = 0.6f * (1f - ring)), disc + 10.dp.toPx() * ring, style = Stroke(2.dp.toPx()))
+            if (ring != null) drawCircle(color.copy(alpha = 0.6f * (1f - ring)), disc + 10.dp.toPx() * ring, style = Stroke(2.dp.toPx()))
             else drawArc(
-                gold, startAngle = -90f, sweepAngle = 360f * pull, useCenter = false, style = Stroke(2.dp.toPx()),
+                color, startAngle = -90f, sweepAngle = 360f * pull, useCenter = false, style = Stroke(2.dp.toPx()),
                 topLeft = center - androidx.compose.ui.geometry.Offset(disc + 5.dp.toPx(), disc + 5.dp.toPx()),
                 size = androidx.compose.ui.geometry.Size((disc + 5.dp.toPx()) * 2, (disc + 5.dp.toPx()) * 2),
             )
         }
-        Icon(Icons.Filled.Mic, description.takeIf { refreshing }, Modifier.size(24.dp), tint = Color(0xFF231A05))
+        Icon(Icons.Filled.Mic, description.takeIf { refreshing }, Modifier.size(24.dp), tint = OnPrimaryFill)
     }
 }

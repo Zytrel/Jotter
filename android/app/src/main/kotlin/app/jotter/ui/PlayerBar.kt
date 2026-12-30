@@ -98,7 +98,7 @@ fun PlayerBar(player: AudioPlayer, working: Boolean = false) {
         with(density) { (0..9).maxOf { digit -> measurer.measure(total.replace(Regex("[0-9]"), digit.toString()), timeStyle).size.width }.toDp() }
     }
     val position = @Composable {
-        Text(formatDuration(state.positionMs.toLong()), Modifier.width(timeWidth), style = timeStyle, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
+        Text(formatDuration(state.positionMs.toLong()), Modifier.width(timeWidth), style = timeStyle, color = SecondaryText, maxLines = 1, softWrap = false)
     }
     val length = @Composable {
         Text(total, Modifier.width(timeWidth), style = timeStyle, color = muted, maxLines = 1, softWrap = false, textAlign = TextAlign.End)
@@ -137,7 +137,7 @@ fun PlayerBar(player: AudioPlayer, working: Boolean = false) {
     }
     // Same button as for recording; the ring pulses only while sound plays (no frames are drawn in the background).
     val play: @Composable (Dp) -> Unit = { size ->
-        GoldButton(
+        BigButton(
             icon = if (state.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
             description = stringResource(if (state.playing) R.string.pause else R.string.play),
             onClick = { player.toggle() },
@@ -181,19 +181,19 @@ fun PlayerBar(player: AudioPlayer, working: Boolean = false) {
     }
 }
 
-/** How much of [Gold] lies behind the bars where nobody speaks; the same as in the Windows app. */
+/** How much of [Secondary] lies behind the bars where nobody speaks; the same as in the Windows app. */
 private const val PAUSE_BAND = 0.15f
 
 private fun speedText(speed: Float) = speed.toString().removeSuffix(".0") + "x"
 
 /**
  * Bars of the recording's loudness, tinted by it: quiet bars graphite, loud ones warm; the played part runs from a dim to
- * the full gold. Tap or drag to seek. Same look as the desktop player.
+ * the full color. Tap or drag to seek. Same look as the desktop player.
  */
 @Composable
-private fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSeek: (Float) -> Unit, modifier: Modifier = Modifier, working: Boolean = false) {
-    val played = Gold
-    val playedQuiet = GoldQuiet
+internal fun Waveform(peaks: FloatArray?, progress: Float, enabled: Boolean, onSeek: (Float) -> Unit, modifier: Modifier = Modifier, working: Boolean = false) {
+    val played = Secondary
+    val playedQuiet = SecondaryQuiet
     val wave = Wave
     val waveLoud = WaveLoud
     val seek by rememberUpdatedState(onSeek)

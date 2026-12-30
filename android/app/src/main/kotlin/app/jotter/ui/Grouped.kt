@@ -57,7 +57,7 @@ fun Separator() { if (!ModernLook) HorizontalDivider() }
 @Composable
 fun SectionLabel(text: String, first: Boolean = false) {
     if (!first) Separator()
-    if (ModernLook) Text(text, Modifier.padding(start = 4.dp, top = 10.dp).semantics { heading() }, style = MaterialTheme.typography.labelLarge, color = GoldText)
+    if (ModernLook) Text(text, Modifier.padding(start = 4.dp, top = 10.dp).semantics { heading() }, style = MaterialTheme.typography.labelLarge, color = SecondaryText)
     else Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
 }
 
@@ -66,7 +66,7 @@ fun SectionLabel(text: String, first: Boolean = false) {
 fun NavRow(title: String, supporting: String? = null, trailing: @Composable (() -> Unit)? = null, onClick: (() -> Unit)?) {
     val base = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     // Without a card around it, the color says that a row does something.
-    val color = if (onClick != null && !ModernLook) GoldText else Color.Unspecified
+    val color = if (onClick != null && !ModernLook) PrimaryText else Color.Unspecified
     Row(
         base.groupRow(),
         verticalAlignment = Alignment.CenterVertically,
@@ -86,7 +86,7 @@ fun RadioRow(title: String, supporting: String, selected: Boolean, onClick: () -
         Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick).groupRow(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = Gold))
+        RadioButton(selected, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = Primary))
         Spacer(Modifier.size(14.dp))
         Column(Modifier.weight(1f)) {
             Text(title)

@@ -65,20 +65,24 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by vm.state.collectAsState()
             val theme = state.settings.theme
-            val dark = isDarkTheme(theme)
+            val colors = state.settings.colors
+            val dark = isDarkTheme(theme, colors)
+            val behind = if (theme == AppTheme.CUSTOM) colors.page else if (dark) DARK_WINDOW else LIGHT_WINDOW
             // The icons of the system bars are light on dark and dark on light; the window behind the app has the app's color,
             // so nothing else shows through while it is resized or turned.
-            DisposableEffect(dark) {
+            DisposableEffect(dark, behind) {
                 val bars = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 enableEdgeToEdge(bars, bars)
-                window.setBackgroundDrawable(ColorDrawable(if (dark) DARK_WINDOW else LIGHT_WINDOW))
+                window.setBackgroundDrawable(ColorDrawable(behind))
                 onDispose { }
             }
-            // The next start shows its launch screen in the chosen theme (Android 12 and later; Android remembers it).
-            LaunchedEffect(theme) {
+            // The next start shows its launch screen in the chosen theme (Android 12 and later; Android remembers it). It knows only
+            // light and dark, so "Custom" takes the one that is closer.
+            val launch = if (theme != AppTheme.CUSTOM) theme else if (dark) AppTheme.DARK else AppTheme.LIGHT
+            LaunchedEffect(launch) {
                 if (Build.VERSION.SDK_INT >= 31) {
                     splashScreen.setSplashScreenTheme(
-                        when (theme) {
+                        when (launch) {
                             AppTheme.LIGHT -> R.style.Theme_Jotter_Launch_Light
                             AppTheme.DARK -> R.style.Theme_Jotter_Launch_Dark
                             else -> Resources.ID_NULL   // follows the system
@@ -86,7 +90,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
-            JotterTheme(theme, state.settings.look) { JotterApp(vm) }
+            JotterTheme(theme, state.settings.look, colors) { JotterApp(vm) }
         }
     }
 
