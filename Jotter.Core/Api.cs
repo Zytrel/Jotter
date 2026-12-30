@@ -512,19 +512,6 @@ public sealed class TrackedTranscriber(ITranscriber inner, TranscriptSource sour
 }
 
 /// <summary>Uses the primary text backend (API); on failure reports a warning and uses the local title/correction instead.</summary>
-/// <summary>Tells whether the last title really came from this generator, and not from what stands in for it.</summary>
-public sealed class TrackedTitles(IAsyncTitleGenerator inner, Action<bool> made) : IAsyncTitleGenerator
-{
-    public string Generate(string transcript) => GenerateAsync(transcript).GetAwaiter().GetResult();
-    public async Task<string> GenerateAsync(string transcript, CancellationToken ct = default)
-    {
-        made(false);
-        var title = await inner.GenerateAsync(transcript, ct);
-        made(true);
-        return title;
-    }
-}
-
 public sealed class FallbackText(IAsyncTitleGenerator primaryTitles, ITranscriptCorrector primaryCorrector,
     ITitleGenerator fallbackTitles, ITranscriptCorrector? fallbackCorrector, Action<string> warn, FallbackPolicy? policy = null) : IAsyncTitleGenerator, ITranscriptCorrector
 {

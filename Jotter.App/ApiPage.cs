@@ -26,20 +26,20 @@ sealed class ApiPage : StackPanel
 
     /// <summary>The online transcription provider as currently chosen; null when transcription stays on this PC.</summary>
     public string? TranscribeProvider => tEnabled.IsChecked == true ? Pick(tProvider) : null;
-    readonly CheckBox longOnly = new(), localAi = new();
-    readonly TextBlock longNote, localAiNote;
+    /// <summary>The provider that makes titles and corrections as currently chosen; null when that stays on this PC.</summary>
+    public string? TextProvider => xEnabled.IsChecked == true ? Pick(xProvider) : null;
+    readonly CheckBox longOnly = new();
+    readonly TextBlock longNote;
     /// <summary>Only the long recordings go online: the local model does the others.</summary>
     public bool SendsLongOnly => tEnabled.IsChecked == true && longOnly.IsChecked == true;
-    /// <summary>"Local AI for titles and corrections".</summary>
-    public bool UseLlm => localAi.IsChecked == true;
     public string FallbackMode => Pick(fallback);
     /// <summary>The providers that are in use as currently chosen.</summary>
-    public IReadOnlyList<string> Providers => new[] { TranscribeProvider, xEnabled.IsChecked == true ? Pick(xProvider) : null }.OfType<string>().Distinct().ToList();
+    public IReadOnlyList<string> Providers => new[] { TranscribeProvider, TextProvider }.OfType<string>().Distinct().ToList();
     public event Action? TranscribeChanged;
-    /// <summary>Another choice of who does what.</summary>
+    /// <summary>Another choice of who does what, or of what happens when a service fails.</summary>
     public event Action? Changed;
 
-    public ApiPage(ApiSettings current, string fallbackMode, bool useLlm)
+    public ApiPage(ApiSettings current, string fallbackMode)
     {
         form = new ApiForm(current);
 
@@ -50,9 +50,6 @@ sealed class ApiPage : StackPanel
         longOnly.IsChecked = Result.LongOnly;
         longNote = this.Note("", "Accent");
         TaskRow(xEnabled, xProvider, "ApiSecText", Result.TextEnabled, Result.TextProvider, p => p.Texts);
-        this.Check(localAi, Strings.Get("UseLlm"), Strings.Get("Tip.UseLlm"), SettingsLayout.Indent);
-        localAi.IsChecked = useLlm;
-        localAiNote = this.Note("");
         Children.Add(HelpLink());
         foreach (var (mode, label) in ApiForm.FallbackModes)
         {
@@ -87,29 +84,19 @@ sealed class ApiPage : StackPanel
         xEnabled.Click += (_, _) => { if (xEnabled.IsChecked == true) Edit(Pick(xProvider)); };
         foreach (var box in new[] { tProvider, xProvider }) box.SelectionChanged += (_, _) => Changed?.Invoke();
         foreach (var box in new[] { tEnabled, xEnabled }) box.Click += (_, _) => Changed?.Invoke();
+        fallback.SelectionChanged += (_, _) => Changed?.Invoke();
         longOnly.Click += (_, _) => TranscribeChanged?.Invoke();
-        localAi.Click += (_, _) => ShowUse();
         TranscribeChanged += ShowUse;
-        Changed += ShowUse;
         ShowUse();
         Edit(form.FirstShown(Pick(tProvider), Pick(xProvider)));
     }
 
-    /// <summary>
-    /// Says what goes where. "Long recordings only" is a part of the online transcription and greyed out without it. The local AI
-    /// stays a choice while an online service makes the titles: it makes them again the next time Jotter is opened.
-    /// </summary>
+    /// <summary>"Long recordings only" is a part of the online transcription and greyed out without it. Says what goes where.</summary>
     void ShowUse()
     {
         longOnly.IsEnabled = tEnabled.IsChecked == true;
-        Say(longNote, SendsLongOnly ? Strings.Get("ApiLongOnly", ApiProviders.Get(Pick(tProvider)).Name) : "");
-        Say(localAiNote, xEnabled.IsChecked == true ? ApiForm.LocalAiNote(Pick(xProvider), UseLlm) : "");
-
-        static void Say(TextBlock note, string text)
-        {
-            note.Text = text;
-            note.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        }
+        longNote.Text = SendsLongOnly ? Strings.Get("ApiLongOnly", ApiProviders.Get(Pick(tProvider)).Name) : "";
+        longNote.Visibility = SendsLongOnly ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>"How to get API keys": opens the window with the key pages of the providers.</summary>

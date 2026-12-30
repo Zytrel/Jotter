@@ -352,8 +352,6 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
 
     public string Generate(string transcript) => tasks.Generate(transcript);
     public Task<string> GenerateAsync(string transcript, CancellationToken ct = default) => tasks.GenerateAsync(transcript, ct);
-    /// <summary>The title of the model itself; null when it cannot be used (no simple title instead).</summary>
-    public Task<string?> TitleOrNullAsync(string transcript, CancellationToken ct = default) => tasks.TitleOrNullAsync(transcript, ct);
     public Task<string> CorrectAsync(string transcript, CancellationToken ct = default) => tasks.CorrectAsync(transcript, ct);
 
     /// <summary>In a "result": the model was not loaded, because it may only use the card and the card is full right now.</summary>

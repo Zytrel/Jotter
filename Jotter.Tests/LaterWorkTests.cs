@@ -17,30 +17,22 @@ public sealed class LaterWorkTests : IDisposable
         return path;
     }
 
-    [Fact] public void A_title_of_the_service_waits_for_the_next_opening_also_after_Cancel_and_a_restart()
+    [Fact] public void Titles_of_the_service_that_one_build_listed_are_left_alone()
     {
-        var later = new LaterWork(ListFile);
-        later.Add(Recording("One"), edits: false, simpleTitle: false, cloudTitle: true, waits: true);
-        Assert.False(later.Any(Notes));
-        Assert.Empty(later.Take(Notes));
-
-        later = new LaterWork(ListFile);
-        later.Opened();
-        Assert.True(Assert.Single(later.Take(Notes)).NewTitle);
-        later.Postpone();   // "Cancel"
-        Assert.False(later.Any(Notes));
-
-        later = new LaterWork(ListFile);
-        later.Opened();
-        later.Done(Assert.Single(later.Take(Notes)).Entry);
-        Assert.False(File.Exists(ListFile));
+        FileInfo one = new(Recording("One")), two = new(Recording("Two")), three = new(Recording("Three"));
+        object Listed(FileInfo f, bool edits, bool waits) => new { Folder = Notes, f.Length, f.LastWriteTimeUtc.Ticks, Edits = edits, SimpleName = (string?)null, CloudName = Path.GetFileNameWithoutExtension(f.Name), Waits = waits, FileName = f.Name };
+        File.WriteAllText(ListFile, System.Text.Json.JsonSerializer.Serialize(new[] { Listed(one, false, true), Listed(two, false, false) }));
+        Assert.False(new LaterWork(ListFile).Any(Notes));
+        File.WriteAllText(ListFile, System.Text.Json.JsonSerializer.Serialize(new[] { Listed(one, false, true), Listed(three, true, false) }));
+        var work = Assert.Single(new LaterWork(ListFile).Take(Notes));   // the audio edits still follow, without a new title
+        Assert.True(work is { NewTitle: false, Entry.Edits: true } && work.AudioPath == three.FullName);
     }
 
     [Fact] public void A_name_the_user_chose_gets_no_new_title()
     {
         var later = new LaterWork(ListFile);
         var path = Recording("One");
-        later.Add(path, edits: false, simpleTitle: false, cloudTitle: true);
+        later.Add(path, edits: false, simpleTitle: true);
         File.Move(path, Path.Combine(Notes, "Mine.m4a"));
         Assert.False(Assert.Single(later.Take(Notes)).NewTitle);
     }
@@ -52,7 +44,7 @@ public sealed class LaterWorkTests : IDisposable
         File.SetLastWriteTimeUtc(two, File.GetLastWriteTimeUtc(one));
         var later = new LaterWork(ListFile);
         later.Add(one, edits: true, simpleTitle: false);
-        later.Add(two, edits: false, simpleTitle: false, cloudTitle: true);
+        later.Add(two, edits: false, simpleTitle: true);
 
         var work = new LaterWork(ListFile).Take(Notes);
         Assert.Equal(2, work.Count);
@@ -66,23 +58,10 @@ public sealed class LaterWorkTests : IDisposable
         var two = Recording("Two");
         File.SetLastWriteTimeUtc(two, File.GetLastWriteTimeUtc(one));
         var later = new LaterWork(ListFile);
-        later.Add(two, edits: false, simpleTitle: false, cloudTitle: true, waits: true);
+        later.Add(two, edits: false, simpleTitle: true);
         later.Add(one, edits: true, simpleTitle: false);
         File.Delete(one);
-        Assert.Empty(later.Take(Notes));
-        later.Opened();
         Assert.True(Assert.Single(later.Take(Notes)).NewTitle);
-    }
-
-    [Fact] public void A_cloud_title_survives_an_audio_edit_even_if_another_file_has_the_old_stamp()
-    {
-        var one = Recording("One");
-        var two = Recording("Two");
-        File.SetLastWriteTimeUtc(two, File.GetLastWriteTimeUtc(one));
-        var later = new LaterWork(ListFile);
-        later.Add(one, edits: false, simpleTitle: false, cloudTitle: true);
-        File.AppendAllText(one, " edited");
-        Assert.Equal(one, Assert.Single(later.Take(Notes)).AudioPath);
     }
 
     [Fact] public void A_rename_keeps_the_edits_but_a_different_recording_does_not_inherit_them()
@@ -106,6 +85,6 @@ public sealed class LaterWorkTests : IDisposable
         var f = new FileInfo(Recording("One"));
         File.WriteAllText(ListFile, System.Text.Json.JsonSerializer.Serialize(new[] { new { Folder = Notes, f.Length, f.LastWriteTimeUtc.Ticks, Edits = true, SimpleName = "One" } }));
         var work = Assert.Single(new LaterWork(ListFile).Take(Notes));
-        Assert.True(work is { NewTitle: true, Entry: { Edits: true, Waits: false, CloudName: null } });
+        Assert.True(work is { NewTitle: true, Entry.Edits: true });
     }
 }
