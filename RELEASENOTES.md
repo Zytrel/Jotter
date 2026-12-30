@@ -76,6 +76,8 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: an open recording can still be played after it was processed or transcribed.
 - Windows: in the settings, the field for a model has a single frame while you type in it, no longer a second one inside.
 - Android: "Recently deleted", the filter ">2m" and a new list widget say "Working …" while they are still reading, no longer that there are no recordings.
+- Android: when the audio folder cannot be read for a moment, the list stays and a line says so; it no longer looks as if there were no recordings.
+- Windows: with the filter ">2m" on, the list says "Working …" while the lengths are still being read, no longer "No notes found".
 
 ## 1.2.1-Alpha2 (2026-12-26)
 

@@ -140,6 +140,8 @@ data class UiState(
     /** A one-off message for a snackbar (already worded, English: provider errors are not translated). */
     val message: String? = null,
     val folderLost: Boolean = false,
+    /** The folder could not be read the last time: [notes] is what was known before. */
+    val folderFailed: Boolean = false,
     /** Recordings are being moved into the app's storage. */
     val moving: Boolean = false,
     /** Contents of the "Recently deleted" folder, read when that screen opens; null until it has been read. */
@@ -407,7 +409,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(folderLost = false) }
                 // A recording that only now reaches the folder has to go to Drive, also when this refresh was asked to leave the sync out.
                 if (withContext(Dispatchers.IO) { runCatching { app.jotter.data.WearInbox(getApplication()).run { recoverRecordings(); flush(store) } } }.getOrDefault(false)) arrived = true
-                readNotes(store)
+                if (!readNotes(store)) return@withLock   // nothing is processed or cleaned up by an old list; the screen says it
                 // Another folder was chosen meanwhile: [all] is not what this store holds, so nothing may be done with it here.
                 if (allFolder != store.treeUri) { if (process) rerun = true else rerunList = true; return@withLock }
                 syncUnread()
@@ -691,16 +693,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.IO) { unread.sync(folder, names) }
     }
 
-    private suspend fun readNotes(store: NoteStore) {
+    /** False when the folder could not be read: the list then stays as it was, and [UiState.folderFailed] says so. */
+    private suspend fun readNotes(store: NoteStore): Boolean {
         val started = ++reads
-        val notes = withContext(Dispatchers.IO) { store.list() }
-        if (!take(store, notes, started)) return
+        val notes = withContext(Dispatchers.IO) {
+            runCatching { store.list() }.onFailure { android.util.Log.w("Jotter", "Reading the folder failed: ${it.message}") }.getOrNull()
+        }
+        if (notes == null) {
+            _state.update { if (store.treeUri == it.settings.folderUri) it.copy(folderFailed = true) else it }
+            return false
+        }
+        if (!take(store, notes, started)) return true
         // What was remembered about recordings that are gone goes with them, or both stores only ever grow.
         // An empty list is more likely a folder that cannot be read right now: nothing is forgotten for it.
         if (notes.isNotEmpty()) withContext(Dispatchers.IO) {
             info.keepOnly(notes)
             peaks.keepOnly(notes.map(::peakStamp))
         }
+        return true
     }
 
     /**
@@ -709,6 +719,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun take(store: NoteStore, notes: List<Note>, started: Int): Boolean {
         if (store.treeUri != _state.value.settings.folderUri) return false
+        if (_state.value.folderFailed) _state.update { it.copy(folderFailed = false) }
         if (started < readShown && allFolder == store.treeUri) return false
         if (allFolder != store.treeUri) previews.clear()
         if (previews.isNotEmpty()) {
@@ -1029,7 +1040,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val ok = withContext(Dispatchers.IO) {
                 synchronized(NoteStore.NAMING) {
                     // Its transcription may have ended a moment ago: then it has a transcript now, and maybe a title.
-                    val now = store.current(note) ?: return@withContext false
+                    val now = runCatching { store.current(note) }.getOrNull() ?: return@withContext false
                     val others = store.existingBaseNames().filter { it != now.baseName }
                     newBase = NoteNaming.renamedFor(now.baseName, newTitle, others, store.fallbackTime(now))
                     (newBase == now.baseName || store.rename(now, newBase)).also { if (it) { unread.rename(now.baseName, newBase); stars.move(now.baseName, newBase) } }
@@ -1457,7 +1468,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             previews.clear()
             player.release()
             select(null)
-            _state.update { it.copy(settings = next, notes = emptyList(), listedFolder = "", folderSince = System.currentTimeMillis()) }
+            _state.update { it.copy(settings = next, notes = emptyList(), listedFolder = "", folderFailed = false, folderSince = System.currentTimeMillis()) }
         } else _state.update { it.copy(settings = next) }
         if (next.theme != before.theme || next.look != before.look || next.colors != before.colors) WatchLookSender.send(getApplication())
         if (next.theme != before.theme || next.colors != before.colors) Widgets.colorsChanged(getApplication())

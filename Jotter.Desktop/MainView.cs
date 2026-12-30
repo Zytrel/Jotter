@@ -101,7 +101,8 @@ public interface IMainView
     bool StarredOnly { get; }
     /// <summary>Only recordings of <see cref="CloudUse.Long"/> or more (the look "Modern" has this filter).</summary>
     bool LongOnly { get; }
-    void ShowListHeader(int unread, bool nothingFound);
+    /// <summary><paramref name="nothingFound"/>: the search or a filter leaves no note. <paramref name="reading"/>: none yet, the lengths the filter asks for are still being read.</summary>
+    void ShowListHeader(int unread, bool nothingFound, bool reading);
     /// <summary>A line over the lower end of the list, with a button for <see cref="MainPresenter.UndoDelete"/> when <paramref name="undo"/> is set; null takes it away.</summary>
     void ShowBar(string? text, bool undo);
 

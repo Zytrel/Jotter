@@ -51,6 +51,16 @@ class NoteStore(private val context: Context, val treeUri: String) {
     // The app's own storage needs no grant, and Android reports none for it: canRead would say no.
     val available get() = root != null && (AppStorage.isAppStorage(context, treeUri) || root.canRead() && root.canWrite())
 
+    /** What [entries] does with a folder that cannot be read, or not all of it. */
+    private enum class Listing {
+        /** Gives what there is, maybe nothing. */
+        Any,
+        /** Throws instead of giving nothing: for the list of recordings, where nothing means that there are none. */
+        NotFalselyEmpty,
+        /** Throws unless it is all there: for the Drive sync, where a missing file means a deleted one. */
+        Complete,
+    }
+
     /** Metadata scans need no document handles. A lookup by name only needs the matching handle. */
     internal class Entry(val name: String, val isFile: Boolean, val size: Long, val modified: Long, resolve: () -> DocumentFile) {
         val file by lazy(LazyThreadSafetyMode.NONE, resolve)
@@ -60,12 +70,13 @@ class NoteStore(private val context: Context, val treeUri: String) {
      * The children of [dir] with name, kind, size and time from a single query. (Through DocumentFile every property of every
      * file is a query of its own, and finding one file by name asks for the name of each: a few hundred recordings then cost
      * thousands of calls per refresh and far more per Drive sync.) Falls back to DocumentFile when the provider refuses.
-     * That fallback turns a failed query into an empty list, so with [strict] (the Drive sync, where a missing file means a deleted
-     * one) a listing that failed or is still loading throws instead.
+     * That fallback turns a failed query into an empty list; [listing] says when that has to throw instead.
      */
-    private fun entries(dir: DocumentFile? = root, strict: Boolean = false): List<Entry> {
+    private fun entries(listing: Listing): List<Entry> = entries(root, listing)
+
+    private fun entries(dir: DocumentFile? = root, listing: Listing = Listing.Any): List<Entry> {
         if (dir == null) {
-            if (strict) error("No audio folder")
+            if (listing != Listing.Any) error("No audio folder")
             return emptyList()
         }
         try {
@@ -75,7 +86,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
                 DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED,
             )
             resolver.query(children, columns, null, null, null)?.use { c ->
-                if (strict && (c.extras?.getString(DocumentsContract.EXTRA_ERROR) != null || c.extras?.getBoolean(DocumentsContract.EXTRA_LOADING) == true))
+                if ((listing == Listing.Complete || listing == Listing.NotFalselyEmpty && c.count == 0) && incomplete(c))
                     error("The listing is incomplete")
                 val out = ArrayList<Entry>(c.count)
                 while (c.moveToNext()) {
@@ -92,13 +103,18 @@ class NoteStore(private val context: Context, val treeUri: String) {
                 }
                 return out
             }
-            if (strict) error("No answer from the storage provider")
+            if (listing != Listing.Any) error("No answer from the storage provider")
         } catch (e: Exception) {
-            if (strict) throw IllegalStateException("Cannot list the audio folder: ${e.message}", e)
+            val failure = IllegalStateException("Cannot list the audio folder: ${e.message}", e)
+            if (listing == Listing.Complete) throw failure
             android.util.Log.w("Jotter", "Listing the folder in one query failed: ${e.message}")
+            return oneByOne(dir).ifEmpty { if (listing == Listing.Any) emptyList() else throw failure }
         }
-        return dir.listFiles().mapNotNull { f -> f.name?.let { Entry(it, f.isFile, f.length(), f.lastModified()) { f } } }
+        return oneByOne(dir)
     }
+
+    private fun oneByOne(dir: DocumentFile): List<Entry> =
+        dir.listFiles().mapNotNull { f -> f.name?.let { Entry(it, f.isFile, f.length(), f.lastModified()) { f } } }
 
     /**
      * The child of [dir] with exactly this name, from one query. (DocumentFile.findFile asks the provider for the name of every
@@ -114,8 +130,9 @@ class NoteStore(private val context: Context, val treeUri: String) {
     /** The names in [dir] (files and folders), in one query: for picking a free name. */
     private fun namesIn(dir: DocumentFile): Set<String> = entries(dir).mapTo(HashSet()) { it.name }
 
+    /** The recordings. Throws when the folder cannot be read: that must not look as if there were none. */
     fun list(): List<Note> {
-        val entries = rootEntries()
+        val entries = rootEntries(Listing.NotFalselyEmpty)
         val transcripts = entries.filter { it.isFile && it.name.endsWith(".txt", true) }
             .associateBy { it.name.dropLast(4).lowercase() }
         return entries.mapNotNull { e ->
@@ -230,10 +247,10 @@ class NoteStore(private val context: Context, val treeUri: String) {
     // --- Google Drive sync (see cloud/SafLocalFolder) ---
 
     /** Name, size and time of every file directly inside the audio folder, in one query (after an interrupted write was finished). Throws when the listing fails. */
-    fun fileStamps(): List<LocalFile> = rootEntries(strict = true).filter { it.isFile }.map { LocalFile(it.name, it.size, it.modified) }
+    fun fileStamps(): List<LocalFile> = rootEntries(Listing.Complete).filter { it.isFile }.map { LocalFile(it.name, it.size, it.modified) }
 
     /** One strict snapshot per watch pass. Resolve only the documents that actually need reading. */
-    internal fun watchFiles() = rootEntries(strict = true).filter { it.isFile }.associateBy { it.name }
+    internal fun watchFiles() = rootEntries(Listing.Complete).filter { it.isFile }.associateBy { it.name }
 
     internal fun audioDigest(file: DocumentFile) =
         hex(sha256(resolver.openInputStream(file.uri) ?: error("Cannot read recording")))
@@ -292,8 +309,8 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     /** Throws when the folder cannot be read: that must not look as if nothing had been deleted. */
     fun listTrash(): List<TrashItem> {
-        val trash = entries(strict = true).firstOrNull { it.name == TRASH_FOLDER && !it.isFile }?.file ?: return emptyList()
-        val entries = entries(trash, strict = true)
+        val trash = entries(Listing.Complete).firstOrNull { it.name == TRASH_FOLDER && !it.isFile }?.file ?: return emptyList()
+        val entries = entries(trash, Listing.Complete)
         val transcripts = entries.filter { it.isFile && it.name.endsWith(".txt", true) }.associateBy { it.name.dropLast(4).lowercase() }
         return entries.mapNotNull { e ->
             val ext = e.name.substringAfterLast('.', "").lowercase()
@@ -498,11 +515,11 @@ class NoteStore(private val context: Context, val treeUri: String) {
     }
 
     /** The folder's entries, after a write that was interrupted has been finished (see [put]). */
-    private fun rootEntries(strict: Boolean = false): List<Entry> {
-        val first = entries(strict = strict)
+    private fun rootEntries(listing: Listing = Listing.Any): List<Entry> {
+        val first = entries(listing)
         if (first.none { it.isFile && it.name.endsWith(PART) }) return first
         return synchronized(WRITING) {   // waits for a write that is under way: its sidecar is gone afterwards
-            val entries = entries(strict = strict)
+            val entries = entries(listing)
             var changed = false
             for (side in entries.filter { it.isFile && it.name.endsWith(PART) }) {
                 runCatching {
@@ -529,7 +546,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
                     changed = true
                 }.onFailure { android.util.Log.w("Jotter", "Finishing an interrupted write failed: ${it.message}") }
             }
-            if (changed) entries(strict = strict) else entries
+            if (changed) entries(listing) else entries
         }
     }
 
@@ -662,6 +679,17 @@ class NoteStore(private val context: Context, val treeUri: String) {
             val now = System.currentTimeMillis()
             return notes.filter { !it.named && now - it.modifiedAt in 0..SETTLE_MS && !wroteCompletely(it.fileName) }.mapTo(HashSet()) { it.baseName }
         }
+
+        private fun incomplete(c: android.database.Cursor) =
+            c.extras?.getString(DocumentsContract.EXTRA_ERROR) != null || c.extras?.getBoolean(DocumentsContract.EXTRA_LOADING) == true
+
+        /** Throws when [dir] cannot be listed. DocumentFile.listFiles gives an empty list then. */
+        fun checkReadable(context: Context, dir: DocumentFile) {
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(dir.uri, DocumentsContract.getDocumentId(dir.uri))
+            val read = context.contentResolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)?.use { !incomplete(it) }
+            check(read == true) { "Cannot read the folder" }
+        }
+
         val AUDIO_EXTENSIONS = setOf("m4a", "mp3", "wav", "ogg", "opus", "aac", "flac", "amr", "3gp", "mp4")
     }
 }
