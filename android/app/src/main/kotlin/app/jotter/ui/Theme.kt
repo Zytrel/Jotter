@@ -28,6 +28,7 @@ import app.jotter.core.AppLook
 import app.jotter.core.AppTheme
 import app.jotter.core.ColorShades
 import app.jotter.core.PageColors
+import app.jotter.core.SideColors
 
 /** One color of the app in the shades a theme needs; what each is for: [ColorShades]. */
 private data class Tint(
@@ -44,19 +45,25 @@ private data class Tint(
     )
 }
 
+/** The small round buttons beside the big one ([SideButton]): a disc from top to bottom, its sign, its shadow, and how strong its rim is. */
+internal data class SideDisc(val high: Color, val low: Color, val sign: Color, val shadow: Color, val rim: Float) {
+    fun towards(other: SideDisc, t: Float) =
+        SideDisc(lerp(high, other.high, t), lerp(low, other.low, t), lerp(sign, other.sign, t), lerp(shadow, other.shadow, t), rim + (other.rim - rim) * t)
+}
+
 /**
  * The colors one theme is made of; the names are those of the desktop app (Jotter.App/Themes/Dark.xaml and Light.xaml).
  * [primary] is for what is tapped, [secondary] for what only shows something: both are gold in the light and the dark theme.
  */
 private data class Palette(
     val bg: Color, val panel: Color, val raised: Color, val tonal: Color, val line: Color, val ink: Color, val muted: Color,
-    val danger: Color, val wave: Color, val primary: Tint, val secondary: Tint = primary,
+    val danger: Color, val wave: Color, val side: SideDisc, val primary: Tint, val secondary: Tint = primary,
 ) {
     /** The colors on the way from this theme ([t] = 0) to [other] ([t] = 1). */
     fun towards(other: Palette, t: Float) = if (t <= 0f) this else if (t >= 1f) other else Palette(
         lerp(bg, other.bg, t), lerp(panel, other.panel, t), lerp(raised, other.raised, t), lerp(tonal, other.tonal, t),
         lerp(line, other.line, t), lerp(ink, other.ink, t), lerp(muted, other.muted, t), lerp(danger, other.danger, t),
-        lerp(wave, other.wave, t), primary.towards(other.primary, t), secondary.towards(other.secondary, t),
+        lerp(wave, other.wave, t), side.towards(other.side, t), primary.towards(other.primary, t), secondary.towards(other.secondary, t),
     )
 
     fun tint(color: Int): Tint {
@@ -82,16 +89,20 @@ private val LightGold = DarkGold.copy(
     quiet = Color(0xFFE2C386), loud = Color(0xFF8C8372), selected = Color(0xFFF1E4C3),
 )
 
+// The disc of the watch, and the same shape on a light page.
+private val DarkSide = SideDisc(high = Color(0xFF3A3D43), low = Color(0xFF24272B), sign = Color(0xFFE0B050), shadow = Color(0x8C000000), rim = 0.42f)
+private val LightSide = SideDisc(high = Color(0xFFFFFFFF), low = Color(0xFFE4E5E8), sign = Color(0xFF7A5406), shadow = Color(0x38000000), rim = 0.6f)
+
 private val Dark = Palette(
     bg = Color(0xFF1B1D20), panel = Color(0xFF222427), raised = Color(0xFF2B2E32), tonal = Color(0xFF2B2E32),
     line = Color(0xFF35383D), ink = Color(0xFFECEAE4), muted = Color(0xFFA3A6AC), danger = Color(0xFFFF8A80),
-    wave = Color(0xFF4A4E55), primary = DarkGold,
+    wave = Color(0xFF4A4E55), side = DarkSide, primary = DarkGold,
 )
 
 private val Light = Palette(
     bg = Color(0xFFF6F6F7), panel = Color(0xFFECEDEF), raised = Color(0xFFFFFFFF), tonal = Color(0xFFE1E3E6),
     line = Color(0xFFD3D5D9), ink = Color(0xFF1F2124), muted = Color(0xFF5A5D64), danger = Color(0xFFB3261E),
-    wave = Color(0xFFB4B7BD), primary = LightGold,
+    wave = Color(0xFFB4B7BD), side = LightSide, primary = LightGold,
 )
 
 /** The theme "Custom". With the background and the gold of one of the two themes it looks just like that theme. */
@@ -105,7 +116,11 @@ private fun custom(colors: AppColors): Palette {
         )
     }
     fun tint(color: Int) = if (ready != null && color == AppColors.GOLD) ready.primary else base.tint(color)
-    return base.copy(primary = tint(colors.primary), secondary = tint(colors.secondary))
+    val primary = tint(colors.primary)
+    val side = if (ready != null && colors.primary == AppColors.GOLD) ready.side else SideColors.of(colors.page, primary.text.toArgb()).run {
+        (if (PageColors.isDark(colors.page)) DarkSide else LightSide).copy(high = Color(high), low = Color(low), sign = Color(sign))
+    }
+    return base.copy(side = side, primary = primary, secondary = tint(colors.secondary))
 }
 
 /** The colors on screen right now: [JotterTheme] provides them, and moves them step by step while the theme changes. */
@@ -125,6 +140,9 @@ val OnPrimaryFill: Color @Composable @ReadOnlyComposable get() = LocalPalette.cu
 val DiscGradient: List<Color> @Composable @ReadOnlyComposable get() = LocalPalette.current.primary.run { listOf(high, disc, low) }
 val DiscRim: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.primary.rim
 val OnDisc: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.primary.onDisc
+
+/** The small round buttons beside it ([SideButton]). */
+internal val SideDiscColors: SideDisc @Composable @ReadOnlyComposable get() = LocalPalette.current.side
 
 /** What only shows something: feather, new notes, stars, icons, progress and the played part of a waveform. */
 val Secondary: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.secondary.mark

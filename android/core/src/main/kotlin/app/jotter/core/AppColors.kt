@@ -71,6 +71,36 @@ data class PageColors(
     }
 }
 
+/** The small round buttons beside the big one, made from a background of the person's own: a curved disc, as on the watch. */
+data class SideColors(
+    /** The top and the bottom of the disc. */
+    val high: Int, val low: Int,
+    /** What is drawn on it. */
+    val sign: Int,
+) {
+    companion object {
+        /** The disc on [page] with a sign of [color]. It stays close to the page, but never where the sign would be hard to see. */
+        fun of(page: Int, color: Int): SideColors {
+            val dark = PageColors.isDark(page)
+            fun shows(area: Int) = WidgetColors.contrast(if (dark) WHITE else BLACK, area) >= ColorShades.TEXT_CONTRAST
+            // Lighter at the top by the same amount on every page, as far as there is room up to white.
+            val darkest = listOf(16, 8, 0).minOf { (page shr it) and 0xFF }
+            val lighter = WidgetColors.mix(page, WHITE, min(0.85, LIFT / max(1, 255 - darkest)))
+            val lift = shows(lighter)
+            val high = if (lift) lighter else page
+            val low = if (!lift) WidgetColors.mix(page, BLACK, 0.14)
+            else if (dark) WidgetColors.mix(page, WHITE, 0.04)
+            else WidgetColors.mix(page, BLACK, 0.075).takeIf { shows(it) } ?: page
+            return SideColors(high, low, ColorShades.visible(color, listOf(page, high, low), ColorShades.TEXT_CONTRAST))
+        }
+
+        private const val WHITE = 0xFFFFFFFF.toInt()
+        private const val BLACK = 0xFF000000.toInt()
+        /** How much lighter the top is, in steps of a color channel: from the page of the dark theme to the disc of the watch. */
+        private const val LIFT = 32.0
+    }
+}
+
 /**
  * What a chosen color becomes in one theme. The color itself is used wherever it shows well enough; where it does not, it
  * gets brighter (dark theme) or darker (light theme) and keeps its hue: a little for areas, more for signs, most for words.

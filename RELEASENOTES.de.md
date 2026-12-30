@@ -47,6 +47,8 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: Der Aufnahmeknopf ist nur da, solange ein Mikrofon angeschlossen ist. Er kommt und geht von selbst, wenn du eines ein- oder aussteckst.
 - Android: Neue Installationen behalten Aufnahmen im Speicher der App, ein Ordner muss nicht mehr gewählt werden. Ein gewählter Ordner bleibt, seine Aufnahmen lassen sich in die App verschieben. Von Fabloan.
 - Android: Die Einstellungen sind neu gegliedert, mit eigenen Seiten für Transkription, Speicher und Abgleich. Eine neue Installation fragt beim ersten Start, wie transkribiert werden soll. Von Fabloan.
+- Windows und Android: Im Stil „Classic“ sehen die runden Knöpfe für Zurück, Vor, Verwerfen und Speichern aus wie auf der Uhr: gewölbt, mit feinem Rand.
+- Windows: Der Knopf zum Hinzufügen von Audiodateien ist eine kleine Scheibe mit goldenem Rand.
 
 ### Behoben
 

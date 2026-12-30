@@ -34,6 +34,8 @@ public partial class MainWindow
         RecordBtn.HorizontalAlignment = modern ? HorizontalAlignment.Right : HorizontalAlignment.Center;
         RecordBtn.Margin = modern ? new Thickness(0, 0, 24, 16) : new Thickness(0, 0, 0, 18);
         PlayBtn.Style = (Style)FindResource(modern ? "FlatGoldButton" : "GoldRoundButton");
+        BackBtn.Style = ForwardBtn.Style = (Style)FindResource(modern ? "GhostButton" : "SideButton");
+        RecordDiscardBtn.Style = RecordStopBtn.Style = (Style)FindResource(modern ? "RimButton" : "LargeSideButton");
 
         // The title comes first, then when the recording was made.
         Grid.SetRow(TitleRow, modern ? 0 : 1);

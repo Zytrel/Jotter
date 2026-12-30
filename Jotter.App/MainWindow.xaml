@@ -90,7 +90,7 @@
       </Setter>
     </Style>
 
-    <!-- Quiet text button in a pill (re-transcribe, back/forward 5 s, retry). -->
+    <!-- Quiet text button in a pill (re-transcribe, retry; in the look "Modern" also back/forward 5 s). -->
     <Style x:Key="GhostButton" TargetType="Button">
       <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
       <Setter Property="BorderBrush" Value="Transparent"/>
@@ -178,7 +178,44 @@
       </Setter>
     </Style>
 
-    <!-- The two buttons beside the pause button of a recording: a gold sign in a thin gold rim. -->
+    <!-- Look "Classic": the small round buttons beside the big gold one (back / forward 5 s, discard and save a recording), as on
+         the watch: a curved disc with a fine gold rim, a soft shadow and a gold sign. They sink a little when pressed. -->
+    <Style x:Key="SideButton" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+      <Setter Property="Width" Value="36"/>
+      <Setter Property="Height" Value="36"/>
+      <Setter Property="Margin" Value="2,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
+              <Ellipse x:Name="Disc" Fill="{DynamicResource Disc}" Effect="{DynamicResource DiscShadow}"/>
+              <Ellipse x:Name="Rim" Stroke="{DynamicResource Gold}" StrokeThickness="1" Opacity="{DynamicResource DiscRim}"/>
+              <Ellipse x:Name="Ring" Stroke="{DynamicResource Text}" StrokeThickness="2" Margin="-3" Visibility="Collapsed"/>
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Rim" Property="Opacity" Value="0.9"/></Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Disc" Property="Fill" Value="{DynamicResource DiscPressed}"/>
+                <Setter TargetName="Root" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="0.92" ScaleY="0.92"/></Setter.Value></Setter>
+              </Trigger>
+              <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="LargeSideButton" TargetType="Button" BasedOn="{StaticResource SideButton}">
+      <Setter Property="Width" Value="56"/>
+      <Setter Property="Height" Value="56"/>
+      <Setter Property="Margin" Value="0"/>
+    </Style>
+
+    <!-- Look "Modern": the two buttons beside the pause button of a recording, a gold sign in a thin gold rim. -->
     <Style x:Key="RimButton" TargetType="Button">
       <Setter Property="Width" Value="56"/>
       <Setter Property="Height" Value="56"/>
@@ -193,6 +230,33 @@
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Selected}"/></Trigger>
               <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Selected}"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Add audio files: a little brother of the record button, a disc in a gold ring. As large as the filters beside it are high. -->
+    <Style x:Key="AddAudioButton" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource GoldSign}"/>
+      <Setter Property="Width" Value="26"/>
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
+              <Ellipse x:Name="Disc" Fill="{DynamicResource Disc}" Stroke="{DynamicResource GoldRim}" StrokeThickness="1.2" Effect="{DynamicResource DiscShadow}"/>
+              <Ellipse x:Name="Ring" Stroke="{DynamicResource Text}" StrokeThickness="2" Margin="-3" Visibility="Collapsed"/>
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Disc" Property="Fill" Value="{DynamicResource DiscPressed}"/></Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Root" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="0.92" ScaleY="0.92"/></Setter.Value></Setter>
+              </Trigger>
+              <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -626,8 +690,8 @@
         <Grid x:Name="ListContent">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <DockPanel x:Name="ListHead" Margin="20,14,16,6" SizeChanged="ListHead_SizeChanged">
-            <!-- A sound wave with a plus, as on Android (ic_add_audio). -->
-            <Button x:Name="AddAudioBtn" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="26" Height="26" Margin="6,0,0,0" Click="AddAudio_Click">
+            <!-- A sound wave with a plus, the sign Android has too (ic_add_audio). -->
+            <Button x:Name="AddAudioBtn" DockPanel.Dock="Right" Style="{StaticResource AddAudioButton}" Margin="6,0,0,0" Click="AddAudio_Click">
               <Path x:Name="AddAudioShape" Stroke="{Binding Foreground, ElementName=AddAudioBtn}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M1,6.8 V9.5 M4.2,3.5 V12.8 M7.3,5.7 V10.6 M10.4,9 V11.2 M11.5,2.1 V6.7 M9.2,4.4 H13.8"/>
             </Button>
             <!-- The filters of the look "Modern": those of the look "Classic" in another shape. -->
@@ -801,7 +865,7 @@
               <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
               <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <Button x:Name="BackBtn" Style="{StaticResource GhostButton}" Padding="6,0" Click="Back5_Click" AutomationProperties.Name="−5 s">
+            <Button x:Name="BackBtn" Style="{StaticResource SideButton}" Padding="6,0" Click="Back5_Click" AutomationProperties.Name="−5 s">
               <Grid Width="26" Height="26">
                 <!-- Round arrow around the 5: turning back for -5 s, forward (mirrored) for +5 s. -->
                 <Path Stroke="{Binding Foreground, ElementName=BackBtn}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
@@ -812,7 +876,7 @@
             <Button x:Name="PlayBtn" Grid.Column="1" Style="{StaticResource GoldRoundButton}" Margin="8,0" Click="Play_Click">
               <Path x:Name="PlayIcon" Fill="{Binding Foreground, ElementName=PlayBtn}"/>
             </Button>
-            <Button x:Name="ForwardBtn" Grid.Column="2" Style="{StaticResource GhostButton}" Padding="6,0" Click="Forward5_Click" AutomationProperties.Name="+5 s">
+            <Button x:Name="ForwardBtn" Grid.Column="2" Style="{StaticResource SideButton}" Padding="6,0" Click="Forward5_Click" AutomationProperties.Name="+5 s">
               <Grid Width="26" Height="26">
                 <!-- Round arrow around the 5: turning back for -5 s, forward (mirrored) for +5 s. -->
                 <Path Stroke="{Binding Foreground, ElementName=ForwardBtn}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
@@ -858,14 +922,14 @@
           <local:LevelMeter x:Name="RecordLevels" Height="64" QuietBrush="{DynamicResource GoldQuiet}" LoudBrush="{DynamicResource Gold}" EmptyBrush="{DynamicResource Wave}"/>
           <TextBlock x:Name="RecordStorage" Margin="0,16,0,0" FontSize="12" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center"/>
           <Grid Width="330" Margin="0,30,0,8">
-            <Button x:Name="RecordDiscardBtn" Style="{StaticResource RimButton}" HorizontalAlignment="Left" Click="RecordDiscard_Click">
+            <Button x:Name="RecordDiscardBtn" Style="{StaticResource LargeSideButton}" HorizontalAlignment="Left" Click="RecordDiscard_Click">
               <Path Fill="{DynamicResource Accent}" Width="14" Height="18" Stretch="Uniform"
                     Data="F0 M6,19 C6,20.1 6.9,21 8,21 H16 C17.1,21 18,20.1 18,19 V7 H6 Z M8,9 H16 V19 H8 Z M15.5,4 L14.5,3 H9.5 L8.5,4 H5 V6 H19 V4 Z"/>
             </Button>
             <Button x:Name="RecordPauseBtn" Style="{StaticResource GoldRoundButton}" Width="80" Height="80" HorizontalAlignment="Center" Click="RecordPause_Click">
               <Path x:Name="RecordPauseIcon" Fill="{Binding Foreground, ElementName=RecordPauseBtn}" Height="24" Stretch="Uniform"/>
             </Button>
-            <Button x:Name="RecordStopBtn" Style="{StaticResource RimButton}" HorizontalAlignment="Right" Click="RecordStop_Click">
+            <Button x:Name="RecordStopBtn" Style="{StaticResource LargeSideButton}" HorizontalAlignment="Right" Click="RecordStop_Click">
               <Path Stroke="{DynamicResource Accent}" StrokeThickness="2" Data="M0,6 L5,11 L16,0"/>
             </Button>
           </Grid>

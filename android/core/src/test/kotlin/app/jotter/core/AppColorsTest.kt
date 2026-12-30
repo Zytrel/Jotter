@@ -80,6 +80,15 @@ class AppColorsTest {
     }
 
     @Test
+    fun `the small round buttons on graphite are those of the watch`() {
+        val side = SideColors.of(AppColors.GRAPHITE, AppColors.GOLD)
+        for ((color, watch) in listOf(side.high to 0x3A3D43, side.low to 0x24272B)) for (shift in listOf(16, 8, 0)) {
+            assertTrue(abs(((color shr shift) and 0xFF) - ((watch shr shift) and 0xFF)) <= 3, WidgetColors.hex(color))
+        }
+        assertEquals(AppColors.GOLD, side.sign)
+    }
+
+    @Test
     fun `everything can be read on every background`() {
         val grays = (0..255).map { WidgetColors.opaque(it * 0x10101) }
         for (background in everyColor + grays) {
@@ -92,6 +101,9 @@ class AppColorsTest {
                 assertTrue(WidgetColors.contrast(p.danger, area) >= 4.5, "red on $name")
             }
             for (color in quickColors + AppColors.GOLD + background) {
+                val side = SideColors.of(p.page, color)
+                for (area in listOf(side.high, side.low)) assertTrue(WidgetColors.contrast(side.sign, area) >= 4.5, "small button in ${WidgetColors.hex(color)} on $name")
+                assertTrue(WidgetColors.luminance(side.high) >= WidgetColors.luminance(side.low), "small button on $name")
                 val s = ColorShades.of(color, p.page, p.panel, p.raised, p.wave)
                 for (area in listOf(p.page, p.panel, p.raised)) {
                     assertTrue(WidgetColors.contrast(s.fill, area) >= 1.8, "fill of ${WidgetColors.hex(color)} on $name")

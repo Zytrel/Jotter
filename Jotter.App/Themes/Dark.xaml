@@ -1,4 +1,4 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sys="clr-namespace:System;assembly=System.Runtime">
   <!-- Graphite and gold, taken from the feather icon. Gold fills carry OnGold content; Accent is gold as text or line. -->
   <SolidColorBrush x:Key="Bg" Color="#1B1D20"/>
   <SolidColorBrush x:Key="Panel" Color="#222427"/>
@@ -25,6 +25,14 @@
   <SolidColorBrush x:Key="Scrim" Color="#990A0B0C"/>
   <SolidColorBrush x:Key="ScrollThumb" Color="#474A50"/>
   <SolidColorBrush x:Key="ScrollThumbHover" Color="#666A72"/>
+  <!-- The small round buttons (SideButton and AddAudioButton in MainWindow.xaml): the curved disc, warmer while pressed, its shadow and how strong its gold rim is. The colors of the watch. -->
+  <LinearGradientBrush x:Key="Disc" StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#3A3D43" Offset="0"/><GradientStop Color="#24272B" Offset="1"/></LinearGradientBrush>
+  <LinearGradientBrush x:Key="DiscPressed" StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#4A4538" Offset="0"/><GradientStop Color="#363226" Offset="1"/></LinearGradientBrush>
+  <DropShadowEffect x:Key="DiscShadow" BlurRadius="5" ShadowDepth="2" Direction="270" Opacity="0.5" Color="Black"/>
+  <sys:Double x:Key="DiscRim">0.42</sys:Double>
+  <!-- Add audio files: its ring and its sign. -->
+  <LinearGradientBrush x:Key="GoldRim" StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#F0CB7A" Offset="0"/><GradientStop Color="#C4903A" Offset="1"/></LinearGradientBrush>
+  <LinearGradientBrush x:Key="GoldSign" StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#F6D58C" Offset="0"/><GradientStop Color="#C4903A" Offset="1"/></LinearGradientBrush>
   <!-- Parts that the look "Modern" draws in another colour (ModernDark.xaml). -->
   <SolidColorBrush x:Key="ListBack" Color="#222427"/>
   <SolidColorBrush x:Key="BarBack" Color="#222427"/>

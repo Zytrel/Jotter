@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import kotlin.math.abs
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -127,14 +128,13 @@ fun PlayerBar(player: AudioPlayer, working: Boolean = false) {
             }
         }
     }
-    // The same grey as the icons at the top of the note.
-    val skipColors = IconButtonDefaults.iconButtonColors(contentColor = muted)
-    val back = @Composable {
-        IconButton(onClick = { player.skip(-5000) }, enabled = loaded, colors = skipColors) { Icon(Icons.Filled.Replay5, stringResource(R.string.back_5)) }
+    val skip: @Composable (ImageVector, String, Int) -> Unit = { icon, description, ms ->
+        // Modern: the same grey as the icons at the top of the note.
+        if (ModernLook) IconButton(onClick = { player.skip(ms) }, enabled = loaded, colors = IconButtonDefaults.iconButtonColors(contentColor = muted)) { Icon(icon, description) }
+        else SideButton(icon, description, 44.dp, loaded) { player.skip(ms) }
     }
-    val forward = @Composable {
-        IconButton(onClick = { player.skip(5000) }, enabled = loaded, colors = skipColors) { Icon(Icons.Filled.Forward5, stringResource(R.string.forward_5)) }
-    }
+    val back = @Composable { skip(Icons.Filled.Replay5, stringResource(R.string.back_5), -5000) }
+    val forward = @Composable { skip(Icons.Filled.Forward5, stringResource(R.string.forward_5), 5000) }
     // Same button as for recording; the ring pulses only while sound plays (no frames are drawn in the background).
     val play: @Composable (Dp) -> Unit = { size ->
         BigButton(
