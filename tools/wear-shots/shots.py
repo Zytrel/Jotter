@@ -163,19 +163,34 @@ try:
             private(f"files/notes/{i}.text", json.dumps({"title": title, "text": "Im Frühjahr will ich das Hochbeet neu aufbauen.", "star": star}).encode())
         private(f"files/notes/{i}." + ("sent" if sent else "json"), json.dumps(meta).encode())
         private(f"files/notes/{i}.m4a", open("/tmp/n.m4a", "rb").read())
-    for k in ("classic", "modern", "blue-modern", "cream-classic"):
-        look(k); start(); tap("Menü"); tap("Aufnahmen")
-        adb("input swipe 192 300 192 90 600"); time.sleep(2); shot(f"{k}-5b-list")
-        adb("input swipe 192 300 192 90 600"); time.sleep(2); shot(f"{k}-5c-list")
+    def put(k):
+        print("CASE put", k, time.strftime("%X"), flush=True)
+        adb(f"am broadcast -a app.jotter.wear.PROBE -n {APP}/.wear.LookProbe --es look " + base64.b64encode(CASES[k].encode()).decode())
+
+    def show():
+        adb("am broadcast -a com.google.android.wearable.app.DEBUG_SYSUI --es operation show-tile --ei index 0"); time.sleep(5)
+
+    def stored():
+        x = adb(f"run-as {APP} cat shared_prefs/look.xml", check=False).decode()
+        print("PREFS", time.strftime("%X"), "modern" in x, re.findall(r"page&quot;:&quot;(#\w+)", x), flush=True)
+
+    start(); adb("input keyevent 3"); time.sleep(2)
     surface("add-tile", f"--ecn component {APP}/app.jotter.wear.RecordTileService"); time.sleep(8)
+    show(); shot("t0-default")
+    # Several changes in a row while the tile is on screen.
+    put("cream-modern"); time.sleep(5); put("blue-classic"); time.sleep(5); put("blue-modern")
+    for n in (6, 20, 30, 30):
+        time.sleep(n); stored(); shot(f"t1-rapid-{n}-{int(time.time()) % 1000}")
+    # And while it is not.
+    adb("input keyevent 3"); time.sleep(3)
+    put("cream-classic"); time.sleep(4); put("modern"); time.sleep(4); put("cream-modern"); time.sleep(4); stored()
+    show(); shot("t2-hidden-0"); time.sleep(30); shot("t2-hidden-30")
     for k in ("classic", "modern", "blue-classic", "blue-modern", "cream-classic"):
-        tile(k)
-    # A new look while the tile is on screen.
-    look("classic"); adb("input keyevent 3"); time.sleep(2)
-    adb("am broadcast -a com.google.android.wearable.app.DEBUG_SYSUI --es operation show-tile --ei index 0"); time.sleep(6); shot("live-1")
-    for k in ("cream-modern", "blue-classic"):
-        adb(f"am broadcast -a app.jotter.wear.PROBE -n {APP}/.wear.LookProbe --es look " + base64.b64encode(CASES[k].encode()).decode()); time.sleep(8); shot(f"live-{k}")
-    print("CASE tile log", adb("logcat -d -s Tiles TileService ProtoLayout TilesResources AndroidRuntime", check=False).decode()[-2500:])
+        put(k); time.sleep(40); show(); shot(f"{k}-8-tile")
+        adb("input tap 192 160"); time.sleep(6); shot(f"{k}-9-tile-record")
+        adb("input tap 54 160"); time.sleep(4); shot(f"{k}-10-tile-discard")
+        adb("input tap 236 215"); time.sleep(4); shot(f"{k}-11-tile-after")
+    print("CASE tile log", adb("logcat -d -t 4000 | grep -i tile | tail -60", check=False).decode()[-9000:])
 finally:
     for f in sorted(os.listdir(OUT)):
         p = f"{OUT}/{f}"
