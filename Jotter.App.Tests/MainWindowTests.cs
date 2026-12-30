@@ -1372,6 +1372,45 @@ public class MainWindowTests(WpfApp app)
         Assert.DoesNotContain("gsk-new-key", File.ReadAllText(Path.Combine(s.Data, "settings.json")));
     });
 
+    /// <summary>A field of the settings with the keyboard has one gold frame; the text of a dropdown one can type into has none of its own.</summary>
+    [Fact] public void A_field_with_the_keyboard_has_one_frame() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Settings.Api.TranscribeProvider = "groq";
+        var w = await s.Start();
+        var shots = Environment.GetEnvironmentVariable("JOTTER_UITEST_SHOTS") is { Length: > 0 } dir ? dir : Path.Combine(app.Root, "screenshots");
+        Directory.CreateDirectory(shots);
+        foreach (var (look, theme) in new[] { ("classic", "dark"), ("classic", "light"), ("modern", "dark"), ("modern", "light") })
+        {
+            ((IMainView)w).ApplyTheme(theme, look);
+            var kinds = new HashSet<string>();
+            var opened = Ui.Expect<SettingsWindow>(d =>
+            {
+                for (var page = 0; page < d.Nav.Items.Count; page++)
+                {
+                    d.ShowPage(page); d.UpdateLayout();
+                    var fields = Ui.All<Control>(d).Where(c => c is TextBox or PasswordBox or ComboBox && c.TemplatedParent is not ComboBox && c.IsVisible && c.IsEnabled).ToList();
+                    foreach (var field in fields)
+                    {
+                        Keyboard.Focus(field);
+                        d.UpdateLayout();
+                        Assert.True(field.IsKeyboardFocusWithin, $"{field} did not get the keyboard");
+                        Assert.Null(field.FocusVisualStyle);
+                        var gold = Ui.All<Border>(field).Where(b => b.IsVisible && b.BorderThickness.Left > 0 && ReferenceEquals(b.BorderBrush, d.FindResource("Accent"))).ToList();
+                        Assert.True(gold.Count == 1, $"{gold.Count} frames around {field} ({look}, {theme}, page {page})");
+                        Assert.Equal(field.ActualWidth, gold[0].ActualWidth, 1);
+                        var editable = field is ComboBox { IsEditable: true };
+                        if (editable && kinds.Add("editable")) Shot(d, (FrameworkElement)d.Content, Path.Combine(shots, $"focused-field-{look}-{theme}.png"));
+                        kinds.Add(editable ? "editable" : field.GetType().Name);
+                    }
+                }
+            });
+            Ui.Click(w.SettingsBtn);
+            await opened.Done();
+            Assert.Equal(new[] { "ComboBox", "PasswordBox", "TextBox", "editable" }, kinds.Order(StringComparer.Ordinal));
+        }
+    });
+
     [Fact] public void Only_long_recordings_online_is_chosen_below_the_stronger_model_and_shown_with_the_online_services() => app.Run(async () =>
     {
         using var s = new Session(app);
