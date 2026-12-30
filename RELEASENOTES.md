@@ -53,6 +53,9 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: the settings show that an API key is stored, as ****** with a line below, like on Windows.
 - Android: the live preview while recording also works when Android itself recognizes no speech, hears quiet voices, and says so when it cannot write.
 - Android: the live preview works on phones that give the microphone to one listener only.
+- Android: the list no longer closes the app when two recordings have the same name and differ only in the file type, for example .m4a and .mp3.
+- Android: working files left behind when Android ended Jotter in the middle of its work no longer take up space.
+- Windows: an automatic update waits when a transcription has begun while it was downloading.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 

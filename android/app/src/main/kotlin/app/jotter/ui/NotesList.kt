@@ -401,7 +401,8 @@ fun NotesList(
                     last = group
                     item(key = "\u0000$group", contentType = "group") { GroupHeading(stringResource(group)) }
                 }
-                item(key = note.key, contentType = "note") {
+                // By the file name: "X.m4a" and "X.mp3" have the same key, and two rows with one key end the app.
+                item(key = note.fileName, contentType = "note") {
                     val leaving = when {
                         hidden -> RowLeaving.Going
                         note.key == asking -> RowLeaving.Asking

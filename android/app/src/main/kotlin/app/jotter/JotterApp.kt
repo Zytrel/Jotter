@@ -238,10 +238,12 @@ fun JotterApp(vm: MainViewModel) {
 
     // A running recording has the screen (beside the list: the right pane) to itself; when it ends (saved or discarded), back
     // to the list, or beside it to the note that was open.
-    val recording by Recorder.state.collectAsState()
+    // Only whether one runs: its level and time change ten times a second, and the whole app would be drawn anew for each.
+    val recorderState = Recorder.state.collectAsState()
+    val recordingNow by remember { derivedStateOf { recorderState.value.active } }
     val recorder = rememberRecordStarter(vm.player)
-    LaunchedEffect(recording.active) {
-        if (recording.active) { if (screen == Screen.Main || screen == Screen.Detail) stored = Screen.Record }
+    LaunchedEffect(recordingNow) {
+        if (recordingNow) { if (screen == Screen.Main || screen == Screen.Detail) stored = Screen.Record }
         else if (screen == Screen.Record) stored = Screen.Main
     }
     // Beside the list the settings and the recording take the note's place: nothing keeps playing unseen there either.
@@ -266,7 +268,7 @@ fun JotterApp(vm: MainViewModel) {
             Launch.AddAudio -> { }   // below, where the file selection is
             Launch.Record -> {
                 vm.launch.value = null
-                if (!recording.active) recorder.start()
+                if (!recordingNow) recorder.start()
             }
             is Launch.Open -> when {
                 // Typed text that is not saved yet stays on screen: the tap only brought the app forward.
@@ -340,7 +342,7 @@ fun JotterApp(vm: MainViewModel) {
     val context = LocalContext.current
     var welcome by rememberSaveable { mutableStateOf(welcomeOpen(context, state)) }
     // A recording started from a widget comes first.
-    if (welcome && !recording.active) {
+    if (welcome && !recordingNow) {
         WelcomeScreen(state, vm) { cloud ->
             welcome = false
             if (cloud) { page = SettingsPage.Cloud; pageReturn = Screen.Main; stored = Screen.SettingsPage }
@@ -348,7 +350,7 @@ fun JotterApp(vm: MainViewModel) {
         return
     }
     // Not over a recording, nor over text that is being typed.
-    if (AppUpdater.AVAILABLE && !recording.active && !(screen == Screen.Detail && unsaved)) UpdateDialogs(vm.updater)
+    if (AppUpdater.AVAILABLE && !recordingNow && !(screen == Screen.Detail && unsaved)) UpdateDialogs(vm.updater)
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.importAudio(it) }
     val addAudio = { importer.launch(arrayOf("audio/*", "application/ogg")) }
     LaunchedEffect(launch) {
@@ -448,7 +450,7 @@ fun JotterApp(vm: MainViewModel) {
                 }
                 Spacer(Modifier.size(12.dp))
                 AnimatedVisibility(!besideRecording, enter = fadeIn(tween(PANE_FADE_MS)), exit = fadeOut(tween(PANE_FADE_MS))) {
-                    RecordButton(recording.active, onClick = { if (recording.active) stored = Screen.Record else recorder.start() })
+                    RecordButton(recordingNow, onClick = { if (recordingNow) stored = Screen.Record else recorder.start() })
                 }
             } else Column(Modifier.align(Alignment.BottomEnd).padding(16.dp).padding(bottom = lift), horizontalAlignment = Alignment.End) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(12.dp)) {
@@ -457,10 +459,10 @@ fun JotterApp(vm: MainViewModel) {
                 Spacer(Modifier.size(12.dp))
                 AnimatedVisibility(!besideRecording, enter = fadeIn(tween(PANE_FADE_MS)), exit = fadeOut(tween(PANE_FADE_MS))) {
                     ExtendedFloatingActionButton(
-                        onClick = { if (recording.active) stored = Screen.Record else { view.tick(); recorder.start() } },
+                        onClick = { if (recordingNow) stored = Screen.Record else { view.tick(); recorder.start() } },
                         // TalkBack reads the button by its icon: Material hides the text from it.
-                        icon = { Icon(if (recording.active) Icons.Filled.GraphicEq else Icons.Filled.Mic, stringResource(if (recording.active) R.string.recording else R.string.start_recording)) },
-                        text = { Text(stringResource(if (recording.active) R.string.recording else R.string.record_action)) },
+                        icon = { Icon(if (recordingNow) Icons.Filled.GraphicEq else Icons.Filled.Mic, stringResource(if (recordingNow) R.string.recording else R.string.start_recording)) },
+                        text = { Text(stringResource(if (recordingNow) R.string.recording else R.string.record_action)) },
                         containerColor = Gold,
                         contentColor = Color(0xFF231A05),
                     )
@@ -623,9 +625,10 @@ private const val SLIDE_MS = 260
 @Composable
 private fun ScreenBehaviour(vm: MainViewModel, settings: JotterSettings) {
     val context = LocalContext.current
-    val playing by vm.player.state.collectAsState()
-    val recording by Recorder.state.collectAsState()
-    val dim = settings.dimScreen && (playing.playing || recording.active)
+    val player = vm.player.state.collectAsState()
+    val recorder = Recorder.state.collectAsState()
+    val busy by remember(player, recorder) { derivedStateOf { player.value.playing || recorder.value.active } }
+    val dim = settings.dimScreen && busy
     DisposableEffect(dim) {
         val window = (context as? Activity)?.window
         if (dim && window != null) window.attributes = window.attributes.also { it.screenBrightness = DIMMED }

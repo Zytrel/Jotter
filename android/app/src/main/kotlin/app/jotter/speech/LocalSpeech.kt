@@ -3,6 +3,7 @@ package app.jotter.speech
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
+import app.jotter.audio.Recorder
 import app.jotter.core.ModelDownload
 import app.jotter.core.PcmSource
 import app.jotter.core.SpeechModel
@@ -125,6 +126,8 @@ object LocalSpeech {
 
     /** The text of a whole decoded recording; a long one is heard in pieces and read from its file as it goes. */
     fun transcribe(context: Context, sound: PcmSource, timed: MutableList<TimedWord>? = null): String = synchronized(lock) {
+        // Loading it while memory is short could end the app, and with it the recording that runs: that one comes first.
+        while (Recorder.state.value.active && !fits(context)) Thread.sleep(500)
         withModel(context) { model ->
             val text = StringBuilder()
             var heard = 0L   // samples before the piece: the pieces follow one another without gaps
