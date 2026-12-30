@@ -2142,7 +2142,7 @@ public class MainPresenterTests : IDisposable
                     await Gate;
                     c.Response.StatusCode = Status;
                     c.Response.ContentType = "application/json";
-                    await c.Response.OutputStream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(new { text = Text })));
+                    await c.Response.OutputStream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(new { text = Text, choices = new[] { new { message = new { content = "Title of the service" } } } })));
                     c.Response.Close();
                 }
             }
@@ -2152,10 +2152,10 @@ public class MainPresenterTests : IDisposable
         public void Dispose() => http.Close();
     }
 
-    CloudServer WithCloud(bool all = true, bool longOnly = false)
+    CloudServer WithCloud(bool online = true, bool longOnly = false)
     {
         var server = new CloudServer();
-        settings.Api.TranscribeEnabled = all;
+        settings.Api.TranscribeEnabled = online;
         settings.Api.LongOnly = longOnly;
         settings.Api.TranscribeProvider = "custom";
         settings.Api.For("custom").Endpoint = server.Url;
@@ -2179,20 +2179,20 @@ public class MainPresenterTests : IDisposable
     string? TextOf(string start) => Directory.GetFiles(folder, start + "*.txt").Select(File.ReadAllText).SingleOrDefault();
 
     [Theory, InlineData(false), InlineData(true)]
-    public void Only_long_recordings_go_online_and_the_short_ones_stay_here(bool all) => ui.Run(async () =>
+    public void Only_long_recordings_go_online_and_the_short_ones_stay_here(bool online) => ui.Run(async () =>
     {
-        using var cloud = WithCloud(all, longOnly: true);
+        using var cloud = WithCloud(online, longOnly: true);   // the switch alone sends nothing
         platform.Helper = () => Hears("Heard on this computer, word by word.");
         Recorded("2026-11-01 0801", 119); Recorded("2026-11-01 0802", 120);
         await StartAsync();
         Assert.Equal("Heard on this computer, word by word.", TextOf("2026-11-01 0801"));
-        Assert.Equal(cloud.Text, TextOf("2026-11-01 0802"));
-        Assert.Equal(1, cloud.Requests);
+        Assert.Equal(online ? cloud.Text : "Heard on this computer, word by word.", TextOf("2026-11-01 0802"));
+        Assert.Equal(online ? 1 : 0, cloud.Requests);
     });
 
     [Fact] public void Long_online_transcripts_stay_when_a_stronger_model_goes_over_the_notes() => ui.Run(async () =>
     {
-        using var cloud = WithCloud(all: false, longOnly: true);
+        using var cloud = WithCloud(longOnly: true);
         const string longNote = "2026-11-02 0801 - Long talk", shortNote = "2026-11-02 0802 - Short word";
         WeakNote(longNote, "The long talk of Monday."); WeakNote(shortNote, "The short word of Monday.");
         platform.Player.Lengths[longNote] = TimeSpan.FromMinutes(5);
@@ -2262,7 +2262,7 @@ public class MainPresenterTests : IDisposable
 
     [Fact] public void In_the_tray_short_recordings_wait_when_only_long_ones_go_online() => ui.Run(async () =>
     {
-        using var cloud = WithCloud(all: false, longOnly: true);
+        using var cloud = WithCloud(longOnly: true);
         platform.Helper = () => Hears("Heard on this computer, word by word.");
         var p = await HiddenAsync();
         Recorded("2026-11-05 0801", 30); Recorded("2026-11-05 0802", 300);
@@ -2311,7 +2311,7 @@ public class MainPresenterTests : IDisposable
 
     [Fact] public void Opened_during_a_run_of_the_tray_the_rest_follows_at_once() => ui.Run(async () =>
     {
-        using var cloud = WithCloud(all: false, longOnly: true);
+        using var cloud = WithCloud(longOnly: true);
         platform.Helper = () => Hears("Heard on this computer, word by word.");
         var p = await HiddenAsync();
         var gate = new TaskCompletionSource();
@@ -2344,6 +2344,80 @@ public class MainPresenterTests : IDisposable
         Assert.Contains("2026-11-09 0802 - My own name.m4a", Files());
         Assert.Equal(cloud.Text, Text("2026-11-09 0801 - Online service"));
         Assert.Equal(2, cloud.Requests);
+    });
+
+    /// <summary>Titles from an online service ("Title of the service") and the local AI, which says <paramref name="local"/>.</summary>
+    CloudServer WithBothTitles(string? local = "Made on this computer")
+    {
+        var cloud = WithCloud();
+        settings.Api.TextEnabled = true;
+        settings.Api.TextProvider = "custom";
+        settings.Api.For("custom").TextModel = "small";
+        settings.UseLlm = true;
+        platform.Helper = () => new HostedModelTests.FakeHost((r, _, _) => Task.FromResult(new HostMessage { Op = "result", Text = local, Flag = local == null }));
+        return cloud;
+    }
+
+    [Fact] public void A_title_of_the_online_service_is_made_again_here_at_the_next_opening() => ui.Run(async () =>
+    {
+        using var cloud = WithBothTitles();
+        settings.CloseAction = "tray";
+        var p = await StartAsync();
+        Recorded("2026-11-10 0801", 20); Recorded("2026-11-10 0802", 20); Recorded("2026-11-10 0803", 20);
+        await p.ScanAndProcessAsync();
+        await p.ScanAndProcessAsync();   // the window stays open: nothing more happens
+        Assert.Equal(3, Files().Count(f => f.EndsWith("- Title of the service.txt")));
+        Assert.Equal(0, platform.HelperStarts);
+        foreach (var ext in new[] { ".m4a", ".txt" }) File.Move(Directory.GetFiles(folder, "2026-11-10 0802*" + ext).Single(), Path.Combine(folder, "2026-11-10 0802 - My own name" + ext));
+        File.AppendAllText(Path.Combine(folder, "2026-11-10 0803 - Title of the service.m4a"), ", trimmed by hand");
+        await p.ScanAndProcessAsync();
+        view.SelectedNote = "2026-11-10 0801 - Title of the service";
+        var asked = cloud.Requests;
+
+        Assert.False(await p.ClosingAsync());
+        await TrayIsIdle();
+        p.ShowFromTray();
+        await TestUi.Until(() => !File.Exists(Path.Combine(data, "later.json")), "all titles are made");
+        await TrayIsIdle();
+        Assert.Contains("2026-11-10 0801 - Made on this computer.m4a", Files());
+        Assert.Contains("2026-11-10 0801 - Made on this computer.txt", Files());
+        Assert.Contains("2026-11-10 0802 - My own name.m4a", Files());
+        Assert.Contains("2026-11-10 0803 - Made on this computer.m4a", Files());   // other audio, the same text
+        Assert.Equal("2026-11-10 0801 - Made on this computer", view.SelectedNote);
+        Assert.Equal(cloud.Text, Text("2026-11-10 0801 - Made on this computer"));
+        Assert.Equal(asked, cloud.Requests);
+    });
+
+    [Theory, InlineData(true), InlineData(false)]
+    public void A_title_of_the_service_from_the_tray_is_made_again_when_the_window_opens(bool restarted) => ui.Run(async () =>
+    {
+        using var cloud = WithBothTitles();
+        var p = await HiddenAsync();
+        Recorded("2026-11-11 0801", 20);
+        await p.ScanAndProcessAsync();
+        await p.ScanAndProcessAsync();
+        Assert.Contains("2026-11-11 0801 - Title of the service.txt", Files());
+        Assert.Equal(0, platform.HelperStarts);
+        if (restarted) { p.Closed(); view.IsVisible = true; await StartAsync(); }
+        else p.ShowFromTray();
+        await TestUi.Until(() => Files().Contains("2026-11-11 0801 - Made on this computer.txt"), "the title of the local AI");
+    });
+
+    [Theory, InlineData(true), InlineData(false)]
+    public void The_title_of_the_service_stays_without_the_local_AI(bool switchedOff) => ui.Run(async () =>
+    {
+        using var cloud = WithBothTitles(local: null);   // it cannot be loaded
+        if (switchedOff) settings.UseLlm = false;
+        var p = await HiddenAsync();
+        Recorded("2026-11-12 0801", 20);
+        await p.ScanAndProcessAsync();
+        Assert.Equal(!switchedOff, File.Exists(Path.Combine(data, "later.json")));
+        var asked = cloud.Requests;
+        p.ShowFromTray();
+        await TestUi.Until(() => !File.Exists(Path.Combine(data, "later.json")), "nothing is left to do");
+        await TrayIsIdle();
+        Assert.Contains("2026-11-12 0801 - Title of the service.txt", Files());
+        Assert.Equal(asked, cloud.Requests);
     });
 
     // ---- The transcript in the making ----

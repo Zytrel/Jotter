@@ -82,7 +82,7 @@ The **Re-transcribe** button creates the transcript of the selected note again (
 
 Settings, page "Online services": you can use an online provider instead of the local models, separately for transcription and for titles/corrections. Each provider has its own endpoint, models and key (shown for the one you pick), with defaults you can override; a small **?** next to each property explains it on hover (what it is, cost / free tier, privacy). "How to get API keys" on that page lists the providers with a link to the page that creates the key.
 
-"Use Cloud for long recordings (>2m) only" (page "Transcription", off by default) sends only recordings of 2 minutes or more to the online service and leaves the shorter ones to the local model. It decides alone, whether or not "Transcription" is ticked on the page "Online services". Titles follow their own setting.
+"Use Cloud for long recordings (>2m) only" (below "Transcription" on that page, off by default) sends only recordings of 2 minutes or more to the online service and leaves the shorter ones to the local model. It is greyed out while "Transcription" is off, because everything is transcribed on this PC then. Titles follow their own setting. With "Local AI for titles and corrections" (right below it) switched on as well, the title first comes from the provider, and the local AI makes it again the next time you open Jotter; a title you changed yourself stays.
 
 | Provider | Transcription | Titles/corrections | Notes |
 |---|---|---|---|

@@ -24,7 +24,7 @@ public partial class SettingsWindow : Window
 
     readonly ComboBox UiBox = new(), ThemeBox = new(), CloseBusyBox = new() { MinWidth = 220 }, SpeechBox = new(), ModelBox = new(), DeviceBox = new(), PruneUnitBox = new() { Width = 100 };
     readonly ComboBox MicrophoneBox = new(), QualityBox = new(), SampleRateBox = new(), BitRateBox = new();
-    readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), OriginalsInDriveBox = new(), PruneBox = new(), UpdateBox = new(), StrongerBox = new(), LongOnlyBox = new(), LlmBox = new(), ConfirmDeleteBox = new(), NormalizeBox = new(), TrimBox = new(), DeclickBox = new(), DenoiseBox = new();
+    readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), OriginalsInDriveBox = new(), PruneBox = new(), UpdateBox = new(), StrongerBox = new(), ConfirmDeleteBox = new(), NormalizeBox = new(), TrimBox = new(), DeclickBox = new(), DenoiseBox = new();
     readonly TextBox FolderBox = new() { IsReadOnly = true }, BackupFolderBox = new() { IsReadOnly = true };
     readonly TextBox PruneValueBox = new() { Width = 54, MaxLength = 4, TextAlignment = TextAlignment.Right, Margin = new Thickness(8, 0, 8, 0) };
     readonly CheckBox DeleteOldBox = new();
@@ -68,7 +68,7 @@ public partial class SettingsWindow : Window
         CancelBtn.Content = Strings.Get("Cancel");
         ToolTipService.SetShowDuration(Pages, 40000);
 
-        api = new ApiPage(Result.Api, Result.FallbackMode);
+        api = new ApiPage(Result.Api, Result.FallbackMode, Result.UseLlm);
         AddPage("PageGeneral", GeneralPage());
         AddPage("PageFiles", FilesPage());
         filesPageIndex = Nav.Items.Count - 1;
@@ -373,14 +373,9 @@ public partial class SettingsWindow : Window
         page.Row(Strings.Get("WhisperDevice"), DeviceBox, Strings.Get("Tip.WhisperDevice"));
         page.Check(StrongerBox, Strings.Get("RetranscribeStronger"), Strings.Get("Tip.RetranscribeStronger"));
         StrongerBox.IsChecked = Result.RetranscribeStronger;
-        page.Check(LongOnlyBox, Strings.Get("CloudLongOnly"), Strings.Get("Tip.CloudLongOnly"));
-        LongOnlyBox.IsChecked = api.LongOnly;
-        LongOnlyBox.Click += (_, _) => api.LongOnly = LongOnlyBox.IsChecked == true;
         apiHint = page.Note("", "Accent");
 
         page.Group(Strings.Get("GroupModels"));
-        page.Check(LlmBox, Strings.Get("UseLlm"));
-        LlmBox.IsChecked = Result.UseLlm;
         page.Check(UpdateBox, Strings.Get("CheckModelUpdates"));
         UpdateBox.IsChecked = Result.CheckModelUpdates;
         var models = new Button { Content = Strings.Get("ModelsButton") };
@@ -473,8 +468,8 @@ public partial class SettingsWindow : Window
     {
         var provider = api.TranscribeProvider;
         apiHint.Visibility = provider == null ? Visibility.Collapsed : Visibility.Visible;
-        StrongerBox.IsEnabled = provider == null || api.LongOnly;   // with everything online, the local model only stands in
-        if (provider != null) apiHint.Text = Strings.Get(api.LongOnly ? "ApiLongOnlyHint" : "ApiOverridesLocal", ApiProviders.Get(provider).Name);
+        StrongerBox.IsEnabled = provider == null || api.SendsLongOnly;   // with everything online, the local model only stands in
+        if (provider != null) apiHint.Text = Strings.Get(api.SendsLongOnly ? "ApiLongOnlyHint" : "ApiOverridesLocal", ApiProviders.Get(provider).Name);
     }
 
     /// <summary>A long path is shortened in the middle ("C:\Users\…\Audio Notes") so its end stays readable; the tooltip has all of it.</summary>
@@ -520,7 +515,7 @@ public partial class SettingsWindow : Window
             BackupPrune: PruneBox.IsChecked == true, BackupPruneValue: PruneValueBox.Text, BackupPruneUnit: Pick(PruneUnitBox),
             DeleteOld: DeleteOldBox.IsChecked == true, DeleteOldValue: DeleteOldValueBox.Text, DeleteOldUnit: Pick(DeleteOldUnitBox),
             SpeechLanguage: Pick(SpeechBox), WhisperModel: Pick(ModelBox), WhisperDevice: Pick(DeviceBox), RetranscribeStronger: StrongerBox.IsChecked == true,
-            UseLlm: LlmBox.IsChecked == true, CheckModelUpdates: UpdateBox.IsChecked == true,
+            UseLlm: api.UseLlm, CheckModelUpdates: UpdateBox.IsChecked == true,
             CheckForUpdates: UpdateCheckBox.IsChecked == true, UpdateChannel: Pick(ChannelBox),
             AutoUpdate: AutoUpdateBox.IsChecked == true, UpdatePopup: PopupBox.IsChecked == true,
             Microphone: Pick(MicrophoneBox), RecordSampleRate: int.Parse(Pick(SampleRateBox)), RecordBitRate: int.Parse(Pick(BitRateBox))));

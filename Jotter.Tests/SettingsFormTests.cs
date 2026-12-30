@@ -226,19 +226,40 @@ public class SettingsFormTests
     {
         var form = new ApiForm(new ApiSettings());
         Assert.False(form.Result.LongOnly);   // off unless chosen
-        Assert.Equal("groq", form.Apply(false, "groq", false, "groq", [Access("groq")], longOnly: true));
-        Assert.Equal((true, false, true, false), (form.Result.LongOnly, form.Result.TranscribeEnabled, form.Result.TranscribesOnline, form.Result.TranscribesAll));
+        Assert.Equal("groq", form.Apply(true, "groq", false, "groq", [Access("groq")], longOnly: true));
+        Assert.Equal((true, true, true, false), (form.Result.LongOnly, form.Result.TranscribeEnabled, form.Result.SendsLongOnly, form.Result.TranscribesAll));
 
         var current = new ApiSettings { TranscribeProvider = "groq" };
         current.For("groq").KeyProtected = "k";
         var on = new ApiForm(current);
-        Assert.Null(on.Apply(false, "groq", false, "groq", [Access("groq")], longOnly: true));
+        Assert.Null(on.Apply(true, "groq", false, "groq", [Access("groq")], longOnly: true));
         Assert.True(on.NeedsConsent);
 
         var fewer = new ApiForm(new ApiSettings { TranscribeEnabled = true, TranscribeProvider = "groq" });   // all before, now only the long ones
         fewer.Apply(true, "groq", false, "groq", [Access("groq")], longOnly: true);
         Assert.False(fewer.NeedsConsent);
         Assert.False(fewer.Result.TranscribesAll);
+
+        var off = new ApiForm(new ApiSettings());   // greyed out: the switch stays, sends nothing and needs no key
+        Assert.Null(off.Apply(false, "groq", false, "groq", [Access("groq")], longOnly: true));
+        Assert.Equal((true, false, false, false), (off.Result.LongOnly, off.Result.SendsLongOnly, off.Result.TranscribesAll, off.NeedsConsent));
+    }
+
+    [Theory, InlineData(true, false, true), InlineData(true, true, true), InlineData(false, true, true), InlineData(false, false, false)]
+    public void Long_recordings_only_was_on_by_itself_before(bool longOnly, bool before, bool after)
+    {
+        var s = new Settings { Version = 7, Api = { LongOnly = longOnly, TranscribeEnabled = before } };
+        Assert.True(s.Migrate());
+        Assert.Equal((after, longOnly), (s.Api.TranscribeEnabled, s.Api.SendsLongOnly));
+        s.Api.TranscribeEnabled = false;   // switched off now: it stays off
+        Assert.False(s.Migrate());
+        Assert.False(s.Api.TranscribeEnabled || s.Api.SendsLongOnly);
+    }
+
+    [Fact] public void The_note_at_the_local_AI_says_whether_it_makes_the_titles_again()
+    {
+        Assert.Equal(Strings.Get("LocalAiAgain", "Groq"), ApiForm.LocalAiNote("groq", localAi: true));
+        Assert.Equal(Strings.Get("LocalAiNotUsed", "Groq"), ApiForm.LocalAiNote("groq", localAi: false));
     }
 
     // ---- Google Drive ----

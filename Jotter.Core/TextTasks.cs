@@ -89,7 +89,11 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
 
     public string Generate(string transcript) => GenerateAsync(transcript).GetAwaiter().GetResult();
 
-    public async Task<string> GenerateAsync(string transcript, CancellationToken ct = default)
+    public async Task<string> GenerateAsync(string transcript, CancellationToken ct = default) =>
+        await TitleOrNullAsync(transcript, ct) ?? fallbackTitles.Generate(transcript);
+
+    /// <summary>The title of the model; null when it gives none that can be used.</summary>
+    public async Task<string?> TitleOrNullAsync(string transcript, CancellationToken ct = default)
     {
         var text = transcript.Length > 3000 ? transcript[..3000] : transcript;
         var prompt = wordByWord ? LocalTitlePrompt : TitlePrompt;
@@ -100,7 +104,7 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
             title = CleanTitle(await ask(prompt, text, 24, ct));
             if (title != null && !IsUsableTitle(title, transcript)) title = null;
         }
-        return title != null ? FixCase(title, transcript) : fallbackTitles.Generate(transcript);
+        return title != null ? FixCase(title, transcript) : null;
     }
 
     /// <summary>

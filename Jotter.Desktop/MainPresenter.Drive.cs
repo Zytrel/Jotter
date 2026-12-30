@@ -68,7 +68,7 @@ public sealed partial class MainPresenter
             if (ProcessingActive || CloudInTray) _ = ScanAndProcessAsync();
             else _ = SyncDriveOnlyAsync();
         }
-        else if (trayRun && ProcessingActive) _ = ScanAndProcessAsync();   // opened while only the online service worked: now the rest
+        else if ((trayRun || openedMeanwhile) && ProcessingActive) _ = ScanAndProcessAsync();   // opened while only the online service worked: now the rest
         else if (heldForNext && quietTimer is { IsEnabled: false }) quietTimer.Start();
         else if (strongerGoesOn && !actionWaiting && !refreshWaiting && ProcessingActive)
         {
@@ -304,7 +304,7 @@ public sealed partial class MainPresenter
     /// Hidden as "inactive" nothing uses the processor or the graphics card of this PC, but the online service still transcribes:
     /// all recordings, or the long ones. Their audio edits and AI titles follow when the window is open (<see cref="LaterWork"/>).
     /// </summary>
-    bool CloudInTray => !ProcessingActive && !autoPaused && settings.Api.TranscribesOnline;
+    bool CloudInTray => !ProcessingActive && !autoPaused && settings.Api.TranscribeEnabled;
 
     void DrivePoll_Tick(object? sender, EventArgs e)
     {

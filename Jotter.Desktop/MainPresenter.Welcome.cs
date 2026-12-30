@@ -38,7 +38,7 @@ public sealed partial class MainPresenter
         if (choice.Way != TranscribeWay.Cloud) return;
         await OpenSettingsAsync(false, openOnline: true);
         // Without a service and key nothing is switched on: the recordings must not go to the local model instead, which would be downloaded for it.
-        if (Ending || !settings.Api.TranscribesOnline) return;
+        if (Ending || !settings.Api.TranscribeEnabled) return;
         settings.AutoTranscribe = true;
         Save();
         UpdatePauseUi();
