@@ -20,7 +20,7 @@ sealed interface Outcome {
     /** The note now has a title name; [newBase] is its name without extension. */
     data class Renamed(val oldBase: String, val newBase: String) : Outcome
     data object DeletedNoSpeech : Outcome
-    /** The recording was deleted while it was transcribed: nothing was written. */
+    /** The recording disappeared or the files changed while it was transcribed: nothing was written. */
     data object Gone : Outcome
 }
 
@@ -78,8 +78,12 @@ class Pipeline(
      * to the name it has then, and a title given meanwhile stays.
      */
     fun process(store: NoteStore, listed: Note, allowDeleteWithoutSpeech: Boolean, renameToTitle: Boolean = true): Outcome {
-        val before = store.existingBaseNames()
-        val note = store.current(listed) ?: return Outcome.Gone
+        val initial = store.list()
+        val before = initial.map { it.baseName }
+        val note = store.current(listed, notes = initial)?.takeIf { listed.version.canCommit(it.version) } ?: return Outcome.Gone
+        // Follow a rename, but never commit an old answer over new audio or text.
+        fun unchanged(previous: Note, notes: List<Note> = store.list()) =
+            store.current(previous, before, notes)?.takeIf { previous.version.canCommit(it.version) }
         fun titled(now: Note) = NoteNaming.titledSince(listed.baseName, now.baseName)
 
         val route = route(note)
@@ -92,12 +96,12 @@ class Pipeline(
         }
 
         // A stock phrase the speech model invents for noise is no speech either, if the audio agrees.
-        val heard = store.current(note, before) ?: return Outcome.Gone
+        val heard = unchanged(note) ?: return Outcome.Gone
         if (isNoSpeech(text) || (PhantomText.isStockPhrase(text) && !AudioEditor(context, store).hasSound(heard))) {
             // The model on the phone finding no words is not enough to delete a recording with sound in it.
             val sound = allowDeleteWithoutSpeech && onPhone && AudioEditor(context, store).hasSound(heard)
             return synchronized(NoteStore.NAMING) {
-                val now = store.current(heard, before) ?: return Outcome.Gone
+                val now = unchanged(heard) ?: return Outcome.Gone
                 if (!allowDeleteWithoutSpeech || sound || titled(now) || Stars(context).isStarred(now.baseName)) {
                     SilentNotes(context).add(now)   // it stays: not sent again by itself until it changes
                     throw IllegalStateException(context.getString(R.string.pipeline_no_speech, now.fileName))
@@ -121,18 +125,22 @@ class Pipeline(
             else runCatching { titleClient?.title(text) }.getOrNull() ?: HeuristicTitle.generate(text)
 
         return synchronized(NoteStore.NAMING) {
-            val now = store.current(heard, before) ?: return Outcome.Gone
+            val notes = store.list()
+            val now = unchanged(heard, notes) ?: return Outcome.Gone
             val newBase = if (title == null || titled(now)) now.baseName else {
-                val others = store.existingBaseNames().filter { it != now.baseName }
+                val others = notes.map { it.baseName }.filter { it != now.baseName }
                 NoteNaming.renamedFor(now.baseName, title, others, store.fallbackTime(now))
             }
             // Transcript first: if the rename fails, the note keeps its old name but has a transcript.
             val transcriptFile = store.writeTranscript(now.baseName, now.transcript, text)
+            if (newBase != now.baseName) {
+                if (!store.rename(now.copy(transcript = transcriptFile), newBase)) {
+                    remember(now.baseName)
+                    throw IllegalStateException(context.getString(R.string.pipeline_rename_refused, now.fileName))
+                }
+                Stars(context).move(now.baseName, newBase)
+            }
             remember(newBase)
-            if (newBase == now.baseName) return Outcome.Renamed(now.baseName, newBase)
-            val renamed = store.rename(now.copy(transcript = transcriptFile), newBase)
-            if (!renamed) throw IllegalStateException(context.getString(R.string.pipeline_rename_refused, now.fileName))
-            Stars(context).move(now.baseName, newBase)
             Outcome.Renamed(now.baseName, newBase)
         }
     }

@@ -30,6 +30,7 @@ data class Note(
     val fileName get() = "$baseName.$extension"
     val named get() = NoteNaming.isAlreadyNamed(baseName)
     val key get() = baseName
+    val version get() = NoteTrail.Version(baseName, size, modifiedAt, transcriptStamp)
 }
 
 /** A recording in the "Recently deleted" folder; [deletedAt] is when the copy was made (epoch millis). */
@@ -184,17 +185,23 @@ class NoteStore(private val context: Context, val treeUri: String) {
      * [note] as it is in the folder now, also under a name it got since it was listed (see [trail]); null when it is gone.
      * [before]: the names in the folder at an earlier time, for a rename nobody told about.
      */
-    fun current(note: Note, before: Collection<String> = emptyList()): Note? {
-        val notes = list().filter { it.extension == note.extension }
-        val name = trail.find(note.baseName, before, notes.map { it.baseName }) ?: return null
-        return notes.first { it.baseName == name }
+    fun current(note: Note, before: Collection<String> = emptyList(), notes: List<Note> = list()): Note? {
+        val sameType = notes.filter { it.extension == note.extension }
+        val name = trail.find(note.baseName, before, sameType.map { it.baseName }, treeUri) ?: return null
+        return sameType.first { it.baseName == name }
     }
 
     /** Renames the recording and its transcript to [newBase]. Returns false if the provider refused. */
     fun rename(note: Note, newBase: String): Boolean {
-        trail.renamed(note.baseName, newBase)
-        if (!note.audio.renameTo("$newBase.${note.extension}")) return false
-        note.transcript?.renameTo("$newBase.txt")
+        val moved = trail.rename(treeUri, note.baseName, newBase) {
+            if (!note.audio.renameTo("$newBase.${note.extension}")) false
+            else if (note.transcript?.renameTo("$newBase.txt") != false) true
+            else {
+                if (!note.audio.renameTo(note.fileName)) error("Could not restore the name of ${note.fileName}")
+                false
+            }
+        }
+        if (!moved) return false
         WatchCopies(context).renamed(treeUri, note.fileName, "$newBase.${note.extension}")
         return true
     }
@@ -404,7 +411,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     /** Replaces the content of the recording with [source]; [previous] is what it holds now, if the caller has that. See [put]. */
     fun replaceAudio(note: Note, source: java.io.File, previous: java.io.File? = null) {
-        val now = current(note) ?: error("${note.fileName} is gone")   // it can have been renamed while it was edited
+        val now = current(note)?.takeIf { note.version.sameAudio(it.version) } ?: error("${note.fileName} changed or is gone")
         put(now.fileName, source, now.audio, previous)
     }
 

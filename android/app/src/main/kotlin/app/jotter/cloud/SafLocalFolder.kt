@@ -60,8 +60,8 @@ class SafLocalFolder(private val context: Context, private val store: NoteStore,
         changed()
         if (store.find(to) != null) return null
         val f = store.find(from) ?: return null
-        if (!from.endsWith(".txt", true)) NoteStore.trail.renamed(from.substringBeforeLast('.'), to.substringBeforeLast('.'))
-        val renamed = f.renameTo(to)
+        val renamed = if (from.endsWith(".txt", true)) f.renameTo(to)
+            else NoteStore.trail.rename(store.treeUri, from.substringBeforeLast('.'), to.substringBeforeLast('.')) { f.renameTo(to) }
         changed()
         if (renamed) WatchCopies(context).renamed(store.treeUri, from, to)
         return if (renamed) stat(to) else null

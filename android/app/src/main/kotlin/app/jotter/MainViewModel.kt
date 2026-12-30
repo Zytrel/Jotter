@@ -203,9 +203,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var all: List<Note> = emptyList()
     /** The folder [all] was read from. */
     private var allFolder = ""
-    /** Counts the listings of the folder in the order they began; [readShown] is the one [all] comes from. */
+    /** Listings in start order. A newer result (also a failure) wins over a late one. */
     private var reads = 0
-    private var readShown = 0
+    private var lastResult = 0
     /**
      * False from the start of the app until its folder has been read: the list on screen is then the one kept from the last
      * time ([ListCache]) and [all] is still empty, so nothing can be done with a recording yet.
@@ -434,7 +434,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (s.deleteOld && !drive.enabled && app.jotter.data.OldCleaner.isDue(getApplication())) {
                     val removed = withContext(Dispatchers.IO) { runCatching { app.jotter.data.OldCleaner.run(getApplication(), store, s, drive.recordedDates()) }.getOrDefault(0) }
                     if (removed > 0) {
-                        readNotes(store)
+                        if (!readNotes(store)) return@withLock
                         syncUnread()
                         publish(all)
                         watchSync()   // the copies a watch kept go too
@@ -448,7 +448,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // run: here it would get its title without its audio having been processed.
                 val scope = RunScope(all.map { it.baseName })
                 if (process && allFolder == store.treeUri && autoProcess(store, leave)) worked = true
-                if (process && _state.value.canTranscribe) {
+                if (process && !_state.value.folderFailed && allFolder == store.treeUri && _state.value.canTranscribe) {
                     silent.keepOnly(all)
                     fun pending() = if (allFolder != store.treeUri) emptyList() else all.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && !knownSilent(it) }
                     // A recording that went to Drive unfinished (the service was away then) may have got its title and transcript from
@@ -458,7 +458,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         if (pending().any { it.fileName in known }) {
                             drive.sync(store, s.trash, s.keepsOriginalsInDrive)
                             looked = true
-                            readNotes(store)
+                            if (!readNotes(store)) return@withLock
                             publish(all)
                         }
                     }
@@ -510,7 +510,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun followOpen(before: List<String>) {
         val key = _state.value.selectedKey ?: return
-        val now = NoteStore.trail.find(key, before, all.map { it.baseName })
+        val now = NoteStore.trail.find(key, before, all.map { it.baseName }, allFolder)
         if (now == null) {
             if (all.isNotEmpty()) { closeGone(); return }
             // An empty list can also be a folder that cannot be read right now: asked again in a way that says so.
@@ -602,14 +602,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (done) {
                 changed = true
                 // In the player right now: it gets the new sound at once, not after all the others were processed.
-                if (player.state.value.key == note.baseName) { readNotes(store); followPlayer() }
+                if (player.state.value.key == note.baseName && readNotes(store)) followPlayer()
             }
         }
         _state.update { it.copy(status = Status.Idle, processingKey = null) }
-        if (changed) {
-            readNotes(store)
-            publish(all)
-        }
+        if (changed && readNotes(store)) publish(all)
         return changed
     }
 
@@ -644,9 +641,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         failure?.let { WearProcessWorker.retryLater(getApplication(), it) }   // the service is only away for the moment
         _state.update { it.copy(status = Status.Idle) }
-        readNotes(store)
-        syncUnread()
-        publish(all)
+        if (readNotes(store)) {
+            syncUnread()
+            publish(all)
+        }
         return true
     }
 
@@ -655,7 +653,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Returns why the cloud service could not be used, or null. */
     private suspend fun runOne(store: NoteStore, pipeline: Pipeline, note: Note, allowDelete: Boolean, renameToTitle: Boolean = true): CloudFailure? {
         // Renamed while it waited for its turn, or while it is transcribed (see [rename]): what is shown belongs to the name it has.
-        _state.update { it.copy(processingKey = NoteStore.trail.find(note.baseName, emptyList(), all.map { n -> n.baseName }) ?: note.baseName) }
+        _state.update { it.copy(processingKey = NoteStore.trail.find(note.baseName, emptyList(), all.map { n -> n.baseName }, store.treeUri) ?: note.baseName) }
         fun key() = _state.value.processingKey ?: note.baseName
         try {
             val outcome = withContext(Dispatchers.IO) { pipeline.process(store, note, allowDelete, renameToTitle) }
@@ -699,11 +697,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val notes = withContext(Dispatchers.IO) {
             runCatching { store.list() }.onFailure { android.util.Log.w("Jotter", "Reading the folder failed: ${it.message}") }.getOrNull()
         }
+        if (store.treeUri != _state.value.settings.folderUri) return false
+        if (started < lastResult) return allFolder == store.treeUri && !_state.value.folderFailed
         if (notes == null) {
-            _state.update { if (store.treeUri == it.settings.folderUri) it.copy(folderFailed = true) else it }
+            lastResult = started
+            _state.update { it.copy(folderFailed = true) }
             return false
         }
-        if (!take(store, notes, started)) return true
+        if (!take(store, notes, started)) return false
         // What was remembered about recordings that are gone goes with them, or both stores only ever grow.
         // An empty list is more likely a folder that cannot be read right now: nothing is forgotten for it.
         if (notes.isNotEmpty()) withContext(Dispatchers.IO) {
@@ -718,15 +719,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * that has just appeared vanish again for a moment.
      */
     private fun take(store: NoteStore, notes: List<Note>, started: Int): Boolean {
-        if (store.treeUri != _state.value.settings.folderUri) return false
+        if (store.treeUri != _state.value.settings.folderUri || started < lastResult) return false
+        lastResult = started
         if (_state.value.folderFailed) _state.update { it.copy(folderFailed = false) }
-        if (started < readShown && allFolder == store.treeUri) return false
         if (allFolder != store.treeUri) previews.clear()
         if (previews.isNotEmpty()) {
             val stamps = notes.associate { it.baseName to it.transcriptStamp }
             previews.entries.removeAll { (name, preview) -> stamps[name] != preview.first }
         }
-        readShown = started
         all = notes
         allFolder = store.treeUri
         listRead = true
@@ -1040,10 +1040,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val ok = withContext(Dispatchers.IO) {
                 synchronized(NoteStore.NAMING) {
                     // Its transcription may have ended a moment ago: then it has a transcript now, and maybe a title.
-                    val now = runCatching { store.current(note) }.getOrNull() ?: return@withContext false
-                    val others = store.existingBaseNames().filter { it != now.baseName }
+                    val notes = runCatching { store.list() }.getOrNull() ?: return@withContext false
+                    val now = store.current(note, notes = notes) ?: return@withContext false
+                    val others = notes.map { it.baseName }.filter { it != now.baseName }
                     newBase = NoteNaming.renamedFor(now.baseName, newTitle, others, store.fallbackTime(now))
-                    (newBase == now.baseName || store.rename(now, newBase)).also { if (it) { unread.rename(now.baseName, newBase); stars.move(now.baseName, newBase) } }
+                    if (newBase == now.baseName) return@withContext true
+                    if (!runCatching { store.rename(now, newBase) }.getOrDefault(false)) return@withContext false
+                    unread.rename(now.baseName, newBase)
+                    stars.move(now.baseName, newBase)
+                    true
                 }
             }
             if (ok) {
