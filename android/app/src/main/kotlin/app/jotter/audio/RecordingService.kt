@@ -113,7 +113,7 @@ class RecordingService : Service() {
             val mics = MicChannels(this)
             micSetup = runCatching { mics.setup(settings.micPreset) }.getOrDefault(settings.micPreset.id)
             // Only a recording with the live preview is written as a stream; every other one is made as ever.
-            var live = settings.livePreview && runCatching { LivePreview.ready(this) }.getOrDefault(false)
+            var live = settings.previews && runCatching { LivePreview.ready(this) }.getOrDefault(false)
             recorder = try {
                 startRecorder(mics, take(dir, began, live), live)
             } catch (e: Exception) {
@@ -128,7 +128,7 @@ class RecordingService : Service() {
             Recorder.state.value = RecorderState(active = true, startedAt = System.currentTimeMillis())
             tick()
             // Extra to the recording: whatever goes wrong with it, the recording runs on.
-            if (settings.livePreview) preview = runCatching { LivePreview.start(this, settings.previewLanguage, file!!) }.getOrNull()
+            if (settings.previews) preview = runCatching { LivePreview.start(this, settings.previewLanguage, file!!) }.getOrNull()
         } catch (e: Exception) {
             Log.w(TAG, "Cannot start recording: ${e.message}")
             Recorder.failed.value = true
