@@ -6,7 +6,26 @@ object AppTheme {
     const val LIGHT = "light"
     const val DARK = "dark"
     const val CUSTOM = "custom"
-    val ALL = listOf(SYSTEM, LIGHT, DARK, CUSTOM)
+    /** The ready-made themes in colors; the names on screen are in the strings. */
+    const val INK = "ink"
+    const val AURORA = "aurora"
+    const val SUNSET = "sunset"
+    const val PAPER = "paper"
+    val ALL = listOf(SYSTEM, LIGHT, DARK, CUSTOM, INK, AURORA, SUNSET, PAPER)
+
+    private val READY = mapOf(
+        // Midnight blue, with the feather in gold.
+        INK to AppColors(0xFF7CA8FF.toInt(), 0xFFE9BE6A.toInt(), 0xFF111A2E.toInt()),
+        // Northern lights: green and violet over a dark sea.
+        AURORA to AppColors(0xFF4FDBA6.toInt(), 0xFFB7A2FF.toInt(), 0xFF0E1E20.toInt()),
+        // Pink and apricot on aubergine; the pink keeps away from the red of deleting.
+        SUNSET to AppColors(0xFFF58FBF.toInt(), 0xFFFFB470.toInt(), 0xFF24152B.toInt()),
+        // The light one: green and ochre on cream.
+        PAPER to AppColors(0xFF2E7D5B.toInt(), 0xFFA5640F.toInt(), 0xFFFAF4E6.toInt()),
+    )
+
+    /** The colors [theme] is made of: [own] for [CUSTOM], and null for the graphite and gold of system, light and dark. */
+    fun colors(theme: String, own: AppColors): AppColors? = if (theme == CUSTOM) own else READY[theme]
 
     /**
      * The theme for what the settings hold: the [saved] choice when there is a valid one. Without one, an installation that
@@ -18,12 +37,12 @@ object AppTheme {
         else -> SYSTEM
     }
 
-    /** Whether [theme] is the dark look while the system itself is dark or not ([systemDark]); [CUSTOM] is what its background is. */
+    /** Whether [theme] is the dark look while the system itself is dark or not ([systemDark]); one in [colors] is what its background is. */
     fun isDark(theme: String, systemDark: Boolean, colors: AppColors = AppColors()) = when (theme) {
         DARK -> true
         LIGHT -> false
-        CUSTOM -> PageColors.isDark(colors.page)
-        else -> systemDark
+        SYSTEM -> systemDark
+        else -> colors(theme, colors)?.let { PageColors.isDark(it.page) } ?: systemDark
     }
 }
 

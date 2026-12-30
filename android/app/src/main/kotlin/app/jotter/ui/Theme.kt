@@ -7,10 +7,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
@@ -197,9 +201,12 @@ fun JotterTheme(theme: String = AppTheme.DARK, look: String = AppLook.CLASSIC, c
     val dark = isDarkTheme(theme, colors)
     // 0 = dark, 1 = light. The first picture is in the right theme at once.
     val light by animateFloatAsState(if (dark) 0f else 1f, tween(THEME_FADE_MS), label = "theme")
-    val own by animateFloatAsState(if (theme == AppTheme.CUSTOM) 1f else 0f, tween(THEME_FADE_MS), label = "custom theme")
-    val custom = remember(colors) { custom(colors) }
-    val p = Dark.towards(Light, light).towards(custom, own)
+    val inColors = AppTheme.colors(theme, colors)
+    val own by animateFloatAsState(if (inColors != null) 1f else 0f, tween(THEME_FADE_MS), label = "theme in colors")
+    // From one theme in colors to another: fades too, starting with what is on screen. The last one stays while it fades out.
+    val fade = remember { ColorsFade(custom(inColors ?: colors)) }
+    LaunchedEffect(inColors) { inColors?.let { fade.to(custom(it), jump = own == 0f || theme == AppTheme.CUSTOM) } }
+    val p = Dark.towards(Light, light).towards(fade.now, own)
     // The message bar at the bottom has the ink as its background: there the color for what is tapped is the other theme's.
     val onInk = if (own < 0.5f) (if (light < 0.5f) Light else Dark).primary.text
     else Color(ColorShades.visible(p.primary.text.toArgb(), listOf(p.ink.toArgb()), ColorShades.TEXT_CONTRAST))
@@ -242,4 +249,31 @@ fun JotterTheme(theme: String = AppTheme.DARK, look: String = AppLook.CLASSIC, c
     }
 }
 
+/** The palette of the theme in colors on its way from one to the next. */
+private class ColorsFade(start: Palette) {
+    private var from = start
+    private var target by mutableStateOf(start)
+    private val way = Animatable(1f)
+    val now: Palette get() = if (way.value >= 1f) target else from.towards(target, way.value)
+
+    /** [jump]: nothing to fade from, or a color that follows the finger. */
+    suspend fun to(next: Palette, jump: Boolean) {
+        if (next == target) return
+        from = now
+        if (!jump) way.snapTo(0f)
+        target = next
+        if (jump) way.snapTo(1f) else way.animateTo(1f, tween(THEME_FADE_MS))
+    }
+}
+
 private const val THEME_FADE_MS = 260
+
+/** The colors of [theme] for its picture in the settings; "System" gives the light one, its other half is the dark one. */
+@Composable
+internal fun themeSample(theme: String, own: AppColors): ThemeSample = remember(theme, own) {
+    val p = AppTheme.colors(theme, own)?.let(::custom) ?: if (theme == AppTheme.DARK) Dark else Light
+    ThemeSample(
+        p.bg, p.tonal, p.ink, p.muted, p.primary.mark, p.secondary.mark, lerp(p.bg, p.primary.mark, 0.35f),
+        p.primary.run { listOf(high, disc, low) }, p.primary.onDisc,
+    )
+}

@@ -67,7 +67,8 @@ class MainActivity : ComponentActivity() {
             val theme = state.settings.theme
             val colors = state.settings.colors
             val dark = isDarkTheme(theme, colors)
-            val behind = if (theme == AppTheme.CUSTOM) colors.page else if (dark) DARK_WINDOW else LIGHT_WINDOW
+            val own = AppTheme.colors(theme, colors)
+            val behind = own?.page ?: if (dark) DARK_WINDOW else LIGHT_WINDOW
             // The icons of the system bars are light on dark and dark on light; the window behind the app has the app's color,
             // so nothing else shows through while it is resized or turned.
             DisposableEffect(dark, behind) {
@@ -77,8 +78,8 @@ class MainActivity : ComponentActivity() {
                 onDispose { }
             }
             // The next start shows its launch screen in the chosen theme (Android 12 and later; Android remembers it). It knows only
-            // light and dark, so "Custom" takes the one that is closer.
-            val launch = if (theme != AppTheme.CUSTOM) theme else if (dark) AppTheme.DARK else AppTheme.LIGHT
+            // light and dark, so a theme in colors takes the one that is closer.
+            val launch = if (own == null) theme else if (dark) AppTheme.DARK else AppTheme.LIGHT
             LaunchedEffect(launch) {
                 if (Build.VERSION.SDK_INT >= 31) {
                     splashScreen.setSplashScreenTheme(
