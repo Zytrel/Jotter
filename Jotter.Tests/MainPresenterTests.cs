@@ -226,6 +226,21 @@ public class MainPresenterTests : IDisposable
         readonly Dictionary<string, System.Text.Json.Nodes.JsonObject> files = new();
         readonly Dictionary<string, (string? Id, System.Text.Json.Nodes.JsonObject Meta)> sessions = new();
         readonly List<string> uploaded = new();
+        /// <summary>Another device opened this note.</summary>
+        public void MarkRead(string name)
+        {
+            lock (files)
+            {
+                foreach (var f in files.Values.Where(f => Path.GetFileNameWithoutExtension((string)f["name"]!) == name))
+                {
+                    if (f["properties"] is not System.Text.Json.Nodes.JsonObject have) f["properties"] = have = new();
+                    have[ReadMarks.Key] = ReadMarks.Value;
+                }
+                changed = true;
+            }
+        }
+        bool changed;   // told once by the feed of changes
+
         public string[] Uploaded { get { lock (files) return uploaded.ToArray(); } }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
@@ -238,7 +253,9 @@ public class MainPresenterTests : IDisposable
                 if (r.Method == HttpMethod.Get)
                 {
                     if (files.TryGetValue(id, out var one)) return Json(one.ToJsonString());
-                    return Json($$"""{"id":"folder","name":"Jotter","files":[{{string.Join(",", files.Values.Select(f => f.ToJsonString()))}}],"changes":[],"startPageToken":"1","newStartPageToken":"1"}""");
+                    var news = "";
+                    if (changed && url.AbsolutePath.EndsWith("/changes")) { changed = false; news = """{"fileId":"x"}"""; }
+                    return Json($$"""{"id":"folder","name":"Jotter","files":[{{string.Join(",", files.Values.Select(f => f.ToJsonString()))}}],"changes":[{{news}}],"startPageToken":"1","newStartPageToken":"1"}""");
                 }
                 if (r.Method == HttpMethod.Put && sessions.Remove(url.ToString(), out var session))
                 {
@@ -2289,6 +2306,78 @@ public class MainPresenterTests : IDisposable
         p.ShowFromTray();
         Assert.False(platform.Tray.Badge);
         Assert.Equal(1, view.Unread);   // still new until it is opened
+        // Hidden again: that note is no news any more, the next one is.
+        await p.ClosingAsync();
+        Assert.False(platform.Tray.Badge);
+        Note("2026-12-05 0711 - Another one");
+        ui.Timer(TimeSpan.FromSeconds(15)).Fire();
+        Assert.True(platform.Tray.Badge);
+    });
+
+    [Fact] public void The_tray_dot_goes_out_once_the_new_notes_are_read_on_another_device() => ui.Run(async () =>
+    {
+        settings.CloseAction = "tray";
+        WithDrive();
+        settings.Drive.PollTrayMinutes = 5;   // not the 2 minutes of the look at the folder: the test tells the timers apart by their time
+        var taking = new TakingDrive();
+        var http = new HttpClient(taking);
+        drive = (_, history) => new DriveClient(_ => Task.FromResult("token"), http) { AudioHistory = history };
+        Note(Dentist);
+        var p = await StartAsync();
+        await p.ClosingAsync();
+        Note(Milk);
+        Note("2026-12-05 0711 - Another one");
+        async Task Sync()
+        {
+            var before = view.DriveSyncs;
+            ui.Timer(TimeSpan.FromMinutes(settings.Drive.PollTrayMinutes)).Fire();
+            await SyncedAfter(before);
+        }
+        await Sync();
+        Assert.True(platform.Tray.Badge);
+        Assert.StartsWith(Strings.Get("TrayNewNotes"), platform.Tray.Tooltip);
+        taking.MarkRead(Milk);
+        await Sync();
+        Assert.True(platform.Tray.Badge);    // one is still unread
+        taking.MarkRead("2026-12-05 0711 - Another one");
+        await Sync();
+        Assert.False(platform.Tray.Badge);
+        Assert.False(view.IsVisible);
+        Assert.Equal("Jotter", platform.Tray.Tooltip);
+    });
+
+    [Fact] public void The_tray_dot_goes_out_when_the_new_note_is_deleted_elsewhere() => ui.Run(async () =>
+    {
+        settings.CloseAction = "tray";
+        Note(Dentist);
+        var p = await StartAsync();
+        await p.ClosingAsync();
+        Note(Milk);
+        ui.Timer(TimeSpan.FromSeconds(15)).Fire();
+        Assert.True(platform.Tray.Badge);
+        File.Delete(Path.Combine(folder, Milk + ".m4a"));
+        File.Delete(Path.Combine(folder, Milk + ".txt"));
+        ui.Timer(TimeSpan.FromSeconds(15)).Fire();
+        Assert.False(platform.Tray.Badge);
+    });
+
+    [Fact] public void A_recording_transcribed_in_the_tray_lights_the_dot_and_one_without_speech_does_not() => ui.Run(async () =>
+    {
+        settings.CloseAction = "background"; settings.AutoTranscribe = true;
+        Note(Dentist);
+        var text = "";
+        platform.Helper = () => new HostedModelTests.FakeHost((_, _, _) => Task.FromResult(new HostMessage { Op = "result", Text = text, Model = nameof(SpeechModel.Small) }));
+        var p = await StartAsync();
+        await p.ClosingAsync();
+        File.WriteAllText(Path.Combine(folder, "Recording 7.m4a"), "audio");
+        await p.ScanAndProcessAsync();
+        await TestUi.Until(() => Files().Length == 2, "the silent recording is gone");
+        Assert.False(platform.Tray.Badge);
+        text = "Buy milk on the way home.";
+        File.WriteAllText(Path.Combine(folder, "Recording 8.m4a"), "audio");
+        await p.ScanAndProcessAsync();
+        await TestUi.Until(() => Files().Length == 4, "the recording has its transcript");
+        Assert.True(platform.Tray.Badge);
     });
 
     [Fact] public void The_tray_icon_shows_work_and_its_count_until_the_run_is_stopped() => ui.Run(async () =>

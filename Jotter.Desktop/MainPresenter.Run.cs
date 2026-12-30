@@ -304,7 +304,6 @@ public sealed partial class MainPresenter
         RunResult result;
         try { result = await NoteRunner.RunAsync(plan, svc.Proc, noSpeech, failedFiles, () => autoPaused || token.IsCancellationRequested || quitting || closed, token,
             onStart: (index, total, path) => { BeginDraft(curPath = path); curIndex = index; curTotal = total; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Transcribing)); },
-            onNewProcessed: _ => { if (!IsVisible) { hiddenProcessed++; SetBadge(true); } },
             onError: _ => MarkFailed(),
             afterEach: () => FinishDraft(curPath, () => RefreshList()), say: Said,
             collect: svc.Collect,

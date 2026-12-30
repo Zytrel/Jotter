@@ -169,7 +169,6 @@ public sealed partial class MainPresenter
 
     ITray? tray;
     bool trayTipShown;
-    int hiddenProcessed;   // recordings finished while the window was hidden
     IUiTimer? notifyTimer;
     bool exiting;
     bool closed;
@@ -312,8 +311,17 @@ public sealed partial class MainPresenter
         }
     }
 
-    /// <summary>Shows or clears the "new notes" dot on the tray icon.</summary>
-    void SetBadge(bool on) { trayNewNotes = on; ShowTrayState(); }
+    /// <summary>
+    /// The "new notes" dot on the tray icon: on while the window is hidden and a note that came meanwhile is still unread. It goes out
+    /// by itself once they were all read on another device or deleted, and when the window opens.
+    /// </summary>
+    void UpdateBadge()
+    {
+        var on = !IsVisible && unread.AnyArrived;
+        if (on == trayNewNotes) return;
+        trayNewNotes = on;
+        ShowTrayState();
+    }
     bool trayNewNotes, trayCheckQueued;
     string? trayWork;   // the text of the work a click started (an edit of the audio, a new transcript or title); null in an automatic run
 
@@ -356,18 +364,18 @@ public sealed partial class MainPresenter
     /// <summary>While the window is hidden: look for new recordings every few minutes (also when nothing else runs) and show the dot.</summary>
     void StartNotifyCheck()
     {
+        unread.SeenAll();   // what was in the list so far is no news
         notifyTimer ??= ui.CreateTimer(TimeSpan.FromMinutes(2));
         notifyTimer.Tick -= NotifyTick; notifyTimer.Tick += NotifyTick;
         notifyTimer.Start();
         NotifyTick(null, EventArgs.Empty);
     }
 
-    void StopNotifyCheck() { notifyTimer?.Stop(); hiddenProcessed = 0; SetBadge(false); }
+    void StopNotifyCheck() { notifyTimer?.Stop(); unread.SeenAll(); UpdateBadge(); }
 
     void NotifyTick(object? sender, EventArgs e)
     {
         if (IsVisible) return;
-        if (hiddenProcessed > 0) { SetBadge(true); return; }
         if (!AudioFolder.IsUsable(folder)) return;
         try { RefreshList(); }   // shows what arrived (also notes named by the phone) and lights the dot for new ones
         catch (Exception ex) { Log.Error("Looking for new recordings failed", ex); }

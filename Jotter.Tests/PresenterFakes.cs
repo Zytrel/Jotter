@@ -54,8 +54,16 @@ sealed class TestUi : SynchronizationContext, IUiThread
     /// <summary>Waits, with the UI thread running, until something that happens in the background has happened.</summary>
     public static async Task Until(Func<bool> done, string what)
     {
-        for (var i = 0; i < 1000 && !done(); i++) await Task.Delay(10);
-        Assert.True(done(), "Did not happen: " + what);
+        var happened = false;
+        for (var i = 0; i < 1000 && !(happened = Done()); i++) await Task.Delay(10);
+        Assert.True(happened || done(), "Did not happen: " + what);
+
+        // Windows lets nobody read a file in the moment in which the app replaces it: not yet, then.
+        bool Done()
+        {
+            try { return done(); }
+            catch (IOException) { return false; }
+        }
     }
 }
 

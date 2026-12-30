@@ -117,7 +117,7 @@ public sealed partial class MainPresenter
             listing ??= await api.ListAsync(d.FolderId, token);   // the sync changed files on Drive: ask once for both steps below
             // Opened-here notes are marked on Drive; notes opened on another device lose their dot here.
             var readElsewhere = await ReadMarks.SyncAsync(api, d.FolderId, unread.Opened, token, listing);
-            if (unread.ApplyRead(readElsewhere)) RefreshDots();
+            if (unread.ApplyRead(readElsewhere)) { RefreshDots(); UpdateBadge(); }
             // Off the UI thread: both write their file here for every note they take over (many on the first sync of a full folder).
             await Task.Run(() => sources.SyncAsync(api, listing, token));
             if (await Task.Run(() => stars.SyncAsync(api, listing, token))) RefreshRows();
