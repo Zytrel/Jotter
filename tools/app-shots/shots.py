@@ -216,11 +216,13 @@ def rename(what):
         open("/tmp/say.txt", "w").write(text)
         sh(["espeak-ng", "-v", "de", "-s", "130", "-f", "/tmp/say.txt", "-w", "/tmp/say.wav"])
         sh(["ffmpeg", "-y", "-loglevel", "error", "-i", "/tmp/say.wav", "-ar", "44100", "-c:a", "aac", "-b:a", "96k", name])
-    say(SAY * 9, "/tmp/long.m4a"); say(SAY, "/tmp/short.m4a")
+    say(SAY, "/tmp/short.m4a"); time.sleep(3); say(SAY * 9, "/tmp/long.m4a")
     def give(title):
         t = next((b for t, d, b in nodes() if t.startswith(str(today))), None)
         if not t: print("NO TITLE", page()); return
         adb(f"input tap {(t[0] + t[2]) // 2} {(t[1] + t[3]) // 2}"); time.sleep(1.5)
+        t = [b for x, d, b in nodes() if x.startswith(str(today))][-1]
+        adb(f"input tap {(t[0] + t[2]) // 2} {(t[1] + t[3]) // 2}"); time.sleep(1)
         adb("input keyevent 123"); adb("input keyevent " + "67 " * 20); adb(f"input text {title}"); time.sleep(0.5)
         tap("OK"); print("RENAMED", title, page(), files(), flush=True)
     put("/tmp/short.m4a", f"{today} 0815.m4a"); time.sleep(2)
@@ -238,7 +240,7 @@ def rename(what):
     back(); time.sleep(1); shot(f"{what}-4-list"); print("LIST", [t[:60] for t in page()], flush=True)
     if style == "classic":
         put("/tmp/long.m4a", f"{today} 1015.m4a"); time.sleep(4)
-        adb("input keyevent 3"); time.sleep(1); start(1); tap(f"{today} 1015"); time.sleep(5); tap("Löschen")
+        adb("input keyevent 3"); time.sleep(1); start(1); tap(f"{today} 1015"); time.sleep(5); tap("Löschen"); tap("Löschen", last=True); print("DELETING", [t[:60] for t in page()], files())
         for _ in range(25):
             now = page(); time.sleep(3)
             if not any("Verarbeite" in t for t in now): break

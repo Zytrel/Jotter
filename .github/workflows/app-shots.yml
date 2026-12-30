@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [rename-before, rename-classic, rename-modern]
+        what: [rename-classic]
     env:
       ANDROID_AVD_HOME: /home/runner/avd
     steps:
