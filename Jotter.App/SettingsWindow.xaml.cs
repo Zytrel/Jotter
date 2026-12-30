@@ -321,14 +321,14 @@ public partial class SettingsWindow : Window
         BitRateBox.SelectionChanged += (_, _) => ShowQuality();
 
         page.Group(Strings.Get("GroupProcessing"));
-        page.Check(NormalizeBox, Strings.Get("NormalizeAudio"));
-        NormalizeBox.IsChecked = Result.NormalizeAudio;
-        page.Check(TrimBox, Strings.Get("TrimSilence"));
-        TrimBox.IsChecked = Result.TrimSilence;
-        page.Check(DeclickBox, Strings.Get("DeclickAudio"), Strings.Get("DeclickAudioTip"));
-        DeclickBox.IsChecked = Result.DeclickAudio;
         page.Check(DenoiseBox, Strings.Get("DenoiseAudio"), Strings.Get("DenoiseAudioTip"));
         DenoiseBox.IsChecked = Result.DenoiseAudio;
+        page.Check(DeclickBox, Strings.Get("DeclickAudio"), Strings.Get("DeclickAudioTip"));
+        DeclickBox.IsChecked = Result.DeclickAudio;
+        page.Check(TrimBox, Strings.Get("TrimSilence"));
+        TrimBox.IsChecked = Result.TrimSilence;
+        page.Check(NormalizeBox, Strings.Get("NormalizeAudio"));
+        NormalizeBox.IsChecked = Result.NormalizeAudio;
         return page;
     }
 

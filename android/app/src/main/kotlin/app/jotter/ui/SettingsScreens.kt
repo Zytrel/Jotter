@@ -243,10 +243,10 @@ fun ProcessingSettings(state: UiState, vm: MainViewModel) {
     val s = state.settings
     Page {
         Note(R.string.processing_intro)
-        SwitchRow(stringResource(R.string.declick_audio), s.declickAudio, stringResource(R.string.declick_audio_note)) { v -> vm.updateSettings { it.copy(declickAudio = v) } }
         SwitchRow(stringResource(R.string.denoise_audio), s.denoiseAudio, stringResource(R.string.denoise_audio_note)) { v -> vm.updateSettings { it.copy(denoiseAudio = v) } }
-        SwitchRow(stringResource(R.string.normalize_audio), s.normalizeAudio, stringResource(R.string.normalize_audio_note)) { v -> vm.updateSettings { it.copy(normalizeAudio = v) } }
+        SwitchRow(stringResource(R.string.declick_audio), s.declickAudio, stringResource(R.string.declick_audio_note)) { v -> vm.updateSettings { it.copy(declickAudio = v) } }
         SwitchRow(stringResource(R.string.trim_silence), s.trimSilence, stringResource(R.string.trim_silence_note)) { v -> vm.updateSettings { it.copy(trimSilence = v) } }
+        SwitchRow(stringResource(R.string.normalize_audio), s.normalizeAudio, stringResource(R.string.normalize_audio_note)) { v -> vm.updateSettings { it.copy(normalizeAudio = v) } }
         Separator()
         if (s.backupOriginals) Note(R.string.processing_backup_note)
         else Text(stringResource(R.string.processing_backup_off), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

@@ -151,7 +151,7 @@
     <string name="audio_edit_backup">Backups are off. Save a copy of the original in “Backup” for this edit so you can restore it later?</string>
     <string name="audio_edit_backup_yes">Save a copy</string>
     <string name="settings_processing">Processing</string>
-    <string name="settings_processing_summary">De-click, normalize, trim silence</string>
+    <string name="settings_processing_summary">De-click, trim silence, normalize</string>
     <string name="processing_intro">Applied automatically to new recordings. Each step can also be run on a single note: tap it below the date.</string>
     <string name="denoise_audio">Remove noise</string>
     <string name="denoise_audio_note">Turns down steady background noise such as hiss, hum or fans. Such a recording can also be normalized more strongly.</string>
