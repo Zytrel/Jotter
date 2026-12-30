@@ -192,7 +192,7 @@ class ListWidgetProvider : AppWidgetProvider() {
 
         /** Background, colors and what a tap does. Also used for the preview on the settings screen. */
         fun frame(context: Context, views: RemoteViews, options: ListWidgetOptions) {
-            val skin = WidgetSkin(context, options.theme, options.background)
+            val skin = WidgetSkin(context, options.theme, options.own)
             views.setImageViewResource(android.R.id.background, Widgets.panel(options.corners))
             skin.tint(views, android.R.id.background) { it.bg }
             views.setInt(android.R.id.background, "setImageAlpha", Widgets.alpha(options.transparency))
@@ -220,11 +220,10 @@ class ListWidgetProvider : AppWidgetProvider() {
             context: Context, views: RemoteViews, options: ListWidgetOptions, state: RecorderState, widthDp: Int, heightDp: Int,
             filter: WidgetFilter, unread: Int,
         ) {
+            val skin = WidgetSkin(context, options.theme, options.own)
             // The symbol on the disc of 36 dp: the square 12 dp, the microphone 18 dp.
-            if (state.active) Widgets.stopButton(context, views, R.id.widget_button, options.stop)
-            else Widgets.micButton(context, views, R.id.widget_button, options.color)
-            val pad = Widgets.dp(context, Widgets.DISC_MARGIN_DP + if (state.active) 12 else 9)
-            views.setViewPadding(R.id.widget_button, pad, pad, pad, pad)
+            if (state.active) Widgets.stopButton(context, views, R.id.widget_button, options.stop, skin.button, sizeDp = 44, symbolDp = 12)
+            else Widgets.micButton(context, views, R.id.widget_button, options.color, skin.button, sizeDp = 44, symbolDp = 18)
 
             val scale = context.resources.configuration.fontScale
             val label = runningLabel(context, state)
@@ -240,7 +239,6 @@ class ListWidgetProvider : AppWidgetProvider() {
             views.setInt(R.id.widget_time, "setMinWidth", Widgets.dp(context, WidgetBar.digitsWidth(Widgets.timeChars(state.elapsedMs), scale).toInt() + 1))
             Widgets.runningTime(views, R.id.widget_time, state)
 
-            val skin = WidgetSkin(context, options.theme, options.background)
             views.setViewVisibility(R.id.widget_filter_row, shown(bar.filters == WidgetBar.Place.Row))
             for (place in FilterViews.entries) {
                 val here = bar.filters == place.place
@@ -274,7 +272,7 @@ class ListWidgetProvider : AppWidgetProvider() {
 
         private fun shown(visible: Boolean) = if (visible) View.VISIBLE else View.GONE
 
-        /** The three filters: outlined, and with a golden rim and ground while they are on, as in the app. */
+        /** The three filters: outlined, and with a colored rim and ground while they are on, as in the app. */
         private fun filters(context: Context, views: RemoteViews, skin: WidgetSkin, at: FilterViews, bar: WidgetBar, on: WidgetFilter, unread: Int) {
             val unreadLabel = context.getString(R.string.unread_count, unread)
             views.setTextViewText(at.unreadText, if (bar.unreadWord) unreadLabel else unread.toString())
@@ -293,9 +291,9 @@ class ListWidgetProvider : AppWidgetProvider() {
             views.setViewPadding(at.root, Widgets.dp(context, gap), 0, 0, 0)
             val side = Widgets.dp(context, padding)
             views.setViewPadding(at.content, side, 0, side, 0)
-            skin.tint(views, at.rim) { if (on) it.gold else it.muted }
+            skin.tint(views, at.rim) { if (on) it.active else it.muted }
             views.setInt(at.rim, "setImageAlpha", if (on) 255 else RIM_ALPHA)
-            skin.tint(views, at.fill) { it.gold }
+            skin.tint(views, at.fill) { it.active }
             views.setInt(at.fill, "setImageAlpha", if (on) FILL_ALPHA else 0)
         }
 
@@ -344,7 +342,7 @@ class ListWidgetRows(
     private val taps: Boolean = true,
 ) {
     private val layout = WidgetList.effectiveLayout(options.layout, heightDp)
-    private val skin = WidgetSkin(context, options.theme, options.background)
+    private val skin = WidgetSkin(context, options.theme, options.own)
     private val locale: Locale = context.resources.configuration.locales[0]
     private val zone: ZoneId = ZoneId.systemDefault()
     private val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)

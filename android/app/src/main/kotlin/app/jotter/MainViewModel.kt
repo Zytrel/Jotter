@@ -52,6 +52,7 @@ import app.jotter.data.endpoint
 import app.jotter.data.UnreadTracker
 import app.jotter.update.AppUpdater
 import app.jotter.widget.WidgetNotes
+import app.jotter.widget.Widgets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
@@ -1426,6 +1427,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } else _state.update { it.copy(settings = next) }
         if (next.onDevice != before.onDevice) refresh(process = true)
         if (next.theme != before.theme || next.look != before.look || next.colors != before.colors) WatchLookSender.send(getApplication())
+        if (next.theme != before.theme || next.colors != before.colors) Widgets.colorsChanged(getApplication())
         if (next.look != before.look && allFolder == next.folderUri) publish(all)   // the modern look shows how the transcripts begin
         when {
             next.useCloud != before.useCloud || next.provider != before.provider -> checkCloud(thenProcess = true)

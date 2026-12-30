@@ -1,6 +1,9 @@
 package app.jotter.widget
 
 import android.content.Context
+import android.content.SharedPreferences
+import app.jotter.core.AppColors
+import app.jotter.core.AppTheme
 import app.jotter.core.WidgetFilter
 import app.jotter.core.WidgetLayout
 
@@ -21,15 +24,17 @@ enum class ButtonColor(val id: String) {
     Gold("gold"), Red("red"), DarkGold("dark_gold"), DarkRed("dark_red");
 
     val dark get() = this == DarkGold || this == DarkRed
+    val red get() = this == Red || this == DarkRed
 
     companion object {
         fun fromId(id: String?) = entries.firstOrNull { it.id == id } ?: Gold
     }
 }
 
-/** Light or dark text and background, System follows the phone; or a background of the person's own with text to match. */
+/** The themes of the app, for each widget on its own. System follows the phone; Custom follows the app until colors were set here. */
 enum class WidgetTheme(val id: String) {
-    System("system"), Light("light"), Dark("dark"), Custom("custom");
+    System(AppTheme.SYSTEM), Light(AppTheme.LIGHT), Dark(AppTheme.DARK),
+    Ink(AppTheme.INK), Aurora(AppTheme.AURORA), Sunset(AppTheme.SUNSET), Sage(AppTheme.SAGE), Custom(AppTheme.CUSTOM);
 
     companion object {
         fun fromId(id: String?) = entries.firstOrNull { it.id == id } ?: System
@@ -38,9 +43,6 @@ enum class WidgetTheme(val id: String) {
 
 /** How see-through a widget's background is when nothing else was chosen, in percent. */
 const val DEFAULT_TRANSPARENCY = 25
-
-/** The background of [WidgetTheme.Custom] until a color was picked: the one of the dark widgets. */
-const val DEFAULT_BACKGROUND = 0xFF1B1D20.toInt()
 
 /**
  * "Round corners" was never touched: the corners are the ones the widgets always had (the list those of the system, the
@@ -63,8 +65,8 @@ data class RecordWidgetOptions(
     /** Of the tile's background, 0 (solid) to 100 (only the content is left). */
     val transparency: Int = DEFAULT_TRANSPARENCY,
     val theme: WidgetTheme = WidgetTheme.System,
-    /** The tile's color with [WidgetTheme.Custom]. */
-    val background: Int = DEFAULT_BACKGROUND,
+    /** The widget's own colors for [WidgetTheme.Custom]; null as long as it follows those of the app. */
+    val own: AppColors? = null,
     /** The tile's corners in dp, up to [TILE_CORNERS_MAX]; [DEFAULT_CORNERS] for the ones it always had. */
     val corners: Int = DEFAULT_CORNERS,
 ) {
@@ -81,8 +83,8 @@ data class ListWidgetOptions(
     /** Of the background, 0 (solid) to 100 (only the content is left). */
     val transparency: Int = DEFAULT_TRANSPARENCY,
     val theme: WidgetTheme = WidgetTheme.System,
-    /** The background's color with [WidgetTheme.Custom]. */
-    val background: Int = DEFAULT_BACKGROUND,
+    /** The widget's own colors for [WidgetTheme.Custom]; null as long as it follows those of the app. */
+    val own: AppColors? = null,
     /** The corners in dp, up to [LIST_CORNERS_MAX]; [DEFAULT_CORNERS] for the ones the system gives widgets. */
     val corners: Int = DEFAULT_CORNERS,
     /** The filters "Unread", star and ">2m" ([WidgetStore.filter] says which are on). */
@@ -105,7 +107,7 @@ class WidgetStore(context: Context) {
         stop = stop(id),
         transparency = prefs.getInt("$id.transparency", DEFAULT_TRANSPARENCY).coerceIn(0, 100),
         theme = WidgetTheme.fromId(prefs.getString("$id.theme", null)),
-        background = prefs.getInt("$id.background", DEFAULT_BACKGROUND),
+        own = own(id),
         corners = prefs.getInt("$id.corners", DEFAULT_CORNERS),
     )
 
@@ -116,7 +118,7 @@ class WidgetStore(context: Context) {
         .putString("$id.stop", o.stop.id)
         .putInt("$id.transparency", o.transparency.coerceIn(0, 100))
         .putString("$id.theme", o.theme.id)
-        .putInt("$id.background", o.background)
+        .own(id, o.own)
         .putInt("$id.corners", o.corners)
         .apply()
 
@@ -126,7 +128,7 @@ class WidgetStore(context: Context) {
         stop = stop(id),
         transparency = prefs.getInt("$id.transparency", DEFAULT_TRANSPARENCY).coerceIn(0, 100),
         theme = WidgetTheme.fromId(prefs.getString("$id.theme", null)),
-        background = prefs.getInt("$id.background", DEFAULT_BACKGROUND),
+        own = own(id),
         corners = prefs.getInt("$id.corners", DEFAULT_CORNERS),
         filters = prefs.getBoolean("$id.filters", false),
         addAudio = prefs.getBoolean("$id.addAudio", false),
@@ -138,11 +140,25 @@ class WidgetStore(context: Context) {
         .putString("$id.stop", o.stop.id)
         .putInt("$id.transparency", o.transparency.coerceIn(0, 100))
         .putString("$id.theme", o.theme.id)
-        .putInt("$id.background", o.background)
+        .own(id, o.own)
         .putInt("$id.corners", o.corners)
         .putBoolean("$id.filters", o.filters)
         .putBoolean("$id.addAudio", o.addAudio)
         .apply()
+
+    /**
+     * The widget's own colors, null while it follows the app. A widget from the time "Custom" was only a background keeps it,
+     * with the gold it always had.
+     */
+    private fun own(id: Int): AppColors? {
+        fun color(name: String) = "$id.$name".takeIf { prefs.contains(it) }?.let { prefs.getInt(it, 0) }
+        val before = prefs.getString("$id.theme", null) == WidgetTheme.Custom.id && prefs.contains("$id.background")
+        return if (prefs.getBoolean("$id.own", before)) AppColors.stored(color("primary"), color("secondary"), color("background")) else null
+    }
+
+    private fun SharedPreferences.Editor.own(id: Int, colors: AppColors?) = putBoolean("$id.own", colors != null).apply {
+        if (colors != null) putInt("$id.primary", colors.primary).putInt("$id.secondary", colors.secondary).putInt("$id.background", colors.page)
+    }
 
     /** The filters that are on in a list widget; they stay on until they are tapped again. */
     fun filter(id: Int) = WidgetFilter(

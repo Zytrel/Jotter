@@ -31,6 +31,41 @@ class AppThemeTest {
         assertTrue(AppTheme.isDark(AppTheme.SYSTEM, systemDark = true))
         assertFalse(AppTheme.isDark(AppTheme.SYSTEM, systemDark = false))
     }
+
+    private val own = AppColors(0xFF8FC7FF.toInt(), 0xFFFFC46B.toInt(), 0xFFF1E6CF.toInt())
+    private val ready = listOf(AppTheme.INK, AppTheme.AURORA, AppTheme.SUNSET, AppTheme.SAGE)
+
+    @Test
+    fun `the ready themes bring their colors and Custom has the person's`() {
+        assertEquals(own, AppTheme.colors(AppTheme.CUSTOM, own))
+        for (theme in listOf(AppTheme.SYSTEM, AppTheme.LIGHT, AppTheme.DARK)) assertEquals(null, AppTheme.colors(theme, own))
+        assertEquals(4, ready.mapNotNull { AppTheme.colors(it, own) }.toSet().size)
+        for (theme in ready) assertEquals(theme, AppTheme.stored(theme, hadSettings = true))
+        assertEquals(listOf(true, true, true, false), ready.map { AppTheme.isDark(it, systemDark = false) })
+    }
+
+    @Test
+    fun `the colors of the ready themes show as they are`() {
+        for (theme in ready) {
+            val c = AppTheme.colors(theme, own)!!
+            val p = PageColors.of(c.page)
+            for (color in listOf(c.primary, c.secondary)) {
+                val s = ColorShades.of(color, p.page, p.panel, p.raised, p.wave)
+                assertEquals(color, s.fill, theme)
+                assertEquals(color, s.mark, theme)
+            }
+        }
+    }
+
+    @Test
+    fun `Custom starts with what is on until colors were set`() {
+        val none = AppColors()
+        assertEquals(AppTheme.colors(AppTheme.INK, none), AppTheme.custom(AppTheme.INK, none, systemDark = false))
+        assertEquals(AppColors.LIGHT_PAGE, AppTheme.custom(AppTheme.LIGHT, none, systemDark = true).page)
+        assertEquals(AppColors.GRAPHITE, AppTheme.custom(AppTheme.SYSTEM, none, systemDark = true).page)
+        assertEquals(AppColors.LIGHT_PAGE, AppTheme.custom(AppTheme.SYSTEM, none, systemDark = false).page)
+        for (theme in AppTheme.ALL) assertEquals(own, AppTheme.custom(theme, own, systemDark = true))
+    }
 }
 
 class PanesTest {

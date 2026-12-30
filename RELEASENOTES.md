@@ -15,7 +15,9 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: swipe a recording in the list to the left to delete it, or to the right to set or remove its star. By Fabloan.
 - Android: a second style, "Modern", next to the familiar "Classic" one (Settings, UI Theme, Style): cards in the list with the start of the text, filter chips, large buttons while recording. By Fabloan.
 - Android: a theme in your own colors (Settings, UI Theme, Theme, Custom): one for buttons, switches and links, one for dots, stars, icons and the waveform, and one for the background. Theme and style moved to the new page "UI Theme".
-- Watch: the watch app and its tile take over your own colors from the phone (Settings, UI Theme, Theme, Custom). A bright background becomes a dark one of the same hue there.
+- Android: four themes in color, "Ink", "Aurora", "Sunset" and "Sage" (Settings, UI Theme). All themes are now chosen from small pictures.
+- Android: each widget can have any theme of the app. With "Custom" it follows your colors in the app until you change one in its settings.
+- Watch: the watch app and its tile take over the themes in color and your own colors from the phone (Settings, UI Theme). A bright background becomes a dark one of the same hue there.
 - Watch: the style "Modern" chosen on the phone now also applies to the watch app and its tile: flat buttons, square ones for recording, rows in groups. By Fabloan.
 - Android: transcription on the phone with Parakeet v3 (Settings, Transcription), after a download of about 670 MB. By Fabloan.
 - Android: optional live preview of what is being said while recording. By Fabloan.

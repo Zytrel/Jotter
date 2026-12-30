@@ -5,10 +5,14 @@ import android.content.res.Configuration
 import android.os.Build
 import android.widget.RemoteViews
 import app.jotter.R
+import app.jotter.core.AppColors
+import app.jotter.core.AppTheme
+import app.jotter.core.ColorShades
 import app.jotter.core.WidgetColors
+import app.jotter.data.SettingsStore
 
-/** The colors of a widget in light or in dark, from res/values and res/values-night. */
-class WidgetPalette(val bg: Int, val ink: Int, val muted: Int, val gold: Int) {
+/** The colors of a widget in light or in dark, from res/values and res/values-night. [active] is the rim of a filter that is on. */
+class WidgetPalette(val bg: Int, val ink: Int, val muted: Int, val gold: Int, val active: Int = gold) {
     companion object {
         fun load(context: Context, night: Boolean): WidgetPalette {
             val config = Configuration(context.resources.configuration)
@@ -30,22 +34,33 @@ class WidgetPalette(val bg: Int, val ink: Int, val muted: Int, val gold: Int) {
  * the right one, also when the phone changes between light and dark later; before Android 12 the color of this moment is set
  * (the app draws the widgets again when the phone changes while it runs).
  *
- * With "Custom" the background is [background], and what stands on it takes the colors that can be read there
- * ([WidgetColors.inks]).
+ * A theme in colors brings its background, and what stands on it takes the colors that can be read there ([WidgetColors.inks]).
+ * "Custom" has the colors of the widget ([own]), or those of the app while it has none.
  */
-class WidgetSkin(context: Context, theme: WidgetTheme, background: Int) {
+class WidgetSkin(context: Context, theme: WidgetTheme, own: AppColors?) {
     private val light = WidgetPalette.load(context, night = false)
     private val dark = WidgetPalette.load(context, night = true)
     private val systemNight =
         context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    /** The colors of a theme in colors; null for the graphite, light gray and gold of the others. */
+    val colors: AppColors? = when (theme) {
+        WidgetTheme.Custom -> own ?: ofApp(context)
+        else -> AppTheme.colors(theme.id, AppColors())
+    }
     private val fixed: WidgetPalette? = when (theme) {
         WidgetTheme.Light -> light
         WidgetTheme.Dark -> dark
-        WidgetTheme.System -> null
-        // The light widgets write in a dark ink, the dark ones in a light ink.
-        WidgetTheme.Custom ->
-            WidgetColors.inks(background, darkInk = light.ink, darkAccent = light.gold, lightInk = dark.ink, lightAccent = dark.gold)
-                .let { WidgetPalette(bg = WidgetColors.opaque(background), ink = it.ink, muted = it.muted, gold = it.accent) }
+        else -> colors?.let(::palette)
+    }
+
+    /** The color of the record button and of the stop button; null for gold, which has pictures of its own. */
+    val button: Int? = colors?.primary?.takeIf { it != AppColors.GOLD }
+
+    /** The light widgets write in a dark ink, the dark ones in a light ink. */
+    private fun palette(c: AppColors): WidgetPalette {
+        val inks = WidgetColors.inks(c.page, darkInk = light.ink, darkAccent = light.gold, lightInk = dark.ink, lightAccent = dark.gold)
+        fun mark(color: Int) = if (color == AppColors.GOLD) inks.accent else ColorShades.visible(color, listOf(c.page), ColorShades.MARK_CONTRAST)
+        return WidgetPalette(bg = WidgetColors.opaque(c.page), ink = inks.ink, muted = inks.muted, gold = mark(c.secondary), active = mark(c.primary))
     }
 
     /** The palette of this moment: for a color that is mixed in code. */
@@ -62,6 +77,15 @@ class WidgetSkin(context: Context, theme: WidgetTheme, background: Int) {
             palette != null -> views.setInt(id, method, color(palette))
             Build.VERSION.SDK_INT >= 31 -> views.setColorInt(id, method, color(light), color(dark))
             else -> views.setInt(id, method, color(if (systemNight) dark else light))
+        }
+    }
+
+    companion object {
+        /** The colors of the theme "Custom" in the app: a widget on "Custom" starts with them and follows them. */
+        fun ofApp(context: Context): AppColors {
+            val s = SettingsStore(context).load()
+            val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            return AppTheme.custom(s.theme, s.colors, night)
         }
     }
 }

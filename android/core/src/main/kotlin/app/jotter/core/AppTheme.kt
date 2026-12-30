@@ -6,7 +6,35 @@ object AppTheme {
     const val LIGHT = "light"
     const val DARK = "dark"
     const val CUSTOM = "custom"
-    val ALL = listOf(SYSTEM, LIGHT, DARK, CUSTOM)
+    /** The ready-made themes in colors; the names on screen are in the strings. */
+    const val INK = "ink"
+    const val AURORA = "aurora"
+    const val SUNSET = "sunset"
+    const val SAGE = "sage"
+    val ALL = listOf(SYSTEM, LIGHT, DARK, INK, AURORA, SUNSET, SAGE, CUSTOM)
+
+    private val READY = mapOf(
+        // Midnight blue, with the feather in gold.
+        INK to AppColors(0xFF7CA8FF.toInt(), 0xFFE9BE6A.toInt(), 0xFF111A2E.toInt()),
+        // Northern lights: green and violet over a dark sea.
+        AURORA to AppColors(0xFF4FDBA6.toInt(), 0xFFB7A2FF.toInt(), 0xFF0E1E20.toInt()),
+        // Embers: copper and pale gold on red-brown; the copper keeps away from the red of deleting.
+        SUNSET to AppColors(0xFFF28C4E.toInt(), 0xFFF5C97A.toInt(), 0xFF2B1614.toInt()),
+        // The light one: deep green and brown on sage, so that it does not pass for the light theme.
+        SAGE to AppColors(0xFF23665A.toInt(), 0xFF8A5614.toInt(), 0xFFD3DFCF.toInt()),
+    )
+
+    /** The colors [theme] is made of: [own] for [CUSTOM], and null for the graphite and gold of system, light and dark. */
+    fun colors(theme: String, own: AppColors): AppColors? = if (theme == CUSTOM) own else READY[theme]
+
+    /**
+     * The colors "Custom" has while nobody has set any for it: those of a ready theme that is on, otherwise gold on the page of
+     * the light or the dark theme, whichever shows. Once colors were set, they are it ([own]), whatever theme is on.
+     */
+    fun custom(theme: String, own: AppColors, systemDark: Boolean): AppColors = when {
+        theme == CUSTOM || own.background != null -> own
+        else -> READY[theme] ?: own.copy(background = if (isDark(theme, systemDark)) AppColors.GRAPHITE else AppColors.LIGHT_PAGE)
+    }
 
     /**
      * The theme for what the settings hold: the [saved] choice when there is a valid one. Without one, an installation that
@@ -18,12 +46,12 @@ object AppTheme {
         else -> SYSTEM
     }
 
-    /** Whether [theme] is the dark look while the system itself is dark or not ([systemDark]); [CUSTOM] is what its background is. */
+    /** Whether [theme] is the dark look while the system itself is dark or not ([systemDark]); one in [colors] is what its background is. */
     fun isDark(theme: String, systemDark: Boolean, colors: AppColors = AppColors()) = when (theme) {
         DARK -> true
         LIGHT -> false
-        CUSTOM -> PageColors.isDark(colors.page)
-        else -> systemDark
+        SYSTEM -> systemDark
+        else -> colors(theme, colors)?.let { PageColors.isDark(it.page) } ?: systemDark
     }
 }
 

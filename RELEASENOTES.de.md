@@ -15,7 +15,9 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Wische eine Aufnahme in der Liste nach links, um sie zu löschen, oder nach rechts, um ihren Stern zu setzen oder zu entfernen. Von Fabloan.
 - Android: Ein zweiter Stil „Modern“ neben dem gewohnten „Classic“ (Einstellungen, UI Theme, Stil): Karten in der Liste mit Textanfang, Filter-Chips, große Knöpfe beim Aufnehmen. Von Fabloan.
 - Android: Ein Design in eigenen Farben (Einstellungen, UI Theme, Design, Eigene Farben): eine für Knöpfe, Schalter und Links, eine für Punkte, Sterne, Icons und die Wellenform und eine für den Hintergrund. Design und Stil sind auf die neue Seite „UI Theme“ umgezogen.
-- Uhr: Die Uhr-App und ihre Kachel übernehmen deine eigenen Farben vom Handy (Einstellungen, UI Theme, Design, Eigene Farben). Aus einem hellen Hintergrund wird dort ein dunkler im selben Farbton.
+- Android: Vier farbige Designs, „Tinte“, „Polarlicht“, „Abendrot“ und „Salbei“ (Einstellungen, UI Theme). Alle Designs werden jetzt über kleine Bilder ausgewählt.
+- Android: Jedes Widget kann jedes Design der App haben. Mit „Eigene Farben“ folgt es deinen Farben in der App, bis du in seinen Einstellungen eine änderst.
+- Uhr: Die Uhr-App und ihre Kachel übernehmen die farbigen Designs und deine eigenen Farben vom Handy (Einstellungen, UI Theme). Aus einem hellen Hintergrund wird dort ein dunkler im selben Farbton.
 - Uhr: Der auf dem Handy gewählte Stil „Modern“ gilt jetzt auch für die Uhr-App und ihre Kachel: flache Knöpfe, eckige beim Aufnehmen, Zeilen in Gruppen. Von Fabloan.
 - Android: Transkription auf dem Handy mit Parakeet v3 (Einstellungen, Transkription), nach einem Download von etwa 670 MB. Von Fabloan.
 - Android: Auf Wunsch eine Live-Vorschau des Gesagten beim Aufnehmen. Von Fabloan.
