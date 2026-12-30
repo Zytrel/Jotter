@@ -71,7 +71,7 @@ class AppUpdater private constructor(private val app: Application) {
     private val updates = AppUpdates()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val folder = File(app.cacheDir, "update")
-    private var installJob: Job? = null
+    @Volatile private var installJob: Job? = null
     /** One download at a time: they share [folder], and each removes what the other has written there. */
     private val downloading = Mutex()
     /** What must not be cut off by an update, by name (see [hold]). */
@@ -96,7 +96,8 @@ class AppUpdater private constructor(private val app: Application) {
 
     /** Whether [found] is installed without asking, as soon as the app is out of the way. */
     fun quietly(found: AppUpdate, s: JotterSettings = settings) =
-        !BuildConfig.DEBUG && QUIET_POSSIBLE && s.checkForUpdates && s.autoUpdate && found.installable && store.needsTap != found.tag && mayInstall()
+        !BuildConfig.DEBUG && QUIET_POSSIBLE && s.checkForUpdates && s.autoUpdate && found.channel <= s.updateChannel &&
+            found.installable && store.needsTap != found.tag && mayInstall()
 
     /** A kept find counts only while it is newer than this version (it may have been installed by hand) and fits the channel. */
     private fun keepIfFitting() {
@@ -250,7 +251,8 @@ class AppUpdater private constructor(private val app: Application) {
             Log.w(TAG, "Downloading the update failed: ${e.message}")
             return Quiet.Failed
         }
-        if (onScreen) return Quiet.Done
+        // The user may have changed channels, disabled automatic updates or taken over during the download.
+        if (cancelled() || onScreen || installJob?.isActive == true || found != _state.value.found || !quietly(found)) return Quiet.Done
         if (busy() || !WearProcessWorker.processLock.tryLock()) return Quiet.Busy
         try { commit(found, file, asked = false) } catch (e: Exception) {
             Log.w(TAG, "Installing the update failed: ${e.message}")

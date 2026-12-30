@@ -125,10 +125,11 @@ class AppUpdates(
      * that is there already and right is taken as it is. Throws when anything does not fit; nothing is left behind then.
      */
     fun download(update: AppUpdate, folder: File, cancelled: () -> Boolean = { false }, progress: (Int) -> Unit = {}): File {
+        if (cancelled()) throw IOException("Download cancelled")
         if (!update.installable) throw IOException("This release has no app that can be verified")
         val target = File(folder, update.fileName)
         folder.listFiles()?.forEach { if (it != target) it.delete() }   // an older version, or what a stopped download left
-        if (target.isFile) { if (fits(update, target)) return target else target.delete() }
+        if (target.isFile) { if (fits(update, target, cancelled)) return target else target.delete() }
         if (!folder.isDirectory && !folder.mkdirs()) throw IOException("Cannot create the download folder")
         val part = File(folder, update.fileName + ".part")
         try {
@@ -152,7 +153,7 @@ class AppUpdates(
                 }
             }
             if (part.length() != update.size) throw IOException("The downloaded app has the wrong size")
-            if (!fits(update, part)) throw IOException("The downloaded app does not match its checksum")
+            if (!fits(update, part, cancelled)) throw IOException("The downloaded app does not match its checksum")
             if (!part.renameTo(target)) throw IOException("The download could not be saved")
             return target
         } finally {
@@ -160,12 +161,13 @@ class AppUpdates(
         }
     }
 
-    private fun fits(update: AppUpdate, file: File): Boolean {
+    private fun fits(update: AppUpdate, file: File, cancelled: () -> Boolean): Boolean {
         if (file.length() != update.size) return false
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
             val buffer = ByteArray(1 shl 16)
             while (true) {
+                if (cancelled()) throw IOException("Download cancelled")
                 val n = input.read(buffer)
                 if (n < 0) break
                 digest.update(buffer, 0, n)

@@ -8,6 +8,8 @@ import app.jotter.core.BackupPrune
 import app.jotter.core.LocalFile
 import app.jotter.core.NoteNaming
 import app.jotter.core.NoteTrail
+import app.jotter.core.NoteTransfer
+import app.jotter.core.TranscriptPreview
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDateTime
@@ -129,6 +131,9 @@ class NoteStore(private val context: Context, val treeUri: String) {
     fun readTranscript(note: Note): String =
         note.transcript?.let { f -> resolver.openInputStream(f.uri)?.use { String(it.readBytes(), Charsets.UTF_8) } }.orEmpty()
 
+    fun preview(note: Note): String? =
+        note.transcript?.let { resolver.openInputStream(it.uri)?.reader()?.use(TranscriptPreview::read) }
+
     /** The transcript file as it is stored; null when there is none. */
     fun transcriptBytes(file: DocumentFile?): ByteArray? =
         file?.let { f -> resolver.openInputStream(f.uri)?.use { it.readBytes() } }
@@ -181,20 +186,21 @@ class NoteStore(private val context: Context, val treeUri: String) {
         return subfolder(dir, TRASH_FOLDER, create) ?: if (create) error("Cannot create the Recently deleted folder") else null
     }
 
-    /** Copies [file] into [target] under a free name. Throws (leaving nothing behind) if the copy fails. */
-    private fun copyInto(file: DocumentFile, target: DocumentFile, mime: String): DocumentFile {
-        val fileName = file.name ?: error("Unnamed file")
-        val ext = fileName.substringAfterLast('.', "")
-        val base = if (ext.isEmpty()) fileName else fileName.dropLast(ext.length + 1)
-        var name = fileName
-        var i = 2
-        val taken = namesIn(target)
-        while (name in taken) name = (if (ext.isEmpty()) "$base ($i)" else "$base ($i).$ext").also { i++ }
-        val copy = target.createFile(mime, name) ?: error("Cannot create $name")
+    private val transfer = NoteTransfer(AUDIO_EXTENSIONS)
+    /** The parts of a note that go to "Recently deleted" one after the other (see [removeFile]). */
+    private val pairs = transfer.Pairs()
+
+    /**
+     * Copies [file] into [target] as [name]. Throws (leaving nothing behind) if the copy fails or cannot have that name. Without
+     * a file type: Android adds an ending of its own where it takes the type and the ending for different ones ("x.aac.m4a").
+     */
+    private fun copyAs(file: DocumentFile, target: DocumentFile, name: String): DocumentFile {
+        val copy = target.createFile("application/octet-stream", name) ?: error("Cannot create $name")
         try {
+            check(copy.name == name) { "Name already taken: $name" }
             resolver.openInputStream(file.uri)?.use { input ->
                 resolver.openOutputStream(copy.uri)?.use { out -> input.copyTo(out) } ?: error("Cannot write $name")
-            } ?: error("Cannot read $fileName")
+            } ?: error("Cannot read $name")
         } catch (e: Exception) {
             copy.delete()
             throw e
@@ -202,9 +208,9 @@ class NoteStore(private val context: Context, val treeUri: String) {
         return copy
     }
 
-    /** Copies [file] into [target] under a free name, then removes the original. Throws before the original is touched if the copy fails. */
-    private fun moveInto(file: DocumentFile, target: DocumentFile, mime: String) {
-        val copy = copyInto(file, target, mime)
+    /** Copies [file] into [target] as [name], then removes the original. Throws before the original is touched if the copy fails. */
+    private fun moveAs(file: DocumentFile, target: DocumentFile, name: String) {
+        val copy = copyAs(file, target, name)
         if (!file.delete()) {
             // A retry should not leave another copy each time. Keep the copy if the source might already be gone.
             if (file.exists()) copy.delete()
@@ -233,9 +239,10 @@ class NoteStore(private val context: Context, val treeUri: String) {
      */
     fun removeFile(file: DocumentFile, toTrash: Boolean, deleted: Boolean = true) {
         val name = file.name.orEmpty()
+        check(name.isNotEmpty()) { "Unnamed file" }
         if (toTrash) {
             val trash = trashDir(create = true) ?: error("No audio folder")
-            moveInto(file, trash, mimeOfName(name))
+            moveAs(file, trash, pairs.nameFor(name, namesIn(root!!), namesIn(trash)))
         } else check(file.delete()) { "Cannot remove $name" }
         WatchCopies(context).run { if (deleted) deleted(treeUri, name) else removed(treeUri, name) }
     }
@@ -244,17 +251,34 @@ class NoteStore(private val context: Context, val treeUri: String) {
     fun keepReplaced(file: DocumentFile) {
         val dir = root ?: error("No audio folder")
         val target = subfolder(dir, REPLACED_FOLDER, create = true) ?: error("Cannot create the Replaced folder")
-        copyInto(file, target, mimeOfName(file.name.orEmpty()))
+        copyAs(file, target, transfer.free(file.name ?: error("Unnamed file"), namesIn(target)))
     }
 
     private fun mimeOfName(name: String) = if (name.endsWith(".txt", true)) "text/plain" else mimeOfExtension(name.substringAfterLast('.', "").lowercase())
 
+    /** Choose the suffix once. Copy both files before removing either source. [moved] gets the new name once the recording is there. */
+    private fun moveNote(audio: DocumentFile, text: DocumentFile?, target: DocumentFile, base: String, ext: String, moved: (String) -> Unit) {
+        val free = transfer.freeBase(base, namesIn(target))
+        val name = "$free.$ext"
+        val recording = copyAs(audio, target, name)
+        val transcript = try {
+            text?.let { copyAs(it, target, "$free.txt") }
+        } catch (e: Exception) {
+            recording.delete()
+            throw e
+        }
+        if (!audio.delete()) {
+            if (audio.exists()) { recording.delete(); transcript?.delete() }
+            error("Cannot remove $base.$ext")
+        }
+        moved(name)
+        if (text != null && !text.delete() && text.exists()) error("Cannot remove $base.txt")
+    }
+
     /** Moves the recording and its transcript into the "Recently deleted" folder. */
     fun moveToTrash(note: Note) {
         val trash = trashDir(create = true) ?: error("No audio folder")
-        moveInto(note.audio, trash, mimeOf(note))
-        WatchCopies(context).deleted(treeUri, note.fileName)
-        note.transcript?.let { moveInto(it, trash, "text/plain") }
+        moveNote(note.audio, note.transcript, trash, note.baseName, note.extension) { WatchCopies(context).deleted(treeUri, note.fileName) }
     }
 
     fun listTrash(): List<TrashItem> {
@@ -272,9 +296,9 @@ class NoteStore(private val context: Context, val treeUri: String) {
     /** Moves a recording back into the audio folder. Returns false when the folder is not usable. */
     fun restore(item: TrashItem): Boolean {
         val dir = root ?: return false
-        moveInto(item.audio, dir, mimeOfExtension(item.extension))
-        WatchCopies(context).restored(treeUri, "${item.baseName}.${item.extension}")
-        item.transcript?.let { moveInto(it, dir, "text/plain") }
+        moveNote(item.audio, item.transcript, dir, item.baseName, item.extension) { name ->
+            WatchCopies(context).restored(treeUri, "${item.baseName}.${item.extension}", name)
+        }
         return true
     }
 
@@ -353,7 +377,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     /** Replaces the content of the recording with [source]; [previous] is what it holds now, if the caller has that. See [put]. */
     fun replaceAudio(note: Note, source: java.io.File, previous: java.io.File? = null) {
-        put(note.fileName, mimeOf(note), source, note.audio, previous)
+        put(note.fileName, source, note.audio, previous)
     }
 
     /**
@@ -368,7 +392,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
      * next listing. The file keeps its place in the folder (same document, same name) throughout, so nothing that looks at the
      * folder meanwhile (the Drive sync) takes the recording for deleted.
      */
-    fun put(name: String, mime: String, source: java.io.File, existing: DocumentFile? = find(name), previous: java.io.File? = null): DocumentFile =
+    fun put(name: String, source: java.io.File, existing: DocumentFile? = find(name), previous: java.io.File? = null): DocumentFile =
         synchronized(WRITING) {
             val dir = root ?: error("No audio folder")
             val wanted = sha256(source.inputStream())
@@ -402,7 +426,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
             val fallback = saved ?: previous
             var rescue = false   // the private copy is the only good version left: it stays
             try {
-                val target = existing ?: dir.createFile(mime, name) ?: run { side?.delete(); error("Cannot create $name") }
+                val target = existing ?: dir.createFile("application/octet-stream", name) ?: run { side?.delete(); error("Cannot create $name") }
                 try {
                     write(target, source)
                     if (!complete(target)) error("Writing $name did not complete.")
@@ -562,7 +586,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
                 named = runCatching { side.renameTo(name) }.getOrDefault(false)
                 if (!named) runCatching { side.delete() }
             }
-            if (!named) put(name, mimeOfExtension(ext), source, existing = null)
+            if (!named) put(name, source, existing = null)
         }
         COMPLETE += name
     }

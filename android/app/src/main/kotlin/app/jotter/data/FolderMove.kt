@@ -3,6 +3,7 @@ package app.jotter.data
 import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
+import app.jotter.core.NoteTransfer
 import java.security.MessageDigest
 
 /**
@@ -14,14 +15,18 @@ object FolderMove {
     /** [left]: files that stayed because of their name or because they could not be removed. */
     class Result(val moved: Int, val left: Int)
 
-    /** Copies everything that is not in [to] yet, each copy read back. When that fails, the copies made so far are removed again. */
-    fun copy(context: Context, from: String, to: String) {
+    private class Part(val name: String, val file: DocumentFile, val there: DocumentFile?)
+
+    /**
+     * Copies everything that is not in [to] yet, each copy read back. When that fails, the copies made so far are removed again.
+     * Returns the names in the audio folder itself that stay behind, because something else has the name in [to].
+     */
+    fun copy(context: Context, from: String, to: String): Set<String> {
         val made = ArrayList<DocumentFile>()
         try {
-            each(context, from, to) { file, target, there ->
-                val name = file.name
-                if (name != null && there == null) made += copyInto(context, file, target, name)
-            }
+            return each(context, from, to) { parts, target ->
+                for (part in parts) if (part.there == null) made += copyInto(context, part.file, target, part.name)
+            }.root
         } catch (e: Exception) {
             made.forEach { runCatching { it.delete() } }
             throw e
@@ -34,36 +39,47 @@ object FolderMove {
      */
     fun finish(context: Context, from: String, to: String): Result {
         var moved = 0
-        var left = 0
-        each(context, from, to) { file, target, there ->
-            val name = file.name
-            if (name == null) left++
-            else {
-                val copy = there ?: copyInto(context, file, target, name)
-                if (same(context, file, copy) && file.delete()) moved++ else left++
-            }
+        var failed = 0
+        val conflicts = each(context, from, to) { parts, target ->
+            // The whole note is there before any part of it goes here. The recording goes first: when it cannot be removed, or
+            // the app ends in between, no recording is left without its transcript.
+            for (part in parts) if (part.there == null) copyInto(context, part.file, target, part.name)
+            val gone = parts.asReversed().takeWhile { it.file.delete() }.size
+            moved += gone
+            failed += parts.size - gone
         }
-        return Result(moved, left)
+        return Result(moved, conflicts.count + failed)
     }
 
-    /** Calls [use] for each file that belongs to Jotter, with the folder it goes to and the file of that name there, if any. */
-    private fun each(context: Context, from: String, to: String, use: (file: DocumentFile, target: DocumentFile, there: DocumentFile?) -> Unit) {
+    /** What stays: the names in the audio folder itself, and how many files with the folders inside it. */
+    private class Left(val root: Set<String>, val count: Int)
+
+    /** Calls [use] for the files of each note (and each other file) that belong to Jotter, with the folder they go to. */
+    private fun each(context: Context, from: String, to: String, use: (List<Part>, DocumentFile) -> Unit): Left {
         val source = folder(context, from)
         val target = folder(context, to)
-        val files = source.listFiles()
-        val there = target.listFiles().associateBy { it.name }
-        val recordings = files.filter { it.isFile && it.name.orEmpty().substringAfterLast('.', "").lowercase() in NoteStore.AUDIO_EXTENSIONS }
-        val names = recordings.mapTo(HashSet()) { it.name!!.substringBeforeLast('.').lowercase() }
-        // A transcript goes only with its recording, and before it: a recording never stands there without its text.
-        val transcripts = files.filter { it.isFile && it.name.orEmpty().endsWith(".txt", true) && it.name!!.dropLast(4).lowercase() in names }
-        for (file in transcripts + recordings) use(file, target, there[file.name])
-        for (dir in files) {
-            val name = dir.name
-            if (!dir.isDirectory || name !in setOf(NoteStore.BACKUP_FOLDER, NoteStore.REPLACED_FOLDER, NoteStore.TRASH_FOLDER)) continue
-            val into = there[name] ?: target.createDirectory(name!!) ?: error("Cannot create $name")
-            val inside = into.listFiles().associateBy { it.name }
-            for (file in dir.listFiles()) if (file.isFile) use(file, into, inside[file.name])
+        check(source.uri != target.uri) { "Source and destination are the same folder" }
+        val transfer = NoteTransfer(NoteStore.AUDIO_EXTENSIONS)
+        fun entries(dir: DocumentFile) = dir.listFiles().associateBy { it.name ?: error("Missing file name") }
+        fun visit(files: Map<String, DocumentFile>, into: DocumentFile, there: Map<String, DocumentFile>, inside: Boolean): List<String> {
+            val names = files.filterValues { it.isFile }.keys.toList()
+            return transfer.visit(names, there.keys, inside, same = { name ->
+                val old = files.getValue(name)
+                val copy = there.getValue(name)
+                copy.isFile && old.uri != copy.uri && same(context, old, copy)
+            }) { group -> use(group.map { Part(it, files.getValue(it), there[it]) }, into) }
         }
+        val files = entries(source)
+        val there = entries(target)
+        val root = visit(files, target, there, false)
+        var left = root.size
+        for (name in listOf(NoteStore.BACKUP_FOLDER, NoteStore.REPLACED_FOLDER, NoteStore.TRASH_FOLDER)) {
+            val dir = files[name]?.takeIf { it.isDirectory } ?: continue
+            val into = there[name] ?: target.createDirectory(name) ?: error("Cannot create $name")
+            check(into.isDirectory) { "Cannot open $name" }
+            left += visit(entries(dir), into, entries(into), true).size
+        }
+        return Left(root.toSet(), left)
     }
 
     private fun folder(context: Context, uri: String) =
@@ -73,6 +89,7 @@ object FolderMove {
     private fun copyInto(context: Context, file: DocumentFile, target: DocumentFile, name: String): DocumentFile {
         val copy = target.createFile("application/octet-stream", name) ?: error("Cannot create $name")
         try {
+            check(copy.name == name) { "Name already taken: $name" }
             val input = context.contentResolver.openInputStream(file.uri) ?: error("Cannot read $name")
             input.use { (context.contentResolver.openOutputStream(copy.uri) ?: error("Cannot write $name")).use { out -> it.copyTo(out) } }
             check(same(context, file, copy)) { "Copying $name did not complete." }

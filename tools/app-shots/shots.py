@@ -10,7 +10,15 @@ os.makedirs(OUT, exist_ok=True)
 
 
 def sh(cmd, check=True, data=None):
-    r = subprocess.run(cmd, shell=isinstance(cmd, str), input=data, capture_output=True, timeout=180)
+    for attempt in range(5):
+        r = subprocess.run(cmd, shell=isinstance(cmd, str), input=data, capture_output=True, timeout=180)
+        if not (r.returncode and cmd[0] == ADB and re.search(rb"offline|not found|no devices|closed", r.stderr)):
+            break
+        print("ADB", r.stderr.decode().strip(), "emulator ended:", emulator.poll(), flush=True)
+        if emulator.poll() is not None:
+            print(open("/tmp/emu.log").read()[-3000:], flush=True)
+            break
+        subprocess.run([ADB, "reconnect", "offline"], capture_output=True, timeout=60); time.sleep(8)
     if check and r.returncode:
         raise SystemExit(f"{cmd}: {r.stdout.decode()} {r.stderr.decode()}")
     return r.stdout
@@ -20,7 +28,7 @@ def adb(cmd, **k):
     return sh([ADB, "shell", cmd], **k)
 
 
-emulator = subprocess.Popen([SDK + "/emulator/emulator", "-avd", "p", "-no-window", "-gpu", "swiftshader_indirect", "-no-snapshot", "-no-boot-anim", "-no-audio", "-memory", "4096", "-cores", "4"],
+emulator = subprocess.Popen([SDK + "/emulator/emulator", "-avd", "p", "-no-window", "-gpu", "lavapipe", "-no-snapshot", "-no-boot-anim", "-no-audio", "-memory", "4096", "-cores", "4"],
                  stdout=open("/tmp/emu.log", "w"), stderr=subprocess.STDOUT)
 time.sleep(15)
 print(open("/tmp/emu.log").read()[-3000:], flush=True)
@@ -192,43 +200,41 @@ def live(style):
     print("CRASH", adb("logcat -d -b crash", check=False).decode(errors="replace")[:4000])
 
 
-def gone():
+def gone(size):
     def again():
         adb("input keyevent 3"); time.sleep(1); start(2)
-    def fresh(size, *which):
+    def fresh(*which):
         adb(f"am force-stop {APP}"); adb(f"rm -rf {FOLDER}/*")
         for i in which:
             for e in ("m4a", "txt"): put(f"/tmp/notes/{names[i]}.{e}", f"{names[i]}.{e}")
         prefs("jotter_welcome", '<boolean name="done" value="true" />')
         prefs("jotter_settings", '<string name="look">' + ("modern" if size == "phone-modern" else "classic") + '</string><string name="theme">dark</string><int name="levels" value="2" />')
         start(6)
-    for size in ("phone", "phone-modern", "tablet"):
-        if size == "tablet":
-            adb("wm size 1280x800"); adb("wm density 160"); time.sleep(4)
-        fresh(size, 0, 1, 2)
-        tap(NOTES[0][2]); shot(f"g-{size}-1-open")
-        new = names[0].replace(NOTES[0][2], "Hochbeet und Bank")
-        for e in ("m4a", "txt"): adb(f"mv '{FOLDER}/{names[0]}.{e}' '{FOLDER}/{new}.{e}'")
-        again(); print("RENAMED", size, page()); shot(f"g-{size}-2-renamed")
-        adb(f"echo 'Neuer Text von einem anderen Gerät.' > '{FOLDER}/{new}.txt'")
-        again(); print("TEXT", size, page())
-        adb(f"rm '{FOLDER}/{new}.m4a' '{FOLDER}/{new}.txt'")
-        again(); shot(f"g-{size}-3-gone"); print("GONE", size, page())
-        time.sleep(6)
-        tap(NOTES[1][2]); tap("Transkript"); adb("input text Getippt"); time.sleep(1); adb("input keyevent 111")
-        print("TYPED", size, page())
-        adb(f"rm '{FOLDER}/{names[1]}.m4a' '{FOLDER}/{names[1]}.txt'")
-        again(); shot(f"g-{size}-4-typed"); print("TYPED GONE", size, page())
-        time.sleep(8)
-        # The last one: the folder is empty then.
-        tap(NOTES[2][2]); adb(f"rm '{FOLDER}/{names[2]}.m4a' '{FOLDER}/{names[2]}.txt'")
-        again(); print("LAST GONE", size, page())
-        # Under the settings page it was left for.
+    if size == "tablet":
+        adb("wm size 1280x800"); adb("wm density 160"); time.sleep(4)
+    fresh(0, 1, 2)
+    tap(NOTES[0][2]); shot(f"g-{size}-1-open")
+    new = names[0].replace(NOTES[0][2], "Hochbeet und Bank")
+    for e in ("m4a", "txt"): adb(f"mv '{FOLDER}/{names[0]}.{e}' '{FOLDER}/{new}.{e}'")
+    again(); print("RENAMED", size, page()); shot(f"g-{size}-2-renamed")
+    adb(f"echo 'Neuer Text von einem anderen Gerät.' > '{FOLDER}/{new}.txt'")
+    again(); print("TEXT", size, page())
+    adb(f"rm '{FOLDER}/{new}.m4a' '{FOLDER}/{new}.txt'")
+    again(); shot(f"g-{size}-3-gone"); print("GONE", size, page())
+    time.sleep(6)
+    tap(NOTES[1][2]); tap("Transkript"); adb("input text Getippt"); time.sleep(1); adb("input keyevent 111")
+    print("TYPED", size, page())
+    adb(f"rm '{FOLDER}/{names[1]}.m4a' '{FOLDER}/{names[1]}.txt'")
+    again(); shot(f"g-{size}-4-typed"); print("TYPED GONE", size, page())
+    time.sleep(8)
+    # The last one: the folder is empty then.
+    tap(NOTES[2][2]); adb(f"rm '{FOLDER}/{names[2]}.m4a' '{FOLDER}/{names[2]}.txt'")
+    again(); print("LAST GONE", size, page())
     print("CRASH", adb("logcat -d -b crash", check=False).decode(errors="replace")[:4000])
 
 
 try:
-    live(sys.argv[1][5:]) if sys.argv[1].startswith("live") else gone()
+    live(sys.argv[1][5:]) if sys.argv[1].startswith("live") else gone(sys.argv[1][5:])
 finally:
     for f in sorted(os.listdir(OUT)):
         p = f"{OUT}/{f}"

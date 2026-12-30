@@ -48,7 +48,7 @@ class SafLocalFolder(private val context: Context, private val store: NoteStore,
         val tmp = File.createTempFile("drive-", ".part", context.cacheDir)
         try {
             tmp.outputStream().use(writer)
-            store.put(name, mime, tmp)
+            store.put(name, tmp)
         } finally {
             tmp.delete()
             changed()

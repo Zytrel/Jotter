@@ -1074,6 +1074,18 @@ public class MainPresenterTests : IDisposable
         Assert.Equal([Milk, Dentist], view.Notes);
     });
 
+    [Fact] public void A_long_recording_arriving_while_the_filter_is_on_is_measured_and_shown() => ui.Run(async () =>
+    {
+        var p = await StartAsync();
+        view.LongOnly = true;
+        p.ApplyFilter(keepOpen: false);
+        platform.Player.Length = TimeSpan.FromMinutes(3);
+        Note(Milk);
+        await p.RefreshNowAsync();
+        await TestUi.Until(() => view.Notes.Contains(Milk), "the long recording appears without clearing the filter");
+        Assert.False(view.NothingFound);
+    });
+
     [Fact] public void The_filter_for_long_recordings_goes_with_the_others() => ui.Run(async () =>
     {
         Note(Dentist); Note(Milk);

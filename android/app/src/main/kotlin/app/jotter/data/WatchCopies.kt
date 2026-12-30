@@ -77,7 +77,9 @@ class WatchCopies(private val context: Context) {
     fun deleted(folder: String, name: String) = change({ it.inFolder(folder) && it.name == name }) { it.copy(deleted = System.currentTimeMillis()) }
 
     /** The recording came back from "Recently deleted" before the watch was told: nothing is deleted there. */
-    fun restored(folder: String, name: String) = change({ it.wasDeletedAs(folder, name) }) { it.copy(deleted = 0, stamp = "", textStamp = "") }
+    fun restored(folder: String, name: String, restoredName: String) = change({ it.wasDeletedAs(folder, name) }) {
+        it.copy(name = restoredName, deleted = 0, stamp = "", textStamp = "")
+    }
 
     /**
      * The deleted recording's file is here again and is what the watch has ([WatchCopy.isBack]): its entry goes on, and the
@@ -101,8 +103,8 @@ class WatchCopies(private val context: Context) {
         else it
     }
 
-    /** The recordings were moved to another folder under their names. */
-    fun folderMoved(from: String, to: String) = change({ it.folder == from }) { it.copy(folder = to, stamp = "", textStamp = "") }
+    /** The recordings were moved to another folder under their names, except those in [left]: that name is another recording there. */
+    fun folderMoved(from: String, to: String, left: Set<String>) = change({ it.folder == from && it.name !in left }) { it.copy(folder = to, stamp = "", textStamp = "") }
 
     /** The file [key] is not the one an entry without a folder came from. */
     fun missed(id: String, key: String) = update(id) { it.copy(miss = key) }
