@@ -28,6 +28,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows and Android: "Remove noise" turns down hiss, hum and fans in a recording, by hand in the open note or for all new recordings. Restore brings the original back. By Fabloan.
 - Windows and Android: a deleted recording can be brought back with "Undo" for a few seconds. By Fabloan.
 - Android: the list widget can show the filters for unread, starred and long recordings and a button that adds audio files. Both are off by default and can be switched on in the settings of the widget.
+- Windows: in the list, a gold ring turns at the recording that is being processed; the ones that wait have a clock, also when finished notes are transcribed again.
 - Windows: "Benchmark…" (Settings > Transcription) shows how fast each downloaded speech model is on this PC, on the graphics card and on the CPU, and which ones are too big for the card.
 - Windows: Whisper Large v3 can be chosen as the local speech model, for graphics cards from 6 GB.
 - Windows: "Retranscribe with a stronger model" (Settings > Transcription) transcribes recordings again whose transcript is from a weaker model or an online service. Edited transcripts and titles stay. Off by default.

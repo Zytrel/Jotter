@@ -16,7 +16,7 @@ public static class NoteRows
     /// <summary>Set by the presenter: is this note starred?</summary>
     public static Func<string, bool> IsStarred { get; set; } = _ => false;
 
-    /// <summary>Set by the presenter: the notes that wait to be processed or failed (name without extension).</summary>
+    /// <summary>Set by the presenter: the notes that wait to be processed, failed or are being worked on (name without extension).</summary>
     public static IReadOnlyDictionary<string, NoteStatus> Statuses { get; set; } = new Dictionary<string, NoteStatus>();
 
     /// <summary>Lengths of the recordings, filled in the background by the presenter (name without extension).</summary>
@@ -39,7 +39,7 @@ public static class NoteRows
 
     /// <summary>The tooltip of the status mark; null for a note without one.</summary>
     public static string? StatusTip(string name) =>
-        Statuses.TryGetValue(name, out var status) ? Strings.Get(status == NoteStatus.Failed ? "StatusFailed" : "StatusWaiting") : null;
+        Statuses.TryGetValue(name, out var status) ? Strings.Get(status switch { NoteStatus.Failed => "StatusFailed", NoteStatus.Working => "StatusWorking", _ => "StatusWaiting" }) : null;
 
     /// <summary>"19:12 · 0:24"; notes from before yesterday start with their date. Empty for names without a date part.</summary>
     public static string SubLine(string name)

@@ -2378,6 +2378,68 @@ public class MainPresenterTests : IDisposable
         Assert.Equal(0, platform.HelperStarts);   // so nothing is downloaded either
     });
 
+    // ---- The marks in the list: being worked on, waiting ----
+
+    static NoteStatus? Mark(string name) => NoteRows.Statuses.TryGetValue(name, out var s) ? s : null;
+
+    [Fact] public void The_list_marks_the_recording_in_hand_and_those_that_wait() => ui.Run(async () =>
+    {
+        const string first = "2026-12-05 0900", second = "2026-12-05 0910";
+        Note(Dentist, "Call the dentist."); Note(first, transcript: null); Note(second, transcript: null);
+        settings.AutoTranscribe = true;
+        var speaker = new Speaker();
+        platform.Helper = speaker.Start;
+        var run = Create().LoadedAsync();
+        await speaker.Hears(1);
+        var (now, next) = Mark(first) == NoteStatus.Working ? (first, second) : (second, first);
+        Assert.Equal((NoteStatus.Working, NoteStatus.Waiting, null), (Mark(now), Mark(next), Mark(Dentist)));
+        Assert.Equal(Strings.Get("StatusWorking"), NoteRows.StatusTip(now));
+        Assert.Equal(Strings.Get("StatusWaiting"), NoteRows.StatusTip(next));
+
+        var drawn = view.RowsRedrawn;
+        speaker.Finish("Buy milk on the way home.");
+        await speaker.Hears(2);
+        Assert.Equal(NoteStatus.Working, Mark(next));
+        Assert.Single(NoteRows.Statuses);
+        Assert.True(view.RowsRedrawn > drawn);
+        speaker.Finish("Water the garden tonight.");
+        await run;
+        Assert.Empty(NoteRows.Statuses);
+    });
+
+    [Fact] public void Finished_notes_that_are_transcribed_again_are_marked_too() => ui.Run(async () =>
+    {
+        const string first = "2026-12-03 0510 - One", second = "2026-12-03 0511 - Two";
+        WeakNote(first, "Call the dentist."); WeakNote(second, "Buy milk.");
+        var texts = new List<TaskCompletionSource<string>>();
+        platform.Helper = () => TurboHears(() => { texts.Add(new()); return texts[^1].Task; });
+        var run = Create().LoadedAsync();
+        await TestUi.Until(() => texts.Count == 1, "the first note is transcribed again");
+        Assert.Equal([NoteStatus.Waiting, NoteStatus.Working], new[] { Mark(first), Mark(second) }.OfType<NoteStatus>().Order());
+        texts[0].SetResult("Call the dentist and ask for a time on Monday.");
+        await TestUi.Until(() => texts.Count == 2, "the second note is transcribed again");
+        Assert.Equal(NoteStatus.Working, Assert.Single(NoteRows.Statuses).Value);
+        texts[1].SetResult("Buy milk and bread.");
+        await run;
+        await TestUi.Until(() => NoteRows.Statuses.Count == 0, "no note is marked any more");
+    });
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void A_click_on_Retranscribe_marks_the_note_until_it_is_done_or_cancelled(bool cancel) => ui.Run(async () =>
+    {
+        Note(Dentist, "Call the dentist."); Note(Milk);
+        var speaker = new Speaker();
+        platform.Helper = speaker.Start;
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        Assert.Empty(NoteRows.Statuses);
+        await p.RetranscribeSelectedAsync();
+        await speaker.Hears(1);
+        Assert.Equal((Dentist, NoteStatus.Working), (Assert.Single(NoteRows.Statuses).Key, Mark(Dentist)));
+        if (cancel) p.Cancel(); else speaker.Finish("Call the dentist on Monday.");
+        await TestUi.Until(() => NoteRows.Statuses.Count == 0, "no note is marked any more");
+    });
+
     // ---- The transcript in the making ----
 
     /// <summary>A model helper that hands over its text piece by piece, as the test says, and then the whole of it.</summary>

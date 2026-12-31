@@ -588,6 +588,7 @@
               Visibility="{Binding Converter={x:Static local:NoteRow.StatusVisibility}}" ToolTip="{Binding Converter={x:Static local:NoteRow.StatusTip}}">
           <Path Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                 Data="M12,2 A10,10 0 1 1 11.99,2 Z M12,6.5 L12,12 L15.5,14" Visibility="{Binding Converter={x:Static local:NoteRow.Waiting}}"/>
+          <local:WorkingRing Brush="{DynamicResource Gold}" Visibility="{Binding Converter={x:Static local:NoteRow.Working}}"/>
           <Path Stretch="Uniform" Fill="{DynamicResource Danger}" Data="F0 M1,21 L12,2 L23,21 Z M11,10 H13 V14 H11 Z M11,16 H13 V18 H11 Z"
                 Visibility="{Binding Converter={x:Static local:NoteRow.Failed}}"/>
         </Grid>
@@ -756,13 +757,14 @@
                   <Button Grid.Column="3" Style="{StaticResource RowDeleteButton}" local:RowBin.FollowsRow="True" Click="RowDelete_Click"
                           ToolTip="{Binding Converter={x:Static local:NoteRow.DeleteTip}}"
                           AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.DeleteTip}}"/>
-                  <!-- Only what needs attention: a clock while waiting, a warning sign after a failure. After the star and the bin. -->
+                  <!-- A turning ring while the note is worked on, a clock while it waits, a warning sign after a failure. After the star and the bin. -->
                   <Grid Grid.Column="4" Width="16" Height="16" Margin="10,0,0,0" VerticalAlignment="Center" Background="Transparent"
                         Visibility="{Binding Converter={x:Static local:NoteRow.StatusVisibility}}"
                         ToolTip="{Binding Converter={x:Static local:NoteRow.StatusTip}}">
                     <Path Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                           Data="M12,2 A10,10 0 1 1 11.99,2 Z M12,6.5 L12,12 L15.5,14"
                           Visibility="{Binding Converter={x:Static local:NoteRow.Waiting}}"/>
+                    <local:WorkingRing Brush="{DynamicResource Gold}" Visibility="{Binding Converter={x:Static local:NoteRow.Working}}"/>
                     <Path Stretch="Uniform" Fill="{DynamicResource Danger}" Data="F0 M1,21 L12,2 L23,21 Z M11,10 H13 V14 H11 Z M11,16 H13 V18 H11 Z"
                           Visibility="{Binding Converter={x:Static local:NoteRow.Failed}}"/>
                   </Grid>

@@ -283,6 +283,7 @@ public sealed partial class MainPresenter
         if (scanning && !await ReadyForActionAsync() || name != Selected || dir != folder || audioEdit != edit) return;
         scanning = true;
         trayWork = action switch { AudioAction.Normalize => "TrayNormalize", AudioAction.Trim => "TrayTrim", AudioAction.Declick => "TrayDeclick", AudioAction.Denoise => "TrayDenoise", _ => "TrayRestore" };
+        WorkOn(path);
         StopPlayback();
         view.AudioActionsEnabled = false;
         view.CanPlay = false;

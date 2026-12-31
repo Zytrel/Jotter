@@ -28,6 +28,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows und Android: „Rauschen entfernen“ dämpft Rauschen, Brummen und Lüfter in einer Aufnahme, von Hand in der geöffneten Notiz oder bei allen neuen Aufnahmen. Wiederherstellen holt das Original zurück. Von Fabloan.
 - Windows und Android: Eine gelöschte Aufnahme lässt sich einige Sekunden lang mit „Rückgängig“ zurückholen. Von Fabloan.
 - Android: Das Listen-Widget kann die Filter für ungelesene, markierte und lange Aufnahmen und einen Knopf zum Hinzufügen von Audiodateien zeigen. Beides ist standardmäßig aus und lässt sich in den Einstellungen des Widgets einschalten.
+- Windows: In der Liste dreht sich ein goldener Ring an der Aufnahme, die gerade verarbeitet wird; wartende haben eine Uhr, auch wenn fertige Notizen neu transkribiert werden.
 - Windows: „Benchmark…“ (Einstellungen > Transkription) zeigt, wie schnell jedes geladene Sprachmodell auf diesem PC ist, auf der Grafikkarte und auf der CPU, und welche für die Karte zu groß sind.
 - Windows: Als lokales Sprachmodell lässt sich Whisper Large v3 wählen, für Grafikkarten ab 6 GB.
 - Windows: „Mit einem stärkeren Modell neu transkribieren“ (Einstellungen > Transkription) transkribiert Aufnahmen neu, deren Transkript von einem schwächeren Modell oder einem Online-Dienst stammt. Bearbeitete Transkripte und Titel bleiben. Standardmäßig aus.

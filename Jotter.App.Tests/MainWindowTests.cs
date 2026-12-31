@@ -1124,6 +1124,62 @@ public class MainWindowTests(WpfApp app)
         Assert.Equal(text, s.Text((string)w.NotesList.SelectedItem));
     }, 120);
 
+    [Theory, InlineData("classic"), InlineData("modern")]
+    public void A_ring_turns_at_the_note_in_hand_where_the_clock_of_a_waiting_one_is(string look) => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Settings.Look = look; Theme.Apply("dark", look);
+        const string first = "2026-12-05 0900", second = "2026-12-05 0910";
+        s.Note(Dentist); s.Note(first, transcript: null); s.Note(second, transcript: null);
+        s.Settings.AutoTranscribe = true;
+        var texts = new List<TaskCompletionSource<HostMessage>>();
+        s.Platform.Helper = () => new HostedModelTests.FakeHost((_, _, _) => { texts.Add(new()); return texts[^1].Task; });
+        var w = await s.Start();
+        await Ui.Until(() => texts.Count == 1, "the first recording is being transcribed", 30);
+        await Ui.Settle();
+        var (now, next) = NoteRows.Is(first, NoteStatus.Working) ? (first, second) : (second, first);
+
+        WorkingRing Ring(string name) => Ui.All<WorkingRing>(s.Row(name)).Single();
+        Point Place(string name)
+        {
+            var mark = (FrameworkElement)System.Windows.Media.VisualTreeHelper.GetParent(Ring(name));
+            Assert.Equal((16.0, 16.0), (mark.ActualWidth, mark.ActualHeight));
+            return mark.TranslatePoint(new Point(), s.Row(name));
+        }
+        Assert.True(Ring(now).IsVisible);
+        Assert.False(Ring(next).IsVisible || Ring(Dentist).IsVisible);
+        Assert.Equal(SystemParameters.ClientAreaAnimation, Ring(now).Turns);
+        Assert.False(Ring(next).Turns);
+        Assert.Equal(Place(next), Place(now));
+        Assert.Equal(s.Row(next).ActualHeight, s.Row(now).ActualHeight);
+
+        var shots = Environment.GetEnvironmentVariable("JOTTER_UITEST_SHOTS") is { Length: > 0 } dir ? dir : Path.Combine(app.Root, "screenshots");
+        Directory.CreateDirectory(shots);
+        foreach (var theme in new[] { "light", "dark" })
+        {
+            Theme.Apply(theme, look);
+            await Ui.Settle();
+            Shot(w, (FrameworkElement)w.Content, Path.Combine(shots, $"working-{look}-{theme}.png"));
+        }
+
+        // Drawing the list again leaves the same ring in place.
+        var (ring, height) = (Ring(now), s.Row(now).ActualHeight);
+        ((IMainView)w).RefreshRows();
+        await Ui.Settle();
+        Assert.Same(ring, Ring(now));
+        Assert.True(ring.IsVisible);
+
+        texts[0].SetResult(new HostMessage { Op = "result", Text = "Buy milk on the way home.", Model = nameof(SpeechModel.Small) });
+        await Ui.Until(() => texts.Count == 2, "the second recording is being transcribed", 30);
+        await Ui.Settle();
+        Assert.True(Ring(next).IsVisible);
+        Assert.Equal(height, s.Row(next).ActualHeight);
+        texts[1].SetResult(new HostMessage { Op = "result", Text = "Water the garden tonight.", Model = nameof(SpeechModel.Small) });
+        await Ui.Until(() => NoteRows.Statuses.Count == 0, "both are done", 30);
+        await Ui.Settle();
+        Assert.DoesNotContain(Ui.All<WorkingRing>(w.NotesList), r => r.IsVisible || r.Turns);
+    }, 120);
+
     [Fact] public void Cancel_stops_a_run_and_leaves_the_recording_as_it_was() => app.Run(async () =>
     {
         using var s = new Session(app);

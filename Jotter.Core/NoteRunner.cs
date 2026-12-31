@@ -1,7 +1,7 @@
 namespace Jotter.Core;
 
-/// <summary>Where a recording that a scan still has to handle stands; finished ones have no entry.</summary>
-public enum NoteStatus { Waiting, Failed }
+/// <summary>Where a recording that still has to be handled stands; finished ones have no entry.</summary>
+public enum NoteStatus { Waiting, Failed, Working }
 
 /// <summary>What one scan of the folder found to do: new recordings, named ones without transcript, and transcript-only notes.</summary>
 public sealed class ScanPlan
