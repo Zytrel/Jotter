@@ -66,6 +66,19 @@ class AppThemeTest {
         assertEquals(AppColors.LIGHT_PAGE, AppTheme.custom(AppTheme.SYSTEM, none, systemDark = false).page)
         for (theme in AppTheme.ALL) assertEquals(own, AppTheme.custom(theme, own, systemDark = true))
     }
+
+    @Test
+    fun `colors of Custom count as picked when they are those of no theme`() {
+        assertTrue(AppTheme.picked(own))
+        assertFalse(AppTheme.picked(AppColors()))
+        for (theme in AppTheme.ALL - AppTheme.CUSTOM) for (dark in listOf(true, false)) {
+            val start = AppTheme.custom(theme, AppColors(), dark)
+            assertFalse(AppTheme.picked(start), theme)
+            assertTrue(AppTheme.picked(start.copy(primary = own.primary)), theme)
+            assertTrue(AppTheme.picked(start.copy(secondary = own.secondary)), theme)
+            assertTrue(AppTheme.picked(start.copy(background = own.background)), theme)
+        }
+    }
 }
 
 class PanesTest {

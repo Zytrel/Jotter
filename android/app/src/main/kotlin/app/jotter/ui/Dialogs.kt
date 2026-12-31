@@ -76,3 +76,15 @@ fun DocsOffDialog(onDismiss: () -> Unit, onOff: (trash: Boolean) -> Unit) {
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
+
+/** "Custom" is chosen and has colors from before: shall those of the theme called [theme] take their place? Dismissing keeps that theme on. */
+@Composable
+fun ReplaceColorsDialog(theme: String, onDismiss: () -> Unit, onCustom: (replace: Boolean) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.replace_colors)) },
+        text = { Text(stringResource(R.string.replace_colors_text, theme)) },
+        confirmButton = { TextButton(onClick = { onDismiss(); onCustom(true) }) { Text(stringResource(R.string.replace_colors_yes)) } },
+        dismissButton = { TextButton(onClick = { onDismiss(); onCustom(false) }) { Text(stringResource(R.string.replace_colors_no)) } },
+    )
+}

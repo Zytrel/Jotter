@@ -53,6 +53,10 @@ private val Themes = listOf(
     AppTheme.SAGE to R.string.theme_sage, AppTheme.CUSTOM to R.string.theme_custom,
 )
 
+/** What [theme] is called on screen. */
+@Composable
+internal fun themeName(theme: String) = stringResource(Themes.first { it.first == theme }.second)
+
 /** The chosen one has a rim in its own color. */
 @Composable
 private fun ThemeTile(theme: String, name: String, selected: Boolean, own: AppColors, modifier: Modifier, onSelect: () -> Unit) {
