@@ -147,7 +147,7 @@ def awake():
 def doze():
     adb("dumpsys battery unplug"); adb("input keyevent 223"); time.sleep(3); say("doze", adb("dumpsys deviceidle force-idle", check=False).decode().strip())
 GROUPS = {'a': ['watch, app minimized', 'watch, app dead', 'widget, app dead', 'watch, minimized, doze'], 'b': ['watch, dead, doze', 'widget, dead, doze', 'watch, dead, doze, bucket rare', 'watch, dead, battery saver'], 'c': ['watch, dead, no network, then network', 'widget, dead, no network, then network']}
-def case(name, prepare, record, limit=60, during=None):
+def case(name, prepare, record, limit=110, during=None):
     if name not in GROUPS[sys.argv[2]]: return
     awake(); adb(f"am force-stop {APP}"); adb(f"rm -rf {FOLDER}/*"); settings(SET); prefs("jotter_drive", '<boolean name="enabled" value="true" />')
     open_app(); time.sleep(6); home(); time.sleep(3)

@@ -36,13 +36,21 @@ object Trial {
     fun say(what: String) { Log.i("TRIAL", what) }
 
     fun drive(app: Application, store: NoteStore): DriveSyncReport {
-        val online = Connectivity.isOnline(app)
-        val error = runCatching {
-            val c = URL("https://www.google.com/generate_204?" + System.nanoTime()).openConnection() as HttpURLConnection
-            c.useCaches = false; c.connectTimeout = 10_000; c.readTimeout = 10_000
-            try { check(c.responseCode == 204) { "status ${c.responseCode}" } } finally { c.disconnect() }
-        }.exceptionOrNull()
-        say((if (error == null) "UPLOADED" else "FAILED") + " online=$online visible=${AppScreen.visible} files=${store.list().size} ${error ?: ""}")
+        // As long as a transcription and an upload take: the network has to be there all the time.
+        val began = System.currentTimeMillis()
+        var online = false
+        var error: Throwable? = null
+        while (error == null && System.currentTimeMillis() - began < 24_000) {
+            online = Connectivity.isOnline(app)
+            error = runCatching {
+                val c = URL("https://www.google.com/generate_204?" + System.nanoTime()).openConnection() as HttpURLConnection
+                c.useCaches = false; c.connectTimeout = 10_000; c.readTimeout = 10_000
+                c.setRequestProperty("Connection", "close")
+                try { check(c.responseCode == 204) { "status ${c.responseCode}" } } finally { c.disconnect() }
+            }.exceptionOrNull()
+            if (error == null) Thread.sleep(2000)
+        }
+        say((if (error == null) "UPLOADED" else "FAILED") + " online=$online visible=${AppScreen.visible} after=${System.currentTimeMillis() - began} ms files=${store.list().size} ${error ?: ""}")
         if (error != null) throw IOException(error)
         return DriveSyncReport()
     }
