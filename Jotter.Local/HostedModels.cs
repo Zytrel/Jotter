@@ -8,8 +8,6 @@ public interface IHostLink : IDisposable
 {
     Stream ToHost { get; }
     Stream FromHost { get; }
-    /// <summary>Ends the process. Disposing does the same.</summary>
-    void Kill();
 }
 
 /// <param name="cpuOnly">The helper must not touch the graphics card.</param>

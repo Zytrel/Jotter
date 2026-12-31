@@ -16,9 +16,6 @@ public sealed class NAudioPlayer : IAudioPlayer
 
     public IAudioPlayback Open(string path, double speed) => new Playback(path, speed);
 
-    /// <summary>The loudness of a recording in slices (0 … 1) for the waveform; see <see cref="AudioTools.Analyze"/>.</summary>
-    public static float[]? Peaks(string path, int slices, Func<bool> cancelled) => AudioTools.Analyze(path, slices, cancelled)?.Peaks;
-
     sealed class Playback : IAudioPlayback
     {
         readonly MediaFoundationReader reader;

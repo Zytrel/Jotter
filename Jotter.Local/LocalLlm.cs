@@ -34,8 +34,6 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
 
     readonly int gpuLayers;
     int loadedLayers;   // 0 also when the card was too full at loading time
-    /// <summary>False: the model was asked to stay on the CPU, because the card is needed for the speech model.</summary>
-    public bool UsesGpu => gpuLayers > 0;
     /// <summary>
     /// The loaded model was given to the graphics card: false before loading, when the card was too full, and when the loaded
     /// native library is the CPU one (it is the fallback when the graphics card runtime cannot be loaded).
@@ -175,9 +173,6 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
     /// <summary>The instructions of one kind of request as the model reads them, and the model's memory after reading them.</summary>
     sealed record Instructions(LLamaToken[] Tokens) { public LLamaContext.SequenceState? State; }
 
-    /// <summary>How many tokens of the last request were not read again, for the log and the tests.</summary>
-    public int LastReused { get; private set; }
-
     string Infer(string system, string user, int maxTokens, CancellationToken ct)
     {
         var head = Head(system).Tokens;
@@ -189,7 +184,6 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
             var same = 0;
             while (same < read.Count && same < tokens.Length - 1 && read[same] == tokens[same]) same++;
             if (same < head.Length) same = Begin(system, batch, same, ct);   // other instructions than last time
-            else LastReused = same;
             Forget(same);
             Read(batch, tokens, same, logitsLast: true, ct);
 
@@ -236,10 +230,9 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
     int Begin(string system, LLamaBatch batch, int same, CancellationToken ct)
     {
         var start = Head(system);
-        if (Restore(start)) LastReused = start.Tokens.Length;
-        else
+        if (!Restore(start))
         {
-            LastReused = same = Math.Min(same, read.Count);   // a failed restore leaves the context empty
+            same = Math.Min(same, read.Count);   // a failed restore leaves the context empty
             Forget(same);
             try { Read(batch, start.Tokens, same, logitsLast: false, ct); }
             catch

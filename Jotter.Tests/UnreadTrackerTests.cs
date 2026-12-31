@@ -13,7 +13,7 @@ public class UnreadTrackerTests : IDisposable
     {
         var t = new UnreadTracker(StateFile);
         t.Sync("A", ["n1", "n2"]);
-        Assert.False(t.Any);
+        Assert.Equal(0, t.Count);
     }
 
     [Fact]
@@ -33,7 +33,7 @@ public class UnreadTrackerTests : IDisposable
 
         var third = new UnreadTracker(StateFile);
         third.Sync("A", ["n1", "n2"]);
-        Assert.False(third.Any);
+        Assert.Equal(0, third.Count);
     }
 
     [Fact]
@@ -86,9 +86,9 @@ public class UnreadTrackerTests : IDisposable
         t.Sync("A", ["n1"]);
         t.Sync("A", ["n1", "n2"]);
         t.Sync("A", ["n1"]);
-        Assert.False(t.Any);
+        Assert.Equal(0, t.Count);
         t.Sync("B", ["x", "y"]);
-        Assert.False(t.Any);
+        Assert.Equal(0, t.Count);
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public class UnreadTrackerTests : IDisposable
         File.WriteAllText(StateFile, "{ not json");
         var t = new UnreadTracker(StateFile);
         t.Sync("A", ["n1"]);
-        Assert.False(t.Any);
+        Assert.Equal(0, t.Count);
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public class UnreadTrackerTests : IDisposable
         Assert.True(t.ApplyRead(["n2", "n3"]));   // n3 is not here yet (still downloading)
         Assert.False(t.IsUnread("n2"));
         t.Sync("A", ["n1", "n2", "n3"]);
-        Assert.False(t.Any);
+        Assert.Equal(0, t.Count);
         Assert.False(t.ApplyRead(["n2"]));
     }
 

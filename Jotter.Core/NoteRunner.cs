@@ -73,7 +73,6 @@ public static class NoteRunner
         ScanPlan plan, NoteProcessor processor, NoSpeechMemory noSpeech, NoSpeechMemory failedFiles,
         Func<bool> shouldStop, CancellationToken ct,
         Action<int, int, string>? onStart = null,        // (1-based index, total, path)
-        Action<string>? onNewProcessed = null,           // a new recording was processed completely
         Action<Exception>? onError = null,
         Action? afterEach = null,
         bool collect = false,
@@ -152,13 +151,13 @@ public static class NoteRunner
                     // Heard in an earlier run that ended before the title: the speech model is not needed for it again.
                     Log.Info("Using the transcript an earlier run made of " + path);
                     if (collect) heard[path] = waiting;
-                    else { await Task.Run(() => processor.FinishAsync(waiting, ct)); kept.Remove(path); onNewProcessed?.Invoke(path); }
+                    else { await Task.Run(() => processor.FinishAsync(waiting, ct)); kept.Remove(path); }
                 }
-                else if (!collect) { await Task.Run(() => processor.ProcessAsync(path, ct)); onNewProcessed?.Invoke(path); }
+                else if (!collect) await Task.Run(() => processor.ProcessAsync(path, ct));
                 else
                 {
                     var h = await Task.Run(() => processor.HearAsync(path, ct));
-                    if (h.Done != null) onNewProcessed?.Invoke(path); else { heard[path] = h; kept?.Add(h); }
+                    if (h.Done == null) { heard[path] = h; kept?.Add(h); }
                 }
             });
             if (!go) { ended = true; break; }
@@ -178,7 +177,6 @@ public static class NoteRunner
                 await Task.Run(() => processor.FinishAsync(heard[path], ct));
                 heard.Remove(path);
                 kept?.Remove(path);
-                onNewProcessed?.Invoke(path);
             });
             if (!go) break;
         }

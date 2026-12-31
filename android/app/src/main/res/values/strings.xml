@@ -21,7 +21,6 @@
     <string name="save">Save</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
-    <string name="folder_not_set">Not set</string>
     <string name="key_rejected">%1$s rejected this key.</string>
     <string name="cloud_section">Cloud service</string>
     <string name="cloud_transcription">Transcription</string>
@@ -229,10 +228,7 @@
     <string name="bit_rate">Bitrate</string>
     <string name="quality_detail">About %1$d MB per hour</string>
     <string name="quality_hint">The level sets both values below; adjust either one and it shows Custom. Medium is plenty for speech, High suits music, Low saves space and uploads faster.</string>
-    <string name="settings_files">Files</string>
-    <string name="settings_files_summary">Folder, file names, recently deleted, backups</string>
     <string name="settings_cloud">Transcription Cloud Service</string>
-    <string name="settings_cloud_summary">Provider, API key, models, language, titles</string>
     <string name="settings_ui">UI Theme</string>
     <string name="settings_ui_summary">Theme, colors, style</string>
     <string name="settings_advanced">Advanced and troubleshooting</string>
@@ -509,7 +505,6 @@
     <string name="settings_other">Other</string>
     <string name="settings_deleting">Deleting</string>
     <string name="settings_media_backups">Media and backups</string>
-    <string name="settings_titles">Titles</string>
     <string name="speech_model">Speech model</string>
     <string name="off">Off</string>
     <string name="filter_starred">Starred</string>

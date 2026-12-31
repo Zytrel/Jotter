@@ -109,6 +109,8 @@ import app.jotter.UiState
 import app.jotter.audio.RingerGuard
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.jotter.KeyState
 import app.jotter.update.AppUpdater
 import app.jotter.core.CloudUse
@@ -575,7 +577,11 @@ private fun PreviewLanguage(setting: String, onSelect: (String) -> Unit) {
     val tag = remember(setting) { LivePreview.languageTag(context, setting) }
     val pack by LanguagePack.pack.collectAsState()
     // Again and again: a pack that Android loads by itself, or that was loaded in its settings, arrives without a word.
-    LaunchedEffect(tag) { while (true) { LanguagePack.check(context, tag); delay(5000) } }
+    // Only while the page is on screen: each look starts Android's recognizer.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(tag, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { LanguagePack.check(context, tag); delay(5000) } }
+    }
     pack?.takeIf { it.tag == tag }?.let { LanguagePackLine(it) }
 }
 

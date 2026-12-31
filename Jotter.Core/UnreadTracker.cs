@@ -30,7 +30,6 @@ public sealed class UnreadTracker
     public static string DefaultPath => Path.Combine(Path.GetDirectoryName(Settings.PathOnDisk)!, "unread.json");
 
     public bool IsUnread(string name) => unread.Contains(name);
-    public bool Any => unread.Count > 0;
     public int Count => unread.Count;
 
     /// <summary>Is a note still unread that came since the last <see cref="SeenAll"/> (the light of the tray icon)? After a start, every unread note counts.</summary>

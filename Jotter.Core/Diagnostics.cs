@@ -49,7 +49,7 @@ public delegate Task<bool> ModelRepairPrompt(string modelPath, string reason);
 /// <summary>Fetches a model file that is not there yet (<see cref="ModelDownloader.EnsureAsync"/>).</summary>
 public delegate Task ModelDownload(string url, string path, ProgressKind kind, CancellationToken ct);
 
-public enum ProgressKind { DownloadingWhisper, DownloadingLlm, LoadingModel, LoadingLlm, Transcribing, Normalizing, Correcting, Titling, Renaming }
+public enum ProgressKind { DownloadingWhisper, DownloadingLlm, LoadingModel, LoadingLlm, Transcribing, Normalizing, Correcting, Titling }
 
 /// <summary>Current processing phase; <see cref="Percent"/> is -1 when unknown. The UI turns it into a localized text.</summary>
 public record ProgressInfo(ProgressKind Kind, int Percent = -1);

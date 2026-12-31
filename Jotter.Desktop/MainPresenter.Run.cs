@@ -653,9 +653,9 @@ public sealed partial class MainPresenter
     {
         if (scanning) { SetStatus(Strings.Get("Busy")); return; }
         if (!SaveTranscript()) return;
+        runCts = new CancellationTokenSource();   // first, as in ScanAndProcessAsync
         scanning = true;
         trayWork = "TrayRetitle";
-        runCts = new CancellationTokenSource();
         StatusKey = "Working"; SetStatus("");
         string? renamedTo = null; string error = "";
         try
@@ -683,10 +683,10 @@ public sealed partial class MainPresenter
     async Task RetranscribeAsync(string name)
     {
         if (scanning) { SetStatus(Strings.Get("Busy")); return; }
-        scanning = true;
         string audio;
-        try { audio = AudioPath(name); } catch { scanning = false; return; }
-        runCts = new CancellationTokenSource();
+        try { audio = AudioPath(name); } catch { return; }
+        runCts = new CancellationTokenSource();   // first, as in ScanAndProcessAsync
+        scanning = true;
         manualRun = true;
         trayWork = "TrayRetranscribe";
         StopPlayback();

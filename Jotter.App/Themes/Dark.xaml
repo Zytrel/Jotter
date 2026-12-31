@@ -18,7 +18,6 @@
   <SolidColorBrush x:Key="Hover" Color="#2F3237"/>
   <SolidColorBrush x:Key="Selected" Color="#332D1F"/>
   <SolidColorBrush x:Key="Danger" Color="#FF8A80"/>
-  <SolidColorBrush x:Key="DangerLine" Color="#5A2E2E"/>
   <SolidColorBrush x:Key="StatusOn" Color="#5CCB7A"/>
   <!-- A status light that is not working right now: plain gray dot. -->
   <SolidColorBrush x:Key="StatusIdle" Color="#6E727A"/>

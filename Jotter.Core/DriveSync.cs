@@ -5,7 +5,7 @@ namespace Jotter.Core;
 /// <param name="Marked">Recordings whose edit status changed on Drive while their audio stayed the same.</param>
 /// <param name="Paired">Transcripts renamed (here and on Drive) to the name of their recording, found by the note id.</param>
 /// <param name="Originals">Untouched originals of recordings edited elsewhere, fetched from Drive into the backup folder (Restore works here then).</param>
-public record DriveSyncReport(int Downloaded, int Uploaded, int Trashed, int Skipped, int RemovedLocally = 0, int Marked = 0, int Paired = 0, int Originals = 0)
+public record DriveSyncReport(int Downloaded, int Uploaded, int Trashed, int RemovedLocally = 0, int Marked = 0, int Paired = 0, int Originals = 0)
 {
     /// <summary>New local files that were left for the next sync (see <see cref="DriveSync.HoldNew"/>).</summary>
     public int Held { get; init; }
@@ -271,7 +271,7 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
 
     async Task<DriveSyncReport> SyncAsync(DriveSyncState state, List<DriveFile> listing, CancellationToken ct)
     {
-        int down = 0, up = 0, trashed = 0, skipped = 0, removed = 0, marked = 0, paired = 0, originals = 0, heldBack = 0;
+        int down = 0, up = 0, trashed = 0, removed = 0, marked = 0, paired = 0, originals = 0, heldBack = 0;
 
         var listed = listing
             .Where(f => !f.IsFolder && !f.IsGoogleDoc && SafeName(f.Name) && IsSupported(f.Name)).ToList();
@@ -776,8 +776,8 @@ public class DriveSync(IDriveApi api, string folderId, string localDir, string? 
 
         await FixDatesAsync(remote, state, ct);
 
-        Log.Info($"Drive sync: {down} downloaded, {up} uploaded, {trashed} moved to trash, {removed} removed here, {skipped} skipped");
-        return new DriveSyncReport(down, up, trashed, skipped, removed, marked, paired, originals) { Held = heldBack };
+        Log.Info($"Drive sync: {down} downloaded, {up} uploaded, {trashed} moved to trash, {removed} removed here");
+        return new DriveSyncReport(down, up, trashed, removed, marked, paired, originals) { Held = heldBack };
     }
 
     /// <summary>
