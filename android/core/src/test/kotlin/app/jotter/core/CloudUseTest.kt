@@ -6,6 +6,14 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CloudUseTest {
+    @Test fun only_the_foreground_run_can_start_a_local_transcription() {
+        assertTrue(SpeechRoute.Phone.canStart(visible = true, cloudOnly = false))
+        assertFalse(SpeechRoute.Phone.canStart(visible = false, cloudOnly = false))
+        assertFalse(SpeechRoute.Phone.canStart(visible = true, cloudOnly = true))
+        assertTrue(SpeechRoute.Cloud.canStart(visible = false, cloudOnly = true))
+        assertFalse(SpeechRoute.Wait.canStart(visible = true, cloudOnly = false))
+    }
+
     private fun use(way: SpeechWay, long: Boolean = false, titles: Boolean = false, provider: ApiProvider = ApiProvider.GROQ, text: ApiProvider = ApiProvider.GEMINI) =
         CloudUse(way, long, titles, provider, text)
 

@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -272,12 +273,17 @@ class AppUpdater private constructor(private val app: Application) {
     /** Hands the app to Android, which checks that it is signed with the same key. The answer comes to [UpdateReceiver]. */
     private suspend fun commit(found: AppUpdate, file: File, asked: Boolean) = withContext(Dispatchers.IO) {
         val manager = app.packageManager
-        val next = manager.getPackageArchiveInfo(file.path, 0)
+        val next = manager.getPackageArchiveInfo(file.path, PackageManager.GET_CONFIGURATIONS)
         val mine = PackageInfoCompat.getLongVersionCode(manager.getPackageInfo(app.packageName, 0))
         // Android would refuse it too, but only after asking the user.
         if (next == null || next.packageName != app.packageName || PackageInfoCompat.getLongVersionCode(next) <= mine) {
             file.delete()
             throw IOException(app.getString(R.string.update_unfit))
+        }
+        val watch = next.reqFeatures.orEmpty().any { it.name == PackageManager.FEATURE_WATCH }
+        if (!found.matchesApk(next.versionName, watch, forWatch = false)) {
+            file.delete()
+            throw IOException(app.getString(R.string.update_wrong_asset))
         }
         abandonSessions()   // what an earlier try left behind
         val installer = manager.packageInstaller

@@ -551,6 +551,7 @@
     <string name="update_installing">Installing. Jotter closes in a moment.</string>
     <string name="update_failed">The update could not be installed: %1$s</string>
     <string name="update_unfit">it does not match the installed app (different signature, or not newer).</string>
+    <string name="update_wrong_asset">the downloaded app is for a different version or device.</string>
     <string name="update_no_space">there is not enough free storage.</string>
     <string name="update_recording">a recording is running.</string>
     <string name="update_unsaved">a changed transcript is not saved yet.</string>

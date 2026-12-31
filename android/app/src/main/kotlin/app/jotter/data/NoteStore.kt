@@ -46,6 +46,7 @@ data class TrashItem(
 
 /** Reads and writes the audio folder through the Storage Access Framework. All calls block: use a background dispatcher. */
 class NoteStore(private val context: Context, val treeUri: String) {
+    val owed by lazy { OwedEdits(context, treeUri) }
     private val resolver = context.contentResolver
     private val root: DocumentFile? = DocumentFile.fromTreeUri(context, Uri.parse(treeUri))
 
@@ -202,6 +203,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
             else !note.audio.renameTo(note.fileName)
         }
         if (!moved) return false
+        owed.renamed(note.fileName, "$newBase.${note.extension}")
         WatchCopies(context).renamed(treeUri, note.fileName, "$newBase.${note.extension}")
         return true
     }

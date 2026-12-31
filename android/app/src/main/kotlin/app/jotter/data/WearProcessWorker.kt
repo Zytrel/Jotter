@@ -55,8 +55,9 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
     }
 
     override suspend fun doWork(): Result {
-        if (AppScreen.visible) {   // the open app's view model picks the recording up (see [received])
-            if (isRetry) _received.tryEmit(Unit)
+        if (AppScreen.visible) {
+            // A Drive download or a delayed run may not have sent a recording event. Hand it to the visible app.
+            _received.tryEmit(Unit)
             return Result.success()
         }
         // The list widgets show the new recording now, not only after its transcription and the Drive sync.
@@ -87,7 +88,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             var notes = store.list()
             // Something else may still be writing into the folder: those recordings wait for the next run.
             val waiting = NoteStore.stillWritten(notes)
-            if (waiting.isNotEmpty()) enqueue(app, needsNetwork = false, delayMs = NoteStore.SETTLE_MS + 500)
+            if (waiting.isNotEmpty()) enqueue(app, delayMs = NoteStore.SETTLE_MS + 500)
             val unread = UnreadTracker(app)
             unread.sync(settings.folderUri, notes.map { it.baseName })
             // With "Delete old recordings" on, what the clean-up takes next is not edited or transcribed first.
@@ -114,9 +115,10 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                     pending = open()
                 }
                 // Those that were recorded meanwhile asked for that run themselves; those the sync just brought did not.
-                if (notes.any { !scope.covers(it.baseName, it.named) }) enqueue(app, needsNetwork = false)
+                if (notes.any { !scope.covers(it.baseName, it.named) }) enqueue(app)
                 if (pending.isNotEmpty() && !Connectivity.isOnline(app)) {
-                    enqueue(app, needsNetwork = true)   // try again as soon as there is a connection
+                    // Never put a network constraint ahead of the next recording in the local inbox queue.
+                    retryLater(app, CloudFailure.Offline, fromRetry = isRetry)
                     pending = emptyList()
                 }
                 if (pending.isNotEmpty()) {
@@ -126,10 +128,10 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                     var changed = false   // a recording got new audio meanwhile: it gets its transcript in the next run
                     for (note in pending) {
                         val why = try {
-                            val outcome = pipeline.process(store, note, allowDeleteWithoutSpeech = !note.named, renameToTitle = !note.named)
+                            val outcome = pipeline.process(store, note, allowDeleteWithoutSpeech = !note.named, renameToTitle = !note.named, cloudOnly = true)
                             if (outcome is Outcome.Renamed && outcome.newBase != outcome.oldBase) unread.rename(outcome.oldBase, outcome.newBase)
                             if (outcome is Outcome.Changed && outcome.open) changed = true
-                            cloudWorks(app)
+                            if (outcome is Outcome.Renamed || outcome == Outcome.DeletedNoSpeech) cloudWorks(app)
                             null
                         } catch (e: CancellationException) {
                             throw e
@@ -143,7 +145,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                         if (outage.endsRun(why)) break   // the service cannot be reached: the others wait for the retry
                     }
                     failure?.let { retryLater(app, it, fromRetry = isRetry) }
-                    if (changed) enqueue(app, needsNetwork = false)
+                    if (changed) enqueue(app)
                     unread.sync(settings.folderUri, store.list().map { it.baseName })
                 }
             }
@@ -152,7 +154,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             if (drive.enabled && !looked) {
                 val report = drive.sync(store, settings.trash, settings.keepsOriginalsInDrive)
                 // A new recording may be among what the sync brought: it gets a run of its own.
-                if ((report?.downloaded ?: 0) > 0 && settings.cloud.cloudSpeech) enqueue(app, needsNetwork = false)
+                if ((report?.downloaded ?: 0) > 0 && settings.cloud.cloudSpeech) enqueue(app)
             }
             return Result.success()
         } catch (e: CancellationException) {
@@ -223,7 +225,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
         /** Call after a recording from the watch is stored. */
         fun onReceived(context: Context) {
             _received.tryEmit(Unit)
-            enqueue(context.applicationContext, needsNetwork = false)
+            if (!AppScreen.visible) enqueue(context.applicationContext)
         }
 
         /** View models that are alive (also with the app minimized): they list and process a recording made on this phone themselves. */
@@ -239,16 +241,15 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
         }
 
         /** Looks for recordings to process right now, unless the app is on screen. */
-        fun start(context: Context) = enqueue(context.applicationContext, needsNetwork = false)
+        fun start(context: Context) = enqueue(context.applicationContext)
 
         /** One at a time between this worker and the view model. */
         val processLock = Mutex()
 
-        private fun enqueue(context: Context, needsNetwork: Boolean, delayMs: Long = 0) {
+        private fun enqueue(context: Context, delayMs: Long = 0) {
             val request = OneTimeWorkRequestBuilder<WearProcessWorker>()
                 .apply {
-                    if (needsNetwork) setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                    else if (delayMs > 0) setInitialDelay(delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)   // expedited work cannot be delayed
+                    if (delayMs > 0) setInitialDelay(delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)   // expedited work cannot be delayed
                     else setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 }
                 .build()

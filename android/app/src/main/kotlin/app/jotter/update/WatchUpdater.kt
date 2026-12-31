@@ -160,7 +160,14 @@ class WatchUpdater private constructor(private val app: Application) {
 
     private fun download(found: AppUpdate, cancelled: () -> Boolean): File {
         _state.update { it.copy(step = WatchStep.Downloading(0)) }
-        return updates.download(found, folder, cancelled) { percent -> _state.update { it.copy(step = WatchStep.Downloading(percent)) } }
+        val file = updates.download(found, folder, cancelled) { percent -> _state.update { it.copy(step = WatchStep.Downloading(percent)) } }
+        val info = app.packageManager.getPackageArchiveInfo(file.path, PackageManager.GET_CONFIGURATIONS)
+        val watch = info?.reqFeatures.orEmpty().any { it.name == PackageManager.FEATURE_WATCH }
+        if (info == null || info.packageName != app.packageName || !found.matchesApk(info.versionName, watch, forWatch = true)) {
+            file.delete()
+            throw IOException(app.getString(R.string.update_wrong_asset))
+        }
+        return file
     }
 
     /** Sends a watch app the user picked, for a version that is not on GitHub. The watch only takes one with the same signature. */

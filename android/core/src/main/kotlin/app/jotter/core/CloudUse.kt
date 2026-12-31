@@ -4,7 +4,12 @@ package app.jotter.core
 enum class SpeechWay { Phone, Cloud, None }
 
 /** Where one recording is transcribed; [Wait]: what it needs (a key, the speech model) is not there. */
-enum class SpeechRoute { Phone, Cloud, Wait }
+enum class SpeechRoute {
+    Phone, Cloud, Wait;
+
+    /** A cloud worker never starts the local model, even if a replacement file now calls for it. */
+    fun canStart(visible: Boolean, cloudOnly: Boolean) = this == Cloud || this == Phone && visible && !cloudOnly
+}
 
 /**
  * What the settings send to cloud services, and to which ones. "Use Cloud for long recordings (>2m) only" ([longChosen]) belongs to

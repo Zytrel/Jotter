@@ -24,6 +24,16 @@ import kotlin.test.assertTrue
 
 /** Finding and fetching a new version; the rules shared with Windows are in testdata/shared/updates.json. */
 class AppUpdatesTest {
+    @Test fun an_asset_with_the_right_name_must_also_contain_the_right_app() {
+        val release = update(byteArrayOf(1)).copy(tag = "v1.3.0-Alpha1", version = "1.3.0-Alpha1")
+        assertTrue(release.matchesApk("1.3.0-Alpha1", declaresWatch = true, forWatch = true))
+        assertTrue(release.matchesApk("1.3.0-Alpha1", declaresWatch = false, forWatch = false))
+        assertFalse(release.matchesApk("1.3.0-Alpha1", declaresWatch = false, forWatch = true))
+        assertFalse(release.matchesApk("1.3.0-Alpha1", declaresWatch = true, forWatch = false))
+        assertFalse(release.matchesApk("1.2.1-Alpha2", declaresWatch = false, forWatch = false))
+        assertFalse(release.matchesApk(null, declaresWatch = true, forWatch = true))
+    }
+
     @TestFactory fun updateRules(): List<DynamicTest> = SharedCases.tests("updates.json", "compare", "channel", "pick") { section, c ->
         when (section) {
             "compare" -> {

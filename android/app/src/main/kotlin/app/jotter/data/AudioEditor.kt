@@ -10,6 +10,7 @@ import app.jotter.core.AudioAnalyzer
 import app.jotter.core.AudioEditFilter
 import app.jotter.core.AudioFlags
 import app.jotter.core.AudioProps
+import app.jotter.core.AudioWork
 import app.jotter.core.Denoised
 import app.jotter.core.Loudness
 import app.jotter.core.LongAudio
@@ -105,15 +106,15 @@ class AudioEdits(context: Context) {
         /** Raised whenever the measuring rules (thumps, loudness, silence) change, so older results are not used any more. */
         private const val ANALYSIS_VERSION = 3
 
-        fun sha256(file: File): String {
+        fun sha256(file: File): String = file.inputStream().use(::sha256)
+
+        fun sha256(input: java.io.InputStream): String {
             val sha = MessageDigest.getInstance("SHA-256")
-            file.inputStream().use { input ->
-                val buffer = ByteArray(1 shl 16)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    sha.update(buffer, 0, n)
-                }
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                sha.update(buffer, 0, n)
             }
             return sha.digest().joinToString("") { "%02X".format(it) }
         }
@@ -163,7 +164,10 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
 
     private fun work(): Work = Work(File(context.cacheDir, "audio-edit-" + System.nanoTime()).apply { mkdirs() })
 
-    private fun stampOf(note: Note, size: Long = note.audio.length()) = "${note.fileName}|$size|${note.modifiedAt}"
+    private val audioWork = AudioWork(store.treeUri)
+
+    private fun stampOf(note: Note, size: Long = note.size.takeIf { it > 0 } ?: note.audio.length()) =
+        audioWork.stamp(note.fileName, size, note.modifiedAt)
 
     /** Copies the recording into [w] and returns its digest. */
     private fun read(note: Note, w: Work): String {
@@ -261,8 +265,9 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
      * what [send] answered. The pieces are cut in pauses ([LongAudio]) and encoded as .m4a in the app's cache; the recording
      * itself is only read.
      */
-    fun <T> inPieces(note: Note, maxBytes: Long, send: (File) -> T): List<T> = work().use { w ->
+    fun <T> inPieces(note: Note, maxBytes: Long, rememberAudio: ((String) -> Unit)?, send: (File) -> T): List<T> = work().use { w ->
         store.copyOut(note.audio, w.source)
+        rememberAudio?.invoke(AudioEdits.sha256(w.source))
         val pcm = AudioCodec.decode(w.source, w.pcm)
         val windowFrames = maxOf(1, (pcm.sampleRate * SilenceTrim.WINDOW).toInt())
         val window = windowFrames.toDouble() / pcm.sampleRate
@@ -306,9 +311,6 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
     /** Whether [autoProcess] has already looked at the recording under its present name. */
     fun seen(note: Note) = edits.seen(stampOf(note))
 
-    /** Whether [autoProcess] still has to look at this recording. Reads the file unless its name, size and time are known. */
-    fun untouched(note: Note): Boolean = editable(note) && !seen(note) && work().use { edits.get(read(note, it)) } == null
-
     /**
      * Applies the Processing settings to a new recording (once per content); returns true when the file was changed. What
      * another device did already (Drive says so) is not done a second time: only the missing steps are added.
@@ -318,10 +320,12 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
      */
     fun autoProcess(note: Note, settings: JotterSettings, drive: SyncedAudio?, again: Boolean = false): Boolean {
         if (!editable(note) || !settings.editsAudio) return false
+        val expected = store.owed.digest(note)
         val stamp = stampOf(note)
-        if (!again && edits.seen(stamp)) return false
+        if (!again && expected == null && edits.seen(stamp)) return false
         work().use { w ->
             val digest = read(note, w)
+            if (!AudioWork.canEdit(note.named, again, expected, digest)) return false
             // A receipt of this phone: handled here before, or restored by the user, who does not want it edited again.
             val own = edits.get(digest)
             if (own != null && !again) { edits.markSeen(stamp); return false }
