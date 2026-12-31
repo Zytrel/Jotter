@@ -58,7 +58,7 @@ data class ApiEndpoint(
 ) {
     fun url(path: String): okhttp3.HttpUrl {
         val u = baseUrl.trim().toHttpUrl()
-        require(u.isHttps) { "The API endpoint must use https." }
+        require(u.isHttps || u.host == "localhost") { "The API endpoint must use https." }
         if (u.encodedPath.contains("/" + path.trimEnd('/'))) return u
         return u.newBuilder().encodedPath(u.encodedPath.trimEnd('/') + "/" + path.trimStart('/')).build()
     }
