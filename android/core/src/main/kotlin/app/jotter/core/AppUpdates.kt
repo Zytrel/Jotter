@@ -89,6 +89,12 @@ data class AppUpdate(
         return (AppVersion.parse(tag) ?: return false) > mine
     }
 
+    /** The phone and watch use the same package and signing key. Check the APK itself, not just its asset name. */
+    fun matchesApk(manifestVersion: String?, declaresWatch: Boolean, forWatch: Boolean): Boolean {
+        val expected = AppVersion.parse(tag) ?: return false
+        return declaresWatch == forWatch && AppVersion.parse(manifestVersion) == expected
+    }
+
     private companion object {
         val DIGEST = Regex("sha256:[0-9a-f]{64}", RegexOption.IGNORE_CASE)
     }
