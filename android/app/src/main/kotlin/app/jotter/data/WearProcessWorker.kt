@@ -37,8 +37,8 @@ import kotlinx.coroutines.sync.withLock
 /**
  * Processes recordings while the app is not on screen (from the watch, from a widget, from Drive, or left behind when the app was
  * closed): de-click/normalize/trim, transcription and title by the cloud service, then the Drive sync. What the speech model on
- * the phone transcribes waits until the app is opened. While the app is on screen its view model does all of it, so this stays
- * out of the way.
+ * the phone transcribes waits until the app is opened; a recording it has begun is finished, and this keeps the app running for
+ * it. While the app is on screen its view model does all of it, so this stays out of the way.
  */
 class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
@@ -60,6 +60,9 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
         }
         // The list widgets show the new recording now, not only after its transcription and the Drive sync.
         if (!isRetry) runCatching { WidgetNotes.refresh(applicationContext) }
+        // The app was left while it processes a recording, which can take minutes on the phone: Android gives a job in the foreground
+        // the time for that, and still allows it right after the app was left.
+        if (processLock.isLocked) runCatching { setForeground(getForegroundInfo()) }
         // The view model also lives while the app is minimized and reacts to [received] too: the lock keeps the two from
         // processing (and paying for) the same recording at once, and what is listed below is what the other one left.
         return processLock.withLock { process() }.also {

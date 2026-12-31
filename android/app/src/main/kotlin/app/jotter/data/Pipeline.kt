@@ -52,8 +52,9 @@ class Pipeline(
         private set
 
     /**
-     * Whether [note] can be transcribed at this moment: a cloud service always, the speech model on the phone only while the app
-     * is on screen (in the background it would take the battery and a gigabyte of memory from the app in front).
+     * Whether the transcription of [note] can begin at this moment: with a cloud service always, with the speech model on the
+     * phone only while the app is on screen (in the background it would take the battery and a gigabyte of memory from the app in
+     * front). One that has begun is finished in the background.
      */
     fun canRun(note: Note): Boolean = when (route(note)) {
         SpeechRoute.Cloud -> true
@@ -171,7 +172,7 @@ class Pipeline(
         DraftTranscript.begin(note.baseName)
         val words = mutableListOf<app.jotter.core.TimedWord>()
         val text = AudioEditor(context, store).withSound(note) { sound ->
-            val heard = LocalSpeech.transcribe(context, sound, "${note.fileName}-${note.size}-${note.modifiedAt}", words) { DraftTranscript.heard(Annotations.strip(it)) }
+            val heard = LocalSpeech.transcribe(context, sound, words) { DraftTranscript.heard(Annotations.strip(it)) }
             // The paragraphs come after the clean-up, which makes one line of everything.
             Pauses.paragraphs(Annotations.strip(heard), words, Pauses.find(AudioAnalyzer.levels(sound)))
         }
