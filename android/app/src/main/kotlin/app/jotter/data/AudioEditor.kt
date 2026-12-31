@@ -303,6 +303,12 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
         }
     }
 
+    /** Whether [autoProcess] has already looked at the recording under its present name. */
+    fun seen(note: Note) = edits.seen(stampOf(note))
+
+    /** Whether [autoProcess] still has to look at this recording. Reads the file unless its name, size and time are known. */
+    fun untouched(note: Note): Boolean = editable(note) && !seen(note) && work().use { edits.get(read(note, it)) } == null
+
     /**
      * Applies the Processing settings to a new recording (once per content); returns true when the file was changed. What
      * another device did already (Drive says so) is not done a second time: only the missing steps are added.
@@ -311,7 +317,7 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
      * user restored stays as it is, and so does one that could not be brought back afterwards.
      */
     fun autoProcess(note: Note, settings: JotterSettings, drive: SyncedAudio?, again: Boolean = false): Boolean {
-        if (!editable(note) || !(settings.declickAudio || settings.denoiseAudio || settings.normalizeAudio || settings.trimSilence)) return false
+        if (!editable(note) || !settings.editsAudio) return false
         val stamp = stampOf(note)
         if (!again && edits.seen(stamp)) return false
         work().use { w ->

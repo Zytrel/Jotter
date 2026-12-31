@@ -142,6 +142,9 @@ class Pipeline(
             if (onPhone) TranscriptSource(false, "CPU", SpeechModel.NAME)
             else TranscriptSource(true, settings.provider.displayName, endpoint.transcribeModel.ifEmpty { "default" }), dirty = true)
 
+        // A new recording that was sent as it was recorded: the Processing settings are applied when the app is opened.
+        val owed = !onPhone && !asked && !listed.named && settings.editsAudio && runCatching { AudioEditor(context, store).untouched(heard) }.getOrDefault(false)
+
         // Asked for before the names are held: a service can take its time.
         val title = if (!renameToTitle || titled(heard)) null
             else runCatching { titleClient?.title(text) }.getOrNull() ?: HeuristicTitle.generate(text)
@@ -153,6 +156,7 @@ class Pipeline(
                 val others = notes.map { it.baseName }.filter { it != now.baseName }
                 NoteNaming.renamedFor(now.baseName, title, others, store.fallbackTime(now))
             }
+            if (owed) OwedEdits(context).add(now)
             // Transcript first: if the rename fails, the note keeps its old name but has a transcript.
             val transcriptFile = store.writeTranscript(now.baseName, now.transcript, text)
             if (newBase != now.baseName) {

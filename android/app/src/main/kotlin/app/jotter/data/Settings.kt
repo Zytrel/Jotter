@@ -133,6 +133,9 @@ data class JotterSettings(
     val previews get() = livePreview && cloud.phoneSpeech
 
     /** Originals go to Drive (and come from there) only when they are kept here too. */
+    /** Whether a new recording gets any audio edit by itself (Settings, Processing). */
+    val editsAudio get() = declickAudio || denoiseAudio || normalizeAudio || trimSilence
+
     val keepsOriginalsInDrive get() = backupOriginals && originalsInDrive
 
     /** These settings with what the devices share through Drive as [stored] has it, unless it was changed here later. */

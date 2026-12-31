@@ -47,6 +47,7 @@ import app.jotter.data.Outcome
 import app.jotter.data.Pipeline
 import app.jotter.data.SecretStore
 import app.jotter.data.SettingsStore
+import app.jotter.data.OwedEdits
 import app.jotter.data.SilentNotes
 import app.jotter.data.TrashItem
 import app.jotter.data.endpoint
@@ -198,6 +199,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val unread = UnreadTracker(app)
     private val stars = Stars(app)
     private val silent = SilentNotes(app)
+    private val owed = OwedEdits(app)
     /** Shared with the watch-recording worker: only one of them processes notes at a time (see [WearProcessWorker.processLock]). */
     private val lock = WearProcessWorker.processLock
     private var all: List<Note> = emptyList()
@@ -447,21 +449,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // A recording that is stored while this run is busy shows in the list at once (see [look]), but belongs to the next
                 // run: here it would get its title without its audio having been processed.
                 val scope = RunScope(all.map { it.baseName })
-                if (process && allFolder == store.treeUri && autoProcess(store, leave)) worked = true
+                // A recording that went to Drive unfinished (its transcription or its audio edits had to wait) may have been finished
+                // by another device meanwhile: look there first, so that nothing is done twice or left with two names.
+                suspend fun lookAtDrive(open: List<Note>): Boolean {
+                    if (looked || !drive.enabled || open.isEmpty()) return true
+                    val known = withContext(Dispatchers.IO) { drive.known() }
+                    if (open.none { it.fileName in known }) return true
+                    drive.sync(store, s.trash, s.keepsOriginalsInDrive)
+                    looked = true
+                    if (!readNotes(store)) return false
+                    publish(all)
+                    return true
+                }
+                unedited = emptySet()
+                if (process && allFolder == store.treeUri) {
+                    if (AppScreen.visible && !lookAtDrive(toEdit(store, leave))) return@withLock
+                    if (allFolder == store.treeUri && autoProcess(store, leave)) worked = true
+                }
                 if (process && !_state.value.folderFailed && allFolder == store.treeUri && _state.value.canTranscribe) {
                     silent.keepOnly(all)
                     fun pending() = if (allFolder != store.treeUri) emptyList() else all.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && !knownSilent(it) }
-                    // A recording that went to Drive unfinished (the service was away then) may have got its title and transcript from
-                    // another device meanwhile: look there first, so it is neither transcribed a second time nor left with two names.
-                    if (drive.enabled && pending().isNotEmpty()) {
-                        val known = withContext(Dispatchers.IO) { drive.known() }
-                        if (pending().any { it.fileName in known }) {
-                            drive.sync(store, s.trash, s.keepsOriginalsInDrive)
-                            looked = true
-                            if (!readNotes(store)) return@withLock
-                            publish(all)
-                        }
-                    }
+                    if (!lookAtDrive(pending())) return@withLock
                     if (runPipeline(store, pending())) worked = true
                     if (all.any { !scope.covers(it.baseName, it.named) }) rerun = true
                 }
@@ -582,22 +590,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refresh(process, sync = false)   // the sync they wanted has just started, or is still owed and follows this run
     }
 
+    /** The recordings whose audio the Processing settings still have to look at: new ones, and those that got their transcript first. */
+    private suspend fun toEdit(store: NoteStore, waiting: Set<String>): List<Note> {
+        if (!_state.value.settings.editsAudio) return emptyList()
+        val editor = AudioEditor(getApplication(), store)
+        return withContext(Dispatchers.IO) {
+            all.filter { AudioEditor.editable(it) && it.baseName !in waiting && (it in owed || (!it.named && !editor.seen(it))) }
+        }
+    }
+
+    /** New recordings that [autoProcess] did not get to because the app is off screen: the phone does not transcribe them before. */
+    private var unedited = emptySet<String>()
+
     /**
-     * De-click, normalize and trim new recordings (not yet titled) as the Processing settings say, before they are transcribed.
+     * De-click, normalize and trim new recordings as the Processing settings say, before they are transcribed. Begins only while
+     * the app is on screen, like the transcription on the phone: the one it is at when the app is left is finished (see
+     * [handOver]), the others follow when the app is opened. The cloud service does not wait for that: what it transcribed
+     * meanwhile is edited then and keeps its transcript (see [OwedEdits]).
      * Each content is looked at once; a failure leaves the recording as it is.
      */
     private suspend fun autoProcess(store: NoteStore, waiting: Set<String>): Boolean {
         val s = _state.value.settings
-        if (!(s.declickAudio || s.denoiseAudio || s.normalizeAudio || s.trimSilence)) return false
-        val pending = all.filter { !it.named && AudioEditor.editable(it) && it.baseName !in waiting }
+        if (!s.editsAudio) { withContext(Dispatchers.IO) { owed.clear() }; return false }   // switched off: nothing is made up for later
+        if (all.isNotEmpty()) withContext(Dispatchers.IO) { owed.keepOnly(all) }
+        val pending = toEdit(store, waiting)
         if (pending.isEmpty()) return false
         val editor = AudioEditor(getApplication(), store)
         var changed = false
-        pending.forEachIndexed { i, note ->
+        for ((i, note) in pending.withIndex()) {
+            if (!AppScreen.visible) {
+                unedited = pending.drop(i).mapTo(HashSet()) { it.baseName }
+                break
+            }
             _state.update { it.copy(status = Status.Working(i, pending.size), processingKey = note.baseName) }
             val done = withContext(Dispatchers.IO) {
                 runCatching { editor.autoProcess(note, s, drive.state.value.audio[note.fileName]) }
                     .onFailure { android.util.Log.w("Jotter", "Processing ${note.fileName} failed: ${it.message}") }.getOrDefault(false)
+                    .also { owed.remove(note) }
             }
             if (done) {
                 changed = true
@@ -626,7 +655,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val pipeline = pipeline()
         // Meant for a service without a key, or for a speech model that is not there: those wait.
         // Those for the speech model on the phone wait off screen, for the refresh when the app is opened (MainActivity.onStart).
-        val pending = withContext(Dispatchers.IO) { listed.filter { pipeline.canRun(it) } }
+        val pending = withContext(Dispatchers.IO) { listed.filter { pipeline.canRun(it) && (it.baseName !in unedited || pipeline.route(it) == SpeechRoute.Cloud) } }
         if (pending.isEmpty()) return false
         var away = false   // the service cannot be reached: what goes there waits for the retry
         var failure: CloudFailure? = null
@@ -1023,11 +1052,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val s = _state.value.settings
                 // What the Processing settings ask for and this recording has not had yet comes first, as for a new recording.
                 var current = note
-                if ((s.declickAudio || s.denoiseAudio || s.normalizeAudio || s.trimSilence) && AudioEditor.editable(note)) {
+                if (s.editsAudio && AudioEditor.editable(note)) {
                     player.release()   // the player lets go of the file while it is rewritten; it is loaded again below
                     val changed = withContext(Dispatchers.IO) {
-                        runCatching { AudioEditor(getApplication(), store).autoProcess(note, s, drive.state.value.audio[note.fileName], again = true) }
+                        runCatching { AudioEditor(getApplication(), store).autoProcess(note, s, drive.state.value.audio[note.fileName], again = note !in owed) }
                             .onFailure { android.util.Log.w("Jotter", "Processing ${note.fileName} failed: ${it.message}") }.getOrDefault(false)
+                            .also { owed.remove(note) }
                     }
                     if (changed) {
                         readNotes(store)
@@ -1275,7 +1305,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!visible) {
             commitDelete()
             updater.left()
-            if (job?.isActive == true || laterJob?.isActive == true) handOver()
+            if (job?.isActive == true || laterJob?.isActive == true || _state.value.audioBusy) handOver()
             // A star or an opened note still waits for its sync. Off screen Android may stop the app before that, so the
             // background worker brings it to Drive.
             if (settleJob?.isActive == true) {
@@ -1304,7 +1334,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * rest of that itself.
      */
     private fun handOver() {
-        if (_state.value.settings.cloud.cloudSpeech || _state.value.status is Status.Working) WearProcessWorker.start(getApplication())
+        if (_state.value.let { it.settings.cloud.cloudSpeech || it.status is Status.Working || it.audioBusy }) WearProcessWorker.start(getApplication())
     }
 
     /**
