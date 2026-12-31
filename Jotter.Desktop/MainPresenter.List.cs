@@ -98,9 +98,8 @@ public sealed partial class MainPresenter
         var dotsChanged = unread.Sync(folder, known);
         if (sel != null && IsVisible && unread.MarkRead(sel)) { dotsChanged = true; SyncReadSoon(); }   // the note on screen is not "new" any more
         UpdateBadge();   // new notes while hidden in the tray, or the last of them is gone
-        var statuses = ScanPlan.Build(files, noSpeech).Statuses(failedFiles);
-        if (statuses.Count != NoteRows.Statuses.Count || statuses.Except(NoteRows.Statuses).Any()) dotsChanged = true;   // the rows are redrawn
-        NoteRows.Statuses = statuses;
+        toHandle = ScanPlan.Build(files, noSpeech).Statuses(failedFiles);
+        if (TakeStatuses()) dotsChanged = true;   // the rows are redrawn
         var names = Filtered(allNames, keep: sel);
         if (listed is { } current && current.SequenceEqual(names))
         {
@@ -132,6 +131,46 @@ public sealed partial class MainPresenter
     }
 
     (bool Unread, NoteStatus? Status) Marks(string name) => (unread.IsUnread(name), NoteRows.Statuses.TryGetValue(name, out var s) ? s : null);
+
+    // ---- The marks for "being worked on" and "waits" ----
+    IReadOnlyDictionary<string, NoteStatus> toHandle = new Dictionary<string, NoteStatus>();   // what the last look at the folder found waiting or failed
+    string? workingOn;   // the note a run has in hand
+    readonly HashSet<string> workNext = new(FileNames.Comparer);   // finished notes that the run does again after it: the folder does not tell that they wait
+
+    /// <summary>The run turns to this note.</summary>
+    void WorkOn(string path)
+    {
+        workingOn = Path.GetFileNameWithoutExtension(path);
+        workNext.Remove(workingOn);
+        ShowWork();
+    }
+
+    /// <summary>These finished notes are done again, one after the other.</summary>
+    void WorkNext(IEnumerable<string> paths)
+    {
+        workNext.UnionWith(paths.Select(p => Path.GetFileNameWithoutExtension(p)));
+        ShowWork();
+    }
+
+    void EndWork()
+    {
+        workingOn = null;
+        workNext.Clear();
+        ShowWork();
+    }
+
+    void ShowWork() { if (TakeStatuses()) RefreshRows(); }
+
+    /// <summary>Puts the marks together; false when none changed.</summary>
+    bool TakeStatuses()
+    {
+        var now = new Dictionary<string, NoteStatus>(toHandle, FileNames.Comparer);
+        foreach (var name in workNext) now.TryAdd(name, NoteStatus.Waiting);
+        if (workingOn != null) now[workingOn] = NoteStatus.Working;
+        if (now.Count == NoteRows.Statuses.Count && !now.Except(NoteRows.Statuses).Any()) return false;
+        NoteRows.Statuses = now;
+        return true;
+    }
 
     /// <summary>
     /// Shows a transcript that was written meanwhile for the open note. Nothing else of the page is touched: choosing the note

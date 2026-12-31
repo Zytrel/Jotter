@@ -26,6 +26,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Mit „Cloud für Titel nutzen“ (Einstellungen, Transkription) kommen die Titel von einem Anbieter, auch wenn das Handy selbst transkribiert.
 - Windows: Als lokales Sprachmodell lässt sich Whisper Large v3 wählen, für Grafikkarten ab 6 GB. „Benchmark…“ (Einstellungen > Transkription) zeigt, wie schnell jedes geladene Modell auf diesem PC ist.
 - Windows: „Mit einem stärkeren Modell neu transkribieren“ (Einstellungen > Transkription) verbessert ältere Transkripte. Was du bearbeitet hast, bleibt.
+- Windows: Die Liste zeigt, welche Aufnahme gerade verarbeitet wird und welche warten.
 - Android und Uhr: Jotter sucht selbst nach neuen Versionen und kann sie installieren (Einstellungen, Updates), auf der Uhr ab Wear OS 4.
 
 ### Geändert
