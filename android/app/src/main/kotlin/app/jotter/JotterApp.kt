@@ -148,6 +148,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.jotter.core.ApiProvider
 import app.jotter.core.NoteNaming
+import app.jotter.core.OwedTitle
 import app.jotter.core.TextFollow
 import app.jotter.data.Timings
 import app.jotter.ui.DeleteDialog
@@ -167,6 +168,7 @@ import app.jotter.ui.RecordScreen
 import app.jotter.ui.Serif
 import app.jotter.ui.TranscriptField
 import app.jotter.ui.formatDuration
+import app.jotter.ui.owedTitleText
 import app.jotter.ui.rememberRecordStarter
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
@@ -1014,6 +1016,20 @@ private fun Modifier.neverLower(tallest: Tallest) = layout { measurable, constra
 private val AUDIO_SLOT = 28.dp
 
 /** One note: when it was recorded, its title (a tap renames it) and the transcript, which can be edited in place. */
+/** Why the open note has only a plain title although [provider] should write it; a tap leads to where that is set up. */
+@Composable
+private fun TitleHint(note: NoteItem?, provider: ApiProvider, onCloudSettings: () -> Unit) {
+    val owed = note?.owedTitle ?: return
+    val passes = owed.why == OwedTitle.Why.Away
+    Text(
+        owedTitleText(owed, provider),
+        Modifier.fillMaxWidth().then(if (passes) Modifier else Modifier.clickable(onClick = onCloudSettings)).padding(bottom = 12.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = if (passes) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+        maxLines = 4, overflow = TextOverflow.Ellipsis,
+    )
+}
+
 @Composable
 private fun NoteDetail(
     state: UiState, vm: MainViewModel, text: String, onEdit: (String) -> Unit,
@@ -1052,11 +1068,13 @@ private fun NoteDetail(
             DotLine(meta.size, Modifier.padding(top = 4.dp)) { Text(meta[it], style = MaterialTheme.typography.bodySmall, color = muted) }
             AudioLine(state, vm, audioMark)
             Spacer(Modifier.size(12.dp))
+            TitleHint(note, state.settings.textProvider, onCloudSettings)
         } else {
             DotLine(meta.size) { Text(meta[it], style = MaterialTheme.typography.bodySmall, color = muted) }
             AudioLine(state, vm, audioMark)
             title(Modifier.padding(top = 6.dp))
             Box(Modifier.padding(top = 14.dp, bottom = 14.dp).size(width = 40.dp, height = 2.dp).background(Secondary))
+            TitleHint(note, state.settings.textProvider, onCloudSettings)
         }
         if (note?.noGeminiCredit == true) GeminiCreditCard(onCloudSettings)
         else note?.error?.let { error ->

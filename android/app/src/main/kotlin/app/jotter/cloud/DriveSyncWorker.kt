@@ -31,8 +31,8 @@ class DriveSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
         }
         // What the sync brought shows in the list widgets too (they never sync themselves). With the app open its view model does this.
         if (WearProcessWorker.viewModels == 0) runCatching { WidgetNotes.refresh(app) }
-        // A new recording may be among it: a cloud service transcribes it now, not only when the app is opened.
-        if ((report?.downloaded ?: 0) > 0 && settings.cloud.cloudSpeech) WearProcessWorker.start(app)
+        // A new recording may be among it: what is done off screen starts now, not only when the app is opened.
+        if ((report?.downloaded ?: 0) > 0 && settings.cloud.offScreen) WearProcessWorker.start(app)
         return Result.success()
     }
 

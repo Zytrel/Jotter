@@ -8,9 +8,11 @@ import app.jotter.core.TranscriptSource
 import app.jotter.core.Annotations
 import app.jotter.core.ApiClient
 import app.jotter.core.ApiProvider
+import app.jotter.core.CloudTitles
 import app.jotter.core.HeuristicTitle
 import app.jotter.core.LongAudio
 import app.jotter.core.NoteNaming
+import app.jotter.core.OwedTitle
 import app.jotter.core.PhantomText
 import app.jotter.core.SpeechModel
 import app.jotter.core.SpeechRoute
@@ -53,21 +55,31 @@ class Pipeline(
     var onPhone = false
         private set
 
+    /** After [process]: a service did something, so waits for it start short again. */
+    fun serviceWorked(outcome: Outcome) = if (onPhone) titles.answered && titles.failure == null else outcome is Outcome.Renamed || outcome == Outcome.DeletedNoSpeech
+
     /**
      * Whether the transcription of [note] can begin at this moment: with a cloud service always, with the speech model on the
-     * phone only while the app is on screen (in the background it would take the battery and a gigabyte of memory from the app in
-     * front). One that has begun is finished in the background.
+     * phone while the app is on screen (in the background it would take the battery and a gigabyte of memory from the app in
+     * front), and off screen only as [early] says. One that has begun is finished in the background.
      */
     fun canRun(note: Note, cloudOnly: Boolean, away: Boolean = false): Boolean {
         val route = route(note)
-        return route.canStart(AppScreen.visible, cloudOnly) && !(away && route == SpeechRoute.Cloud)
+        return canStart(note, route, cloudOnly) && !(away && route == SpeechRoute.Cloud)
     }
 
-    /** Where [note] is transcribed now. Reads its length when that decides: call on a background dispatcher. */
-    fun route(note: Note): SpeechRoute {
-        val length = if (cloud.longOnly) (lengths.cached(note) ?: run { lengths.read(note); lengths.cached(note) })?.durationMs else null
-        return cloud.route(length, cloudReady, LocalSpeech.installed(context))
+    private fun canStart(note: Note, route: SpeechRoute, cloudOnly: Boolean): Boolean {
+        val visible = AppScreen.visible
+        return route.canStart(visible, cloudOnly, early = !visible && route == SpeechRoute.Phone && early(note))
     }
+
+    /** A short recording whose title a service writes: transcribed on the phone off screen too, if there is the memory for the model. */
+    private fun early(note: Note) = cloud.titles && !titles.stopped && cloud.early(length(note)) && LocalSpeech.fits(context)
+
+    private fun length(note: Note) = (lengths.cached(note) ?: run { lengths.read(note); lengths.cached(note) })?.durationMs
+
+    /** Where [note] is transcribed now. Reads its length when that decides: call on a background dispatcher. */
+    fun route(note: Note): SpeechRoute = cloud.route(if (cloud.longOnly) length(note) else null, cloudReady, LocalSpeech.installed(context))
 
     private val endpoint = settings.endpoint(secrets, settings.provider)
     private val client by lazy { ApiClient(endpoint) }
@@ -81,6 +93,9 @@ class Pipeline(
             else -> ApiClient(settings.endpoint(secrets, settings.textProvider))
         }
     }
+
+    /** The titles of this run; what the service could not name now is owed ([NoteStore.owedTitles]). */
+    val titles = CloudTitles { titleClient }
 
     /**
      * Repairs capitals in a transcript of the service. With titles from the cloud switched off, the text goes to no other service
@@ -115,18 +130,19 @@ class Pipeline(
         val route = route(note)
         onPhone = route == SpeechRoute.Phone
         // Looking up the current file and its duration can take time. The screen or the route may have changed.
-        if (!asked && !route.canStart(AppScreen.visible, cloudOnly)) return Outcome.Deferred
+        val visible = AppScreen.visible
+        if (!asked && !canStart(note, route, cloudOnly)) return Outcome.Deferred
         var owedDigest: String? = null
+        // Off screen the audio edits come after the transcription, when the app is opened (see [OwedEdits]). On screen they came before.
+        val checkEdits = !asked && (route == SpeechRoute.Cloud || !visible) &&
+            !listed.named && settings.editsAudio && AudioEditor.editable(note) && !AudioEditor(context, store).seen(note)
+        val rememberAudio: ((String) -> Unit)? = if (!checkEdits) null else { digest ->
+            if (AudioEdits(context).get(digest) == null) owedDigest = digest
+        }
         var text = when (route) {
-            SpeechRoute.Phone -> onPhone(store, note)
-            SpeechRoute.Cloud -> {
-                // Use the bytes already being uploaded, not a second copy of whatever is in the folder after the request.
-                val checkEdits = !asked && !listed.named && settings.editsAudio && AudioEditor.editable(note) && !AudioEditor(context, store).seen(note)
-                val rememberAudio: ((String) -> Unit)? = if (!checkEdits) null else { digest ->
-                    if (AudioEdits(context).get(digest) == null) owedDigest = digest
-                }
-                Annotations.strip(inCloud(store, note, rememberAudio))
-            }
+            SpeechRoute.Phone -> onPhone(store, note, rememberAudio)
+            // Use the bytes already being uploaded, not a second copy of whatever is in the folder after the request.
+            SpeechRoute.Cloud -> Annotations.strip(inCloud(store, note, rememberAudio))
             // Both ways may be missing: say what this recording is meant for.
             SpeechRoute.Wait -> throw if (cloud.cloudSpeech && (!cloud.longOnly || cloud.goesOnline(lengths.cached(note)?.durationMs))) MissingKeyException() else MissingModelException()
         }
@@ -157,8 +173,17 @@ class Pipeline(
             else TranscriptSource(true, settings.provider.displayName, endpoint.transcribeModel.ifEmpty { "default" }), dirty = true)
 
         // Asked for before the names are held: a service can take its time.
+        var owedTitle: OwedTitle? = null
         val title = if (!renameToTitle || titled(heard)) null
-            else runCatching { titleClient?.title(text) }.getOrNull() ?: HeuristicTitle.generate(text)
+            else when (val answer = if (cloud.titles) titles.ask(text) else CloudTitles.Answer.Unusable) {
+                is CloudTitles.Answer.Title -> answer.text
+                is CloudTitles.Answer.Unusable -> HeuristicTitle.generate(text)
+                is CloudTitles.Answer.Later -> {
+                    owedTitle = answer.owed
+                    // Transcribed once more: the title it has is better than a plain one until the new one is there.
+                    if (heard.named) null else HeuristicTitle.generate(text)
+                }
+            }
 
         return synchronized(NoteStore.NAMING) {
             val notes = store.list()
@@ -178,12 +203,46 @@ class Pipeline(
                 Stars(context).move(now.baseName, newBase)
             }
             remember(newBase)
+            if (renameToTitle && !titled(now)) store.owedTitles["$newBase.${now.extension}"] = owedTitle
             Outcome.Renamed(now.baseName, newBase)
         }
     }
 
-    private fun onPhone(store: NoteStore, note: Note): String {
+    /**
+     * The recordings in the folder now that are still owed a title by the service, without those in [leave]; none while it cannot be
+     * asked. With titles from the cloud switched off nothing is owed any more.
+     */
+    fun owedTitles(store: NoteStore, leave: Set<String> = emptySet()): List<Note> {
+        if (!cloud.titles) { store.owedTitles.clear(); return emptyList() }
+        if (store.owedTitles.isEmpty || titles.stopped) return emptyList()
+        // While no name changes: a recording that is being renamed must not count as gone.
+        val notes = synchronized(NoteStore.NAMING) { store.list().also { all -> store.owedTitles.keepOnly(all.asSequence().map { it.fileName }) } }
+        return notes.filter { it.transcript != null && it.baseName !in leave && store.owedTitles[it.fileName] != null }
+    }
+
+    /** Asks for the title [note] is owed, from its transcript as it is now. Null when its name stays as it is. */
+    fun giveTitle(store: NoteStore, note: Note): Outcome.Renamed? {
+        val owed = store.owedTitles[note.fileName] ?: return null
+        val text = store.readTranscript(note)
+        val answer = if (text.isBlank()) CloudTitles.Answer.Unusable else titles.ask(text, owed)
+        return synchronized(NoteStore.NAMING) {
+            val notes = store.list()
+            // Renamed or deleted while the service was asked: another title is not replaced.
+            val now = notes.firstOrNull { it.fileName == note.fileName } ?: return null
+            store.owedTitles[now.fileName] = (answer as? CloudTitles.Answer.Later)?.owed
+            if (answer !is CloudTitles.Answer.Title) return null
+            val others = notes.map { it.baseName }.filter { it != now.baseName }
+            val newBase = NoteNaming.renamedFor(now.baseName, answer.text, others, store.fallbackTime(now))
+            if (newBase == now.baseName || !store.rename(now, newBase)) return null
+            Stars(context).move(now.baseName, newBase)
+            Outcome.Renamed(now.baseName, newBase)
+        }
+    }
+
+    /** [rememberAudio] gets the digest of the audio when that is still to be edited: the times of the words would not fit it then and are not kept. */
+    private fun onPhone(store: NoteStore, note: Note, rememberAudio: ((String) -> Unit)?): String {
         if (!LocalSpeech.installed(context)) throw MissingModelException()
+        rememberAudio?.invoke(AudioEdits.sha256(java.io.ByteArrayInputStream(store.readAudio(note))))
         DraftTranscript.begin(note.baseName)
         val words = mutableListOf<app.jotter.core.TimedWord>()
         val text = AudioEditor(context, store).withSound(note) { sound ->
@@ -191,7 +250,7 @@ class Pipeline(
             // The paragraphs come after the clean-up, which makes one line of everything.
             Pauses.paragraphs(Annotations.strip(heard), words, Pauses.find(AudioAnalyzer.levels(sound)))
         }
-        Timings.write(context, text, words)
+        if (rememberAudio == null) Timings.write(context, text, words)
         return text
     }
 

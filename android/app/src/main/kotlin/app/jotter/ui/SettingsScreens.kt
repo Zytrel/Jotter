@@ -120,6 +120,7 @@ import app.jotter.speech.LivePreview
 import app.jotter.speech.LocalSpeech
 import app.jotter.core.KeyField
 import app.jotter.core.ModelCatalog
+import app.jotter.core.OwedTitle
 import app.jotter.core.BackupPrune
 import app.jotter.core.NoteNaming
 import app.jotter.data.MicPreset
@@ -502,16 +503,26 @@ fun CloudSettings(state: UiState, vm: MainViewModel) {
             ) { code -> vm.updateSettings { it.copy(language = code) } }
             if (use.longOnly && state.speech.installed && s.provider != ApiProvider.CUSTOM && !state.hasKey) Problem(stringResource(R.string.cloud_long_no_key, s.provider.displayName))
         }
-        SwitchRow(stringResource(R.string.cloud_titles_switch), s.cloudTitles, stringResource(R.string.cloud_titles_note)) { v -> vm.updateSettings { it.copy(cloudTitles = v) } }
+        SwitchRow(stringResource(R.string.cloud_titles_switch), s.cloudTitles, stringResource(if (use.phoneSpeech) R.string.cloud_titles_note_phone else R.string.cloud_titles_note)) { v -> vm.updateSettings { it.copy(cloudTitles = v) } }
         if (use.titles) {
             Choice(
                 stringResource(R.string.cloud_titles), s.textProvider.id,
                 ApiProvider.entries.filter { it.texts }.map { it.id to it.displayName },
             ) { id -> vm.updateSettings { it.copy(textProvider = ApiProvider.fromId(id)) } }
             if (s.textProvider != ApiProvider.CUSTOM && s.textProvider !in state.keys) Problem(stringResource(R.string.titles_key_missing, s.textProvider.displayName))
+            // The provider refused to write a title: what it said about the newest recording without one.
+            else state.notes.firstNotNullOfOrNull { n -> n.owedTitle?.takeIf { it.why == OwedTitle.Why.Refused } }?.let { Problem(owedTitleText(it, s.textProvider)) }
         }
         if (use.providers.isNotEmpty()) ProviderAccess(state, vm, use)
     }
+}
+
+/** Why a recording has only a plain title although [provider] should write it. */
+@Composable
+fun owedTitleText(owed: OwedTitle, provider: ApiProvider): String = when (owed.why) {
+    OwedTitle.Why.Away -> stringResource(R.string.titles_owed_away, provider.displayName)
+    OwedTitle.Why.NotSetUp -> stringResource(R.string.titles_owed_setup, provider.displayName)
+    OwedTitle.Why.Refused -> stringResource(R.string.titles_owed_refused, provider.displayName, owed.message)
 }
 
 /** What is missing for a chosen option, in red below it. */

@@ -162,13 +162,18 @@ class ApiClient(
         throw InterruptedIOException("AssemblyAI did not finish in time.")   // counts as a timeout
     }
 
-    /** A short title, or null when the model fails or answers nonsense (the caller then uses [HeuristicTitle]). */
+    /**
+     * A short title, or null when the model answers nonsense (the caller then uses [HeuristicTitle]). Throws when the service
+     * cannot be used or gives no text at all.
+     */
     fun title(transcript: String): String? {
         val text = if (transcript.length > 3000) transcript.substring(0, 3000) else transcript
-        var title = TextTasks.cleanTitle(ask(TextTasks.TITLE_PROMPT, text, 24, "Title API"))
+        fun answer() = TextTasks.withoutThinking(ask(TextTasks.TITLE_PROMPT, text, 24, "Title API"))
+            ?: throw ApiException("Title API returned no text (model ${endpoint.textModel}).")
+        var title = TextTasks.cleanTitle(answer())
         if (title != null && !TextTasks.isUsableTitle(title, transcript)) {
             // One more try (answers vary). Odd again: null, and the caller takes the plain title.
-            title = TextTasks.cleanTitle(ask(TextTasks.TITLE_PROMPT, text, 24, "Title API"))
+            title = TextTasks.cleanTitle(answer())
             if (title != null && !TextTasks.isUsableTitle(title, transcript)) title = null
         }
         return title?.let { TextTasks.fixCase(it, transcript) }
@@ -192,7 +197,7 @@ class ApiClient(
             ApiProvider.ANTHROPIC -> anthropicText(parseObject(send(request("v1/messages").post(json(anthropicBody(model, system, user, maxTokens))), what)))
             ApiProvider.GEMINI -> geminiText(parseObject(send(request("models/$model:generateContent").post(json(geminiBody(model, system, user, maxTokens))), what)))
             ApiProvider.ASSEMBLYAI, ApiProvider.DEEPGRAM -> throw ApiException("${endpoint.provider.displayName} does not offer text generation.")
-            else -> parseObject(send(request("chat/completions").post(json(chatBody(model, system, user, maxTokens))), what))
+            else -> parseObject(send(request("chat/completions").post(json(chatBody(model, system, user, maxTokens, endpoint.provider))), what))
                 .first("choices")?.obj("message")?.text("content")
         }
     }
@@ -237,15 +242,20 @@ class ApiClient(
     companion object {
         /**
          * OpenAI's reasoning models (gpt-5, gpt-6, o-series) refuse "max_tokens"; gpt-6 also refuses a temperature unless reasoning is
-         * off. Same rule as the desktop app (ApiTextClient.ChatBody); other models keep the classic fields.
+         * off. Other models keep the classic fields. So far the same rule as the desktop app (ApiTextClient.ChatBody). On Groq, Qwen
+         * can be told not to think, and gpt-oss always does: it gets little effort and room for it, or a title would come back empty.
          */
-        fun chatBody(model: String, system: String, user: String, maxTokens: Int): JsonObject = buildJsonObject {
+        fun chatBody(model: String, system: String, user: String, maxTokens: Int, provider: ApiProvider = ApiProvider.CUSTOM): JsonObject = buildJsonObject {
             val m = model.lowercase()
             put("model", model)
             when {
                 m.startsWith("gpt-6") -> { put("max_completion_tokens", maxTokens); put("reasoning_effort", "none"); put("temperature", 0.2) }
                 m.startsWith("gpt-5") || Regex("^o\\d").containsMatchIn(m) -> put("max_completion_tokens", maxTokens)
-                else -> { put("max_tokens", maxTokens); put("temperature", 0.2) }
+                provider == ApiProvider.GROQ && m.startsWith("openai/gpt-oss") -> { put("max_tokens", maxTokens + GROQ_THINKING_ROOM); put("reasoning_effort", "low"); put("temperature", 0.2) }
+                else -> {
+                    put("max_tokens", maxTokens); put("temperature", 0.2)
+                    if (provider == ApiProvider.GROQ && m.startsWith("qwen/")) put("reasoning_effort", "none")
+                }
             }
             put("messages", buildJsonArray {
                 add(buildJsonObject { put("role", "system"); put("content", system) })
@@ -255,6 +265,8 @@ class ApiClient(
 
         /** Room for the thinking of models that count it against the token limit. Only a limit: a short answer still ends by itself. */
         private const val THINKING_ROOM = 4000
+        /** Less on Groq, whose free plan counts the limit of a request against the tokens per minute. */
+        private const val GROQ_THINKING_ROOM = 1000
         private val THINKING_CAN_BE_DISABLED = Regex("^claude-(haiku-5.*|(sonnet|opus)-5(-\\d{8})?)$")
 
         /**
