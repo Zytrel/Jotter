@@ -17,10 +17,10 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import app.jotter.AppScreen
 import app.jotter.R
 import app.jotter.cloud.Connectivity
 import app.jotter.speech.DraftTranscript
-import app.jotter.speech.LocalSpeech
 import app.jotter.core.CloudFailure
 import app.jotter.core.OutageWatch
 import app.jotter.core.RunScope
@@ -35,8 +35,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Processes recordings that arrived while the app is not open (from the watch): de-click/normalize/trim, transcription and title
- * when the cloud service is on, then the Drive sync. While the app is open its view model does the same, so this stays out of the way.
+ * Processes recordings while the app is not on screen (from the watch, from a widget, from Drive, or left behind when the app was
+ * closed): de-click/normalize/trim, transcription and title by the cloud service, then the Drive sync. What the speech model on
+ * the phone transcribes waits until the app is opened. While the app is on screen its view model does all of it, so this stays
+ * out of the way.
  */
 class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
@@ -52,7 +54,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
     }
 
     override suspend fun doWork(): Result {
-        if (appOpen > 0) {   // the open app's view model picks the recording up (see [received])
+        if (AppScreen.visible) {   // the open app's view model picks the recording up (see [received])
             if (isRetry) _received.tryEmit(Unit)
             return Result.success()
         }
@@ -101,11 +103,11 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             }
 
             var looked = false   // Drive was synced a moment ago and nothing was changed since
-            if (settings.cloud.phoneSpeech || settings.cloud.cloudSpeech) {
+            if (settings.cloud.cloudSpeech) {
                 val pipeline = Pipeline(app, settings, SecretStore(app))
                 val silent = SilentNotes(app).apply { keepOnly(notes) }
-                // Without its key or the speech model a recording waits, and shows as not processed.
-                fun open() = notes.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && it !in silent && pipeline.route(it) != SpeechRoute.Wait }
+                // What is transcribed on the phone waits for the open app; without its key a recording waits, and shows as not processed.
+                fun open() = notes.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && it !in silent && pipeline.route(it) == SpeechRoute.Cloud }
                 var pending = open()
                 val cloud = DriveManager.get(app)
                 if (pending.isNotEmpty() && Connectivity.isOnline(app) && cloud.enabled && cloud.known().let { known -> pending.any { it.fileName in known } }) {
@@ -119,36 +121,32 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                 }
                 // Those that were recorded meanwhile asked for that run themselves; those the sync just brought did not.
                 if (notes.any { !scope.covers(it.baseName, it.named) }) enqueue(app, needsNetwork = false)
-                if (pending.any { pipeline.route(it) == SpeechRoute.Cloud } && !Connectivity.isOnline(app)) {
+                if (pending.isNotEmpty() && !Connectivity.isOnline(app)) {
                     enqueue(app, needsNetwork = true)   // try again as soon as there is a connection
-                    pending = pending.filter { pipeline.route(it) == SpeechRoute.Phone }
+                    pending = emptyList()
                 }
                 if (pending.isNotEmpty()) {
                     looked = false   // whatever the processing gets done goes up below
                     var failure: CloudFailure? = null
                     val outage = OutageWatch()
-                    var away = false   // the service cannot be reached: what goes there waits for the retry
                     var changed = false   // a recording got new audio meanwhile: it gets its transcript in the next run
-                    LocalSpeech.keepLoaded {
-                        for (note in pending) {
-                            if (away && pipeline.route(note) == SpeechRoute.Cloud) continue
-                            val why = try {
-                                val outcome = pipeline.process(store, note, allowDeleteWithoutSpeech = !note.named, renameToTitle = !note.named)
-                                if (outcome is Outcome.Renamed && outcome.newBase != outcome.oldBase) unread.rename(outcome.oldBase, outcome.newBase)
-                                if (outcome is Outcome.Changed && outcome.open) changed = true
-                                if (!pipeline.onPhone) cloudWorks(app)
-                                null
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                android.util.Log.w(TAG, "Transcribing ${note.fileName} failed: ${e.message}")   // the note shows as not processed
-                                if (pipeline.onPhone) null else CloudFailure.of(e)
-                            } finally {
-                                DraftTranscript.end()   // an app that was opened meanwhile shows the note as it is now
-                            }
-                            if (why?.passes == true) failure = why
-                            if (!pipeline.onPhone && outage.endsRun(why)) away = true
+                    for (note in pending) {
+                        val why = try {
+                            val outcome = pipeline.process(store, note, allowDeleteWithoutSpeech = !note.named, renameToTitle = !note.named)
+                            if (outcome is Outcome.Renamed && outcome.newBase != outcome.oldBase) unread.rename(outcome.oldBase, outcome.newBase)
+                            if (outcome is Outcome.Changed && outcome.open) changed = true
+                            cloudWorks(app)
+                            null
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            android.util.Log.w(TAG, "Transcribing ${note.fileName} failed: ${e.message}")   // the note shows as not processed
+                            CloudFailure.of(e)
+                        } finally {
+                            DraftTranscript.end()   // an app that was opened meanwhile shows the note as it is now
                         }
+                        if (why?.passes == true) failure = why
+                        if (outage.endsRun(why)) break   // the service cannot be reached: the others wait for the retry
                     }
                     failure?.let { retryLater(app, it, fromRetry = isRetry) }
                     if (changed) enqueue(app, needsNetwork = false)
@@ -157,7 +155,11 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             }
 
             val drive = DriveManager.get(app)
-            if (drive.enabled && !looked) drive.sync(store, settings.trash, settings.keepsOriginalsInDrive)
+            if (drive.enabled && !looked) {
+                val report = drive.sync(store, settings.trash, settings.keepsOriginalsInDrive)
+                // A new recording may be among what the sync brought: it gets a run of its own.
+                if ((report?.downloaded ?: 0) > 0 && settings.cloud.cloudSpeech) enqueue(app, needsNetwork = false)
+            }
             return Result.success()
         } catch (e: CancellationException) {
             throw e
@@ -220,9 +222,6 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_RETRY, policy, request)
         }
 
-        /** Number of visible activities: while the app is on screen its view model does the processing itself. */
-        @Volatile var appOpen = 0
-
         private val _received = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
         /** A recording was stored while the app is open: the view model lists and processes it. */
         val received: SharedFlow<Unit> = _received.asSharedFlow()
@@ -236,10 +235,17 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
         /** View models that are alive (also with the app minimized): they list and process a recording made on this phone themselves. */
         @Volatile var viewModels = 0
 
-        /** Call after a recording made on this phone is stored: without a view model (recorded from a widget) this worker processes it. */
+        /**
+         * Call after a recording made on this phone is stored. With the app off screen (recorded from a widget, or stopped in the
+         * notification) this worker processes it. A view model of a minimized app tries that too, but Android may stop it on the
+         * way: the worker keeps the app running until it is done, or does the rest itself.
+         */
         fun onRecorded(context: Context) {
-            if (viewModels == 0) enqueue(context.applicationContext, needsNetwork = false)
+            if (!AppScreen.visible) start(context)
         }
+
+        /** Looks for recordings to process right now, unless the app is on screen. */
+        fun start(context: Context) = enqueue(context.applicationContext, needsNetwork = false)
 
         /** One at a time between this worker and the view model. */
         val processLock = Mutex()

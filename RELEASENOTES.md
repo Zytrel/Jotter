@@ -41,6 +41,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 - Windows: "Local AI for titles and corrections" is greyed out while an online service makes the titles.
 - Windows: in the tray, recordings are now always transcribed when an online service does it. The audio processing follows when you open the window. The tray option only decides about the local model and is now called "Stay active in the tray (keep transcribing with local model)".
+- Android: a cloud service now transcribes right away in the background too: recordings that arrive through Google Drive, and those still in progress when you leave the app. The speech model on the phone only works while the app is on screen; it pauses when you leave and goes on when you are back.
 - Android: the transcription settings show every provider that needs an API key with the current settings, instead of a menu to choose one.
 - Android: the choice "Cloud service" is now "Cloud only" (Settings, Transcription) and no longer shows the options for transcription on the phone. The live preview and "Use Cloud for long recordings (>2m) only" belong to "On the phone"; whoever had the latter on with the cloud service is moved there.
 - Windows and Android: a new installation asks at the first start how recordings become text. On Windows, an audio folder is already filled in there (Documents\Jotter). By Fabloan.

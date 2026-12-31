@@ -479,7 +479,7 @@
     <string name="welcome_load">Load model and start</string>
     <string name="welcome_background">Continue in the background</string>
     <string name="way_phone">On the phone</string>
-    <string name="way_phone_note">Private and without an account. Downloads about 670 MB once.</string>
+    <string name="way_phone_note">Private and without an account. Runs while the app is open. Downloads about 670 MB once.</string>
     <string name="way_cloud">Cloud only</string>
     <string name="way_cloud_note">All audio goes to the provider; needs an API key.</string>
     <string name="way_long">On the phone, cloud from 2 minutes</string>

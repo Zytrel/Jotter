@@ -17,6 +17,7 @@ import app.jotter.core.AppUpdate
 import app.jotter.core.AppUpdates
 import app.jotter.data.JotterSettings
 import app.jotter.data.SettingsStore
+import app.jotter.AppScreen
 import app.jotter.data.WearProcessWorker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -81,7 +82,7 @@ class AppUpdater private constructor(private val app: Application) {
     val state: StateFlow<UpdateState> = _state.asStateFlow()
 
     private val settings: JotterSettings get() = SettingsStore(app).load()
-    private val onScreen get() = WearProcessWorker.appOpen > 0
+    private val onScreen get() = AppScreen.visible
 
     init { if (AVAILABLE) keepIfFitting() }
 

@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
 
     override fun onStop() {
-        app.jotter.data.WearProcessWorker.appOpen--
+        AppScreen.stopped()
         vm.onScreen(false)
         // The microphone may have been allowed meanwhile: the widgets then record without opening the app.
         Widgets.updateAll(this)
@@ -97,8 +97,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        app.jotter.data.WearProcessWorker.appOpen++
-        // While the app is on screen the view model processes; otherwise the background worker does.
+        AppScreen.started()
+        // While the app is on screen the view model processes; otherwise the background worker does, except for what the speech
+        // model on the phone transcribes: that has waited for this moment.
         vm.refresh(process = true)
         vm.onScreen(true)   // from here on a look at Drive every 2 minutes
     }

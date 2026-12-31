@@ -3,8 +3,11 @@ package app.jotter.speech
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
+import app.jotter.AppScreen
 import app.jotter.audio.Recorder
+import app.jotter.core.LeftScreenException
 import app.jotter.core.ModelDownload
+import app.jotter.core.PausedHearing
 import app.jotter.core.PcmSource
 import app.jotter.core.SpeechModel
 import app.jotter.core.SpeechPieces
@@ -123,33 +126,32 @@ object LocalSpeech {
 
     private const val MEMORY = 1_200_000_000L   // measured: 1.05 GB
     private val lock = Any()
+    private val paused = PausedHearing()
 
     /**
      * The text of a whole decoded recording; a long one is heard in pieces and read from its file as it goes. [heard] gets all
-     * the text so far after each piece.
+     * the text so far after each piece. Only while the app is on screen: when it leaves, this ends within a piece with a
+     * [LeftScreenException], and the next call with the same [key] (the content of the recording) goes on from there.
      */
-    fun transcribe(context: Context, sound: PcmSource, timed: MutableList<TimedWord>? = null, heard: (String) -> Unit = {}): String = synchronized(lock) {
+    fun transcribe(context: Context, sound: PcmSource, key: String, timed: MutableList<TimedWord>? = null, heard: (String) -> Unit = {}): String = synchronized(lock) {
+        fun stay() { if (!AppScreen.visible) throw LeftScreenException() }
+        stay()   // before the model is loaded for nothing
         // Loading it while memory is short could end the app, and with it the recording that runs: that one comes first.
-        while (Recorder.state.value.active && !fits(context)) Thread.sleep(500)
+        while (Recorder.state.value.active && !fits(context)) { Thread.sleep(500); stay() }
         withModel(context) { model ->
-            val text = StringBuilder()
-            var samples = 0L   // samples before the piece: the pieces follow one another without gaps
-            val pieces = SpeechPieces { piece ->
-                val at = (samples * 1000 / app.jotter.core.SPEECH_RATE).toInt()
-                samples += piece.size
-                model.hear(piece, timed, at).takeIf { it.isNotEmpty() }?.let { text.append(it).append(' '); heard(text.toString()) }
-            }
-            val resampler = SpeechResampler(sound.sampleRate, sound.channels)
-            sound.open().use { reader ->
-                val block = ShortArray(8192 * sound.channels)
-                while (true) {
-                    val n = reader.read(block)
-                    if (n <= 0) break
-                    pieces.feed(resampler.feed(block, n))
+            paused.hear(key, timed, goOn = { AppScreen.visible }, heard = heard, read = { take ->
+                val pieces = SpeechPieces(take)
+                val resampler = SpeechResampler(sound.sampleRate, sound.channels)
+                sound.open().use { reader ->
+                    val block = ShortArray(8192 * sound.channels)
+                    while (true) {
+                        val n = reader.read(block)
+                        if (n <= 0) break
+                        pieces.feed(resampler.feed(block, n))
+                    }
                 }
-            }
-            pieces.finish()
-            text.toString().trim()
+                pieces.finish()
+            }) { piece, words, at -> model.hear(piece, words, at) }
         }
     }
 }

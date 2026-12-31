@@ -18,6 +18,7 @@ import app.jotter.core.ApiProvider
 import app.jotter.core.AppLook
 import app.jotter.core.ModelCatalog
 import app.jotter.core.CloudFailure
+import app.jotter.core.LeftScreenException
 import app.jotter.core.NoteNaming
 import app.jotter.core.OldRecordings
 import app.jotter.core.OutageWatch
@@ -63,6 +64,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -625,14 +627,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (listed.isEmpty()) return false
         val pipeline = pipeline()
         // Meant for a service without a key, or for a speech model that is not there: those wait.
-        val pending = withContext(Dispatchers.IO) { listed.filter { pipeline.route(it) != SpeechRoute.Wait } }
+        // Those for the speech model on the phone wait off screen, for the refresh when the app is opened (MainActivity.onStart).
+        val pending = withContext(Dispatchers.IO) { listed.filter { pipeline.canRun(it) } }
         if (pending.isEmpty()) return false
         var away = false   // the service cannot be reached: what goes there waits for the retry
         var failure: CloudFailure? = null
         val outage = OutageWatch()
         LocalSpeech.keepLoaded {
             for ((i, note) in pending.withIndex()) {
-                if (away && withContext(Dispatchers.IO) { pipeline.route(note) } == SpeechRoute.Cloud) continue
+                // Asked again for each one: the app may have left the screen meanwhile.
+                if (withContext(Dispatchers.IO) { !pipeline.canRun(note) || (away && pipeline.route(note) == SpeechRoute.Cloud) }) continue
                 _state.update { it.copy(status = Status.Working(i, pending.size)) }
                 val why = runOne(store, pipeline, note, allowDelete = !note.named, renameToTitle = !note.named)
                 if (why?.passes == true) failure = why
@@ -650,11 +654,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun pipeline() = _state.value.let { Pipeline(getApplication(), it.settings, secrets, it.cloudReady) }
 
+    /** The last [runOne] ended because the app left the screen: that recording still has to be transcribed. */
+    private var interrupted = false
+
     /** Returns why the cloud service could not be used, or null. */
     private suspend fun runOne(store: NoteStore, pipeline: Pipeline, note: Note, allowDelete: Boolean, renameToTitle: Boolean = true, asked: Boolean = false): CloudFailure? {
         // Renamed while it waited for its turn, or while it is transcribed (see [rename]): what is shown belongs to the name it has.
         _state.update { it.copy(processingKey = NoteStore.trail.find(note.baseName, emptyList(), all.map { n -> n.baseName }, store.treeUri) ?: note.baseName) }
         fun key() = _state.value.processingKey ?: note.baseName
+        interrupted = false
         try {
             val outcome = withContext(Dispatchers.IO) { pipeline.process(store, note, allowDelete, renameToTitle, asked) }
             errors.remove(key())
@@ -671,6 +679,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (outcome is Outcome.DeletedNoSpeech && _state.value.selectedKey == key()) closeGone(R.string.open_note_silent)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
+        } catch (e: LeftScreenException) {
+            interrupted = true
+            errors.remove(key())
         } catch (e: MissingModelException) {
             errors.remove(key())
         } catch (e: MissingKeyException) {
@@ -1015,11 +1026,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val store = store() ?: return
         if (job?.isActive == true) return
         job = viewModelScope.launch {
+            var current = note
             lock.withLock {
                 _state.update { it.copy(status = Status.Working(0, 1), processingKey = key) }
                 val s = _state.value.settings
                 // What the Processing settings ask for and this recording has not had yet comes first, as for a new recording.
-                var current = note
                 if ((s.declickAudio || s.denoiseAudio || s.normalizeAudio || s.trimSilence) && AudioEditor.editable(note)) {
                     player.release()   // the player lets go of the file while it is rewritten; it is loaded again below
                     val changed = withContext(Dispatchers.IO) {
@@ -1033,6 +1044,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 runOne(store, pipeline(), current, allowDelete = false, asked = true)
                 _state.update { it.copy(status = Status.Idle) }
+            }
+            // On the phone, and the app left the screen: it goes on when the app is back. Others may work on the folder until then.
+            while (interrupted) {
+                AppScreen.shown.first { it }
+                look()
+                lock.withLock {
+                    _state.update { it.copy(status = Status.Working(0, 1)) }
+                    runOne(store, pipeline(), current, allowDelete = false, asked = true)
+                    _state.update { it.copy(status = Status.Idle) }
+                }
+            }
+            lock.withLock {
                 readNotes(store)
                 publish(all)
                 _state.value.selectedKey?.let { select(it) }
@@ -1177,7 +1200,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(message = if (failed != null) text(R.string.import_failed, failed.message.orEmpty())
                     else getApplication<Application>().resources.getQuantityString(R.plurals.imported, added.size, added.size))
             }
-            if (added.isNotEmpty()) refresh(process = true)
+            if (added.isNotEmpty()) {
+                refresh(process = true)
+                if (!AppScreen.visible) handOver()   // back in the app that shared them
+            }
         }
     }
 
@@ -1269,6 +1295,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!visible) {
             commitDelete()
             updater.left()
+            if (job?.isActive == true || laterJob?.isActive == true) handOver()
             // A star or an opened note still waits for its sync. Off screen Android may stop the app before that, so the
             // background worker brings it to Drive.
             if (settleJob?.isActive == true) {
@@ -1289,6 +1316,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 wait = if (drive.lastRun != 0L && since in 0 until every) every - since else { drivePoll(); every }
             }
         }
+    }
+
+    /**
+     * The app is off screen with recordings still to be transcribed. Android may stop it within seconds; the background worker
+     * keeps it running until what goes to the cloud service is done, or does it itself.
+     */
+    private fun handOver() {
+        if (_state.value.settings.cloud.cloudSpeech) WearProcessWorker.start(getApplication())
     }
 
     /**
