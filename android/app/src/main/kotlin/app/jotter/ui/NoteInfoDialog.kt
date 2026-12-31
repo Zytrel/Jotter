@@ -49,9 +49,8 @@ fun NoteInfoDialog(note: Note, recordedAt: Long, folderUri: String, processing: 
     }
     val details = loaded ?: return
     val audio = details.audio
-    val transcription = details.source?.let {
-        "${stringResource(if (it.cloud) R.string.info_cloud else if (it.fallback) R.string.info_fallback else R.string.info_local)} · ${it.details}"
-    }
+    val transcription = details.source?.let { madeBy(it) }
+    val title = details.titled?.let { madeBy(it) }
     val done = processing.map { stringResource(it) }.joinToString("  ·  ")
     val synced = when (details.problem) {
         null -> details.synced?.let { stringResource(if (it) R.string.info_synced else R.string.info_not_synced) }
@@ -72,6 +71,7 @@ fun NoteInfoDialog(note: Note, recordedAt: Long, folderUri: String, processing: 
         R.string.info_size to NoteInfo.size(audio.size, locale),
         R.string.info_recorded to recorded,
         R.string.info_transcription to transcription,
+        R.string.info_title to title,
         R.string.info_processing to done,
         R.string.info_sync to synced,
     )
@@ -96,8 +96,12 @@ fun NoteInfoDialog(note: Note, recordedAt: Long, folderUri: String, processing: 
     )
 }
 
+@Composable
+private fun madeBy(by: TranscriptSource) =
+    "${stringResource(if (by.cloud) R.string.info_cloud else if (by.fallback) R.string.info_fallback else R.string.info_local)} · ${by.details}"
+
 /** What is read from the files before the dialog shows. */
-private data class Details(val audio: AudioProperties, val source: TranscriptSource?, val synced: Boolean?, val problem: String?, val recorded: LocalDateTime?) {
+private data class Details(val audio: AudioProperties, val source: TranscriptSource?, val titled: TranscriptSource?, val synced: Boolean?, val problem: String?, val recorded: LocalDateTime?) {
     companion object {
         fun read(context: Context, note: Note, folderUri: String): Details {
             val store = NoteStore(context, folderUri)
@@ -106,7 +110,8 @@ private data class Details(val audio: AudioProperties, val source: TranscriptSou
             }
             val files = listOfNotNull(note.audio, note.transcript).map { LocalFile(it.name.orEmpty(), it.length(), it.lastModified()) }
             val drive = DriveManager.get(context as Application)
-            return Details(AudioProperties.read(context, note), source, drive.isSynced(files), files.firstNotNullOfOrNull { drive.problemOf(it.name) },
+            val titled = TranscriptSources(context, titles = true).get(TranscriptSource.titleKey(note.baseName)).first
+            return Details(AudioProperties.read(context, note), source, titled, drive.isSynced(files), files.firstNotNullOfOrNull { drive.problemOf(it.name) },
                 drive.recordedDates()[note.baseName.lowercase()])
         }
     }

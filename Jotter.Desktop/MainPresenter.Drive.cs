@@ -123,6 +123,7 @@ public sealed partial class MainPresenter
             if (unread.ApplyRead(readElsewhere)) { RefreshDots(); UpdateBadge(); }
             // Off the UI thread: both write their file here for every note they take over (many on the first sync of a full folder).
             await Task.Run(() => sources.SyncAsync(api, listing, token));
+            await Task.Run(() => titleSources.SyncAsync(api, listing, token));
             if (await Task.Run(() => stars.SyncAsync(api, listing, token))) RefreshRows();
             // "Delete old recordings": only now, with the stars and the shared setting as current as they can be. What went
             // here goes to the Drive trash with one more sync right after this one.

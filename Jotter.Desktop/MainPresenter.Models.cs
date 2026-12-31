@@ -319,15 +319,21 @@ public sealed partial class MainPresenter
             if (api.SendsLongOnly && !onlineOnly) transcriber = new ByLengthTranscriber(transcriber, local, online => ui.Post(() => { longOnline = online; UpdateLights(); }));
         }
 
-        ITitleGenerator localTitles = s.Llm != null ? s.Llm : new HeuristicTitleGenerator();
+        // What wrote the title that was made last; null for the plain title, which no model wrote.
+        TranscriptSource? titledBy = null;
+        ITitleGenerator localTitles = new TrackedTitles(s.Llm != null ? s.Llm : new HeuristicTitleGenerator(),
+            () => s.Llm is { TitleByModel: true } l ? new(false, l.OnGpu ? "GPU" : "CPU", LocalLlm.ModelName, Fallback: api.TextEnabled) : null, by => titledBy = by);
         ITitleGenerator titles = localTitles;
         ITranscriptCorrector? corrector = s.Llm;
         var aiTitles = settings.UseLlm || api.TextEnabled;
         var simpleTitle = !api.TextEnabled;   // only looked at with finishLater
         if (api.TextEnabled)
         {
-            var tasks = new TextTasks(new ApiTextClient(api.ToEndpoint(api.TextProvider, false)).AskAsync, new HeuristicTitleGenerator());
-            var fb = new FallbackText(tasks, tasks, localTitles, s.Llm, w => { simpleTitle = true; CloudFailed(true); Warn(w); }, policy);
+            var ep = api.ToEndpoint(api.TextProvider, false);
+            var tasks = new TextTasks(new ApiTextClient(ep).AskAsync, new HeuristicTitleGenerator());
+            var cloudTitles = new TrackedTitles(tasks, () => tasks.TitleByModel
+                ? new(true, Jotter.Core.ApiProviders.Get(api.TextProvider).Name, ep.Model.Length > 0 ? ep.Model : "default") : null, by => titledBy = by);
+            var fb = new FallbackText(cloudTitles, tasks, localTitles, s.Llm, w => { simpleTitle = true; CloudFailed(true); Warn(w); }, policy);
             titles = fb; corrector = fb;
         }
         var edits = settings.NormalizeAudio || settings.TrimSilence || settings.DeclickAudio || settings.DenoiseAudio;
@@ -349,6 +355,7 @@ public sealed partial class MainPresenter
                     sources.Set(key, by, dirty: true, asMade: true);
                     if (by.Fallback && serviceError != null && CloudFailures.Of(serviceError).Passes()) redo.Add(txt, key, titled);
                 },
+                TitleWritten = name => { if (titledBy is { } by) titleSources.Set(TranscriptSource.TitleKey(name), by, dirty: true); },
             };
         return s;
     }
