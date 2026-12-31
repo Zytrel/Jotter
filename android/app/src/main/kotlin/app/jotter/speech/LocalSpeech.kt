@@ -137,7 +137,7 @@ object LocalSpeech {
             val pieces = SpeechPieces { piece ->
                 val at = (samples * 1000 / app.jotter.core.SPEECH_RATE).toInt()
                 samples += piece.size
-                model.hear(piece, timed, at).takeIf { it.isNotEmpty() }?.let { text.append(it).append(' '); heard(text.toString()) }
+                model.hear(piece, timed, at).also { android.util.Log.i("HEAR", "$at") }.takeIf { it.isNotEmpty() }?.let { text.append(it).append(' '); heard(text.toString()) }
             }
             val resampler = SpeechResampler(sound.sampleRate, sound.channels)
             sound.open().use { reader ->
