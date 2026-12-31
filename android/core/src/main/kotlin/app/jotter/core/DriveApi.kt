@@ -44,6 +44,8 @@ data class RemoteFile(
     val originRevisionFor: String = "",
     /** What made this transcript (property [TranscriptSource.PROPERTY]). */
     val source: String = "",
+    /** What wrote the title in this transcript's name (property [TranscriptSource.TITLE_PROPERTY]). */
+    val titled: String = "",
     /** The star of the note (property [Star.PROPERTY]). */
     val star: String = "",
     /**
@@ -380,6 +382,7 @@ class DriveApi(
             noteId = o["properties"]?.jsonObject?.get(NoteIds.PROPERTY)?.jsonPrimitive?.contentOrNull?.takeIf(NoteIds::valid).orEmpty(),
             headRevision = str("headRevisionId"),
             source = o["properties"]?.jsonObject?.get(TranscriptSource.PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
+            titled = o["properties"]?.jsonObject?.get(TranscriptSource.TITLE_PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
             originRevision = o["properties"]?.jsonObject?.get(ORIGIN_REVISION_PROPERTY)?.jsonPrimitive?.contentOrNull?.takeIf { REVISION.matches(it) }.orEmpty(),
             docsMark = o["properties"]?.jsonObject?.get(TranscriptDocs.FOLDER_PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),
             docsTrash = o["properties"]?.jsonObject?.get(TranscriptDocs.TRASH_PROPERTY)?.jsonPrimitive?.contentOrNull.orEmpty(),

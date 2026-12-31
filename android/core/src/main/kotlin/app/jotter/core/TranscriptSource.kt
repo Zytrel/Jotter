@@ -1,9 +1,13 @@
 package app.jotter.core
 
+import java.security.MessageDigest
+
 /**
  * What made a transcript: a local Whisper model (Windows) or a cloud service and its model. It is remembered for one note with
  * one text, and shared through Google Drive as a property of the transcript file. Jotter.Core TranscriptSource does the same.
  * A local transcript has no provider; that place says what computed it ("GPU" or "CPU", empty when unknown).
+ * What wrote the title of a note is remembered the same way ([TITLE_PROPERTY]), only that it belongs to the title instead of
+ * the text: with another title, given by hand or by any other app, nothing is said about it any more.
  */
 data class TranscriptSource(
     val cloud: Boolean, val provider: String, val model: String,
@@ -22,6 +26,9 @@ data class TranscriptSource(
     companion object {
         /** The Drive property of a transcript file. */
         const val PROPERTY = "jotterSource"
+
+        /** The Drive property of a transcript file that says what wrote the title in its name. Versions before 1.3.0-Alpha2 ignore it. */
+        const val TITLE_PROPERTY = "jotterTitled"
 
         private const val EDITED_MARK = " (edited)"
 
@@ -59,6 +66,12 @@ data class TranscriptSource(
 
         fun key(name: String, md5: String) = noteStamp(name) + "|" + md5.lowercase()
 
+        /** The checksum of the title in a note's name; it takes the place of the text's one where a title is meant. */
+        fun titleDigest(name: String): String =
+            MessageDigest.getInstance("MD5").digest(NoteNaming.titleOf(name).toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+
+        fun titleKey(name: String) = key(name, titleDigest(name))
+
         /** What a sync does for one transcript. News made here goes up; otherwise what Drive says counts. */
         fun decide(local: TranscriptSource?, dirty: Boolean, remote: TranscriptSource?): Step {
             if (local != null && (dirty || remote == null)) return if (local == remote && !dirty) Step.None else Step.Push
@@ -73,16 +86,19 @@ interface SourceStore {
     fun set(key: String, source: TranscriptSource, dirty: Boolean)
 }
 
-/** Shares the sources through Drive. Call after the file sync, with its listing. */
-fun SourceStore.sync(remote: RemoteDrive, listing: List<RemoteFile>) {
+/** Shares the sources through Drive, with [titles] those of the titles. Call after the file sync, with its listing. */
+fun SourceStore.sync(remote: RemoteDrive, listing: List<RemoteFile>, titles: Boolean = false) {
     for (f in listing) {
         if (f.isFolder || f.md5.length < 8 || !f.name.endsWith(".txt", ignoreCase = true)) continue
-        val key = TranscriptSource.key(f.name.substringBeforeLast('.'), f.md5)
+        val name = f.name.substringBeforeLast('.')
+        val digest = if (titles) TranscriptSource.titleDigest(name) else f.md5
+        val key = TranscriptSource.key(name, digest)
         val (local, dirty) = get(key)
-        val there = TranscriptSource.fromProperty(f.source, f.md5)
+        val there = TranscriptSource.fromProperty(if (titles) f.titled else f.source, digest)
         when (TranscriptSource.decide(local, dirty, there)) {
             TranscriptSource.Step.Push -> {
-                remote.setSource(f.id, TranscriptSource.toProperty(f.md5, local!!))
+                val value = TranscriptSource.toProperty(digest, local!!)
+                if (titles) remote.setProperty(f.id, TranscriptSource.TITLE_PROPERTY, value) else remote.setSource(f.id, value)
                 set(key, local, false)
             }
             TranscriptSource.Step.Adopt -> set(key, there!!, false)

@@ -49,6 +49,7 @@ class SharedCoreTest {
         for (c in cases("details")) assertEquals(str(c["expected"]), TranscriptSource.decode(str(c["source"]))!!.details)
         for (c in cases("toProperty")) assertEquals(str(c["expected"]), TranscriptSource.toProperty(str(c["md5"])!!, TranscriptSource.decode(str(c["source"]))!!))
         for (c in cases("stamp")) assertEquals(str(c["expected"]), TranscriptSource.noteStamp(str(c["name"])!!))
+        for (c in cases("titleKey")) assertEquals(str(c["expected"]), TranscriptSource.titleKey(str(c["name"])!!))
         for (c in cases("decide")) assertEquals(str(c["expected"]),
             TranscriptSource.decide(TranscriptSource.decode(str(c["local"])), bool(c["dirty"]), TranscriptSource.decode(str(c["remote"]))).name)
     }

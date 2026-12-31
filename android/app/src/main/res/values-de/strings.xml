@@ -331,6 +331,7 @@
     <string name="info_size">Größe</string>
     <string name="info_recorded">Aufgenommen</string>
     <string name="info_transcription">Transkription</string>
+    <string name="info_title">Titel</string>
     <string name="info_local">Lokal</string>
     <string name="info_cloud">Cloud</string>
     <string name="info_processing">Bearbeitung</string>

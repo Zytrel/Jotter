@@ -491,8 +491,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // Transcribed before (or right now), but the service could not write the title then.
                 if (process && !_state.value.folderFailed && allFolder == store.treeUri) {
-                    if (withContext(Dispatchers.IO) { pipeline.owedTitles(store, leave) }.let { it.isNotEmpty() && !lookAtDrive(it) }) return@withLock
-                    if (giveTitles(store, pipeline, leave)) worked = true
+                    val untitled = withContext(Dispatchers.IO) { pipeline.owedTitles(store, leave) }
+                    if (untitled.isNotEmpty() && !Connectivity.isOnline(getApplication())) cloudAway = CloudFailure.Offline
+                    else {
+                        if (!lookAtDrive(untitled)) return@withLock
+                        if (giveTitles(store, pipeline, leave)) worked = true
+                    }
                 }
                 cloudAway?.let { WearProcessWorker.retryLater(getApplication(), it) }   // the service is only away for the moment
                 if (waiting.isNotEmpty()) processLater()
@@ -1614,7 +1618,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // A provider that is needed from now on is asked about its key first; if it transcribes, what waits is processed after that.
         val added = next.cloud.providers - before.cloud.providers.toSet()
         added.forEach { checkProvider(it, thenProcess = true) }
-        fun titles(s: JotterSettings) = listOf(s.cloud.titles, s.textProvider, s.textModels[s.textProvider])
+        // The model of an own server is typed: not a request for every letter.
+        fun titles(s: JotterSettings) = listOf(s.cloud.titles, s.textProvider, s.textModels[s.textProvider].takeIf { s.textProvider != ApiProvider.CUSTOM })
         fun speech(s: JotterSettings) = listOf(s.cloud.way, s.cloud.longOnly, s.provider.takeIf { s.cloud.cloudSpeech })
         if (speech(next) != speech(before) && !(next.provider in added && next.provider in _state.value.keys)) refresh(process = true)
         else if (titles(next) != titles(before)) refresh(process = true, sync = false)   // what was missing for the titles may be there now
@@ -1658,7 +1663,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(keyStates = it.keyStates + (provider to key), models = it.models + (provider to answer.getOrDefault(emptyList()))) }
             }
             if (thenProcess && _state.value.let { provider == it.settings.provider && it.settings.cloud.cloudSpeech && it.canTranscribe }) refresh(process = true)
-            else if (thenProcess && _state.value.settings.let { it.cloud.titles && provider == it.textProvider }) refresh(process = true, sync = false)
+            else if (thenProcess && _state.value.let { it.settings.cloud.titles && provider == it.settings.textProvider && it.keyStates[provider] == KeyState.Valid }) refresh(process = true, sync = false)
         }
     }
 

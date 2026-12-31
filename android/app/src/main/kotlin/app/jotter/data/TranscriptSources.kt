@@ -5,9 +5,9 @@ import app.jotter.core.SourceStore
 import app.jotter.core.TranscriptSource
 import java.security.MessageDigest
 
-/** Remembers on this phone what made each transcript. */
-class TranscriptSources(context: Context) : SourceStore {
-    private val prefs = context.getSharedPreferences("jotter_sources", Context.MODE_PRIVATE)
+/** Remembers on this phone what made each transcript, or with [titles] what wrote each title. */
+class TranscriptSources(context: Context, titles: Boolean = false) : SourceStore {
+    private val prefs = context.getSharedPreferences(if (titles) "jotter_title_sources" else "jotter_sources", Context.MODE_PRIVATE)
 
     override fun get(key: String): Pair<TranscriptSource?, Boolean> {
         val value = prefs.getString(key, null) ?: return null to false

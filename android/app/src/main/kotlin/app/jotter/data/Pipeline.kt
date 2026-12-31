@@ -174,9 +174,10 @@ class Pipeline(
 
         // Asked for before the names are held: a service can take its time.
         var owedTitle: OwedTitle? = null
+        var written = false
         val title = if (!renameToTitle || titled(heard)) null
             else when (val answer = if (cloud.titles) titles.ask(text) else CloudTitles.Answer.Unusable) {
-                is CloudTitles.Answer.Title -> answer.text
+                is CloudTitles.Answer.Title -> answer.text.also { written = true }
                 is CloudTitles.Answer.Unusable -> HeuristicTitle.generate(text)
                 is CloudTitles.Answer.Later -> {
                     owedTitle = answer.owed
@@ -204,6 +205,7 @@ class Pipeline(
             }
             remember(newBase)
             if (renameToTitle && !titled(now)) store.owedTitles["$newBase.${now.extension}"] = owedTitle
+            if (written && !titled(now)) rememberTitle(newBase)
             Outcome.Renamed(now.baseName, newBase)
         }
     }
@@ -233,11 +235,17 @@ class Pipeline(
             if (answer !is CloudTitles.Answer.Title) return null
             val others = notes.map { it.baseName }.filter { it != now.baseName }
             val newBase = NoteNaming.renamedFor(now.baseName, answer.text, others, store.fallbackTime(now))
-            if (newBase == now.baseName || !store.rename(now, newBase)) return null
+            if (newBase != now.baseName && !store.rename(now, newBase)) return null
+            rememberTitle(newBase)
+            if (newBase == now.baseName) return null
             Stars(context).move(now.baseName, newBase)
             Outcome.Renamed(now.baseName, newBase)
         }
     }
+
+    /** The service wrote the title in [name]. Only for those: the plain one is the first words, and one given by the user is theirs. */
+    private fun rememberTitle(name: String) = TranscriptSources(context, titles = true).set(TranscriptSource.titleKey(name),
+        TranscriptSource(true, settings.textProvider.displayName, settings.endpoint(secrets, settings.textProvider).textModel.ifEmpty { "default" }), dirty = true)
 
     /** [rememberAudio] gets the digest of the audio when that is still to be edited: the times of the words would not fit it then and are not kept. */
     private fun onPhone(store: NoteStore, note: Note, rememberAudio: ((String) -> Unit)?): String {

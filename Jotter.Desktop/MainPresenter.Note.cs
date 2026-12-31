@@ -96,6 +96,8 @@ public sealed partial class MainPresenter
 
     /// <summary>What made each transcript (info window); shared through Drive.</summary>
     readonly TranscriptSources sources;
+    /// <summary>What wrote each title (info window); shared through Drive as well.</summary>
+    readonly TranscriptSources titleSources;
     /// <summary>Notes the local model transcribed while the online service was away; they are done again when it is back.</summary>
     readonly CloudRedoQueue redo;
 
@@ -391,8 +393,9 @@ public sealed partial class MainPresenter
         var recorded = sync?.RecordedDates()(name) ?? NoteNaming.RecordedAt(name) ?? (file.Exists ? file.LastWriteTime : null);
         Add("InfoRecorded", recorded?.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture));
         var txt = Path.Combine(dir, name + ".txt");
-        if (SourceKey(txt) is { } key && sources.Get(key).Source is { } by)
-            Add("InfoTranscription", $"{Strings.Get(by.Cloud ? "InfoCloud" : by.Fallback ? "InfoFallback" : "InfoLocal")} · {by.Details}");
+        static string MadeBy(TranscriptSource by) => $"{Strings.Get(by.Cloud ? "InfoCloud" : by.Fallback ? "InfoFallback" : "InfoLocal")} · {by.Details}";
+        Add("InfoTranscription", SourceKey(txt) is { } key && sources.Get(key).Source is { } heardBy ? MadeBy(heardBy) : null);
+        Add("InfoTitle", titleSources.Get(TranscriptSource.TitleKey(name)).Source is { } titledBy ? MadeBy(titledBy) : null);
         Add("InfoProcessing", processing ?? HistoryLine(audio));
         if (sync != null)
         {

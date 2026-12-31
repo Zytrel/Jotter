@@ -511,6 +511,19 @@ public sealed class TrackedTranscriber(ITranscriber inner, TranscriptSource sour
     }
 }
 
+/// <summary>Reports what wrote a title, after it did; null for the plain title made without a model.</summary>
+public sealed class TrackedTitles(ITitleGenerator inner, Func<TranscriptSource?> source, Action<TranscriptSource?> used) : IAsyncTitleGenerator
+{
+    public string Generate(string transcript) => GenerateAsync(transcript).GetAwaiter().GetResult();
+
+    public async Task<string> GenerateAsync(string transcript, CancellationToken ct = default)
+    {
+        var title = inner is IAsyncTitleGenerator a ? await a.GenerateAsync(transcript, ct) : inner.Generate(transcript);
+        used(source());
+        return title;
+    }
+}
+
 /// <summary>Uses the primary text backend (API); on failure reports a warning and uses the local title/correction instead.</summary>
 public sealed class FallbackText(IAsyncTitleGenerator primaryTitles, ITranscriptCorrector primaryCorrector,
     ITitleGenerator fallbackTitles, ITranscriptCorrector? fallbackCorrector, Action<string> warn, FallbackPolicy? policy = null) : IAsyncTitleGenerator, ITranscriptCorrector

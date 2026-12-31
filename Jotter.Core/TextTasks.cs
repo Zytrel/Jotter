@@ -87,6 +87,9 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
         return string.Join(' ', result);
     }
 
+    /// <summary>Whether the last title came from the model; false when the plain one stood in for it.</summary>
+    public bool TitleByModel { get; private set; }
+
     public string Generate(string transcript) => GenerateAsync(transcript).GetAwaiter().GetResult();
 
     public async Task<string> GenerateAsync(string transcript, CancellationToken ct = default)
@@ -100,6 +103,7 @@ public sealed class TextTasks(Func<string, string, int, CancellationToken, Task<
             title = CleanTitle(await ask(prompt, text, 24, ct));
             if (title != null && !IsUsableTitle(title, transcript)) title = null;
         }
+        TitleByModel = title != null;
         return title != null ? FixCase(title, transcript) : fallbackTitles.Generate(transcript);
     }
 

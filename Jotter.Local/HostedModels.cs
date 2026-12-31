@@ -284,6 +284,8 @@ public sealed class HostedLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDis
     /// (the CPU when the card was too full, or after the helper died on the card).
     /// </summary>
     public bool OnGpu => onGpu;
+    /// <summary>Whether the last title came from the model; false when the plain one stood in for it.</summary>
+    public bool TitleByModel => tasks.TitleByModel;
     volatile bool onGpu;
     volatile bool disposed;
 

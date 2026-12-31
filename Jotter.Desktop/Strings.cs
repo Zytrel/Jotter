@@ -87,6 +87,7 @@ public static class Strings
         ["InfoSize"] = ("Size", "Größe"),
         ["InfoRecorded"] = ("Recorded", "Aufgenommen"),
         ["InfoTranscription"] = ("Transcription", "Transkription"),
+        ["InfoTitle"] = ("Title", "Titel"),
         ["InfoLocal"] = ("Local", "Lokal"),
         ["InfoCloud"] = ("Cloud", "Cloud"),
         ["InfoFallback"] = ("Local (cloud unavailable)", "Lokal (Cloud nicht erreichbar)"),

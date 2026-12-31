@@ -13,12 +13,16 @@ namespace Jotter.Core;
 /// <paramref name="Fallback"/> marks a local transcript made because the cloud service could not be used, not by choice.
 /// <paramref name="Edited"/> says that the user changed the text since. It is written behind the model's name, where older
 /// versions show it as part of the name and carry it along.
+/// What wrote the title of a note is remembered the same way (<see cref="TitleProperty"/>), only that it belongs to the title
+/// instead of the text: with another title, given by hand or by any other app, nothing is said about it any more.
 /// </summary>
 public sealed record TranscriptSource(bool Cloud, string Provider, string Model, bool Fallback = false, bool Edited = false)
 {
     const string EditedMark = " (edited)";
     /// <summary>The Drive property of a transcript file.</summary>
     public const string Property = "jotterSource";
+    /// <summary>The Drive property of a transcript file that says what wrote the title in its name. Versions before 1.3.0-Alpha2 ignore it.</summary>
+    public const string TitleProperty = "jotterTitled";
     /// <summary>Drive allows 124 bytes for a property's name and value together.</summary>
     const int ValueLimit = 124 - 12;
 
@@ -59,6 +63,11 @@ public sealed record TranscriptSource(bool Cloud, string Provider, string Model,
 
     public static string Key(string name, string md5) => NoteStamp(name) + "|" + md5.ToLowerInvariant();
 
+    /// <summary>The checksum of the title in a note's name; it takes the place of the text's one where a title is meant.</summary>
+    public static string TitleDigest(string name) => Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(NoteNaming.TitleOf(name)))).ToLowerInvariant();
+
+    public static string TitleKey(string name) => Key(name, TitleDigest(name));
+
     public enum Step { None, Push, Adopt }
 
     /// <summary>What a sync does for one transcript. News made here goes up; otherwise what Drive says counts.</summary>
@@ -69,8 +78,8 @@ public sealed record TranscriptSource(bool Cloud, string Provider, string Model,
     }
 }
 
-/// <summary>Remembers on this PC what made each transcript.</summary>
-public sealed class TranscriptSources(string? path = null)
+/// <summary>Remembers on this PC what made each transcript, or with <paramref name="titles"/> what wrote each title.</summary>
+public sealed class TranscriptSources(string? path = null, bool titles = false)
 {
     /// <param name="AsMade">The text is known to be exactly what the model wrote (see <see cref="IsAsMade"/>).</param>
     public sealed record Entry(string Source, bool Dirty, bool AsMade = false);
@@ -147,15 +156,19 @@ public sealed class TranscriptSources(string? path = null)
         var asMade = new List<string>();
         foreach (var f in listing.Where(f => !f.IsFolder && f.Md5.Length >= 8 && f.Name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)))
         {
-            var key = TranscriptSource.Key(Path.GetFileNameWithoutExtension(f.Name), f.Md5);
+            var name = Path.GetFileNameWithoutExtension(f.Name);
+            var digest = titles ? TranscriptSource.TitleDigest(name) : f.Md5;
+            var key = TranscriptSource.Key(name, digest);
             var (local, dirty) = Get(key);
-            var remote = TranscriptSource.FromProperty(f.Source, f.Md5);
-            if (UploadedAsMade(f) && !IsAsMade(key)) asMade.Add(key);
+            var remote = TranscriptSource.FromProperty(titles ? f.Titled : f.Source, digest);
+            if (!titles && UploadedAsMade(f) && !IsAsMade(key)) asMade.Add(key);
             switch (TranscriptSource.Decide(local, dirty, remote))
             {
                 case TranscriptSource.Step.Push:
                     ct.ThrowIfCancellationRequested();
-                    await api.SetSourceAsync(f.Id, TranscriptSource.ToProperty(f.Md5, local!), ct);
+                    var value = TranscriptSource.ToProperty(digest, local!);
+                    if (titles) await api.SetPropertyAsync(f.Id, TranscriptSource.TitleProperty, value, ct);
+                    else await api.SetSourceAsync(f.Id, value, ct);
                     Set(key, local!, false, IsAsMade(key));
                     break;
                 case TranscriptSource.Step.Adopt: Set(key, remote!, false, IsAsMade(key)); break;
