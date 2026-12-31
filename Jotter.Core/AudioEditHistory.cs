@@ -179,6 +179,9 @@ public sealed class AudioEditHistory(string directory)
             var receipts = Directory.GetFiles(directory, Version(path) + "-*.json");
             if (receipts.Length == 0) return true;
             if (receipts.Length > 1 || Load(receipts[0]) is not { } found) return false;
+            // Another recording with the same size and time: only the content says whose receipt this is.
+            var file = new FileInfo(path);
+            if (file.Directory!.EnumerateFiles("*" + file.Extension).Count(f => f.Length == file.Length && f.LastWriteTimeUtc == file.LastWriteTimeUtc) > 1) return false;
             if (found.Original == null || !File.Exists(found.Original))
             {
                 string? other = null;

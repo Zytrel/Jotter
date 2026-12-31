@@ -118,8 +118,8 @@ public class AudioTools : IAudioTools
         }
     }
 
-    // What the note view measured, by file (path, size, time) and question: opening a note again, or coming back to it after a
-    // sync, does not decode the whole recording once more. An edit changes the file's time, so it is measured anew.
+    // What the note view measured, by recording (AnalysisStore.Identify) and question: opening a note again, or coming back to it after a
+    // sync, does not decode the whole recording once more. An edit changes the file, so it is measured anew.
     static readonly ConcurrentDictionary<string, AudioAnalysis> Measured = new();
 
     /// <summary>
@@ -139,9 +139,9 @@ public class AudioTools : IAudioTools
     public static AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false, bool aside = false)
     {
         var file = new FileInfo(path);
-        if (Known(file, slices, declick, findThumps) is { } known) return known;
-        var key = KeyOf(file, slices, declick, findThumps);
-        string stamp = AnalysisStore.Stamp(file), question = AnalysisStore.Question(slices, declick, findThumps);
+        var question = AnalysisStore.Question(slices, declick, findThumps);
+        var recording = file.Exists ? AnalysisStore.Identify(file) : null;
+        if (recording != null && Known(recording, question) is { } known) return known;
         ThumpGains? thumps = null;
         AudioAnalysis? a;
         var source = aside ? CopyAside(path) : path;
@@ -159,23 +159,23 @@ public class AudioTools : IAudioTools
         a = a with { Thumps = thumps?.Count ?? 0 };
         if (Measured.Count > 200) Measured.Clear();
         file.Refresh();
-        if (file.Exists && key.StartsWith($"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|", StringComparison.Ordinal))   // not while the file is being written
+        if (recording != null && file.Exists && AnalysisStore.Identify(file) == recording)   // not while the file is being written
         {
-            Measured[key] = a;
-            Store.Write(stamp, question, new AnalysisStore.Entry(a.Peaks, a.Gain, a.GainTrimmed, a.Keep, a.Thumps, a.Pauses));
+            Measured[recording + "." + question] = a;
+            Store.Write(recording, question, new AnalysisStore.Entry(a.Peaks, a.Gain, a.GainTrimmed, a.Keep, a.Thumps, a.Pauses));
         }
         return a;
     }
 
-    static string KeyOf(FileInfo file, int slices, bool declick, bool findThumps) => $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|{slices}|{declick}|{findThumps}";
-
     /// <summary>What was measured before about this version of the file, from memory or from disk; null when it has to be decoded.</summary>
-    public static AudioAnalysis? Known(FileInfo file, int slices, bool declick, bool findThumps)
+    public static AudioAnalysis? Known(FileInfo file, int slices, bool declick, bool findThumps) =>
+        file.Exists && AnalysisStore.Identify(file) is { } recording ? Known(recording, AnalysisStore.Question(slices, declick, findThumps)) : null;
+
+    static AudioAnalysis? Known(string recording, string question)
     {
-        if (!file.Exists) return null;
-        var key = KeyOf(file, slices, declick, findThumps);
+        var key = recording + "." + question;
         if (Measured.TryGetValue(key, out var known)) return known;
-        if (Store.Read(AnalysisStore.Stamp(file), AnalysisStore.Question(slices, declick, findThumps)) is not { } saved) return null;
+        if (Store.Read(recording, question) is not { } saved) return null;
         if (Measured.Count > 200) Measured.Clear();
         return Measured[key] = new AudioAnalysis(saved.Peaks, saved.Gain, saved.Keep, saved.Thumps) { GainTrimmed = saved.GainTrimmed, Pauses = saved.Pauses ?? [] };
     }

@@ -149,6 +149,12 @@ public sealed class AudioEditHistoryTests : IDisposable
         Assert.True(pc.TryPeek(path, out var peek));
         Assert.Equal(pc.Read(path), peek);
         Assert.True(pc.TryPeek(Write("other.wav", "never edited by Jotter"), out var none) && none == null);
+        // Another recording of the same size and time: the quick look does not give it the state of the first one.
+        var twin = Write("twin.wav", "without NOISE");
+        File.SetLastWriteTimeUtc(twin, File.GetLastWriteTimeUtc(path));
+        Assert.False(pc.TryPeek(twin, out _));
+        Assert.Null(pc.Read(twin));
+        File.Delete(twin);
 
         pc.Commit(path, Write("b.wav", "without noise, trimmed"), false, true, null);
         Assert.True(pc.Read(path) is { Normalized: true, Trimmed: true, Denoised: true });
