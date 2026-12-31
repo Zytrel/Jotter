@@ -98,8 +98,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppScreen.started()
-        // While the app is on screen the view model processes; otherwise the background worker does, except for what the speech
-        // model on the phone transcribes: that has waited for this moment.
+        // While the app is on screen the view model processes; otherwise the background worker does, except for the
+        // work of the phone itself (audio edits, its speech model): that has waited for this moment.
         vm.refresh(process = true)
         vm.onScreen(true)   // from here on a look at Drive every 2 minutes
     }

@@ -36,9 +36,10 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Processes recordings while the app is not on screen (from the watch, from a widget, from Drive, or left behind when the app was
- * closed): de-click/normalize/trim, transcription and title by the cloud service, then the Drive sync. What the speech model on
- * the phone transcribes waits until the app is opened; a recording it has begun is finished, and this keeps the app running for
- * it. While the app is on screen its view model does all of it, so this stays out of the way.
+ * closed): transcription and title by the cloud service, then the Drive sync. The work of the phone itself waits until the app is
+ * opened: the audio edits (de-click/normalize/trim ..., see [OwedEdits]) and the transcription by its speech model. A recording it
+ * has begun is finished, and this keeps the app running for it. While the app is on screen its view model does all of it, so this
+ * stays out of the way.
  */
 class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
@@ -94,16 +95,6 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
 
             // A recording that is stored while this run is busy gets a run of its own right after it.
             val scope = RunScope(notes.map { it.baseName })
-
-            if (settings.declickAudio || settings.denoiseAudio || settings.normalizeAudio || settings.trimSilence) {
-                val editor = AudioEditor(app, store)
-                val drive = DriveManager.get(app)
-                notes.filter { !it.named && AudioEditor.editable(it) && it.baseName !in leave }.forEach { note ->
-                    runCatching { editor.autoProcess(note, settings, drive.state.value.audio[note.fileName]) }
-                        .onFailure { android.util.Log.w(TAG, "Processing ${note.fileName} failed: ${it.message}") }
-                }
-                notes = store.list()
-            }
 
             var looked = false   // Drive was synced a moment ago and nothing was changed since
             if (settings.cloud.cloudSpeech) {
