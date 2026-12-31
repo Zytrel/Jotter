@@ -1228,6 +1228,29 @@ public class MainPresenterTests : IDisposable
         Assert.Equal([Milk, Dentist], view.Notes);
     });
 
+    [Fact] public void What_was_measured_goes_with_a_deleted_recording_but_not_with_a_renamed_one() => ui.Run(async () =>
+    {
+        Note(Dentist); Note(Milk);
+        var store = platform.Lab.Store;
+        string StampOf(string name) => AnalysisStore.Stamp(new FileInfo(Path.Combine(folder, name + ".m4a")));
+        File.SetLastWriteTimeUtc(Path.Combine(folder, Milk + ".m4a"), new DateTime(2026, 12, 5, 9, 0, 0, DateTimeKind.Utc));
+        string dentist = StampOf(Dentist), milk = StampOf(Milk);
+        var p = await StartAsync();
+        foreach (var stamp in new[] { dentist, milk }) store.Write(stamp, "400t", new([0.5f], 1, 1, null, 0));
+
+        view.SelectedNote = Milk;
+        view.TitleText = "Oat milk";
+        await p.CommitRenameAsync();
+        view.SelectedNote = Dentist;
+        await p.DeleteSelectedAsync();
+        UndoIsOver();
+        Assert.Single(Directory.GetFiles(folder, "*.m4a"));
+        Assert.NotNull(store.Read(dentist, "400t"));   // in a moment, not with every change
+        ui.Timer(TimeSpan.FromSeconds(30)).Fire();
+        await TestUi.Until(() => store.Read(dentist, "400t") == null, "the entry of the deleted recording is gone");
+        Assert.NotNull(store.Read(milk, "400t"));
+    });
+
     [Fact] public void Only_the_last_deleted_note_can_be_brought_back() => ui.Run(async () =>
     {
         Note(Dentist); Note(Milk);

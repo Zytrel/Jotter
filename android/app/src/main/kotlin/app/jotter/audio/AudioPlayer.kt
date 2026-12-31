@@ -121,7 +121,7 @@ class AudioPlayer(
     }
 
     /** The audio of the loaded note was written anew (processed, or another version from Drive): goes on with that. */
-    fun replaced(uri: Uri, stamp: String) {
+    fun replaced(uri: Uri, stamp: String?) {
         val now = _state.value
         val key = now.key ?: return
         load(key, now.title, uri, start = false, stamp = stamp)

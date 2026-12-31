@@ -109,6 +109,7 @@ public sealed partial class MainPresenter
             if (ended) WakeWaitingAction();
             if (ended) ui.Post(StartNextRun);
             if (ended) ScheduleModelRelease();
+            if (ended) ForgetMeasuredSoon();   // the run or the sync may have edited or replaced recordings
             QueueTrayState();
         }
     }

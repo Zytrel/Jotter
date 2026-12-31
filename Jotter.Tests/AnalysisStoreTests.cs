@@ -74,7 +74,7 @@ public sealed class AnalysisStoreTests : IDisposable
         Assert.Null(s.Read(AnalysisStore.Stamp(new FileInfo(renamed)), question));
     }
 
-    [Fact] public void Another_build_measures_again()
+    [Fact] public void Another_way_of_measuring_measures_again()
     {
         var stamp = AnalysisStore.Stamp(new FileInfo(Recording("a.m4a")));
         var question = AnalysisStore.Question(400, false, true);
@@ -116,17 +116,67 @@ public sealed class AnalysisStoreTests : IDisposable
         Assert.Null(s.Read(editedStamp, question));
     }
 
-    [Fact] public void A_folder_that_is_away_or_empty_drops_nothing()
+    [Fact] public void A_folder_that_is_away_or_unreadable_drops_nothing_and_an_empty_one_everything()
     {
         var path = Recording("a.m4a");
         var s = new AnalysisStore(store);
         var (stamp, question) = (AnalysisStore.Stamp(new FileInfo(path)), AnalysisStore.Question(400, false, true));
         s.Write(stamp, question, Sample());
         Assert.Equal(0, s.Prune(Path.Combine(root, "not there")));
+        Assert.Equal(0, s.Prune(path));   // no folder at all: listing it fails
+        Assert.NotNull(s.Read(stamp, question));
         File.Delete(path);
         File.WriteAllText(Path.Combine(audio, "a.txt"), "only a transcript");
-        Assert.Equal(0, s.Prune(audio));
-        Assert.NotNull(s.Read(stamp, question));
+        Assert.Equal(1, s.Prune(audio));   // the last recording was deleted
+        Assert.Empty(Directory.GetFiles(store));
+    }
+
+    [Fact] public void Another_folder_drops_the_entries_of_the_old_one()
+    {
+        var old = AnalysisStore.Stamp(new FileInfo(Recording("a.m4a")));
+        var question = AnalysisStore.Question(400, false, true);
+        var s = new AnalysisStore(store);
+        s.Write(old, question, Sample());
+        var other = Path.Combine(root, "other");
+        Directory.CreateDirectory(other);
+        File.WriteAllText(Path.Combine(other, "b.m4a"), "another one");
+        Assert.Equal(1, s.Prune(other));
+        Assert.Null(s.Read(old, question));
+    }
+
+    [Fact] public void Entries_measured_another_way_and_half_written_ones_are_dropped()
+    {
+        var stamp = AnalysisStore.Stamp(new FileInfo(Recording("a.m4a")));
+        string with = AnalysisStore.Question(400, true, true), without = AnalysisStore.Question(400, false, true);
+        new AnalysisStore(store, "old build").Write(stamp, without, Sample());
+        var s = new AnalysisStore(store, AnalysisStore.Measuring);
+        s.Write(stamp, with, Sample());
+        File.WriteAllText(Path.Combine(store, "m4a-1-1.400t.analysis"), "broken");
+        File.WriteAllText(Path.Combine(store, "m4a-1-1.400t.analysis.tmp"), "half");
+        Assert.Equal(2, s.Prune(audio));
+        Assert.Single(Directory.GetFiles(store));
+        Same(Sample(), s.Read(stamp, with));
+    }
+
+    /// <summary>
+    /// What is measured about a made-up recording: speech, a pause, a thump. When this fails, the measuring changed: put the new
+    /// text here AND raise <see cref="AnalysisStore.Measuring"/>, or notes keep showing what the old way found.
+    /// </summary>
+    [Fact] public void Measuring_has_not_changed_without_a_new_number()
+    {
+        // Windows of 20 ms: 1 s silence, 4 s speech, 3 s pause, 4 s speech, 2 s silence; a knock in the pause.
+        var windows = Enumerable.Range(0, 700).Select(i =>
+            i is >= 50 and < 250 or >= 400 and < 600 ? 0.03f + 0.01f * (i % 7) : i is >= 320 and < 323 ? 0.4f : 0.0005f).ToList();
+        var steps = windows.Select((w, i) => i is >= 320 and < 323 ? w * 0.02f : w * 0.3f).ToList();
+        var squares = windows.Select(w => (double)w * w * 320).ToList();
+        var counts = windows.Select(_ => 320).ToList();
+        var peaks = windows.Select(w => w * 2).ToList();
+        var keep = SilenceTrim.Range(windows);
+        var gains = ClickFilter.Gains(windows, steps, 16000);
+        var text = FormattableString.Invariant($"{keep?.Start:0.00}-{keep?.End:0.00} ") +
+            FormattableString.Invariant($"{Loudness.SpeechGain(squares, counts, peaks, keep, trimmed: false):0.000} {Loudness.SpeechGain(squares, counts, peaks, keep, trimmed: true):0.000} ") +
+            FormattableString.Invariant($"{gains?.Count(g => g < 1)} {string.Join(",", Pauses.Find(windows).Select(p => $"{p.Start}-{p.End}"))}");
+        Assert.Equal(("1", "0.65-12.35 1.112 1.112 3 5000-8000"), (AnalysisStore.Measuring, text));
     }
 
     [Fact] public void The_store_stays_small_and_drops_what_was_used_longest_ago()

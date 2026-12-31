@@ -85,6 +85,7 @@ public sealed partial class MainPresenter
             audio.TryAdd(name, path);
             count++;
         }
+        if (audioPaths.Keys.Any(n => !audio.ContainsKey(n))) ForgetMeasuredSoon();   // deleted, here or by a sync, or renamed
         if (readLengths) audioPaths = audio;
         recordingCount = count;
         // The open note has another name now (a run gave it its title, a sync brought the name from another device): the page

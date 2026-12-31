@@ -30,6 +30,7 @@ import app.jotter.data.WatchReturn
 import app.jotter.data.WearProcessWorker
 import app.jotter.data.AudioAction
 import app.jotter.data.AudioEditor
+import app.jotter.data.AudioEdits
 import app.jotter.data.AudioInfoCache
 import app.jotter.data.NoteAudio
 import app.jotter.data.JotterSettings
@@ -233,9 +234,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val updater = AppUpdater.get(app)
     private var lastPurge = 0L
     private var lastPrune = 0L
-    private val peaks = PeakStore(java.io.File(app.cacheDir, "peaks"))
-    /** The same audio keeps its stamp when the note is renamed; an edit or a new download changes the file's size or time. */
-    private fun peakStamp(note: Note) = "${note.extension}-${note.size}-${note.modifiedAt}"
+    /** Not in the cache folder: Android empties that when storage runs low, and every waveform would be measured again. */
+    private val peaks = PeakStore(java.io.File(app.noBackupFilesDir, "peaks").also { dir ->
+        val before = java.io.File(app.cacheDir, "peaks")   // where earlier versions kept them
+        if (before.exists() && (dir.exists() || !before.renameTo(dir))) before.deleteRecursively()
+    })
     val player = AudioPlayer(app, viewModelScope, takeFocus = { _state.value.settings.pauseOthersPlaying }, peakStore = peaks, find = { key -> note(key)?.audio?.uri }) { message -> _state.update { it.copy(message = text(R.string.error_play, message)) } }
 
     private val _state = MutableStateFlow(UiState())
@@ -753,11 +756,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return false
         }
         if (!take(store, notes, started)) return false
-        // What was remembered about recordings that are gone goes with them, or both stores only ever grow.
-        // An empty list is more likely a folder that cannot be read right now: nothing is forgotten for it.
-        if (notes.isNotEmpty()) withContext(Dispatchers.IO) {
+        // What was remembered about recordings that are gone goes with them, or these stores only ever grow.
+        // A folder that cannot be read did not get here (see [NoteStore.list]): an empty list means that there are none.
+        withContext(Dispatchers.IO) {
             info.keepOnly(notes)
-            peaks.keepOnly(notes.map(::peakStamp))
+            peaks.keepOnly(notes.mapNotNull { it.audioVersion })
+            AudioEdits(getApplication()).keepOnly(notes)
         }
         return true
     }
@@ -788,7 +792,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun followPlayer() {
         val note = player.state.value.key?.let(::note) ?: return
-        val stamp = peakStamp(note)
+        val stamp = note.audioVersion
         if (player.stamp != stamp) player.replaced(note.audio.uri, stamp)
     }
 
@@ -873,7 +877,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             markRead(key)
             publishItems(all)
         }
-        player.load(key, if (note.named) NoteNaming.titleOf(key) else key, note.audio.uri, start, peakStamp(note))
+        player.load(key, if (note.named) NoteNaming.titleOf(key) else key, note.audio.uri, start, note.audioVersion)
     }
 
     /** Opens a note in the player without starting it; opening counts as reading it. */
