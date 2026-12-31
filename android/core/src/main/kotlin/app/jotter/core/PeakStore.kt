@@ -6,18 +6,18 @@ import java.io.File
 
 /**
  * Remembers the loudness outline of recordings (the waveform in the player) in small files in [dir], so opening a note again
- * does not decode the whole recording once more. An entry belongs to a stamp that changes when the audio does and that a rename
- * keeps ([AudioWork.version]). The store stays small: at most [max] entries, the ones used longest ago go
+ * does not decode the whole recording once more. An entry belongs to a recording ([AudioWork.recording]): a rename
+ * keeps it, an edit does not. The store stays small: at most [max] entries, the ones used longest ago go
  * first, and [keepOnly] drops those of recordings that are gone.
  */
 class PeakStore(private val dir: File, private val max: Int = 2000, private val clock: () -> Long = System::currentTimeMillis) {
-    private fun fileOf(stamp: String, slices: Int) =
-        File(dir, stamp.map { if (it.isLetterOrDigit() || it == '-' || it == '_') it else '_' }.joinToString("") + "." + slices + ENDING)
+    private fun fileOf(recording: String, slices: Int) =
+        File(dir, recording.map { if (it.isLetterOrDigit() || it == '-' || it == '_') it else '_' }.joinToString("") + "." + slices + ENDING)
 
-    /** The outline remembered for [stamp] in [slices] slices; null when there is none (or it cannot be read: it is measured again). */
+    /** The outline remembered for [recording] in [slices] slices; null when there is none (or it cannot be read: it is measured again). */
     @Synchronized
-    fun read(stamp: String, slices: Int): FloatArray? {
-        val file = fileOf(stamp, slices)
+    fun read(recording: String, slices: Int): FloatArray? {
+        val file = fileOf(recording, slices)
         if (!file.isFile) return null
         return try {
             val peaks = DataInputStream(file.inputStream().buffered()).use { input ->
@@ -32,10 +32,10 @@ class PeakStore(private val dir: File, private val max: Int = 2000, private val 
     }
 
     @Synchronized
-    fun write(stamp: String, peaks: FloatArray) {
+    fun write(recording: String, peaks: FloatArray) {
         try {
             dir.mkdirs()
-            val file = fileOf(stamp, peaks.size)
+            val file = fileOf(recording, peaks.size)
             val next = File(dir, file.name + ".tmp")
             DataOutputStream(next.outputStream().buffered()).use { out ->
                 out.writeInt(MAGIC)
@@ -52,13 +52,13 @@ class PeakStore(private val dir: File, private val max: Int = 2000, private val 
     }
 
     /**
-     * Drops the entries of recordings that are gone or have changed, and what was left half written; [stamps] are those of the
-     * recordings there are now.
+     * Drops the entries of recordings that are gone or have changed ([AudioWork.gone]), and what was left half written;
+     * [versions] are those of the recordings there are now, one for each.
      */
     @Synchronized
-    fun keepOnly(stamps: Collection<String>) {
-        val wanted = stamps.mapTo(HashSet()) { fileOf(it, 0).name.substringBeforeLast(".0$ENDING") }
-        for (f in entries()) if (f.name.removeSuffix(ENDING).substringBeforeLast('.') !in wanted) f.delete()
+    fun keepOnly(versions: Collection<String>) {
+        val gone = AudioWork.gone(entries().map { it.name.removeSuffix(ENDING).substringBeforeLast('.') }, versions)
+        for (f in entries()) if (f.name.removeSuffix(ENDING).substringBeforeLast('.') in gone) f.delete()
         dir.listFiles { f -> f.name.endsWith("$ENDING.tmp") }?.forEach { it.delete() }
     }
 

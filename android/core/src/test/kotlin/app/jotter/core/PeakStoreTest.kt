@@ -50,11 +50,15 @@ class PeakStoreTest {
         val dir = dir()
         try {
             val store = PeakStore(dir)
-            store.write("m4a-1", outline); store.write("m4a-2", outline); store.write("ogg-3", outline)
-            store.keepOnly(listOf("m4a-2", "ogg-3", "m4a-9"))
-            assertNull(store.read("m4a-1", 400))
-            assertNotNull(store.read("m4a-2", 400))
-            assertNotNull(store.read("ogg-3", 400))
+            for (entry in listOf("m4a-1-1-ab", "m4a-2-1-ab", "ogg-3-1-ab", "m4a-5-1-ab", "m4a-5-1-cd", "m4a-2-1")) store.write(entry, outline)
+            store.keepOnly(listOf("m4a-2-1", "ogg-3-1", "m4a-5-1", "m4a-5-1", "m4a-9-1"))
+            assertNull(store.read("m4a-1-1-ab", 400))
+            assertNotNull(store.read("m4a-2-1-ab", 400))
+            assertNotNull(store.read("ogg-3-1-ab", 400))
+            assertNull(store.read("m4a-2-1", 400))   // of an earlier version, which could not tell recordings apart
+            assertNotNull(store.read("m4a-5-1-ab", 400))
+            store.keepOnly(listOf("m4a-2-1", "ogg-3-1", "m4a-5-1"))   // one of two with the same size and time is gone
+            assertEquals(2, dir.listFiles()!!.size)
             java.io.File(dir, "m4a-2.400.peaks.tmp").writeText("half")   // the app was ended while it wrote
             store.keepOnly(emptyList())                                  // the folder has no recordings any more
             assertEquals(0, dir.listFiles()!!.size)

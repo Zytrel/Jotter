@@ -1,5 +1,8 @@
 package app.jotter.core
 
+import java.io.InputStream
+import java.security.MessageDigest
+
 /** Audio work belongs to one folder. Neither names nor the provider's size and time are globally unique. */
 class AudioWork(folder: String) {
     private val prefix = "${folder.length}:$folder/"
@@ -17,12 +20,55 @@ class AudioWork(folder: String) {
 
     companion object {
         /**
-         * Tells one version of a recording from another: the same audio keeps it when the note is renamed, an edit or a new download
-         * changes it. Null when the folder gives no size or time for the file: then nothing says which audio it is, and what was
+         * What a listing of the folder tells about the audio of a recording: the same audio keeps it when the note is renamed, an edit
+         * or a new download changes it. Two recordings can still have the same one, see [recording]. Null when the folder gives no size or time for the file: then nothing says which audio it is, and what was
          * measured is not remembered (every such recording would share one entry).
          */
         fun version(extension: String, size: Long, modified: Long): String? =
             if (size <= 0L || modified <= 0L) null else "${extension.lowercase()}-$size-$modified"
+
+        /**
+         * Tells one recording from all others: its [version] together with a digest of parts of its content ([input], which is
+         * closed): all of a small file, and [SAMPLES] pieces spread over a larger one, so that a long recording is told apart
+         * without reading it all.
+         */
+        fun recording(version: String, input: InputStream): String = input.use {
+            val size = version.split('-')[1].toLong()
+            val sha = MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(SAMPLE_SIZE)
+            var at = 0L
+            for (i in 0 until SAMPLES) {
+                val start = if (size <= SAMPLES * SAMPLE_SIZE) i.toLong() * SAMPLE_SIZE else (size - SAMPLE_SIZE) * i / (SAMPLES - 1)
+                while (at < start) {
+                    val skipped = it.skip(start - at)
+                    if (skipped > 0) at += skipped else if (it.read() >= 0) at++ else break
+                }
+                var filled = 0
+                while (filled < SAMPLE_SIZE) {
+                    val n = it.read(buffer, filled, SAMPLE_SIZE - filled)
+                    if (n < 0) break
+                    filled += n
+                }
+                sha.update(buffer, 0, filled)
+                at += filled
+            }
+            version + "-" + sha.digest().take(8).joinToString("") { b -> "%02x".format(b) }
+        }
+
+        /** The [version] in what [recording] gave. */
+        fun versionOf(recording: String) = recording.substringBeforeLast('-', "")
+
+        /**
+         * Which of the [remembered] recordings are not among those with these [versions] (one for each recording there is). With more
+         * remembered of one version than there are, one of them is gone, and only the content could say which: then it is all of them.
+         */
+        fun gone(remembered: Collection<String>, versions: Collection<String>): Set<String> {
+            val there = versions.groupingBy { it }.eachCount()
+            return remembered.toSet().groupBy(::versionOf).filter { (version, all) -> all.size > (there[version] ?: 0) }.values.flatten().toSet()
+        }
+
+        private const val SAMPLES = 16
+        private const val SAMPLE_SIZE = 4096
 
         /** A titled recording only gets automatic edits if it still contains the audio sent to the cloud. */
         fun canEdit(named: Boolean, again: Boolean, expected: String?, actual: String) =

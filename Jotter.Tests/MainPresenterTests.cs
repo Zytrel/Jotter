@@ -1232,7 +1232,7 @@ public class MainPresenterTests : IDisposable
     {
         Note(Dentist); Note(Milk);
         var store = platform.Lab.Store;
-        string StampOf(string name) => AnalysisStore.Stamp(new FileInfo(Path.Combine(folder, name + ".m4a")));
+        string StampOf(string name) => AnalysisStore.Identify(new FileInfo(Path.Combine(folder, name + ".m4a")))!;
         File.SetLastWriteTimeUtc(Path.Combine(folder, Milk + ".m4a"), new DateTime(2026, 12, 5, 9, 0, 0, DateTimeKind.Utc));
         string dentist = StampOf(Dentist), milk = StampOf(Milk);
         var p = await StartAsync();
