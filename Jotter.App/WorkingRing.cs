@@ -26,12 +26,15 @@ public sealed class WorkingRing : FrameworkElement
         IsVisibleChanged += (_, _) => Move();
     }
 
-    /// <summary>Is the ring turning (for the tests)?</summary>
+    /// <summary>Is the ring turning, and how far has it come (for the tests)?</summary>
     internal bool Turns => rotation.HasAnimatedProperties;
+    internal double Angle => rotation.Angle;
+    /// <summary>The tests turn it on: Windows' animation effects are off on a build server.</summary>
+    internal static bool AlwaysTurns;
 
     void Move()
     {
-        if (!IsVisible || !SystemParameters.ClientAreaAnimation) { rotation.BeginAnimation(RotateTransform.AngleProperty, null); return; }
+        if (!IsVisible || !(AlwaysTurns || SystemParameters.ClientAreaAnimation)) { rotation.BeginAnimation(RotateTransform.AngleProperty, null); return; }
         // Every redraw of the list hides and shows the ring again. The angle comes from the clock, so it goes on where it was.
         var from = Environment.TickCount64 % (long)Turn.TotalMilliseconds / Turn.TotalMilliseconds * 360;
         var turning = new DoubleAnimation(from, from + 360, Turn) { RepeatBehavior = RepeatBehavior.Forever };

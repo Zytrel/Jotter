@@ -1162,12 +1162,21 @@ public class MainWindowTests(WpfApp app)
             Shot(w, (FrameworkElement)w.Content, Path.Combine(shots, $"working-{look}-{theme}.png"));
         }
 
-        // Drawing the list again leaves the same ring in place.
+        // Drawing the list again leaves the same ring in place, and it turns on from where it was.
         var (ring, height) = (Ring(now), s.Row(now).ActualHeight);
-        ((IMainView)w).RefreshRows();
-        await Ui.Settle();
-        Assert.Same(ring, Ring(now));
-        Assert.True(ring.IsVisible);
+        WorkingRing.AlwaysTurns = true;
+        try
+        {
+            ((IMainView)w).RefreshRows();
+            await Ui.Settle();
+            Assert.Same(ring, Ring(now));
+            Assert.True(ring.IsVisible && ring.Turns);
+            var angle = ring.Angle;
+            await Ui.Until(() => Math.Abs(ring.Angle - angle) > 20, "the ring turns");
+            ((IMainView)w).RefreshRows();
+            await Ui.Until(() => Math.Abs(ring.Angle % 360 - Environment.TickCount64 % 1200 / 1200.0 * 360) < 40, "the ring stands where the clock says");
+        }
+        finally { WorkingRing.AlwaysTurns = false; }
 
         texts[0].SetResult(new HostMessage { Op = "result", Text = "Buy milk on the way home.", Model = nameof(SpeechModel.Small) });
         await Ui.Until(() => texts.Count == 2, "the second recording is being transcribed", 30);
