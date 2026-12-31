@@ -310,8 +310,8 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
         private val CONNECTED = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
         /**
-         * What goes to a service or to Drive has to ask Android for the network: since Android 15 a job without that condition has
-         * none while the app is off screen, and neither has the app itself a few seconds after it was left.
+         * What goes to a service or to Drive has to ask Android for the network: while the phone sleeps, and since Android 15 whenever
+         * the app is off screen for more than a few seconds, a job without that condition can find none.
          */
         private fun needsNetwork(context: Context) =
             DriveManager.get(context.applicationContext as Application).enabled || SettingsStore(context).load().cloud.cloudSpeech
