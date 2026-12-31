@@ -151,7 +151,7 @@ object LocalSpeech {
                     }
                 }
                 pieces.finish()
-            }) { piece, words, at -> model.hear(piece, words, at) }
+            }) { piece, words, at -> model.hear(piece, words, at).also { android.util.Log.i("HEAR", "$at") } }
         }
     }
 }
