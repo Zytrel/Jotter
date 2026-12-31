@@ -511,7 +511,7 @@ fun CloudSettings(state: UiState, vm: MainViewModel) {
             ) { id -> vm.updateSettings { it.copy(textProvider = ApiProvider.fromId(id)) } }
             if (s.textProvider != ApiProvider.CUSTOM && s.textProvider !in state.keys) Problem(stringResource(R.string.titles_key_missing, s.textProvider.displayName))
             // The provider refused to write a title: what it said about the newest recording without one.
-            else state.notes.firstNotNullOfOrNull { n -> n.owedTitle?.takeIf { it.why == OwedTitle.Why.Refused } }?.let { Problem(owedTitleText(it, s.textProvider)) }
+            else state.notes.firstNotNullOfOrNull { n -> n.owedTitle?.takeIf { it.why == OwedTitle.Why.Refused || it.why == OwedTitle.Why.Settings } }?.let { Problem(owedTitleText(it, s.textProvider)) }
         }
         if (use.providers.isNotEmpty()) ProviderAccess(state, vm, use)
     }
@@ -523,6 +523,7 @@ fun owedTitleText(owed: OwedTitle, provider: ApiProvider): String = when (owed.w
     OwedTitle.Why.Away -> stringResource(R.string.titles_owed_away, provider.displayName)
     OwedTitle.Why.NotSetUp -> stringResource(R.string.titles_owed_setup, provider.displayName)
     OwedTitle.Why.Refused -> stringResource(R.string.titles_owed_refused, provider.displayName, owed.message)
+    OwedTitle.Why.Settings -> stringResource(R.string.titles_owed_settings, provider.displayName, owed.message)
 }
 
 /** What is missing for a chosen option, in red below it. */

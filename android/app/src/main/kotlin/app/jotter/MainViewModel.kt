@@ -381,7 +381,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             },
             starred = stars.isStarred(baseName),
             preview = previews[baseName]?.second.orEmpty(),
-            owedTitle = if (hasTranscript) owed?.get("$baseName.$extension") else null,
+            owedTitle = if (hasTranscript) owed?.get("$baseName.$extension")?.takeUnless { it.givenUp } else null,
         )
     }
 
@@ -487,6 +487,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (allFolder == store.treeUri && autoProcess(store, leave)) worked = true
                 }
                 val pipeline = pipeline()
+                val asked = titleSettings
                 cloudAway = null
                 // Transcribed before, but the service could not write the title then. Not those of this run: it has just asked for them.
                 val untitled = if (!process || titlesFailed || _state.value.folderFailed || allFolder != store.treeUri) emptyList()
@@ -503,7 +504,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (!lookAtDrive(untitled)) return@withLock
                     if (allFolder == store.treeUri && giveTitles(store, pipeline, untitled)) worked = true
                 }
-                if (pipeline.titles.failure != null) titlesFailed = true else if (pipeline.titles.answered) titlesFailed = false
+                if (pipeline.titles.failure != null) { if (asked == titleSettings) titlesFailed = true }
+                else if (pipeline.titles.answered) {
+                    if (titlesFailed) rerun = true   // the service writes titles again: the others get theirs too
+                    titlesFailed = false
+                }
                 pipeline.titles.failure?.takeIf { it.passes && cloudAway == null }?.let { cloudAway = it }
                 cloudAway?.let { WearProcessWorker.retryLater(getApplication(), it) }   // the service is only away for the moment
                 if (waiting.isNotEmpty()) processLater()
@@ -706,6 +711,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * a change of the settings or by the retry, not with every refresh.
      */
     private var titlesFailed = false
+
+    /** Counts the changes of what the titles are made with: a run that began before one says nothing about the service now. */
+    private var titleSettings = 0
+    private var titlesJob: Job? = null
+
+    /** The service, its model or its access changed: every title it owes is asked for again, also those it had refused too often. */
+    private fun titlesAnew() {
+        titleSettings++
+        titlesFailed = false
+        OwedTitles(getApplication(), _state.value.settings.folderUri).changeAll { asNew() }
+    }
+
+    /** Asks an own server for the titles it owes once its fields rest: whether it has a model list ([checkProvider]) does not matter. */
+    private fun titlesOnceTyped() {
+        titlesJob?.cancel()
+        titlesJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(TYPING_MS)
+            refresh(process = true, sync = false)
+        }
+    }
 
     /** The titles the service still owes ([Pipeline.owedTitles]). False when no recording got one. */
     private suspend fun giveTitles(store: NoteStore, pipeline: Pipeline, untitled: List<Note>): Boolean {
@@ -1632,12 +1657,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // A provider that is needed from now on is asked about its key first; if it transcribes, what waits is processed after that.
         val added = next.cloud.providers - before.cloud.providers.toSet()
         added.forEach { checkProvider(it, thenProcess = true) }
-        // The model of an own server is typed: not a request for every letter.
-        fun titles(s: JotterSettings) = listOf(s.cloud.titles, s.textProvider, s.textModels[s.textProvider].takeIf { s.textProvider != ApiProvider.CUSTOM })
+        fun titles(s: JotterSettings) = listOf(s.cloud.titles, s.textProvider, s.textModels[s.textProvider], s.customUrl.takeIf { s.textProvider == ApiProvider.CUSTOM })
+        val newTitles = titles(next) != titles(before)
+        // The model and the address of an own server are typed: not a request for every letter.
+        val typed = newTitles && next.textProvider == ApiProvider.CUSTOM && before.textProvider == ApiProvider.CUSTOM && next.cloud.titles == before.cloud.titles
+        if (newTitles) titlesAnew()
+        if (typed) titlesOnceTyped()
         fun speech(s: JotterSettings) = listOf(s.cloud.way, s.cloud.longOnly, s.provider.takeIf { s.cloud.cloudSpeech })
         if (speech(next) != speech(before) && !(next.provider in added && next.provider in _state.value.keys)) refresh(process = true)
-        else if (titles(next) != titles(before)) refresh(process = true, sync = false)   // what was missing for the titles may be there now
-        if (titles(next) != titles(before)) titlesFailed = false
+        else if (newTitles && !typed) refresh(process = true, sync = false)   // what was missing for the titles may be there now
         if (next.customUrl != before.customUrl) checkProvider(ApiProvider.CUSTOM, thenProcess = true)
     }
 
@@ -1652,7 +1680,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveKey(provider: ApiProvider, key: String) {
         secrets.setKey(provider, key)
-        titlesFailed = false
+        if (provider == _state.value.settings.textProvider) {
+            titlesAnew()
+            if (provider == ApiProvider.CUSTOM) titlesOnceTyped()
+        }
         _state.update { it.copy(keys = savedKeys()) }
         checkProvider(provider, thenProcess = true)
     }
@@ -1679,7 +1710,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(keyStates = it.keyStates + (provider to key), models = it.models + (provider to answer.getOrDefault(emptyList()))) }
             }
             if (thenProcess && _state.value.let { provider == it.settings.provider && it.settings.cloud.cloudSpeech && it.canTranscribe }) refresh(process = true)
-            else if (thenProcess && _state.value.let { it.settings.cloud.titles && provider == it.settings.textProvider && it.keyStates[provider] == KeyState.Valid }) refresh(process = true, sync = false)
+            else if (thenProcess && _state.value.let { it.settings.cloud.titles && provider == it.settings.textProvider }) {
+                // An own server without a model list is asked once its fields rest (see [titlesOnceTyped]).
+                val state = _state.value.keyStates[provider]
+                if (state == KeyState.Valid || (state == KeyState.Unchecked && provider != ApiProvider.CUSTOM)) refresh(process = true, sync = false)
+            }
         }
     }
 
@@ -1691,6 +1726,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val STAR_SETTLE_MS = 2000L
         /** The same after a note was opened for the first time: looking through several new notes takes longer. */
         const val READ_SETTLE_MS = 5000L
+        /** How long the fields of an own server have to rest before the service is asked. */
+        const val TYPING_MS = 2000L
         /** How long a recording written by another app is left alone: it may still be growing. */
         const val SETTLE_MS = NoteStore.SETTLE_MS
     }

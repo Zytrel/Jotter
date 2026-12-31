@@ -1025,7 +1025,7 @@ private fun TitleHint(note: NoteItem?, provider: ApiProvider, onCloudSettings: (
         Modifier.fillMaxWidth().then(if (passes) Modifier else Modifier.clickable(onClick = onCloudSettings)).padding(bottom = 12.dp),
         style = MaterialTheme.typography.bodySmall,
         color = if (passes) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-        maxLines = 4, overflow = TextOverflow.Ellipsis,
+        maxLines = 6, overflow = TextOverflow.Ellipsis,
     )
 }
 

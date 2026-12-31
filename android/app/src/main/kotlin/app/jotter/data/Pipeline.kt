@@ -176,7 +176,7 @@ class Pipeline(
         var owedTitle: OwedTitle? = null
         var written = false
         val title = if (!renameToTitle || titled(heard)) null
-            else when (val answer = if (cloud.titles) titles.ask(text) else CloudTitles.Answer.Unusable) {
+            else when (val answer = if (cloud.titles) titles.ask(text) { store.owedTitles.othersRefused(heard.fileName) }.also { learnFrom(it, store) } else CloudTitles.Answer.Unusable) {
                 is CloudTitles.Answer.Title -> answer.text.also { written = true }
                 is CloudTitles.Answer.Unusable -> HeuristicTitle.generate(text)
                 is CloudTitles.Answer.Later -> {
@@ -216,31 +216,42 @@ class Pipeline(
      */
     fun owedTitles(store: NoteStore, leave: Set<String> = emptySet()): List<Note> {
         if (!cloud.titles) { store.owedTitles.clear(); return emptyList() }
-        if (store.owedTitles.isEmpty || titles.stopped) return emptyList()
+        if (store.owedTitles.nothingWaits || titles.stopped) return emptyList()
         // While no name changes: a recording that is being renamed must not count as gone.
         val notes = synchronized(NoteStore.NAMING) { store.list().also { all -> store.owedTitles.keepOnly(all.asSequence().map { it.fileName }) } }
-        return notes.filter { it.transcript != null && it.baseName !in leave && store.owedTitles[it.fileName] != null }
+        val waiting = notes.filter { it.transcript != null && it.baseName !in leave && store.owedTitles[it.fileName]?.givenUp == false }
+        // Only one is tried then, and a recording that is refused for its own sake must not stand ahead of the others every time.
+        return if (store.owedTitles.settingsWrong) waiting.shuffled() else waiting
+    }
+
+    /** What an answer for one recording says about the others that wait. */
+    private fun learnFrom(answer: CloudTitles.Answer, store: NoteStore) {
+        if (answer !is CloudTitles.Answer.Later) store.owedTitles.changeAll { serviceWorks() }
+        else if (answer.owed.why == OwedTitle.Why.Settings) store.owedTitles.changeAll { settingsWrong() }
     }
 
     /** Asks for the title [note] is owed, from its transcript as it is now. Null when its name stays as it is. */
     fun giveTitle(store: NoteStore, note: Note): Outcome.Renamed? {
         val owed = store.owedTitles[note.fileName] ?: return null
         val text = store.readTranscript(note)
-        val answer = if (text.isBlank()) CloudTitles.Answer.Unusable else titles.ask(text, owed)
+        val answer = if (text.isBlank()) CloudTitles.Answer.Unusable else titles.ask(text, owed) { store.owedTitles.othersRefused(note.fileName) }
         return synchronized(NoteStore.NAMING) {
             val notes = store.list()
             // Renamed or deleted while the service was asked: another title is not replaced.
             val now = notes.firstOrNull { it.fileName == note.fileName } ?: return null
             if (answer !is CloudTitles.Answer.Title) {
-                store.owedTitles[now.fileName] = (answer as? CloudTitles.Answer.Later)?.owed
+                // Changed meanwhile: the settings are others now, and this answer was still about the old ones.
+                if (store.owedTitles[now.fileName] == owed) store.owedTitles[now.fileName] = (answer as? CloudTitles.Answer.Later)?.owed
+                if (text.isNotBlank()) learnFrom(answer, store)
                 return null
             }
+            learnFrom(answer, store)
             val others = notes.map { it.baseName }.filter { it != now.baseName }
             val newBase = NoteNaming.renamedFor(now.baseName, answer.text, others, store.fallbackTime(now))
             if (newBase != now.baseName && !store.rename(now, newBase)) {
                 // The folder did not take the name: the title stays owed and is asked for again, but not for ever.
                 android.util.Log.w("Jotter", "Renaming ${now.fileName} to its title was refused")
-                store.owedTitles[now.fileName] = OwedTitle(OwedTitle.Why.Away, owed.refusals + 1).takeIf { it.refusals < OwedTitle.REFUSALS }
+                store.owedTitles[now.fileName] = OwedTitle(OwedTitle.Why.Away, owed.refusals + owed.alone + 1)
                 return null
             }
             store.owedTitles[now.fileName] = null
