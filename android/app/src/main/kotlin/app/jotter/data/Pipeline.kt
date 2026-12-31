@@ -23,6 +23,8 @@ sealed interface Outcome {
     data object DeletedNoSpeech : Outcome
     /** The recording was deleted while it was transcribed: nothing was written. */
     data object Gone : Outcome
+    /** Local work now belongs to the next foreground run. */
+    data object Deferred : Outcome
     /** Its audio or its transcript changed meanwhile: nothing was written. [open]: it still has no transcript, so it needs another run. */
     data class Changed(val open: Boolean) : Outcome
 }
@@ -56,10 +58,9 @@ class Pipeline(
      * phone only while the app is on screen (in the background it would take the battery and a gigabyte of memory from the app in
      * front). One that has begun is finished in the background.
      */
-    fun canRun(note: Note): Boolean = when (route(note)) {
-        SpeechRoute.Cloud -> true
-        SpeechRoute.Phone -> AppScreen.visible
-        SpeechRoute.Wait -> false
+    fun canRun(note: Note, cloudOnly: Boolean, away: Boolean = false): Boolean {
+        val route = route(note)
+        return route.canStart(AppScreen.visible, cloudOnly) && !(away && route == SpeechRoute.Cloud)
     }
 
     /** Where [note] is transcribed now. Reads its length when that decides: call on a background dispatcher. */
@@ -92,7 +93,10 @@ class Pipeline(
      * to the name it has then, and a title given meanwhile stays. [asked]: by the user, who wants the present transcript replaced;
      * a run by itself leaves one alone that came since the listing.
      */
-    fun process(store: NoteStore, listed: Note, allowDeleteWithoutSpeech: Boolean, renameToTitle: Boolean = true, asked: Boolean = false): Outcome {
+    fun process(
+        store: NoteStore, listed: Note, allowDeleteWithoutSpeech: Boolean, renameToTitle: Boolean = true,
+        asked: Boolean = false, cloudOnly: Boolean = false,
+    ): Outcome {
         val initial = store.list()
         val before = initial.map { it.baseName }
         // Nothing was heard yet: newer audio than in the listing is simply what gets transcribed.
@@ -110,9 +114,19 @@ class Pipeline(
 
         val route = route(note)
         onPhone = route == SpeechRoute.Phone
+        // Looking up the current file and its duration can take time. The screen or the route may have changed.
+        if (!asked && !route.canStart(AppScreen.visible, cloudOnly)) return Outcome.Deferred
+        var owedDigest: String? = null
         var text = when (route) {
             SpeechRoute.Phone -> onPhone(store, note)
-            SpeechRoute.Cloud -> Annotations.strip(inCloud(store, note))
+            SpeechRoute.Cloud -> {
+                // Use the bytes already being uploaded, not a second copy of whatever is in the folder after the request.
+                val checkEdits = !asked && !listed.named && settings.editsAudio && AudioEditor.editable(note) && !AudioEditor(context, store).seen(note)
+                val rememberAudio: ((String) -> Unit)? = if (!checkEdits) null else { digest ->
+                    if (AudioEdits(context).get(digest) == null) owedDigest = digest
+                }
+                Annotations.strip(inCloud(store, note, rememberAudio))
+            }
             // Both ways may be missing: say what this recording is meant for.
             SpeechRoute.Wait -> throw if (cloud.cloudSpeech && (!cloud.longOnly || cloud.goesOnline(lengths.cached(note)?.durationMs))) MissingKeyException() else MissingModelException()
         }
@@ -142,9 +156,6 @@ class Pipeline(
             if (onPhone) TranscriptSource(false, "CPU", SpeechModel.NAME)
             else TranscriptSource(true, settings.provider.displayName, endpoint.transcribeModel.ifEmpty { "default" }), dirty = true)
 
-        // A new recording that was sent as it was recorded: the Processing settings are applied when the app is opened.
-        val owed = !onPhone && !asked && !listed.named && settings.editsAudio && runCatching { AudioEditor(context, store).untouched(heard) }.getOrDefault(false)
-
         // Asked for before the names are held: a service can take its time.
         val title = if (!renameToTitle || titled(heard)) null
             else runCatching { titleClient?.title(text) }.getOrNull() ?: HeuristicTitle.generate(text)
@@ -156,9 +167,9 @@ class Pipeline(
                 val others = notes.map { it.baseName }.filter { it != now.baseName }
                 NoteNaming.renamedFor(now.baseName, title, others, store.fallbackTime(now))
             }
-            if (owed) OwedEdits(context).add(now)
             // Transcript first: if the rename fails, the note keeps its old name but has a transcript.
             val transcriptFile = store.writeTranscript(now.baseName, now.transcript, text)
+            owedDigest?.let { store.owed.add(now, it) }
             if (newBase != now.baseName) {
                 if (!store.rename(now.copy(transcript = transcriptFile), newBase)) {
                     remember(now.baseName)
@@ -184,11 +195,15 @@ class Pipeline(
         return text
     }
 
-    private fun inCloud(store: NoteStore, note: Note): String {
+    private fun inCloud(store: NoteStore, note: Note, rememberAudio: ((String) -> Unit)?): String {
         if (endpoint.key.isBlank() && !endpoint.baseUrl.contains("localhost")) throw MissingKeyException()
         // A recording the service does not take in one upload goes to it in pieces; the recording itself stays as it is.
-        return if (store.sizeOf(note) <= settings.provider.maxUploadBytes) client.transcribe(store.readAudio(note), note.fileName, store.mimeOf(note), settings.language)
-        else LongAudio.join(AudioEditor(context, store).inPieces(note, settings.provider.maxUploadBytes) { piece ->
+        if (store.sizeOf(note) <= settings.provider.maxUploadBytes) {
+            val audio = store.readAudio(note)
+            rememberAudio?.invoke(AudioEdits.sha256(audio.inputStream()))
+            return client.transcribe(audio, note.fileName, store.mimeOf(note), settings.language)
+        }
+        return LongAudio.join(AudioEditor(context, store).inPieces(note, settings.provider.maxUploadBytes, rememberAudio) { piece ->
             client.transcribe(piece.readBytes(), "part.m4a", "audio/mp4", settings.language)
         })
     }

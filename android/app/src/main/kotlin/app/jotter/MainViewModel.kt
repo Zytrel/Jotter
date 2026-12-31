@@ -199,7 +199,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val unread = UnreadTracker(app)
     private val stars = Stars(app)
     private val silent = SilentNotes(app)
-    private val owed = OwedEdits(app)
     /** Shared with the watch-recording worker: only one of them processes notes at a time (see [WearProcessWorker.processLock]). */
     private val lock = WearProcessWorker.processLock
     private var all: List<Note> = emptyList()
@@ -595,7 +594,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!_state.value.settings.editsAudio) return emptyList()
         val editor = AudioEditor(getApplication(), store)
         return withContext(Dispatchers.IO) {
-            all.filter { AudioEditor.editable(it) && it.baseName !in waiting && (it in owed || (!it.named && !editor.seen(it))) }
+            all.filter { AudioEditor.editable(it) && it.baseName !in waiting && (it in store.owed || (!it.named && !editor.seen(it))) }
         }
     }
 
@@ -611,8 +610,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun autoProcess(store: NoteStore, waiting: Set<String>): Boolean {
         val s = _state.value.settings
-        if (!s.editsAudio) { withContext(Dispatchers.IO) { owed.clear() }; return false }   // switched off: nothing is made up for later
-        if (all.isNotEmpty()) withContext(Dispatchers.IO) { owed.keepOnly(all) }
+        if (!s.editsAudio) { withContext(Dispatchers.IO) { store.owed.keepOnly(emptyList()) }; return false }
+        if (all.isNotEmpty()) withContext(Dispatchers.IO) { store.owed.keepOnly(all) }
         val pending = toEdit(store, waiting)
         if (pending.isEmpty()) return false
         val editor = AudioEditor(getApplication(), store)
@@ -625,8 +624,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(status = Status.Working(i, pending.size), processingKey = note.baseName) }
             val done = withContext(Dispatchers.IO) {
                 runCatching { editor.autoProcess(note, s, drive.state.value.audio[note.fileName]) }
+                    .onSuccess { store.owed.remove(note) }
                     .onFailure { android.util.Log.w("Jotter", "Processing ${note.fileName} failed: ${it.message}") }.getOrDefault(false)
-                    .also { owed.remove(note) }
             }
             if (done) {
                 changed = true
@@ -655,7 +654,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val pipeline = pipeline()
         // Meant for a service without a key, or for a speech model that is not there: those wait.
         // Those for the speech model on the phone wait off screen, for the refresh when the app is opened (MainActivity.onStart).
-        val pending = withContext(Dispatchers.IO) { listed.filter { pipeline.canRun(it) && (it.baseName !in unedited || pipeline.route(it) == SpeechRoute.Cloud) } }
+        val pending = withContext(Dispatchers.IO) { listed.filter { pipeline.canRun(it, cloudOnly = it.baseName in unedited) } }
         if (pending.isEmpty()) return false
         var away = false   // the service cannot be reached: what goes there waits for the retry
         var failure: CloudFailure? = null
@@ -664,7 +663,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             for ((i, note) in pending.withIndex()) {
                 // Asked again for each one: when the app has left the screen meanwhile, the one on the phone that was begun is finished
                 // (see [handOver]), but no other is started.
-                if (withContext(Dispatchers.IO) { !pipeline.canRun(note) || (away && pipeline.route(note) == SpeechRoute.Cloud) }) continue
+                if (withContext(Dispatchers.IO) { !pipeline.canRun(note, cloudOnly = note.baseName in unedited, away = away) }) continue
                 _state.update { it.copy(status = Status.Working(i, pending.size)) }
                 val why = runOne(store, pipeline, note, allowDelete = !note.named, renameToTitle = !note.named)
                 if (why?.passes == true) failure = why
@@ -688,9 +687,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(processingKey = NoteStore.trail.find(note.baseName, emptyList(), all.map { n -> n.baseName }, store.treeUri) ?: note.baseName) }
         fun key() = _state.value.processingKey ?: note.baseName
         try {
-            val outcome = withContext(Dispatchers.IO) { pipeline.process(store, note, allowDelete, renameToTitle, asked) }
+            val outcome = withContext(Dispatchers.IO) {
+                pipeline.process(store, note, allowDelete, renameToTitle, asked, cloudOnly = note.baseName in unedited)
+            }
+            if (outcome == Outcome.Deferred) return null
             errors.remove(key())
-            if (!pipeline.onPhone) WearProcessWorker.cloudWorks(getApplication())
+            if (!pipeline.onPhone && (outcome is Outcome.Renamed || outcome == Outcome.DeletedNoSpeech)) WearProcessWorker.cloudWorks(getApplication())
             if (outcome is Outcome.Renamed && outcome.newBase != outcome.oldBase) {
                 unread.rename(outcome.oldBase, outcome.newBase)
                 renamedWhilePending(outcome.oldBase, outcome.newBase)
@@ -1055,9 +1057,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (s.editsAudio && AudioEditor.editable(note)) {
                     player.release()   // the player lets go of the file while it is rewritten; it is loaded again below
                     val changed = withContext(Dispatchers.IO) {
-                        runCatching { AudioEditor(getApplication(), store).autoProcess(note, s, drive.state.value.audio[note.fileName], again = note !in owed) }
+                        runCatching { AudioEditor(getApplication(), store).autoProcess(note, s, drive.state.value.audio[note.fileName], again = note !in store.owed) }
+                            .onSuccess { store.owed.remove(note) }
                             .onFailure { android.util.Log.w("Jotter", "Processing ${note.fileName} failed: ${it.message}") }.getOrDefault(false)
-                            .also { owed.remove(note) }
                     }
                     if (changed) {
                         readNotes(store)
