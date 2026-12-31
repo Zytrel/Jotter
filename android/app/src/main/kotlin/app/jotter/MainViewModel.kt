@@ -412,7 +412,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 _state.update { it.copy(folderLost = false) }
                 // A recording that only now reaches the folder has to go to Drive, also when this refresh was asked to leave the sync out.
-                if (withContext(Dispatchers.IO) { runCatching { app.jotter.data.WearInbox(getApplication()).run { recoverRecordings(); flush(store) } } }.getOrDefault(false)) arrived = true
+                // Off screen with nothing to process here, the background worker takes it there behind its transcript (see [arrived]):
+                // a sync from here would send it up as it was recorded first, and a minimized app may have no network for it.
+                if (withContext(Dispatchers.IO) { runCatching { app.jotter.data.WearInbox(getApplication()).run { recoverRecordings(); flush(store) } } }.getOrDefault(false)) {
+                    if (process || AppScreen.visible) arrived = true else WearProcessWorker.takeOver(getApplication())
+                }
                 if (!readNotes(store)) return@withLock   // nothing is processed or cleaned up by an old list; the screen says it
                 // Another folder was chosen meanwhile: [all] is not what this store holds, so nothing may be done with it here.
                 if (allFolder != store.treeUri) { if (process) rerun = true else rerunList = true; return@withLock }
@@ -1315,11 +1319,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * A sync brought files, and a new recording may be among them: it is processed now, not only when the app is opened the next
-     * time. Only what the processing changes goes up again. Off screen the background worker sees to it (see [handOver]).
+     * time. Only what the processing changes goes up again. Off screen the background worker does it, as for every new
+     * recording (see [arrived]); the list follows by itself (see [DriveManager.localChanges]).
      */
     private fun processArrived() {
-        refresh(process = true, sync = false)
-        if (!AppScreen.visible) handOver()
+        if (AppScreen.visible) refresh(process = true, sync = false) else handOver()
     }
 
     private var pollJob: Job? = null

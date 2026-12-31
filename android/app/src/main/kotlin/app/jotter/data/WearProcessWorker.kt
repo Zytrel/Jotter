@@ -237,7 +237,9 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                 if (!Connectivity.isOnline(context)) {
                     // Without a network the constraint below waits, and the next network starts with short waits again.
                     if (prefs.getInt(OFFLINE_FAILURES, 0) != 0) prefs.edit().putInt(OFFLINE_FAILURES, 0).apply()
-                    0L
+                    // A retry that was started for a network and finds none waits a moment all the same, so that the two can
+                    // never chase each other (as in [app.jotter.core.DriveRetry]).
+                    if (fromRetry) 1L else 0L
                 } else {
                     // A network that does not reach the service (no internet behind the Wi-Fi, a VPN the service refuses) can
                     // stay for hours: a try every ten minutes all night would cost battery for nothing.
@@ -289,6 +291,13 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
         /** Looks for recordings to process right now, unless the app is on screen. */
         fun start(context: Context) = enqueue(context.applicationContext)
 
+        /**
+         * The app, off screen, has moved a recording into the folder and leaves the rest to a run (its transcript, then Drive).
+         * Call while holding [processLock]: the run that was asked for when the recording was stored begins after that and
+         * covers this one, which is then left out (see [coveredUntil]). It only does something for a recording nobody asked a run for.
+         */
+        fun takeOver(context: Context) = enqueue(context.applicationContext, beside = false)
+
         /** One at a time between this worker and the view model. */
         val processLock = Mutex()
 
@@ -316,8 +325,8 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
         private fun needsNetwork(context: Context) =
             DriveManager.get(context.applicationContext as Application).enabled || SettingsStore(context).load().cloud.cloudSpeech
 
-        /** A run for the recordings that are there now. */
-        private fun enqueue(context: Context) {
+        /** A run for the recordings that are there now; [beside]: with the small run for what cannot wait for a network. */
+        private fun enqueue(context: Context, beside: Boolean = true) {
             val network = needsNetwork(context)
             val request = OneTimeWorkRequestBuilder<WearProcessWorker>()
                 .setInputData(workDataOf(QUEUED_AT to SystemClock.elapsedRealtime()))
@@ -330,7 +339,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
             // Not everything can wait for a network: the list widgets show the new recording now, and a recording the app has begun
             // to work on is finished (see [doWork]).
-            if (network && (processLock.isLocked || !Connectivity.isOnline(context))) {
+            if (beside && network && (processLock.isLocked || !Connectivity.isOnline(context))) {
                 val local = OneTimeWorkRequestBuilder<WearProcessWorker>()
                     .setInputData(workDataOf(LOCAL to true))
                     .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
