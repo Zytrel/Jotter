@@ -475,13 +475,7 @@ public sealed partial class MainPresenter
                 WorkNext(todo.Select(w => w.AudioPath));
                 await CloudRedo.RunAsync(redo, todo, svc.Proc, () => autoPaused || token.IsCancellationRequested || quitting || closed, token,
                     mayReplace: w => !changedElsewhere(w.TranscriptPath) && ui.Invoke(() => LockForRedo(w.AudioPath)),
-                    onStart: (index, total, path) =>
-                    {
-                        UnlockRedone();
-                        curIndex = index; curTotal = total; curFile = Path.GetFileName(path);
-                        WorkOn(path);
-                        Report(new ProgressInfo(ProgressKind.Transcribing));
-                    },
+                    onStart: RedoStarts,
                     onDone: (path, result) =>
                     {
                         var name = Path.GetFileNameWithoutExtension(path);
@@ -543,6 +537,15 @@ public sealed partial class MainPresenter
 
     void UnlockRedone() { if (redoLocked != null && Selected == redoLocked) SelectionChanged(); redoLocked = null; }
 
+    /// <summary>A run that transcribes finished notes again turns to the next one.</summary>
+    void RedoStarts(int index, int total, string path)
+    {
+        UnlockRedone();
+        curIndex = index; curTotal = total; curFile = Path.GetFileName(path);
+        WorkOn(path);
+        Report(new ProgressInfo(ProgressKind.Transcribing));
+    }
+
     // ---- "Retranscribe with a stronger model" ----
     readonly StrongerRedo stronger;
     CancellationTokenSource? strongerCts;   // while such a run is on: a click on something else ends it
@@ -596,13 +599,7 @@ public sealed partial class MainPresenter
                 // A new recording does not wait for old notes. (One that is still being written ends this run, too.)
                 () => token.IsCancellationRequested || autoPaused || quitting || closed || runWanted || playback != null || NewWaits(dir), token,
                 mayReplace: w => !changedElsewhere(w.TranscriptPath) && ui.Invoke(() => LockForRedo(w.AudioPath)),
-                onStart: (index, total, path) =>
-                {
-                    UnlockRedone();
-                    curIndex = index; curTotal = total; curFile = Path.GetFileName(path);
-                    WorkOn(path);
-                    Report(new ProgressInfo(ProgressKind.Transcribing));
-                },
+                onStart: RedoStarts,
                 onDone: (w, text) =>
                 {
                     var name = Path.GetFileNameWithoutExtension(w.AudioPath);

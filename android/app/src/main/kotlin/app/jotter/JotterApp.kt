@@ -1015,7 +1015,6 @@ private fun Modifier.neverLower(tallest: Tallest) = layout { measurable, constra
 /** The place kept free at the end of the audio line for Restore or the progress circle. */
 private val AUDIO_SLOT = 28.dp
 
-/** One note: when it was recorded, its title (a tap renames it) and the transcript, which can be edited in place. */
 /** Why the open note has only a plain title although [provider] should write it; a tap leads to where that is set up. */
 @Composable
 private fun TitleHint(note: NoteItem?, provider: ApiProvider, onCloudSettings: () -> Unit) {
@@ -1030,6 +1029,7 @@ private fun TitleHint(note: NoteItem?, provider: ApiProvider, onCloudSettings: (
     )
 }
 
+/** One note: when it was recorded, its title (a tap renames it) and the transcript, which can be edited in place. */
 @Composable
 private fun NoteDetail(
     state: UiState, vm: MainViewModel, text: String, onEdit: (String) -> Unit,

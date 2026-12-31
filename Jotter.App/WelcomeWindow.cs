@@ -19,11 +19,7 @@ public sealed class WelcomeWindow : Window
         Title = "Jotter";
         Width = 520; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Controls.xaml") });
-        SetResourceReference(BackgroundProperty, "Panel");
-        SetResourceReference(ForegroundProperty, "Text");
-        NoWhiteFlash.Apply(this);
+        DialogLook.Apply(this);
 
         var page = new StackPanel { Margin = new Thickness(28, 24, 28, 20) };
         var title = Text(Strings.Get("WelcomeTitle"), 26);

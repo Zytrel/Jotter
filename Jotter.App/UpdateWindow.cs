@@ -16,11 +16,7 @@ public sealed class UpdateWindow : Window
         Title = Strings.Get("UpdatePopupTitle");
         Width = 460; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Controls.xaml") });
-        SetResourceReference(BackgroundProperty, "Panel");
-        SetResourceReference(ForegroundProperty, "Text");
-        NoWhiteFlash.Apply(this);
+        DialogLook.Apply(this);
 
         var panel = new StackPanel { Margin = new Thickness(20, 18, 20, 16) };
         panel.Children.Add(new TextBlock { Text = Strings.Get("UpdatePopupText", update.Version, VersionInfo.Current), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, FontSize = 14 });

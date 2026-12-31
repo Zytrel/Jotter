@@ -96,7 +96,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
         val settings = SettingsStore(app).load()
         if (!settings.folderSet) return
         val store = NoteStore(app, settings.folderUri).takeIf { it.available } ?: return
-        runCatching { WearInbox(app).run { recoverRecordings(); flush(store) } }
+        runCatching { WearInbox(app).takeIn(store) }
     }
 
     /** Started without a condition beside the run that waits for a network (see [enqueue]). */
@@ -117,7 +117,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
         val began = SystemClock.elapsedRealtime()
         try {
             runCatching { setForeground(getForegroundInfo()) }   // may be refused (quota, background start): then it runs as plain work
-            runCatching { WearInbox(app).run { recoverRecordings(); flush(store) } }
+            runCatching { WearInbox(app).takeIn(store) }
             var notes = store.list()
             // Something else may still be writing into the folder: those recordings wait for the next run.
             val waiting = NoteStore.stillWritten(notes)
@@ -125,7 +125,8 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             val unread = UnreadTracker(app)
             unread.sync(settings.folderUri, notes.map { it.baseName })
             // With "Delete old recordings" on, what the clean-up takes next is not edited or transcribed first.
-            val leave = waiting + OldCleaner.leaves(app, settings, notes, DriveManager.get(app)::recordedDates)
+            val drive = DriveManager.get(app)
+            val leave = waiting + OldCleaner.leaves(app, settings, notes, drive::recordedDates)
 
             // A recording that is stored while this run is busy gets a run of its own right after it.
             val scope = RunScope(notes.map { it.baseName })
@@ -139,11 +140,10 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                 var pending = open()
                 // Transcribed before, but the service could not write the title then.
                 var untitled = pipeline.owedTitles(store, leave)
-                val cloud = DriveManager.get(app)
-                if ((pending + untitled).isNotEmpty() && Connectivity.isOnline(app) && cloud.enabled && cloud.known().let { known -> (pending + untitled).any { it.fileName in known } }) {
+                if ((pending + untitled).isNotEmpty() && Connectivity.isOnline(app) && drive.enabled && drive.known().let { known -> (pending + untitled).any { it.fileName in known } }) {
                     // A recording that went to Drive unfinished (the service was away then) may have got its title and transcript from
                     // another device meanwhile: look there first, so it is neither transcribed a second time nor left with two names.
-                    cloud.sync(store, settings.trash, settings.keepsOriginalsInDrive)
+                    drive.sync(store, settings.trash, settings.keepsOriginalsInDrive)
                     looked = true
                     notes = store.list()
                     silent.keepOnly(notes)
@@ -198,7 +198,6 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                 }
             }
 
-            val drive = DriveManager.get(app)
             if (drive.enabled && !looked) {
                 val report = drive.sync(store, settings.trash, settings.keepsOriginalsInDrive)
                 // A new recording may be among what the sync brought: it gets a run of its own.

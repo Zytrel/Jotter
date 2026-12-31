@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import app.jotter.core.NoteTransfer
-import java.security.MessageDigest
 
 /**
  * Moves what belongs to Jotter from one audio folder into another: the recordings, their transcripts and the folders Backup,
@@ -106,14 +105,6 @@ object FolderMove {
 
     private fun same(context: Context, a: DocumentFile, b: DocumentFile) = a.length() == b.length() && digest(context, a).contentEquals(digest(context, b))
 
-    private fun digest(context: Context, file: DocumentFile): ByteArray = (context.contentResolver.openInputStream(file.uri) ?: error("Cannot read a file")).use {
-        val sha = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(1 shl 16)
-        while (true) {
-            val n = it.read(buffer)
-            if (n < 0) break
-            sha.update(buffer, 0, n)
-        }
-        sha.digest()
-    }
+    private fun digest(context: Context, file: DocumentFile): ByteArray =
+        (context.contentResolver.openInputStream(file.uri) ?: error("Cannot read a file")).use { AudioEdits.digest(it) }
 }
