@@ -108,15 +108,15 @@ fun SwipeRow(
                 // Only the gap beside the row is painted: the row has no background of its own that would cover it.
                 val gap = position.value * size.width
                 // A row being deleted takes its color along while it shrinks away.
-                val icon = RowSwipe.iconAlpha(gap, ICON_ROOM.toPx()) * height
+                val iconAlpha = RowSwipe.iconAlpha(gap, ICON_ROOM.toPx()) * height
                 if (gap < 0f) {
                     val color = if (held) RowSwipe.heldColorAlpha(position.value) else RowSwipe.colorAlpha(position.value, deleteArmed)
                     drawRect(deleteColor, Offset(size.width + gap, 0f), Size(-gap, size.height), alpha = color * height)
-                    icon(bin, size.width - ICON_EDGE.toPx() - ICON.toPx(), icon, lerp(faintIcon, deleteIcon, deleteArmed))
+                    icon(bin, size.width - ICON_EDGE.toPx() - ICON.toPx(), iconAlpha, lerp(faintIcon, deleteIcon, deleteArmed))
                 }
                 if (gap > 0f) {
                     drawRect(starColor, Offset.Zero, Size(gap, size.height), alpha = RowSwipe.colorAlpha(position.value, starArmed))
-                    icon(if (removesStar) starEmpty else starFull, ICON_EDGE.toPx(), icon, lerp(faintIcon, starIcon, starArmed))
+                    icon(if (removesStar) starEmpty else starFull, ICON_EDGE.toPx(), iconAlpha, lerp(faintIcon, starIcon, starArmed))
                 }
             }
             .pointerInput(away) {
