@@ -15,7 +15,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Fixed
 
-- Android: a title from the cloud that failed (no network, service busy) is made up for later, without transcribing again. If the key or the model is the reason, the list and the note say so.
+- Android: a title from the cloud that failed (no network, service busy) is made up for later, without transcribing again. If the key or the model is the reason, the list and the note say so, and all missing titles follow once you correct it.
 
 ## 1.3.0-Alpha1 (2026-12-29)
 

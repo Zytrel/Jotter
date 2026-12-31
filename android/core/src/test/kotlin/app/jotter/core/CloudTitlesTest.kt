@@ -65,13 +65,83 @@ class CloudTitlesTest {
         assertTrue(titles.stopped)
     }
 
-    @Test fun anUnknownModelStopsTheRunAfterTwoAndTheRecordingAfterFive() {
-        val titles = service(404) { "model_not_found" }
-        assertEquals(1, (titles.ask(said) as CloudTitles.Answer.Later).owed.refusals)
-        assertFalse(titles.stopped)   // it could be this one text
-        titles.ask(said)
+    private val refused = OwedTitle.Why.Refused
+    private val settings = OwedTitle.Why.Settings
+    private fun CloudTitles.owed(before: OwedTitle? = null, others: List<OwedTitle> = emptyList()) =
+        (ask(said, before) { OwedTitle.settingsInDoubt(others) } as CloudTitles.Answer.Later).owed
+
+    @Test fun anUnknownModelCountsAgainstNoRecordingNotEvenASingleOne() {
+        for ((code, answer) in listOf(
+            404 to """{"error":{"message":"The model `x` does not exist or you do not have access to it.","code":"model_not_found"}}""",
+            404 to "",
+            400 to """{"error":{"message":"The model `x` has been decommissioned and is no longer supported.","code":"model_decommissioned"}}""",
+            400 to """{"message":"Invalid model: x","type":"invalid_model","code":"1500"}""",
+            400 to """{"error":{"message":"x is not a valid model ID","code":400}}""",
+        )) {
+            val titles = service(code) { answer }
+            val owed = titles.owed(OwedTitle(refused, 3, "", 1))
+            assertEquals(settings, owed.why, answer)
+            assertEquals(3, owed.refusals)
+            assertEquals(0, owed.alone)
+            assertTrue(titles.stopped)
+        }
+    }
+
+    @Test fun aWebPageInsteadOfAnAnswerIsAWrongAddress() {
+        assertEquals(settings, service { "<html></html>" }.owed().why)
+    }
+
+    @Test fun severalRefusedInARowMeanTheSettingsAndCountForNone() {
+        val titles = service(400) { "no" }
+        val first = titles.owed()
+        assertEquals(OwedTitle(refused, 0, first.message, 1), first)   // it could be this one text
+        assertFalse(titles.stopped)
+        val second = titles.owed(others = listOf(first))
+        assertEquals(OwedTitle(settings, 0, second.message), second)
         assertTrue(titles.stopped)
-        assertEquals(CloudTitles.Answer.Unusable, service(400) { "no" }.ask(said, OwedTitle(OwedTitle.Why.Refused, OwedTitle.REFUSALS - 1, "")))
+        assertEquals(0, first.settingsWrong().alone)
+        assertEquals(second, titles.owed())   // the third is not sent
+        assertEquals(2, requests)
+        // Also in a later run, and as long as nothing got a title: one try, no count.
+        val later = service(400) { "no" }
+        assertEquals(second, later.owed(second, others = listOf(first.settingsWrong(), second)))
+        assertTrue(later.stopped)
+    }
+
+    @Test fun aRecordingRefusedAloneIsGivenUpAfterFiveUntilTheSettingsChange() {
+        var owed: OwedTitle? = null
+        repeat(OwedTitle.REFUSALS) {
+            assertFalse(owed?.givenUp == true)
+            owed = service(400) { "no" }.owed(owed)
+        }
+        assertTrue(owed!!.givenUp)
+        // Another one is refused as well: it was not about this recording.
+        assertFalse(owed!!.settingsWrong().givenUp)
+        // The settings are changed.
+        assertEquals(OwedTitle(OwedTitle.Why.Away), owed!!.asNew())
+        // The service names others: it was.
+        assertTrue(owed!!.serviceWorks().settingsWrong().givenUp)
+    }
+
+    @Test fun whileTheServiceNamesOthersEachRefusalIsTheRecordingsOwn() {
+        var answers = 0
+        val http = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(if (answers++ == 0) 200 else 400).message("x")
+                .body(says("Zahnarzt und Milch").toResponseBody("application/json".toMediaType())).build()
+        }).build()
+        val p = ApiProvider.GROQ
+        val titles = CloudTitles { ApiClient(ApiEndpoint(p.defaultUrl, "KEY", p.transcribeModel, p.textModel, p), http) }
+        titles.ask(said)
+        val first = titles.owed()
+        val second = titles.owed(others = listOf(first))
+        assertEquals(listOf(1, 1), listOf(first.refusals, second.refusals))
+        assertEquals(refused, second.why)
+        assertFalse(titles.stopped)
+    }
+
+    @Test fun aWorkingServiceEndsTheDoubtAboutTheSettings() {
+        assertEquals(OwedTitle(OwedTitle.Why.Away, 1, "x"), OwedTitle(settings, 1, "x").serviceWorks())
+        assertFalse(OwedTitle.settingsInDoubt(listOf(OwedTitle(settings).serviceWorks(), OwedTitle(refused, 0, "", 2).serviceWorks())))
     }
 
     @Test fun withoutAKeyNothingIsSent() {
@@ -88,6 +158,7 @@ class CloudTitlesTest {
     @Test fun whatIsOwedSurvivesStorage() {
         val owed = OwedTitle(OwedTitle.Why.Refused, 3, "Title API returned 404: a|b")
         assertEquals(owed, OwedTitle.decode(owed.encode()))
+        assertEquals(owed.copy(alone = 2), OwedTitle.decode(owed.copy(alone = 2).encode()))
         assertNull(OwedTitle.decode("nonsense"))
         assertNull(OwedTitle.decode(null))
     }

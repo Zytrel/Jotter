@@ -15,7 +15,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Behoben
 
-- Android: Ein Titel aus der Cloud, der nicht geklappt hat (kein Netz, Dienst überlastet), wird nachgeholt, ohne neu zu transkribieren. Liegt es am Schlüssel oder am Modell, steht das in der Liste und in der Notiz.
+- Android: Ein Titel aus der Cloud, der nicht geklappt hat (kein Netz, Dienst überlastet), wird nachgeholt, ohne neu zu transkribieren. Liegt es am Schlüssel oder am Modell, steht das in der Liste und in der Notiz, und nach der Korrektur kommen alle fehlenden Titel von selbst.
 
 ## 1.3.0-Alpha1 (2026-12-29)
 

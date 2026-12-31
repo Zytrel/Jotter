@@ -21,7 +21,22 @@ class OwedTitles(context: Context, folder: String) {
         prefs.edit().apply { if (owed == null) remove(key) else putString(key, owed.encode()) }.apply()
     }
 
-    val isEmpty get() = prefs.all.isEmpty()
+    private fun all(): Map<String, OwedTitle> = prefs.all.mapNotNull { (key, value) -> OwedTitle.decode(value as? String)?.let { key to it } }.toMap()
+
+    /** Nothing here waits for a title. Those that were refused too often do not. */
+    val nothingWaits get() = all().values.all { it.givenUp }
+
+    /** The service refuses whatever it is asked, as far as is known. */
+    val settingsWrong get() = all().values.any { it.why == OwedTitle.Why.Settings }
+
+    /** The service refused another recording than [fileName] too ([OwedTitle.settingsInDoubt]). */
+    fun othersRefused(fileName: String) = OwedTitle.settingsInDoubt((all() - work.key(fileName)).values)
+
+    /** Changes what is noted for all recordings, in every folder: the settings of the service are the same for them. */
+    fun changeAll(change: OwedTitle.() -> OwedTitle) {
+        val changed = all().mapValues { it.value to it.value.change() }.filterValues { (old, new) -> old != new }
+        if (changed.isNotEmpty()) prefs.edit().apply { changed.forEach { (key, value) -> putString(key, value.second.encode()) } }.apply()
+    }
 
     /** Forgets what is not among [fileNames], which are all recordings of this folder. */
     fun keepOnly(fileNames: Sequence<String>) {
@@ -29,5 +44,5 @@ class OwedTitles(context: Context, folder: String) {
         if (gone.isNotEmpty()) prefs.edit().apply { gone.forEach(::remove) }.apply()
     }
 
-    fun clear() { if (!isEmpty) prefs.edit().clear().apply() }
+    fun clear() { if (prefs.all.isNotEmpty()) prefs.edit().clear().apply() }
 }
