@@ -350,12 +350,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val kept = ListCache.read(getApplication(), s.folderUri)
         if (kept.isNullOrEmpty()) return
         val zone = ZoneId.systemDefault()
-        val items = kept.map { item(it.baseName, it.extension, it.modifiedAt, it.hasTranscript, it.durationMs, it.size, zone) }
+        val owed = owedTitles()
+        val items = kept.map { item(it.baseName, it.extension, it.modifiedAt, it.hasTranscript, it.durationMs, it.size, zone, owed) }
         _state.update { it.copy(notes = items, listedFolder = s.folderUri) }
     }
 
+    /** The titles a service still owes in the chosen folder, for the rows of one list ([item]); null with titles from the cloud switched off. */
+    private fun owedTitles() = _state.value.settings.takeIf { it.cloud.titles }?.let { OwedTitles(getApplication(), it.folderUri) }
+
     /** A recording as the list shows it. The same for the kept list and for the folder: what did not change stays as it is on screen. */
-    private fun item(baseName: String, extension: String, modifiedAt: Long, hasTranscript: Boolean, durationMs: Long?, size: Long?, zone: ZoneId): NoteItem {
+    private fun item(
+        baseName: String, extension: String, modifiedAt: Long, hasTranscript: Boolean, durationMs: Long?, size: Long?, zone: ZoneId, owed: OwedTitles?,
+    ): NoteItem {
         val named = NoteNaming.isAlreadyNamed(baseName)
         val error = errors[baseName]
         return NoteItem(
@@ -375,7 +381,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             },
             starred = stars.isStarred(baseName),
             preview = previews[baseName]?.second.orEmpty(),
-            owedTitle = _state.value.settings.takeIf { hasTranscript && it.cloud.titles }?.let { OwedTitles(getApplication(), it.folderUri)["$baseName.$extension"] },
+            owedTitle = if (hasTranscript) owed?.get("$baseName.$extension") else null,
         )
     }
 
@@ -903,9 +909,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val zone = ZoneId.systemDefault()
+        val owed = owedTitles()
         val items = notes.map {
             val details = info.cached(it)
-            item(it.baseName, it.extension, it.modifiedAt, it.transcript != null, details?.durationMs, details?.size, zone)
+            item(it.baseName, it.extension, it.modifiedAt, it.transcript != null, details?.durationMs, details?.size, zone, owed)
         }
         // What was read from a folder that is no longer the chosen one is not shown.
         _state.update {
