@@ -19,5 +19,17 @@ class AudioWork(folder: String) {
         /** A titled recording only gets automatic edits if it still contains the audio sent to the cloud. */
         fun canEdit(named: Boolean, again: Boolean, expected: String?, actual: String) =
             if (expected != null) expected == actual else again || !named
+
+        /** How often an edit that is owed is tried: a file error that passes gets more than one try, a recording that cannot be edited does not hold up every opening. */
+        const val TRIES = 3
+
+        /** The digest in what is saved for an edit that is owed: "digest", or "digest|failed tries". */
+        fun digestOf(saved: String) = saved.substringBefore('|')
+
+        /** What is saved after one more failed try; null when it was the last one. */
+        fun afterFailure(saved: String): String? {
+            val failed = (saved.substringAfter('|', "").toIntOrNull() ?: 0) + 1
+            return if (failed >= TRIES) null else "${digestOf(saved)}|$failed"
+        }
     }
 }

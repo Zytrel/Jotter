@@ -14,7 +14,15 @@ class OwedEdits(context: Context, folder: String) {
 
     fun add(note: Note, digest: String) = prefs.edit().putString(work.key(note.fileName), digest).apply()
 
-    fun digest(note: Note): String? = prefs.getString(work.key(note.fileName), null)
+    fun digest(note: Note): String? = prefs.getString(work.key(note.fileName), null)?.let { AudioWork.digestOf(it) }
+
+    /** The edit failed. It is tried again at the next opening, [AudioWork.TRIES] times in all: then the recording stays as it is. */
+    fun failed(note: Note) {
+        val key = work.key(note.fileName)
+        val saved = prefs.getString(key, null) ?: return
+        val next = AudioWork.afterFailure(saved)
+        prefs.edit().apply { if (next == null) remove(key) else putString(key, next) }.apply()
+    }
 
     operator fun contains(note: Note) = prefs.contains(work.key(note.fileName))
 

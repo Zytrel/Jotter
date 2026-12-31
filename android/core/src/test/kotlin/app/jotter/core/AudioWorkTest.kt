@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AudioWorkTest {
@@ -28,5 +29,15 @@ class AudioWorkTest {
         assertFalse(AudioWork.canEdit(true, false, null, "unrelated"))
         assertTrue(AudioWork.canEdit(false, false, null, "new"))
         assertTrue(AudioWork.canEdit(true, true, null, "requested"))
+    }
+
+    @Test fun an_edit_that_keeps_failing_is_given_up_after_three_tries() {
+        val once = AudioWork.afterFailure("ABC")
+        assertEquals("ABC|1", once)
+        assertEquals("ABC", AudioWork.digestOf(once!!))
+        val twice = AudioWork.afterFailure(once)
+        assertEquals("ABC|2", twice)
+        assertNull(AudioWork.afterFailure(twice!!))
+        assertEquals("ABC", AudioWork.digestOf("ABC"))
     }
 }

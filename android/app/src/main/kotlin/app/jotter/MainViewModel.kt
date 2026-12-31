@@ -594,8 +594,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!_state.value.settings.editsAudio) return emptyList()
         val editor = AudioEditor(getApplication(), store)
         return withContext(Dispatchers.IO) {
-            all.filter { AudioEditor.editable(it) && it.baseName !in waiting && (it in store.owed || (!it.named && !editor.seen(it))) }
+            all.filter { AudioEditor.editable(it) && it.baseName !in waiting && it.baseName !in editFailed && (it in store.owed || (!it.named && !editor.seen(it))) }
         }
+    }
+
+    /** Recordings whose edit failed since the app came on screen: they are tried again the next time it does, not with every refresh. */
+    private val editFailed = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** An edit by the Processing settings failed: the recording stays as it is, and one that is owed its edit ([OwedEdits]) gets a few more tries. */
+    private fun editFailure(store: NoteStore, note: Note, why: Throwable) {
+        android.util.Log.w("Jotter", "Processing ${note.fileName} failed: ${why.message}")
+        editFailed += note.baseName
+        store.owed.failed(note)
     }
 
     /** New recordings that [autoProcess] did not get to because the app is off screen: the phone does not transcribe them before. */
@@ -625,7 +635,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val done = withContext(Dispatchers.IO) {
                 runCatching { editor.autoProcess(note, s, drive.state.value.audio[note.fileName]) }
                     .onSuccess { store.owed.remove(note) }
-                    .onFailure { android.util.Log.w("Jotter", "Processing ${note.fileName} failed: ${it.message}") }.getOrDefault(false)
+                    .onFailure { editFailure(store, note, it) }.getOrDefault(false)
             }
             if (done) {
                 changed = true
@@ -1059,7 +1069,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val changed = withContext(Dispatchers.IO) {
                         runCatching { AudioEditor(getApplication(), store).autoProcess(note, s, drive.state.value.audio[note.fileName], again = note !in store.owed) }
                             .onSuccess { store.owed.remove(note) }
-                            .onFailure { android.util.Log.w("Jotter", "Processing ${note.fileName} failed: ${it.message}") }.getOrDefault(false)
+                            .onFailure { editFailure(store, note, it) }.getOrDefault(false)
                     }
                     if (changed) {
                         readNotes(store)
@@ -1283,12 +1293,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         syncWaiting = true
         viewModelScope.launch {
             try { lock.lock() } catch (e: kotlinx.coroutines.CancellationException) { syncWaiting = false; throw e }
-            try {
+            val report = try {
                 syncWaiting = false   // a change from here on is not seen by this sync any more: it gets the next one
                 val store = withContext(Dispatchers.IO) { store() } ?: return@launch
                 drive.sync(store, _state.value.settings.trash, _state.value.settings.keepsOriginalsInDrive)
             } finally { lock.unlock() }
+            if ((report?.downloaded ?: 0) > 0) processArrived()
         }
+    }
+
+    /**
+     * A sync brought files, and a new recording may be among them: it is processed now, not only when the app is opened the next
+     * time. Only what the processing changes goes up again. Off screen the background worker sees to it (see [handOver]).
+     */
+    private fun processArrived() {
+        refresh(process = true, sync = false)
+        if (!AppScreen.visible) handOver()
     }
 
     private var pollJob: Job? = null
@@ -1318,6 +1338,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         updater.shown()
+        editFailed.clear()   // the refresh of this opening (MainActivity.onStart) tries them again
         val every = _state.value.settings.drivePollOpen * 60_000L
         if (every <= 0) return   // "Manual only"
         pollJob = viewModelScope.launch {
@@ -1352,7 +1373,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val store = withContext(Dispatchers.IO) { store() } ?: return
             drive.sync(store, _state.value.settings.trash, _state.value.settings.keepsOriginalsInDrive)
         } finally { lock.unlock() }
-        if ((report?.downloaded ?: 0) > 0) refresh(process = true, sync = false)   // a new recording may be among it; only what the processing changes goes up again
+        if ((report?.downloaded ?: 0) > 0) processArrived()
     }
 
     /** [launchConsent] opens Google's account and consent screen; it is not called when access was already granted. */
