@@ -283,7 +283,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         checkCloud()
         refresh(process = true)
         // A recording from the watch was stored: list and process it.
-        viewModelScope.launch { WearProcessWorker.received.collect { arrived() } }
+        viewModelScope.launch { WearProcessWorker.received.collect { titlesFailed = false; arrived() } }
         // "Full sync" on the watch: a recording deleted there was deleted here too.
         viewModelScope.launch {
             WatchEraser.erased.collect { key ->
@@ -482,6 +482,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val pipeline = pipeline()
                 cloudAway = null
+                // Transcribed before, but the service could not write the title then. Not those of this run: it has just asked for them.
+                val untitled = if (!process || titlesFailed || _state.value.folderFailed || allFolder != store.treeUri) emptyList()
+                    else withContext(Dispatchers.IO) { pipeline.owedTitles(store, leave) }
                 if (process && !_state.value.folderFailed && allFolder == store.treeUri && _state.value.canTranscribe) {
                     silent.keepOnly(all)
                     fun pending() = if (allFolder != store.treeUri) emptyList() else all.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && !knownSilent(it) }
@@ -489,15 +492,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (runPipeline(store, pipeline, pending())) worked = true
                     if (all.any { !scope.covers(it.baseName, it.named) }) rerun = true
                 }
-                // Transcribed before (or right now), but the service could not write the title then.
-                if (process && !_state.value.folderFailed && allFolder == store.treeUri) {
-                    val untitled = withContext(Dispatchers.IO) { pipeline.owedTitles(store, leave) }
-                    if (untitled.isNotEmpty() && !Connectivity.isOnline(getApplication())) cloudAway = CloudFailure.Offline
-                    else {
-                        if (!lookAtDrive(untitled)) return@withLock
-                        if (giveTitles(store, pipeline, leave)) worked = true
-                    }
+                if (untitled.isNotEmpty() && !Connectivity.isOnline(getApplication())) cloudAway = CloudFailure.Offline
+                else if (untitled.isNotEmpty()) {
+                    if (!lookAtDrive(untitled)) return@withLock
+                    if (allFolder == store.treeUri && giveTitles(store, pipeline, untitled)) worked = true
                 }
+                if (pipeline.titles.failure != null) titlesFailed = true else if (pipeline.titles.answered) titlesFailed = false
+                pipeline.titles.failure?.takeIf { it.passes && cloudAway == null }?.let { cloudAway = it }
                 cloudAway?.let { WearProcessWorker.retryLater(getApplication(), it) }   // the service is only away for the moment
                 if (waiting.isNotEmpty()) processLater()
             }
@@ -694,10 +695,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** A service that is only away for the moment, from this run: recordings or titles wait for it. */
     private var cloudAway: CloudFailure? = null
 
+    /**
+     * The service could not write a title since the app came on screen: those it owes are asked for again at the next opening, after
+     * a change of the settings or by the retry, not with every refresh.
+     */
+    private var titlesFailed = false
+
     /** The titles the service still owes ([Pipeline.owedTitles]). False when no recording got one. */
-    private suspend fun giveTitles(store: NoteStore, pipeline: Pipeline, leave: Set<String>): Boolean {
+    private suspend fun giveTitles(store: NoteStore, pipeline: Pipeline, untitled: List<Note>): Boolean {
         var given = false
-        for (note in withContext(Dispatchers.IO) { pipeline.owedTitles(store, leave) }) {
+        for (note in untitled) {
             if (pipeline.titles.stopped) break
             val named = withContext(Dispatchers.IO) {
                 runCatching { pipeline.giveTitle(store, note) }.onFailure { android.util.Log.w("Jotter", "Naming ${note.fileName} failed: ${it.message}") }.getOrNull()
@@ -707,7 +714,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             WearProcessWorker.cloudWorks(getApplication())
             given = true
         }
-        if (cloudAway == null) cloudAway = pipeline.titles.failure?.takeIf { it.passes }
         // Also without a new title: why one is missing may have changed.
         if ((given || pipeline.titles.failure != null) && readNotes(store)) publish(all)
         return given
@@ -1395,6 +1401,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         updater.shown()
         editFailed.clear()   // the refresh of this opening (MainActivity.onStart) tries them again
+        titlesFailed = false
         val every = _state.value.settings.drivePollOpen * 60_000L
         if (every <= 0) return   // "Manual only"
         pollJob = viewModelScope.launch {
@@ -1623,6 +1630,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         fun speech(s: JotterSettings) = listOf(s.cloud.way, s.cloud.longOnly, s.provider.takeIf { s.cloud.cloudSpeech })
         if (speech(next) != speech(before) && !(next.provider in added && next.provider in _state.value.keys)) refresh(process = true)
         else if (titles(next) != titles(before)) refresh(process = true, sync = false)   // what was missing for the titles may be there now
+        if (titles(next) != titles(before)) titlesFailed = false
         if (next.customUrl != before.customUrl) checkProvider(ApiProvider.CUSTOM, thenProcess = true)
     }
 
@@ -1637,6 +1645,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveKey(provider: ApiProvider, key: String) {
         secrets.setKey(provider, key)
+        titlesFailed = false
         _state.update { it.copy(keys = savedKeys()) }
         checkProvider(provider, thenProcess = true)
     }
