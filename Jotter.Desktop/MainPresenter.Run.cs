@@ -101,7 +101,7 @@ public sealed partial class MainPresenter
             // A run renames and rewrites recordings: nothing of ours may hold them open. Only now that the run counts as started:
             // while this waits, Windows still delivers some messages (a click on the tray icon), and that would start a second run.
             if (value) ReleaseAudioProbes();
-            if (!value) lights.Activity = null;
+            if (!value) { lights.Activity = null; EndWork(); }
             // The end of a run also changes the status text: "off" instead of "idle" when Auto-transcribe was switched off meanwhile.
             if (ended) UpdateHeader(); else UpdateLights();
             // The start of a run stopped a waveform that was still being read: read it again, now from a copy (see LoadPeaks).
@@ -315,13 +315,13 @@ public sealed partial class MainPresenter
         var cloudAway = false;   // in the tray: the service cannot be used now, so the others wait too
         RunResult result;
         try { result = await NoteRunner.RunAsync(plan, svc.Proc, noSpeech, tray ? new() : failedFiles, () => autoPaused || cloudAway || token.IsCancellationRequested || quitting || closed, token,
-            onStart: (index, total, path) => { BeginDraft(curPath = path); curIndex = index; curTotal = total; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Transcribing)); },
+            onStart: (index, total, path) => { BeginDraft(curPath = path); WorkOn(path); curIndex = index; curTotal = total; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Transcribing)); },
             onError: ex => { MarkFailed(); if (tray) cloudAway = !NoteFailedInTray(curPath, ex); },
-            afterEach: () => FinishDraft(curPath, () => RefreshList()), say: Said,
+            afterEach: () => { workingOn = null; FinishDraft(curPath, () => RefreshList()); }, say: Said,
             collect: svc.Collect,
-            onFinishStart: (index, total, path) => { curPath = path; curIndex = index; curTotal = total; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Titling)); },
+            onFinishStart: (index, total, path) => { curPath = path; WorkOn(path); curIndex = index; curTotal = total; curFile = Path.GetFileName(path); Report(new ProgressInfo(ProgressKind.Titling)); },
             kept: heardStore); }
-        finally { ClearDrafts(); }
+        finally { ClearDrafts(); EndWork(); }
         int errors = result.Errors; string lastError = result.LastError;
         if (timingsChanged) { timingsChanged = false; try { SaveSettings(); } catch (Exception ex) { Log.Error("Saving settings failed", ex); } }
         if (result.ModelLoadBlocked) modelLoadBlocked = true;
@@ -398,11 +398,13 @@ public sealed partial class MainPresenter
         await using var svc = CreateServices(waiting: todo.Count);
         try
         {
+            WorkNext(todo.Select(w => w.AudioPath));
             for (var i = 0; i < todo.Count && !autoPaused && !token.IsCancellationRequested && !quitting && !closed; i++)
             {
                 var w = todo[i];
                 UnlockRedone();
                 curIndex = i + 1; curTotal = todo.Count; curFile = Path.GetFileName(w.AudioPath);
+                WorkOn(w.AudioPath);
                 var (path, entry) = (w.AudioPath, w.Entry);
                 bool May() => w.CanFinish(path) && ui.Invoke(() => LockForRedo(path));
                 try
@@ -419,7 +421,7 @@ public sealed partial class MainPresenter
                             var open = Selected == name;
                             if (open) SetTranscript(newName, view.TranscriptText);
                             if (editedNotes.Remove(name)) editedNotes.Add(newName);
-                            unread.Rename(name, newName); RefreshList();
+                            unread.Rename(name, newName); workingOn = newName; RefreshList();
                             if (open) { view.SelectedNote = newName; redoLocked = newName; }
                         }
                     }
@@ -437,7 +439,7 @@ public sealed partial class MainPresenter
                 catch (Exception ex) { Log.Error("Finishing the note failed, it is tried again later: " + w.AudioPath, ex); }
             }
         }
-        finally { UnlockRedone(); CloseStrip(); SetReady(); RefreshList(); }
+        finally { UnlockRedone(); EndWork(); CloseStrip(); SetReady(); RefreshList(); }
     }
 
     /// <summary>
@@ -469,12 +471,14 @@ public sealed partial class MainPresenter
         {
             try
             {
+                WorkNext(todo.Select(w => w.AudioPath));
                 await CloudRedo.RunAsync(redo, todo, svc.Proc, () => autoPaused || token.IsCancellationRequested || quitting || closed, token,
                     mayReplace: w => !changedElsewhere(w.TranscriptPath) && ui.Invoke(() => LockForRedo(w.AudioPath)),
                     onStart: (index, total, path) =>
                     {
                         UnlockRedone();
                         curIndex = index; curTotal = total; curFile = Path.GetFileName(path);
+                        WorkOn(path);
                         Report(new ProgressInfo(ProgressKind.Transcribing));
                     },
                     onDone: (path, result) =>
@@ -484,6 +488,7 @@ public sealed partial class MainPresenter
                         var open = Selected == name;
                         if (open) SetTranscript(newName, result.Text);
                         editedNotes.Remove(name);
+                        workingOn = null;
                         if (newName != name)
                         {
                             unread.Rename(name, newName); RefreshList();
@@ -496,7 +501,7 @@ public sealed partial class MainPresenter
             finally
             {
                 if (token.IsCancellationRequested && !autoPaused) foreach (var w in todo.Where(w => File.Exists(w.AudioPath))) cancelledFiles.Add(w.AudioPath);
-                UnlockRedone(); CloseStrip(); SetReady();
+                UnlockRedone(); EndWork(); CloseStrip(); SetReady();
             }
         }
     }
@@ -585,6 +590,7 @@ public sealed partial class MainPresenter
         try
         {
             await using var svc = CreateServices(waiting: 0, localSpeech: true);
+            WorkNext(todo.Select(w => w.AudioPath));
             var outcome = await stronger.RunAsync(todo, svc.Proc, () => svc.Used,
                 // A new recording does not wait for old notes. (One that is still being written ends this run, too.)
                 () => token.IsCancellationRequested || autoPaused || quitting || closed || runWanted || playback != null || NewWaits(dir), token,
@@ -593,6 +599,7 @@ public sealed partial class MainPresenter
                 {
                     UnlockRedone();
                     curIndex = index; curTotal = total; curFile = Path.GetFileName(path);
+                    WorkOn(path);
                     Report(new ProgressInfo(ProgressKind.Transcribing));
                 },
                 onDone: (w, text) =>
@@ -610,7 +617,7 @@ public sealed partial class MainPresenter
         {
             strongerCts = null;
             if (cancelRequested) strongerOff = true;
-            UnlockRedone(); CloseStrip(); SetReady();
+            UnlockRedone(); EndWork(); CloseStrip(); SetReady();
         }
     }
 
@@ -656,6 +663,7 @@ public sealed partial class MainPresenter
         runCts = new CancellationTokenSource();   // first, as in ScanAndProcessAsync
         scanning = true;
         trayWork = "TrayRetitle";
+        WorkOn(name + ".txt");
         StatusKey = "Working"; SetStatus("");
         string? renamedTo = null; string error = "";
         try
@@ -689,6 +697,7 @@ public sealed partial class MainPresenter
         scanning = true;
         manualRun = true;
         trayWork = "TrayRetranscribe";
+        WorkOn(audio);
         StopPlayback();
         CanDelete = view.CanPlay = view.CanRetranscribe = false; view.TitleReadOnly = true;
         curIndex = 1; curTotal = 1; curFile = Path.GetFileName(audio);

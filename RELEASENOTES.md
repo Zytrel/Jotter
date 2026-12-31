@@ -26,6 +26,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: with "Use Cloud for Titles" (Settings, Transcription) a provider makes the titles, even when the phone transcribes by itself.
 - Windows: Whisper Large v3 can be chosen as the local speech model, for graphics cards from 6 GB. "Benchmark…" (Settings > Transcription) shows how fast each downloaded model is on this PC.
 - Windows: "Retranscribe with a stronger model" (Settings > Transcription) improves older transcripts. What you edited stays.
+- Windows: the list shows which recording is being processed and which ones are waiting.
 - Android and Watch: Jotter looks for new versions by itself and can install them (Settings, Updates), on the watch from Wear OS 4 on.
 
 ### Changed

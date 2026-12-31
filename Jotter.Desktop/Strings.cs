@@ -59,6 +59,7 @@ public static class Strings
         ["StarAdd"] = ("Star (protects from deleting)", "Stern setzen (schützt vor dem Löschen)"),
         ["StarRemove"] = ("Remove star", "Stern entfernen"),
         ["StatusWaiting"] = ("Waiting to be processed", "Wartet auf die Verarbeitung"),
+        ["StatusWorking"] = ("Being processed", "Wird gerade verarbeitet"),
         ["StatusFailed"] = ("Processing failed", "Verarbeitung fehlgeschlagen"),
         ["NoteDeleted"] = ("“{0}” deleted", "„{0}“ gelöscht"),
         ["Undo"] = ("Undo", "Rückgängig"),
