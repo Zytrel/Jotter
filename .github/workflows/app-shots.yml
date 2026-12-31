@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [base]
+        what: [fix]
         group: [a, b, c]
     env:
       ANDROID_AVD_HOME: /home/runner/avd
@@ -37,7 +37,7 @@ jobs:
           python3 tools/app-shots/patch.py
       - name: Build
         working-directory: android
-        run: ./gradlew :app:assembleDebug --console=plain
+        run: ./gradlew :core:test :app:assembleDebug --console=plain
       - name: Emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
