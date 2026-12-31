@@ -49,6 +49,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Eine geöffnete Notiz zeigt ein fertiges Transkript von selbst und lässt sich danach weiter abspielen.
 - Android: Zwei Aufnahmen mit gleichem Namen beenden die App nicht mehr, und jede behält ihr eigenes Transkript.
 - Android: Lässt sich der Audio-Ordner gerade nicht lesen, sagt Jotter das, statt eine leere Liste zu zeigen.
+- Android: Aufnahmen von der Uhr oder aus einem Widget gehen wieder sofort nach Google Drive, auch wenn das Handy schläft; ohne Netz folgen sie, sobald es wieder da ist.
 - Uhr: Lange Aufnahmen brechen auf dem Weg zwischen Handy und Uhr nicht mehr ab, während Jotter nicht auf dem Bildschirm ist.
 
 ## 1.2.1-Alpha2 (2026-12-26)

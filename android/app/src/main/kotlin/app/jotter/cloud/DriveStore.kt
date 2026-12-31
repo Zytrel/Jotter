@@ -22,6 +22,11 @@ class DriveStore(context: Context) {
         get() = prefs.getLong("lastSync", 0)
         set(v) { prefs.edit().putLong("lastSync", v).apply() }
 
+    /** Syncs in a row that failed although there was a network. */
+    var failures: Int
+        get() = prefs.getInt("failures", 0)
+        set(v) { if (v != failures) prefs.edit().putInt("failures", v).apply() }
+
     private fun text(name: String) = prefs.getString(name, null)
     private fun store(changes: Map<String, String?>) {
         if (changes.isNotEmpty()) prefs.edit().apply { changes.forEach { (name, value) -> putString(name, value) } }.apply()   // null removes

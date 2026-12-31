@@ -49,6 +49,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: an open note shows a finished transcript by itself and can still be played afterwards.
 - Android: two recordings with the same name no longer close the app, and each one keeps its own transcript.
 - Android: when the audio folder cannot be read for a moment, Jotter says so instead of showing an empty list.
+- Android: recordings from the watch or a widget go to Google Drive right away again, also while the phone sleeps; without a network they follow as soon as there is one.
 - Watch: long recordings no longer break off on the way between phone and watch while Jotter is not on screen.
 
 ## 1.2.1-Alpha2 (2026-12-26)

@@ -276,7 +276,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         checkCloud()
         refresh(process = true)
         // A recording from the watch was stored: list and process it.
-        viewModelScope.launch { WearProcessWorker.received.collect { showArrived(); refresh(process = true) } }
+        viewModelScope.launch { WearProcessWorker.received.collect { arrived() } }
         // "Full sync" on the watch: a recording deleted there was deleted here too.
         viewModelScope.launch {
             WatchEraser.erased.collect { key ->
@@ -301,7 +301,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // A recording that plays with the app in the background is not cut off by an update.
         viewModelScope.launch { player.state.map { it.playing }.distinctUntilChanged().collect { updater.hold(AppUpdater.PLAYING, it) } }
         // A recording made on the phone was saved: list and process it.
-        viewModelScope.launch { Recorder.saved.drop(1).collect { showArrived(); refresh(process = true) } }
+        viewModelScope.launch { Recorder.saved.drop(1).collect { arrived() } }
         // The Drive sync changed the folder (download, rename, removal): read it again.
         // Only the list: what the sync brought needs no second sync right behind it.
         // Another device changed "Delete old recordings" or the Google Docs option: the settings on screen follow.
@@ -485,6 +485,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (syncOwed && !rerun) { syncOwed = false; driveSync() }
             runPendingRefresh()
         }
+    }
+
+    /** A recording was stored: list and process it. Off screen it is only listed, the background worker does the rest ([WearProcessWorker]). */
+    private fun arrived() {
+        showArrived()
+        if (AppScreen.visible) refresh(process = true) else refresh(process = false, sync = false)
     }
 
     /**
