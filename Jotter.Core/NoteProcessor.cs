@@ -23,7 +23,7 @@ public interface IAudioTools
     bool Denoise => false;
 }
 
-public record ProcessResult(string OriginalPath, string? NewPath, string Transcript, bool Deleted);
+public record ProcessResult(string? NewPath, string Transcript, bool Deleted);
 
 public sealed class NoSpeechException(string message) : InvalidOperationException(message);
 
@@ -214,7 +214,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
             Trash.Remove(path);
             var silentTxt = Path.ChangeExtension(path, ".txt");   // unless another recording of the same name still uses it
             if (File.Exists(silentTxt) && !Extensions.Any(x => File.Exists(Path.ChangeExtension(path, x)))) Trash.Remove(silentTxt);
-            return new(path, text, before, backupPath, new(path, null, text, true));
+            return new(path, text, before, backupPath, new(null, text, true));
         }
         return new(path, text, before, backupPath, null) { Source = HeardWith?.Invoke() };
     }
@@ -263,7 +263,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         Log.Info($"Renamed to {newPath}");
         Stars?.Move(oldName, name);
         TranscriptWritten?.Invoke(Path.Combine(folder, name + ".txt"), true);
-        return new(path, newPath, text, false);
+        return new(newPath, text, false);
     }
 
     /// <summary>The transcript of a recording as the model heard it, with a new paragraph where the speaker paused after a sentence.</summary>

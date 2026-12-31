@@ -54,11 +54,11 @@ public class NoteRunnerTests : IDisposable
         var noSpeech = new NoSpeechMemory();
         var plan = ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech);
         Assert.Equal(2, plan.Todo.Count);
-        var started = new List<int>(); var processed = 0; var after = 0;
+        var started = new List<int>(); var after = 0;
         var r = await NoteRunner.RunAsync(plan, Proc(new FakeTranscriber(_ => "Ein Text zum Testen.")), noSpeech, new NoSpeechMemory(), () => false, default,
-            (i, n, _) => { started.Add(i); Assert.Equal(2, n); }, _ => processed++, null, () => after++);
+            (i, n, _) => { started.Add(i); Assert.Equal(2, n); }, null, () => after++);
         Assert.Equal(0, r.Errors); Assert.False(r.ModelLoadBlocked);
-        Assert.Equal([1, 2], started); Assert.Equal(2, processed); Assert.Equal(2, after);
+        Assert.Equal([1, 2], started); Assert.Equal(2, after);
         Assert.Empty(NoteProcessor.FindNew(dir));
     }
 
@@ -76,12 +76,11 @@ public class NoteRunnerTests : IDisposable
         var plan = ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech);
         Assert.Equal(4, plan.Todo.Count);
         var t = new FakeTranscriber(n => { lock (log) log.Add("speech"); return n == 2 ? "" : $"Text Nummer {n} zum Testen."; });
-        var processed = 0; var finishing = new List<int>();
+        var finishing = new List<int>();
         var r = await NoteRunner.RunAsync(plan, new NoteProcessor(new FakeAudio(), t, new LoggingTitles(log)), noSpeech, new NoSpeechMemory(), () => false, default,
-            onNewProcessed: _ => processed++, collect: true, onFinishStart: (i, _, _) => finishing.Add(i));
+            collect: true, onFinishStart: (i, _, _) => finishing.Add(i));
         Assert.Equal(0, r.Errors);
         Assert.Equal(["speech", "speech", "speech", "title", "title", "title"], log);
-        Assert.Equal(3, processed);            // the silent one counts as processed too, as without collecting
         Assert.Equal([1, 3], finishing);
         Assert.Empty(NoteProcessor.FindNew(dir));
         Assert.Empty(NoteProcessor.FindUnnamedOrphanTranscripts(dir));
@@ -160,10 +159,8 @@ public class NoteRunnerTests : IDisposable
         var noSpeech = new NoSpeechMemory();
         var t = new FakeTranscriber(n => $"Text Nummer {n} zum Testen.");
         await NoteRunner.RunAsync(ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech), Proc(t), noSpeech, new NoSpeechMemory(), () => t.Calls == 2, default, collect: true, kept: kept);
-        var processed = 0;
-        await NoteRunner.RunAsync(ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech), Proc(t), noSpeech, new NoSpeechMemory(), () => false, default, onNewProcessed: _ => processed++, kept: kept);
+        await NoteRunner.RunAsync(ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech), Proc(t), noSpeech, new NoSpeechMemory(), () => false, default, kept: kept);
         Assert.Equal(2, t.Calls);
-        Assert.Equal(2, processed);
         Assert.Equal(2, Directory.GetFiles(dir, "*.txt").Length);
     }
 
@@ -220,12 +217,12 @@ public class NoteRunnerTests : IDisposable
         var plan = ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech);
         // While the first one is transcribed, the user deletes two that still wait.
         var t = new FakeTranscriber(n => { if (n == 1) { File.Delete(b); File.Delete(c); } return $"Text Nummer {n} zum Testen."; });
-        var started = new List<(int, int)>(); var errors = 0; var processed = 0;
+        var started = new List<(int, int)>(); var errors = 0;
         var r = await NoteRunner.RunAsync(plan, Proc(t), noSpeech, failed, () => false, default,
-            (i, n, _) => started.Add((i, n)), _ => processed++, _ => errors++);
+            (i, n, _) => started.Add((i, n)), _ => errors++);
         Assert.Equal(0, r.Errors); Assert.Equal("", r.LastError); Assert.Equal(0, errors);
         Assert.Equal([(1, 4), (2, 2)], started);   // "recording 2 of 2": the deleted ones no longer count
-        Assert.Equal(2, t.Calls); Assert.Equal(2, processed);
+        Assert.Equal(2, t.Calls);
         Assert.Empty(plan.Todo.Where(failed.Contains));
         Assert.Equal(2, Directory.GetFiles(dir, "*.txt").Length);
     }

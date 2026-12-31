@@ -53,7 +53,7 @@ public sealed class HostProcess : IHostLink
         Log.Info($"Model helper {process.Id} started{(cpuOnly ? " (CPU only)" : "")}");
     }
 
-    public void Kill()
+    void Kill()
     {
         try { if (!process.HasExited) process.Kill(); } catch (Exception ex) { Log.Error("Could not end the model helper", ex); }
     }

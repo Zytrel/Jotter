@@ -108,7 +108,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipColors
 import androidx.wear.compose.material.Colors
@@ -1333,10 +1335,14 @@ private fun NotePage(note: WatchNote, player: NotePlayer, fetch: AudioFetch, sli
     }
     val hasTranscript = note.hasTranscript
     val openTranscript by rememberUpdatedState(onTranscript)
-    LaunchedEffect(volume) {
-        while (true) {
-            volume.refresh()
-            delay(500)
+    // Only while the page is on screen: the sound goes on without it.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(volume, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                volume.refresh()
+                delay(500)
+            }
         }
     }
     Box(

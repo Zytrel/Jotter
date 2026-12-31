@@ -20,7 +20,6 @@
     <string name="save">Speichern</string>
     <string name="ok">OK</string>
     <string name="cancel">Abbrechen</string>
-    <string name="folder_not_set">Nicht gesetzt</string>
     <string name="key_rejected">%1$s hat diesen Schlüssel abgelehnt.</string>
     <string name="cloud_section">Clouddienst</string>
     <string name="cloud_transcription">Transkription</string>
@@ -228,10 +227,7 @@
     <string name="bit_rate">Bitrate</string>
     <string name="quality_detail">Etwa %1$d MB pro Stunde</string>
     <string name="quality_hint">Die Stufe setzt beide Werte darunter; änderst du einen, steht hier „Eigene“. Mittel reicht für Sprache völlig, Hoch passt für Musik, Niedrig spart Platz und lädt schneller hoch.</string>
-    <string name="settings_files">Dateien</string>
-    <string name="settings_files_summary">Ordner, Dateinamen, Zuletzt gelöscht, Backups</string>
     <string name="settings_cloud">Transkriptions-Clouddienst</string>
-    <string name="settings_cloud_summary">Anbieter, API-Schlüssel, Modelle, Sprache, Titel</string>
     <string name="settings_ui">UI Theme</string>
     <string name="settings_ui_summary">Design, Farben, Stil</string>
     <string name="settings_advanced">Erweitert und Fehlersuche</string>
@@ -507,7 +503,6 @@
     <string name="settings_other">Sonstiges</string>
     <string name="settings_deleting">Löschen</string>
     <string name="settings_media_backups">Medien und Backups</string>
-    <string name="settings_titles">Titel</string>
     <string name="speech_model">Sprachmodell</string>
     <string name="off">Aus</string>
     <string name="filter_starred">Markiert</string>
