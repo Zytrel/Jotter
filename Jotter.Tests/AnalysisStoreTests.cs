@@ -35,7 +35,7 @@ public sealed class AnalysisStoreTests : IDisposable
 
     [Fact] public void An_entry_is_read_back_after_a_restart()
     {
-        var stamp = AnalysisStore.Stamp(new FileInfo(Recording("a.m4a")));
+        var stamp = AnalysisStore.Identify(new FileInfo(Recording("a.m4a")))!;
         var question = AnalysisStore.Question(400, declick: true, findThumps: true);
         new AnalysisStore(store, "build 1").Write(stamp, question, Sample());
         Same(Sample(), new AnalysisStore(store, "build 1").Read(stamp, question));
@@ -46,7 +46,7 @@ public sealed class AnalysisStoreTests : IDisposable
 
     [Fact] public void The_click_filter_setting_and_the_resolution_have_entries_of_their_own()
     {
-        var stamp = AnalysisStore.Stamp(new FileInfo(Recording("a.m4a")));
+        var stamp = AnalysisStore.Identify(new FileInfo(Recording("a.m4a")))!;
         var s = new AnalysisStore(store);
         s.Write(stamp, AnalysisStore.Question(400, true, true), Sample(1.5));
         s.Write(stamp, AnalysisStore.Question(400, false, true), Sample(2.5));
@@ -61,22 +61,63 @@ public sealed class AnalysisStoreTests : IDisposable
         var path = Recording("2026-12-21 0503.m4a");
         var s = new AnalysisStore(store);
         var question = AnalysisStore.Question(400, false, true);
-        s.Write(AnalysisStore.Stamp(new FileInfo(path)), question, Sample());
+        s.Write(AnalysisStore.Identify(new FileInfo(path))!, question, Sample());
 
         var renamed = Path.Combine(audio, "2026-12-21 0503 - Idee.m4a");
         File.Move(path, renamed);
-        Same(Sample(), s.Read(AnalysisStore.Stamp(new FileInfo(renamed)), question));
+        Same(Sample(), s.Read(AnalysisStore.Identify(new FileInfo(renamed))!, question));
 
         File.WriteAllText(renamed, "edited audio");                      // another size
-        Assert.Null(s.Read(AnalysisStore.Stamp(new FileInfo(renamed)), question));
+        Assert.Null(s.Read(AnalysisStore.Identify(new FileInfo(renamed))!, question));
         File.WriteAllText(renamed, "audio");                             // the old size again, but written later
         File.SetLastWriteTimeUtc(renamed, DateTime.UtcNow.AddMinutes(5));
-        Assert.Null(s.Read(AnalysisStore.Stamp(new FileInfo(renamed)), question));
+        Assert.Null(s.Read(AnalysisStore.Identify(new FileInfo(renamed))!, question));
     }
+
+    [Fact] public void Recordings_of_the_same_size_and_time_have_entries_of_their_own()
+    {
+        var time = new DateTime(2026, 12, 31, 12, 0, 0, DateTimeKind.Utc);
+        var big = new byte[3_000_000];
+        for (int i = 0; i < big.Length; i++) big[i] = (byte)(i * 7);
+        string Same(string name, byte change)
+        {
+            var path = Path.Combine(audio, name);
+            for (int i = 0; i < big.Length; i += 1000) big[i] = change;   // as two recordings differ: everywhere
+            File.WriteAllBytes(path, big);
+            File.SetLastWriteTimeUtc(path, time);
+            return path;
+        }
+        string first = Same("first.m4a", 1), second = Same("second.m4a", 2);
+        string IdOf(string path) => AnalysisStore.Identify(new FileInfo(path))!;
+        Assert.NotEqual(IdOf(first), IdOf(second));
+
+        var question = AnalysisStore.Question(400, true, true);
+        var s = new AnalysisStore(store);
+        s.Write(IdOf(first), question, Sample(1.5));
+        Assert.Null(s.Read(IdOf(second), question));
+        s.Write(IdOf(second), question, Sample(2.5));
+        Assert.Equal((1.5, 2.5), (s.Read(IdOf(first), question)!.Gain, s.Read(IdOf(second), question)!.Gain));
+        Assert.Equal(0, s.Prune(audio));
+
+        // One gets its title: it keeps its entry. The other is deleted: its entry does not stay for the sake of the first.
+        var renamed = Path.Combine(audio, "first - Title.m4a");
+        File.Move(first, renamed);
+        Assert.Equal(1.5, s.Read(IdOf(renamed), question)!.Gain);
+        Assert.Equal(0, s.Prune(audio));
+        var gone = IdOf(second);
+        File.Delete(second);
+        s.Prune(audio);
+        Assert.Null(s.Read(gone, question));
+        s.Write(IdOf(renamed), question, Sample(1.5));   // measured again, and now it stays
+        Assert.Equal(0, s.Prune(audio));
+    }
+
+    [Fact] public void A_recording_that_cannot_be_read_is_not_told_from_others()
+        => Assert.Null(AnalysisStore.Identify(new FileInfo(AppContext.BaseDirectory)));
 
     [Fact] public void Another_way_of_measuring_measures_again()
     {
-        var stamp = AnalysisStore.Stamp(new FileInfo(Recording("a.m4a")));
+        var stamp = AnalysisStore.Identify(new FileInfo(Recording("a.m4a")))!;
         var question = AnalysisStore.Question(400, false, true);
         new AnalysisStore(store, "build 1").Write(stamp, question, Sample());
         Assert.Null(new AnalysisStore(store, "build 2").Read(stamp, question));
@@ -87,7 +128,7 @@ public sealed class AnalysisStoreTests : IDisposable
 
     [Fact] public void A_broken_entry_is_measured_again()
     {
-        var stamp = AnalysisStore.Stamp(new FileInfo(Recording("a.m4a")));
+        var stamp = AnalysisStore.Identify(new FileInfo(Recording("a.m4a")))!;
         var question = AnalysisStore.Question(400, false, true);
         var s = new AnalysisStore(store);
         s.Write(stamp, question, Sample());
@@ -103,7 +144,7 @@ public sealed class AnalysisStoreTests : IDisposable
         string kept = Recording("kept.m4a", "one"), gone = Recording("gone.m4a", "three"), edited = Recording("edited.wav", "before");
         var s = new AnalysisStore(store);
         var question = AnalysisStore.Question(400, false, true);
-        string keptStamp = AnalysisStore.Stamp(new FileInfo(kept)), goneStamp = AnalysisStore.Stamp(new FileInfo(gone)), editedStamp = AnalysisStore.Stamp(new FileInfo(edited));
+        string keptStamp = AnalysisStore.Identify(new FileInfo(kept))!, goneStamp = AnalysisStore.Identify(new FileInfo(gone))!, editedStamp = AnalysisStore.Identify(new FileInfo(edited))!;
         foreach (var stamp in new[] { keptStamp, goneStamp, editedStamp }) s.Write(stamp, question, Sample());
         s.Write(keptStamp, AnalysisStore.Question(400, true, true), Sample());
 
@@ -120,7 +161,7 @@ public sealed class AnalysisStoreTests : IDisposable
     {
         var path = Recording("a.m4a");
         var s = new AnalysisStore(store);
-        var (stamp, question) = (AnalysisStore.Stamp(new FileInfo(path)), AnalysisStore.Question(400, false, true));
+        var (stamp, question) = (AnalysisStore.Identify(new FileInfo(path))!, AnalysisStore.Question(400, false, true));
         s.Write(stamp, question, Sample());
         Assert.Equal(0, s.Prune(Path.Combine(root, "not there")));
         Assert.Equal(0, s.Prune(path));   // no folder at all: listing it fails
@@ -133,7 +174,7 @@ public sealed class AnalysisStoreTests : IDisposable
 
     [Fact] public void Another_folder_drops_the_entries_of_the_old_one()
     {
-        var old = AnalysisStore.Stamp(new FileInfo(Recording("a.m4a")));
+        var old = AnalysisStore.Identify(new FileInfo(Recording("a.m4a")))!;
         var question = AnalysisStore.Question(400, false, true);
         var s = new AnalysisStore(store);
         s.Write(old, question, Sample());
@@ -146,7 +187,7 @@ public sealed class AnalysisStoreTests : IDisposable
 
     [Fact] public void Entries_measured_another_way_and_half_written_ones_are_dropped()
     {
-        var stamp = AnalysisStore.Stamp(new FileInfo(Recording("a.m4a")));
+        var stamp = AnalysisStore.Identify(new FileInfo(Recording("a.m4a")))!;
         string with = AnalysisStore.Question(400, true, true), without = AnalysisStore.Question(400, false, true);
         new AnalysisStore(store, "old build").Write(stamp, without, Sample());
         var s = new AnalysisStore(store, AnalysisStore.Measuring);

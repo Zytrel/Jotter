@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.util.Log
+import app.jotter.core.AudioWork
 import app.jotter.core.PeakStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +54,7 @@ class AudioPlayer(
     var stamp: String? = null
         private set
 
-    /** [stamp] tells one version of the audio from another (see [PeakStore]); null: the waveform is not remembered. */
+    /** [stamp] is the [AudioWork.version] of the audio; null: the waveform is not remembered. */
     fun load(key: String, title: String, uri: Uri, start: Boolean, stamp: String? = null) {
         release()
         try {
@@ -63,8 +64,11 @@ class AudioPlayer(
             if (start) resume()
             peaksJob = scope.launch {
                 val peaks = withContext(Dispatchers.Default) {
-                    stamp?.let { peakStore?.read(it, PEAK_SLICES) }
-                        ?: Peaks.of(context, uri, PEAK_SLICES)?.also { measured -> if (stamp != null) peakStore?.write(stamp, measured) }
+                    val recording = stamp?.let { version ->
+                        runCatching { context.contentResolver.openInputStream(uri)?.let { AudioWork.recording(version, it) } }.getOrNull()
+                    }
+                    recording?.let { peakStore?.read(it, PEAK_SLICES) }
+                        ?: Peaks.of(context, uri, PEAK_SLICES)?.also { measured -> if (recording != null) peakStore?.write(recording, measured) }
                 }
                 _state.update { it.copy(peaks = peaks) }   // another recording would have ended this job; this one may have a new name by now
             }

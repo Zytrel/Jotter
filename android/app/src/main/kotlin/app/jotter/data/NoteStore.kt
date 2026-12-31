@@ -32,7 +32,7 @@ data class Note(
     val named get() = NoteNaming.isAlreadyNamed(baseName)
     val key get() = baseName
     val version get() = NoteTrail.Version(baseName, size, modifiedAt, transcriptStamp)
-    /** Changes when the audio does, not with the name; null when the folder does not say enough. See [AudioWork.version]. */
+    /** Changes when the audio does, not with the name; another recording can have the same. Null when the folder does not say enough. See [AudioWork.version]. */
     val audioVersion get() = AudioWork.version(extension, size, modifiedAt)
 }
 
@@ -170,6 +170,9 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     fun readAudio(note: Note): ByteArray =
         resolver.openInputStream(note.audio.uri)?.use { it.readBytes() } ?: error("Cannot read ${note.fileName}")
+
+    /** The recording as a stream, for the caller to close; null when it cannot be opened. */
+    fun openAudio(note: Note): java.io.InputStream? = runCatching { resolver.openInputStream(note.audio.uri) }.getOrNull()
 
     fun sizeOf(note: Note): Long = note.audio.length()
 

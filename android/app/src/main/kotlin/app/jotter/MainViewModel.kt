@@ -963,7 +963,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val declick = _state.value.settings.declickAudio
         val mark = drive.state.value.audio[note.fileName]
         // Measured before: shown with the note itself, so its lines do not change a moment after it opened.
-        if (_state.value.audio == null) {
+        // Not when another recording has the same size and time: then only the file says which one was measured.
+        if (_state.value.audio == null && all.none { it.baseName != key && it.audioVersion == note.audioVersion }) {
             val known = runCatching { AudioEditor(getApplication(), store).known(note, declick, mark) }.getOrNull()
             if (known != null) _state.update { if (it.selectedKey == key) it.copy(audio = known) else it }
         }

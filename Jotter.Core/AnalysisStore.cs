@@ -1,9 +1,11 @@
+using System.Security.Cryptography;
+
 namespace Jotter.Core;
 
 /// <summary>
 /// Remembers on disk what was measured about a recording (the waveform, the normalizing gain, the part a trim keeps, the
-/// thumps, the pauses), so that opening a note after a restart does not decode the whole recording again. An entry belongs to one version
-/// of a file (<see cref="Stamp"/>: type, size and time, which a rename keeps and an edit changes) and to one question (waveform
+/// thumps, the pauses), so that opening a note after a restart does not decode the whole recording again. An entry belongs to one
+/// recording (<see cref="Identify"/>, which a rename keeps and an edit changes) and to one question (waveform
 /// resolution, with or without the click filter). <paramref name="maker"/> names the way it was measured (<see cref="Measuring"/>):
 /// entries made another way are not used. The folder stays small: <see cref="Prune"/> drops the entries of recordings that are
 /// gone, and beyond <paramref name="max"/> entries the ones used longest ago go.
@@ -25,8 +27,39 @@ public sealed class AnalysisStore(string dir, string maker = "", int max = 2000)
     /// <summary>Where the app keeps the entries. A Debug build has its own place: with another audio folder it would drop all of ours.</summary>
     public static string DefaultDir { get; } = Path.Combine(Path.GetDirectoryName(Settings.LogPath)!, "analysis");
 
-    /// <summary>Tells one version of a recording from another. The name is not part of it: a renamed note keeps its entry.</summary>
-    public static string Stamp(FileInfo file) => $"{file.Extension.TrimStart('.').ToLowerInvariant()}-{file.Length}-{file.LastWriteTimeUtc.Ticks}";
+    /// <summary>
+    /// Tells one recording, and one version of it, from another. The name is not part of it: a renamed note keeps its entry. Two
+    /// recordings can have the same size and time, so a digest of parts of the content belongs to it: all of a small file, and
+    /// <see cref="Samples"/> pieces spread over a larger one, so that a long recording is told apart without reading it all. Null when
+    /// the file cannot be read right now.
+    /// </summary>
+    public static string? Identify(FileInfo file)
+    {
+        try
+        {
+            var stamp = Stamp(file);
+            // Open for a moment only, and in nobody's way: a run may be about to rename the recording.
+            using var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+            using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = new byte[SampleSize];
+            var length = stream.Length;
+            if (length <= Samples * SampleSize)
+                for (int n; (n = stream.Read(buffer)) > 0;) sha.AppendData(buffer, 0, n);
+            else
+                for (int i = 0; i < Samples; i++)
+                {
+                    stream.Position = (length - SampleSize) * i / (Samples - 1);
+                    sha.AppendData(buffer, 0, stream.ReadAtLeast(buffer, SampleSize, throwOnEndOfStream: false));
+                }
+            return stamp + "-" + Convert.ToHexString(sha.GetHashAndReset(), 0, 8);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    const int Samples = 16, SampleSize = 4096;
+
+    /// <summary>What a listing of the folder tells about a recording, without opening it: the first part of <see cref="Identify"/>.</summary>
+    static string Stamp(FileInfo file) => $"{file.Extension.TrimStart('.').ToLowerInvariant()}-{file.Length}-{file.LastWriteTimeUtc.Ticks}";
 
     /// <summary>The question an entry answers; part of its file name.</summary>
     public static string Question(int slices, bool declick, bool findThumps) => $"{slices}{(declick ? "d" : "")}{(findThumps ? "t" : "")}";
@@ -35,12 +68,12 @@ public sealed class AnalysisStore(string dir, string maker = "", int max = 2000)
     int written;
     bool othersGone;   // the entries of another way of measuring were dropped; this one writes none
 
-    string PathOf(string stamp, string question) => Path.Combine(dir, $"{stamp}.{question}{Ending}");
+    string PathOf(string recording, string question) => Path.Combine(dir, $"{recording}.{question}{Ending}");
 
-    /// <summary>The entry for this version of a file; null when there is none or it cannot be used (then it is measured again).</summary>
-    public Entry? Read(string stamp, string question)
+    /// <summary>The entry for this recording (<see cref="Identify"/>); null when there is none or it cannot be used (then it is measured again).</summary>
+    public Entry? Read(string recording, string question)
     {
-        var path = PathOf(stamp, question);
+        var path = PathOf(recording, question);
         try
         {
             lock (gate)
@@ -70,9 +103,9 @@ public sealed class AnalysisStore(string dir, string maker = "", int max = 2000)
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or FormatException) { return null; }
     }
 
-    public void Write(string stamp, string question, Entry entry)
+    public void Write(string recording, string question, Entry entry)
     {
-        var path = PathOf(stamp, question);
+        var path = PathOf(recording, question);
         var tmp = path + ".tmp";
         try
         {
@@ -125,13 +158,18 @@ public sealed class AnalysisStore(string dir, string maker = "", int max = 2000)
                 if (!Directory.Exists(dir)) return 0;
                 // The entries first: a recording that arrives in between is then in the second list, not only in the first.
                 var entries = new DirectoryInfo(dir).GetFiles("*" + Ending);
-                var stamps = new DirectoryInfo(audioFolder).EnumerateFiles().Where(f => NoteFiles.IsAudio(f.Name)).Select(Stamp).ToHashSet(StringComparer.Ordinal);
+                var there = new DirectoryInfo(audioFolder).EnumerateFiles().Where(f => NoteFiles.IsAudio(f.Name)).GroupBy(Stamp).ToDictionary(g => g.Key, g => g.Count());
+                // Recordings with the same size and time: with more entries than files, one is gone. Which one only their content
+                // could say; they are few, so all of these are measured again.
+                static string RecordingOf(FileInfo f) => Before(f.Name[..^Ending.Length], '.');
+                static string StampOf(string recording) => Before(recording, '-');
+                static string Before(string text, char last) => text[..Math.Max(0, text.LastIndexOf(last))];
+                var known = entries.Select(RecordingOf).Distinct().GroupBy(StampOf).ToDictionary(g => g.Key, g => g.Count());
                 int dropped = 0;
                 foreach (var f in entries)
                 {
-                    var name = f.Name[..^Ending.Length];
-                    var dot = name.LastIndexOf('.');
-                    if (dot > 0 && stamps.Contains(name[..dot]) && (othersGone || IsOurs(f.FullName))) continue;
+                    var stamp = StampOf(RecordingOf(f));
+                    if (there.TryGetValue(stamp, out var files) && known[stamp] <= files && (othersGone || IsOurs(f.FullName))) continue;
                     try { f.Delete(); dropped++; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 }
                 othersGone = true;
