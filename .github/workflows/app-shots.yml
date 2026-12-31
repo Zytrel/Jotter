@@ -19,6 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         what: [base]
+        group: [a, b, c]
     env:
       ANDROID_AVD_HOME: /home/runner/avd
     steps:
@@ -49,4 +50,4 @@ jobs:
           echo no | $M/avdmanager create avd -n p -k "system-images;android-34;google_apis;x86_64" -d pixel_6
           $ANDROID_HOME/emulator/emulator -list-avds
       - name: Pictures
-        run: python3 tools/app-shots/shots.py ${{ matrix.what }}
+        run: python3 tools/app-shots/shots.py ${{ matrix.what }} ${{ matrix.group }}
