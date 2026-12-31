@@ -10,79 +10,44 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### New
 
-- Windows and Android: a second style, "Modern", in light and dark (on Windows under Settings > General > Style, on Android under Settings, UI Theme, Style): notes as cards with the first words of the transcript, filters for unread, starred and long recordings, on Android also large buttons while recording. "Classic" stays the default. By Fabloan.
-- Windows: with a local speech model, the transcript already appears in the open note while it is being made. It is muted and cannot be edited until corrections and title are done.
-- Android: swipe a recording in the list to the left to delete it, or to the right to set or remove its star. By Fabloan.
-- Android: a theme in your own colors (Settings, UI Theme, Theme, Custom): one for buttons, switches and links, one for dots, stars, icons and the waveform, and one for the background. It starts with the colors of the theme you had; if you picked some before, the app asks whether to replace them. Theme and style moved to the new page "UI Theme".
-- Android: four themes in color, "Ink", "Aurora", "Sunset" and "Sage" (Settings, UI Theme). All themes are now chosen from small pictures.
-- Android: each widget can have any theme of the app. With "Custom" it follows your colors in the app until you change one in its settings.
-- Watch: the watch app and its tile take over the themes in color and your own colors from the phone (Settings, UI Theme). A bright background becomes a dark one of the same hue there.
-- Watch: the style "Modern" chosen on the phone now also applies to the watch app and its tile: flat buttons with rounded corners, rows in groups.
-- Windows and Android: Parakeet v3 by NVIDIA can be chosen as the local speech model (Settings, Transcription), after a download of about 670 MB. It understands 25 European languages. On Android it makes transcription on the phone possible, on Windows it is much faster than Whisper on the CPU. By Fabloan.
-- Android: optional live preview of what is being said while recording. By Fabloan.
-- Android: the language of the live preview can be chosen, and Jotter can have Android load the language pack for it.
-- Android: with the speech model on the phone, the text of a longer recording already appears in the open note while it is being transcribed.
-- Windows and Android: add audio files with the button above the list, on Windows also by dropping them on the window, on Android also by sharing them to Jotter from another app. They keep their name and are transcribed. By Fabloan.
-- Windows and Android: while a recording plays, the passage being heard is highlighted in the transcript. By Fabloan.
-- Windows and Android: longer pauses in speech are shown in the waveform, and transcripts from a local speech model start a new paragraph after them. By Fabloan.
-- Windows and Android: "Remove noise" turns down hiss, hum and fans in a recording, by hand in the open note or for all new recordings. Restore brings the original back. By Fabloan.
+- Windows and Android: a second style, "Modern", with notes as cards, in light and dark (on Windows under Settings > General > Style, on Android under Settings, UI Theme). "Classic" stays the default. By Fabloan.
+- Android and Watch: four themes in color and one in your own colors (on the phone under Settings, UI Theme). The watch takes over theme and style from the phone, and each widget can have a theme of its own.
+- Windows and Android: Parakeet v3 by NVIDIA can be chosen as the local speech model (Settings, Transcription; about 670 MB, 25 European languages). With it the phone can transcribe by itself, and on Windows it is much faster than Whisper on the CPU. By Fabloan.
+- Windows and Android: with a local speech model, the text already appears in the open note while it is being transcribed, on Android for longer recordings.
+- Android: optional live preview of what is being said while recording, in a language you choose. By Fabloan.
+- Windows and Android: add audio files with the button above the list, on Windows also by dropping them on the window, on Android also by sharing them to Jotter from another app. By Fabloan.
+- Windows and Android: while a recording plays, the passage being heard is highlighted in the transcript. Local transcripts start a new paragraph after longer pauses in speech. By Fabloan.
+- Windows and Android: "Remove noise" turns down hiss, hum and fans, by hand in the open note or for all new recordings. By Fabloan.
 - Windows and Android: a deleted recording can be brought back with "Undo" for a few seconds. By Fabloan.
-- Android: the list widget can show the filters for unread, starred and long recordings and a button that adds audio files. Both are off by default and can be switched on in the settings of the widget.
-- Windows: in the list, a gold ring turns at the recording that is being processed; the ones that wait have a clock, also when finished notes are transcribed again.
-- Windows: "Benchmark…" (Settings > Transcription) shows how fast each downloaded speech model is on this PC, on the graphics card and on the CPU, and which ones are too big for the card.
-- Windows: Whisper Large v3 can be chosen as the local speech model, for graphics cards from 6 GB.
-- Windows: "Retranscribe with a stronger model" (Settings > Transcription) transcribes recordings again whose transcript is from a weaker model or an online service. Edited transcripts and titles stay. Off by default.
-- Windows and Android: "Use Cloud for long recordings (>2m) only" (Settings; on Windows under Online services, on Android under Transcription) sends only recordings of 2 minutes or more to the online service; shorter ones are transcribed locally. Off by default.
-- Android: "Use Cloud for Titles" (Settings, Transcription) lets a provider suggest the titles, also for recordings transcribed on the phone. Off by default; whoever had titles from the provider keeps them.
-- Windows and Android: ">2m" next to the star filter shows only recordings of 2 minutes or more, in the style "Classic" too. By Fabloan.
-- Android: Jotter looks for new versions by itself and can install them (Settings, Updates), with the same options as on Windows. Android has to allow it once.
-- Watch: The phone app can send a new version of the watch app to the watch. It installs there from Wear OS 4 on.
+- Windows and Android: the filter ">2m" shows only recordings of 2 minutes or more. By Fabloan.
+- Android: swipe a recording in the list to the left to delete it, or to the right for its star. By Fabloan.
+- Android: the list widget can show filters and a button that adds audio files (in the settings of the widget).
+- Windows and Android: "Use Cloud for long recordings (>2m) only" (Settings) sends only recordings of 2 minutes or more to the online service; shorter ones are transcribed locally.
+- Android: with "Use Cloud for Titles" (Settings, Transcription) a provider makes the titles, even when the phone transcribes by itself.
+- Windows: Whisper Large v3 can be chosen as the local speech model, for graphics cards from 6 GB. "Benchmark…" (Settings > Transcription) shows how fast each downloaded model is on this PC.
+- Windows: "Retranscribe with a stronger model" (Settings > Transcription) improves older transcripts. What you edited stays.
+- Windows: the list shows which recording is being processed and which ones are waiting.
+- Android and Watch: Jotter looks for new versions by itself and can install them (Settings, Updates), on the watch from Wear OS 4 on.
 
 ### Changed
 
-- Windows: "Local AI for titles and corrections" is greyed out while an online service makes the titles.
-- Windows: in the tray, recordings are now always transcribed when an online service does it. The audio processing follows when you open the window. The tray option only decides about the local model and is now called "Stay active in the tray (keep transcribing with local model)".
-- Android: the transcription settings show every provider that needs an API key with the current settings, instead of a menu to choose one.
-- Android: the choice "Cloud service" is now "Cloud only" (Settings, Transcription) and no longer shows the options for transcription on the phone. The live preview and "Use Cloud for long recordings (>2m) only" belong to "On the phone"; whoever had the latter on with the cloud service is moved there.
-- Windows and Android: a new installation asks at the first start how recordings become text. On Windows, an audio folder is already filled in there (Documents\Jotter). By Fabloan.
-- Windows: the record button only shows while a microphone is connected. It comes and goes by itself when you plug one in or out.
-- Android: new installations keep recordings in the app's own storage, so no folder has to be chosen. A chosen folder stays, and its recordings can be moved into the app. By Fabloan.
+- Windows and Android: a new installation asks at the first start how recordings become text. By Fabloan.
+- Android: new installations keep recordings in the app's own storage, so no folder has to be chosen. A chosen folder stays. By Fabloan.
 - Android: the settings are regrouped, with pages of their own for transcription, storage and sync. By Fabloan.
-- Windows and Android: in the style "Classic", the round buttons for back, forward, discard and save look as on the watch: a curved disc with a fine rim.
-- Windows: the button that adds audio files is a small disc with a gold rim.
-- Windows: the About page has a link to the page of the Android app.
-- Android: the homepage link on the About page opens the page of the Android app.
+- Windows: in the tray, recordings are now always transcribed when an online service does it. The tray option only applies to the local model.
+- Windows: the record button only shows while a microphone is connected.
 
 ### Fixed
 
-- Windows and Android: a recording that arrives a second time is only removed when the same recording is certain to be kept under its title.
-- Windows: the text above the progress bar stays readable when you switch between light and dark while Jotter is transcribing.
-- Windows: opening the window while Jotter is still starting no longer leads to the error "Object reference not set to an instance of an object".
-- Windows: the light on the tray icon for new transcripts goes out by itself once they were all read on another device or deleted.
-- Android: in an open note, the title and the transcript stay in place when the line about the audio processing fills in, wraps or gets its restore button.
-- Windows and Android: in an open note, the line about the audio processing no longer begins with a dot when it wraps.
-- Windows: date, audio processing and title of a note no longer jump when you open it or go to another one.
-- Android: in the settings, a tap anywhere in a row works, also on the text: it turns a switch on or off, or opens the list of choices.
-- Android: the settings show that an API key is stored, as ****** with a line below, like on Windows.
-- Android: the live preview while recording also works when Android itself recognizes no speech, hears quiet voices, and says so when it cannot write.
-- Android: the live preview works on phones that give the microphone to one listener only.
-- Android: an open note goes back to the list when its recording is deleted elsewhere, and stays open when it gets another name.
-- Android: a finished transcript appears in the open note by itself.
-- Android: a recording can be renamed while it is being transcribed: it gets its transcript and keeps your title.
-- Android: the list no longer closes the app when two recordings have the same name and differ only in the file type, for example .m4a and .mp3.
-- Android: working files left behind when Android ended Jotter in the middle of its work no longer take up space.
-- Windows: an automatic update waits when a transcription has begun while it was downloading.
-- Android: when recordings are moved into the app, deleted or restored, each one keeps its own transcript, also when two have the same name.
-- Windows: a new long recording shows in the list while the filter ">2m" is on.
-- Android: an update no longer installs itself when automatic updates were switched off during its download.
-- Android: an open recording can still be played after it was processed or transcribed.
-- Windows: in the settings, the field for a model has a single frame while you type in it, no longer a second one inside.
-- Android: "Recently deleted", the filter ">2m" and a new list widget say "Working …" while they are still reading, no longer that there are no recordings.
-- Android: when the audio folder cannot be read for a moment, the list stays and a line says so; it no longer looks as if there were no recordings.
-- Windows and Android: audio processing and transcripts that finish late no longer end up in a recording or text that was changed meanwhile.
-- Android: when the storage refuses a new name, a recording and its transcript keep their old one together.
-- Windows: with the filter ">2m" on, the list says "Working …" while the lengths are still being read, no longer "No notes found".
-- Watch: long recordings and edited audio no longer break off on the way between phone and watch while Jotter is not on screen.
+- Windows and Android: a recording that arrives a second time is only removed when the same recording is certain to be kept.
+- Windows and Android: changes to a recording are kept, even while it is being transcribed or processed.
+- Windows: opening the window while Jotter is still starting no longer leads to an error message.
+- Windows: an automatic update waits until a running transcription is done.
+- Windows: the light on the tray icon goes out once all new transcripts were read on another device or deleted.
+- Android: an open note shows a finished transcript by itself and can still be played afterwards.
+- Android: two recordings with the same name no longer close the app, and each one keeps its own transcript.
+- Android: when the audio folder cannot be read for a moment, Jotter says so instead of showing an empty list.
+- Watch: long recordings no longer break off on the way between phone and watch while Jotter is not on screen.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 
