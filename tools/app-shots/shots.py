@@ -31,7 +31,9 @@ for _ in range(120):
     if adb("getprop sys.boot_completed", check=False).strip() == b"1":
         break
     time.sleep(2)
-sh([ADB, "root"]); time.sleep(4); sh([ADB, "wait-for-device"])
+for _ in range(12):
+    sh([ADB, "root"], check=False); time.sleep(4); sh([ADB, "wait-for-device"], check=False)
+    if adb("id -u", check=False).strip() == b"0": break
 for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
     adb(f"settings put global {s} 0")
 adb("settings put system time_12_24 24")
