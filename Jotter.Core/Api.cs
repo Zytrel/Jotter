@@ -451,7 +451,6 @@ public sealed class ApiTextClient(ApiEndpoint ep, HttpClient? http = null)
     }
 }
 
-/// <summary>Uses the primary transcriber; if it fails, reports a warning and uses the fallback (local Whisper).</summary>
 /// <summary>
 /// Decides whether a failed online backend may be replaced by the local model. With an "ask" callback the user is asked once
 /// per kind of task and per run (the answer is remembered); without one the local model is always used.
@@ -478,6 +477,7 @@ public sealed class FallbackPolicy(Func<string, string, Task<bool>>? ask = null)
     }
 }
 
+/// <summary>Uses the primary transcriber; if it fails, reports a warning and uses the fallback (local Whisper).</summary>
 /// <param name="onFallback">Told why the online service could not be used, before the local model takes over.</param>
 public sealed class FallbackTranscriber(ITranscriber primary, ITranscriber fallback, Action<string> warn, FallbackPolicy? policy = null, Action<Exception>? onFallback = null) : ITranscriber
 {

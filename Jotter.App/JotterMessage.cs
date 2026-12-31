@@ -14,11 +14,7 @@ public sealed class JotterMessage : Window
     {
         Title = title;
         Width = 440; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false;
-        FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Controls.xaml") });
-        SetResourceReference(BackgroundProperty, "Panel");
-        SetResourceReference(ForegroundProperty, "Text");
-        NoWhiteFlash.Apply(this);
+        DialogLook.Apply(this);
         result = cancelResult;   // closing with X or Esc
 
         var panel = new StackPanel { Margin = new Thickness(20, 18, 20, 16) };

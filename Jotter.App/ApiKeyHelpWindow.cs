@@ -15,12 +15,7 @@ public sealed class ApiKeyHelpWindow : Window
         Width = 480; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false;
         MaxHeight = SystemParameters.WorkArea.Height;   // scrolls on a small screen
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-        FontSize = 13;
-        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Controls.xaml") });
-        SetResourceReference(BackgroundProperty, "Panel");
-        SetResourceReference(ForegroundProperty, "Text");
-        NoWhiteFlash.Apply(this);
+        DialogLook.Apply(this, fontSize: 13);
 
         var list = new StackPanel { Margin = new Thickness(20, 10, 20, 0) };
         list.Children.Add(Muted(Strings.Get("KeyHelpIntro"), new Thickness(0, 0, 0, 4)));

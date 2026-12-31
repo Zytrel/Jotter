@@ -118,10 +118,6 @@ public sealed class UpdateInfo
 
 public sealed record UpdateResult(UpdateInfo? Update, string? Error);
 
-/// <summary>
-/// Looks on the GitHub releases of Jotter for a newer version. The only request is one GET of the public release list
-/// (no account, nothing about the user or the installation is sent besides the usual User-Agent "Jotter/1.0").
-/// </summary>
 /// <summary>Asset rule without a way to start it: the update is only offered, the user installs it.</summary>
 sealed class NoSelfInstall(Regex name) : IUpdateInstaller
 {
@@ -129,6 +125,10 @@ sealed class NoSelfInstall(Regex name) : IUpdateInstaller
     public void Start(string path) => throw new PlatformNotSupportedException("This platform cannot start the installer by itself.");
 }
 
+/// <summary>
+/// Looks on the GitHub releases of Jotter for a newer version. The only request is one GET of the public release list
+/// (no account, nothing about the user or the installation is sent besides the usual User-Agent "Jotter/1.0").
+/// </summary>
 public static class UpdateChecker
 {
     public const string Repo = "Zytrel/Jotter";

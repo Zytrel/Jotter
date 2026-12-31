@@ -14,10 +14,7 @@ class WearInbox(private val context: Context) {
     private val dir = File(context.filesDir, "inbox").apply { mkdirs() }
     private val prefs = context.getSharedPreferences("jotter_wear", Context.MODE_PRIVATE)
 
-    fun alreadyReceived(id: String): Boolean {
-        val cutoff = System.currentTimeMillis() - KEEP_IDS_MS
-        return prefs.all.entries.any { it.key == id && ((it.value as? Long) ?: 0L) > cutoff }
-    }
+    fun alreadyReceived(id: String) = prefs.getLong(id, 0L) > System.currentTimeMillis() - KEEP_IDS_MS
 
     fun tempFile(id: String) = File(dir, "$id.part")
 
@@ -94,6 +91,12 @@ class WearInbox(private val context: Context) {
         } finally {
             runCatching { retriever.release() }
         }
+    }
+
+    /** All that waits on this phone for the audio folder: what a recorder left behind, then the inbox. True when at least one arrived there. */
+    fun takeIn(store: NoteStore): Boolean {
+        recoverRecordings()
+        return flush(store)
     }
 
     /** Moves inbox files into the audio folder; true when at least one arrived there. Call when the folder is known to work. */

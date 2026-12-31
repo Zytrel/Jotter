@@ -17,12 +17,7 @@ public sealed class GeminiCreditWindow : Window
         Title = "Jotter";
         Width = 480; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-        FontSize = 13;
-        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Controls.xaml") });
-        SetResourceReference(BackgroundProperty, "Panel");
-        SetResourceReference(ForegroundProperty, "Text");
-        NoWhiteFlash.Apply(this);
+        DialogLook.Apply(this, fontSize: 13);
 
         var panel = new StackPanel { Margin = new Thickness(20, 12, 20, 16) };
         panel.Children.Add(new TextBlock { Text = Strings.Get("GeminiCreditTitle"), FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) });

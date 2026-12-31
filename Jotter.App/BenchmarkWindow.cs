@@ -31,12 +31,7 @@ public sealed class BenchmarkWindow : Window
         Title = Strings.Get("BenchmarkTitle");
         Width = 640; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-        FontSize = 13;
-        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Controls.xaml") });
-        SetResourceReference(BackgroundProperty, "Panel");
-        SetResourceReference(ForegroundProperty, "Text");
-        NoWhiteFlash.Apply(this);
+        DialogLook.Apply(this, fontSize: 13);
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { StartBtn, CloseBtn } };
         DockPanel.SetDock(buttons, Dock.Right);

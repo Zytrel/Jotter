@@ -73,7 +73,6 @@ data class RemoteFile(
  */
 data class AudioProps(val mark: String, val origin: String? = null)
 
-/** What the sync needs from Google Drive; a fake in the tests. */
 /**
  * The Drive property written with every upload: "<edit time, Unix ms>|<size>". The size ties it to that content: an upload by an older
  * version leaves the property behind, and it no longer counts. Same format as the Windows app.
@@ -94,6 +93,7 @@ object EditTime {
     }
 }
 
+/** What the sync needs from Google Drive; a fake in the tests. */
 interface RemoteDrive {
     /** All non-trashed items directly inside the folder. */
     fun list(folderId: String): List<RemoteFile>

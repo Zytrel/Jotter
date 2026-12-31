@@ -428,7 +428,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // A recording that only now reaches the folder has to go to Drive, also when this refresh was asked to leave the sync out.
                 // Off screen with nothing to process here, the background worker takes it there behind its transcript (see [arrived]):
                 // a sync from here would send it up as it was recorded first, and a minimized app may have no network for it.
-                if (withContext(Dispatchers.IO) { runCatching { app.jotter.data.WearInbox(getApplication()).run { recoverRecordings(); flush(store) } } }.getOrDefault(false)) {
+                if (withContext(Dispatchers.IO) { runCatching { app.jotter.data.WearInbox(getApplication()).takeIn(store) } }.getOrDefault(false)) {
                     if (process || AppScreen.visible) arrived = true else WearProcessWorker.takeOver(getApplication())
                 }
                 if (!readNotes(store)) return@withLock   // nothing is processed or cleaned up by an old list; the screen says it
@@ -934,7 +934,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Puts a note into the player; with [start] it plays right away and counts as read. */
     fun play(key: String, start: Boolean = true) {
-        val note = all.firstOrNull { it.baseName == key } ?: return
+        val note = note(key) ?: return
         if (start) {
             markRead(key)
             publishItems(all)
@@ -958,7 +958,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * both, the receiving app decides whether it takes both, and only apps that accept audio are offered.
      */
     fun sendIntent(key: String, kind: ShareKind, title: String, transcript: String): Intent? {
-        val note = all.firstOrNull { it.baseName == key } ?: return null
+        val note = note(key) ?: return null
         val send = Intent(Intent.ACTION_SEND)
         if (kind == ShareKind.Audio) {
             send.putExtra(Intent.EXTRA_TITLE, note.fileName)
@@ -1003,7 +1003,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Reads the transcript of the open note from its file. */
     private suspend fun loadTranscript(key: String) = saveLock.withLock {   // not while a save is writing it
-        val note = all.firstOrNull { it.baseName == key } ?: return@withLock
+        val note = note(key) ?: return@withLock
         // The file may be gone by now (renamed or removed by the Drive sync or the background run a moment ago, before the
         // list was read again): opening it throws then, and nothing would catch that here.
         val text = withContext(Dispatchers.IO) { runCatching { store()?.readTranscript(note) }.getOrNull() }
@@ -1018,7 +1018,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Measures the open note's audio for the status line (thumps, loudness, silence); runs in the background. */
     private fun analyzeAudio(key: String) {
         analysisJob?.cancel()
-        val note = all.firstOrNull { it.baseName == key } ?: return
+        val note = note(key) ?: return
         analyzedStamp = note.modifiedAt
         if (!AudioEditor.editable(note)) { _state.update { it.copy(audio = null) }; return }
         val store = store() ?: return
@@ -1061,7 +1061,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun audioJob(block: (NoteStore, Note, NoteAudio, AudioEditor) -> Unit) {
         val key = _state.value.selectedKey ?: return
         val audio = _state.value.audio ?: return
-        val note = all.firstOrNull { it.baseName == key } ?: return
+        val note = note(key) ?: return
         val store = store() ?: return
         if (_state.value.audioBusy) return
         _state.update { it.copy(audioBusy = true) }
@@ -1092,7 +1092,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // Looked up inside the lock: a second save must see the transcript file the first one created, otherwise the
                 // storage provider creates "<name> (1).txt" next to it.
                 if (folder != allFolder || folder != _state.value.settings.folderUri) return@withLock
-                val note = all.firstOrNull { it.baseName == key } ?: return@withLock
+                val note = note(key) ?: return@withLock
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
                         val files = store()?.takeIf { it.treeUri == folder } ?: return@runCatching null
@@ -1122,7 +1122,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun retranscribe() {
         if (_state.value.let { !it.canTranscribe(it.selected) }) return
         val key = _state.value.selectedKey ?: return
-        val note = all.firstOrNull { it.baseName == key } ?: return
+        val note = note(key) ?: return
         val store = store() ?: return
         if (job?.isActive == true) return
         job = viewModelScope.launch {
@@ -1158,7 +1158,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun rename(key: String, newTitle: String) {
-        val note = all.firstOrNull { it.baseName == key } ?: return
+        val note = note(key) ?: return
         val store = store() ?: return
         viewModelScope.launch {
             var newBase = note.baseName
@@ -1202,7 +1202,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun delete(key: String) {
         fun show() = _state.update { it.copy(hidden = it.hidden - key) }
-        val note = all.firstOrNull { it.baseName == key } ?: run { show(); return }
+        val note = note(key) ?: run { show(); return }
         if (stars.isStarred(key)) { show(); showStarredHint(); return }
         val store = store() ?: run { show(); return }
         if (!deleting.add(key)) return

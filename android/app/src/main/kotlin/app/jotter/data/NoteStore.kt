@@ -11,7 +11,6 @@ import app.jotter.core.NoteNaming
 import app.jotter.core.NoteTrail
 import app.jotter.core.NoteTransfer
 import app.jotter.core.TranscriptPreview
-import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -568,16 +567,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02X".format(it) }
 
-    private fun sha256(input: java.io.InputStream): ByteArray = input.use {
-        val sha = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(1 shl 16)
-        while (true) {
-            val n = it.read(buffer)
-            if (n < 0) break
-            sha.update(buffer, 0, n)
-        }
-        sha.digest()
-    }
+    private fun sha256(input: java.io.InputStream): ByteArray = input.use { AudioEdits.digest(it) }
 
     /**
      * Deletes audio files directly inside the "Backup" folder whose copy is older than the period (file modified time = when the copy

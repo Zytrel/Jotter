@@ -113,7 +113,10 @@ class AudioEdits(context: Context) {
 
         fun sha256(file: File): String = file.inputStream().use(::sha256)
 
-        fun sha256(input: java.io.InputStream): String {
+        fun sha256(input: java.io.InputStream): String = digest(input).joinToString("") { "%02X".format(it) }
+
+        /** The SHA-256 of what [input] still holds. Whoever opened it closes it. */
+        fun digest(input: java.io.InputStream): ByteArray {
             val sha = MessageDigest.getInstance("SHA-256")
             val buffer = ByteArray(1 shl 16)
             while (true) {
@@ -121,7 +124,7 @@ class AudioEdits(context: Context) {
                 if (n < 0) break
                 sha.update(buffer, 0, n)
             }
-            return sha.digest().joinToString("") { "%02X".format(it) }
+            return sha.digest()
         }
     }
 }
@@ -253,13 +256,13 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
         return NoteAudio(digest!!, analysis!!, edit, originalHere)
     }
 
-    /** Whether something in the recording could be a word ([PhantomText.hasSound]); true when it cannot be decoded. */
     /** The decoded sound of a recording, for as long as [use] runs. */
     fun <T> withSound(note: Note, use: (PcmSource) -> T): T = work().use { w ->
         store.copyOut(note.audio, w.source)
         use(AudioCodec.decode(w.source, w.pcm))
     }
 
+    /** Whether something in the recording could be a word ([PhantomText.hasSound]); true when it cannot be decoded. */
     fun hasSound(note: Note): Boolean = runCatching {
         work().use { w ->
             store.copyOut(note.audio, w.source)
@@ -429,10 +432,6 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
         }
     }
 
-    /**
-     * The Drive properties of a file in the audio folder that Jotter edited: what was done, and the digest of the original
-     * (also when another device keeps that original: it finds it again by this digest).
-     */
     /** The untouched original of the edited recording [name] in the Backup folder, when this phone has it (Drive keeps it as a version, see DriveSync). */
     fun originalFileOf(name: String): androidx.documentfile.provider.DocumentFile? {
         val origin = markOf(name)?.origin ?: return null
@@ -459,6 +458,10 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
         }
     }
 
+    /**
+     * The Drive properties of a file in the audio folder that Jotter edited: what was done, and the digest of the original
+     * (also when another device keeps that original: it finds it again by this digest).
+     */
     fun markOf(name: String): AudioProps? {
         if (!name.endsWith(".m4a", ignoreCase = true)) return null
         val file = store.find(name) ?: return null
