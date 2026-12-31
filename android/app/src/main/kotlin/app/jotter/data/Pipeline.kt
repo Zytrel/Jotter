@@ -68,10 +68,9 @@ class Pipeline(
         return canStart(note, route, cloudOnly) && !(away && route == SpeechRoute.Cloud)
     }
 
-    private fun canStart(note: Note, route: SpeechRoute, cloudOnly: Boolean): Boolean {
-        val visible = AppScreen.visible
-        return route.canStart(visible, cloudOnly, early = !visible && route == SpeechRoute.Phone && early(note))
-    }
+    /** [visible]: the app is on screen, read once by whoever decides more by it. */
+    private fun canStart(note: Note, route: SpeechRoute, cloudOnly: Boolean, visible: Boolean = AppScreen.visible) =
+        route.canStart(visible, cloudOnly, early = !visible && route == SpeechRoute.Phone && early(note))
 
     /** A short recording whose title a service writes: transcribed on the phone off screen too, if there is the memory for the model. */
     private fun early(note: Note) = cloud.titles && !titles.stopped && cloud.early(length(note)) && LocalSpeech.fits(context)
@@ -81,7 +80,8 @@ class Pipeline(
     /** Where [note] is transcribed now. Reads its length when that decides: call on a background dispatcher. */
     fun route(note: Note): SpeechRoute = cloud.route(if (cloud.longOnly) length(note) else null, cloudReady, LocalSpeech.installed(context))
 
-    private val endpoint = settings.endpoint(secrets, settings.provider)
+    /** Read when a recording goes to the service: the key is not needed to list the recordings. */
+    private val endpoint by lazy { settings.endpoint(secrets, settings.provider) }
     private val client by lazy { ApiClient(endpoint) }
 
     /** Writes titles. Null when they do not come from a service, or its provider has no key yet: the recording then gets a plain title. */
@@ -131,7 +131,7 @@ class Pipeline(
         onPhone = route == SpeechRoute.Phone
         // Looking up the current file and its duration can take time. The screen or the route may have changed.
         val visible = AppScreen.visible
-        if (!asked && !canStart(note, route, cloudOnly)) return Outcome.Deferred
+        if (!asked && !canStart(note, route, cloudOnly, visible)) return Outcome.Deferred
         var owedDigest: String? = null
         // Off screen the audio edits come after the transcription, when the app is opened (see [OwedEdits]). On screen they came before.
         val checkEdits = !asked && (route == SpeechRoute.Cloud || !visible) &&
@@ -231,11 +231,19 @@ class Pipeline(
             val notes = store.list()
             // Renamed or deleted while the service was asked: another title is not replaced.
             val now = notes.firstOrNull { it.fileName == note.fileName } ?: return null
-            store.owedTitles[now.fileName] = (answer as? CloudTitles.Answer.Later)?.owed
-            if (answer !is CloudTitles.Answer.Title) return null
+            if (answer !is CloudTitles.Answer.Title) {
+                store.owedTitles[now.fileName] = (answer as? CloudTitles.Answer.Later)?.owed
+                return null
+            }
             val others = notes.map { it.baseName }.filter { it != now.baseName }
             val newBase = NoteNaming.renamedFor(now.baseName, answer.text, others, store.fallbackTime(now))
-            if (newBase != now.baseName && !store.rename(now, newBase)) return null
+            if (newBase != now.baseName && !store.rename(now, newBase)) {
+                // The folder did not take the name: the title stays owed and is asked for again, but not for ever.
+                android.util.Log.w("Jotter", "Renaming ${now.fileName} to its title was refused")
+                store.owedTitles[now.fileName] = OwedTitle(OwedTitle.Why.Away, owed.refusals + 1).takeIf { it.refusals < OwedTitle.REFUSALS }
+                return null
+            }
+            store.owedTitles[now.fileName] = null
             rememberTitle(newBase)
             if (newBase == now.baseName) return null
             Stars(context).move(now.baseName, newBase)
