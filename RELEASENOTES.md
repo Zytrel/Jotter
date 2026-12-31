@@ -11,6 +11,11 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 ### New
 
 - Windows and Android: the details of a note (Info) now also say which model wrote the title. For titles made from this version on.
+- Android: with "Use Cloud for Titles", recordings under 2 minutes are transcribed on the phone also while the app is in the background, so their title is there before you open it.
+
+### Fixed
+
+- Android: a title from the cloud that failed (no network, service busy) is made up for later, without transcribing again. If the key or the model is the reason, the list and the note say so.
 
 ## 1.3.0-Alpha1 (2026-12-29)
 

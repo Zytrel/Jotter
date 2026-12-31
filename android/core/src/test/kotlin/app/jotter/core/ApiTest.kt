@@ -49,6 +49,12 @@ class ApiTest {
         val qwen = ApiClient.chatBody("qwen/qwen3.8-27b", "s", "u", 24)
         assertEquals("24", qwen["max_tokens"].toString())
         assertTrue(qwen.containsKey("temperature"))
+        assertFalse(qwen.containsKey("reasoning_effort"))   // an own server may not know the field
+        assertEquals("\"none\"", ApiClient.chatBody("qwen/qwen3.8-27b", "s", "u", 24, ApiProvider.GROQ)["reasoning_effort"].toString())
+        val oss = ApiClient.chatBody("openai/gpt-oss-20b", "s", "u", 24, ApiProvider.GROQ)
+        assertEquals("\"low\"", oss["reasoning_effort"].toString())
+        assertEquals("1024", oss["max_tokens"].toString())
+        assertFalse(ApiClient.chatBody("llama-3.3-70b-versatile", "s", "u", 24, ApiProvider.GROQ).containsKey("reasoning_effort"))
     }
 
     @Test fun modelListIsReadAndSplitByTask() {

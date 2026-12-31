@@ -7,8 +7,11 @@ enum class SpeechWay { Phone, Cloud, None }
 enum class SpeechRoute {
     Phone, Cloud, Wait;
 
-    /** A cloud worker never starts the local model, even if a replacement file now calls for it. */
-    fun canStart(visible: Boolean, cloudOnly: Boolean) = this == Cloud || this == Phone && visible && !cloudOnly
+    /**
+     * The model on the phone starts while the app is on screen, though not from the background worker or before the audio edits
+     * ([cloudOnly]). Off screen it only starts for a recording that is allowed to ([early], see [CloudUse.early]).
+     */
+    fun canStart(visible: Boolean, cloudOnly: Boolean, early: Boolean = false) = this == Cloud || this == Phone && (if (visible) !cloudOnly else early)
 }
 
 /**
@@ -29,8 +32,17 @@ data class CloudUse(
     val cloudSpeech get() = longOnly || way == SpeechWay.Cloud
     val phoneSpeech get() = way == SpeechWay.Phone
 
+    /** Whether new recordings are worked on while the app is off screen: transcribed by the service, or named by it ([early]). */
+    val offScreen get() = cloudSpeech || titles
+
     /** The providers that need a key with these settings, each once: first the one that transcribes. */
     val providers get() = listOfNotNull(provider.takeIf { cloudSpeech }, textProvider.takeIf { titles }).distinct()
+
+    /**
+     * Whether the phone transcribes a recording of this length off screen too: with titles from the cloud on, so that a short one
+     * has its title before the app is opened. A long one takes too much battery for that; one of unknown length may be long.
+     */
+    fun early(durationMs: Long?) = phoneSpeech && titles && durationMs != null && durationMs > 0 && !NoteFilter.isLong(durationMs)
 
     fun goesOnline(durationMs: Long?) = goesOnline(way == SpeechWay.Cloud, longOnly, durationMs)
 

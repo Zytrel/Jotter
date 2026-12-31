@@ -50,6 +50,7 @@ data class TrashItem(
 /** Reads and writes the audio folder through the Storage Access Framework. All calls block: use a background dispatcher. */
 class NoteStore(private val context: Context, val treeUri: String) {
     val owed by lazy { OwedEdits(context, treeUri) }
+    val owedTitles by lazy { OwedTitles(context, treeUri) }
     private val resolver = context.contentResolver
     private val root: DocumentFile? = DocumentFile.fromTreeUri(context, Uri.parse(treeUri))
 

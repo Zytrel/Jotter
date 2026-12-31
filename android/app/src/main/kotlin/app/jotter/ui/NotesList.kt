@@ -563,6 +563,7 @@ private fun NoteRow(
                 Text(meta, Modifier.padding(top = 2.dp), style = small, color = muted)
                 if (!note.named && cloud) Text(stringResource(R.string.not_processed), style = small, color = muted)
                 note.error?.let { Text(if (note.noGeminiCredit) stringResource(R.string.credit_gemini_title) else it, style = small, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                if (note.titleProblem) Text(stringResource(R.string.titles_owed), style = small, color = MaterialTheme.colorScheme.error)
             }
             // Only what needs attention gets an icon: a finished recording has none.
             val waiting = cloud && note.cloud == CloudState.Pending
@@ -617,6 +618,7 @@ private fun CardRow(note: NoteItem, meta: String, cloud: Boolean, busy: Boolean,
                 note.preview.isNotEmpty() -> Text(note.preview, Modifier.padding(top = 2.dp), style = small, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 !note.named && cloud -> Text(stringResource(R.string.not_processed), Modifier.padding(top = 2.dp), style = small, color = muted)
             }
+            if (note.titleProblem) Text(stringResource(R.string.titles_owed), Modifier.padding(top = 2.dp), style = small, color = MaterialTheme.colorScheme.error)
             Text(meta, Modifier.padding(top = 2.dp), style = small, color = muted)
         }
         if (note.starred) {

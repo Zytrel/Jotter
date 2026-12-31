@@ -11,6 +11,11 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 ### Neu
 
 - Windows und Android: Die Details einer Notiz (Info) nennen jetzt auch das Modell, das den Titel geschrieben hat. Gilt für Titel ab dieser Version.
+- Android: Mit „Cloud für Titel nutzen“ transkribiert das Handy Aufnahmen unter 2 Minuten auch, während die App im Hintergrund ist. So ist der Titel schon vor dem Öffnen da.
+
+### Behoben
+
+- Android: Ein Titel aus der Cloud, der nicht geklappt hat (kein Netz, Dienst überlastet), wird nachgeholt, ohne neu zu transkribieren. Liegt es am Schlüssel oder am Modell, steht das in der Liste und in der Notiz.
 
 ## 1.3.0-Alpha1 (2026-12-29)
 

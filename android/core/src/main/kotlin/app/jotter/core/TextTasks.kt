@@ -93,6 +93,10 @@ object TextTasks {
 
     private fun isEastAsian(c: Char) = c >= '\u2E80' && c.isLetter()
 
+    /** What a model answered without the thoughts some write in front of it (own servers mostly); null when nothing is left. */
+    fun withoutThinking(raw: String?): String? =
+        raw?.replace(Regex("""<think>.*?(</think>|$)""", RegexOption.DOT_MATCHES_ALL), "")?.trim()?.ifEmpty { null }
+
     fun cleanTitle(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
         val quotes = charArrayOf('"', '„', '“', '”', '\'', '.', ' ')

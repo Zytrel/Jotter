@@ -14,6 +14,18 @@ class CloudUseTest {
         assertFalse(SpeechRoute.Wait.canStart(visible = true, cloudOnly = false))
     }
 
+    @Test fun shortOnesWithTitlesFromTheCloudStartOffScreen() {
+        assertTrue(SpeechRoute.Phone.canStart(visible = false, cloudOnly = true, early = true))
+        assertFalse(SpeechRoute.Phone.canStart(visible = true, cloudOnly = true, early = true))   // the open app does it, after the audio edits
+        assertFalse(SpeechRoute.Wait.canStart(visible = false, cloudOnly = true, early = true))
+        val s = use(SpeechWay.Phone, titles = true)
+        assertTrue(s.early(119_999))
+        assertFalse(s.early(120_000) || s.early(null) || s.early(0))
+        assertFalse(use(SpeechWay.Phone).early(5_000))
+        assertFalse(use(SpeechWay.Cloud, titles = true).early(5_000))
+        assertFalse(use(SpeechWay.None, titles = true).early(5_000))
+    }
+
     private fun use(way: SpeechWay, long: Boolean = false, titles: Boolean = false, provider: ApiProvider = ApiProvider.GROQ, text: ApiProvider = ApiProvider.GEMINI) =
         CloudUse(way, long, titles, provider, text)
 

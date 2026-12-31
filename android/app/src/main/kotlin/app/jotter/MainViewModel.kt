@@ -21,6 +21,7 @@ import app.jotter.core.CloudFailure
 import app.jotter.core.NoteNaming
 import app.jotter.core.OldRecordings
 import app.jotter.core.OutageWatch
+import app.jotter.core.OwedTitle
 import app.jotter.core.PeakStore
 import app.jotter.core.RunScope
 import app.jotter.data.TranscriptSources
@@ -49,6 +50,7 @@ import app.jotter.data.Pipeline
 import app.jotter.data.SecretStore
 import app.jotter.data.SettingsStore
 import app.jotter.data.OwedEdits
+import app.jotter.data.OwedTitles
 import app.jotter.data.SilentNotes
 import app.jotter.data.TrashItem
 import app.jotter.data.endpoint
@@ -89,7 +91,12 @@ data class NoteItem(val key: String, val title: String, val named: Boolean, val 
     val starred: Boolean = false,
     /** How the transcript begins; empty until it is read. */
     val preview: String = "",
+    /** Its title is a plain one because the service that writes titles gave none. */
+    val owedTitle: OwedTitle? = null,
 ) {
+    /** It gets no title from the service before the user changes something: the key, the credit or the model. */
+    val titleProblem get() = owedTitle != null && owedTitle.why != OwedTitle.Why.Away
+
     /** The Google account behind the Gemini key is empty: explained in plain words instead of [error]. */
     val noGeminiCredit get() = error != null && CloudFailure.noGeminiCredit(error)
 }
@@ -276,7 +283,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         checkCloud()
         refresh(process = true)
         // A recording from the watch was stored: list and process it.
-        viewModelScope.launch { WearProcessWorker.received.collect { arrived() } }
+        viewModelScope.launch { WearProcessWorker.received.collect { titlesFailed = false; arrived() } }
         // "Full sync" on the watch: a recording deleted there was deleted here too.
         viewModelScope.launch {
             WatchEraser.erased.collect { key ->
@@ -368,6 +375,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             },
             starred = stars.isStarred(baseName),
             preview = previews[baseName]?.second.orEmpty(),
+            owedTitle = _state.value.settings.takeIf { hasTranscript && it.cloud.titles }?.let { OwedTitles(getApplication(), it.folderUri)["$baseName.$extension"] },
         )
     }
 
@@ -472,13 +480,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (AppScreen.visible && !lookAtDrive(toEdit(store, leave))) return@withLock
                     if (allFolder == store.treeUri && autoProcess(store, leave)) worked = true
                 }
+                val pipeline = pipeline()
+                cloudAway = null
+                // Transcribed before, but the service could not write the title then. Not those of this run: it has just asked for them.
+                val untitled = if (!process || titlesFailed || _state.value.folderFailed || allFolder != store.treeUri) emptyList()
+                    else withContext(Dispatchers.IO) { pipeline.owedTitles(store, leave) }
                 if (process && !_state.value.folderFailed && allFolder == store.treeUri && _state.value.canTranscribe) {
                     silent.keepOnly(all)
                     fun pending() = if (allFolder != store.treeUri) emptyList() else all.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && !knownSilent(it) }
                     if (!lookAtDrive(pending())) return@withLock
-                    if (runPipeline(store, pending())) worked = true
+                    if (runPipeline(store, pipeline, pending())) worked = true
                     if (all.any { !scope.covers(it.baseName, it.named) }) rerun = true
                 }
+                if (untitled.isNotEmpty() && !Connectivity.isOnline(getApplication())) cloudAway = CloudFailure.Offline
+                else if (untitled.isNotEmpty()) {
+                    if (!lookAtDrive(untitled)) return@withLock
+                    if (allFolder == store.treeUri && giveTitles(store, pipeline, untitled)) worked = true
+                }
+                if (pipeline.titles.failure != null) titlesFailed = true else if (pipeline.titles.answered) titlesFailed = false
+                pipeline.titles.failure?.takeIf { it.passes && cloudAway == null }?.let { cloudAway = it }
+                cloudAway?.let { WearProcessWorker.retryLater(getApplication(), it) }   // the service is only away for the moment
                 if (waiting.isNotEmpty()) processLater()
             }
             // Not after a refresh that only read the list (the start of the app, a pull on the list).
@@ -671,16 +692,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
+    /** A service that is only away for the moment, from this run: recordings or titles wait for it. */
+    private var cloudAway: CloudFailure? = null
+
+    /**
+     * The service could not write a title since the app came on screen: those it owes are asked for again at the next opening, after
+     * a change of the settings or by the retry, not with every refresh.
+     */
+    private var titlesFailed = false
+
+    /** The titles the service still owes ([Pipeline.owedTitles]). False when no recording got one. */
+    private suspend fun giveTitles(store: NoteStore, pipeline: Pipeline, untitled: List<Note>): Boolean {
+        var given = false
+        for (note in untitled) {
+            if (pipeline.titles.stopped) break
+            val named = withContext(Dispatchers.IO) {
+                runCatching { pipeline.giveTitle(store, note) }.onFailure { android.util.Log.w("Jotter", "Naming ${note.fileName} failed: ${it.message}") }.getOrNull()
+            } ?: continue
+            unread.rename(named.oldBase, named.newBase)
+            renamedWhilePending(named.oldBase, named.newBase)
+            WearProcessWorker.cloudWorks(getApplication())
+            given = true
+        }
+        // Also without a new title: why one is missing may have changed.
+        if ((given || pipeline.titles.failure != null) && readNotes(store)) publish(all)
+        return given
+    }
+
     /** False when there was nothing to transcribe or name. */
-    private suspend fun runPipeline(store: NoteStore, listed: List<Note>): Boolean {
+    private suspend fun runPipeline(store: NoteStore, pipeline: Pipeline, listed: List<Note>): Boolean {
         if (listed.isEmpty()) return false
-        val pipeline = pipeline()
         // Meant for a service without a key, or for a speech model that is not there: those wait.
         // Those for the speech model on the phone wait off screen, for the refresh when the app is opened (MainActivity.onStart).
         val pending = withContext(Dispatchers.IO) { listed.filter { pipeline.canRun(it, cloudOnly = it.baseName in unedited) } }
         if (pending.isEmpty()) return false
         var away = false   // the service cannot be reached: what goes there waits for the retry
-        var failure: CloudFailure? = null
         val outage = OutageWatch()
         LocalSpeech.keepLoaded {
             for ((i, note) in pending.withIndex()) {
@@ -689,11 +735,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (withContext(Dispatchers.IO) { !pipeline.canRun(note, cloudOnly = note.baseName in unedited, away = away) }) continue
                 _state.update { it.copy(status = Status.Working(i, pending.size)) }
                 val why = runOne(store, pipeline, note, allowDelete = !note.named, renameToTitle = !note.named)
-                if (why?.passes == true) failure = why
+                if (why?.passes == true) cloudAway = why
                 if (!pipeline.onPhone && outage.endsRun(why)) away = true
             }
         }
-        failure?.let { WearProcessWorker.retryLater(getApplication(), it) }   // the service is only away for the moment
         _state.update { it.copy(status = Status.Idle) }
         if (readNotes(store)) {
             syncUnread()
@@ -715,7 +760,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (outcome == Outcome.Deferred) return null
             errors.remove(key())
-            if (!pipeline.onPhone && (outcome is Outcome.Renamed || outcome == Outcome.DeletedNoSpeech)) WearProcessWorker.cloudWorks(getApplication())
+            if (pipeline.serviceWorked(outcome)) WearProcessWorker.cloudWorks(getApplication())
             if (outcome is Outcome.Renamed && outcome.newBase != outcome.oldBase) {
                 unread.rename(outcome.oldBase, outcome.newBase)
                 renamedWhilePending(outcome.oldBase, outcome.newBase)
@@ -1091,7 +1136,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         current = all.firstOrNull { it.baseName == key } ?: note
                     }
                 }
-                runOne(store, pipeline(), current, allowDelete = false, asked = true)
+                val pipeline = pipeline()
+                runOne(store, pipeline, current, allowDelete = false, asked = true)
+                pipeline.titles.failure?.takeIf { it.passes }?.let { WearProcessWorker.retryLater(getApplication(), it) }   // its title follows
                 _state.update { it.copy(status = Status.Idle) }
                 readNotes(store)
                 publish(all)
@@ -1354,6 +1401,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         updater.shown()
         editFailed.clear()   // the refresh of this opening (MainActivity.onStart) tries them again
+        titlesFailed = false
         val every = _state.value.settings.drivePollOpen * 60_000L
         if (every <= 0) return   // "Manual only"
         pollJob = viewModelScope.launch {
@@ -1372,7 +1420,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * rest of that itself.
      */
     private fun handOver() {
-        if (_state.value.let { it.settings.cloud.cloudSpeech || it.status is Status.Working || it.audioBusy }) WearProcessWorker.start(getApplication())
+        if (_state.value.let { it.settings.cloud.offScreen || it.status is Status.Working || it.audioBusy }) WearProcessWorker.start(getApplication())
     }
 
     /**
@@ -1577,8 +1625,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // A provider that is needed from now on is asked about its key first; if it transcribes, what waits is processed after that.
         val added = next.cloud.providers - before.cloud.providers.toSet()
         added.forEach { checkProvider(it, thenProcess = true) }
+        // The model of an own server is typed: not a request for every letter.
+        fun titles(s: JotterSettings) = listOf(s.cloud.titles, s.textProvider, s.textModels[s.textProvider].takeIf { s.textProvider != ApiProvider.CUSTOM })
         fun speech(s: JotterSettings) = listOf(s.cloud.way, s.cloud.longOnly, s.provider.takeIf { s.cloud.cloudSpeech })
         if (speech(next) != speech(before) && !(next.provider in added && next.provider in _state.value.keys)) refresh(process = true)
+        else if (titles(next) != titles(before)) refresh(process = true, sync = false)   // what was missing for the titles may be there now
+        if (titles(next) != titles(before)) titlesFailed = false
         if (next.customUrl != before.customUrl) checkProvider(ApiProvider.CUSTOM, thenProcess = true)
     }
 
@@ -1593,6 +1645,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveKey(provider: ApiProvider, key: String) {
         secrets.setKey(provider, key)
+        titlesFailed = false
         _state.update { it.copy(keys = savedKeys()) }
         checkProvider(provider, thenProcess = true)
     }
@@ -1603,7 +1656,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Asks a provider for its model list: that fills the model menus and shows whether the key is accepted (401 = rejected;
      * any other failure, such as being offline, says nothing about the key). With [thenProcess], waiting recordings are
-     * processed after that, if it is the one that transcribes. A provider without a model list is not asked.
+     * processed after that, if it is the one that transcribes or writes the titles. A provider without a model list is not asked.
      */
     fun checkProvider(provider: ApiProvider, thenProcess: Boolean = false) {
         cloudJobs.remove(provider)?.cancel()
@@ -1619,6 +1672,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(keyStates = it.keyStates + (provider to key), models = it.models + (provider to answer.getOrDefault(emptyList()))) }
             }
             if (thenProcess && _state.value.let { provider == it.settings.provider && it.settings.cloud.cloudSpeech && it.canTranscribe }) refresh(process = true)
+            else if (thenProcess && _state.value.let { it.settings.cloud.titles && provider == it.settings.textProvider && it.keyStates[provider] == KeyState.Valid }) refresh(process = true, sync = false)
         }
     }
 
