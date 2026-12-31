@@ -18,8 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [base, fix]
-        api: [36]
+        what: [fix]
+        api: [34, 36]
         group: [a, b, c]
     env:
       ANDROID_AVD_HOME: /home/runner/avd
