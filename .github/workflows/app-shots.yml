@@ -18,7 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [fix]
+        what: [base, fix]
+        api: [36]
         group: [a, b, c]
     env:
       ANDROID_AVD_HOME: /home/runner/avd
@@ -45,9 +46,9 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng pulseaudio pngquant >/dev/null
           M=$ANDROID_HOME/cmdline-tools/latest/bin
           (yes || true) | $M/sdkmanager --licenses >/dev/null
-          $M/sdkmanager "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64" >/dev/null
+          $M/sdkmanager "platform-tools" "emulator" "system-images;android-${{ matrix.api }};google_apis;x86_64" >/dev/null
           mkdir -p $ANDROID_AVD_HOME
-          echo no | $M/avdmanager create avd -n p -k "system-images;android-34;google_apis;x86_64" -d pixel_6
+          echo no | $M/avdmanager create avd -n p -k "system-images;android-${{ matrix.api }};google_apis;x86_64" -d pixel_6
           $ANDROID_HOME/emulator/emulator -list-avds
       - name: Pictures
         run: python3 tools/app-shots/shots.py ${{ matrix.what }} ${{ matrix.group }}

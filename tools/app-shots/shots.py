@@ -135,7 +135,7 @@ def crash(): say("CRASH", adb("logcat -d -b crash", check=False).decode(errors="
 
 
 
-def log(): return [l.split("TRIAL", 1)[1].strip(" :") for l in adb("logcat -d -v time -s TRIAL:I", check=False).decode().splitlines() if "TRIAL" in l]
+def log(): return [l.split("): ", 1)[1].strip() for l in adb("logcat -d -v time -s TRIAL:I", check=False).decode().splitlines() if "I/TRIAL" in l and "): " in l]
 def lines(): return adb("logcat -d -v time -s TRIAL:I JotterWear:* Jotter:I", check=False).decode()
 def watch(): adb(f"am broadcast --include-stopped-packages -n {APP}/.data.TrialReceiver", check=False)
 def up(n): return lambda: len([l for l in log() if l.startswith("UPLOADED")]) > n
@@ -147,7 +147,7 @@ def awake():
 def doze():
     adb("dumpsys battery unplug"); adb("input keyevent 223"); time.sleep(3); say("doze", adb("dumpsys deviceidle force-idle", check=False).decode().strip())
 GROUPS = {'a': ['watch, app minimized', 'watch, app dead', 'widget, app dead', 'watch, minimized, doze'], 'b': ['watch, dead, doze', 'widget, dead, doze', 'watch, dead, doze, bucket rare', 'watch, dead, battery saver'], 'c': ['watch, dead, no network, then network', 'widget, dead, no network, then network']}
-def case(name, prepare, record, limit=100, during=None):
+def case(name, prepare, record, limit=60, during=None):
     if name not in GROUPS[sys.argv[2]]: return
     awake(); adb(f"am force-stop {APP}"); adb(f"rm -rf {FOLDER}/*"); settings(SET); prefs("jotter_drive", '<boolean name="enabled" value="true" />')
     open_app(); time.sleep(6); home(); time.sleep(3)
@@ -155,12 +155,13 @@ def case(name, prepare, record, limit=100, during=None):
     begun = time.time(); record(); 
     if during: during(); begun = time.time()
     took = wait(up(0), limit)
-    say("RESULT" , sys.argv[1], name, "uploaded after", took, "s"); print(lines()[-1800:], flush=True)
+    say("RESULT", sys.argv[1], name, "uploaded after", took, "s"); print(lines()[-1800:], flush=True)
 def widget(): toggle(); time.sleep(4); toggle()
 def offline(): adb("cmd connectivity airplane-mode enable"); time.sleep(6)
 def online(): time.sleep(25); adb("cmd connectivity airplane-mode disable")
 
 def sync():
+    say("ANDROID", adb("getprop ro.build.version.sdk").decode().strip())
     sh(["espeak-ng", "-v", "en-us", "-w", "/tmp/a.wav", "Tomorrow I want to buy bread, milk and coffee."])
     sh(["ffmpeg", "-y", "-loglevel", "error", "-i", "/tmp/a.wav", "-ar", "44100", "-c:a", "aac", "/tmp/raw.m4a"])
     sh([ADB, "push", "/tmp/raw.m4a", f"/data/data/{APP}/files/sample.m4a"]); adb(f"chown {uid}:{uid} /data/data/{APP}/files/sample.m4a; restorecon -R /data/data/{APP}/files")
