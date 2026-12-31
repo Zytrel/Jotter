@@ -3,16 +3,20 @@ package app.jotter.cloud
 import android.app.Application
 import android.content.Intent
 import android.content.IntentSender
+import android.os.Build
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import app.jotter.core.DocsRule
 import app.jotter.core.DriveApi
 import app.jotter.core.DriveListingCache
+import app.jotter.core.DriveRetry
 import app.jotter.core.DriveSync
 import app.jotter.core.DriveSyncReport
 import app.jotter.core.LocalFile
@@ -79,6 +83,9 @@ class DriveManager private constructor(private val app: Application) {
     val state: StateFlow<DriveUiState> = _state.asStateFlow()
 
     val enabled get() = store.enabled
+
+    /** Epoch millis of the last sync that went through; 0 = never. */
+    val lastSync get() = store.lastSync
 
     /**
      * The names of the files that are on Drive already. A recording among them that still waits for its transcript went up
@@ -178,6 +185,7 @@ class DriveManager private constructor(private val app: Application) {
         store.clear()
         seen.drop()
         unschedule()
+        WorkManager.getInstance(app).cancelUniqueWork(WORK_NAME_RETRY)
         _state.value = DriveUiState()
     }
 
@@ -204,8 +212,9 @@ class DriveManager private constructor(private val app: Application) {
      * Mirrors the audio folder with the Drive folder in both directions (see [DriveSync]). Safe to call often: runs one at a time.
      * Returns null when Drive is off or the run failed (the error is in [state]).
      * With [fresh] the Drive folder is read in any case (the user asked for the refresh), also when Drive reports no change.
+     * A run that fails is made up for by [retryLater]; [retrying]: this is such a run.
      */
-    suspend fun sync(store: NoteStore, toTrash: Boolean, keepOriginals: Boolean, fresh: Boolean = false): DriveSyncReport? {
+    suspend fun sync(store: NoteStore, toTrash: Boolean, keepOriginals: Boolean, fresh: Boolean = false, retrying: Boolean = false): DriveSyncReport? {
         if (!this.store.enabled) return null
         return lock.withLock {
             _state.update { it.copy(syncing = true, error = null) }
@@ -220,13 +229,17 @@ class DriveManager private constructor(private val app: Application) {
                     WatchReturn.request(app)
                 }
                 this.store.lastSync = System.currentTimeMillis()
+                this.store.failures = 0
                 val marks = withContext(Dispatchers.IO) { audio() }
                 _state.update { it.copy(syncing = false, error = null, needsSignIn = false, lastSync = this.store.lastSync, audio = marks) }
                 if (report.localChanged) _localChanges.tryEmit(Unit)
                 if (report.notesChanged) WatchReturn.request(app)
                 report
-            } catch (e: Exception) { fail(e); null }
-            finally {
+            } catch (e: Exception) {
+                fail(e)
+                if (e !is SignInNeeded) retryLater(retrying)
+                null
+            } finally {
                 lastRun = android.os.SystemClock.elapsedRealtime()
                 _state.update { it.copy(syncing = false) }   // also when cancelled: "syncing" must not stay on
             }
@@ -300,11 +313,35 @@ class DriveManager private constructor(private val app: Application) {
         WorkManager.getInstance(app).enqueueUniqueWork(WORK_NAME_ONCE, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
     }
 
+    /**
+     * A sync failed: another one follows in the background as soon as there is a network, whether or not the app is open then
+     * (what was recorded meanwhile would otherwise wait for the next run by the clock). With a network the waits grow.
+     */
+    private fun retryLater(retrying: Boolean) {
+        if (!store.enabled) return   // signed out meanwhile
+        val online = Connectivity.isOnline(app)
+        if (online) store.failures++
+        val minutes = DriveRetry.waitMinutes(online, store.failures, retrying) ?: return
+        val request = OneTimeWorkRequestBuilder<DriveSyncWorker>()
+            .setInputData(workDataOf(DriveSyncWorker.OWED_SINCE to System.currentTimeMillis()))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .apply {
+                if (minutes > 0) setInitialDelay(minutes, TimeUnit.MINUTES)   // expedited work cannot be delayed
+                // Expedited: not held back while the phone sleeps. Before Android 12 this would need a notification.
+                else if (Build.VERSION.SDK_INT >= 31) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            }
+            .build()
+        // Replacing would cancel the retry that is running right now, so that one is followed instead.
+        val policy = if (retrying) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE
+        WorkManager.getInstance(app).enqueueUniqueWork(WORK_NAME_RETRY, policy, request)
+    }
+
     private fun unschedule() { WorkManager.getInstance(app).cancelUniqueWork(WORK_NAME) }
 
     companion object {
         private const val WORK_NAME = "drive-sync"
         private const val WORK_NAME_ONCE = "drive-sync-once"
+        private const val WORK_NAME_RETRY = "drive-sync-retry"
 
         @Volatile private var instance: DriveManager? = null
 

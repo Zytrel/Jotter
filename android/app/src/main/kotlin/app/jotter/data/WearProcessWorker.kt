@@ -21,6 +21,7 @@ import app.jotter.AppScreen
 import app.jotter.R
 import app.jotter.cloud.Connectivity
 import app.jotter.speech.DraftTranscript
+import app.jotter.core.BackgroundWait
 import app.jotter.core.CloudFailure
 import app.jotter.core.OutageWatch
 import app.jotter.core.RunScope
@@ -28,11 +29,13 @@ import app.jotter.core.SpeechRoute
 import app.jotter.cloud.DriveManager
 import app.jotter.widget.WidgetNotes
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Processes recordings while the app is not on screen (from the watch, from a widget, from Drive, or left behind when the app was
@@ -62,6 +65,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
         }
         // The list widgets show the new recording now, not only after its transcription and the Drive sync.
         if (!isRetry) runCatching { WidgetNotes.refresh(applicationContext) }
+        awaitNetwork()
         // The app was left while it processes a recording, which can take minutes on the phone: Android gives a job in the foreground
         // the time for that, and still allows it right after the app was left.
         if (processLock.isLocked) runCatching { setForeground(getForegroundInfo()) }
@@ -73,6 +77,20 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             runCatching { WidgetNotes.refresh(applicationContext) }
         }
     }
+
+    /**
+     * A new recording can start this run a moment before Android gives it the network: while the phone sleeps, an app has none
+     * until its job is under way. Taken for "offline" then, the recording would wait although nothing is wrong.
+     */
+    private suspend fun awaitNetwork() {
+        val app = applicationContext as Application
+        if (Connectivity.isOnline(app) || (!DriveManager.get(app).enabled && !SettingsStore(app).load().cloud.cloudSpeech)) return
+        withTimeoutOrNull(NETWORK_WAIT_MS) { while (!AppScreen.visible && !Connectivity.isOnline(app)) delay(NETWORK_LOOK_MS) }
+    }
+
+    /** Started by [enqueueLater], after this many runs in a row that failed (0 = none, only a delay). */
+    private val isLater get() = inputData.getBoolean(LATER, false)
+    private val failedRuns get() = inputData.getInt(FAILED_RUNS, 0)
 
     /** Started by [retryLater]: recordings wait because the cloud service was away. */
     private val isRetry get() = inputData.getBoolean(RETRY, false)
@@ -88,7 +106,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             var notes = store.list()
             // Something else may still be writing into the folder: those recordings wait for the next run.
             val waiting = NoteStore.stillWritten(notes)
-            if (waiting.isNotEmpty()) enqueue(app, delayMs = NoteStore.SETTLE_MS + 500)
+            if (waiting.isNotEmpty()) enqueueLater(app, NoteStore.SETTLE_MS + 500, fromLater = isLater)
             val unread = UnreadTracker(app)
             unread.sync(settings.folderUri, notes.map { it.baseName })
             // With "Delete old recordings" on, what the clean-up takes next is not edited or transcribed first.
@@ -161,7 +179,9 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             throw e
         } catch (e: Exception) {
             android.util.Log.w(TAG, "Background processing failed: ${e.message}")
-            return Result.retry()
+            // Not Result.retry(): the recordings that come in after this one would wait behind it.
+            enqueueLater(app, BackgroundWait.afterFailedRuns(failedRuns + 1), fromLater = isLater, failedRuns = failedRuns + 1)
+            return Result.success()
         }
     }
 
@@ -170,7 +190,12 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
         private const val CHANNEL = "processing"
         private const val NOTIFICATION_ID = 7202
         private const val UNIQUE = "wear-process"
+        private const val UNIQUE_LATER = "wear-process-later"
         private const val UNIQUE_RETRY = "cloud-retry"
+        private const val LATER = "later"
+        private const val FAILED_RUNS = "failed_runs"
+        private const val NETWORK_WAIT_MS = 5_000L
+        private const val NETWORK_LOOK_MS = 200L
         private const val RETRY = "retry"
         private const val FAILURES = "failures"
         private const val OFFLINE_FAILURES = "offline_failures"
@@ -211,7 +236,11 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             val request = OneTimeWorkRequestBuilder<WearProcessWorker>()
                 .setInputData(workDataOf(RETRY to true))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .setInitialDelay(minutes, java.util.concurrent.TimeUnit.MINUTES)
+                .apply {
+                    if (minutes > 0) setInitialDelay(minutes, java.util.concurrent.TimeUnit.MINUTES)   // expedited work cannot be delayed
+                    // The next network starts it, also while the phone sleeps.
+                    else if (!fromRetry) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                }
                 .build()
             // Replacing would cancel the retry that is running right now, so that one is followed instead.
             val policy = if (fromRetry) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE
@@ -246,12 +275,23 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
         /** One at a time between this worker and the view model. */
         val processLock = Mutex()
 
-        private fun enqueue(context: Context, delayMs: Long = 0) {
+        /**
+         * Another run after a while. Beside the queue of the new recordings, not in it: Android can put off a delayed run for a
+         * long time while the phone sleeps, and a recording that comes in meanwhile must not wait for that.
+         */
+        private fun enqueueLater(context: Context, delayMs: Long, fromLater: Boolean, failedRuns: Int = 0) {
             val request = OneTimeWorkRequestBuilder<WearProcessWorker>()
-                .apply {
-                    if (delayMs > 0) setInitialDelay(delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)   // expedited work cannot be delayed
-                    else setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-                }
+                .setInputData(workDataOf(LATER to true, FAILED_RUNS to failedRuns))
+                .setInitialDelay(delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .build()
+            // Replacing would cancel such a run while it is busy, so that one is followed instead.
+            val policy = if (fromLater) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE
+            WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_LATER, policy, request)
+        }
+
+        private fun enqueue(context: Context) {
+            val request = OneTimeWorkRequestBuilder<WearProcessWorker>()
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .build()
             // APPEND_OR_REPLACE: a recording that arrives during a run gets its own run afterwards.
             WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
