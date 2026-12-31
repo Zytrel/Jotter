@@ -477,7 +477,7 @@
     <string name="welcome_load">Modell laden und loslegen</string>
     <string name="welcome_background">Im Hintergrund weiterladen</string>
     <string name="way_phone">Auf dem Handy</string>
-    <string name="way_phone_note">Privat und ohne Konto. Lädt einmalig rund 670 MB.</string>
+    <string name="way_phone_note">Privat und ohne Konto. Läuft, solange die App geöffnet ist. Lädt einmalig rund 670 MB.</string>
     <string name="way_cloud">Nur Cloud</string>
     <string name="way_cloud_note">Alles Audio geht an den Anbieter; braucht einen API-Schlüssel.</string>
     <string name="way_long">Auf dem Handy, Cloud ab 2 Minuten</string>

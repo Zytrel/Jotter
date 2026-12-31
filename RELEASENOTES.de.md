@@ -36,6 +36,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Android: Die Einstellungen sind neu gegliedert, mit eigenen Seiten für Transkription, Speicher und Abgleich. Von Fabloan.
 - Windows: Im Tray werden Aufnahmen jetzt immer transkribiert, wenn ein Online-Dienst das übernimmt. Die Tray-Option gilt nur noch für das lokale Modell.
 - Windows: Der Aufnahmeknopf ist nur da, solange ein Mikrofon angeschlossen ist.
+- Android: Ein Clouddienst transkribiert jetzt immer sofort, auch im Hintergrund. Das Handy selbst fängt nur bei geöffneter App an und macht die laufende Aufnahme dann fertig.
 
 ### Behoben
 

@@ -36,6 +36,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Android: the settings are regrouped, with pages of their own for transcription, storage and sync. By Fabloan.
 - Windows: in the tray, recordings are now always transcribed when an online service does it. The tray option only applies to the local model.
 - Windows: the record button only shows while a microphone is connected.
+- Android: a cloud service now always transcribes right away, also in the background. The phone itself only starts while the app is open and then finishes the recording it is at.
 
 ### Fixed
 

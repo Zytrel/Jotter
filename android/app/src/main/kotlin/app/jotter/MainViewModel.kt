@@ -625,14 +625,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (listed.isEmpty()) return false
         val pipeline = pipeline()
         // Meant for a service without a key, or for a speech model that is not there: those wait.
-        val pending = withContext(Dispatchers.IO) { listed.filter { pipeline.route(it) != SpeechRoute.Wait } }
+        // Those for the speech model on the phone wait off screen, for the refresh when the app is opened (MainActivity.onStart).
+        val pending = withContext(Dispatchers.IO) { listed.filter { pipeline.canRun(it) } }
         if (pending.isEmpty()) return false
         var away = false   // the service cannot be reached: what goes there waits for the retry
         var failure: CloudFailure? = null
         val outage = OutageWatch()
         LocalSpeech.keepLoaded {
             for ((i, note) in pending.withIndex()) {
-                if (away && withContext(Dispatchers.IO) { pipeline.route(note) } == SpeechRoute.Cloud) continue
+                // Asked again for each one: when the app has left the screen meanwhile, the one on the phone that was begun is finished
+                // (see [handOver]), but no other is started.
+                if (withContext(Dispatchers.IO) { !pipeline.canRun(note) || (away && pipeline.route(note) == SpeechRoute.Cloud) }) continue
                 _state.update { it.copy(status = Status.Working(i, pending.size)) }
                 val why = runOne(store, pipeline, note, allowDelete = !note.named, renameToTitle = !note.named)
                 if (why?.passes == true) failure = why
@@ -1177,7 +1180,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(message = if (failed != null) text(R.string.import_failed, failed.message.orEmpty())
                     else getApplication<Application>().resources.getQuantityString(R.plurals.imported, added.size, added.size))
             }
-            if (added.isNotEmpty()) refresh(process = true)
+            if (added.isNotEmpty()) {
+                refresh(process = true)
+                if (!AppScreen.visible) handOver()   // back in the app that shared them
+            }
         }
     }
 
@@ -1269,6 +1275,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!visible) {
             commitDelete()
             updater.left()
+            if (job?.isActive == true || laterJob?.isActive == true) handOver()
             // A star or an opened note still waits for its sync. Off screen Android may stop the app before that, so the
             // background worker brings it to Drive.
             if (settleJob?.isActive == true) {
@@ -1289,6 +1296,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 wait = if (drive.lastRun != 0L && since in 0 until every) every - since else { drivePoll(); every }
             }
         }
+    }
+
+    /**
+     * The app is off screen with work left. Android may stop it within seconds; the background worker keeps it running until the
+     * recording that is being processed is done, also on the phone, and until all that goes to the cloud service is, or does the
+     * rest of that itself.
+     */
+    private fun handOver() {
+        if (_state.value.settings.cloud.cloudSpeech || _state.value.status is Status.Working) WearProcessWorker.start(getApplication())
     }
 
     /**

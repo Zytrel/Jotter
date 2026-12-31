@@ -2,6 +2,7 @@ package app.jotter.data
 
 import app.jotter.core.AudioAnalyzer
 import app.jotter.core.Pauses
+import app.jotter.AppScreen
 import app.jotter.R
 import app.jotter.core.TranscriptSource
 import app.jotter.core.Annotations
@@ -49,6 +50,17 @@ class Pipeline(
     /** The last recording was transcribed on the phone: what failed there does not get better with a connection. */
     var onPhone = false
         private set
+
+    /**
+     * Whether the transcription of [note] can begin at this moment: with a cloud service always, with the speech model on the
+     * phone only while the app is on screen (in the background it would take the battery and a gigabyte of memory from the app in
+     * front). One that has begun is finished in the background.
+     */
+    fun canRun(note: Note): Boolean = when (route(note)) {
+        SpeechRoute.Cloud -> true
+        SpeechRoute.Phone -> AppScreen.visible
+        SpeechRoute.Wait -> false
+    }
 
     /** Where [note] is transcribed now. Reads its length when that decides: call on a background dispatcher. */
     fun route(note: Note): SpeechRoute {
