@@ -39,7 +39,8 @@ public class MainPresenterTests : IDisposable
     {
         if (started is { } p) ui.Run(() => { p.Closed(); return Task.CompletedTask; });
         try { Directory.Delete(root, true); }
-        catch (IOException) { /* something in the background still looks at the folder: the temp folder is cleaned up by the system */ }
+        // Windows reports a file that is still in use, or on its way out, as either of the two.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* something in the background still looks at the folder: the temp folder is cleaned up by the system */ }
     }
 
     MainPresenter Create()

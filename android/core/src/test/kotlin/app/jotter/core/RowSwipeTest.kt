@@ -38,6 +38,25 @@ class RowSwipeTest {
     }
 
     @Test
+    fun the_color_grows_with_the_way_and_is_only_full_once_it_counts() {
+        assertEquals(0f, RowSwipe.colorAlpha(0f, armed = 0f))
+        assertEquals(0f, RowSwipe.colorAlpha(0f, armed = 1f))
+        val way = listOf(0.05f, 0.1f, 0.2f, 0.3f).map { RowSwipe.colorAlpha(it, armed = 0f) }
+        assertEquals(way.sorted().distinct(), way)
+        assertTrue(RowSwipe.colorAlpha(0.33f, armed = 0f) < 0.5f)
+        assertEquals(1f, RowSwipe.colorAlpha(RowSwipe.THRESHOLD, armed = 1f), 0.001f)
+        assertEquals(1f, RowSwipe.colorAlpha(-1f, armed = 1f), 0.001f)
+        assertEquals(RowSwipe.colorAlpha(0.2f, armed = 0f), RowSwipe.colorAlpha(-0.2f, armed = 0f))
+    }
+
+    @Test
+    fun the_color_of_a_held_back_row_grows_with_its_short_way() {
+        assertEquals(0f, RowSwipe.heldColorAlpha(0f))
+        assertEquals(1f, RowSwipe.heldColorAlpha(RowSwipe.position(-0.5f, starred = true)))
+        assertTrue(RowSwipe.heldColorAlpha(RowSwipe.position(-0.1f, starred = true)) < 0.5f)
+    }
+
+    @Test
     fun the_icon_shows_only_beside_the_row() {
         assertEquals(0f, RowSwipe.iconAlpha(-40f, 48f))
         assertEquals(0.5f, RowSwipe.iconAlpha(-60f, 48f))
