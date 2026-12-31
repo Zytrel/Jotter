@@ -478,11 +478,27 @@ public sealed partial class MainPresenter
         PruneTick(null, EventArgs.Empty);
     }
 
-    async void PruneTick(object? sender, EventArgs e)
+    IUiTimer? forgetTimer;
+
+    /// <summary>What was measured about recordings that are gone or were changed (waveform, gain, trim) goes with them.</summary>
+    void ForgetMeasured()
     {
-        // What was measured about recordings that are gone (waveform, gain, trim) goes with them; independent of the backup setting.
+        forgetTimer?.Stop();
         var folder = settings.Folder;
         if (AudioFolder.IsSet(folder)) _ = Task.Run(() => lab.Store.Prune(folder));
+    }
+
+    /// <summary>The same in a moment, once for several changes: a deleted recording may still be brought back, and a run renames one after the other.</summary>
+    void ForgetMeasuredSoon()
+    {
+        if (closed) return;
+        if (forgetTimer == null) { forgetTimer = ui.CreateTimer(TimeSpan.FromSeconds(30)); forgetTimer.Tick += (_, _) => ForgetMeasured(); }
+        forgetTimer.Stop(); forgetTimer.Start();
+    }
+
+    async void PruneTick(object? sender, EventArgs e)
+    {
+        ForgetMeasured();   // independent of the backup setting
         OldRecordingsDue();
         if (!settings.BackupPrune) return;
         var dir = OriginalBackup.ResolveFolder(settings.BackupFolder, settings.Folder);
@@ -545,7 +561,7 @@ public sealed partial class MainPresenter
     public void Closed()
     {
         CommitDelete(ending: true);
-        closed = true; barTimer?.Stop(); drivePoll?.Stop(); syncSoon?.Stop(); StopWatching(); notifyTimer?.Stop(); releaseTimer?.Stop(); pruneTimer?.Stop(); updateTimer?.Stop();
+        closed = true; barTimer?.Stop(); drivePoll?.Stop(); syncSoon?.Stop(); StopWatching(); notifyTimer?.Stop(); releaseTimer?.Stop(); pruneTimer?.Stop(); forgetTimer?.Stop(); updateTimer?.Stop();
         DropRecording();
         StopWatchingMicrophones();
         StopPlayback(); ReleaseAudioProbes(); tray?.Dispose();

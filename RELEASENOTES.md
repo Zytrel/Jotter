@@ -43,6 +43,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows and Android: a recording that arrives a second time is only removed when the same recording is certain to be kept.
 - Windows and Android: changes to a recording are kept, even while it is being transcribed or processed.
 - Windows: opening the window while Jotter is still starting no longer leads to an error message.
+- Windows and Android: the waveform and what was done to a recording show at once, also after an update of Jotter; for deleted recordings nothing is kept.
 - Windows: an automatic update waits until a running transcription is done.
 - Windows: the light on the tray icon goes out once all new transcripts were read on another device or deleted.
 - Android: an open note shows a finished transcript by itself and can still be played afterwards.

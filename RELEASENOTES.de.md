@@ -43,6 +43,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows und Android: Eine Aufnahme, die ein zweites Mal ankommt, wird nur noch entfernt, wenn dieselbe Aufnahme sicher erhalten bleibt.
 - Windows und Android: Änderungen an einer Aufnahme bleiben erhalten, auch wenn sie gerade transkribiert oder verarbeitet wird.
 - Windows: Das Fenster zu öffnen, während Jotter noch startet, führt nicht mehr zu einer Fehlermeldung.
+- Windows und Android: Wellenform und Bearbeitungsstatus einer Aufnahme sind sofort da, auch nach einem Update von Jotter; von gelöschten Aufnahmen bleibt nichts zurück.
 - Windows: Ein automatisches Update wartet, bis eine laufende Transkription fertig ist.
 - Windows: Das Licht am Tray-Symbol geht aus, sobald alle neuen Transkripte auf einem anderen Gerät gelesen oder gelöscht wurden.
 - Android: Eine geöffnete Notiz zeigt ein fertiges Transkript von selbst und lässt sich danach weiter abspielen.

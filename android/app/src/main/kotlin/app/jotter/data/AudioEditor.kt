@@ -14,6 +14,7 @@ import app.jotter.core.AudioWork
 import app.jotter.core.Denoised
 import app.jotter.core.Loudness
 import app.jotter.core.LongAudio
+import app.jotter.core.MeasuredAudio
 import app.jotter.core.PhantomText
 import app.jotter.core.SilenceTrim
 import app.jotter.core.ThumpGains
@@ -82,10 +83,10 @@ class AudioEdits(context: Context) {
 
     // --- What was measured, so opening a note again does not decode the whole recording again ---
 
-    /** The digest of the file with this [stamp] (name, size, time), if it was read before. */
-    fun digestOf(stamp: String): String? = measured.getString("s|$stamp", null)
+    /** The digest of the file with this [version] ([AudioWork.version]), if it was read before. */
+    fun digestOf(version: String): String? = measured.getString(MeasuredAudio.versionKey(version), null)
 
-    fun analysisOf(digest: String, declick: Boolean): AudioAnalysis? = measured.getString(analysisKey(digest, declick), null)?.let { text ->
+    fun analysisOf(digest: String, declick: Boolean): AudioAnalysis? = measured.getString(MeasuredAudio.numbersKey(digest, declick), null)?.let { text ->
         runCatching {
             val p = text.split(';')
             val keep = if (p[2].isEmpty()) null else p[2].toDouble() to p[3].toDouble()
@@ -93,18 +94,20 @@ class AudioEdits(context: Context) {
         }.getOrNull()
     }
 
-    fun remember(stamp: String, digest: String, declick: Boolean, a: AudioAnalysis) {
-        if (measured.all.size > 600) measured.edit().clear().apply()
+    fun remember(version: String, digest: String, declick: Boolean, a: AudioAnalysis) {
         val text = listOf(a.gain, a.gainTrimmed, a.keep?.first ?: "", a.keep?.second ?: "", a.thumps).joinToString(";")
-        measured.edit().putString("s|$stamp", digest).putString(analysisKey(digest, declick), text).apply()
+        measured.edit().putString(MeasuredAudio.versionKey(version), digest).putString(MeasuredAudio.numbersKey(digest, declick), text).apply()
     }
 
-    private fun analysisKey(digest: String, declick: Boolean) = "a$ANALYSIS_VERSION|${digest.uppercase()}|${if (declick) 1 else 0}"
+    /** Forgets what was measured about recordings that are gone or have changed; [notes] is the whole folder. */
+    fun keepOnly(notes: List<Note>) {
+        val changes = MeasuredAudio.tidy(measured.all, notes.mapNotNull { it.audioVersion })
+        if (changes.isEmpty()) return
+        measured.edit().apply { changes.forEach { (key, value) -> if (value == null) remove(key) else putString(key, value) } }.apply()
+    }
 
     companion object {
         private const val SEEN = "_seen"
-        /** Raised whenever the measuring rules (thumps, loudness, silence) change, so older results are not used any more. */
-        private const val ANALYSIS_VERSION = 3
 
         fun sha256(file: File): String = file.inputStream().use(::sha256)
 
@@ -166,8 +169,8 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
 
     private val audioWork = AudioWork(store.treeUri)
 
-    private fun stampOf(note: Note, size: Long = note.size.takeIf { it > 0 } ?: note.audio.length()) =
-        audioWork.stamp(note.fileName, size, note.modifiedAt)
+    private fun stampOf(note: Note) =
+        audioWork.stamp(note.fileName, note.size.takeIf { it > 0 } ?: note.audio.length(), note.modifiedAt)
 
     /** Copies the recording into [w] and returns its digest. */
     private fun read(note: Note, w: Work): String {
@@ -210,8 +213,8 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
      * is opened. Null when the recording was not measured yet. That the original is still in the Backup folder is taken for granted.
      */
     fun known(note: Note, declick: Boolean, drive: SyncedAudio?): NoteAudio? {
-        if (!editable(note) || note.size <= 0) return null
-        val digest = edits.digestOf(stampOf(note, note.size)) ?: return null
+        if (!editable(note)) return null
+        val digest = note.audioVersion?.let { edits.digestOf(it) } ?: return null
         val analysis = edits.analysisOf(digest, declick) ?: return null
         val edit = editOf(digest, drive)
         return NoteAudio(digest, analysis, edit, originalHere = edit?.original != null && edit.flags.any)
@@ -223,8 +226,8 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
      */
     fun analyze(note: Note, declick: Boolean, drive: SyncedAudio?, cancelled: () -> Boolean): NoteAudio? {
         if (!editable(note)) return null
-        val stamp = stampOf(note)
-        var digest = edits.digestOf(stamp)
+        val version = note.audioVersion
+        var digest = version?.let { edits.digestOf(it) }
         var analysis = digest?.let { edits.analysisOf(it, declick) }
         if (digest == null || analysis == null) {
             work().use { w ->
@@ -237,7 +240,7 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
                     val measured = AudioAnalyzer.analyze(pcm, if (declick) thumps else null, cancelled) ?: return null
                     analysis = measured.copy(thumps = thumps?.count ?: 0)
                 }
-                edits.remember(stamp, read, declick, analysis!!)
+                if (version != null) edits.remember(version, read, declick, analysis!!)
                 digest = read
             }
         }

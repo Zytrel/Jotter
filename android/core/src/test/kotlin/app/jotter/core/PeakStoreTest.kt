@@ -55,6 +55,9 @@ class PeakStoreTest {
             assertNull(store.read("m4a-1", 400))
             assertNotNull(store.read("m4a-2", 400))
             assertNotNull(store.read("ogg-3", 400))
+            java.io.File(dir, "m4a-2.400.peaks.tmp").writeText("half")   // the app was ended while it wrote
+            store.keepOnly(emptyList())                                  // the folder has no recordings any more
+            assertEquals(0, dir.listFiles()!!.size)
         } finally { dir.deleteRecursively() }
     }
 }

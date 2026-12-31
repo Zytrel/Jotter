@@ -16,6 +16,14 @@ class AudioWork(folder: String) {
     }
 
     companion object {
+        /**
+         * Tells one version of a recording from another: the same audio keeps it when the note is renamed, an edit or a new download
+         * changes it. Null when the folder gives no size or time for the file: then nothing says which audio it is, and what was
+         * measured is not remembered (every such recording would share one entry).
+         */
+        fun version(extension: String, size: Long, modified: Long): String? =
+            if (size <= 0L || modified <= 0L) null else "${extension.lowercase()}-$size-$modified"
+
         /** A titled recording only gets automatic edits if it still contains the audio sent to the cloud. */
         fun canEdit(named: Boolean, again: Boolean, expected: String?, actual: String) =
             if (expected != null) expected == actual else again || !named

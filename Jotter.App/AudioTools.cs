@@ -123,12 +123,11 @@ public class AudioTools : IAudioTools
     static readonly ConcurrentDictionary<string, AudioAnalysis> Measured = new();
 
     /// <summary>
-    /// The same memory on disk, so it outlasts the app: without it every note was decoded again after each start. Entries are
-    /// tied to this build (both assemblies that measure), so a build that measures differently never shows old numbers.
+    /// The same memory on disk, so it outlasts the app and its updates: without it every note was decoded again after each start.
+    /// Whoever changes what <see cref="Analyze(string, int, Func{bool}, bool, bool, bool)"/> finds raises <see cref="AnalysisStore.Measuring"/>.
     /// An edit never relies on it: <see cref="EditInPlace"/> measures the file itself.
     /// </summary>
-    public static AnalysisStore Store { get; internal set; } = new(AnalysisStore.DefaultDir,   // set by the window tests only
-        $"{typeof(AudioTools).Module.ModuleVersionId:N}{typeof(Loudness).Module.ModuleVersionId:N}");
+    public static AnalysisStore Store { get; internal set; } = new(AnalysisStore.DefaultDir, AnalysisStore.Measuring);   // set by the window tests only
 
     /// <summary>
     /// Decodes the whole file (call off the UI thread). <paramref name="slices"/> sets the waveform resolution; returns null
@@ -187,6 +186,7 @@ public class AudioTools : IAudioTools
     /// </summary>
     static string CopyAside(string path)
     {
+        DropOldCopies();
         var copy = Path.Combine(Path.GetTempPath(), $"jotter-wave-{Guid.NewGuid():N}{Path.GetExtension(path)}");
         try
         {
@@ -196,6 +196,20 @@ public class AudioTools : IAudioTools
         }
         catch { try { File.Delete(copy); } catch { } throw; }
         return copy;
+    }
+
+    static int oldCopiesDropped;
+
+    /// <summary>Once per start: the copies that Jotter could not remove because it was ended or crashed while it read them.</summary>
+    static void DropOldCopies()
+    {
+        if (Interlocked.Exchange(ref oldCopiesDropped, 1) != 0) return;
+        try
+        {
+            foreach (var f in new DirectoryInfo(Path.GetTempPath()).GetFiles("jotter-wave-*"))
+                if (f.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1)) f.Delete();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }   // the next start tries again
     }
 
     static AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, ThumpGains? thumps, NoiseProfile? noise = null, double maxGain = Loudness.MaxGain)

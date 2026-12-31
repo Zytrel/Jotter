@@ -4,19 +4,26 @@ namespace Jotter.Core;
 /// Remembers on disk what was measured about a recording (the waveform, the normalizing gain, the part a trim keeps, the
 /// thumps, the pauses), so that opening a note after a restart does not decode the whole recording again. An entry belongs to one version
 /// of a file (<see cref="Stamp"/>: type, size and time, which a rename keeps and an edit changes) and to one question (waveform
-/// resolution, with or without the click filter). <paramref name="maker"/> names the build that measured: another build
-/// measures again, so a change to the measuring never shows old numbers. The folder stays small: <see cref="Prune"/> drops the
-/// entries of recordings that are gone, and beyond <paramref name="max"/> entries the ones used longest ago go.
+/// resolution, with or without the click filter). <paramref name="maker"/> names the way it was measured (<see cref="Measuring"/>):
+/// entries made another way are not used. The folder stays small: <see cref="Prune"/> drops the entries of recordings that are
+/// gone, and beyond <paramref name="max"/> entries the ones used longest ago go.
 /// </summary>
 public sealed class AnalysisStore(string dir, string maker = "", int max = 2000)
 {
     public sealed record Entry(float[] Peaks, double Gain, double GainTrimmed, (double Start, double End)? Keep, int Thumps, IReadOnlyList<Pause>? Pauses = null);
 
+    /// <summary>
+    /// The way recordings are measured. Raise it whenever the same recording would give another waveform, gain, trim, thump count or
+    /// pauses (ClickFilter, SilenceTrim, Loudness, Pauses, AudioTools.Analyze): every recording is then measured once more. It used
+    /// to be the id of the build, and every new version of Jotter forgot what it knew about all recordings.
+    /// </summary>
+    public const string Measuring = "1";
+
     const int Magic = 0x4A414E32;   // "JAN2"
     const string Ending = ".analysis";
 
-    /// <summary>Where the app keeps the entries.</summary>
-    public static string DefaultDir { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "analysis");
+    /// <summary>Where the app keeps the entries. A Debug build has its own place: with another audio folder it would drop all of ours.</summary>
+    public static string DefaultDir { get; } = Path.Combine(Path.GetDirectoryName(Settings.LogPath)!, "analysis");
 
     /// <summary>Tells one version of a recording from another. The name is not part of it: a renamed note keeps its entry.</summary>
     public static string Stamp(FileInfo file) => $"{file.Extension.TrimStart('.').ToLowerInvariant()}-{file.Length}-{file.LastWriteTimeUtc.Ticks}";
@@ -26,6 +33,7 @@ public sealed class AnalysisStore(string dir, string maker = "", int max = 2000)
 
     readonly object gate = new();
     int written;
+    bool othersGone;   // the entries of another way of measuring were dropped; this one writes none
 
     string PathOf(string stamp, string question) => Path.Combine(dir, $"{stamp}.{question}{Ending}");
 
@@ -104,30 +112,46 @@ public sealed class AnalysisStore(string dir, string maker = "", int max = 2000)
     }
 
     /// <summary>
-    /// Drops the entries whose recording is no longer in <paramref name="audioFolder"/> (deleted, edited, replaced). A folder that
-    /// is away or has no recordings says nothing about them: then nothing is dropped. Returns how many entries went.
+    /// Drops the entries whose recording is no longer in <paramref name="audioFolder"/> (deleted, edited, replaced, another folder),
+    /// those that were measured another way, and what a crash left half written. A folder that is away or cannot be read says
+    /// nothing about its recordings: then nothing is dropped. Returns how many entries went.
     /// </summary>
     public int Prune(string audioFolder)
     {
         try
         {
-            if (!Directory.Exists(dir) || !Directory.Exists(audioFolder)) return 0;
-            var stamps = new DirectoryInfo(audioFolder).EnumerateFiles().Where(f => NoteFiles.IsAudio(f.Name)).Select(Stamp).ToHashSet(StringComparer.Ordinal);
-            if (stamps.Count == 0) return 0;
-            int dropped = 0;
             lock (gate)
             {
-                foreach (var f in new DirectoryInfo(dir).GetFiles("*" + Ending))
+                if (!Directory.Exists(dir)) return 0;
+                // The entries first: a recording that arrives in between is then in the second list, not only in the first.
+                var entries = new DirectoryInfo(dir).GetFiles("*" + Ending);
+                var stamps = new DirectoryInfo(audioFolder).EnumerateFiles().Where(f => NoteFiles.IsAudio(f.Name)).Select(Stamp).ToHashSet(StringComparer.Ordinal);
+                int dropped = 0;
+                foreach (var f in entries)
                 {
                     var name = f.Name[..^Ending.Length];
                     var dot = name.LastIndexOf('.');
-                    if (dot > 0 && stamps.Contains(name[..dot])) continue;
+                    if (dot > 0 && stamps.Contains(name[..dot]) && (othersGone || IsOurs(f.FullName))) continue;
                     try { f.Delete(); dropped++; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 }
+                othersGone = true;
+                foreach (var f in new DirectoryInfo(dir).GetFiles("*" + Ending + ".tmp"))
+                    try { f.Delete(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 DropOldest();
+                return dropped;
             }
-            return dropped;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 0; }
+    }
+
+    bool IsOurs(string path)
+    {
+        try
+        {
+            using var r = new BinaryReader(File.OpenRead(path));
+            return r.ReadInt32() == Magic && r.ReadString() == maker;
+        }
+        catch (Exception ex) when (ex is EndOfStreamException or FormatException) { return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }   // in use: it is looked at when it is read
     }
 }

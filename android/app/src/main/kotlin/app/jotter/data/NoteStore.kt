@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
+import app.jotter.core.AudioWork
 import app.jotter.core.BackupPrune
 import app.jotter.core.LocalFile
 import app.jotter.core.NoteNaming
@@ -31,6 +32,8 @@ data class Note(
     val named get() = NoteNaming.isAlreadyNamed(baseName)
     val key get() = baseName
     val version get() = NoteTrail.Version(baseName, size, modifiedAt, transcriptStamp)
+    /** Changes when the audio does, not with the name; null when the folder does not say enough. See [AudioWork.version]. */
+    val audioVersion get() = AudioWork.version(extension, size, modifiedAt)
 }
 
 /** A recording in the "Recently deleted" folder; [deletedAt] is when the copy was made (epoch millis). */
