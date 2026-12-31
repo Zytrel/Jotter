@@ -38,6 +38,7 @@ public sealed partial class MainPresenter
         unread = new(In("unread.json") ?? UnreadTracker.DefaultPath);
         stars = new(In("stars.json"));
         sources = new(In("transcript-sources.json"));
+        titleSources = new(In("title-sources.json"), titles: true);
         redo = new(In("cloud-redo.json"));
         stronger = new(In("stronger-redo.json"));
         noSpeech = new(In("no-speech.json") ?? NoSpeechMemory.DefaultFile);

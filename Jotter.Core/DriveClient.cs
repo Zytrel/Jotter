@@ -13,6 +13,8 @@ public record DriveFile(string Id, string Name, string MimeType, long Size, stri
     public string? NoteId { get; init; }
     /// <summary>What made this transcript (see <see cref="TranscriptSource.Property"/>).</summary>
     public string? Source { get; init; }
+    /// <summary>What wrote the title in this transcript's name (see <see cref="TranscriptSource.TitleProperty"/>).</summary>
+    public string? Titled { get; init; }
     /// <summary>The star of the note (see <see cref="Jotter.Core.Star.Property"/>).</summary>
     public string? Star { get; init; }
     /// <summary>On the folder of the Google Docs: the shared option (see <see cref="TranscriptDocs.FolderProperty"/>).</summary>
@@ -202,6 +204,8 @@ public class DriveClient(Func<CancellationToken, Task<string>> accessToken, Http
             && note.ValueKind == JsonValueKind.String && NoteIds.Valid(note.GetString()) ? note.GetString() : null,
         Source = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(TranscriptSource.Property, out var source)
             && source.ValueKind == JsonValueKind.String ? source.GetString() : null,
+        Titled = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(TranscriptSource.TitleProperty, out var titled)
+            && titled.ValueKind == JsonValueKind.String ? titled.GetString() : null,
         Star = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(Jotter.Core.Star.Property, out var star)
             && star.ValueKind == JsonValueKind.String ? star.GetString() : null,
         DocsMark = props.ValueKind == JsonValueKind.Object && props.TryGetProperty(TranscriptDocs.FolderProperty, out var docsMark)

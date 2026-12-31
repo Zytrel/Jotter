@@ -1822,6 +1822,46 @@ public class MainPresenterTests : IDisposable
         Assert.Contains(view.Info!, r => r.Label == Strings.Get("InfoTranscription") && r.Value.StartsWith(Strings.Get("InfoLocal")));
     });
 
+    async Task<string?> TitleRowAsync(MainPresenter p, string name)
+    {
+        view.SelectedNote = name;
+        await p.ShowInfoAsync();
+        return view.Info!.FirstOrDefault(r => r.Label == Strings.Get("InfoTitle")).Value;
+    }
+
+    /// <summary>The speech model hears a sentence; the AI model answers with <paramref name="title"/> (null: it fails).</summary>
+    static IHostLink HearsAndTitles(string? title) => new HostedModelTests.FakeHost((r, _, _) => Task.FromResult(r.Op == "ask"
+        ? new HostMessage { Op = "result", Text = title, UsingGpu = true }
+        : new HostMessage { Op = "result", Text = "Call the dentist tomorrow morning.", Model = nameof(SpeechModel.Small) }));
+
+    [Fact] public void The_info_window_names_the_model_of_the_title_until_the_user_gives_another_one() => ui.Run(async () =>
+    {
+        settings.AutoTranscribe = settings.UseLlm = true;
+        Note("2026-12-03 0505", transcript: null);
+        platform.Helper = () => HearsAndTitles("Dentist appointment");
+        var p = await StartAsync();
+        const string named = "2026-12-03 0505 - Dentist appointment";
+        await TestUi.Until(() => Files().Contains(named + ".txt"), "the recording gets its title");
+        Assert.Equal($"{Strings.Get("InfoLocal")} · Qwen2.5 3B · GPU", await TitleRowAsync(p, named));
+        var labels = view.Info!.Select(r => r.Label).ToList();
+        Assert.Equal(labels.IndexOf(Strings.Get("InfoTranscription")) + 1, labels.IndexOf(Strings.Get("InfoTitle")));
+
+        view.TitleText = "My own title";
+        await p.CommitRenameAsync();
+        Assert.Null(await TitleRowAsync(p, "2026-12-03 0505 - My own title"));
+    });
+
+    [Fact] public void A_plain_title_is_not_said_to_come_from_a_model() => ui.Run(async () =>
+    {
+        settings.AutoTranscribe = settings.UseLlm = true;
+        Note("2026-12-03 0505", transcript: null);
+        platform.Helper = () => HearsAndTitles(null);
+        var p = await StartAsync();
+        await TestUi.Until(() => Files().Any(f => f.EndsWith(".txt")), "the recording is transcribed");
+        Assert.Null(await TitleRowAsync(p, Assert.Single(view.Notes)));
+        Assert.Contains(view.Info!, r => r.Label == Strings.Get("InfoTranscription"));
+    });
+
     /// <summary>A Google whose billing account is empty: every request is answered with status 402.</summary>
     static async Task RefuseForCreditAsync(System.Net.Sockets.TcpListener google)
     {

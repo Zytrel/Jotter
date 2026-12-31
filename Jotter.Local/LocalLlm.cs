@@ -16,6 +16,8 @@ public sealed class LocalLlm : IAsyncTitleGenerator, ITranscriptCorrector, IDisp
 {
     public const string ModelUrl = "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf";
     const long MinBytes = 1_900_000_000;
+    /// <summary>The model as the info window names it.</summary>
+    public const string ModelName = "Qwen2.5 3B";
     public const string ModelFile = "qwen2.5-3b-instruct-q4_k_m.gguf";
 
     readonly string modelPath;

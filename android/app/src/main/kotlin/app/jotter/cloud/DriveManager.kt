@@ -278,6 +278,7 @@ class DriveManager private constructor(private val app: Application) {
         val unread = UnreadTracker(app)
         val dotsCleared = unread.applyRead(ReadMarks.sync(api, folder, unread.opened(), listing))
         TranscriptSources(app).sync(api, listing)
+        TranscriptSources(app, titles = true).sync(api, listing, titles = true)
         val starsChanged = Stars(app).sync(api, listing)
         if (cleanOld(api, folder, noteStore, look?.known == null, entries.values)) oldRemoved = true
         syncDocs(api, folder, listing)

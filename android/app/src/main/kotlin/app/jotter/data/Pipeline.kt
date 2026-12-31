@@ -157,8 +157,9 @@ class Pipeline(
             else TranscriptSource(true, settings.provider.displayName, endpoint.transcribeModel.ifEmpty { "default" }), dirty = true)
 
         // Asked for before the names are held: a service can take its time.
-        val title = if (!renameToTitle || titled(heard)) null
-            else runCatching { titleClient?.title(text) }.getOrNull() ?: HeuristicTitle.generate(text)
+        val titles = if (!renameToTitle || titled(heard)) null else titleClient
+        val written = titles?.let { client -> runCatching { client.title(text) }.getOrNull() }
+        val title = if (!renameToTitle || titled(heard)) null else written ?: HeuristicTitle.generate(text)
 
         return synchronized(NoteStore.NAMING) {
             val notes = store.list()
@@ -178,6 +179,9 @@ class Pipeline(
                 Stars(context).move(now.baseName, newBase)
             }
             remember(newBase)
+            // Only a title a model wrote: the plain one is the first words, and one given by the user is theirs.
+            if (written != null && !titled(now)) TranscriptSources(context, titles = true).set(TranscriptSource.titleKey(newBase),
+                TranscriptSource(true, settings.textProvider.displayName, settings.endpoint(secrets, settings.textProvider).textModel.ifEmpty { "default" }), dirty = true)
             Outcome.Renamed(now.baseName, newBase)
         }
     }

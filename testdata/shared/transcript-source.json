@@ -26,6 +26,11 @@
     { "name": "2026-12-09 0300h - Old name", "expected": "2026-12-09 0300" },
     { "name": "Recording 7", "expected": "recording 7" }
   ],
+  "titleKey": [
+    { "name": "2026-12-09 0300 (2) - Balcony flowers", "expected": "2026-12-09 0300 (2)|afd62032a35a46a80a97516c5ce14979" },
+    { "name": "2026-12-09 0300h - Grüße für Zoë", "expected": "2026-12-09 0300|3366fae0a57293e8b39fd7840ba4fbdc" },
+    { "name": "2026-12-09 0300", "expected": "2026-12-09 0300|073e7a886d2a7046be370c6ad96d4aaa" }
+  ],
   "decide": [
     { "local": null, "dirty": false, "remote": null, "expected": "None" },
     { "local": "cloud|Groq|a", "dirty": true, "remote": null, "expected": "Push" },

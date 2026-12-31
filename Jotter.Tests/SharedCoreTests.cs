@@ -102,6 +102,8 @@ public class SharedCoreTests
             Assert.Equal((string?)c!["expected"], TranscriptSource.ToProperty((string)c["md5"]!, TranscriptSource.Decode((string)c["source"]!)!));
         foreach (var c in all["stamp"]!.AsArray())
             Assert.Equal((string?)c!["expected"], TranscriptSource.NoteStamp((string)c["name"]!));
+        foreach (var c in all["titleKey"]!.AsArray())
+            Assert.Equal((string?)c!["expected"], TranscriptSource.TitleKey((string)c["name"]!));
         foreach (var c in all["decide"]!.AsArray())
             Assert.Equal((string?)c!["expected"], TranscriptSource.Decide(TranscriptSource.Decode((string?)c["local"]),
                 c["dirty"]!.GetValue<bool>(), TranscriptSource.Decode((string?)c["remote"])).ToString());

@@ -97,6 +97,12 @@ public class DriveSyncTests : IDisposable
         public Task TrashAsync(string fileId, CancellationToken ct = default) { Items[fileId] = Items[fileId] with { Trashed = true }; return Task.CompletedTask; }
         public Task MarkReadAsync(string fileId, CancellationToken ct = default) { Items[fileId] = Items[fileId] with { Meta = Items[fileId].Meta with { Read = true, Modified = Items[fileId].Meta.Modified.AddSeconds(Version++) } }; return Task.CompletedTask; }
         public Task SetSourceAsync(string fileId, string value, CancellationToken ct = default) { Items[fileId] = Items[fileId] with { Meta = Items[fileId].Meta with { Source = value, Modified = Items[fileId].Meta.Modified.AddSeconds(Version++) } }; return Task.CompletedTask; }
+        public Task SetPropertyAsync(string fileId, string key, string value, CancellationToken ct = default)
+        {
+            if (key != TranscriptSource.TitleProperty) return Task.CompletedTask;
+            Items[fileId] = Items[fileId] with { Meta = Items[fileId].Meta with { Titled = value, Modified = Items[fileId].Meta.Modified.AddSeconds(Version++) } };
+            return Task.CompletedTask;
+        }
         public IEnumerable<string> LiveNames => Items.Values.Where(i => !i.Trashed).Select(i => i.Meta.Name).OrderBy(n => n);
     }
 
@@ -216,6 +222,26 @@ public class DriveSyncTests : IDisposable
 
         // Other text under the same property (written by an app that does not know it): nothing is claimed about it.
         Assert.Null(TranscriptSource.FromProperty(d.Items[id].Meta.Source, new string('0', 32)));
+    }
+
+    [Fact] public async Task What_wrote_a_title_reaches_the_other_device_until_the_note_gets_another_title()
+    {
+        const string name = "2026-12-03 0505 - Itch", renamed = "2026-12-03 0505 - My own title";
+        var d = new FakeDrive(); var id = d.Add(name + ".txt", "text", "text/plain");
+        var here = new TranscriptSources(Path.Combine(stateDir, "here.json"), titles: true); var there = new TranscriptSources(Path.Combine(stateDir, "there.json"), titles: true);
+        var by = new TranscriptSource(false, "GPU", "Qwen2.5 3B");
+
+        here.Set(TranscriptSource.TitleKey(name), by, dirty: true);
+        await here.SyncAsync(d, await d.ListAsync("folder"));
+        Assert.Null(d.Items[id].Meta.Source);   // says nothing about the transcript
+        await there.SyncAsync(d, await d.ListAsync("folder"));
+        Assert.Equal((by, false), there.Get(TranscriptSource.TitleKey(name)));
+
+        // Renamed, perhaps by a version that does not know the property: it stays on the file, but is not about this title.
+        await d.RenameAsync(id, renamed + ".txt");
+        await there.SyncAsync(d, await d.ListAsync("folder"));
+        Assert.NotNull(d.Items[id].Meta.Titled);
+        Assert.Null(there.Get(TranscriptSource.TitleKey(renamed)).Source);
     }
 
     [Fact] public async Task Read_marks_go_to_all_files_of_the_opened_note_and_come_back()
