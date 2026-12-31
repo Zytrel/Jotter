@@ -10,79 +10,44 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ### Neu
 
-- Windows und Android: Ein zweiter Stil „Modern“, hell und dunkel (unter Windows in Einstellungen > Allgemein > Stil, auf Android in Einstellungen, UI Theme, Stil): Notizen als Karten mit den ersten Worten des Transkripts, Filter für ungelesene, markierte und lange Aufnahmen, auf Android auch große Knöpfe beim Aufnehmen. „Classic“ bleibt der Standard. Von Fabloan.
-- Windows: Mit einem lokalen Sprachmodell erscheint das Transkript schon während der Transkription in der geöffneten Notiz. Es ist blasser dargestellt und erst bearbeitbar, wenn Korrekturen und Titel fertig sind.
-- Android: Wische eine Aufnahme in der Liste nach links, um sie zu löschen, oder nach rechts, um ihren Stern zu setzen oder zu entfernen. Von Fabloan.
-- Android: Ein Design in eigenen Farben (Einstellungen, UI Theme, Design, Eigene Farben): eine für Knöpfe, Schalter und Links, eine für Punkte, Sterne, Icons und die Wellenform und eine für den Hintergrund. Es beginnt mit den Farben des bisherigen Designs; hast du schon eigene ausgesucht, fragt die App, ob sie überschrieben werden sollen. Design und Stil sind auf die neue Seite „UI Theme“ umgezogen.
-- Android: Vier farbige Designs, „Tinte“, „Polarlicht“, „Abendrot“ und „Salbei“ (Einstellungen, UI Theme). Alle Designs werden jetzt über kleine Bilder ausgewählt.
-- Android: Jedes Widget kann jedes Design der App haben. Mit „Eigene Farben“ folgt es deinen Farben in der App, bis du in seinen Einstellungen eine änderst.
-- Uhr: Die Uhr-App und ihre Kachel übernehmen die farbigen Designs und deine eigenen Farben vom Handy (Einstellungen, UI Theme). Aus einem hellen Hintergrund wird dort ein dunkler im selben Farbton.
-- Uhr: Der auf dem Handy gewählte Stil „Modern“ gilt jetzt auch für die Uhr-App und ihre Kachel: flache Knöpfe mit runden Ecken, Zeilen in Gruppen.
-- Windows und Android: Als lokales Sprachmodell lässt sich Parakeet v3 von NVIDIA wählen (Einstellungen, Transkription), nach einem Download von etwa 670 MB. Es versteht 25 europäische Sprachen. Auf Android wird damit die Transkription auf dem Handy möglich, unter Windows ist es auf der CPU viel schneller als Whisper. Von Fabloan.
-- Android: Auf Wunsch eine Live-Vorschau des Gesagten beim Aufnehmen. Von Fabloan.
-- Android: Die Sprache der Live-Vorschau ist wählbar, und Jotter kann das Sprachpaket dafür von Android laden lassen.
-- Android: Mit dem Sprachmodell auf dem Handy erscheint der Text einer längeren Aufnahme schon während der Transkription in der geöffneten Notiz.
-- Windows und Android: Audiodateien lassen sich mit dem Knopf über der Liste hinzufügen, unter Windows auch auf das Fenster ziehen, auf Android auch aus anderen Apps an Jotter teilen. Sie behalten ihren Namen und werden transkribiert. Von Fabloan.
-- Windows und Android: Beim Abspielen ist die Stelle, die gerade zu hören ist, im Transkript hervorgehoben. Von Fabloan.
-- Windows und Android: Längere Sprechpausen sind in der Wellenform zu sehen, und Transkripte eines lokalen Sprachmodells beginnen danach einen neuen Absatz. Von Fabloan.
-- Windows und Android: „Rauschen entfernen“ dämpft Rauschen, Brummen und Lüfter in einer Aufnahme, von Hand in der geöffneten Notiz oder bei allen neuen Aufnahmen. Wiederherstellen holt das Original zurück. Von Fabloan.
+- Windows und Android: Ein zweiter Stil „Modern“ mit Notizen als Karten, hell und dunkel (unter Windows in Einstellungen > Allgemein > Stil, auf Android in Einstellungen, UI Theme). „Classic“ bleibt der Standard. Von Fabloan.
+- Android und Uhr: Vier farbige Designs und eines in deinen eigenen Farben (auf dem Handy in Einstellungen, UI Theme). Die Uhr übernimmt Design und Stil vom Handy, jedes Widget kann sein eigenes Design haben.
+- Windows und Android: Als lokales Sprachmodell lässt sich Parakeet v3 von NVIDIA wählen (Einstellungen, Transkription; etwa 670 MB, 25 europäische Sprachen). Damit transkribiert auch das Handy selbst, und unter Windows geht es auf der CPU viel schneller als mit Whisper. Von Fabloan.
+- Windows und Android: Mit einem lokalen Sprachmodell erscheint der Text schon während der Transkription in der geöffneten Notiz, auf Android bei längeren Aufnahmen.
+- Android: Auf Wunsch eine Live-Vorschau des Gesagten beim Aufnehmen, in wählbarer Sprache. Von Fabloan.
+- Windows und Android: Audiodateien lassen sich mit dem Knopf über der Liste hinzufügen, unter Windows auch auf das Fenster ziehen, auf Android auch aus anderen Apps an Jotter teilen. Von Fabloan.
+- Windows und Android: Beim Abspielen ist die gerade gehörte Stelle im Transkript hervorgehoben. Lokale Transkripte beginnen nach längeren Sprechpausen einen neuen Absatz. Von Fabloan.
+- Windows und Android: „Rauschen entfernen“ dämpft Rauschen, Brummen und Lüfter, von Hand in der geöffneten Notiz oder bei allen neuen Aufnahmen. Von Fabloan.
 - Windows und Android: Eine gelöschte Aufnahme lässt sich einige Sekunden lang mit „Rückgängig“ zurückholen. Von Fabloan.
-- Android: Das Listen-Widget kann die Filter für ungelesene, markierte und lange Aufnahmen und einen Knopf zum Hinzufügen von Audiodateien zeigen. Beides ist standardmäßig aus und lässt sich in den Einstellungen des Widgets einschalten.
-- Windows: „Benchmark…“ (Einstellungen > Transkription) zeigt, wie schnell jedes geladene Sprachmodell auf diesem PC ist, auf der Grafikkarte und auf der CPU, und welche für die Karte zu groß sind.
-- Windows: Als lokales Sprachmodell lässt sich Whisper Large v3 wählen, für Grafikkarten ab 6 GB.
-- Windows: „Mit einem stärkeren Modell neu transkribieren“ (Einstellungen > Transkription) transkribiert Aufnahmen neu, deren Transkript von einem schwächeren Modell oder einem Online-Dienst stammt. Bearbeitete Transkripte und Titel bleiben. Standardmäßig aus.
-- Windows und Android: „Cloud nur für lange Aufnahmen (>2m) nutzen“ (Einstellungen; unter Windows bei Online-Dienste, unter Android bei Transkription) schickt nur Aufnahmen ab 2 Minuten an den Online-Dienst; kürzere werden lokal transkribiert. Standardmäßig aus.
-- Android: Mit „Cloud für Titel nutzen“ (Einstellungen, Transkription) schlägt ein Anbieter die Titel vor, auch bei Aufnahmen, die auf dem Handy transkribiert werden. Standardmäßig aus; wer schon Titel vom Anbieter hatte, behält sie.
-- Windows und Android: „>2m“ neben dem Stern-Filter zeigt nur Aufnahmen ab 2 Minuten, jetzt auch im Stil „Classic“. Von Fabloan.
-- Android: Jotter sucht selbst nach neuen Versionen und kann sie installieren (Einstellungen, Updates), mit denselben Optionen wie unter Windows. Android muss das einmal erlauben.
-- Uhr: Die Handy-App kann der Uhr eine neue Version der Uhr-App schicken. Installieren lässt sie sich dort ab Wear OS 4.
+- Windows und Android: Der Filter „>2m“ zeigt nur Aufnahmen ab 2 Minuten. Von Fabloan.
+- Android: Wische eine Aufnahme in der Liste nach links, um sie zu löschen, oder nach rechts für den Stern. Von Fabloan.
+- Android: Das Listen-Widget kann Filter und einen Knopf zum Hinzufügen von Audiodateien zeigen (in den Einstellungen des Widgets).
+- Windows und Android: „Cloud nur für lange Aufnahmen (>2m) nutzen“ (Einstellungen) schickt nur Aufnahmen ab 2 Minuten an den Online-Dienst, kürzere werden lokal transkribiert.
+- Android: Mit „Cloud für Titel nutzen“ (Einstellungen, Transkription) kommen die Titel von einem Anbieter, auch wenn das Handy selbst transkribiert.
+- Windows: Als lokales Sprachmodell lässt sich Whisper Large v3 wählen, für Grafikkarten ab 6 GB. „Benchmark…“ (Einstellungen > Transkription) zeigt, wie schnell jedes geladene Modell auf diesem PC ist.
+- Windows: „Mit einem stärkeren Modell neu transkribieren“ (Einstellungen > Transkription) verbessert ältere Transkripte. Was du bearbeitet hast, bleibt.
+- Android und Uhr: Jotter sucht selbst nach neuen Versionen und kann sie installieren (Einstellungen, Updates), auf der Uhr ab Wear OS 4.
 
 ### Geändert
 
-- Windows: „Lokale KI für Titel und Korrekturen“ ist grau, solange ein Online-Dienst die Titel macht.
-- Windows: Im Tray werden Aufnahmen jetzt immer transkribiert, wenn ein Online-Dienst das übernimmt. Die Audioverarbeitung folgt, wenn du das Fenster öffnest. Die Tray-Option entscheidet nur noch über das lokale Modell und heißt jetzt „Im Tray aktiv bleiben (mit lokalem Modell weiter transkribieren)“.
-- Android: Ein Clouddienst transkribiert jetzt auch im Hintergrund sofort: Aufnahmen, die über Google Drive ankommen, und solche, die beim Verlassen der App noch in Arbeit sind. Das Sprachmodell auf dem Handy fängt nur an, solange die App auf dem Bildschirm ist; beim Verlassen macht es die angefangene Aufnahme fertig, die übrigen warten, bis du zurück bist.
-- Android: Die Transkriptions-Einstellungen zeigen alle Anbieter, die mit den aktuellen Einstellungen einen API-Schlüssel brauchen, statt eines Menüs zur Auswahl.
-- Android: Die Auswahl „Clouddienst“ heißt jetzt „Nur Cloud“ (Einstellungen, Transkription) und zeigt keine Optionen mehr für die Transkription auf dem Handy. Die Live-Vorschau und „Cloud nur für lange Aufnahmen (>2m) nutzen“ gehören zu „Auf dem Handy“; wer Letzteres beim Clouddienst an hatte, landet dort.
-- Windows und Android: Eine neue Installation fragt beim ersten Start, wie Aufnahmen zu Text werden. Unter Windows ist dort schon ein Audio-Ordner eingetragen (Dokumente\Jotter). Von Fabloan.
-- Windows: Der Aufnahmeknopf ist nur da, solange ein Mikrofon angeschlossen ist. Er kommt und geht von selbst, wenn du eines ein- oder aussteckst.
-- Android: Neue Installationen behalten Aufnahmen im Speicher der App, ein Ordner muss nicht mehr gewählt werden. Ein gewählter Ordner bleibt, seine Aufnahmen lassen sich in die App verschieben. Von Fabloan.
+- Windows und Android: Eine neue Installation fragt beim ersten Start, wie Aufnahmen zu Text werden. Von Fabloan.
+- Android: Neue Installationen behalten Aufnahmen im Speicher der App, ein Ordner muss nicht mehr gewählt werden. Ein gewählter Ordner bleibt. Von Fabloan.
 - Android: Die Einstellungen sind neu gegliedert, mit eigenen Seiten für Transkription, Speicher und Abgleich. Von Fabloan.
-- Windows und Android: Im Stil „Classic“ sehen die runden Knöpfe für Zurück, Vor, Verwerfen und Speichern aus wie auf der Uhr: gewölbt, mit feinem Rand.
-- Windows: Der Knopf zum Hinzufügen von Audiodateien ist eine kleine Scheibe mit goldenem Rand.
-- Windows: Die About-Seite hat einen Link zur Seite der Android-App.
-- Android: Der Homepage-Link auf der About-Seite öffnet die Seite der Android-App.
+- Windows: Im Tray werden Aufnahmen jetzt immer transkribiert, wenn ein Online-Dienst das übernimmt. Die Tray-Option gilt nur noch für das lokale Modell.
+- Windows: Der Aufnahmeknopf ist nur da, solange ein Mikrofon angeschlossen ist.
+- Android: Ein Clouddienst transkribiert jetzt immer sofort, auch im Hintergrund. Das Handy selbst fängt nur bei geöffneter App an und macht die laufende Aufnahme dann fertig.
 
 ### Behoben
 
-- Windows und Android: Eine Aufnahme, die ein zweites Mal ankommt, wird nur noch entfernt, wenn dieselbe Aufnahme sicher unter ihrem Titel erhalten bleibt.
-- Windows: Der Text über dem Fortschrittsbalken bleibt lesbar, wenn du während einer Transkription zwischen Hell und Dunkel wechselst.
-- Windows: Das Fenster zu öffnen, während Jotter noch startet, führt nicht mehr zum Fehler „Object reference not set to an instance of an object“.
-- Windows: Das Licht am Tray-Symbol für neue Transkripte geht von selbst aus, sobald alle auf einem anderen Gerät gelesen oder gelöscht wurden.
-- Android: In einer geöffneten Notiz bleiben Titel und Transkript an ihrem Platz, wenn die Zeile zur Audioverarbeitung sich füllt, umbricht oder den Knopf zum Wiederherstellen bekommt.
-- Windows und Android: In einer geöffneten Notiz beginnt die Zeile zur Audioverarbeitung nicht mehr mit einem Punkt, wenn sie umbricht.
-- Windows: Datum, Audioverarbeitung und Titel einer Notiz springen nicht mehr, wenn du sie öffnest oder zu einer anderen wechselst.
-- Android: In den Einstellungen reagiert die ganze Zeile auf einen Tipp, auch der Text: Er legt den Schalter um oder öffnet die Auswahl.
-- Android: Die Einstellungen zeigen, dass ein API-Schlüssel gespeichert ist, als ****** mit einer Zeile darunter, wie unter Windows.
-- Android: Die Live-Vorschau beim Aufnehmen läuft auch, wenn Android selbst keine Sprache erkennt, hört leise Stimmen und sagt, wenn sie nicht mitschreiben kann.
-- Android: Die Live-Vorschau läuft auch auf Handys, die das Mikrofon nur einmal hergeben.
-- Android: Eine geöffnete Notiz kehrt zur Liste zurück, wenn ihre Aufnahme anderswo gelöscht wurde, und bleibt offen, wenn sie nur einen neuen Namen bekommt.
-- Android: Ein fertiges Transkript erscheint von selbst in der geöffneten Notiz.
-- Android: Eine Aufnahme lässt sich umbenennen, während sie transkribiert wird: Sie bekommt ihr Transkript und behält deinen Titel.
-- Android: Die Liste beendet die App nicht mehr, wenn zwei Aufnahmen gleich heißen und sich nur im Dateityp unterscheiden, zum Beispiel .m4a und .mp3.
-- Android: Arbeitsdateien, die übrig bleiben, wenn Android Jotter mitten in der Arbeit beendet, belegen keinen Platz mehr.
-- Windows: Ein automatisches Update wartet, wenn während seines Downloads eine Transkription begonnen hat.
-- Android: Beim Verschieben in die App, Löschen und Wiederherstellen behält jede Aufnahme ihr eigenes Transkript, auch wenn zwei gleich heißen.
-- Windows: Eine neue lange Aufnahme erscheint auch bei eingeschaltetem Filter „>2m“ in der Liste.
-- Android: Ein Update installiert sich nicht mehr von selbst, wenn automatische Updates während des Downloads ausgeschaltet wurden.
-- Android: Eine geöffnete Aufnahme lässt sich weiter abspielen, wenn sie inzwischen bearbeitet oder transkribiert wurde.
-- Windows: In den Einstellungen hat das Feld für ein Modell beim Tippen nur noch einen Rahmen, keinen zweiten mehr im Inneren.
-- Android: „Zuletzt gelöscht“, der Filter „>2m“ und ein neues Listen-Widget zeigen „Wird geladen …“, solange sie noch lesen, und nicht mehr, dass es keine Aufnahmen gibt.
-- Android: Lässt sich der Audio-Ordner gerade nicht lesen, bleibt die Liste stehen und eine Zeile sagt es; es sieht nicht mehr so aus, als gäbe es keine Aufnahmen.
-- Windows und Android: Audioverarbeitung und Transkripte, die spät fertig werden, landen nicht mehr in einer Aufnahme oder einem Text, der sich inzwischen geändert hat.
-- Android: Lehnt der Speicher einen neuen Namen ab, behalten Aufnahme und Transkript gemeinsam den alten.
-- Windows: Beim Filter „>2m“ steht in der Liste „Wird geladen …“, solange die Längen noch gelesen werden, und nicht mehr „Keine Notizen gefunden“.
-- Uhr: Lange Aufnahmen und bearbeitetes Audio brechen auf dem Weg zwischen Handy und Uhr nicht mehr ab, während Jotter nicht auf dem Bildschirm ist.
+- Windows und Android: Eine Aufnahme, die ein zweites Mal ankommt, wird nur noch entfernt, wenn dieselbe Aufnahme sicher erhalten bleibt.
+- Windows und Android: Änderungen an einer Aufnahme bleiben erhalten, auch wenn sie gerade transkribiert oder verarbeitet wird.
+- Windows: Das Fenster zu öffnen, während Jotter noch startet, führt nicht mehr zu einer Fehlermeldung.
+- Windows: Ein automatisches Update wartet, bis eine laufende Transkription fertig ist.
+- Windows: Das Licht am Tray-Symbol geht aus, sobald alle neuen Transkripte auf einem anderen Gerät gelesen oder gelöscht wurden.
+- Android: Eine geöffnete Notiz zeigt ein fertiges Transkript von selbst und lässt sich danach weiter abspielen.
+- Android: Zwei Aufnahmen mit gleichem Namen beenden die App nicht mehr, und jede behält ihr eigenes Transkript.
+- Android: Lässt sich der Audio-Ordner gerade nicht lesen, sagt Jotter das, statt eine leere Liste zu zeigen.
+- Uhr: Lange Aufnahmen brechen auf dem Weg zwischen Handy und Uhr nicht mehr ab, während Jotter nicht auf dem Bildschirm ist.
 
 ## 1.2.1-Alpha2 (2026-12-26)
 
