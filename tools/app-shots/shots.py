@@ -225,7 +225,7 @@ def server(log, delay):
             else:
                 while (n := int(self.rfile.readline().strip() or b"0", 16)): self.rfile.read(n + 2)
                 self.rfile.readline()
-            log.append(self.path); time.sleep(delay[0])
+            log.append(self.path) if 'transcri' in self.path else None; time.sleep(delay[0])
             out = b'{"text": "Tomorrow I want to buy bread, milk and coffee."}'
             try:
                 self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out); self.wfile.flush()
@@ -252,9 +252,9 @@ def editcloud():
     check("edited at the opening", size("0940") not in (None, before)); check("not sent again", len(log) == n)
     check("same text, one note", text_of("0940") == text and sum(" 0940" in x for x in sizes()) == 1); check("nothing owed", "boolean" not in owed())
     after = size("0940"); home(); time.sleep(3); open_app(); time.sleep(15); check("not edited twice", size("0940") == after and len(log) == n)
-    tap("Tomorrow", last=True) or shot("e1-list"); time.sleep(4); shot("e1-note")
+    tap("Tomorrow I want to buy bread, milk", last=True); time.sleep(4); shot("e1-note")
     say("E2 left during the first edit: it is finished, the cloud gets the others at once")
-    fresh_edits(cloud); log.clear(); sound(f"{today} 0950", 900, 6); sound(f"{today} 0951", 900, 5); a, b = size("0950"), size("0951")
+    fresh_edits(cloud); log.clear(); sound(f"{today} 0950", 150, 6); sound(f"{today} 0951", 150, 5); a, b = size("0950"), size("0951")
     open_app(); say("editing after", wait(editing, 40)); home(); say("HOME", sizes(), state())
     say("texts after", wait(lambda: len(texts()) >= 2, 240)); time.sleep(25); say(sizes(), "requests", len(log), owed(), state())
     changed = (size("0950") != a) + (size("0951") != b)
@@ -262,7 +262,13 @@ def editcloud():
     open_app(); say("other one after", wait(lambda: size("0950") != a and size("0951") != b, 120)); time.sleep(10); say(names(), "requests", len(log), owed())
     check("the other one edited at the opening", size("0950") != a and size("0951") != b); check("still two requests", len(log) == 2)
     say("E3 on screen: edited first, as before"); fresh_edits(cloud); log.clear(); sound(f"{today} 0958", 30); c = size("0958"); open_app()
-    say("text after", wait(lambda: text_of("0958"), 60), sizes(), owed()); check("edited before the transcript", size("0958") != c and "boolean" not in owed() and len(log) == 1)
+    say("text after", wait(lambda: text_of("0958"), 60), sizes(), owed()); say("edited after", wait(lambda: size("0958") != c, 60)); time.sleep(8)
+    check("edited, transcribed once, nothing owed", size("0958") != c and "boolean" not in owed() and len(log) == 1)
+    say("E4 on screen, no older work waiting: edited before it is sent"); open_app(); time.sleep(20); log.clear(); home(); time.sleep(8)
+    say("jobs", adb(f"dumpsys jobscheduler {APP} | grep -c 'JOB #'", check=False).decode().strip())
+    sound(f"{today} 0959", 30, 4); c = size("0959"); open_app()
+    say("request after", wait(lambda: log, 60), "size", size("0959"), "before", c); check("edited before it was sent", size("0959") != c)
+    say("text after", wait(lambda: text_of("0959"), 60), owed()); check("sent once", len(log) == 1)
     crash()
 
 
@@ -279,7 +285,7 @@ def editlocal():
         time.sleep(5)
     say("MODEL", round(time.time() - begun))
     say("F2 transcribed on the phone: left during the first edit")
-    fresh_edits(EDITS + '<boolean name="onDevice" value="true" />'); sound(f"{today} 0950", 900, 6); sound(f"{today} 0951", 900, 5); a, b = size("0950"), size("0951")
+    fresh_edits(EDITS + '<boolean name="onDevice" value="true" />'); sound(f"{today} 0950", 150, 6); sound(f"{today} 0951", 150, 5); a, b = size("0950"), size("0951")
     open_app(); say("editing after", wait(editing, 40)); home(); say("HOME", sizes(), state())
     say("one edited after", wait(lambda: (size("0950") != a) + (size("0951") != b), 180)); time.sleep(40); say(sizes(), names(), state(), owed())
     check("exactly one edited in the background", (size("0950") != a) + (size("0951") != b) == 1); check("no transcription in the background", not texts())
