@@ -10,7 +10,7 @@ Native Kotlin-App (Jetpack Compose) in [`android/`](../android). Aufnahmen werde
 | --- | --- | --- | --- |
 | ![Liste der Notizen](screenshots/android-list-de.png) | ![Notiz mit Transkript und Player](screenshots/android-note-de.png) | ![Mehr-Menü einer Notiz](screenshots/android-menu-de.png) | ![Aufnahmebildschirm](screenshots/android-record-de.png) |
 
-Die Bilder zeigen erfundene Demo-Notizen im Stil **Modern**. Die App startet im Stil **Classic**; die Auswahl steht unter Einstellungen > UI Theme > Stil. Beide können dasselbe, wenn nichts anderes dabeisteht, und beide gibt es in Dunkel und Hell.
+Die Bilder zeigen erfundene Demo-Notizen im Stil **Modern**. Die App startet im Stil **Classic**; die Auswahl steht unter Einstellungen > UI / Theme > Stil. Beide können dasselbe, wenn nichts anderes dabeisteht, und beide gibt es in Dunkel und Hell.
 
 ### Liste
 
@@ -21,7 +21,7 @@ Die Bilder zeigen erfundene Demo-Notizen im Stil **Modern**. Die App startet im 
 ### Notiz
 
 - Das Transkript lässt sich direkt bearbeiten; ein Tipp auf den Titel benennt die Notiz um.
-- Der Player hat eine nach Lautstärke eingefärbte Wellenform (Abspielen, 5 Sekunden zurück und vor, Tempo). Längere Sprechpausen (ab 1,5 s) sind blau hinterlegt.
+- Der Player hat eine nach Lautstärke eingefärbte Wellenform (Abspielen, 5 Sekunden zurück und vor, Tempo). Längere Sprechpausen (ab 1,5 s) sind zart golden hinterlegt; „Stille beim Abspielen überspringen“ (Einstellungen > UI / Theme, standardmäßig aus) springt darüber hinweg, ohne die Aufnahme zu verändern.
 - Beim Abspielen ist die gerade gehörte Textstelle im Transkript markiert. Genau ist die Markierung bei Transkripten vom Handy; sonst wird die Stelle geschätzt.
 - Stern, Neu transkribieren, Teilen (Titel und Transkript als Text, die Audiodatei oder beides; die zuletzt benutzte App steht oben), Info und Löschen sitzen oben. Modern lässt dort den Stern und legt den Rest unter **Mehr**.
 - Für `.m4a`-Aufnahmen: **Rauschen entfernen** (gleichmäßiges Rauschen, Brummen oder Lüfter), **Klicks filtern** (kurze, dumpfe Stöße wie der Aufnahmeknopf), **Stille kürzen** und **Lautstärke normalisieren**. Wurde das Original gesichert, macht **Originalaufnahme wiederherstellen** alles rückgängig. Jeder Schritt kann auch von selbst für neue Aufnahmen laufen (Einstellungen, Verarbeitung): nur, solange die App auf dem Bildschirm ist, eine angefangene Aufnahme wird fertig. Was ein Clouddienst im Hintergrund transkribiert hat, wird beim Öffnen der App bearbeitet und behält sein Transkript.
@@ -36,7 +36,7 @@ Die Bilder zeigen erfundene Demo-Notizen im Stil **Modern**. Die App startet im 
 
 ### Sonstiges
 
-- Dunkel oder hell („Design“ unter Einstellungen > UI Theme; eine neue Installation folgt dem System). „Eigene Farben“ ist dort ein Design in drei selbst gewählten Farben: für alles zum Antippen, für alles, was nur anzeigt, und für den Hintergrund; Texte und Karten passen sich an. Auf Tablets und einem quer gehaltenen Handy bleibt die Liste links stehen, die Notiz steht daneben.
+- Dunkel oder hell („Design“ unter Einstellungen > UI / Theme; eine neue Installation folgt dem System). „Eigene Farben“ ist dort ein Design in drei selbst gewählten Farben: für alles zum Antippen, für alles, was nur anzeigt, und für den Hintergrund; Texte und Karten passen sich an. Auf Tablets und einem quer gehaltenen Handy bleibt die Liste links stehen, die Notiz steht daneben.
 - Optionale Google-Drive-Synchronisierung, siehe [android-google-drive.de.md](android-google-drive.de.md).
 - API-Schlüssel werden verschlüsselt gespeichert (Android Keystore). Das Schlüsselfeld bleibt leer und zeigt "Gespeichert".
 - Standardmäßig Englisch, Deutsch verfügbar (Systemsprache oder Android-Einstellung "Sprache pro App").

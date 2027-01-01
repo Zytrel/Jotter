@@ -91,6 +91,8 @@ data class JotterSettings(
     val look: String = app.jotter.core.AppLook.CLASSIC,
     /** The colors of the theme "Custom". */
     val colors: AppColors = AppColors(),
+    /** Leave out longer silences while a recording plays ([app.jotter.core.SilenceSkip]); the file stays as it is. */
+    val skipSilence: Boolean = false,
 
     // Advanced and troubleshooting
     /** Dim the screen while recording or playing. */
@@ -229,6 +231,7 @@ class SettingsStore(private val context: Context) {
         theme = app.jotter.core.AppTheme.stored(prefs.getString("theme", null), hadSettings = prefs.all.isNotEmpty()),
         look = app.jotter.core.AppLook.stored(prefs.getString("look", null)),
         colors = AppColors.stored(storedColor("primaryColor"), storedColor("secondaryColor"), storedColor("backgroundColor")),
+        skipSilence = prefs.getBoolean("skipSilence", false),
         dimScreen = prefs.getBoolean("dimScreen", false),
         audioLossCheck = prefs.getBoolean("audioLossCheck", true),
         backgroundPlayback = prefs.getBoolean("backgroundPlayback", true),
@@ -301,6 +304,7 @@ class SettingsStore(private val context: Context) {
             .putInt("primaryColor", s.colors.primary)
             .putInt("secondaryColor", s.colors.secondary)
             .apply { s.colors.background?.let { putInt("backgroundColor", it) } }
+            .putBoolean("skipSilence", s.skipSilence)
             .putBoolean("dimScreen", s.dimScreen)
             .putBoolean("audioLossCheck", s.audioLossCheck)
             .putBoolean("backgroundPlayback", s.backgroundPlayback)

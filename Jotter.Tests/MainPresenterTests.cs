@@ -1689,6 +1689,75 @@ public class MainPresenterTests : IDisposable
         Assert.Equal(TimeSpan.FromSeconds(15), platform.Player.Opened.Single().Position);
     });
 
+    /// <summary>The long silence of the fake recording goes from 15.35 to 29.75 seconds.</summary>
+    static readonly IReadOnlyList<Pause> Silence = [new(15_350, 29_750)];
+
+    [Fact] public void Silence_is_skipped_only_with_the_setting() => ui.Run(async () =>
+    {
+        Note(Dentist);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        await TestUi.Until(() => view.WavePeaks != null, "the recording is measured");
+        p.PlayPause();
+        Assert.Empty(platform.Player.Opened[0].Skips);
+        view.EditSettings = r => { var s = new SettingsForm(r.Current).Result; s.SkipSilence = true; return s; };
+        await p.OpenSettingsAsync(false);
+        Assert.True(Saved().SkipSilence);
+        p.PlayPause();
+        Assert.Equal(Silence, platform.Player.Opened[1].Skips);
+    });
+
+    [Fact] public void A_recording_that_is_measured_while_it_plays_skips_its_silence_from_then_on() => ui.Run(async () =>
+    {
+        settings.SkipSilence = true;
+        Note(Dentist);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        p.PlayPause();   // at once: the window had no time to show the waveform
+        var playing = platform.Player.Opened.Single();
+        Assert.Empty(playing.Skips);
+        await TestUi.Until(() => view.WavePeaks != null, "the recording is measured");
+        Assert.Equal(Silence, playing.Skips);
+    });
+
+    [Fact] public void Skipped_silence_counts_for_no_button_and_no_click() => ui.Run(async () =>
+    {
+        settings.SkipSilence = true;
+        Note(Dentist);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        await TestUi.Until(() => view.WavePeaks != null, "the recording is measured");
+        p.PlayPause();
+        var playing = platform.Player.Opened.Single();
+        playing.Position = TimeSpan.FromSeconds(31.75);
+        p.Skip(-5);   // two seconds after the silence and three before it
+        Assert.Equal(12.35, view.Position.TotalSeconds, 6);
+        p.Skip(5);
+        Assert.Equal(31.75, view.Position.TotalSeconds, 6);
+        p.SeekDrop(TimeSpan.FromSeconds(20));   // clicked into the silence: on behind it
+        Assert.Equal(29.75, playing.Position.TotalSeconds, 6);
+        Assert.Equal(29.75, view.Position.TotalSeconds, 6);
+        p.PlayPause();
+        p.SeekDrop(TimeSpan.FromSeconds(20));   // stopped: the place stays where it was clicked
+        Assert.Equal(20, view.Position.TotalSeconds, 6);
+        p.PlayPause();
+        Assert.Equal(29.75, platform.Player.Opened[1].Position.TotalSeconds, 6);
+        Assert.Equal(Silence, platform.Player.Opened[1].Skips);
+    });
+
+    [Fact] public void Silence_of_another_version_of_the_audio_is_not_skipped() => ui.Run(async () =>
+    {
+        settings.SkipSilence = true;
+        Note(Dentist);
+        var p = await StartAsync();
+        view.SelectedNote = Dentist;
+        await TestUi.Until(() => view.WavePeaks != null, "the recording is measured");
+        // Trimmed by another program: the old places lie in the speech now.
+        File.WriteAllText(Path.Combine(folder, Dentist + ".m4a"), "shorter");
+        p.PlayPause();
+        Assert.Empty(platform.Player.Opened.Single().Skips);
+    });
+
     [Fact] public void Choosing_another_note_stops_playback() => ui.Run(async () =>
     {
         Note(Dentist); Note(Milk);

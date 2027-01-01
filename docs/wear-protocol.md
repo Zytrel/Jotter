@@ -159,7 +159,7 @@ The phone app finds new versions on GitHub ([android.md](android.md#updates)). A
 
 ## Look
 
-The watch app has no setting for its look. It takes over what is set in the phone app under "UI Theme".
+The watch app has no setting for its look. It takes over what is set in the phone app under "UI / Theme".
 
 | Path | Direction | Kind | Payload |
 |---|---|---|---|

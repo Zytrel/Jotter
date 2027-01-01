@@ -257,7 +257,7 @@ public sealed partial class MainPresenter
         settings.WhisperModel = r.WhisperModel; if (settings.WhisperDevice != r.WhisperDevice) settings.GpuHangs = 0;
         settings.WhisperDevice = r.WhisperDevice; settings.RetranscribeStronger = r.RetranscribeStronger; settings.CheckModelUpdates = r.CheckModelUpdates; settings.FallbackMode = r.FallbackMode;
         var declickChanged = settings.DeclickAudio != r.DeclickAudio;
-        settings.DeclickAudio = r.DeclickAudio; settings.DenoiseAudio = r.DenoiseAudio;
+        settings.DeclickAudio = r.DeclickAudio; settings.DenoiseAudio = r.DenoiseAudio; settings.SkipSilence = r.SkipSilence;
         settings.Microphone = r.Microphone; settings.MicrophoneName = r.MicrophoneName; settings.RecordSampleRate = r.RecordSampleRate; settings.RecordBitRate = r.RecordBitRate;
         var channelChanged = settings.UpdateChannel != r.UpdateChannel;
         settings.CheckForUpdates = r.CheckForUpdates; settings.AutoUpdate = r.AutoUpdate; settings.UpdateChannel = r.UpdateChannel; settings.UpdatePopup = r.UpdatePopup;

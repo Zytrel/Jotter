@@ -11,6 +11,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 ### New
 
 - Windows: the themes of the Android app: Ink, Aurora, Sunset, Sage and "Custom" with three colors of your own, chosen from small pictures (Settings > General).
+- Windows and Android: "Skip silence during playback" jumps over longer pauses while you listen, without changing the recording. Off by default (on Windows under Settings > General > Player, on Android under Settings, UI / Theme).
 
 ### Fixed
 

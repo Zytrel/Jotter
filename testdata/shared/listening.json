@@ -9,6 +9,31 @@
     { "case": "silence only", "levels": { "parts": [[0, 500]] }, "expect": [] },
     { "case": "nothing", "levels": { "parts": [] }, "expect": [] }
   ],
+  "skips": [
+    { "case": "the middle of a long silence, and the silence at the start and end", "levels": { "parts": [[0.001, 150], [0.2, 100], [0.001, 25], [0.2, 100], [0.001, 100], [0.2, 100], [0.001, 150]] }, "expect": [[0, 2750], [7850, 9250], [11850, 14250]] },
+    { "case": "from 1.6 s on", "levels": { "parts": [[0.2, 50], [0.001, 80], [0.2, 50], [0.001, 79], [0.2, 50]] }, "expect": [[1350, 2350]] },
+    { "case": "a whispered word in a pause is heard", "levels": { "parts": [[0.2, 100], [0.001, 100], [0.006, 20], [0.001, 100], [0.2, 100]] }, "expect": [[2350, 3750], [4750, 6150]] },
+    { "case": "the quiet end of a word is heard", "levels": { "parts": [[0.2, 50], [0.01, 10], [0.001, 100], [0.2, 50]] }, "expect": [[1550, 2950]] },
+    { "case": "sound with short gaps is heard, too", "levels": { "parts": [[0.2, 50], [0.001, 100], [0.006, 1], [0.001, 2], [0.006, 1], [0.001, 2], [0.006, 1], [0.001, 100], [0.2, 50]] }, "expect": [[1350, 2750], [3490, 4890]] },
+    { "case": "a click is not worth hearing", "levels": { "parts": [[0.2, 50], [0.001, 60], [0.3, 2], [0.001, 60], [0.2, 50]] }, "expect": [[1350, 3190]] },
+    { "case": "a knock of 80 ms is heard", "levels": { "parts": [[0.2, 50], [0.001, 100], [0.3, 4], [0.001, 100], [0.2, 50]] }, "expect": [[1350, 2750], [3430, 4830]] },
+    { "case": "a noisy room", "levels": { "parts": [[0.2, 100], [0.03, 100], [0.2, 100]] }, "expect": [[2350, 3750]] },
+    { "case": "somebody far away in a noisy room is heard", "levels": { "parts": [[0.2, 100], [0.01, 100], [0.024, 50], [0.01, 100], [0.2, 100]] }, "expect": [[2350, 3750], [5350, 6750]] },
+    { "case": "music under everything", "levels": { "parts": [[0.2, 100], [0.08, 100], [0.2, 100]] }, "expect": [] },
+    { "case": "silence only", "levels": { "parts": [[0, 500]] }, "expect": [] },
+    { "case": "nothing", "levels": { "parts": [] }, "expect": [] }
+  ],
+  "move": [
+    { "case": "ahead over a silence", "at": 4000, "by": 5000, "skips": [[0, 1000], [5000, 9000], [20000, 22000]], "expect": 13000 },
+    { "case": "back over a silence", "at": 10000, "by": -5000, "skips": [[0, 1000], [5000, 9000], [20000, 22000]], "expect": 1000 },
+    { "case": "back from right behind a silence", "at": 9000, "by": -1000, "skips": [[0, 1000], [5000, 9000], [20000, 22000]], "expect": 4000 },
+    { "case": "ahead from within a silence", "at": 7000, "by": 1000, "skips": [[0, 1000], [5000, 9000], [20000, 22000]], "expect": 10000 },
+    { "case": "back from within a silence, past the start", "at": 7000, "by": -5000, "skips": [[0, 1000], [5000, 9000], [20000, 22000]], "expect": -1000 },
+    { "case": "up to a silence is behind it", "at": 3000, "by": 2000, "skips": [[0, 1000], [5000, 9000], [20000, 22000]], "expect": 9000 },
+    { "case": "not at all: out of the silence", "at": 6000, "by": 0, "skips": [[0, 1000], [5000, 9000], [20000, 22000]], "expect": 9000 },
+    { "case": "over two silences", "at": 4500, "by": 12000, "skips": [[0, 1000], [5000, 9000], [20000, 22000]], "expect": 22500 },
+    { "case": "nothing to leave out", "at": 3000, "by": -5000, "skips": [], "expect": -2000 }
+  ],
   "paragraphs": [
     { "case": "duplicate and out-of-order pauses split a gap only once", "text": "Hi.   Two! Three.", "words": [[0, "Hi."], [3000, "Two!"], [6500, "Three."]], "pauses": [[3500, 6200], [1200, 2900], [800, 2400]], "expect": "Hi.\n\nTwo!\n\nThree." },
     { "case": "after a sentence and a pause", "text": "Eins. Zwei und drei.", "words": [[0, "Eins."], [3000, "Zwei"], [3500, "und"], [6000, "drei."]], "pauses": [[800, 2901]], "expect": "Eins.\n\nZwei und drei." },

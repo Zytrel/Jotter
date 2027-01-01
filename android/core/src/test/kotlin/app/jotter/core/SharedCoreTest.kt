@@ -154,12 +154,14 @@ class SharedCoreTest {
         }
     }
 
-    @TestFactory fun listeningRules(): List<DynamicTest> = SharedCases.tests("listening.json", "pauses", "paragraphs", "follow", "timedWords") { section, c ->
+    @TestFactory fun listeningRules(): List<DynamicTest> = SharedCases.tests("listening.json", "pauses", "skips", "move", "paragraphs", "follow", "timedWords") { section, c ->
         fun words() = c.getValue("words").jsonArray.map { TimedWord(int(it.jsonArray[0]), str(it.jsonArray[1])!!) }
         // A pause ends before its second number, as on Windows.
         fun ranges(e: JsonElement) = e.jsonArray.map { int(it.jsonArray[0]) until int(it.jsonArray[1]) }
         when (section) {
             "pauses" -> Pauses.find(signal(c["levels"])).let { found -> assertEquals(ranges(expect(c, found.map { it.first to it.last + 1 })), found) }
+            "skips" -> SilenceSkip.find(signal(c["levels"])).let { found -> assertEquals(ranges(expect(c, found.map { it.first to it.last + 1 })), found) }
+            "move" -> SilenceSkip.move(int(c["at"]), int(c["by"]), ranges(c.getValue("skips"))).let { assertEquals(int(expect(c, it)), it) }
             "paragraphs" -> Pauses.paragraphs(str(c["text"])!!, words(), ranges(c.getValue("pauses"))).let { assertEquals(str(expect(c, it)), it) }
             "follow" -> {
                 val text = str(c["text"])!!

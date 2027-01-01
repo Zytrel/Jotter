@@ -313,7 +313,7 @@ sealed class FakeLab(string dataDir) : IAudioLab
     public AudioAnalysis? Analyze(string path, int slices, Func<bool> cancelled, bool declick = false, bool findThumps = false, bool aside = false)
     {
         lock (Measured) Measured.Add((Path.GetFileNameWithoutExtension(path), aside));
-        return new([0.1f, 0.6f, 0.3f], 1, null) { Pauses = [new(15_000, 30_000)] };
+        return new([0.1f, 0.6f, 0.3f], 1, null) { Pauses = [new(15_000, 30_000)], Skips = [new(15_350, 29_750)] };
     }
     /// <summary>What was measured before the test, by name.</summary>
     public readonly Dictionary<string, AudioAnalysis> Before = new();
@@ -409,6 +409,7 @@ sealed class FakePlayback(TimeSpan length, double speed) : IAudioPlayback
     public bool Playing, Disposed;
     public TimeSpan Duration => length;
     public TimeSpan Position { get; set; }
+    public IReadOnlyList<Pause> Skips { get; set; } = [];
     public void Play() => Playing = true;
     public void Stop() { Playing = false; Stopped?.Invoke(); }
     public event Action? Stopped;

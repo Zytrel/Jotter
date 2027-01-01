@@ -11,6 +11,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 ### Neu
 
 - Windows: Die Designs der Android-App: Tinte, Polarlicht, Abendrot, Salbei und „Eigene Farben“ mit drei eigenen Farben, zur Auswahl als kleine Bilder (Einstellungen > Allgemein).
+- Windows und Android: „Stille beim Abspielen überspringen“ springt beim Anhören über längere Pausen, ohne die Aufnahme zu verändern. Standardmäßig aus (unter Windows in Einstellungen > Allgemein > Player, auf Android in Einstellungen, UI / Theme).
 
 ### Behoben
 

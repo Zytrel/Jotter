@@ -38,7 +38,11 @@ public sealed partial class MainPresenter
         if (Selected == null) return;
         try
         {
-            var p = playback = platform.AudioPlayer.Open(AudioPath(Selected), Speeds[speedIndex]);
+            var path = AudioPath(Selected);
+            playedVersion = VersionOf(path);
+            var p = playback = platform.AudioPlayer.Open(path, Speeds[speedIndex]);
+            LeaveOutSilence();
+            startAt = PastSilence(startAt);
             if (startAt > TimeSpan.Zero && startAt < p.Duration - TimeSpan.FromMilliseconds(200)) p.Position = startAt;
             // End of file: back to the start. The event also arrives after Stop/Dispose; then it belongs to an old playback and must
             // not reset the position the user stopped at (or stop a newer playback).
@@ -58,6 +62,31 @@ public sealed partial class MainPresenter
         UpdateSeekUi();
     }
 
+    // "Skip silence during playback".
+    (long, DateTime)? playedVersion;   // of the audio that plays
+
+    /// <summary>Size and time of a recording; null when it is not there.</summary>
+    static (long, DateTime)? VersionOf(string path)
+    {
+        try { return new FileInfo(path) is { Exists: true } f ? (f.Length, f.LastWriteTimeUtc) : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// The silence to leave out of the open recording; nothing while the setting is off, and until this very version of the audio
+    /// was measured: after a trim the old places lie in the middle of the speech.
+    /// </summary>
+    IReadOnlyList<Pause> Silence()
+    {
+        if (!settings.SkipSilence || analysis is not { } a || analyzedVersion == null || Selected is not { } name || analyzedNote != name) return [];
+        var now = playback != null ? playedVersion : NoteFiles.FindAudio(folder, name) is { } path ? VersionOf(path) : null;
+        return analyzedVersion == now ? a.Skips : [];
+    }
+
+    void LeaveOutSilence() { if (playback != null) playback.Skips = Silence(); }
+
+    TimeSpan PastSilence(TimeSpan t) => TimeSpan.FromMilliseconds(SilenceSkip.From(t.TotalMilliseconds, Silence()));
+
     // Playback speed: the button steps through these; the pitch stays the same.
     static readonly double[] Speeds = [1, 1.25, 1.5, 2];
     int speedIndex;
@@ -76,7 +105,7 @@ public sealed partial class MainPresenter
     public void Skip(double seconds)
     {
         if (total <= TimeSpan.Zero) return;
-        var t = CurrentPosition + TimeSpan.FromSeconds(seconds);
+        var t = TimeSpan.FromMilliseconds(SilenceSkip.Move(CurrentPosition.TotalMilliseconds, seconds * 1000, Silence()));
         var last = total - TimeSpan.FromMilliseconds(300);
         SeekTo(t < TimeSpan.Zero ? TimeSpan.Zero : t > last ? (last > TimeSpan.Zero ? last : TimeSpan.Zero) : t);
     }
@@ -103,7 +132,7 @@ public sealed partial class MainPresenter
     void SeekTo(TimeSpan t)
     {
         if (total <= TimeSpan.Zero) return;
-        if (playback != null) { try { playback.Position = t; } catch (Exception ex) { Log.Error("Seeking failed", ex); } }
+        if (playback != null) { t = PastSilence(t); try { playback.Position = t; } catch (Exception ex) { Log.Error("Seeking failed", ex); } }
         else startAt = t;
         UpdateSeekUi(t);
     }
