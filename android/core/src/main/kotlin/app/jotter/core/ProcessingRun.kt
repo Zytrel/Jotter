@@ -172,7 +172,8 @@ class ProcessingRun<N : RunNote>(private val host: Host<N>, private val leave: S
 
     /** The recordings without transcript or title that can be transcribed now. */
     private suspend fun open(): List<N> {
-        if (!host.transcribes) return emptyList()
+        // Without a list nothing may be concluded from it: what is known about the recordings would be dropped (Host.withSpeech).
+        if (!host.transcribes || host.notes.isEmpty()) return emptyList()
         val open = host.withSpeech(host.notes.filter { (!it.named || !it.hasTranscript) && it.baseName !in leave && scope.covers(it.baseName, it.named) })
         return if (open.isEmpty()) open else host.blocking { open.filter { speech.canRun(it, host.cloudOnly(it)) } }
     }

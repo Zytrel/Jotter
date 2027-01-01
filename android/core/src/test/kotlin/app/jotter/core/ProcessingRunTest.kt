@@ -218,4 +218,21 @@ class ProcessingRunTest {
         assertEquals(CloudFailure.Rejected, run.transcribe(phone.notes[1], asked = true))
         assertEquals(listOf("A - Title", "B"), phone.folder.map { it.baseName })
     }
+
+    @Test fun withoutAListNothingIsDroppedFromWhatIsKnown() {
+        val phone = FakePhone(FakeNote("A"))   // never read: as after the choice of another folder
+        var asked = false
+        val run = ProcessingRun(object : FakePhone.Host(phone) {
+            override val needsNetwork get() = false
+            override val transcribes get() = true
+            override val asksForTitles get() = true
+            override fun cloudOnly(note: FakeNote) = false
+            override suspend fun toEdit(leave: Set<String>) = emptyList<FakeNote>()
+            override suspend fun edit(leave: Set<String>) = false
+            override fun withSpeech(open: List<FakeNote>): List<FakeNote> { asked = true; return open }
+        })
+        assertTrue(runBlocking { run.run() })
+        assertFalse(asked)
+        assertEquals(emptyList(), phone.log)
+    }
 }
