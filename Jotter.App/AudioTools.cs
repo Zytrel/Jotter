@@ -162,7 +162,7 @@ public class AudioTools : IAudioTools
         if (recording != null && file.Exists && AnalysisStore.Identify(file) == recording)   // not while the file is being written
         {
             Measured[recording + "." + question] = a;
-            Store.Write(recording, question, new AnalysisStore.Entry(a.Peaks, a.Gain, a.GainTrimmed, a.Keep, a.Thumps, a.Pauses));
+            Store.Write(recording, question, new AnalysisStore.Entry(a.Peaks, a.Gain, a.GainTrimmed, a.Keep, a.Thumps, a.Pauses, a.Skips));
         }
         return a;
     }
@@ -177,7 +177,7 @@ public class AudioTools : IAudioTools
         if (Measured.TryGetValue(key, out var known)) return known;
         if (Store.Read(recording, question) is not { } saved) return null;
         if (Measured.Count > 200) Measured.Clear();
-        return Measured[key] = new AudioAnalysis(saved.Peaks, saved.Gain, saved.Keep, saved.Thumps) { GainTrimmed = saved.GainTrimmed, Pauses = saved.Pauses ?? [] };
+        return Measured[key] = new AudioAnalysis(saved.Peaks, saved.Gain, saved.Keep, saved.Thumps) { GainTrimmed = saved.GainTrimmed, Pauses = saved.Pauses ?? [], Skips = saved.Skips ?? [] };
     }
 
     /// <summary>
@@ -256,6 +256,7 @@ public class AudioTools : IAudioTools
         {
             GainTrimmed = Loudness.SpeechGain(squares, samples, windowPeaks, keep, trimmed: true, maxGain),
             Pauses = Pauses.Find(windows),
+            Skips = SilenceSkip.Find(windows),
         };
     }
 

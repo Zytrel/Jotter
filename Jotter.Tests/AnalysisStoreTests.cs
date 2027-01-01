@@ -16,7 +16,7 @@ public sealed class AnalysisStoreTests : IDisposable
     public void Dispose() { try { Directory.Delete(root, true); } catch (IOException) { } }
 
     static AnalysisStore.Entry Sample(double gain = 1.8) =>
-        new(Enumerable.Range(0, 400).Select(i => i / 400f).ToArray(), gain, 2.1, (0.4, 12.25), 3, [new(3000, 5200), new(9000, 11_000)]);
+        new(Enumerable.Range(0, 400).Select(i => i / 400f).ToArray(), gain, 2.1, (0.4, 12.25), 3, [new(3000, 5200), new(9000, 11_000)], [new(3350, 4950)]);
 
     string Recording(string name, string content = "audio")
     {
@@ -30,6 +30,7 @@ public sealed class AnalysisStoreTests : IDisposable
         Assert.NotNull(actual);
         Assert.Equal(expected.Peaks, actual.Peaks);
         Assert.Equal(expected.Pauses, actual.Pauses);
+        Assert.Equal(expected.Skips, actual.Skips);
         Assert.Equal((expected.Gain, expected.GainTrimmed, expected.Keep, expected.Thumps), (actual.Gain, actual.GainTrimmed, actual.Keep, actual.Thumps));
     }
 
@@ -216,8 +217,8 @@ public sealed class AnalysisStoreTests : IDisposable
         var gains = ClickFilter.Gains(windows, steps, 16000);
         var text = FormattableString.Invariant($"{keep?.Start:0.00}-{keep?.End:0.00} ") +
             FormattableString.Invariant($"{Loudness.SpeechGain(squares, counts, peaks, keep, trimmed: false):0.000} {Loudness.SpeechGain(squares, counts, peaks, keep, trimmed: true):0.000} ") +
-            FormattableString.Invariant($"{gains?.Count(g => g < 1)} {string.Join(",", Pauses.Find(windows).Select(p => $"{p.Start}-{p.End}"))}");
-        Assert.Equal(("1", "0.65-12.35 1.112 1.112 3 5000-8000"), (AnalysisStore.Measuring, text));
+            FormattableString.Invariant($"{gains?.Count(g => g < 1)} {string.Join(",", Pauses.Find(windows).Select(p => $"{p.Start}-{p.End}"))} {string.Join(",", SilenceSkip.Find(windows).Select(p => $"{p.Start}-{p.End}"))}");
+        Assert.Equal(("2", "0.65-12.35 1.112 1.112 3 5000-8000 12350-13750"), (AnalysisStore.Measuring, text));
     }
 
     [Fact] public void The_store_stays_small_and_drops_what_was_used_longest_ago()

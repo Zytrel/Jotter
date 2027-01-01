@@ -143,6 +143,7 @@ public sealed partial class MainPresenter
     string? analyzedNote;
     AudioAnalysis? analysis;
     AudioEditHistory.Edit? audioEdit;
+    (long, DateTime)? analyzedVersion;
 
     void LoadPeaks(string? name)
     {
@@ -162,12 +163,13 @@ public sealed partial class MainPresenter
         try { path = AudioPath(name); } catch { return; }
         peaksNote = name;
         var token = probes.Token;
+        var version = VersionOf(path);
         var declick = settings.DeclickAudio;   // the offers must match what an edit will do
         // Measured before: shown together with the note. Reading the whole file, below, only checks it. The line used to be gone
         // until then, and the date and the title moved with every note that was opened.
         if (analyzedNote != name)
         {
-            if (lab.Known(path, 400, declick, findThumps: true) is { } known && PeekAudioEdit(path, out var before)) ShowAnalysis(name, known, before);
+            if (lab.Known(path, 400, declick, findThumps: true) is { } known && PeekAudioEdit(path, out var before)) ShowAnalysis(name, known, before, version);
             else if (Loudness.CanNormalize(path)) view.ExpectAudioActions();
         }
         // A run renames and rewrites recordings and must never find one held open by us. So during a run the waveform is
@@ -183,7 +185,7 @@ public sealed partial class MainPresenter
                 ui.Post(() =>
                 {
                     if (token.IsCancellationRequested || peaksNote != name || Selected != name) return;
-                    ShowAnalysis(name, a, edit);
+                    ShowAnalysis(name, a, edit, version);
                 });
             }
             catch (Exception ex)
@@ -208,7 +210,8 @@ public sealed partial class MainPresenter
         return !Loudness.CanNormalize(path) || lab.History.TryPeek(path, out edit);
     }
 
-    void ShowAnalysis(string name, AudioAnalysis a, AudioEditHistory.Edit? edit)
+    /// <param name="version">Which version of the audio was measured (<see cref="VersionOf"/>).</param>
+    void ShowAnalysis(string name, AudioAnalysis a, AudioEditHistory.Edit? edit, (long, DateTime)? version)
     {
         var same = analyzedNote == name && analysis == a && audioEdit == edit;
         analyzedNote = name;
@@ -217,6 +220,8 @@ public sealed partial class MainPresenter
         view.WavePeaks = a.Peaks;
         analysis = a;
         audioEdit = edit;
+        analyzedVersion = version;
+        LeaveOutSilence();
         if (!same) RenderAudioActions();
     }
 
@@ -307,7 +312,8 @@ public sealed partial class MainPresenter
                     // Also when the audio stayed the same (nothing to change): the action is done.
                     lab.History.Mark(path, normalized: markNormalized, declicked: declick, touch: markOnly, denoised: action == AudioAction.Denoise);
                 }
-                return (Analysis: lab.Analyze(path, 400, () => false, declickSetting, findThumps: true)!, Edit: ReadAudioEdit(path));
+                var version = VersionOf(path);
+                return (Analysis: lab.Analyze(path, 400, () => false, declickSetting, findThumps: true)!, Edit: ReadAudioEdit(path), Version: version);
             });
             if (dir == folder)
             {
@@ -317,7 +323,7 @@ public sealed partial class MainPresenter
                     // Refresh audio only. Re-selecting the note would also replace the
                     // editable transcript and hide both actions during re-analysis.
                     UpdateAudioLength(name);
-                    ShowAnalysis(name, updated.Analysis, updated.Edit);
+                    ShowAnalysis(name, updated.Analysis, updated.Edit, updated.Version);
                     RefreshRows();
                 }
             }

@@ -10,13 +10,15 @@ import kotlin.test.assertNull
 
 class PeakStoreTest {
     private fun dir(): File = Files.createTempDirectory("jotter-peaks").toFile()
-    private val outline = FloatArray(400) { it / 400f }
+    private val outline = Outline(FloatArray(400) { it / 400f }, listOf(1350 until 3190, 7850 until 9250))
 
     @Test fun anOutlineIsReadBackAsItWasWritten() {
         val dir = dir()
         try {
             PeakStore(dir).write("m4a-1797760801500", outline)
-            assertContentEquals(outline, PeakStore(dir).read("m4a-1797760801500", 400))   // also after a restart of the app
+            val read = assertNotNull(PeakStore(dir).read("m4a-1797760801500", 400))   // also after a restart of the app
+            assertContentEquals(outline.peaks, read.peaks)
+            assertEquals(outline.skips, read.skips)
             assertNull(PeakStore(dir).read("m4a-1797760801500", 200))                     // asked for in another resolution
             assertNull(PeakStore(dir).read("m4a-1797760999999", 400))                     // the file changed: measured again
         } finally { dir.deleteRecursively() }

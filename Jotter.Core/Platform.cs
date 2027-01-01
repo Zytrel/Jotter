@@ -25,6 +25,8 @@ public interface IAudioPlayback : IDisposable
 {
     TimeSpan Duration { get; }
     TimeSpan Position { get; set; }
+    /// <summary>The silent stretches to leave out (<see cref="SilenceSkip"/>), also while playing. A player that cannot do it plays them.</summary>
+    IReadOnlyList<Pause> Skips { set { } }
     void Play();
     void Stop();
     /// <summary>Raised when playback ends, by itself or through <see cref="Stop"/>.</summary>
@@ -80,6 +82,8 @@ public sealed record AudioAnalysis(float[] Peaks, double Gain, (double Start, do
     public double GainTrimmed { get; init; } = Gain;
     /// <summary>Where nobody speaks for a while, for the band behind the waveform.</summary>
     public IReadOnlyList<Pause> Pauses { get; init; } = [];
+    /// <summary>What "Skip silence during playback" leaves out.</summary>
+    public IReadOnlyList<Pause> Skips { get; init; } = [];
 }
 
 /// <summary>What the audio stream of a recording says about itself; null for what it does not tell.</summary>

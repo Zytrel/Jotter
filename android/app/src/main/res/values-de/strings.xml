@@ -234,8 +234,11 @@
     <string name="quality_detail">Etwa %1$d MB pro Stunde</string>
     <string name="quality_hint">Die Stufe setzt beide Werte darunter; änderst du einen, steht hier „Eigene“. Mittel reicht für Sprache völlig, Hoch passt für Musik, Niedrig spart Platz und lädt schneller hoch.</string>
     <string name="settings_cloud">Transkriptions-Clouddienst</string>
-    <string name="settings_ui">UI Theme</string>
-    <string name="settings_ui_summary">Design, Farben, Stil</string>
+    <string name="settings_ui">UI / Theme</string>
+    <string name="settings_ui_summary">Design, Farben, Stil, Player</string>
+    <string name="player">Player</string>
+    <string name="skip_silence">Stille beim Abspielen überspringen</string>
+    <string name="skip_silence_note">Springt beim Anhören über längere Pausen. Die Aufnahme selbst bleibt unverändert.</string>
     <string name="settings_advanced">Erweitert und Fehlersuche</string>
     <string name="settings_advanced_summary">Bildschirm, Audiofokus, Anrufe, Wiedergabe</string>
     <string name="settings_about">Über Jotter</string>

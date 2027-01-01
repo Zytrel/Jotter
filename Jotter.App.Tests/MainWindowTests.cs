@@ -995,6 +995,51 @@ public class MainWindowTests(WpfApp app)
 
     // ---- Playback ----
 
+    /// <summary>
+    /// What goes to the sound card with "Skip silence during playback", without one: two words (a low and a high tone) with a long
+    /// silence between them, as WAV and as Jotter's own AAC, where the decoder cannot jump to every sample.
+    /// </summary>
+    [Theory, InlineData(".wav", 1), InlineData(".m4a", 1), InlineData(".m4a", 2)]
+    public void Skipped_silence_is_left_out_of_the_sound_and_no_word_is_cut(string type, double speed) => app.Run(() =>
+    {
+        using var s = new Session(app);
+        var path = Path.Combine(s.Folder, "2026-12-26 0233" + type);
+        const int rate = 44100;
+        static double Tone(double t) => t is >= 1 and < 3 ? Math.Sin(2 * Math.PI * 200 * t) : t is >= 9 and < 11 ? Math.Sin(2 * Math.PI * 1000 * t) : 0;
+        var samples = Enumerable.Range(0, rate * 12).Select(i => (float)(0.3 * Tone(i / (double)rate))).ToArray();
+        var wav = Path.Combine(s.Folder, "sound.wav");
+        using (var w = new NAudio.Wave.WaveFileWriter(wav, new NAudio.Wave.WaveFormat(rate, 16, 1))) w.WriteSamples(samples, 0, samples.Length);
+        if (type == ".wav") File.Move(wav, path);
+        else using (var r = new NAudio.Wave.WaveFileReader(wav)) NAudio.Wave.MediaFoundationEncoder.EncodeToAac(r, path, 96000);
+
+        var skips = AudioTools.Analyze(path, 41, () => false)!.Skips;
+        Assert.Equal(3, skips.Count);
+        Assert.Equal(0, skips[0].Start);
+        Assert.InRange(skips[1].Start, 3300, 3500); Assert.InRange(skips[1].End, 8650, 8800);
+
+        using var reader = new NAudio.Wave.MediaFoundationReader(path);
+        var sound = new NAudioPlayer.Sound(reader, speed);
+        sound.Skipping.Skips = skips;
+        var heard = new List<float>();
+        var buffer = new float[13230];
+        for (int n; (n = sound.Read(buffer, 0, buffer.Length)) > 0;) heard.AddRange(buffer[..n]);
+        // How much of each tone is heard, by the zero crossings in pieces of 20 ms.
+        double low = 0, high = 0;
+        for (var i = 0; i + 882 <= heard.Count; i += 882)
+        {
+            var piece = heard.GetRange(i, 882);
+            if (piece.Max() < 0.1) continue;
+            var crossings = Enumerable.Range(1, 881).Count(k => piece[k - 1] < 0 != piece[k] < 0);
+            if (crossings > 25) high += 0.02 * speed; else low += 0.02 * speed;
+        }
+        Assert.InRange(low, 1.9, 2.1);
+        Assert.InRange(high, 1.9, 2.1);
+        var left = 12 - skips.Sum(p => p.End - p.Start) / 1000.0;
+        Assert.InRange(heard.Count / (double)rate * speed, left - 0.3, left + 0.3);
+        Assert.InRange(sound.Skipping.PlaceAt(left * 1000), 11_500, 12_200);   // the end of the recording is heard at the end
+        return Task.CompletedTask;
+    });
+
     [Fact] public void Play_pause_skip_and_speed() => app.Run(async () =>
     {
         using var s = new Session(app);
