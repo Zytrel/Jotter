@@ -99,7 +99,7 @@ class NoteSender(private val context: Context) {
         var failed = false
         for (note in notes) {
             // Recently sent notes are waiting for the ack; do not flood the phone with duplicates.
-            if (!force && now - note.lastSentAt < RESEND_AFTER_MS) continue
+            if (!force && note.waitingForAck(now)) continue
             // Deleted or confirmed since the pass began.
             if (!store.beginSend(note)) continue
             try {
@@ -140,7 +140,6 @@ class NoteSender(private val context: Context) {
     }
 
     companion object {
-        private const val RESEND_AFTER_MS = 2 * 60 * 1000L
         private val passes = Mutex()
         private val gate = PassGate()
 

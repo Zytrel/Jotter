@@ -45,7 +45,9 @@ object TextBatch {
         val lines = mutableListOf<String>()
         for (item in items) {
             val update = TextUpdate.parse(item) ?: continue
-            if (take(update)) lines += "${update.id} ${sha256(item.toByteArray(Charsets.UTF_8))}"
+            // A storage failure is neither a confirmation nor evidence that the note is gone.
+            val taken = try { take(update) } catch (_: java.io.IOException) { continue }
+            if (taken) lines += "${update.id} ${sha256(item.toByteArray(Charsets.UTF_8))}"
             else if (!silent(update.id)) lines += update.id
         }
         return lines.joinToString("\n")

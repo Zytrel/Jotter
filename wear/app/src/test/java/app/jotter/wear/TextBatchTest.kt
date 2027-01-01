@@ -36,6 +36,15 @@ class TextBatchTest {
     }
 
     @Test
+    fun aWriteErrorSendsNeitherAckNorGoneAndTheNextItemStillArrives() {
+        val answer = TextBatch.answer(listOf(a, b), take = {
+            if (it.id == "a") throw java.io.IOException("no space")
+            true
+        }, silent = { false })
+        assertEquals("b ${TextBatch.sha256(b.toByteArray())}", answer)
+    }
+
+    @Test
     fun nothingTakenAndNothingToSayIsAnEmptyAnswer() {
         assertEquals("", TextBatch.answer(listOf("x"), take = { true }, silent = { false }))
     }

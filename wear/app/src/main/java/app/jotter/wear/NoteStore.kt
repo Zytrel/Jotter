@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -15,7 +16,10 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /** A recorded note that has not been acknowledged by the phone yet. */
-data class PendingNote(val header: NoteHeader, val audio: File, val meta: File, val lastSentAt: Long)
+data class PendingNote(val header: NoteHeader, val audio: File, val meta: File, val lastSentAt: Long) {
+    /** A clock correction must not leave the recording waiting for a future send time. */
+    fun waitingForAck(now: Long) = lastSentAt > 0 && now - lastSentAt in 0 until TimeUnit.MINUTES.toMillis(2)
+}
 
 /**
  * A recording that is on the watch. [sent] means the phone confirmed it, so the watch only holds a copy. [title] comes from
@@ -109,7 +113,7 @@ class NoteStore internal constructor(
     fun newId(): String = UUID.randomUUID().toString()
 
     /** Turns a finished recording into a queued note. */
-    fun commit(id: String, recording: File, durationMs: Long) {
+    fun commit(id: String, recording: File, durationMs: Long): Boolean {
         val header = NoteHeader(
             id = id,
             startedAt = OffsetDateTime.now().minus(durationMs, ChronoUnit.MILLIS).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
@@ -117,13 +121,14 @@ class NoteStore internal constructor(
         )
         synchronized(QUEUE) {
             // The sidecar first: audio without one would be taken for a note that was sent long ago.
-            queued(id).writeText(metaJson(header, 0L).toString())
+            write(queued(id), metaJson(header, 0L))
             if (!recording.renameTo(audio(id))) {
                 queued(id).delete()
-                return
+                return false
             }
         }
         refresh()
+        return true
     }
 
     /** Removes a recording that was cancelled or failed. */
@@ -180,7 +185,9 @@ class NoteStore internal constructor(
                 }
                 // An open note stays until the player is closed, then it goes ("drop").
                 if (audio(id).exists()) {
+                    // Keep the queue entry until its replacement is durable. A later ack can retry.
                     runCatching { keep(JSONObject(meta.readText()).put("sentAt", clock()).put("drop", delete)) }
+                        .getOrElse { return }
                 }
                 meta.delete()
             }
@@ -205,7 +212,7 @@ class NoteStore internal constructor(
             if (_sending.value == id) return false
             // A starred recording is protected: the list offers no deletion for it, and none gets through here.
             if (!queued(id).exists() && listedText(id)?.starred == true) return false
-            if (mirrors) noteErasure(id)
+            if (mirrors && runCatching { noteErasure(id) }.isFailure) return false
             // The audio first: should this be cut short, a sidecar alone is harmless.
             remove(id)
         }
@@ -327,11 +334,9 @@ class NoteStore internal constructor(
                 keep(metaJson(NoteHeader(id, update.startedAt, update.durationMs), 0L).put("sentAt", clock()))
             } else if (update.startedAt != null && !queued(id).exists() && !audio(id).exists()) {
                 // Without audio the phone is the only one that knows time and length.
-                runCatching {
-                    val json = JSONObject(kept(id).readText())
-                    if (json.optString("startedAt") != update.startedAt || json.optLong("durationMs") != update.durationMs)
-                        keep(json.put("startedAt", update.startedAt).put("durationMs", update.durationMs))
-                }
+                val json = runCatching { JSONObject(kept(id).readText()) }.getOrNull()
+                if (json != null && (json.optString("startedAt") != update.startedAt || json.optLong("durationMs") != update.durationMs))
+                    keep(json.put("startedAt", update.startedAt).put("durationMs", update.durationMs))
             }
             write(textFile(id), JSONObject().put("title", update.title).put("text", update.text).put("star", update.starred))
             texts.remove(id)
@@ -386,11 +391,14 @@ class NoteStore internal constructor(
 
     /** Earlier versions kept the audio of a sent note without its sidecar. Its time limit starts now. */
     private fun adopt() {
-        fun orphans() = files(".m4a").filter { id(it).let { id -> !queued(id).exists() && !kept(id).exists() } }
-        for (file in synchronized(QUEUE) { orphans() }) {
+        val orphans = synchronized(QUEUE) {
+            val names = names()
+            ids(names, ".m4a").filter { "$it.json" !in names && "$it.sent" !in names }.map(::audio)
+        }
+        for (file in orphans) {
             val length = lengthOf(file)   // reads the file, so not under the lock
             synchronized(QUEUE) {
-                if (file in orphans()) {
+                if (file.isFile && !queued(id).exists() && !kept(id).exists()) {
                     val started = Instant.ofEpochMilli(file.lastModified() - length).atZone(ZoneId.systemDefault()).toOffsetDateTime()
                     val header = NoteHeader(id(file), started.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME), length)
                     runCatching { keep(metaJson(header, 0L).put("sentAt", clock())) }
@@ -486,16 +494,20 @@ class NoteStore internal constructor(
         val id = json.getString("id")
         // Forgotten first: whatever happens to the file, it is read again rather than believed.
         sents.remove(id)
-        if (write(kept(id), json)) sents[id] = sentMeta(json)
+        write(kept(id), json)
+        sents[id] = sentMeta(json)
     }
 
-    /** Written beside [target] and renamed over it, so that it is never left half written. False: [target] is as it was. */
-    private fun write(target: File, json: JSONObject): Boolean {
+    /** Report a refused rename just like a failed write. The phone must only get an ack after both succeed. */
+    private fun write(target: File, json: JSONObject) {
         val next = File(dir, target.name + ".tmp")
-        next.writeText(json.toString())
-        if (next.renameTo(target)) return true
-        next.delete()
-        return false
+        try {
+            next.writeText(json.toString())
+            if (!next.renameTo(target)) throw IOException("Cannot replace ${target.name}")
+        } catch (e: IOException) {
+            if (next.isFile) next.delete()
+            throw e
+        }
     }
 
     private fun watchNote(

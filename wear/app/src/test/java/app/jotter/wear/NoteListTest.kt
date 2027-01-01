@@ -34,6 +34,47 @@ class NoteListTest {
     }
 
     @Test
+    fun aRefusedRecordingMoveIsNotReportedAsQueued() {
+        val recording = store.newRecordingFile("a").apply { writeText("audio") }
+        assertTrue(File(dir, "a.m4a").mkdir())
+        assertFalse(store.commit("a", recording, 1000))
+        assertEquals("audio", recording.readText())
+        assertFalse(File(dir, "a.json").exists())
+    }
+
+    @Test
+    fun aFailedConfirmationWriteKeepsTheRecordingQueuedUntilTheNextAck() {
+        record("a")
+        val blocked = File(dir, "a.sent.tmp").apply { mkdir() }
+        store.acknowledge("a")
+        assertEquals("a", store.pending().single().header.id)
+        assertTrue(blocked.delete())
+        store.acknowledge("a")
+        assertTrue(store.notes.value.single().sent)
+    }
+
+    @Test
+    fun anUnwritableErasureKeepsTheWatchCopy() {
+        fullSync = true
+        record("a")
+        store.acknowledge("a")
+        assertTrue(File(dir, "a.gone.tmp").mkdir())
+        assertFalse(store.delete("a"))
+        assertTrue(store.notes.value.single().hasAudio)
+        assertTrue(File(dir, "a.m4a").isFile)
+    }
+
+    @Test
+    fun aClockCorrectionDoesNotBlockResending() {
+        record("a")
+        store.markSent(store.pending().single())
+        val note = store.pending().single()
+        assertTrue(note.waitingForAck(now))
+        assertFalse(note.waitingForAck(now + 120_000L))
+        assertFalse(note.waitingForAck(now - 3600_000L))
+    }
+
+    @Test
     fun aConfirmedNoteStaysAsSentWhenDeleteAfterSyncIsOff() {
         record("a")
         assertFalse(store.notes.value.single().sent)
