@@ -134,7 +134,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             var looked = false   // Drive was synced a moment ago and nothing was changed since
             if (settings.cloud.offScreen) {
                 val pipeline = Pipeline(app, settings, SecretStore(app))
-                val silent = SilentNotes(app).apply { keepOnly(notes) }
+                val silent = store.silent.apply { keepOnly(notes) }
                 // What is transcribed on the phone waits for the open app; without its key a recording waits, and shows as not processed.
                 fun open() = notes.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && it !in silent && pipeline.canRun(it, cloudOnly = true) }
                 var pending = open()

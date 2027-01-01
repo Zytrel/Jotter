@@ -2,9 +2,39 @@ package app.jotter.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 class NoteTransferTest {
     private val transfer = NoteTransfer(setOf("m4a", "wav"))
+
+    @Test fun onlyOurOwnInterruptedWritesAreRecovered() {
+        val mark = "ABCDEF0123456789"
+        for (name in listOf("Trip.v2.m4a", "Trip.TXT")) {
+            assertEquals(name to mark, transfer.interrupted(transfer.sidecar(name, mark + "FFFF")))
+        }
+        assertNull(transfer.interrupted("Trip.m4a.not-a-valid-hash.part"))
+        assertNull(transfer.interrupted("Trip.zip.$mark.part"))
+        assertNull(transfer.interrupted("Trip.txt.$mark"))
+        assertEquals("Trip.v2", transfer.reservedBase("Trip.v2.TXT"))
+        assertNull(transfer.reservedBase("Trip.zip"))
+    }
+
+    @Test fun refusedDeletionStopsBeforeTheTranscriptAndReportsEitherFailure() {
+        val attempted = mutableListOf<String>()
+        fun delete(refused: String) = transfer.deletePair("Trip", "Trip.m4a", "Trip.txt") {
+            attempted += it
+            it != refused
+        }
+        assertFailsWith<IllegalStateException> { delete("Trip.m4a") }
+        assertEquals(listOf("Trip.m4a"), attempted)
+        attempted.clear()
+        assertFailsWith<IllegalStateException> { delete("Trip.txt") }
+        assertEquals(listOf("Trip.m4a", "Trip.txt"), attempted)
+        attempted.clear()
+        delete("")
+        assertEquals(listOf("Trip.m4a", "Trip.txt"), attempted)
+    }
     private val source = listOf("Trip.m4a", "trip.txt", "Other.wav", "unrelated.txt")
 
     private fun plan(target: List<String>, inside: Boolean, same: (String) -> Boolean): Pair<List<List<String>>, List<String>> {

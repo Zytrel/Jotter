@@ -27,6 +27,8 @@ class AudioWorkTest {
         assertNotEquals(first.key("one.m4a"), first.key("two.m4a"))
         assertNotEquals(first.key("one.m4a"), other.key("one.m4a"))
         assertNotEquals(first.stamp("one.m4a", 0, 0), other.stamp("one.m4a", 0, 0))
+        assertNotEquals(first.stamp("one.m4a", 100, 0), first.stamp("one.m4a", 200, 0))
+        assertFalse(other.owns(first.stamp("one.m4a", 100, 0)))
     }
 
     @Test fun a_folder_knows_its_own_keys_also_beside_a_folder_inside_it() {

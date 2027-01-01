@@ -2,9 +2,30 @@ package app.jotter.core
 
 /** Audio and text are paired by stem, ignoring case. Reserve or reject that stem as a whole. */
 class NoteTransfer(private val audioExtensions: Set<String>) {
+    /** A provider may refuse deletion without throwing. Never discard the text when the recording is still there. */
+    fun <T : Any> deletePair(base: String, audio: T, text: T?, remove: (T) -> Boolean) {
+        check(remove(audio)) { "Cannot remove recording $base" }
+        if (text != null) check(remove(text)) { "Cannot remove $base.txt" }
+    }
+
     private fun stem(name: String) = name.substringBeforeLast('.').lowercase()
     private fun audio(name: String) = name.substringAfterLast('.', "").lowercase() in audioExtensions
     private fun part(name: String) = audio(name) || name.endsWith(".txt", true)
+
+    /** A shared folder can contain unrelated partial downloads. Only recover our own audio and transcript writes. */
+    fun sidecar(name: String, digest: String) = "$name.${digest.take(16)}.part"
+
+    fun interrupted(name: String): Pair<String, String>? {
+        if (!name.endsWith(".part")) return null
+        val stem = name.removeSuffix(".part")
+        val target = stem.substringBeforeLast('.', "")
+        val mark = stem.substringAfterLast('.')
+        if (!part(target) || mark.length != 16 || mark.any { it !in "0123456789abcdefABCDEF" }) return null
+        return target to mark
+    }
+
+    /** A transcript can arrive first, before its recording becomes visible in the list. */
+    fun reservedBase(name: String): String? = if (part(name)) name.substringBeforeLast('.') else null
 
     /** A move into app storage keeps the original names. Leave a conflicting note entirely in the source.
      * A verified partial copy can be completed. Unrelated text in the root stays where it is.
