@@ -48,11 +48,21 @@ data class OwedTitle(val why: Why, val refusals: Int = 0, val message: String = 
     }
 }
 
+/** How the service that writes titles did in a run. */
+interface TitleService {
+    /** The service cannot be used in this run (any more). */
+    val stopped: Boolean
+    /** Why the service could not be used; null when it was not asked or answered. */
+    val failure: CloudFailure?
+    /** The service answered at least once. */
+    val answered: Boolean
+}
+
 /**
  * Titles from a service for the recordings of one run. [client] is null while the service is not set up. Once it cannot be used,
  * the others of the run are not tried: each would wait for the same failure.
  */
-class CloudTitles(client: () -> ApiClient?) {
+class CloudTitles(client: () -> ApiClient?) : TitleService {
     sealed interface Answer {
         data class Title(val text: String) : Answer
         /** The model answered, but nothing that can be a title: the plain one stays. */
@@ -64,15 +74,12 @@ class CloudTitles(client: () -> ApiClient?) {
     private val client by lazy(client)
     private var stop: OwedTitle? = null
 
-    /** The service cannot be used in this run (any more). */
-    val stopped get() = stop != null || client == null
+    override val stopped get() = stop != null || client == null
 
-    /** Why the service could not be used; null when it was not asked or answered. */
-    var failure: CloudFailure? = null
+    override var failure: CloudFailure? = null
         private set
 
-    /** The service answered at least once. */
-    var answered = false
+    override var answered = false
         private set
 
     /**
