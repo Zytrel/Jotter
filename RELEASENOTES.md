@@ -6,6 +6,12 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
+## 1.3.1-Alpha1 (2027-01-01)
+
+### Fixed
+
+- Android: a new recording made while the app is in the background no longer goes to Drive unfinished when an older one still waits for its title.
+
 ## 1.3.0-Alpha2 (2027-01-01)
 
 ### New

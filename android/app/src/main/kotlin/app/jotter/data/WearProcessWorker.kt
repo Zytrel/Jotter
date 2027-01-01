@@ -131,36 +131,41 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             // A recording that is stored while this run is busy gets a run of its own right after it.
             val scope = RunScope(notes.map { it.baseName })
 
-            var looked = false   // Drive was synced a moment ago and nothing was changed since
+            var looked = false   // Drive was synced in this run
+            var worked = false   // something was done here since: it has to go up
+            var offline = false   // a run that waits for the network syncs too
             if (settings.cloud.offScreen) {
                 val pipeline = Pipeline(app, settings, SecretStore(app))
                 val silent = store.silent.apply { keepOnly(notes) }
                 // What is transcribed on the phone waits for the open app; without its key a recording waits, and shows as not processed.
                 fun open() = notes.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && it !in silent && pipeline.canRun(it, cloudOnly = true) }
                 var pending = open()
-                // Transcribed before, but the service could not write the title then.
+                // Transcribed before, but the service could not write the title then. Not those of this run: it has just asked for them.
                 var untitled = pipeline.owedTitles(store, leave)
-                if ((pending + untitled).isNotEmpty() && Connectivity.isOnline(app) && drive.enabled && drive.known().let { known -> (pending + untitled).any { it.fileName in known } }) {
-                    // A recording that went to Drive unfinished (the service was away then) may have got its title and transcript from
-                    // another device meanwhile: look there first, so it is neither transcribed a second time nor left with two names.
+                // A recording that went to Drive unfinished (the service was away then) may have got its title and transcript from
+                // another device meanwhile: look there before it is its turn, so it is neither transcribed a second time nor left
+                // with two names. Not for a title while new recordings wait: this sync would send those up as they were recorded.
+                suspend fun lookAtDrive(next: List<Note>): Boolean {
+                    if (looked || next.isEmpty() || !drive.enabled || !Connectivity.isOnline(app)) return false
+                    if (drive.known().let { known -> next.none { it.fileName in known } }) return false
                     drive.sync(store, settings.trash, settings.keepsOriginalsInDrive)
                     looked = true
                     notes = store.list()
                     silent.keepOnly(notes)
-                    pending = open()
-                    untitled = pipeline.owedTitles(store, leave)
+                    // Those that were recorded meanwhile asked for that run themselves; those the sync just brought did not.
+                    if (notes.any { !scope.covers(it.baseName, it.named) }) enqueue(app)
+                    return true
                 }
-                // Those that were recorded meanwhile asked for that run themselves; those the sync just brought did not.
-                if (notes.any { !scope.covers(it.baseName, it.named) }) enqueue(app)
+                if (lookAtDrive(pending)) pending = open()
                 if ((pending + untitled).isNotEmpty() && !Connectivity.isOnline(app)) {
                     // That run syncs with Drive too, so the recordings go up finished. A sync now would fail just the same.
                     retryLater(app, CloudFailure.Offline, fromRetry = isRetry)
                     pending = emptyList()
                     untitled = emptyList()
-                    looked = true
+                    offline = true
                 }
                 if ((pending + untitled).isNotEmpty()) {
-                    looked = false   // whatever the processing gets done goes up below
+                    worked = pending.isNotEmpty()
                     var failure: CloudFailure? = null
                     val outage = OutageWatch()
                     var changed = false   // a recording got new audio meanwhile: it gets its transcript in the next run
@@ -182,6 +187,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                         if (why?.passes == true) failure = why
                         if (!pipeline.onPhone && outage.endsRun(why)) break   // the service cannot be reached: the others wait for the retry
                     } }
+                    if (!pipeline.titles.stopped) lookAtDrive(untitled)   // one that is gone or has its title now is left out by itself
                     for (note in untitled) {
                         if (pipeline.titles.stopped) break
                         val named = try { pipeline.giveTitle(store, note) } catch (e: Exception) {
@@ -190,6 +196,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                         } ?: continue
                         if (named.oldBase != named.newBase) unread.rename(named.oldBase, named.newBase)
                         cloudWorks(app)
+                        worked = true
                     }
                     if (failure == null) failure = pipeline.titles.failure?.takeIf { it.passes }
                     failure?.let { retryLater(app, it, fromRetry = isRetry) }
@@ -198,7 +205,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                 }
             }
 
-            if (drive.enabled && !looked) {
+            if (drive.enabled && !offline && (!looked || worked)) {
                 val report = drive.sync(store, settings.trash, settings.keepsOriginalsInDrive)
                 // A new recording may be among what the sync brought: it gets a run of its own.
                 if ((report?.downloaded ?: 0) > 0 && settings.cloud.offScreen) enqueue(app)
