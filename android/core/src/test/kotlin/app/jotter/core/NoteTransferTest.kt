@@ -22,14 +22,17 @@ class NoteTransferTest {
 
     @Test fun refusedDeletionStopsBeforeTheTranscriptAndReportsEitherFailure() {
         val attempted = mutableListOf<String>()
-        fun delete(refused: String) = transfer.deletePair("Trip", "Trip.m4a", "Trip.txt") {
+        var gone = 0
+        fun delete(refused: String) = transfer.deletePair("Trip", "Trip.m4a", "Trip.txt", {
             attempted += it
             it != refused
-        }
+        }) { gone++ }
         assertFailsWith<IllegalStateException> { delete("Trip.m4a") }
         assertEquals(listOf("Trip.m4a"), attempted)
+        assertEquals(0, gone)
         attempted.clear()
         assertFailsWith<IllegalStateException> { delete("Trip.txt") }
+        assertEquals(1, gone)   // what follows the recording must hear of it although the text stayed
         assertEquals(listOf("Trip.m4a", "Trip.txt"), attempted)
         attempted.clear()
         delete("")

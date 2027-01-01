@@ -123,7 +123,7 @@ class VoiceRecorder(
         } finally {
             r.release()
         }
-        // A storage failure after a successful stop leaves the recorded file intact.
+        // A storage failure after a successful stop leaves the recorded file, NoteStore.tidy queues it later.
         return try { store.commit(noteId, target, duration) } catch (_: java.io.IOException) { false }
     }
 

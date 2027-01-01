@@ -360,6 +360,7 @@ public static class Strings
         ["ApiRemoveKey"] = ("Remove key", "Schlüssel entfernen"),
         ["ApiFallbackNote"] = ("Keys are stored encrypted for your Windows user and never written to the log. Only https endpoints are allowed (http only for localhost). If an API call fails, Jotter uses the local model and shows a warning.", "Schlüssel werden verschlüsselt für deinen Windows-Benutzer gespeichert und nie ins Log geschrieben. Nur https-Endpunkte sind erlaubt (http nur für localhost). Schlägt ein API-Aufruf fehl, nutzt Jotter das lokale Modell und zeigt eine Warnung."),
         ["ApiConfirm"] = ("Your audio or transcript text will be sent to the API provider you entered. Switch the API backend on?", "Dein Audio bzw. Transkripttext wird an den eingetragenen API-Anbieter gesendet. API-Backend einschalten?"),
+        ["NoteChanged"] = ("The note was changed meanwhile and stays as it is.", "Die Notiz wurde inzwischen geändert und bleibt, wie sie ist."),
         ["RetranscribeFailed"] = ("Re-transcribe failed: {0}", "Retranskribieren fehlgeschlagen: {0}"),
         ["DoneWithWarnings"] = ("Finished. Warning: {0}", "Fertig. Warnung: {0}"),
         ["OpenLogLink"] = ("Open log", "Log öffnen"),

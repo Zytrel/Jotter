@@ -130,7 +130,7 @@ object NoteNaming {
     fun sanitizeTitle(title: String): String {
         val bad = "<>:\"/\\|?*"
         val sb = StringBuilder()
-        for (ch in title.trim()) sb.append(if (ch < ' ' || ch in bad) ' ' else ch)
+        for (ch in title.trim()) sb.append(if (ch < ' ' || ch == '\u007f' || ch in bad) ' ' else ch)
         var s = sb.toString().replace(Regex("""\s+"""), " ").trim().trimEnd('.')
         if (s.length > 70) s = s.take(if (s[69].isHighSurrogate()) 69 else 70).trimEnd()
         return if (s.isEmpty()) "Note" else s

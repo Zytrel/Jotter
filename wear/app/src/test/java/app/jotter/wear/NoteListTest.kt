@@ -45,6 +45,22 @@ class NoteListTest {
     }
 
     @Test
+    fun aFinishedRecordingThatCouldNotBeQueuedIsQueuedLater() {
+        val recording = store.newRecordingFile("a").apply { writeText("audio"); setLastModified(now) }
+        val blocked = File(dir, "a.json.tmp").apply { mkdir() }
+        assertTrue(runCatching { store.commit("a", recording, 1000) }.isFailure)
+        store.tidy()
+        assertTrue(store.pending().isEmpty())   // the recorder may be queueing it right now
+        assertTrue(blocked.delete())
+        now += 2 * 60_000L
+        store.tidy()
+        val note = store.pending().single()
+        assertEquals("audio", note.audio.readText())
+        assertEquals(now - 2 * 60_000L - 5_000L, java.time.OffsetDateTime.parse(note.header.startedAt).toInstant().toEpochMilli())
+        assertFalse(recording.exists())
+    }
+
+    @Test
     fun aRepeatedIdCannotReplaceAQueuedRecording() {
         record("a")
         val second = store.newRecordingFile("a").apply { writeText("other") }

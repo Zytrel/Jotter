@@ -90,6 +90,7 @@
   ],
   "sanitizeTitle": [
     { "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ud83d\udcdd", "expect": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "why": "never split a surrogate pair at the filename limit" },
+    { "title": "Call\u007fhome", "expect": "Call home", "why": "Android replaces it in a file name, Windows does not: the two would not agree on the name" },
     { "title": "Call\u0000home", "expect": "Call home", "why": "file names cannot contain control characters" },
     { "title": "A/B:", "expect": "A B" },
     { "title": "a:b/c.", "expect": "a b c" },

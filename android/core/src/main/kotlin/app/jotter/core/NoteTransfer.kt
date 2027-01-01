@@ -2,9 +2,10 @@ package app.jotter.core
 
 /** Audio and text are paired by stem, ignoring case. Reserve or reject that stem as a whole. */
 class NoteTransfer(private val audioExtensions: Set<String>) {
-    /** A provider may refuse deletion without throwing. Never discard the text when the recording is still there. */
-    fun <T : Any> deletePair(base: String, audio: T, text: T?, remove: (T) -> Boolean) {
+    /** A provider may refuse deletion without throwing. Never discard the text when the recording is still there. [gone]: the recording is. */
+    fun <T : Any> deletePair(base: String, audio: T, text: T?, remove: (T) -> Boolean, gone: () -> Unit = {}) {
         check(remove(audio)) { "Cannot remove recording $base" }
+        gone()
         if (text != null) check(remove(text)) { "Cannot remove $base.txt" }
     }
 

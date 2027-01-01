@@ -108,15 +108,15 @@ class NoteStore internal constructor(
     private fun erasure(id: String) = File(dir, "$id.gone")
 
     /** A new, empty file to record into. */
-    fun newRecordingFile(id: String): File = File(dir, "$id.m4a.part")
+    fun newRecordingFile(id: String): File = File(dir, id + RECORDING)
 
     fun newId(): String = UUID.randomUUID().toString()
 
     /** Turns a finished recording into a queued note. */
-    fun commit(id: String, recording: File, durationMs: Long): Boolean {
+    fun commit(id: String, recording: File, durationMs: Long, endedAt: Instant = Instant.now()): Boolean {
         val header = NoteHeader(
             id = id,
-            startedAt = OffsetDateTime.now().minus(durationMs, ChronoUnit.MILLIS).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
+            startedAt = endedAt.atZone(ZoneId.systemDefault()).toOffsetDateTime().minus(durationMs, ChronoUnit.MILLIS).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
             durationMs = durationMs,
         )
         synchronized(QUEUE) {
@@ -387,8 +387,23 @@ class NoteStore internal constructor(
             val names = names()
             ids(names, ".text").filter { "$it.json" !in names && "$it.sent" !in names }.forEach { dropText(it) }
         }
+        recover()
         adopt()
         clearSent()
+    }
+
+    /**
+     * A finished recording that could not be queued (no space left for its sidecar) is still there under its recording name:
+     * it is queued now. One that is being recorded, or was cut off with the app, has no length yet and is left alone. The
+     * recorder itself queues one that ended a moment ago.
+     */
+    private fun recover() {
+        for (file in files(RECORDING)) {
+            val ended = file.lastModified()
+            if (clock() - ended in 0 until TimeUnit.MINUTES.toMillis(1)) continue
+            val length = lengthOf(file)
+            if (length > 0L) runCatching { commit(file.name.removeSuffix(RECORDING), file, length, Instant.ofEpochMilli(ended)) }
+        }
     }
 
     /** Earlier versions kept the audio of a sent note without its sidecar. Its time limit starts now. */
@@ -538,6 +553,9 @@ class NoteStore internal constructor(
         private val QUEUE = Any()
 
         private const val ERASURE_KEPT_DAYS = 30L
+
+        /** The ending of a recording that is not queued yet. */
+        private const val RECORDING = ".m4a.part"
 
         private val REFRESHER by lazy {
             java.util.concurrent.Executors.newSingleThreadScheduledExecutor { run -> Thread(run, "notes-refresh").apply { isDaemon = true } }

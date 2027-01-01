@@ -222,8 +222,8 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     /** Deletes the recording for good; the copy a watch kept goes too. */
     fun delete(note: Note) {
-        transfer.deletePair(note.baseName, note.audio, note.transcript) { it.delete() }
-        WatchCopies(context).deleted(treeUri, note.fileName)
+        // The watch copy goes with the recording, also when the transcript then refuses to.
+        transfer.deletePair(note.baseName, note.audio, note.transcript, ::removed) { WatchCopies(context).deleted(treeUri, note.fileName) }
     }
 
     // --- Recently deleted ---
@@ -348,7 +348,15 @@ class NoteStore(private val context: Context, val treeUri: String) {
     }
 
     fun deleteForever(item: TrashItem) {
-        transfer.deletePair(item.baseName, item.audio, item.transcript) { it.delete() }
+        transfer.deletePair(item.baseName, item.audio, item.transcript, ::removed)
+    }
+
+    /** A file that is gone already (removed by another app or a sync) counts: nothing is left to protect then. */
+    private fun removed(file: DocumentFile) = file.delete() || !file.exists()
+
+    /** Deletes every item for good. One that cannot be deleted does not keep the others; it is reported at the end. */
+    fun emptyTrash() {
+        listTrash().mapNotNull { runCatching { deleteForever(it) }.exceptionOrNull() }.firstOrNull()?.let { throw it }
     }
 
     /** Removes items older than [days] that are not starred ([keep] gets the name without extension); returns how many. */
@@ -356,7 +364,9 @@ class NoteStore(private val context: Context, val treeUri: String) {
         val cutoff = nowMillis - days * 24L * 60 * 60 * 1000
         var removed = 0
         for (item in listTrash()) {
-            if (item.deletedAt in 1 until cutoff && !keep(item.baseName)) { deleteForever(item); removed++ }
+            if (item.deletedAt !in 1 until cutoff || keep(item.baseName)) continue
+            runCatching { deleteForever(item) }.onSuccess { removed++ }
+                .onFailure { android.util.Log.w("Jotter", "Recently deleted: ${it.message}") }   // the others still go
         }
         return removed
     }
@@ -423,6 +433,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
     fun replaceAudio(note: Note, source: java.io.File, previous: java.io.File? = null) {
         val now = current(note)?.takeIf { note.version.sameAudio(it.version) } ?: error("${note.fileName} changed or is gone")
         put(now.fileName, source, now.audio, previous)
+        recentWrites.completed(AudioWork(treeUri).key(now.fileName), source.length(), System.currentTimeMillis())
     }
 
     /**
@@ -473,7 +484,8 @@ class NoteStore(private val context: Context, val treeUri: String) {
             try {
                 val mime = if (name.endsWith(".txt", true)) "text/plain" else "application/octet-stream"
                 val target = existing ?: dir.createFile(mime, name) ?: run { side?.delete(); error("Cannot create $name") }
-                if (existing == null && target.name != name) {
+                // No answer about the name is no proof of another one.
+                if (existing == null && target.name.let { it != null && it != name }) {
                     side?.delete()
                     target.delete()
                     error("Name already taken: $name")

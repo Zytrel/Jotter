@@ -1123,15 +1123,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     runCatching {
                         val files = store()?.takeIf { it.treeUri == folder } ?: return@runCatching null
                         synchronized(NoteStore.NAMING) {
-                            val current = files.current(note)?.takeIf { it.baseName == key && note.version.sameAudio(it.version) }
-                                ?: error("Recording changed or removed")
+                            // The edit belongs to the note, whatever happened to its name or its audio since the list was read.
+                            val current = files.current(note) ?: error("Recording removed")
+                            val name = current.baseName
                             val before = files.transcriptBytes(current.transcript)
                             check(current.transcript == null || before != null) { "Cannot read transcript" }
-                            files.writeTranscript(key, current.transcript, text).also {
+                            files.writeTranscript(name, current.transcript, text).also {
                                 if (before != null) {
                                     app.jotter.data.Timings.move(getApplication(), String(before, Charsets.UTF_8), text)
                                     TranscriptSources(getApplication()).move(
-                                        TranscriptSources.key(key, before), TranscriptSources.key(key, text.toByteArray(Charsets.UTF_8)))
+                                        TranscriptSources.key(name, before), TranscriptSources.key(name, text.toByteArray(Charsets.UTF_8)))
                                 }
                             }
                         }
@@ -1527,7 +1528,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun restore(item: TrashItem) = trashAction(R.string.error_trash_restore) { it.restore(item) }
     fun deleteForever(item: TrashItem) = trashAction(R.string.error_trash_delete) { it.deleteForever(item) }
-    fun emptyTrash() = trashAction(R.string.error_trash_empty) { store -> store.listTrash().forEach { store.deleteForever(it) } }
+    fun emptyTrash() = trashAction(R.string.error_trash_empty) { it.emptyTrash() }
 
     private fun trashAction(error: Int, action: (NoteStore) -> Unit) {
         val store = store() ?: return

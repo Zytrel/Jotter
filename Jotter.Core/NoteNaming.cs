@@ -167,7 +167,7 @@ public static class NoteNaming
     {
         var sb = new StringBuilder();
         const string bad = "<>:\"/\\|?*";
-        foreach (var ch in title.Trim()) sb.Append(ch < ' ' || bad.Contains(ch) ? ' ' : ch);
+        foreach (var ch in title.Trim()) sb.Append(ch < ' ' || ch == '\u007f' || bad.Contains(ch) ? ' ' : ch);
         var s = Regex.Replace(sb.ToString(), @"\s+", " ").Trim().TrimEnd('.');
         if (s.Length > 70) s = s[..(char.IsHighSurrogate(s[69]) ? 69 : 70)].TrimEnd();
         return s.Length == 0 ? "Note" : s;
