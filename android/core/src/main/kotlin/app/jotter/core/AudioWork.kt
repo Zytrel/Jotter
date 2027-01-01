@@ -14,6 +14,23 @@ class AudioWork(folder: String) {
 
     fun stamp(file: String, size: Long, modified: Long) = "${key(file)}|$size|$modified"
 
+    /** A verified write may skip the settling delay, but only in its own folder and only for that short interval. */
+    class RecentWrites(private val settleMs: Long) {
+        private data class Write(val size: Long, val at: Long)
+        private val writes = mutableMapOf<String, Write>()
+
+        @Synchronized fun completed(key: String, size: Long, now: Long) {
+            writes.entries.removeAll { now - it.value.at !in 0..settleMs }
+            writes[key] = Write(size, now)
+        }
+
+        @Synchronized fun settling(key: String, size: Long, modified: Long, now: Long): Boolean {
+            if (now - modified !in 0..settleMs) return false
+            val write = writes[key] ?: return true
+            return now - write.at !in 0..settleMs || modified > write.at || size != write.size
+        }
+    }
+
     /** A listing must not prune a different folder. Old size/time-only flags have no safe file association. */
     fun obsolete(saved: Map<String, *>, files: Sequence<String>): Set<String> {
         val gone = saved.filter { (key, value) -> owns(key) || value is Boolean }.keys.toMutableSet()

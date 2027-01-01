@@ -201,6 +201,51 @@ public class ProcessorTests : IDisposable
         Assert.Equal("Two", File.ReadAllText(txt));
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task An_orphan_must_still_be_the_same_orphan_before_it_gets_a_title(bool audioArrives)
+    {
+        var txt = Path.Combine(dir, "Recording.txt");
+        File.WriteAllText(txt, "One");
+        var proc = new NoteProcessor(new FakeAudio(), new FakeTranscriber(""), new SlowTitle(() =>
+        {
+            if (audioArrives) Make("Recording.wav"); else File.WriteAllText(txt, "Two");
+        }));
+        await Assert.ThrowsAsync<NoteInUseException>(() => proc.RetitleTranscriptAsync(txt));
+        Assert.Equal(audioArrives ? "One" : "Two", File.ReadAllText(txt));
+    }
+
+    [Fact] public async Task A_waiting_transcription_does_not_replace_an_edit_even_with_the_same_timestamp_and_size()
+    {
+        var path = Make("Recording.m4a");
+        var txt = Path.ChangeExtension(path, ".txt");
+        File.WriteAllText(txt, "One");
+        var stamp = File.GetLastWriteTimeUtc(txt);
+        var proc = new NoteProcessor(new FakeAudio(), new FakeTranscriber("A long enough sentence."), new HeuristicTitleGenerator());
+        var heard = await proc.HearAsync(path);
+        var cache = Path.Combine(dir, "heard.json");
+        new HeardStore(cache).Add(heard);
+        var waiting = Assert.IsType<NoteProcessor.Heard>(new HeardStore(cache).Find(path));
+        File.WriteAllText(txt, "Two");
+        File.SetLastWriteTimeUtc(txt, stamp);
+        await Assert.ThrowsAsync<NoteInUseException>(() => proc.FinishAsync(waiting));
+        Assert.True(File.Exists(path));
+        Assert.Equal("Two", File.ReadAllText(txt));
+        Assert.Null(new HeardStore(cache).Find(path));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Reprocessing_keeps_a_transcript_that_arrived_meanwhile(bool rename)
+    {
+        var path = Make("2026-12-03 0505 - Test.m4a");
+        var txt = Path.ChangeExtension(path, ".txt");
+        var proc = new NoteProcessor(new FakeAudio(), new FakeTranscriber("A long enough sentence."), new HeuristicTitleGenerator());
+        bool Allow() { File.WriteAllText(txt, "New"); return true; }
+        if (rename) await Assert.ThrowsAsync<NoteInUseException>(() => proc.RetranscribeAndRenameAsync(path, mayReplace: Allow));
+        else await Assert.ThrowsAsync<NoteInUseException>(() => proc.RetranscribeAsync(path, mayReplace: Allow));
+        Assert.True(File.Exists(path));
+        Assert.Equal("New", File.ReadAllText(txt));
+    }
+
     [Fact] public void Transcripts_without_recording_are_found_as_orphans()
     {
         Make("2026-12-03 0505 - A.m4a");

@@ -146,6 +146,8 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         ct.ThrowIfCancellationRequested();
         var folder = Path.GetDirectoryName(txtPath)!;
         var oldName = Path.GetFileNameWithoutExtension(txtPath);
+        // A sync may have supplied the recording, or edited the text while the model was working.
+        if (NoteFiles.FindAudio(folder, oldName) != null || File.ReadAllText(txtPath) != text) throw new NoteInUseException();
         var others = Directory.EnumerateFiles(folder).Select(Path.GetFileNameWithoutExtension).OfType<string>()
             .Where(n => !FileNames.Same(n, oldName));
         var name = NoteNaming.RenamedFor(oldName, title, others, File.GetCreationTime(txtPath), File.GetLastWriteTime(txtPath));
@@ -177,6 +179,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     {
         /// <summary>What made the transcript (see <see cref="HeardWith"/>).</summary>
         public string? Source { get; init; }
+        public string? PreviousTranscript { get; init; }
     }
 
     /// <summary>
@@ -187,6 +190,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     public async Task<Heard> HearAsync(string path, CancellationToken ct = default)
     {
         static string Switch(bool on) => on ? "on" : "off";
+        var previous = TranscriptDigest(path);
         Log.Info($"Processing {path} (de-click {Switch(audio.Declick)}, remove noise {Switch(audio.Denoise)}, normalize {Switch(Normalize)}, trim {Switch(Trim)})");
         // The audio edits (de-click, noise, normalize, trim) come first, so the transcript is made from the final audio. The edit
         // keeps a receipt of what was done, so a run that is stopped later does not edit the same recording twice.
@@ -211,6 +215,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         if (IsNoSpeech(path, text))
         {
             EnsureUnchanged(path, before);   // a file that is still being written may only look silent so far
+            CheckTranscript(path, previous);
             if (Stars?.IsStarred(Path.GetFileNameWithoutExtension(path)) == true) throw new NoSpeechException("No speech found; the recording is starred and was kept.");
             if (backupPath == null) backup?.Backup(path);
             Log.Info("No speech, moving to the recycle bin: " + path);
@@ -219,7 +224,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
             if (File.Exists(silentTxt) && !Extensions.Any(x => File.Exists(Path.ChangeExtension(path, x)))) Trash.Remove(silentTxt);
             return new(path, text, before, backupPath, new(null, true));
         }
-        return new(path, text, before, backupPath, null) { Source = HeardWith?.Invoke() };
+        return new(path, text, before, backupPath, null) { Source = HeardWith?.Invoke(), PreviousTranscript = previous };
     }
 
     /// <summary>The second half of <see cref="ProcessAsync"/>, all the text model has to do, and the commit: correction, title, new name, transcript.</summary>
@@ -245,6 +250,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         var name = NoteNaming.RenamedFor(oldName, title, existing, File.GetCreationTime(path), File.GetLastWriteTime(path));
 
         var newPath = Path.Combine(folder, name + Path.GetExtension(path));
+        CheckTranscript(path, heard.PreviousTranscript);
         File.Move(path, newPath);
         try { AtomicFile.WriteAllText(Path.Combine(folder, name + ".txt"), text); }
         catch (Exception ex)
@@ -321,6 +327,20 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
 
     static (long Length, DateTime Written) Stamp(string path) { var f = new FileInfo(path); return (f.Length, f.LastWriteTimeUtc); }
 
+    // Audio timestamps cannot tell us whether a transcript was edited, added or removed during transcription.
+    internal static string? TranscriptDigest(string audioPath)
+    {
+        var path = Path.ChangeExtension(audioPath, ".txt");
+        if (!File.Exists(path)) return null;
+        using var input = File.OpenRead(path);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(input));
+    }
+
+    static void CheckTranscript(string audioPath, string? previous)
+    {
+        if (TranscriptDigest(audioPath) != previous) throw new NoteInUseException();
+    }
+
     /// <summary>
     /// Recordings are often still being written or synced when they show up. If the file changed while it was transcribed,
     /// nothing is deleted or renamed; the error leaves it queued, so the next scan (or Retry) processes the complete file.
@@ -341,6 +361,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     public async Task<string> RetranscribeAsync(string audioPath, CancellationToken ct = default, Func<bool>? mayReplace = null, Func<string, bool>? accept = null)
     {
         Log.Info($"Re-transcribing {audioPath}");
+        var previous = TranscriptDigest(audioPath);
         report?.Invoke(new ProgressInfo(ProgressKind.Transcribing));
         var before = Stamp(audioPath);
         var text = await ListenAsync(audioPath, ct);
@@ -352,6 +373,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
         ct.ThrowIfCancellationRequested();   // the old transcript stays untouched when cancelled
         EnsureUnchanged(audioPath, before);   // never keep a transcript of a recording that is still being synced
         if (mayReplace?.Invoke() == false) throw new NoteInUseException();
+        CheckTranscript(audioPath, previous);
         AtomicFile.WriteAllText(Path.ChangeExtension(audioPath, ".txt"), text);
         TranscriptWritten?.Invoke(Path.ChangeExtension(audioPath, ".txt"), false);
         return text;
@@ -370,6 +392,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
     public async Task<RetranscribeResult> RetranscribeAndRenameAsync(string audioPath, CancellationToken ct = default, Func<bool>? mayReplace = null, bool addMissingEdits = false)
     {
         Log.Info($"Re-transcribing and renaming {audioPath}");
+        var previous = TranscriptDigest(audioPath);
         if (addMissingEdits && (Normalize || Trim || audio.Declick || audio.Denoise))
         {
             await EnsureStableAsync(audioPath, ct);   // never replace a recording that is still being synced
@@ -396,6 +419,7 @@ public class NoteProcessor(IAudioTools audio, ITranscriber transcriber, ITitleGe
             .Where(n => !FileNames.Same(n, oldName));
         var name = NoteNaming.RenamedFor(oldName, title, others, File.GetCreationTime(audioPath), File.GetLastWriteTime(audioPath));
         var oldTxt = Path.ChangeExtension(audioPath, ".txt");
+        CheckTranscript(audioPath, previous);
         if (name == oldName) { AtomicFile.WriteAllText(oldTxt, text); TranscriptWritten?.Invoke(oldTxt, true); TitleWritten?.Invoke(name); Log.Info("Transcript replaced, the name stays " + oldName); return new(text, audioPath); }
 
         var newPath = Path.Combine(folder, name + Path.GetExtension(audioPath));

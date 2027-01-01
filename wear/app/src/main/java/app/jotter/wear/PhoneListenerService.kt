@@ -47,9 +47,11 @@ class PhoneListenerService : WearableListenerService() {
 
     private fun takeText(event: MessageEvent) {
         val update = TextUpdate.parse(String(event.data, Charsets.UTF_8)) ?: return
-        if (NoteStore.get(this).setText(update, soon = true)) {
+        val store = NoteStore.get(this)
+        val taken = try { store.setText(update, soon = true) } catch (_: java.io.IOException) { return }
+        if (taken) {
             reply(event.sourceNodeId, Protocol.TEXTED_PATH, "${update.id} ${TextBatch.sha256(event.data)}")
-        } else if (!NoteStore.get(this).awaitsErase(update.id)) {
+        } else if (!store.awaitsErase(update.id)) {
             reply(event.sourceNodeId, Protocol.GONE_PATH, update.id)
         }
     }

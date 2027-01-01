@@ -10,6 +10,7 @@
     { "case": "nothing", "levels": { "parts": [] }, "expect": [] }
   ],
   "paragraphs": [
+    { "case": "duplicate and out-of-order pauses split a gap only once", "text": "Hi.   Two! Three.", "words": [[0, "Hi."], [3000, "Two!"], [6500, "Three."]], "pauses": [[3500, 6200], [1200, 2900], [800, 2400]], "expect": "Hi.\n\nTwo!\n\nThree." },
     { "case": "after a sentence and a pause", "text": "Eins. Zwei und drei.", "words": [[0, "Eins."], [3000, "Zwei"], [3500, "und"], [6000, "drei."]], "pauses": [[800, 2901]], "expect": "Eins.\n\nZwei und drei." },
     { "case": "not inside a sentence", "text": "Eins. Zwei und drei.", "words": [[0, "Eins."], [3000, "Zwei"], [3500, "und"], [6000, "drei."]], "pauses": [[3900, 5901]], "expect": "Eins. Zwei und drei." },
     { "case": "two pauses, the text was cleaned up", "text": "Eins! Zwei? Drei…", "words": [[0, "Eins!"], [100, "äh"], [3000, "Zwei?"], [6000, "Drei…"]], "pauses": [[800, 2900], [3500, 5900]], "expect": "Eins!\n\nZwei?\n\nDrei…" },
@@ -17,6 +18,8 @@
     { "case": "the pause is after the last word", "text": "Eins. Zwei.", "words": [[0, "Eins."], [500, "Zwei."]], "pauses": [[1000, 4000]], "expect": "Eins. Zwei." }
   ],
   "follow": [
+    { "case": "the last matching passage wins even with out-of-order times", "text": "Hi. Bye. End.", "words": [[0, "Hi."], [2000, "Bye."], [1200, "End."]], "duration": 3000, "at": 1200, "expect": "End." },
+    { "case": "the last passage at a shared timestamp wins", "text": "Hi. Bye. End.", "words": [[0, "Hi."], [1000, "Bye."], [1000, "End."]], "duration": 3000, "at": 1000, "expect": "End." },
     { "case": "before the first word", "text": "Hallo Welt. Zweiter Satz.", "words": [[500, "Hallo"], [900, "Welt."], [4000, "Zweiter"], [4500, "Satz."]], "duration": 10000, "at": 0, "expect": "Hallo Welt." },
     { "case": "until the next sentence is heard", "text": "Hallo Welt. Zweiter Satz.", "words": [[500, "Hallo"], [900, "Welt."], [4000, "Zweiter"], [4500, "Satz."]], "duration": 10000, "at": 3900, "expect": "Hallo Welt." },
     { "case": "from its first word on", "text": "Hallo Welt. Zweiter Satz.", "words": [[500, "Hallo"], [900, "Welt."], [4000, "Zweiter"], [4500, "Satz."]], "duration": 10000, "at": 4000, "expect": "Zweiter Satz." },

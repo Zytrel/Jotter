@@ -37,6 +37,6 @@ class JotterApplication : Application() {
 
     private companion object {
         /** The beginnings of the names in the cache folder: AudioEditor and MicChannels, LiveRecording, AudioImport, WatchReturn, SafLocalFolder. */
-        val LEFTOVERS = listOf("audio-edit-", "recorded", "import", "watch-", "drive-")
+        val LEFTOVERS = listOf("audio-edit-", "recorded", "import", "watch-", "drive-", "transcript-")
     }
 }

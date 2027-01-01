@@ -674,7 +674,7 @@ public sealed partial class MainPresenter
             if (newName != name) renamedTo = newName;
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { error = ex.Message; Log.Error("Titling failed for " + name, ex); }
+        catch (Exception ex) { error = Said(ex); Log.Error("Titling failed for " + name, ex); }
         finally
         {
             scanning = false; runCts?.Dispose(); runCts = null;

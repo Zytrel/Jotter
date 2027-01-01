@@ -113,6 +113,14 @@ public static class NoteRunner
                     processor.Stars?.IsStarred(Path.GetFileNameWithoutExtension(path)) == true) noSpeech.Add(path);
             }
             catch (OperationCanceledException) when (shouldStop()) { Log.Info("Stopped during " + path); return false; }
+            catch (NoteInUseException)
+            {
+                // Its files changed meanwhile (edited, or brought by a sync). That is no error: what is there now stays, and
+                // the next scan sees whether the note still needs something.
+                Log.Info("Left as it is, the note was changed meanwhile: " + path);
+                heard.Remove(path);
+                kept?.Remove(path);
+            }
             catch (Exception ex) when (FindModelLoadFailure(ex) == null && Deleted(path)) { Skip(i, path, "while it was processed (" + ex.Message + ")"); }
             catch (Exception ex)
             {
@@ -130,6 +138,23 @@ public static class NoteRunner
             }
             afterEach?.Invoke();
             return true;
+        }
+
+        // A new recording whose transcript was written or edited by someone else while it was worked on: that text stays, and the
+        // recording gets its title from it. Without the title it would count as new, and the next run would replace the text after all.
+        async Task NewAsync(string path, Func<Task> work)
+        {
+            try { await work(); }
+            catch (NoteInUseException) when (HasText(path))
+            {
+                Log.Info("The transcript was changed meanwhile and stays, only the title is made: " + path);
+                await Task.Run(() => processor.RetitleAsync(path, ct));
+            }
+        }
+        static bool HasText(string path)
+        {
+            var txt = Path.ChangeExtension(path, ".txt");
+            return File.Exists(txt) && File.ReadAllText(txt).Count(char.IsLetter) >= 3;
         }
 
         var ended = false;
@@ -151,13 +176,16 @@ public static class NoteRunner
                     // Heard in an earlier run that ended before the title: the speech model is not needed for it again.
                     Log.Info("Using the transcript an earlier run made of " + path);
                     if (collect) heard[path] = waiting;
-                    else { await Task.Run(() => processor.FinishAsync(waiting, ct)); kept.Remove(path); }
+                    else { await NewAsync(path, () => Task.Run(() => processor.FinishAsync(waiting, ct))); kept.Remove(path); }
                 }
-                else if (!collect) await Task.Run(() => processor.ProcessAsync(path, ct));
+                else if (!collect) await NewAsync(path, () => Task.Run(() => processor.ProcessAsync(path, ct)));
                 else
                 {
-                    var h = await Task.Run(() => processor.HearAsync(path, ct));
-                    if (h.Done == null) { heard[path] = h; kept?.Add(h); }
+                    await NewAsync(path, async () =>
+                    {
+                        var h = await Task.Run(() => processor.HearAsync(path, ct));
+                        if (h.Done == null) { heard[path] = h; kept?.Add(h); }
+                    });
                 }
             });
             if (!go) { ended = true; break; }
@@ -174,7 +202,7 @@ public static class NoteRunner
             var go = await StepAsync(i, path, async () =>
             {
                 if (retitle) { await Task.Run(() => processor.RetitleTranscriptAsync(path, ct)); return; }
-                await Task.Run(() => processor.FinishAsync(heard[path], ct));
+                await NewAsync(path, () => Task.Run(() => processor.FinishAsync(heard[path], ct)));
                 heard.Remove(path);
                 kept?.Remove(path);
             });

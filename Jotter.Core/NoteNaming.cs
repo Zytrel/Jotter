@@ -36,16 +36,16 @@ public static class NoteNaming
     public static DateTime? TimeFromFileName(string fileNameWithoutExtension)
     {
         var m = Recorded.Match(fileNameWithoutExtension);
-        if (!m.Success) return CurrentTime(fileNameWithoutExtension);
-        try { return new DateTime(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), int.Parse(m.Groups[4].Value), int.Parse(m.Groups[5].Value), 0); }
-        catch (ArgumentOutOfRangeException) { return null; }
+        return m.Success ? ReadTime(m) : CurrentTime(fileNameWithoutExtension);
     }
 
-    static DateTime? CurrentTime(string name)
+    static DateTime? CurrentTime(string name) => ReadTime(Current.Match(name));
+
+    static DateTime? ReadTime(Match m)
     {
-        var m = Current.Match(name);
         if (!m.Success) return null;
         try { return new DateTime(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), int.Parse(m.Groups[4].Value), int.Parse(m.Groups[5].Value), 0); }
+        catch (FormatException) { return null; } // A Unicode digit matched by the pattern may not parse as a number.
         catch (ArgumentOutOfRangeException) { return null; }
     }
 
@@ -76,16 +76,20 @@ public static class NoteNaming
             if (rest.StartsWith('h')) rest = rest[1..];   // a name in the former format takes its counter just the same
             // An untitled recording ("2026-12-11 1930", "2026-12-11 1930 (2)") holds its counter as well.
             var m = CounterPart.Match(rest);
-            if (m.Success) used.Add(int.Parse(m.Groups[1].Value));
+            if (m.Success) used.Add(Counter(m.Groups[1].Value));
             else if (rest.Length == 0 || rest.StartsWith(' ')) used.Add(1);
         }
         return used;
     }
 
+    static int Counter(string value) => int.TryParse(value, out var n) && n > 0 ? n : 1;
+
     /// <summary>Next free counter for this minute (1 = no counter shown).</summary>
-    public static int NextCounter(DateTime t, IEnumerable<string> existingNamesWithoutExtension)
+    public static int NextCounter(DateTime t, IEnumerable<string> existingNamesWithoutExtension) =>
+        FirstFree(UsedCounters(t, existingNamesWithoutExtension));
+
+    static int FirstFree(HashSet<int> used)
     {
-        var used = UsedCounters(t, existingNamesWithoutExtension);
         var i = 1;
         while (used.Contains(i)) i++;
         return i;
@@ -103,16 +107,11 @@ public static class NoteNaming
     public static string RenamedFor(string oldName, string title, IEnumerable<string> otherNames, DateTime created, DateTime written)
     {
         var m = Current.Match(oldName);
-        if (m.Success)
+        if (ReadTime(m) is { } t)
         {
-            try
-            {
-                var t = new DateTime(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), int.Parse(m.Groups[4].Value), int.Parse(m.Groups[5].Value), 0);
-                var counter = m.Groups[6].Success ? int.Parse(m.Groups[6].Value) : 1;
-                if (!UsedCounters(t, otherNames).Contains(counter)) return Build(t, counter, title);
-                return Build(t, NextCounter(t, otherNames), title);
-            }
-            catch (ArgumentOutOfRangeException) { /* not a real date: fall through */ }
+            var counter = Counter(m.Groups[6].Value);
+            var used = UsedCounters(t, otherNames);
+            return Build(t, used.Contains(counter) ? FirstFree(used) : counter, title);
         }
         var when = TimeFromFileName(oldName) ?? (created < written ? created : written);
         return Build(when, NextCounter(when, otherNames), title);
@@ -167,10 +166,10 @@ public static class NoteNaming
     public static string SanitizeTitle(string title)
     {
         var sb = new StringBuilder();
-        var bad = "<>:\"/\\|?*".ToCharArray();
-        foreach (var ch in title.Trim()) sb.Append(Array.IndexOf(bad, ch) >= 0 ? ' ' : ch);
+        const string bad = "<>:\"/\\|?*";
+        foreach (var ch in title.Trim()) sb.Append(ch < ' ' || ch == '\u007f' || bad.Contains(ch) ? ' ' : ch);
         var s = Regex.Replace(sb.ToString(), @"\s+", " ").Trim().TrimEnd('.');
-        if (s.Length > 70) s = s[..70].TrimEnd();
+        if (s.Length > 70) s = s[..(char.IsHighSurrogate(s[69]) ? 69 : 70)].TrimEnd();
         return s.Length == 0 ? "Note" : s;
     }
 }

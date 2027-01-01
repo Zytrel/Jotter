@@ -126,11 +126,13 @@ class Pipeline(
         // Nothing was heard yet: newer audio than in the listing is simply what gets transcribed.
         val note = store.current(listed, notes = initial) ?: return Outcome.Gone
         if (!asked && note.transcriptStamp != listed.transcriptStamp) return Outcome.Changed(open = note.transcript == null)
+        val previousText = note.transcript?.let { store.readTranscriptOrNull(note) ?: error("Cannot read transcript") }
         // Follow a rename, but never commit an old answer over new audio or text.
         var lost: Outcome = Outcome.Gone
         fun unchanged(previous: Note, notes: List<Note> = store.list()): Note? {
             val now = store.current(previous, before, notes)
-            if (now != null && previous.version.canCommit(now.version)) return now
+            if (now != null && previous.version.canCommit(now.version) &&
+                (previousText == null || store.readTranscriptOrNull(now) == previousText)) return now
             lost = if (now == null) Outcome.Gone else Outcome.Changed(open = now.transcript == null)
             return null
         }
@@ -158,13 +160,14 @@ class Pipeline(
 
         // A stock phrase the speech model invents for noise is no speech either, if the audio agrees.
         val heard = unchanged(note) ?: return lost
-        if (isNoSpeech(text) || (PhantomText.isStockPhrase(text) && !AudioEditor(context, store).hasSound(heard))) {
+        val hasSound by lazy { AudioEditor(context, store).hasSound(heard) }
+        if (isNoSpeech(text) || (PhantomText.isStockPhrase(text) && !hasSound)) {
             // The model on the phone finding no words is not enough to delete a recording with sound in it.
-            val sound = allowDeleteWithoutSpeech && onPhone && AudioEditor(context, store).hasSound(heard)
+            val sound = allowDeleteWithoutSpeech && onPhone && hasSound
             return synchronized(NoteStore.NAMING) {
                 val now = unchanged(heard) ?: return lost
                 if (!allowDeleteWithoutSpeech || sound || titled(now) || Stars(context).isStarred(now.baseName)) {
-                    SilentNotes(context).add(now)   // it stays: not sent again by itself until it changes
+                    store.silent.add(now)   // it stays: not sent again by itself until it changes
                     throw IllegalStateException(context.getString(R.string.pipeline_no_speech, now.fileName))
                 }
                 if (settings.backupOriginals) store.backup(now)   // throws on failure: the original then stays
@@ -189,7 +192,8 @@ class Pipeline(
             titles.ask(text) { store.owedTitles.othersRefused(heard.fileName) } else null
 
         return synchronized(NoteStore.NAMING) {
-            val notes = store.list()
+            val others = mutableSetOf<String>()
+            val notes = store.list(others)
             val now = unchanged(heard, notes) ?: return lost
             val nameIt = naming && !titled(now)
             val answer = if (!nameIt || !cloud.titles) null else {
@@ -208,7 +212,7 @@ class Pipeline(
                 else -> HeuristicTitle.generate(text)
             }
             val newBase = if (title == null) now.baseName else {
-                val others = notes.map { it.baseName }.filter { it != now.baseName }
+                others.remove(now.baseName.lowercase())
                 NoteNaming.renamedFor(now.baseName, title, others, store.fallbackTime(now))
             }
             // Transcript first: if the rename fails, the note keeps its old name but has a transcript.
@@ -267,7 +271,8 @@ class Pipeline(
         val text = store.readTranscriptOrNull(note) ?: return null
         val answer = if (text.isBlank()) CloudTitles.Answer.Unusable else titles.ask(text, owed) { store.owedTitles.othersRefused(note.fileName) }
         return synchronized(NoteStore.NAMING) {
-            val notes = store.list()
+            val others = mutableSetOf<String>()
+            val notes = store.list(others)
             val now = notes.firstOrNull { it.fileName == note.fileName } ?: return null
             // Asked with other settings than those that count now: neither its title nor its refusal says anything about them.
             if (store.owedTitles[now.fileName] != owed || !titlesCurrent()) return null
@@ -279,7 +284,7 @@ class Pipeline(
                 return null
             }
             learnFrom(answer, store)
-            val others = notes.map { it.baseName }.filter { it != now.baseName }
+            others.remove(now.baseName.lowercase())
             val newBase = NoteNaming.renamedFor(now.baseName, answer.text, others, store.fallbackTime(now))
             if (newBase != now.baseName && !store.rename(now, newBase)) {
                 // The folder did not take the name: the title stays owed and is asked for again, but not for ever.

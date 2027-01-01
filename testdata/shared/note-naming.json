@@ -41,6 +41,7 @@
     { "time": "2026-12-03T05:05", "counter": 3, "title": " a:b/c. ", "expect": "2026-12-03 0505 (3) - a b c" }
   ],
   "nextCounter": [
+    { "time": "2026-12-03T05:05", "existing": ["2026-12-03 0505 (999999999999) - A"], "expect": 2, "why": "an imported counter can be too large to parse" },
     { "time": "2026-12-03T05:05", "existing": [], "expect": 1 },
     { "time": "2026-12-03T05:05", "existing": ["2026-12-03 0505 - First"], "expect": 2 },
     { "time": "2026-12-03T05:05", "existing": ["2026-12-03 0505 - A", "2026-12-03 0505 (2) - B", "2026-12-03 0506 - C"], "expect": 3 },
@@ -56,6 +57,8 @@
     { "time": "2026-12-03T05:05", "existing": ["2026-12-03 05051 - Other"], "expect": 1, "why": "not the same minute" }
   ],
   "renamedFor": [
+    { "old": "2026-12-03 0505 (999999999999)", "title": "New", "others": ["2026-12-03 0505 - Other"], "fallback": "2026-12-20T10:00", "expect": "2026-12-03 0505 (2) - New" },
+    { "old": "2026-12-03 0505 (0)", "title": "New", "others": ["2026-12-03 0505 - New"], "fallback": "2026-12-20T10:00", "expect": "2026-12-03 0505 (2) - New", "why": "zero would format as the already taken first name" },
     { "old": "2026-12-03 0505 (2) - Old", "title": "New", "others": [], "fallback": "2026-12-20T10:00", "expect": "2026-12-03 0505 (2) - New" },
     { "old": "2026-12-03 0505 (2) - Alt", "title": "Einkaufsliste", "others": ["2026-12-03 0505 - Andere"], "fallback": "2026-12-20T10:00", "expect": "2026-12-03 0505 (2) - Einkaufsliste" },
     { "old": "2026-12-03 0505h (2) - Alt", "title": "Neu", "others": ["2026-12-03 0505h - Erste"], "fallback": "2026-12-20T10:00", "expect": "2026-12-03 0505 (2) - Neu" },
@@ -86,6 +89,9 @@
     { "name": "Einkaufsliste", "expect": "Einkaufsliste" }
   ],
   "sanitizeTitle": [
+    { "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ud83d\udcdd", "expect": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "why": "never split a surrogate pair at the filename limit" },
+    { "title": "Call\u007fhome", "expect": "Call home", "why": "Android replaces it in a file name, Windows does not: the two would not agree on the name" },
+    { "title": "Call\u0000home", "expect": "Call home", "why": "file names cannot contain control characters" },
     { "title": "A/B:", "expect": "A B" },
     { "title": "a:b/c.", "expect": "a b c" },
     { "title": "  .", "expect": "Note" },

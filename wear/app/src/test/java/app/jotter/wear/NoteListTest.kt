@@ -34,6 +34,76 @@ class NoteListTest {
     }
 
     @Test
+    fun aRefusedRecordingMoveIsNotReportedAsQueued() {
+        assertFalse(store.commit("missing", store.newRecordingFile("missing"), 1000))
+        assertFalse(File(dir, "missing.json").exists())
+        val recording = store.newRecordingFile("a").apply { writeText("audio") }
+        assertTrue(File(dir, "a.m4a").mkdir())
+        assertFalse(store.commit("a", recording, 1000))
+        assertEquals("audio", recording.readText())
+        assertFalse(File(dir, "a.json").exists())
+    }
+
+    @Test
+    fun aFinishedRecordingThatCouldNotBeQueuedIsQueuedLater() {
+        val recording = store.newRecordingFile("a").apply { writeText("audio"); setLastModified(now) }
+        val blocked = File(dir, "a.json.tmp").apply { mkdir() }
+        assertTrue(runCatching { store.commit("a", recording, 1000) }.isFailure)
+        store.tidy()
+        assertTrue(store.pending().isEmpty())   // the recorder may be queueing it right now
+        assertTrue(blocked.delete())
+        now += 2 * 60_000L
+        store.tidy()
+        val note = store.pending().single()
+        assertEquals("audio", note.audio.readText())
+        assertEquals(now - 2 * 60_000L - 5_000L, java.time.OffsetDateTime.parse(note.header.startedAt).toInstant().toEpochMilli())
+        assertFalse(recording.exists())
+    }
+
+    @Test
+    fun aRepeatedIdCannotReplaceAQueuedRecording() {
+        record("a")
+        val second = store.newRecordingFile("a").apply { writeText("other") }
+        assertFalse(store.commit("a", second, 2000))
+        assertEquals("other", second.readText())
+        val first = store.pending().single()
+        assertEquals("audio", first.audio.readText())
+        assertEquals(1000L, first.header.durationMs)
+    }
+
+    @Test
+    fun aFailedConfirmationWriteKeepsTheRecordingQueuedUntilTheNextAck() {
+        record("a")
+        val blocked = File(dir, "a.sent.tmp").apply { mkdir() }
+        store.acknowledge("a")
+        assertEquals("a", store.pending().single().header.id)
+        assertTrue(blocked.delete())
+        store.acknowledge("a")
+        assertTrue(store.notes.value.single().sent)
+    }
+
+    @Test
+    fun anUnwritableErasureKeepsTheWatchCopy() {
+        fullSync = true
+        record("a")
+        store.acknowledge("a")
+        assertTrue(File(dir, "a.gone.tmp").mkdir())
+        assertFalse(store.delete("a"))
+        assertTrue(store.notes.value.single().hasAudio)
+        assertTrue(File(dir, "a.m4a").isFile)
+    }
+
+    @Test
+    fun aClockCorrectionDoesNotBlockResending() {
+        record("a")
+        store.markSent(store.pending().single())
+        val note = store.pending().single()
+        assertTrue(note.waitingForAck(now))
+        assertFalse(note.waitingForAck(now + 120_000L))
+        assertFalse(note.waitingForAck(now - 3600_000L))
+    }
+
+    @Test
     fun aConfirmedNoteStaysAsSentWhenDeleteAfterSyncIsOff() {
         record("a")
         assertFalse(store.notes.value.single().sent)

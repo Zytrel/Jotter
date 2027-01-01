@@ -43,6 +43,7 @@ object Pauses {
      * with their times. A pause in the middle of a sentence stays as it is.
      */
     fun paragraphs(text: String, words: List<TimedWord>, pauses: List<IntRange>): String {
+        if (pauses.isEmpty() || words.isEmpty()) return text
         val places = IntArray(words.size)
         var from = 0
         words.forEachIndexed { i, word ->
@@ -50,17 +51,22 @@ object Pauses {
             places[i] = at
             if (at >= 0) from = at + word.word.length
         }
-        val breaks = pauses.mapNotNull { pause ->
+        // Walk the words once and append each stretch of text once, as in Pauses.cs.
+        var next = 0
+        var copied = 0
+        val result = StringBuilder()
+        for (middle in pauses.map { (it.first.toLong() + it.last) / 2 }.sorted()) {
             // Word times are rough: the first word from the middle of the pause on is the one after it.
-            val next = words.indexOfFirst { it.startMs >= (pause.first + pause.last) / 2 }
-            if (next < 0) return@mapNotNull null
+            while (next < words.size && words[next].startMs < middle) next++
+            if (next == words.size) break
             val at = places[next]
+            if (at <= copied) continue
             var end = at
             while (end > 0 && text[end - 1].isWhitespace()) end--
-            if (end in 1 until at && text[end - 1] in ".!?…") end until at else null
-        }.distinct()
-        val result = StringBuilder(text)
-        for (space in breaks.sortedByDescending { it.first }) result.replace(space.first, space.last + 1, "\n\n")
-        return result.toString()
+            if (end <= copied || end == at || text[end - 1] !in ".!?…") continue
+            result.append(text, copied, end).append("\n\n")
+            copied = at
+        }
+        return if (copied == 0) text else result.append(text, copied, text.length).toString()
     }
 }

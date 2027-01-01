@@ -62,6 +62,32 @@ public class NoteRunnerTests : IDisposable
         Assert.Empty(NoteProcessor.FindNew(dir));
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task A_text_that_arrives_during_the_run_stays_and_the_recording_gets_its_title_from_it(bool collect)
+    {
+        var path = Make("Recording 2026-12-03 05-05.m4a", 5);
+        var txt = Path.ChangeExtension(path, ".txt");
+        var (noSpeech, failed) = (new NoSpeechMemory(), new NoSpeechMemory());
+        var listener = new FakeTranscriber(_ => { File.WriteAllText(txt, "Meine eigenen Worte."); return "Was das Modell gehört hat."; });
+        var r = await NoteRunner.RunAsync(ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech), Proc(listener), noSpeech, failed, () => false, default, collect: collect);
+        Assert.Equal(0, r.Errors);
+        Assert.Equal("Meine eigenen Worte.", File.ReadAllText(Assert.Single(Directory.GetFiles(dir, "2026-12-03 0505 - *.txt"))));
+        Assert.Single(Directory.GetFiles(dir, "2026-12-03 0505 - *.m4a"));
+        Assert.Equal(2, Directory.GetFiles(dir).Length);
+        Assert.False(NoteProcessor.HasPending(dir, noSpeech, failed));   // no later run replaces the text
+    }
+
+    [Fact] public async Task A_named_recording_whose_text_arrives_during_the_run_is_no_error()
+    {
+        var path = Make("2026-12-03 0505 - Test.m4a", 5);
+        var txt = Path.ChangeExtension(path, ".txt");
+        var (noSpeech, failed) = (new NoSpeechMemory(), new NoSpeechMemory());
+        var listener = new FakeTranscriber(_ => { File.WriteAllText(txt, "Vom Handy."); return "Was das Modell gehört hat."; });
+        var r = await NoteRunner.RunAsync(ScanPlan.Build(NoteProcessor.ListFiles(dir), noSpeech), Proc(listener), noSpeech, failed, () => false, default);
+        Assert.Equal(0, r.Errors); Assert.False(failed.Contains(path));
+        Assert.Equal("Vom Handy.", File.ReadAllText(txt));
+    }
+
     sealed class LoggingTitles(List<string> log) : ITitleGenerator
     {
         public string Generate(string transcript) { lock (log) log.Add("title"); return new HeuristicTitleGenerator().Generate(transcript); }

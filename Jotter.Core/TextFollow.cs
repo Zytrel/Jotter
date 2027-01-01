@@ -68,13 +68,23 @@ public sealed partial class TextFollow
             starts.Add(times[from]);
             from = i + 1;
         }
+        // A later passage with an earlier timestamp already wins for every position at which the earlier one could win.
+        // Propagate these times backwards so the binary search also handles out-of-order model output.
+        for (int i = starts.Count - 2; i >= 0; i--) starts[i] = Math.Min(starts[i], starts[i + 1]);
     }
 
     /// <summary>The passage that is heard at this moment; null when the text is empty.</summary>
     public TextPassage? At(double positionMs)
     {
         if (passages.Count == 0) return null;
-        return passages[Math.Max(starts.FindLastIndex(s => s <= positionMs), 0)];
+        int lo = 0, hi = starts.Count;
+        while (lo < hi)
+        {
+            int mid = lo + (hi - lo) / 2;
+            if (starts[mid] <= positionMs) lo = mid + 1;
+            else hi = mid;
+        }
+        return passages[Math.Max(lo - 1, 0)];
     }
 
     /// <summary>When each word of a text was heard; one that was not heard like this gets the time of the word before it.</summary>

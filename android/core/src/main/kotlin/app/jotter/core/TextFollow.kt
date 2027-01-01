@@ -46,9 +46,19 @@ class TextFollow(text: String, words: List<TimedWord>, durationMs: Long) {
         }
         this.passages = passages
         this.starts = starts.toIntArray()
+        // Keep the last matching passage even when the model supplied out-of-order timestamps (see TextFollow.cs).
+        for (i in this.starts.lastIndex - 1 downTo 0) this.starts[i] = minOf(this.starts[i], this.starts[i + 1])
     }
 
-    fun at(positionMs: Int): IntRange? = passages.getOrNull(maxOf(starts.indexOfLast { it <= positionMs }, 0))
+    fun at(positionMs: Int): IntRange? {
+        var lo = 0
+        var hi = starts.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (starts[mid] <= positionMs) lo = mid + 1 else hi = mid
+        }
+        return passages.getOrNull(maxOf(lo - 1, 0))
+    }
 
     private fun align(text: List<String>, heard: List<TimedWord>): List<Int> {
         fun key(word: String) = word.lowercase().filter { it.isLetterOrDigit() }

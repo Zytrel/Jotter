@@ -51,6 +51,7 @@ data class TrashItem(
 class NoteStore(private val context: Context, val treeUri: String) {
     val owed by lazy { OwedEdits(context, treeUri) }
     val owedTitles by lazy { OwedTitles(context, treeUri) }
+    val silent by lazy { SilentNotes(context, treeUri) }
     private val resolver = context.contentResolver
     private val root: DocumentFile? = DocumentFile.fromTreeUri(context, Uri.parse(treeUri))
 
@@ -136,24 +137,24 @@ class NoteStore(private val context: Context, val treeUri: String) {
     /** The names in [dir] (files and folders), in one query: for picking a free name. */
     private fun namesIn(dir: DocumentFile): Set<String> = entries(dir).mapTo(HashSet()) { it.name }
 
-    /** The recordings. Throws when the folder cannot be read: that must not look as if there were none. */
-    fun list(): List<Note> {
+    /** [reserved] also includes transcript-only names, which must not be taken by a rename. One listing for both. */
+    fun list(reserved: MutableSet<String>? = null): List<Note> {
         val entries = rootEntries(Listing.NotFalselyEmpty)
         val transcripts = entries.filter { it.isFile && it.name.endsWith(".txt", true) }
             .associateBy { it.name.dropLast(4).lowercase() }
+        reserved?.addAll(transcripts.keys)
         return entries.mapNotNull { e ->
             val name = e.name
             val ext = name.substringAfterLast('.', "").lowercase()
             if (ext !in AUDIO_EXTENSIONS || !e.isFile) return@mapNotNull null
             val base = name.dropLast(ext.length + 1)
+            reserved?.add(base.lowercase())
             val text = transcripts[base.lowercase()]
             Note(base, ext, e.file, text?.file, e.modified, e.size, text?.let { "${it.modified}-${it.size}" }.orEmpty())
         }.sortedByDescending { it.modifiedAt }
     }
 
     fun readTranscriptOrNull(note: Note): String? = transcriptBytes(note.transcript)?.toString(Charsets.UTF_8)
-
-    fun readTranscript(note: Note): String = readTranscriptOrNull(note).orEmpty()
 
     fun preview(note: Note): String? =
         note.transcript?.let { resolver.openInputStream(it.uri)?.reader()?.use(TranscriptPreview::read) }
@@ -162,12 +163,15 @@ class NoteStore(private val context: Context, val treeUri: String) {
     fun transcriptBytes(file: DocumentFile?): ByteArray? =
         file?.let { f -> resolver.openInputStream(f.uri)?.use { it.readBytes() } }
 
-    /** Creates or overwrites "<baseName>.txt" next to the recording. */
+    /** Use the same verified, recoverable write as a synced transcript. Never truncate the only copy first. */
     fun writeTranscript(baseName: String, existing: DocumentFile?, text: String): DocumentFile {
-        val dir = root ?: error("No audio folder")
-        val file = existing ?: dir.createFile("text/plain", "$baseName.txt") ?: error("Cannot create transcript file")
-        resolver.openOutputStream(file.uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) } ?: error("Cannot write transcript")
-        return file
+        val tmp = java.io.File.createTempFile("transcript-", ".txt", context.cacheDir)
+        try {
+            tmp.writeText(text)
+            return put(existing?.name ?: "$baseName.txt", tmp, existing)
+        } finally {
+            tmp.delete()
+        }
     }
 
     fun readAudio(note: Note): ByteArray =
@@ -218,9 +222,8 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     /** Deletes the recording for good; the copy a watch kept goes too. */
     fun delete(note: Note) {
-        note.audio.delete()
-        note.transcript?.delete()
-        WatchCopies(context).deleted(treeUri, note.fileName)
+        // The watch copy goes with the recording, also when the transcript then refuses to.
+        transfer.deletePair(note.baseName, note.audio, note.transcript, ::removed) { WatchCopies(context).deleted(treeUri, note.fileName) }
     }
 
     // --- Recently deleted ---
@@ -273,8 +276,6 @@ class NoteStore(private val context: Context, val treeUri: String) {
         hex(sha256(resolver.openInputStream(file.uri) ?: error("Cannot read recording")))
 
     fun find(name: String): DocumentFile? = entries().firstOrNull { it.isFile && it.name == name }?.file
-
-    fun createFile(mime: String, name: String): DocumentFile? = root?.createFile(mime, name)
 
     /**
      * Takes one file away: into "Recently deleted" when [toTrash], otherwise for good. [deleted]: its recording was deleted (on
@@ -347,8 +348,15 @@ class NoteStore(private val context: Context, val treeUri: String) {
     }
 
     fun deleteForever(item: TrashItem) {
-        item.audio.delete()
-        item.transcript?.delete()
+        transfer.deletePair(item.baseName, item.audio, item.transcript, ::removed)
+    }
+
+    /** A file that is gone already (removed by another app or a sync) counts: nothing is left to protect then. */
+    private fun removed(file: DocumentFile) = file.delete() || !file.exists()
+
+    /** Deletes every item for good. One that cannot be deleted does not keep the others; it is reported at the end. */
+    fun emptyTrash() {
+        listTrash().mapNotNull { runCatching { deleteForever(it) }.exceptionOrNull() }.firstOrNull()?.let { throw it }
     }
 
     /** Removes items older than [days] that are not starred ([keep] gets the name without extension); returns how many. */
@@ -356,7 +364,9 @@ class NoteStore(private val context: Context, val treeUri: String) {
         val cutoff = nowMillis - days * 24L * 60 * 60 * 1000
         var removed = 0
         for (item in listTrash()) {
-            if (item.deletedAt in 1 until cutoff && !keep(item.baseName)) { deleteForever(item); removed++ }
+            if (item.deletedAt !in 1 until cutoff || keep(item.baseName)) continue
+            runCatching { deleteForever(item) }.onSuccess { removed++ }
+                .onFailure { android.util.Log.w("Jotter", "Recently deleted: ${it.message}") }   // the others still go
         }
         return removed
     }
@@ -423,6 +433,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
     fun replaceAudio(note: Note, source: java.io.File, previous: java.io.File? = null) {
         val now = current(note)?.takeIf { note.version.sameAudio(it.version) } ?: error("${note.fileName} changed or is gone")
         put(now.fileName, source, now.audio, previous)
+        recentWrites.completed(AudioWork(treeUri).key(now.fileName), source.length(), System.currentTimeMillis())
     }
 
     /**
@@ -445,7 +456,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
             fun write(f: DocumentFile, from: java.io.File) =
                 resolver.openOutputStream(f.uri, "wt")?.use { out -> from.inputStream().use { it.copyTo(out) } } ?: error("Cannot write $name")
 
-            val sideName = name + "." + hex(wanted).take(SIDE_DIGEST) + PART
+            val sideName = transfer.sidecar(name, hex(wanted))
             entries().filter { it.isFile && it.name == sideName }.forEach { it.file.delete() }   // left from an earlier attempt
             // Where the provider cannot keep such a file (or changes its name, so it would not be recognized later), go without.
             val side = runCatching { dir.createFile("application/octet-stream", sideName) }.getOrNull()
@@ -471,7 +482,14 @@ class NoteStore(private val context: Context, val treeUri: String) {
             val fallback = saved ?: previous
             var rescue = false   // the private copy is the only good version left: it stays
             try {
-                val target = existing ?: dir.createFile("application/octet-stream", name) ?: run { side?.delete(); error("Cannot create $name") }
+                val mime = if (name.endsWith(".txt", true)) "text/plain" else "application/octet-stream"
+                val target = existing ?: dir.createFile(mime, name) ?: run { side?.delete(); error("Cannot create $name") }
+                // No answer about the name is no proof of another one.
+                if (existing == null && target.name.let { it != null && it != name }) {
+                    side?.delete()
+                    target.delete()
+                    error("Name already taken: $name")
+                }
                 try {
                     write(target, source)
                     if (!complete(target)) error("Writing $name did not complete.")
@@ -534,16 +552,14 @@ class NoteStore(private val context: Context, val treeUri: String) {
     /** The folder's entries, after a write that was interrupted has been finished (see [put]). */
     private fun rootEntries(listing: Listing = Listing.Any): List<Entry> {
         val first = entries(listing)
-        if (first.none { it.isFile && it.name.endsWith(PART) }) return first
+        if (first.none { it.isFile && transfer.interrupted(it.name) != null }) return first
         return synchronized(WRITING) {   // waits for a write that is under way: its sidecar is gone afterwards
             val entries = entries(listing)
             var changed = false
-            for (side in entries.filter { it.isFile && it.name.endsWith(PART) }) {
+            for (side in entries) {
+                if (!side.isFile) continue
+                val (name, mark) = transfer.interrupted(side.name) ?: continue
                 runCatching {
-                    val stem = side.name.removeSuffix(PART)
-                    val mark = stem.substringAfterLast('.', "")
-                    val name = stem.substringBeforeLast('.', "")
-                    if (mark.length != SIDE_DIGEST || name.isEmpty()) return@runCatching   // not one of ours
                     val digest = (resolver.openInputStream(side.file.uri) ?: return@runCatching).let { sha256(it) }
                     val target = entries.firstOrNull { it.isFile && it.name == name }
                     if (!hex(digest).startsWith(mark, ignoreCase = true)) {
@@ -593,7 +609,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     /**
      * Brings a new recording into the audio folder as "<baseName>.<ext>" from [source]; it is complete when this returns (see
-     * [wroteCompletely]). It is written under the name of a sidecar first (as in [put]), read back, and only then given its
+     * [stillWritten]). It is written under the name of a sidecar first (as in [put]), read back, and only then given its
      * name, so the folder never holds a recording that is cut off, also when the app ends in the middle of the write: the next
      * listing ([rootEntries]) removes a sidecar that is not complete and names one that is. Where the provider cannot do that,
      * [put] writes the file. When this returns the caller gives up the copy it came from, and for a recording of the watch tells
@@ -604,7 +620,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
         synchronized(WRITING) {
             val dir = root ?: error("No audio folder")
             val wanted = sha256(source.inputStream())
-            val sideName = name + "." + hex(wanted).take(SIDE_DIGEST) + PART
+            val sideName = transfer.sidecar(name, hex(wanted))
             // A sidecar under another name than asked for (the provider changes it, or one is left from an earlier attempt)
             // would not be recognized later: [put] takes over, which also clears what is left.
             val side = runCatching { dir.createFile("application/octet-stream", sideName) }.getOrNull()
@@ -624,7 +640,15 @@ class NoteStore(private val context: Context, val treeUri: String) {
             }
             if (!named) put(name, source, existing = null)
         }
-        COMPLETE += name
+        recentWrites.completed(AudioWork(treeUri).key(name), source.length(), System.currentTimeMillis())
+    }
+
+    /** Recently changed recordings from elsewhere wait until the writer has finished. */
+    fun stillWritten(notes: List<Note>): Set<String> {
+        val now = System.currentTimeMillis()
+        val work = AudioWork(treeUri)
+        return notes.filter { !it.named && recentWrites.settling(work.key(it.fileName), it.size, it.modifiedAt, now) }
+            .mapTo(HashSet()) { it.baseName }
     }
 
     /**
@@ -644,9 +668,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     /** All base names in the folder, for the counter rule. */
     fun existingBaseNames(): List<String> = entries().mapNotNull { entry ->
-        val name = entry.name
-        val ext = name.substringAfterLast('.', "").lowercase()
-        if (ext in AUDIO_EXTENSIONS) name.dropLast(ext.length + 1) else null
+        if (entry.isFile) transfer.reservedBase(entry.name) else null
     }   // names only: no file type or time queries
 
     fun fallbackTime(note: Note): LocalDateTime =
@@ -666,27 +688,11 @@ class NoteStore(private val context: Context, val treeUri: String) {
         const val REPLACED_FOLDER = "Replaced"
         const val TRASH_FOLDER = "Recently deleted"
         const val NOMEDIA = ".nomedia"
-        /** Ending of the sidecar a file is written to first (see [put]); in front of it the start of the content's SHA-256. */
-        const val PART = ".part"
-        private const val SIDE_DIGEST = 16
         /** One write into the folder at a time, in the whole app (also against the listing that finishes an interrupted one). */
         private val WRITING = Any()
-        private val COMPLETE: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
-
-        /**
-         * Whether this app itself wrote the recording with this file name in full since it started (a recording made here or
-         * on the watch). Such a file is not "maybe still growing", however new it is.
-         */
-        fun wroteCompletely(fileName: String) = fileName in COMPLETE
-
         /** How long after its last change an unnamed recording written by something else may still be growing. */
         const val SETTLE_MS = 3_000L
-
-        /** Unnamed recordings that were written within the last moments by something other than this app: they wait. */
-        fun stillWritten(notes: List<Note>): Set<String> {
-            val now = System.currentTimeMillis()
-            return notes.filter { !it.named && now - it.modifiedAt in 0..SETTLE_MS && !wroteCompletely(it.fileName) }.mapTo(HashSet()) { it.baseName }
-        }
+        private val recentWrites = AudioWork.RecentWrites(SETTLE_MS)
 
         private fun incomplete(c: android.database.Cursor) =
             c.extras?.getString(DocumentsContract.EXTRA_ERROR) != null || c.extras?.getBoolean(DocumentsContract.EXTRA_LOADING) == true

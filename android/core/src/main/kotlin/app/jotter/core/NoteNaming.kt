@@ -29,21 +29,15 @@ object NoteNaming {
 
     /** Recording time from names like "Recording 2026-12-05 15-52"; null when the name has none. */
     fun timeFromFileName(nameWithoutExtension: String): LocalDateTime? {
-        val m = recorded.find(nameWithoutExtension) ?: return currentTime(nameWithoutExtension)
-        return try {
-            val g = m.groupValues
-            LocalDateTime.of(g[1].toInt(), g[2].toInt(), g[3].toInt(), g[4].toInt(), g[5].toInt())
-        } catch (e: java.time.DateTimeException) {
-            null
-        }
+        return readTime(recorded.find(nameWithoutExtension) ?: current.find(nameWithoutExtension))
     }
 
     /** Recording time of a name in the current format or with a recorder timestamp; null when the name has none. */
     fun recordedAt(nameWithoutExtension: String): LocalDateTime? =
-        currentTime(nameWithoutExtension) ?: timeFromFileName(nameWithoutExtension)
+        readTime(current.find(nameWithoutExtension)) ?: readTime(recorded.find(nameWithoutExtension))
 
-    private fun currentTime(name: String): LocalDateTime? {
-        val g = current.find(name)?.groupValues ?: return null
+    private fun readTime(match: MatchResult?): LocalDateTime? {
+        val g = match?.groupValues ?: return null
         return try {
             LocalDateTime.of(g[1].toInt(), g[2].toInt(), g[3].toInt(), g[4].toInt(), g[5].toInt())
         } catch (e: java.time.DateTimeException) {
@@ -71,15 +65,18 @@ object NoteNaming {
             if (!n.startsWith(p)) continue
             val rest = n.substring(p.length).removePrefix("h")   // a name in the former format takes its counter just the same
             val m = counterPart.find(rest)   // also "(2) Title" of the former scheme without " - "
-            if (m != null) used.add(m.groupValues[1].toInt())
-            else if (rest.isEmpty() || rest.startsWith(" - ") || rest.startsWith(" ")) used.add(1)
+            if (m != null) used.add(counter(m.groupValues[1]))
+            else if (rest.isEmpty() || rest.startsWith(" ")) used.add(1)
         }
         return used
     }
 
+    private fun counter(value: String) = value.toIntOrNull()?.takeIf { it > 0 } ?: 1
+
     /** Next free counter for this minute (1 = no counter shown). */
-    fun nextCounter(t: LocalDateTime, existing: Collection<String>): Int {
-        val used = usedCounters(t, existing)
+    fun nextCounter(t: LocalDateTime, existing: Collection<String>): Int = firstFree(usedCounters(t, existing))
+
+    private fun firstFree(used: Set<Int>): Int {
         var i = 1
         while (i in used) i++
         return i
@@ -91,16 +88,11 @@ object NoteNaming {
      */
     fun renamedFor(oldName: String, title: String, otherNames: Collection<String>, fallbackTime: LocalDateTime): String {
         val m = current.find(oldName)
-        if (m != null) {
-            try {
-                val g = m.groupValues
-                val t = LocalDateTime.of(g[1].toInt(), g[2].toInt(), g[3].toInt(), g[4].toInt(), g[5].toInt())
-                val counter = if (g[6].isNotEmpty()) g[6].toInt() else 1
-                if (counter !in usedCounters(t, otherNames)) return build(t, counter, title)
-                return build(t, nextCounter(t, otherNames), title)
-            } catch (e: java.time.DateTimeException) {
-                // not a real date: fall through
-            }
+        val t = readTime(m)
+        if (m != null && t != null) {
+            val preferred = counter(m.groupValues[6])
+            val used = usedCounters(t, otherNames)
+            return build(t, if (preferred in used) firstFree(used) else preferred, title)
         }
         val whenAt = timeFromFileName(oldName) ?: fallbackTime
         return build(whenAt, nextCounter(whenAt, otherNames), title)
@@ -138,9 +130,9 @@ object NoteNaming {
     fun sanitizeTitle(title: String): String {
         val bad = "<>:\"/\\|?*"
         val sb = StringBuilder()
-        for (ch in title.trim()) sb.append(if (ch in bad) ' ' else ch)
+        for (ch in title.trim()) sb.append(if (ch < ' ' || ch == '\u007f' || ch in bad) ' ' else ch)
         var s = sb.toString().replace(Regex("""\s+"""), " ").trim().trimEnd('.')
-        if (s.length > 70) s = s.substring(0, 70).trimEnd()
+        if (s.length > 70) s = s.take(if (s[69].isHighSurrogate()) 69 else 70).trimEnd()
         return if (s.isEmpty()) "Note" else s
     }
 }

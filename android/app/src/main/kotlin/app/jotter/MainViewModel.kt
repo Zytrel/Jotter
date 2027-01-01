@@ -207,7 +207,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val secrets = SecretStore(app)
     private val unread = UnreadTracker(app)
     private val stars = Stars(app)
-    private val silent = SilentNotes(app)
     /** Shared with the watch-recording worker: only one of them processes notes at a time (see [WearProcessWorker.processLock]). */
     private val lock = WearProcessWorker.processLock
     private var all: List<Note> = emptyList()
@@ -465,7 +464,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // A recording that something else wrote a moment ago may still be growing: it waits, for the processing and
                 // for the cloud alike (a note that got its title first would never be processed, and half a file is no note).
-                val waiting = if (process) stillWritten(all) else emptySet()
+                val waiting = if (process) store.stillWritten(all) else emptySet()
                 val leave = waiting + old
                 // A recording that is stored while this run is busy shows in the list at once (see [look]), but belongs to the next
                 // run: here it would get its title without its audio having been processed.
@@ -494,8 +493,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val untitled = if (!process || titlesFailed || _state.value.folderFailed || allFolder != store.treeUri) emptyList()
                     else withContext(Dispatchers.IO) { pipeline.owedTitles(store, leave) }
                 if (process && !_state.value.folderFailed && allFolder == store.treeUri && _state.value.canTranscribe) {
-                    silent.keepOnly(all)
-                    fun pending() = if (allFolder != store.treeUri) emptyList() else all.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && !knownSilent(it) }
+                    store.silent.keepOnly(all)
+                    fun pending() = if (allFolder != store.treeUri) emptyList() else all.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && !knownSilent(it, store.silent) }
                     if (!lookAtDrive(pending())) return@withLock
                     if (runPipeline(store, pipeline, pending())) worked = true
                     if (all.any { !scope.covers(it.baseName, it.named) }) rerun = true
@@ -611,9 +610,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Unnamed recordings that were written within the last moments by something other than this app (see [NoteStore.createAudio]). */
-    private fun stillWritten(notes: List<Note>): Set<String> = NoteStore.stillWritten(notes)
-
     private var laterJob: Job? = null
 
     /** Processes again once the recordings that were still being written have settled. */
@@ -698,7 +694,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * The service found no speech in this recording before and it has not changed since ([SilentNotes]): it is not sent again
      * by itself, and the list says why, as it did right after that try.
      */
-    private fun knownSilent(note: Note): Boolean {
+    private fun knownSilent(note: Note, silent: SilentNotes): Boolean {
         if (note !in silent) return false
         errors.getOrPut(note.baseName) { text(R.string.pipeline_no_speech, note.fileName) }
         return true
@@ -1036,7 +1032,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val note = note(key) ?: return@withLock
         // The file may be gone by now (renamed or removed by the Drive sync or the background run a moment ago, before the
         // list was read again): opening it throws then, and nothing would catch that here.
-        val text = withContext(Dispatchers.IO) { runCatching { store()?.readTranscript(note) }.getOrNull() }
+        val text = if (note.transcript == null) "" else withContext(Dispatchers.IO) { runCatching { store()?.readTranscriptOrNull(note) }.getOrNull() }
         if (_state.value.selectedKey != key) return@withLock
         shownStamp = note.transcriptStamp.takeIf { text != null }   // could not be read: the next listing tries again
         _state.update { it.copy(transcript = text.orEmpty(), heard = DraftTranscript.of(key)) }
@@ -1126,11 +1122,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
                         val files = store()?.takeIf { it.treeUri == folder } ?: return@runCatching null
-                        val before = runCatching { files.transcriptBytes(note.transcript) }.getOrNull()
-                        if (before != null) app.jotter.data.Timings.move(getApplication(), String(before, Charsets.UTF_8), text)
-                        files.writeTranscript(note.baseName, note.transcript, text).also {
-                            if (before != null) TranscriptSources(getApplication()).move(
-                                TranscriptSources.key(note.baseName, before), TranscriptSources.key(note.baseName, text.toByteArray(Charsets.UTF_8)))
+                        synchronized(NoteStore.NAMING) {
+                            // The edit belongs to the note, whatever happened to its name or its audio since the list was read.
+                            val current = files.current(note) ?: error("Recording removed")
+                            val name = current.baseName
+                            val before = files.transcriptBytes(current.transcript)
+                            check(current.transcript == null || before != null) { "Cannot read transcript" }
+                            files.writeTranscript(name, current.transcript, text).also {
+                                if (before != null) {
+                                    app.jotter.data.Timings.move(getApplication(), String(before, Charsets.UTF_8), text)
+                                    TranscriptSources(getApplication()).move(
+                                        TranscriptSources.key(name, before), TranscriptSources.key(name, text.toByteArray(Charsets.UTF_8)))
+                                }
+                            }
                         }
                     }
                 }
@@ -1195,9 +1199,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val ok = withContext(Dispatchers.IO) {
                 synchronized(NoteStore.NAMING) {
                     // Its transcription may have ended a moment ago: then it has a transcript now, and maybe a title.
-                    val notes = runCatching { store.list() }.getOrNull() ?: return@withContext false
+                    val others = mutableSetOf<String>()
+                    val notes = runCatching { store.list(others) }.getOrNull() ?: return@withContext false
                     val now = store.current(note, notes = notes) ?: return@withContext false
-                    val others = notes.map { it.baseName }.filter { it != now.baseName }
+                    others.remove(now.baseName.lowercase())
                     newBase = NoteNaming.renamedFor(now.baseName, newTitle, others, store.fallbackTime(now))
                     if (newBase == now.baseName) return@withContext true
                     if (!runCatching { store.rename(now, newBase) }.getOrDefault(false)) return@withContext false
@@ -1523,7 +1528,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun restore(item: TrashItem) = trashAction(R.string.error_trash_restore) { it.restore(item) }
     fun deleteForever(item: TrashItem) = trashAction(R.string.error_trash_delete) { it.deleteForever(item) }
-    fun emptyTrash() = trashAction(R.string.error_trash_empty) { store -> store.listTrash().forEach { store.deleteForever(it) } }
+    fun emptyTrash() = trashAction(R.string.error_trash_empty) { it.emptyTrash() }
 
     private fun trashAction(error: Int, action: (NoteStore) -> Unit) {
         val store = store() ?: return

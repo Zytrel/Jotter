@@ -55,6 +55,7 @@ public static class Pauses
     /// </summary>
     public static string Paragraphs(string text, IReadOnlyList<TimedWord> words, IReadOnlyList<Pause> pauses)
     {
+        if (pauses.Count == 0 || words.Count == 0) return text;
         var places = new int[words.Count];
         var from = 0;
         for (var i = 0; i < places.Length; i++)
@@ -62,21 +63,25 @@ public static class Pauses
             var at = places[i] = text.IndexOf(words[i].Word, from, StringComparison.Ordinal);
             if (at >= 0) from = at + words[i].Word.Length;
         }
-        var breaks = new SortedSet<(int Start, int End)>();
-        foreach (var pause in pauses)
+        // Walk the words once, even in a long recording with many pauses. Copy each stretch of text once.
+        var next = 0;
+        var copied = 0;
+        StringBuilder? result = null;
+        foreach (var middle in pauses.Select(p => ((long)p.Start + p.End - 1) / 2).Order())
         {
             // Word times are rough: the first word from the middle of the pause on is the one after it.
-            var next = 0;
-            while (next < words.Count && words[next].StartMs < (pause.Start + pause.End - 1) / 2) next++;
-            if (next == words.Count) continue;
+            while (next < words.Count && words[next].StartMs < middle) next++;
+            if (next == words.Count) break;
             var at = places[next];
+            if (at <= copied) continue;
             if (at > 1 && text[at - 2] == '(' && "„“”\"".Contains(text[at - 1])) at -= 2;   // the mark of an unclear word
             var end = at;
             while (end > 0 && char.IsWhiteSpace(text[end - 1])) end--;
-            if (end >= 1 && end < at && ".!?…".Contains(text[end - 1])) breaks.Add((end, at));
+            if (end <= copied || end == at || !".!?…".Contains(text[end - 1])) continue;
+            result ??= new StringBuilder(text.Length);
+            result.Append(text, copied, end - copied).Append("\n\n");
+            copied = at;
         }
-        var result = new StringBuilder(text);
-        foreach (var (start, end) in breaks.Reverse()) result.Remove(start, end - start).Insert(start, "\n\n");
-        return result.ToString();
+        return result == null ? text : result.Append(text, copied, text.Length - copied).ToString();
     }
 }

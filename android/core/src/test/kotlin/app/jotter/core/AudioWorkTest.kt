@@ -8,6 +8,18 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AudioWorkTest {
+    @Test fun no_permanent_exemption_for_a_file_of_the_same_name() {
+        val writes = AudioWork.RecentWrites(3000)
+        val key = first.key("note.m4a")
+        writes.completed(key, 100, 10_000)
+        assertFalse(writes.settling(key, 100, 9900, 10_100))
+        assertTrue(writes.settling(other.key("note.m4a"), 100, 9900, 10_100))
+        assertTrue(writes.settling(key, 200, 9900, 10_100))
+        assertTrue(writes.settling(key, 100, 10_050, 10_100))
+        assertTrue(writes.settling(key, 100, 19_900, 20_000))
+        assertFalse(writes.settling(key, 100, 19_900, 24_000))
+    }
+
     @Test fun partial_metadata_still_invalidates_loaded_audio_without_enabling_the_cache() {
         val known = AudioWork.Revision("m4a", 120, 42)
         assertEquals(AudioWork.version("m4a", 120, 42), known.cacheVersion)
@@ -27,6 +39,8 @@ class AudioWorkTest {
         assertNotEquals(first.key("one.m4a"), first.key("two.m4a"))
         assertNotEquals(first.key("one.m4a"), other.key("one.m4a"))
         assertNotEquals(first.stamp("one.m4a", 0, 0), other.stamp("one.m4a", 0, 0))
+        assertNotEquals(first.stamp("one.m4a", 100, 0), first.stamp("one.m4a", 200, 0))
+        assertFalse(other.owns(first.stamp("one.m4a", 100, 0)))
     }
 
     @Test fun a_folder_knows_its_own_keys_also_beside_a_folder_inside_it() {

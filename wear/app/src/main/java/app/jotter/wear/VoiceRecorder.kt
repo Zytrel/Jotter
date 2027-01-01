@@ -114,17 +114,17 @@ class VoiceRecorder(
         recorder = null
         file = null
         id = null
-        return try {
+        try {
             r.stop()
-            r.release()
-            store.commit(noteId, target, duration)
-            true
         } catch (e: RuntimeException) {
             // MediaRecorder.stop() throws when it was stopped immediately after start.
-            r.release()
             store.discard(target)
-            false
+            return false
+        } finally {
+            r.release()
         }
+        // A storage failure after a successful stop leaves the recorded file, NoteStore.tidy queues it later.
+        return try { store.commit(noteId, target, duration) } catch (_: java.io.IOException) { false }
     }
 
     companion object {
