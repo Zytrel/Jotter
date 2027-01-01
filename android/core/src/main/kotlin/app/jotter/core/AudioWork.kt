@@ -18,6 +18,11 @@ class AudioWork(folder: String) {
         return gone
     }
 
+    /** Partial metadata can still invalidate a loaded player or analysis, even when it cannot identify a cache entry. */
+    data class Revision(val extension: String, val size: Long, val modified: Long) {
+        val cacheVersion get() = AudioWork.version(extension, size, modified)
+    }
+
     companion object {
         /**
          * What a listing of the folder tells about the audio of a recording: the same audio keeps it when the note is renamed, an edit

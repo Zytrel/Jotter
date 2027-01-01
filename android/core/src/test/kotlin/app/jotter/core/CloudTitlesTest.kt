@@ -14,6 +14,15 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CloudTitlesTest {
+    @Test fun changingTheTitleServiceInvalidatesPendingAnswers() {
+        val requested = ApiEndpoint("https://example.test", "old", "speech", "text")
+        assertTrue(requested.sameTitleService(requested.copy(transcribeModel = "other")))
+        assertFalse(requested.sameTitleService(requested.copy(provider = ApiProvider.GROQ)))
+        assertFalse(requested.sameTitleService(requested.copy(baseUrl = "https://other.test")))
+        assertFalse(requested.sameTitleService(requested.copy(textModel = "other")))
+        assertFalse(requested.sameTitleService(requested.copy(key = "new")))
+    }
+
     private val said = "Morgen um neun Uhr zum Zahnarzt gehen und danach die Milch kaufen."
     private var requests = 0
 

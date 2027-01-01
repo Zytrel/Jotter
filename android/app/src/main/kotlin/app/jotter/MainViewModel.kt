@@ -12,6 +12,7 @@ import app.jotter.audio.Recorder
 import app.jotter.cloud.Connectivity
 import app.jotter.cloud.DriveManager
 import app.jotter.core.SpeechRoute
+import app.jotter.core.AudioWork
 import app.jotter.core.ApiClient
 import app.jotter.core.ApiException
 import app.jotter.core.ApiProvider
@@ -740,13 +741,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val named = withContext(Dispatchers.IO) {
                 runCatching { pipeline.giveTitle(store, note) }.onFailure { android.util.Log.w("Jotter", "Naming ${note.fileName} failed: ${it.message}") }.getOrNull()
             } ?: continue
-            unread.rename(named.oldBase, named.newBase)
-            renamedWhilePending(named.oldBase, named.newBase)
+            if (named.oldBase != named.newBase) {
+                unread.rename(named.oldBase, named.newBase)
+                renamedWhilePending(named.oldBase, named.newBase)
+            }
             WearProcessWorker.cloudWorks(getApplication())
             given = true
         }
         // Also without a new title: why one is missing may have changed.
-        if ((given || pipeline.titles.failure != null) && readNotes(store)) publish(all)
+        if (given) {
+            if (readNotes(store)) publish(all)
+        } else if (allFolder == store.treeUri) publishItems(all)
         return given
     }
 
@@ -878,7 +883,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun followPlayer() {
         val note = player.state.value.key?.let(::note) ?: return
-        val stamp = note.audioVersion
+        val stamp = note.audioRevision
         if (player.stamp != stamp) player.replaced(note.audio.uri, stamp)
     }
 
@@ -897,7 +902,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // The open note's file changed (processed, downloaded from Drive): measure it again for its status line.
         _state.value.selectedKey?.let { key ->
             val note = notes.firstOrNull { it.baseName == key }
-            if (note != null && note.modifiedAt != analyzedStamp && !_state.value.audioBusy) analyzeAudio(key)
+            if (note != null && note.audioRevision != analyzedStamp && !_state.value.audioBusy) analyzeAudio(key)
         }
         // Duration and size are slow to read through the storage framework: fill them in afterwards.
         infoJob?.cancel()
@@ -964,7 +969,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             markRead(key)
             publishItems(all)
         }
-        player.load(key, if (note.named) NoteNaming.titleOf(key) else key, note.audio.uri, start, note.audioVersion)
+        player.load(key, if (note.named) NoteNaming.titleOf(key) else key, note.audio.uri, start, note.audioRevision)
     }
 
     /** Opens a note in the player without starting it; opening counts as reading it. */
@@ -1038,13 +1043,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var analysisJob: Job? = null
-    private var analyzedStamp = 0L
+    private var analyzedStamp: AudioWork.Revision? = null
 
     /** Measures the open note's audio for the status line (thumps, loudness, silence); runs in the background. */
     private fun analyzeAudio(key: String) {
         analysisJob?.cancel()
         val note = note(key) ?: return
-        analyzedStamp = note.modifiedAt
+        analyzedStamp = note.audioRevision
         if (!AudioEditor.editable(note)) { _state.update { it.copy(audio = null) }; return }
         val store = store() ?: return
         val declick = _state.value.settings.declickAudio

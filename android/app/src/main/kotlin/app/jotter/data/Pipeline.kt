@@ -84,13 +84,22 @@ class Pipeline(
     private val endpoint by lazy { settings.endpoint(secrets, settings.provider) }
     private val client by lazy { ApiClient(endpoint) }
 
+    private val titleEndpoint by lazy { settings.endpoint(secrets, settings.textProvider) }
+    private val saved by lazy { SettingsStore(context) }
+
+    /** A run can outlive a change of folder, model, key or permission to send transcripts. */
+    private fun titlesCurrent(now: JotterSettings = saved.load()): Boolean {
+        if (!cloud.titles || !now.cloud.titles || now.folderUri != settings.folderUri) return false
+        return titleEndpoint.sameTitleService(now.endpoint(secrets, now.textProvider))
+    }
+
     /** Writes titles. Null when they do not come from a service, or its provider has no key yet: the recording then gets a plain title. */
     private val titleClient by lazy {
         when {
             !cloud.titles -> null
             settings.textProvider == ApiProvider.CUSTOM && settings.customUrl.isBlank() -> null
             settings.textProvider != ApiProvider.CUSTOM && !secrets.hasKey(settings.textProvider) -> null
-            else -> ApiClient(settings.endpoint(secrets, settings.textProvider))
+            else -> ApiClient(titleEndpoint)
         }
     }
 
@@ -165,7 +174,9 @@ class Pipeline(
         }
 
         // Whisper sometimes answers all lowercase without punctuation; the model on the phone writes both itself.
-        if (!onPhone) repairClient?.let { text = it.restore(text) }
+        if (!onPhone && (settings.textProvider == settings.provider || !cloud.titles || titlesCurrent())) {
+            repairClient?.let { text = it.restore(text) }
+        }
 
         // What made the transcript, noted under the name the note ends up with.
         fun remember(name: String) = TranscriptSources(context).set(TranscriptSources.key(name, text.toByteArray(Charsets.UTF_8)),
@@ -173,23 +184,30 @@ class Pipeline(
             else TranscriptSource(true, settings.provider.displayName, endpoint.transcribeModel.ifEmpty { "default" }), dirty = true)
 
         // Asked for before the names are held: a service can take its time.
-        var owedTitle: OwedTitle? = null
-        var written = false
-        val title = if (!renameToTitle || titled(heard)) null
-            else when (val answer = if (cloud.titles) titles.ask(text) { store.owedTitles.othersRefused(heard.fileName) }.also { learnFrom(it, store) } else CloudTitles.Answer.Unusable) {
-                is CloudTitles.Answer.Title -> answer.text.also { written = true }
-                is CloudTitles.Answer.Unusable -> HeuristicTitle.generate(text)
-                is CloudTitles.Answer.Later -> {
-                    owedTitle = answer.owed
-                    // Transcribed once more: the title it has is better than a plain one until the new one is there.
-                    if (heard.named) null else HeuristicTitle.generate(text)
-                }
-            }
+        val naming = renameToTitle && !titled(heard)
+        val reply = if (naming && cloud.titles && titlesCurrent())
+            titles.ask(text) { store.owedTitles.othersRefused(heard.fileName) } else null
 
         return synchronized(NoteStore.NAMING) {
             val notes = store.list()
             val now = unchanged(heard, notes) ?: return lost
-            val newBase = if (title == null || titled(now)) now.baseName else {
+            val nameIt = naming && !titled(now)
+            val answer = if (!nameIt || !cloud.titles) null else {
+                val latest = saved.load()
+                when {
+                    !latest.cloud.titles -> null
+                    reply != null && titlesCurrent(latest) -> reply.also { learnFrom(it, store) }
+                    else -> CloudTitles.Answer.Later(OwedTitle(OwedTitle.Why.Away))
+                }
+            }
+            val title = when {
+                !nameIt -> null
+                answer is CloudTitles.Answer.Title -> answer.text
+                // Transcribed once more: keep the name until a replacement is ready.
+                answer is CloudTitles.Answer.Later && heard.named -> null
+                else -> HeuristicTitle.generate(text)
+            }
+            val newBase = if (title == null) now.baseName else {
                 val others = notes.map { it.baseName }.filter { it != now.baseName }
                 NoteNaming.renamedFor(now.baseName, title, others, store.fallbackTime(now))
             }
@@ -204,8 +222,8 @@ class Pipeline(
                 Stars(context).move(now.baseName, newBase)
             }
             remember(newBase)
-            if (renameToTitle && !titled(now)) store.owedTitles["$newBase.${now.extension}"] = owedTitle
-            if (written && !titled(now)) rememberTitle(newBase)
+            if (nameIt) store.owedTitles["$newBase.${now.extension}"] = (answer as? CloudTitles.Answer.Later)?.owed
+            if (answer is CloudTitles.Answer.Title) rememberTitle(newBase)
             Outcome.Renamed(now.baseName, newBase)
         }
     }
@@ -215,7 +233,10 @@ class Pipeline(
      * asked. With titles from the cloud switched off nothing is owed any more.
      */
     fun owedTitles(store: NoteStore, leave: Set<String> = emptySet()): List<Note> {
-        if (!cloud.titles) { store.owedTitles.clear(); return emptyList() }
+        if (!cloud.titles) {
+            if (!saved.load().cloud.titles) store.owedTitles.clear()
+            return emptyList()
+        }
         if (store.owedTitles.nothingWaits || titles.stopped) return emptyList()
         // While no name changes: a recording that is being renamed must not count as gone.
         val notes = synchronized(NoteStore.NAMING) { store.list().also { all -> store.owedTitles.keepOnly(all.asSequence().map { it.fileName }) } }
@@ -224,24 +245,31 @@ class Pipeline(
         return if (store.owedTitles.settingsWrong) waiting.shuffled() else waiting
     }
 
+    // After the first answer, CloudTitles counts refusals directly. No need to scan the entire queue for every success.
+    private var confirmed = false
+
     /** What an answer for one recording says about the others that wait. */
     private fun learnFrom(answer: CloudTitles.Answer, store: NoteStore) {
-        if (answer !is CloudTitles.Answer.Later) store.owedTitles.changeAll { serviceWorks() }
-        else if (answer.owed.why == OwedTitle.Why.Settings) store.owedTitles.changeAll { settingsWrong() }
+        if (answer !is CloudTitles.Answer.Later) {
+            if (!confirmed) store.owedTitles.changeAll { serviceWorks() }
+            confirmed = true
+        } else if (answer.owed.why == OwedTitle.Why.Settings) store.owedTitles.changeAll { settingsWrong() }
     }
 
-    /** Asks for the title [note] is owed, from its transcript as it is now. Null when its name stays as it is. */
+    /** A service title also changes the model attribution when it matches the existing name. */
     fun giveTitle(store: NoteStore, note: Note): Outcome.Renamed? {
-        val owed = store.owedTitles[note.fileName] ?: return null
-        val text = store.readTranscript(note)
+        val owed = store.owedTitles[note.fileName]?.takeUnless { it.givenUp } ?: return null
+        val text = store.readTranscriptOrNull(note) ?: return null
+        if (!titlesCurrent()) return null
         val answer = if (text.isBlank()) CloudTitles.Answer.Unusable else titles.ask(text, owed) { store.owedTitles.othersRefused(note.fileName) }
         return synchronized(NoteStore.NAMING) {
             val notes = store.list()
-            // Renamed or deleted while the service was asked: another title is not replaced.
             val now = notes.firstOrNull { it.fileName == note.fileName } ?: return null
+            // A late refusal must not exhaust the new settings' retries either.
+            if (store.owedTitles[now.fileName] != owed || !titlesCurrent()) return null
+            if (!note.version.canApplyTitle(now.version, text, store.readTranscriptOrNull(now))) return null
             if (answer !is CloudTitles.Answer.Title) {
-                // Changed meanwhile: the settings are others now, and this answer was still about the old ones.
-                if (store.owedTitles[now.fileName] == owed) store.owedTitles[now.fileName] = (answer as? CloudTitles.Answer.Later)?.owed
+                store.owedTitles[now.fileName] = (answer as? CloudTitles.Answer.Later)?.owed
                 if (text.isNotBlank()) learnFrom(answer, store)
                 return null
             }
@@ -256,23 +284,21 @@ class Pipeline(
             }
             store.owedTitles[now.fileName] = null
             rememberTitle(newBase)
-            if (newBase == now.baseName) return null
-            Stars(context).move(now.baseName, newBase)
+            if (newBase != now.baseName) Stars(context).move(now.baseName, newBase)
             Outcome.Renamed(now.baseName, newBase)
         }
     }
 
     /** The service wrote the title in [name]. Only for those: the plain one is the first words, and one given by the user is theirs. */
     private fun rememberTitle(name: String) = TranscriptSources(context, titles = true).set(TranscriptSource.titleKey(name),
-        TranscriptSource(true, settings.textProvider.displayName, settings.endpoint(secrets, settings.textProvider).textModel.ifEmpty { "default" }), dirty = true)
+        TranscriptSource(true, settings.textProvider.displayName, titleEndpoint.textModel.ifEmpty { "default" }), dirty = true)
 
     /** [rememberAudio] gets the digest of the audio when that is still to be edited: the times of the words would not fit it then and are not kept. */
     private fun onPhone(store: NoteStore, note: Note, rememberAudio: ((String) -> Unit)?): String {
         if (!LocalSpeech.installed(context)) throw MissingModelException()
-        rememberAudio?.invoke(AudioEdits.sha256(java.io.ByteArrayInputStream(store.readAudio(note))))
         DraftTranscript.begin(note.baseName)
         val words = mutableListOf<app.jotter.core.TimedWord>()
-        val text = AudioEditor(context, store).withSound(note) { sound ->
+        val text = AudioEditor(context, store).withSound(note, rememberAudio) { sound ->
             val heard = LocalSpeech.transcribe(context, sound, words) { DraftTranscript.heard(Annotations.strip(it)) }
             // The paragraphs come after the clean-up, which makes one line of everything.
             Pauses.paragraphs(Annotations.strip(heard), words, Pauses.find(AudioAnalyzer.levels(sound)))

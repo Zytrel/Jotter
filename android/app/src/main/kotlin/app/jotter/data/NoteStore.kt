@@ -31,6 +31,7 @@ data class Note(
     val named get() = NoteNaming.isAlreadyNamed(baseName)
     val key get() = baseName
     val version get() = NoteTrail.Version(baseName, size, modifiedAt, transcriptStamp)
+    val audioRevision get() = AudioWork.Revision(extension, size, modifiedAt)
     /** Changes when the audio does, not with the name; another recording can have the same. Null when the folder does not say enough. See [AudioWork.version]. */
     val audioVersion get() = AudioWork.version(extension, size, modifiedAt)
 }
@@ -150,8 +151,9 @@ class NoteStore(private val context: Context, val treeUri: String) {
         }.sortedByDescending { it.modifiedAt }
     }
 
-    fun readTranscript(note: Note): String =
-        note.transcript?.let { f -> resolver.openInputStream(f.uri)?.use { String(it.readBytes(), Charsets.UTF_8) } }.orEmpty()
+    fun readTranscriptOrNull(note: Note): String? = transcriptBytes(note.transcript)?.toString(Charsets.UTF_8)
+
+    fun readTranscript(note: Note): String = readTranscriptOrNull(note).orEmpty()
 
     fun preview(note: Note): String? =
         note.transcript?.let { resolver.openInputStream(it.uri)?.reader()?.use(TranscriptPreview::read) }

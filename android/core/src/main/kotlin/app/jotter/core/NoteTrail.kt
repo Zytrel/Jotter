@@ -38,5 +38,8 @@ class NoteTrail {
     data class Version(val name: String, val size: Long, val modified: Long, val transcript: String) {
         fun sameAudio(now: Version) = size == now.size && (name != now.name || modified == now.modified)
         fun canCommit(now: Version) = sameAudio(now) && transcript == now.transcript
+
+        /** A pending title does not follow a rename. A same-length edit can also keep the transcript timestamp. */
+        fun canApplyTitle(now: Version, sent: String, current: String?) = this == now && sent == current
     }
 }

@@ -56,6 +56,10 @@ data class ApiEndpoint(
     val baseUrl: String, val key: String, val transcribeModel: String, val textModel: String,
     val provider: ApiProvider = ApiProvider.CUSTOM,
 ) {
+    /** A speech model change alone does not invalidate a pending title. */
+    fun sameTitleService(other: ApiEndpoint) = provider == other.provider && baseUrl == other.baseUrl &&
+        textModel == other.textModel && key == other.key
+
     fun url(path: String): okhttp3.HttpUrl {
         val u = baseUrl.trim().toHttpUrl()
         require(u.isHttps) { "The API endpoint must use https." }

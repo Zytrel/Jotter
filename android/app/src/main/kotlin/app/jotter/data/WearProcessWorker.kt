@@ -188,7 +188,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
                             android.util.Log.w(TAG, "Naming ${note.fileName} failed: ${e.message}")
                             null
                         } ?: continue
-                        unread.rename(named.oldBase, named.newBase)
+                        if (named.oldBase != named.newBase) unread.rename(named.oldBase, named.newBase)
                         cloudWorks(app)
                     }
                     if (failure == null) failure = pipeline.titles.failure?.takeIf { it.passes }

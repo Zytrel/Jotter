@@ -8,6 +8,18 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AudioWorkTest {
+    @Test fun partial_metadata_still_invalidates_loaded_audio_without_enabling_the_cache() {
+        val known = AudioWork.Revision("m4a", 120, 42)
+        assertEquals(AudioWork.version("m4a", 120, 42), known.cacheVersion)
+        assertNotEquals(known, known.copy(size = 121))
+        val noTime = known.copy(modified = 0)
+        val noSize = known.copy(size = 0)
+        assertNull(noTime.cacheVersion)
+        assertNull(noSize.cacheVersion)
+        assertNotEquals(noTime, noTime.copy(size = 121))
+        assertNotEquals(noSize, noSize.copy(modified = 43))
+    }
+
     private val first = AudioWork("content://tree/one")
     private val other = AudioWork("content://tree/one/child")
 
