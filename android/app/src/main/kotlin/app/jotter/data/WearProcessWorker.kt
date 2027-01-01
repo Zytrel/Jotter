@@ -120,7 +120,7 @@ class WearProcessWorker(context: Context, params: WorkerParameters) : CoroutineW
             runCatching { WearInbox(app).takeIn(store) }
             var notes = store.list()
             // Something else may still be writing into the folder: those recordings wait for the next run.
-            val waiting = NoteStore.stillWritten(notes)
+            val waiting = store.stillWritten(notes)
             if (waiting.isNotEmpty()) enqueueLater(app, NoteStore.SETTLE_MS + 500, fromLater = isLater)
             val unread = UnreadTracker(app)
             unread.sync(settings.folderUri, notes.map { it.baseName })

@@ -396,11 +396,12 @@ class NoteStore internal constructor(
             ids(names, ".m4a").filter { "$it.json" !in names && "$it.sent" !in names }.map(::audio)
         }
         for (file in orphans) {
+            val id = id(file)
             val length = lengthOf(file)   // reads the file, so not under the lock
             synchronized(QUEUE) {
                 if (file.isFile && !queued(id).exists() && !kept(id).exists()) {
                     val started = Instant.ofEpochMilli(file.lastModified() - length).atZone(ZoneId.systemDefault()).toOffsetDateTime()
-                    val header = NoteHeader(id(file), started.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME), length)
+                    val header = NoteHeader(id, started.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME), length)
                     runCatching { keep(metaJson(header, 0L).put("sentAt", clock())) }
                 }
             }

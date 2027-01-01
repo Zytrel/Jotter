@@ -464,7 +464,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // A recording that something else wrote a moment ago may still be growing: it waits, for the processing and
                 // for the cloud alike (a note that got its title first would never be processed, and half a file is no note).
-                val waiting = if (process) stillWritten(all) else emptySet()
+                val waiting = if (process) store.stillWritten(all) else emptySet()
                 val leave = waiting + old
                 // A recording that is stored while this run is busy shows in the list at once (see [look]), but belongs to the next
                 // run: here it would get its title without its audio having been processed.
@@ -609,9 +609,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             file in originals || stars.isStarred(name) || stars.isStarred(name.replace(Regex(""" \(\d+\)$"""), ""))
         }
     }
-
-    /** Unnamed recordings that were written within the last moments by something other than this app (see [NoteStore.createAudio]). */
-    private fun stillWritten(notes: List<Note>): Set<String> = NoteStore.stillWritten(notes)
 
     private var laterJob: Job? = null
 

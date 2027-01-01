@@ -597,7 +597,7 @@ class NoteStore(private val context: Context, val treeUri: String) {
 
     /**
      * Brings a new recording into the audio folder as "<baseName>.<ext>" from [source]; it is complete when this returns (see
-     * [wroteCompletely]). It is written under the name of a sidecar first (as in [put]), read back, and only then given its
+     * [stillWritten]). It is written under the name of a sidecar first (as in [put]), read back, and only then given its
      * name, so the folder never holds a recording that is cut off, also when the app ends in the middle of the write: the next
      * listing ([rootEntries]) removes a sidecar that is not complete and names one that is. Where the provider cannot do that,
      * [put] writes the file. When this returns the caller gives up the copy it came from, and for a recording of the watch tells
@@ -628,7 +628,15 @@ class NoteStore(private val context: Context, val treeUri: String) {
             }
             if (!named) put(name, source, existing = null)
         }
-        COMPLETE += name
+        recentWrites.completed(AudioWork(treeUri).key(name), source.length(), System.currentTimeMillis())
+    }
+
+    /** Recently changed recordings from elsewhere wait until the writer has finished. */
+    fun stillWritten(notes: List<Note>): Set<String> {
+        val now = System.currentTimeMillis()
+        val work = AudioWork(treeUri)
+        return notes.filter { !it.named && recentWrites.settling(work.key(it.fileName), it.size, it.modifiedAt, now) }
+            .mapTo(HashSet()) { it.baseName }
     }
 
     /**
@@ -670,22 +678,9 @@ class NoteStore(private val context: Context, val treeUri: String) {
         const val NOMEDIA = ".nomedia"
         /** One write into the folder at a time, in the whole app (also against the listing that finishes an interrupted one). */
         private val WRITING = Any()
-        private val COMPLETE: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
-
-        /**
-         * Whether this app itself wrote the recording with this file name in full since it started (a recording made here or
-         * on the watch). Such a file is not "maybe still growing", however new it is.
-         */
-        fun wroteCompletely(fileName: String) = fileName in COMPLETE
-
         /** How long after its last change an unnamed recording written by something else may still be growing. */
         const val SETTLE_MS = 3_000L
-
-        /** Unnamed recordings that were written within the last moments by something other than this app: they wait. */
-        fun stillWritten(notes: List<Note>): Set<String> {
-            val now = System.currentTimeMillis()
-            return notes.filter { !it.named && now - it.modifiedAt in 0..SETTLE_MS && !wroteCompletely(it.fileName) }.mapTo(HashSet()) { it.baseName }
-        }
+        private val recentWrites = AudioWork.RecentWrites(SETTLE_MS)
 
         private fun incomplete(c: android.database.Cursor) =
             c.extras?.getString(DocumentsContract.EXTRA_ERROR) != null || c.extras?.getBoolean(DocumentsContract.EXTRA_LOADING) == true

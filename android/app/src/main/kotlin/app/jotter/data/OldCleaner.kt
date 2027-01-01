@@ -65,7 +65,7 @@ object OldCleaner {
         val stars = Stars(context)
         val open = openNote
         val notes = store.list()
-        val growing = NoteStore.stillWritten(notes)   // something else is still writing it into the folder
+        val growing = store.stillWritten(notes)   // something else is still writing it into the folder
         val found = OldRecordings.find(entries(notes, dates), cutoff, stars::isStarred) { it == open || it in growing || skip(it) }
         prefs(context).edit().putLong(LAST, System.currentTimeMillis()).apply()
         if (found.old.isEmpty()) return 0
