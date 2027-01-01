@@ -10,6 +10,7 @@ import app.jotter.core.LocalFile
 import app.jotter.core.NoteNaming
 import app.jotter.core.NoteTrail
 import app.jotter.core.NoteTransfer
+import app.jotter.core.RunNote
 import app.jotter.core.TranscriptPreview
 import java.time.Instant
 import java.time.LocalDateTime
@@ -17,7 +18,7 @@ import java.time.ZoneId
 
 /** One recording in the audio folder with its optional transcript file. */
 data class Note(
-    val baseName: String,
+    override val baseName: String,
     val extension: String,
     val audio: DocumentFile,
     val transcript: DocumentFile?,
@@ -26,9 +27,10 @@ data class Note(
     val size: Long = 0,
     /** Changes when the transcript file does (its time and size from the folder listing); empty without a transcript. */
     val transcriptStamp: String = "",
-) {
-    val fileName get() = "$baseName.$extension"
-    val named get() = NoteNaming.isAlreadyNamed(baseName)
+) : RunNote {
+    override val fileName get() = "$baseName.$extension"
+    override val named get() = NoteNaming.isAlreadyNamed(baseName)
+    override val hasTranscript get() = transcript != null
     val key get() = baseName
     val version get() = NoteTrail.Version(baseName, size, modifiedAt, transcriptStamp)
     val audioRevision get() = AudioWork.Revision(extension, size, modifiedAt)

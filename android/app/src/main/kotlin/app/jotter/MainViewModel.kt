@@ -21,10 +21,10 @@ import app.jotter.core.ModelCatalog
 import app.jotter.core.CloudFailure
 import app.jotter.core.NoteNaming
 import app.jotter.core.OldRecordings
-import app.jotter.core.OutageWatch
+import app.jotter.core.Outcome
 import app.jotter.core.OwedTitle
 import app.jotter.core.PeakStore
-import app.jotter.core.RunScope
+import app.jotter.core.ProcessingRun
 import app.jotter.data.TranscriptSources
 import app.jotter.data.WatchEraser
 import app.jotter.data.WatchLookSender
@@ -46,8 +46,8 @@ import app.jotter.speech.ModelState
 import app.jotter.data.Note
 import app.jotter.data.NoteStore
 import app.jotter.data.Stars
-import app.jotter.data.Outcome
 import app.jotter.data.Pipeline
+import app.jotter.data.RunHost
 import app.jotter.data.SecretStore
 import app.jotter.data.SettingsStore
 import app.jotter.data.OwedEdits
@@ -466,56 +466,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // for the cloud alike (a note that got its title first would never be processed, and half a file is no note).
                 val waiting = if (process) store.stillWritten(all) else emptySet()
                 val leave = waiting + old
-                // A recording that is stored while this run is busy shows in the list at once (see [look]), but belongs to the next
-                // run: here it would get its title without its audio having been processed.
-                val scope = RunScope(all.map { it.baseName })
-                // A recording that went to Drive unfinished (its transcription or its audio edits had to wait) may have been finished
-                // by another device meanwhile: look there first, so that nothing is done twice or left with two names.
-                suspend fun lookAtDrive(open: List<Note>): Boolean {
-                    if (looked || !drive.enabled || open.isEmpty()) return true
-                    val known = withContext(Dispatchers.IO) { drive.known() }
-                    if (open.none { it.fileName in known }) return true
-                    drive.sync(store, s.trash, s.keepsOriginalsInDrive)
-                    looked = true
-                    if (!readNotes(store)) return false
-                    publish(all)
-                    return true
-                }
                 unedited = emptySet()
-                if (process && allFolder == store.treeUri) {
-                    if (AppScreen.visible && !lookAtDrive(toEdit(store, leave))) return@withLock
-                    if (allFolder == store.treeUri && autoProcess(store, leave)) worked = true
+                if (process) {
+                    // A recording that is stored while this run is busy shows in the list at once (see [look]), but belongs to the next
+                    // run: here it would get its title without its audio having been processed.
+                    val host = ShownRun(store, s)
+                    val run = ProcessingRun(host, leave)
+                    val complete = run.run()
+                    worked = run.worked
+                    looked = run.looked
+                    if (!complete) return@withLock
+                    if (run.missed) rerun = true
+                    val titles = run.speech.titles
+                    if (titles.failure != null) { if (host.askedWith == titleSettings) titlesFailed = true }
+                    else if (titles.answered) {
+                        if (titlesFailed) rerun = true   // the service writes titles again: the others get theirs too
+                        titlesFailed = false
+                    }
+                    run.failure?.let { WearProcessWorker.retryLater(getApplication(), it) }   // the service is only away for the moment
+                    if (waiting.isNotEmpty()) processLater()
                 }
-                val pipeline = pipeline()
-                val asked = titleSettings
-                cloudAway = null
-                // Transcribed before, but the service could not write the title then. Not those of this run: it has just asked for them.
-                val untitled = if (!process || titlesFailed || _state.value.folderFailed || allFolder != store.treeUri) emptyList()
-                    else withContext(Dispatchers.IO) { pipeline.owedTitles(store, leave) }
-                if (process && !_state.value.folderFailed && allFolder == store.treeUri && _state.value.canTranscribe) {
-                    store.silent.keepOnly(all)
-                    fun pending() = if (allFolder != store.treeUri) emptyList() else all.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && !knownSilent(it, store.silent) }
-                    // Only for those whose turn it is now: for one that waits (for the speech model, say) this sync would send the new
-                    // ones up as they were recorded.
-                    val next = pending().let { all -> withContext(Dispatchers.IO) { all.filter { pipeline.canRun(it, cloudOnly = it.baseName in unedited) } } }
-                    if (!lookAtDrive(next)) return@withLock
-                    if (runPipeline(store, pipeline, pending())) worked = true
-                }
-                if (untitled.isNotEmpty() && !Connectivity.isOnline(getApplication())) cloudAway = CloudFailure.Offline
-                else if (untitled.isNotEmpty()) {
-                    if (!lookAtDrive(untitled)) return@withLock
-                    if (allFolder == store.treeUri && giveTitles(store, pipeline, untitled)) worked = true
-                }
-                // Brought by a look at Drive, or stored by another app while this run was busy.
-                if (process && allFolder == store.treeUri && all.any { !scope.covers(it.baseName, it.named) }) rerun = true
-                if (pipeline.titles.failure != null) { if (asked == titleSettings) titlesFailed = true }
-                else if (pipeline.titles.answered) {
-                    if (titlesFailed) rerun = true   // the service writes titles again: the others get theirs too
-                    titlesFailed = false
-                }
-                pipeline.titles.failure?.takeIf { it.passes && cloudAway == null }?.let { cloudAway = it }
-                cloudAway?.let { WearProcessWorker.retryLater(getApplication(), it) }   // the service is only away for the moment
-                if (waiting.isNotEmpty()) processLater()
             }
             // Not after a refresh that only read the list (the start of the app, a pull on the list).
             if (worked) watchSync()
@@ -704,9 +674,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    /** A service that is only away for the moment, from this run: recordings or titles wait for it. */
-    private var cloudAway: CloudFailure? = null
-
     /**
      * The service could not write a title since the app came on screen: those it owes are asked for again at the next opening, after
      * a change of the settings or by the retry, not with every refresh.
@@ -733,96 +700,87 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The titles the service still owes ([Pipeline.owedTitles]). False when no recording got one. */
-    private suspend fun giveTitles(store: NoteStore, pipeline: Pipeline, untitled: List<Note>): Boolean {
-        var given = false
-        for (note in untitled) {
-            if (pipeline.titles.stopped) break
-            val named = withContext(Dispatchers.IO) {
-                runCatching { pipeline.giveTitle(store, note) }.onFailure { android.util.Log.w("Jotter", "Naming ${note.fileName} failed: ${it.message}") }.getOrNull()
-            } ?: continue
-            if (named.oldBase != named.newBase) {
-                unread.rename(named.oldBase, named.newBase)
-                renamedWhilePending(named.oldBase, named.newBase)
-            }
-            WearProcessWorker.cloudWorks(getApplication())
-            given = true
-        }
-        // Also without a new title: why one is missing may have changed.
-        if (given) {
-            if (readNotes(store)) publish(all)
-        } else if (allFolder == store.treeUri) publishItems(all)
-        return given
-    }
+    private fun pipeline(store: NoteStore) = _state.value.let { Pipeline(getApplication(), it.settings, secrets, store, it.cloudReady) }
 
-    /** False when there was nothing to transcribe or name. */
-    private suspend fun runPipeline(store: NoteStore, pipeline: Pipeline, listed: List<Note>): Boolean {
-        if (listed.isEmpty()) return false
-        // Meant for a service without a key, or for a speech model that is not there: those wait.
-        // Those for the speech model on the phone wait off screen, for the refresh when the app is opened (MainActivity.onStart).
-        val pending = withContext(Dispatchers.IO) { listed.filter { pipeline.canRun(it, cloudOnly = it.baseName in unedited) } }
-        if (pending.isEmpty()) return false
-        var away = false   // the service cannot be reached: what goes there waits for the retry
-        val outage = OutageWatch()
-        LocalSpeech.keepLoaded {
-            for ((i, note) in pending.withIndex()) {
-                // Asked again for each one: when the app has left the screen meanwhile, the one on the phone that was begun is finished
-                // (see [handOver]), but no other is started.
-                if (withContext(Dispatchers.IO) { !pipeline.canRun(note, cloudOnly = note.baseName in unedited, away = away) }) continue
-                _state.update { it.copy(status = Status.Working(i, pending.size)) }
-                val why = runOne(store, pipeline, note, allowDelete = !note.named, renameToTitle = !note.named)
-                if (why?.passes == true) cloudAway = why
-                if (!pipeline.onPhone && outage.endsRun(why)) away = true
-            }
-        }
-        _state.update { it.copy(status = Status.Idle) }
-        if (readNotes(store)) {
-            syncUnread()
+    /**
+     * The run of this view model: the list shows how far it is. It does all of the work, the audio edits first, and on the phone as
+     * long as the app is on screen. What it begins there is finished off screen (see [handOver]); the rest waits for the refresh
+     * when the app is opened (MainActivity.onStart).
+     */
+    private inner class ShownRun(store: NoteStore, settings: JotterSettings) : RunHost(getApplication(), store, settings) {
+        /** [titleSettings] when the run began to transcribe. */
+        var askedWith = titleSettings
+            private set
+
+        override val notes get() = if (allFolder != store.treeUri || _state.value.folderFailed) emptyList() else all
+        override suspend fun read(): Boolean {
+            if (!readNotes(store)) return false   // the screen says it
             publish(all)
+            return true
         }
-        return true
-    }
+        override suspend fun <T> blocking(work: () -> T) = withContext(Dispatchers.IO) { work() }
+        override val needsNetwork get() = false   // the phone needs none, and what fails for want of one says so in the list
+        override suspend fun toEdit(leave: Set<String>) = if (AppScreen.visible) this@MainViewModel.toEdit(store, leave) else emptyList()
+        override suspend fun edit(leave: Set<String>) = allFolder == store.treeUri && autoProcess(store, leave)
+        override fun speech(): Pipeline {
+            askedWith = titleSettings
+            return pipeline(store)
+        }
+        override val transcribes get() = _state.value.canTranscribe
+        override fun cloudOnly(note: Note) = note.baseName in unedited
+        override fun withSpeech(open: List<Note>): List<Note> {
+            store.silent.keepOnly(notes)
+            return open.filter { !knownSilent(it, store.silent) }
+        }
+        override val asksForTitles get() = !titlesFailed
 
-    private fun pipeline() = _state.value.let { Pipeline(getApplication(), it.settings, secrets, it.cloudReady) }
+        override fun working(at: Int, of: Int) = _state.update { it.copy(status = Status.Working(at, of)) }
 
-    /** Returns why the cloud service could not be used, or null. */
-    private suspend fun runOne(store: NoteStore, pipeline: Pipeline, note: Note, allowDelete: Boolean, renameToTitle: Boolean = true, asked: Boolean = false): CloudFailure? {
-        // Renamed while it waited for its turn, or while it is transcribed (see [rename]): what is shown belongs to the name it has.
-        _state.update { it.copy(processingKey = NoteStore.trail.find(note.baseName, emptyList(), all.map { n -> n.baseName }, store.treeUri) ?: note.baseName) }
-        fun key() = _state.value.processingKey ?: note.baseName
-        try {
-            val outcome = withContext(Dispatchers.IO) {
-                pipeline.process(store, note, allowDelete, renameToTitle, asked, cloudOnly = note.baseName in unedited)
-            }
-            if (outcome == Outcome.Deferred) return null
-            errors.remove(key())
-            if (pipeline.serviceWorked(outcome)) WearProcessWorker.cloudWorks(getApplication())
-            if (outcome is Outcome.Renamed && outcome.newBase != outcome.oldBase) {
-                unread.rename(outcome.oldBase, outcome.newBase)
-                renamedWhilePending(outcome.oldBase, outcome.newBase)
-            }
+        /** Renamed while it waited for its turn, or while it is transcribed (see [rename]): what is shown belongs to the name it has. */
+        override fun begins(note: Note) = _state.update {
+            it.copy(processingKey = NoteStore.trail.find(note.baseName, emptyList(), all.map { n -> n.baseName }, store.treeUri) ?: note.baseName)
+        }
+        private fun key(note: Note) = _state.value.processingKey ?: note.baseName
+
+        override fun renamed(from: String, to: String) {
+            super.renamed(from, to)
+            renamedWhilePending(from, to)
+        }
+
+        override fun done(note: Note, outcome: Outcome, asked: Boolean) {
+            errors.remove(key(note))
             if (outcome is Outcome.Changed) {
                 if (asked) _state.update { it.copy(message = text(R.string.retranscribe_changed)) }
                 else if (outcome.open) processLater()
             }
             // A new name is followed as soon as the list has it (see followOpen), so that the note is never without its title.
-            if (outcome is Outcome.DeletedNoSpeech && _state.value.selectedKey == key()) closeGone(R.string.open_note_silent)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: MissingModelException) {
-            errors.remove(key())
-        } catch (e: MissingKeyException) {
-            // Not an error to shout about: the list just shows "Not processed yet"; the hint lives in Settings and the detail view.
-            errors.remove(key())
-        } catch (e: Exception) {
-            errors[key()] = e.message ?: e.javaClass.simpleName
-            // Nothing that failed on the phone itself gets better with a connection.
-            return if (pipeline.onPhone) null else CloudFailure.of(e)
-        } finally {
-            _state.update { it.copy(processingKey = null) }
-            DraftTranscript.end()
+            if (outcome is Outcome.DeletedNoSpeech && _state.value.selectedKey == key(note)) closeGone(R.string.open_note_silent)
         }
-        return null
+
+        override fun failed(note: Note, why: Exception) {
+            // Not an error to shout about: the list just shows "Not processed yet"; the hint lives in Settings and the detail view.
+            if (why is MissingModelException || why is MissingKeyException) errors.remove(key(note))
+            else errors[key(note)] = why.message ?: why.javaClass.simpleName
+        }
+
+        override fun untitled(note: Note, why: Exception) { android.util.Log.w("Jotter", "Naming ${note.fileName} failed: ${why.message}") }
+
+        override fun ended() = _state.update { it.copy(processingKey = null) }
+
+        override suspend fun transcribed() {
+            _state.update { it.copy(status = Status.Idle) }
+            if (readNotes(store)) {
+                syncUnread()
+                publish(all)
+            }
+        }
+
+        override suspend fun titled(given: Boolean) {
+            // Also without a new title: why one is missing may have changed.
+            if (given) {
+                if (readNotes(store)) publish(all)
+            } else if (allFolder == store.treeUri) publishItems(all)
+        }
     }
 
     /** Notes which recordings are new. Never the names of one folder for another: all of that one's would lose or get their dots. */
@@ -1181,9 +1139,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         current = all.firstOrNull { it.baseName == key } ?: note
                     }
                 }
-                val pipeline = pipeline()
-                runOne(store, pipeline, current, allowDelete = false, asked = true)
-                pipeline.titles.failure?.takeIf { it.passes }?.let { WearProcessWorker.retryLater(getApplication(), it) }   // its title follows
+                val run = ProcessingRun(ShownRun(store, s))
+                run.transcribe(current, asked = true)
+                run.speech.titles.failure?.takeIf { it.passes }?.let { WearProcessWorker.retryLater(getApplication(), it) }   // its title follows
                 _state.update { it.copy(status = Status.Idle) }
                 readNotes(store)
                 publish(all)
