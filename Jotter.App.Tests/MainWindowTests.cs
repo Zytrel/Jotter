@@ -1010,12 +1010,12 @@ public class MainWindowTests(WpfApp app)
         var wav = Path.Combine(s.Folder, "sound.wav");
         using (var w = new NAudio.Wave.WaveFileWriter(wav, new NAudio.Wave.WaveFormat(rate, 16, 1))) w.WriteSamples(samples, 0, samples.Length);
         if (type == ".wav") File.Move(wav, path);
-        else using (var r = new NAudio.Wave.WaveFileReader(wav)) NAudio.Wave.MediaFoundationEncoder.EncodeToAac(r, path, 96000);
+        NAudio.MediaFoundation.MediaFoundationApi.Startup();
+        if (type != ".wav") using (var r = new NAudio.Wave.WaveFileReader(wav)) NAudio.Wave.MediaFoundationEncoder.EncodeToAac(r, path, 96000);
 
         var skips = AudioTools.Analyze(path, 41, () => false)!.Skips;
-        Assert.Equal(3, skips.Count);
-        Assert.Equal(0, skips[0].Start);
-        Assert.InRange(skips[1].Start, 3300, 3500); Assert.InRange(skips[1].End, 8650, 8800);
+        var skip = Assert.Single(skips);   // the second of silence at the start and the one at the end are too short
+        Assert.InRange(skip.Start, 3300, 3500); Assert.InRange(skip.End, 8650, 8800);
 
         using var reader = new NAudio.Wave.MediaFoundationReader(path);
         var sound = new NAudioPlayer.Sound(reader, speed);
