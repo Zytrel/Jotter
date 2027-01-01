@@ -246,7 +246,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val before = java.io.File(app.cacheDir, "peaks")   // where earlier versions kept them
         if (before.exists() && (dir.exists() || !before.renameTo(dir))) before.deleteRecursively()
     })
-    val player = AudioPlayer(app, viewModelScope, takeFocus = { _state.value.settings.pauseOthersPlaying }, peakStore = peaks, find = { key -> note(key)?.audio?.uri }) { message -> _state.update { it.copy(message = text(R.string.error_play, message)) } }
+    val player = AudioPlayer(app, viewModelScope, takeFocus = { _state.value.settings.pauseOthersPlaying }, skipSilence = { _state.value.settings.skipSilence }, peakStore = peaks, find = { key -> note(key)?.audio?.uri }) { message -> _state.update { it.copy(message = text(R.string.error_play, message)) } }
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()

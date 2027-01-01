@@ -10,7 +10,7 @@ import kotlinx.coroutines.tasks.await
 import org.json.JSONObject
 
 /**
- * How the app and the tile look: taken over from "UI Theme" in the phone app (docs/wear-protocol.md, "Look"). There is nothing to
+ * How the app and the tile look: taken over from "UI / Theme" in the phone app (docs/wear-protocol.md, "Look"). There is nothing to
  * set on the watch. Without a word from the phone, or from one that is too old for it, everything looks as it always did.
  */
 data class WatchLook(

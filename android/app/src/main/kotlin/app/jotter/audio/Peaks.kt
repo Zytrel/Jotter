@@ -6,7 +6,9 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import java.nio.ByteOrder
+import app.jotter.core.Outline
 import app.jotter.core.Pauses
+import app.jotter.core.SilenceSkip
 import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -17,9 +19,9 @@ object Peaks {
     /**
      * Decodes the audio and returns the loudest sample of each of [slices] equal time slices,
      * scaled to 0..1 by square root so quiet passages stay visible. A slice that lies mostly in a pause ([Pauses]) is
-     * negative. Null if the file can't be decoded.
+     * negative. With it comes the silence the player can leave out ([SilenceSkip]). Null if the file can't be decoded.
      */
-    suspend fun of(context: Context, uri: Uri, slices: Int): FloatArray? {
+    suspend fun of(context: Context, uri: Uri, slices: Int): Outline? {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -101,7 +103,7 @@ object Peaks {
                 }
             }
             for (i in peaks.indices) if (quiet[i] > sliceMs / 2) peaks[i] = -maxOf(peaks[i], 0.001f)
-            return peaks
+            return Outline(peaks, SilenceSkip.find(levels))
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             return null

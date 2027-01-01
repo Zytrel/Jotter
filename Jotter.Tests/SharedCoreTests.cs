@@ -250,7 +250,7 @@ public class SharedCoreTests
         }
     }
 
-    public static TheoryData<string, int, string> Listening => Of("listening.json", "pauses", "paragraphs", "follow", "timedWords");
+    public static TheoryData<string, int, string> Listening => Of("listening.json", "pauses", "skips", "move", "paragraphs", "follow", "timedWords");
 
     [Theory, MemberData(nameof(Listening))]
     public void Listening_rules(string section, int index, string label)
@@ -258,15 +258,24 @@ public class SharedCoreTests
         _ = label;
         var c = Case("listening.json", section, index);
         List<TimedWord> Words() => c["words"]!.AsArray().Select(w => new TimedWord(w![0]!.GetValue<int>(), Str(w[1])!)).ToList();
+        List<Pause> Stretches(string key) => c[key]!.AsArray().Select(p => new Pause(p![0]!.GetValue<int>(), p[1]!.GetValue<int>())).ToList();
         string? expected, actual;
         switch (section)
         {
+            case "skips":
+                actual = string.Join(" ", SilenceSkip.Find(Signal(c["levels"])).Select(p => $"{p.Start}-{p.End}"));
+                expected = string.Join(" ", Expect(c, actual)!.AsArray().Select(p => $"{p![0]}-{p[1]}"));
+                break;
+            case "move":
+                actual = SilenceSkip.Move(c["at"]!.GetValue<int>(), c["by"]!.GetValue<int>(), Stretches("skips")).ToString();
+                expected = Expect(c, actual)!.GetValue<int>().ToString();
+                break;
             case "pauses":
                 actual = string.Join(" ", Pauses.Find(Signal(c["levels"])).Select(p => $"{p.Start}-{p.End}"));
                 expected = string.Join(" ", Expect(c, actual)!.AsArray().Select(p => $"{p![0]}-{p[1]}"));
                 break;
             case "paragraphs":
-                actual = Pauses.Paragraphs(Str(c["text"])!, Words(), c["pauses"]!.AsArray().Select(p => new Pause(p![0]!.GetValue<int>(), p[1]!.GetValue<int>())).ToList());
+                actual = Pauses.Paragraphs(Str(c["text"])!, Words(), Stretches("pauses"));
                 expected = Str(Expect(c, actual));
                 break;
             case "follow":

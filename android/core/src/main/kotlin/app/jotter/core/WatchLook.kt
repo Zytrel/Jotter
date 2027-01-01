@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * What the watch app takes over from "UI Theme" (docs/wear-protocol.md, "Look"): the style, and the colors of the theme
+ * What the watch app takes over from "UI / Theme" (docs/wear-protocol.md, "Look"): the style, and the colors of the theme
  * "Custom". Everything is worked out here, so that the watch only has to draw. A color that is left out is the watch's own.
  *
  * System, light and dark change nothing there: the watch app is always dark. Its screen stays on while recording, and a black

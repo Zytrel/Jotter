@@ -43,7 +43,7 @@ The UI shows the list of notes grouped by date (Today, Yesterday, This week, Thi
 - Tray icon with optional background watching, start minimized and autostart with Windows.
 - Record button over the note list, shown while a microphone is connected: records with a microphone of your choice, in stereo when it delivers it; the recording becomes a new note. Sound quality and microphone are in the settings under Tuning. If Jotter or the computer stops meanwhile, what was recorded is saved at the next start.
 - Editable transcript, unread indicator (green dot) for new notes, audio position bar, Re-transcribe, Rename and Delete.
-- Highlights the passage being heard while a recording plays, and shows longer pauses in the waveform.
+- Highlights the passage being heard while a recording plays, and shows longer pauses in the waveform. "Skip silence during playback" (Settings > General > Player, off by default) jumps over them; the recording itself stays unchanged.
 - Remove noise (hiss, hum, fans) from a recording, by hand or for all new ones; Restore brings the original back.
 - Add audio files with the button above the list or by dropping them on the window. The files stay where they are; the copies keep their name as the title and are transcribed.
 - Undo for a few seconds after a note was deleted.

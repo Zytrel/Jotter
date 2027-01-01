@@ -235,8 +235,11 @@
     <string name="quality_detail">About %1$d MB per hour</string>
     <string name="quality_hint">The level sets both values below; adjust either one and it shows Custom. Medium is plenty for speech, High suits music, Low saves space and uploads faster.</string>
     <string name="settings_cloud">Transcription Cloud Service</string>
-    <string name="settings_ui">UI Theme</string>
-    <string name="settings_ui_summary">Theme, colors, style</string>
+    <string name="settings_ui">UI / Theme</string>
+    <string name="settings_ui_summary">Theme, colors, style, player</string>
+    <string name="player">Player</string>
+    <string name="skip_silence">Skip silence during playback</string>
+    <string name="skip_silence_note">Jumps over longer pauses while you listen. The recording itself stays unchanged.</string>
     <string name="settings_advanced">Advanced and troubleshooting</string>
     <string name="settings_advanced_summary">Screen, audio focus, calls, playback</string>
     <string name="settings_about">About Jotter</string>

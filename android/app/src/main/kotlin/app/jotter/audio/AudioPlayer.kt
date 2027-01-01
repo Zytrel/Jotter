@@ -6,9 +6,11 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import app.jotter.core.AudioWork
 import app.jotter.core.PeakStore
+import app.jotter.core.SilenceSkip
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,6 +31,8 @@ data class PlayerState(
     val speed: Float = 1f,
     /** Loudness outline for the waveform, null until decoded. */
     val peaks: FloatArray? = null,
+    /** The silence that can be left out ([SilenceSkip]); empty until decoded. */
+    val skips: List<IntRange> = emptyList(),
 )
 
 /** The one player behind the player bar. Call on the main thread. */
@@ -37,6 +41,8 @@ class AudioPlayer(
     private val scope: CoroutineScope,
     /** Whether to ask other apps to pause while a recording plays. */
     private val takeFocus: () -> Boolean = { false },
+    /** Whether to leave out the silence of a recording. The file is not changed. */
+    private val skipSilence: () -> Boolean = { false },
     /** Where the waveforms are remembered, so a recording is decoded for its outline once and not at every opening. */
     private val peakStore: PeakStore? = null,
     /** Where the audio of the note with this key is now, null when it is gone: for opening it again (see [reopen]). */
@@ -63,14 +69,14 @@ class AudioPlayer(
             _state.update { it.copy(key = key, title = title, durationMs = next.duration.coerceAtLeast(0)) }
             if (start) resume()
             peaksJob = scope.launch {
-                val peaks = withContext(Dispatchers.Default) {
+                val outline = withContext(Dispatchers.Default) {
                     val recording = stamp.cacheVersion?.let { version ->
                         runCatching { context.contentResolver.openInputStream(uri)?.let { AudioWork.recording(version, it) } }.getOrNull()
                     }
                     recording?.let { peakStore?.read(it, PEAK_SLICES) }
                         ?: Peaks.of(context, uri, PEAK_SLICES)?.also { measured -> if (recording != null) peakStore?.write(recording, measured) }
                 }
-                _state.update { it.copy(peaks = peaks) }   // another recording would have ended this job; this one may have a new name by now
+                _state.update { it.copy(peaks = outline?.peaks, skips = outline?.skips ?: emptyList()) }   // another recording would have ended this job; this one may have a new name by now
             }
         } catch (e: Exception) {
             release()
@@ -94,6 +100,7 @@ class AudioPlayer(
             if (player === next) letGo()
             true
         }
+        next.setOnSeekCompleteListener { if (player === next) seeking = null }
         next.prepare()
         return next
     }
@@ -104,6 +111,7 @@ class AudioPlayer(
         abandonFocus()
         player?.release()
         player = null
+        seeking = null
         _state.update { it.copy(playing = false) }
     }
 
@@ -157,6 +165,7 @@ class AudioPlayer(
 
     private fun resume() {
         var p = player ?: reopen() ?: return
+        _state.value.let { now -> SilenceSkip.from(now.positionMs, silence()).let { if (it != now.positionMs) seekTo(it) } }   // paused in a silence, or at the start of one
         requestFocus()
         // A player that ran into an error refuses to start by throwing: once more with a new one.
         try { p.start() } catch (_: IllegalStateException) {
@@ -174,9 +183,13 @@ class AudioPlayer(
         ticker?.cancel()
         ticker = scope.launch {
             while (isActive) {
-                val now = runCatching { p.currentPosition }.getOrNull() ?: break   // a player in its error state
+                var now = runCatching { p.currentPosition }.getOrNull() ?: break   // a player in its error state
+                val skips = silence()
+                now = pendingSeek() ?: SilenceSkip.from(now, skips).also { if (it - now > SEEK_PLAY_MS) seek(p, it) }
                 _state.update { it.copy(positionMs = now) }
-                delay(200)
+                // Looks again when the next silence begins, so that little of it is heard.
+                val ahead = skips.firstOrNull { it.first > now }?.let { (it.first - now) / _state.value.speed } ?: TICK_MS.toFloat()
+                delay(ahead.toLong().coerceIn(20, TICK_MS))
             }
         }
     }
@@ -186,17 +199,36 @@ class AudioPlayer(
         ticker?.cancel()
         abandonFocus()
         val now = runCatching { if (p.isPlaying) p.pause(); p.currentPosition }.getOrNull()   // null: a player in its error state
-        _state.update { it.copy(playing = false, positionMs = now ?: it.positionMs) }
+        _state.update { it.copy(playing = false, positionMs = pendingSeek() ?: now ?: it.positionMs) }
     }
 
     fun seekTo(ms: Int) {
         val p = player
-        val target = ms.coerceIn(0, _state.value.durationMs)
-        try { p?.seekTo(target.toLong(), MediaPlayer.SEEK_CLOSEST) } catch (e: IllegalStateException) { return }   // a player in its error state
+        var target = ms.coerceIn(0, _state.value.durationMs)
+        if (_state.value.playing) target = SilenceSkip.from(target, silence())
+        if (p != null && !seek(p, target)) return
         _state.update { it.copy(positionMs = target) }
     }
 
-    fun skip(deltaMs: Int) = seekTo(_state.value.positionMs + deltaMs)
+    /** Where the player was sent last, until it is there, and when to stop waiting for that: until then it may still tell the old place. */
+    private var seeking: Int? = null
+    private var seekingUntil = 0L
+
+    private fun pendingSeek() = seeking?.takeIf { SystemClock.elapsedRealtime() < seekingUntil }
+
+    /** False for a player in its error state. */
+    private fun seek(p: MediaPlayer, target: Int): Boolean {
+        try { p.seekTo(target.toLong(), MediaPlayer.SEEK_CLOSEST) } catch (e: IllegalStateException) { return false }
+        seeking = target
+        seekingUntil = SystemClock.elapsedRealtime() + SEEK_WAIT_MS
+        return true
+    }
+
+    /** What to leave out of the loaded recording right now. */
+    private fun silence() = if (skipSilence()) _state.value.skips else emptyList()
+
+    /** By so much listening time: silence that is left out does not count. */
+    fun skip(deltaMs: Int) = seekTo(SilenceSkip.move(_state.value.positionMs, deltaMs, silence()))
 
     fun setSpeed(next: Float) {
         _state.update { it.copy(speed = next) }
@@ -218,6 +250,7 @@ class AudioPlayer(
         abandonFocus()
         player?.release()
         player = null
+        seeking = null
         stamp = null
         _state.update { PlayerState(speed = it.speed) }
     }
@@ -225,6 +258,10 @@ class AudioPlayer(
     companion object {
         val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
         private const val PEAK_SLICES = 400
+        private const val TICK_MS = 200L
+        private const val SEEK_WAIT_MS = 1000L
+        /** A seek may end a little before its target: that is no reason for another one. */
+        private const val SEEK_PLAY_MS = 150
         private const val TAG = "JotterPlayer"
     }
 }

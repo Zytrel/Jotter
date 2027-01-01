@@ -57,7 +57,7 @@ import kotlin.math.PI
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 
-/** How the app looks: theme (with colors of one's own) and style. */
+/** How the app looks, theme (with colors of one's own) and style, and how its player plays. */
 @Composable
 fun UiSettings(state: UiState, vm: MainViewModel) {
     val s = state.settings
@@ -104,6 +104,9 @@ fun UiSettings(state: UiState, vm: MainViewModel) {
             stringResource(R.string.look), s.look,
             listOf(AppLook.CLASSIC to stringResource(R.string.look_classic), AppLook.MODERN to stringResource(R.string.look_modern)),
         ) { v -> vm.updateSettings { it.copy(look = v) } }
+
+        SectionLabel(stringResource(R.string.player))
+        SwitchRow(stringResource(R.string.skip_silence), s.skipSilence, stringResource(R.string.skip_silence_note)) { v -> vm.updateSettings { it.copy(skipSilence = v) } }
     }
 }
 

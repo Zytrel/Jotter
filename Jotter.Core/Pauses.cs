@@ -17,16 +17,28 @@ public static class Pauses
     /// <summary>The pauses between speech from the loudness per <see cref="WindowMs"/>; silence at the start and end is none.</summary>
     public static List<Pause> Find(IReadOnlyList<float> levels)
     {
-        var pauses = new List<Pause>();
-        if (levels.Count == 0) return pauses;
+        var (_, threshold) = Limits(levels);
+        return Quiet(levels, threshold).Where(q => q.From > 0 && q.To < levels.Count && (q.To - q.From) * WindowMs >= MinMs)
+            .Select(q => new Pause(q.From * WindowMs, q.To * WindowMs)).ToList();
+    }
+
+    /// <summary>How loud the loud parts are, and up to which level nobody speaks; both 0 when there is no sound at all.</summary>
+    internal static (float Loud, float Threshold) Limits(IReadOnlyList<float> levels)
+    {
+        if (levels.Count == 0) return default;
         var sorted = levels.ToArray();
         Array.Sort(sorted);
         var loud = sorted[(int)(sorted.Length * 0.95)];
-        if (loud <= 0) return pauses;
         // Above the background noise, but never more than a quarter of the loud parts.
-        var threshold = Math.Max(loud * 0.06f, Math.Min(sorted[sorted.Length / 10] * 2.5f, loud * 0.25f));
+        return loud <= 0 ? default : (loud, Math.Max(loud * 0.06f, Math.Min(sorted[sorted.Length / 10] * 2.5f, loud * 0.25f)));
+    }
+
+    /// <summary>Every stretch without speech in windows, however short, also those at the start and end; the end is not part of it.</summary>
+    internal static List<(int From, int To)> Quiet(IReadOnlyList<float> levels, float threshold)
+    {
+        var quiet = new List<(int, int)>();
+        if (threshold <= 0) return quiet;
         var quietFrom = -1;   // where the current silence began
-        var spoken = false;
         for (var i = 0; i < levels.Count;)
         {
             if (levels[i] <= threshold)
@@ -39,14 +51,14 @@ public static class Pauses
             while (end < levels.Count && levels[end] > threshold) end++;
             if (end - i >= ClickWindows)
             {
-                if (spoken && quietFrom >= 0 && (i - quietFrom) * WindowMs >= MinMs) pauses.Add(new(quietFrom * WindowMs, i * WindowMs));
-                spoken = true;
+                if (quietFrom >= 0) quiet.Add((quietFrom, i));
                 quietFrom = -1;
             }
             else if (quietFrom < 0) quietFrom = i;
             i = end;
         }
-        return pauses;
+        if (quietFrom >= 0) quiet.Add((quietFrom, levels.Count));
+        return quiet;
     }
 
     /// <summary>

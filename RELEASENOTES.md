@@ -8,6 +8,10 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ## 1.3.1-Alpha1 (2027-01-01)
 
+### New
+
+- Windows and Android: "Skip silence during playback" jumps over longer pauses while you listen, without changing the recording. Off by default (on Windows under Settings > General > Player, on Android under Settings, UI / Theme).
+
 ### Fixed
 
 - Android: a new recording made while the app is in the background no longer goes to Drive unfinished when an older one still waits for its title.

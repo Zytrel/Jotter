@@ -75,6 +75,8 @@ public class Settings
     public bool DeclickAudio { get; set; } = true;
     /// <summary>Turn down steady background noise (hiss, hum, fans) in new recordings. Off by default, as in the Android app.</summary>
     public bool DenoiseAudio { get; set; }
+    /// <summary>Leave out longer silences while a recording plays (<see cref="SilenceSkip"/>); the file stays as it is. Off by default.</summary>
+    public bool SkipSilence { get; set; }
     /// <summary>The microphone recordings are made with: its id, and its name for when it is not connected. Empty = the one Windows uses by default.</summary>
     public string Microphone { get; set; } = "";
     public string MicrophoneName { get; set; } = "";

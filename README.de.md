@@ -43,7 +43,7 @@ Die Oberfläche zeigt die nach Datum gruppierte Liste der Notizen (Heute, Gester
 - Tray-Symbol mit optionalem Beobachten im Hintergrund, minimiertem Start und Autostart mit Windows.
 - Aufnahme-Knopf über der Notizliste, sichtbar, solange ein Mikrofon angeschlossen ist: nimmt mit einem Mikrofon Ihrer Wahl auf, in Stereo, wenn es das liefert; die Aufnahme wird eine neue Notiz. Klangqualität und Mikrofon stehen in den Einstellungen unter Feinabstimmung. Endet Jotter oder der Computer mittendrin, wird das Aufgenommene beim nächsten Start gespeichert.
 - Bearbeitbares Transkript, Ungelesen-Punkt (grün) für neue Notizen, Positionsbalken, Retranskribieren, Umbenennen und Löschen.
-- Hebt beim Abspielen die Stelle hervor, die gerade zu hören ist, und zeigt längere Sprechpausen in der Wellenform.
+- Hebt beim Abspielen die Stelle hervor, die gerade zu hören ist, und zeigt längere Sprechpausen in der Wellenform. „Stille beim Abspielen überspringen“ (Einstellungen > Allgemein > Player, standardmäßig aus) springt darüber hinweg; die Aufnahme selbst bleibt unverändert.
 - Rauschen (auch Brummen und Lüfter) aus einer Aufnahme entfernen, von Hand oder bei allen neuen; Wiederherstellen holt das Original zurück.
 - Audiodateien mit dem Knopf über der Liste hinzufügen oder auf das Fenster ziehen. Die Dateien bleiben, wo sie sind; die Kopien behalten ihren Namen als Titel und werden transkribiert.
 - „Rückgängig“ für einige Sekunden, nachdem eine Notiz gelöscht wurde.

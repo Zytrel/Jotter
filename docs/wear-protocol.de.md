@@ -159,7 +159,7 @@ Die Handy-App findet neue Versionen auf GitHub ([android.de.md](android.de.md#up
 
 ## Aussehen
 
-Die Uhr-App hat keine eigene Einstellung für ihr Aussehen. Sie übernimmt, was in der Handy-App unter "UI Theme" eingestellt ist.
+Die Uhr-App hat keine eigene Einstellung für ihr Aussehen. Sie übernimmt, was in der Handy-App unter "UI / Theme" eingestellt ist.
 
 | Pfad | Richtung | Art | Nutzdaten |
 |---|---|---|---|

@@ -12,16 +12,16 @@ namespace Jotter.Core;
 /// </summary>
 public sealed class AnalysisStore(string dir, string maker = "", int max = 2000)
 {
-    public sealed record Entry(float[] Peaks, double Gain, double GainTrimmed, (double Start, double End)? Keep, int Thumps, IReadOnlyList<Pause>? Pauses = null);
+    public sealed record Entry(float[] Peaks, double Gain, double GainTrimmed, (double Start, double End)? Keep, int Thumps, IReadOnlyList<Pause>? Pauses = null, IReadOnlyList<Pause>? Skips = null);
 
     /// <summary>
     /// The way recordings are measured. Raise it whenever the same recording would give another waveform, gain, trim, thump count or
-    /// pauses (ClickFilter, SilenceTrim, Loudness, Pauses, AudioTools.Analyze): every recording is then measured once more. It used
+    /// pauses (ClickFilter, SilenceTrim, Loudness, Pauses, SilenceSkip, AudioTools.Analyze): every recording is then measured once more. It used
     /// to be the id of the build, and every new version of Jotter forgot what it knew about all recordings.
     /// </summary>
-    public const string Measuring = "1";
+    public const string Measuring = "2";
 
-    const int Magic = 0x4A414E32;   // "JAN2"
+    const int Magic = 0x4A414E33;   // "JAN3"
     const string Ending = ".analysis";
 
     /// <summary>Where the app keeps the entries. A Debug build has its own place: with another audio folder it would drop all of ours.</summary>
@@ -90,17 +90,29 @@ public sealed class AnalysisStore(string dir, string maker = "", int max = 2000)
                     double gain = r.ReadDouble(), gainTrimmed = r.ReadDouble();
                     (double, double)? keep = r.ReadBoolean() ? (r.ReadDouble(), r.ReadDouble()) : null;
                     var thumps = r.ReadInt32();
-                    var silent = r.ReadInt32();
-                    if (silent < 0 || silent > 100_000) return null;
-                    var pauses = new Pause[silent];
-                    for (int i = 0; i < silent; i++) pauses[i] = new(r.ReadInt32(), r.ReadInt32());
-                    entry = new Entry(peaks, gain, gainTrimmed, keep, thumps, pauses);
+                    if (Silences(r) is not { } pauses || Silences(r) is not { } skips) return null;
+                    entry = new Entry(peaks, gain, gainTrimmed, keep, thumps, pauses, skips);
                 }
                 try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }   // used now: not the next to go
                 return entry;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or FormatException) { return null; }
+    }
+
+    static Pause[]? Silences(BinaryReader r)
+    {
+        var count = r.ReadInt32();
+        if (count < 0 || count > 100_000) return null;
+        var silences = new Pause[count];
+        for (int i = 0; i < count; i++) silences[i] = new(r.ReadInt32(), r.ReadInt32());
+        return silences;
+    }
+
+    static void Silences(BinaryWriter w, IReadOnlyList<Pause> silences)
+    {
+        w.Write(silences.Count);
+        foreach (var p in silences) { w.Write(p.Start); w.Write(p.End); }
     }
 
     public void Write(string recording, string question, Entry entry)
@@ -121,8 +133,8 @@ public sealed class AnalysisStore(string dir, string maker = "", int max = 2000)
                     w.Write(entry.Keep != null);
                     if (entry.Keep is { } keep) { w.Write(keep.Start); w.Write(keep.End); }
                     w.Write(entry.Thumps);
-                    w.Write(entry.Pauses?.Count ?? 0);
-                    foreach (var p in entry.Pauses ?? []) { w.Write(p.Start); w.Write(p.End); }
+                    Silences(w, entry.Pauses ?? []);
+                    Silences(w, entry.Skips ?? []);
                 }
                 File.Move(tmp, path, overwrite: true);
                 // Now and then, not at every write: listing the folder costs more than the entry.

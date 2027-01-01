@@ -8,6 +8,10 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ## 1.3.1-Alpha1 (2027-01-01)
 
+### Neu
+
+- Windows und Android: „Stille beim Abspielen überspringen“ springt beim Anhören über längere Pausen, ohne die Aufnahme zu verändern. Standardmäßig aus (unter Windows in Einstellungen > Allgemein > Player, auf Android in Einstellungen, UI / Theme).
+
 ### Behoben
 
 - Android: Eine neue Aufnahme, während die App im Hintergrund ist, geht nicht mehr unfertig zu Drive, wenn eine ältere noch auf ihren Titel wartet.

@@ -6,7 +6,7 @@ namespace Jotter.Desktop;
 /// <summary>What the settings dialog holds when OK is pressed, as the user left its controls.</summary>
 public sealed record SettingsChoices(
     string UiLanguage, string Theme, string Look, bool CloseToTray, bool TrayActive, bool StartInTray, string CloseWhileBusy,
-    bool ConfirmDelete, bool NormalizeAudio, bool TrimSilence, bool DeclickAudio, bool DenoiseAudio,
+    bool ConfirmDelete, bool NormalizeAudio, bool TrimSilence, bool DeclickAudio, bool DenoiseAudio, bool SkipSilence,
     bool BackupOriginals, bool OriginalsInDrive, bool BackupPrune, string BackupPruneValue, string BackupPruneUnit,
     bool DeleteOld, string DeleteOldValue, string DeleteOldUnit,
     string SpeechLanguage, string WhisperModel, string WhisperDevice, bool RetranscribeStronger, bool UseLlm, bool CheckModelUpdates,
@@ -33,7 +33,7 @@ public sealed class SettingsForm
         FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(),
         WhisperDevice = current.WhisperDevice, RetranscribeStronger = current.RetranscribeStronger, Theme = current.Theme, Look = current.Look, UseLlm = current.UseLlm, CloseAction = current.CloseAction,
         CloseWhileBusy = current.CloseWhileBusy, ConfirmDelete = current.ConfirmDelete, NormalizeAudio = current.NormalizeAudio,
-        TrimSilence = current.TrimSilence, DeclickAudio = current.DeclickAudio, DenoiseAudio = current.DenoiseAudio, StartInTray = current.StartInTray,
+        TrimSilence = current.TrimSilence, DeclickAudio = current.DeclickAudio, DenoiseAudio = current.DenoiseAudio, SkipSilence = current.SkipSilence, StartInTray = current.StartInTray,
         BackupOriginals = current.BackupOriginals, OriginalsInDrive = current.OriginalsInDrive, BackupFolder = current.BackupFolder,
         BackupPrune = current.BackupPrune, BackupPruneValue = current.BackupPruneValue, BackupPruneUnit = current.BackupPruneUnit,
         Microphone = current.Microphone, MicrophoneName = current.MicrophoneName,
@@ -162,6 +162,7 @@ public sealed class SettingsForm
         Result.TrimSilence = c.TrimSilence;
         Result.DeclickAudio = c.DeclickAudio;
         Result.DenoiseAudio = c.DenoiseAudio;
+        Result.SkipSilence = c.SkipSilence;
         Result.MicrophoneName = c.Microphone.Length == 0 ? "" : connected.FirstOrDefault(m => m.Id == c.Microphone)?.Name ?? Result.MicrophoneName;
         Result.Microphone = c.Microphone;
         Result.RecordSampleRate = c.RecordSampleRate; Result.RecordBitRate = c.RecordBitRate;

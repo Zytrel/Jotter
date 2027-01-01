@@ -10,15 +10,25 @@ object Pauses {
 
     /** The pauses between speech, in milliseconds, from the loudness per [WINDOW_MS]; silence at the start and end is none. */
     fun find(levels: FloatArray): List<IntRange> {
-        if (levels.isEmpty()) return emptyList()
+        val (_, threshold) = limits(levels)
+        return quiet(levels, threshold).filter { it.first > 0 && it.last + 1 < levels.size && it.count() * WINDOW_MS >= MIN_MS }
+            .map { it.first * WINDOW_MS until (it.last + 1) * WINDOW_MS }
+    }
+
+    /** How loud the loud parts are, and up to which level nobody speaks; both 0 when there is no sound at all. */
+    internal fun limits(levels: FloatArray): Pair<Float, Float> {
+        if (levels.isEmpty()) return 0f to 0f
         val sorted = levels.copyOf().also { it.sort() }
         val loud = sorted[(sorted.size * 0.95).toInt()]
-        if (loud <= 0f) return emptyList()
         // Above the background noise, but never more than a quarter of the loud parts.
-        val threshold = maxOf(loud * 0.06f, minOf(sorted[sorted.size / 10] * 2.5f, loud * 0.25f))
-        val pauses = mutableListOf<IntRange>()
+        return if (loud <= 0f) 0f to 0f else loud to maxOf(loud * 0.06f, minOf(sorted[sorted.size / 10] * 2.5f, loud * 0.25f))
+    }
+
+    /** Every stretch without speech in windows, however short, also those at the start and end. */
+    internal fun quiet(levels: FloatArray, threshold: Float): List<IntRange> {
+        if (threshold <= 0f) return emptyList()
+        val quiet = mutableListOf<IntRange>()
         var quietFrom = -1   // where the current silence began
-        var spoken = false
         var i = 0
         while (i < levels.size) {
             if (levels[i] <= threshold) {
@@ -29,13 +39,13 @@ object Pauses {
             var end = i
             while (end < levels.size && levels[end] > threshold) end++
             if (end - i >= CLICK_WINDOWS) {
-                if (spoken && quietFrom >= 0 && (i - quietFrom) * WINDOW_MS >= MIN_MS) pauses += quietFrom * WINDOW_MS until i * WINDOW_MS
-                spoken = true
+                if (quietFrom >= 0) quiet += quietFrom until i
                 quietFrom = -1
             } else if (quietFrom < 0) quietFrom = i
             i = end
         }
-        return pauses
+        if (quietFrom >= 0) quiet += quietFrom until levels.size
+        return quiet
     }
 
     /**
