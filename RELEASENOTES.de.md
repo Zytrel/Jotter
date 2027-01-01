@@ -20,6 +20,7 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 ### Behoben
 
 - Android: Eine neue Aufnahme, während die App im Hintergrund ist, geht nicht mehr unfertig zu Drive, wenn eine ältere noch auf ihren Titel wartet.
+- Android: Leerzeichen und unsichtbare Zeichen, die mit einem API-Schlüssel eingefügt wurden, fallen beim Speichern weg, und einen Schlüssel, den ein Dienst nicht annimmt, meldet die App in klaren Worten.
 
 ## 1.3.0-Alpha2 (2027-01-01)
 

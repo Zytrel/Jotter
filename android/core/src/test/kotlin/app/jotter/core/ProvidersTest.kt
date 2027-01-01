@@ -143,6 +143,9 @@ class ProvidersTest {
     @Test fun aRejectedGeminiKeyCountsAsRejected() {
         val e = assertFailsWith<ApiException> { client(ApiProvider.GEMINI, Fake(400) { """{"error":{"code":400,"details":[{"reason":"API_KEY_INVALID"}]}}""" }).modelIds() }
         assertEquals(401, e.code)
+        assertTrue(CloudFailure.keyRefused(e.message!!))
+        assertFalse(CloudFailure.keyRefused("Title API returned 400: {}"))
+        assertFalse(CloudFailure.keyRefused("Title API returned 403: 401"))
         assertEquals(CloudFailure.Account, CloudFailure.of(e))
         assertEquals(400, assertFailsWith<ApiException> { client(ApiProvider.GEMINI, Fake(400) { "other" }).modelIds() }.code)
     }

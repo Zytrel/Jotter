@@ -10,6 +10,7 @@ import app.jotter.core.AppColors
 import app.jotter.core.BackupPrune
 import app.jotter.core.CloudChoice
 import app.jotter.core.CloudUse
+import app.jotter.core.KeyField
 import app.jotter.speech.LocalSpeech
 
 data class JotterSettings(
@@ -338,7 +339,8 @@ class SecretStore(context: Context) {
     fun hasKey(provider: ApiProvider) = !prefs.getString(name(provider), null).isNullOrEmpty()
     fun key(provider: ApiProvider): String = prefs.getString(name(provider), "") ?: ""
     fun setKey(provider: ApiProvider, key: String) {
-        prefs.edit().apply { if (key.isBlank()) remove(name(provider)) else putString(name(provider), key.trim()) }.apply()
+        val clean = KeyField.clean(key)
+        prefs.edit().apply { if (clean.isEmpty()) remove(name(provider)) else putString(name(provider), clean) }.apply()
     }
 
     private fun name(p: ApiProvider) = "key_" + p.id

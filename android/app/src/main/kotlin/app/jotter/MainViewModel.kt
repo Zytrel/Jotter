@@ -760,7 +760,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         override fun failed(note: Note, why: Exception) {
             // Not an error to shout about: the list just shows "Not processed yet"; the hint lives in Settings and the detail view.
             if (why is MissingModelException || why is MissingKeyException) errors.remove(key(note))
-            else errors[key(note)] = why.message ?: why.javaClass.simpleName
+            else errors[key(note)] = (why.message ?: why.javaClass.simpleName).let {
+                if (CloudFailure.keyRefused(it)) text(R.string.speech_key_refused, _state.value.settings.provider.displayName) else it
+            }
         }
 
         override fun untitled(note: Note, why: Exception) { android.util.Log.w("Jotter", "Naming ${note.fileName} failed: ${why.message}") }

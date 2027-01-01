@@ -113,6 +113,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.jotter.KeyState
 import app.jotter.update.AppUpdater
+import app.jotter.core.CloudFailure
 import app.jotter.core.CloudUse
 import app.jotter.core.SpeechWay
 import app.jotter.core.ApiProvider
@@ -522,7 +523,9 @@ fun CloudSettings(state: UiState, vm: MainViewModel) {
 fun owedTitleText(owed: OwedTitle, provider: ApiProvider): String = when (owed.why) {
     OwedTitle.Why.Away -> stringResource(R.string.titles_owed_away, provider.displayName)
     OwedTitle.Why.NotSetUp -> stringResource(R.string.titles_owed_setup, provider.displayName)
-    OwedTitle.Why.Refused -> stringResource(R.string.titles_owed_refused, provider.displayName, owed.message)
+    OwedTitle.Why.Refused ->
+        if (CloudFailure.keyRefused(owed.message)) stringResource(R.string.titles_owed_key, provider.displayName)
+        else stringResource(R.string.titles_owed_refused, provider.displayName, owed.message)
     OwedTitle.Why.Settings -> stringResource(R.string.titles_owed_settings, provider.displayName, owed.message)
 }
 
