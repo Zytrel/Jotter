@@ -77,7 +77,8 @@ class CloudTitles(client: () -> ApiClient?) {
 
     /**
      * [before]: what is known from earlier tries for this recording. [othersRefused]: the service refused another recording too
-     * since it last wrote a title ([OwedTitle.settingsInDoubt]). Blocks.
+     * since it last wrote a title ([OwedTitle.settingsInDoubt]). A recording that was refused for the settings before is in that
+     * doubt by itself: the others lost their counts then, and asked first it would be taken for the only one. Blocks.
      */
     fun ask(transcript: String, before: OwedTitle? = null, othersRefused: () -> Boolean = { false }): Answer {
         fun noted(why: OwedTitle.Why, message: String = "") =
@@ -92,7 +93,7 @@ class CloudTitles(client: () -> ApiClient?) {
             val why = CloudFailure.of(e)
             failure = why
             val message = (e.message ?: e.javaClass.simpleName).take(300)
-            if (why == CloudFailure.Rejected && !isAboutSettings(e) && (answered || !othersRefused())) {
+            if (why == CloudFailure.Rejected && !isAboutSettings(e) && (answered || !(before?.why == OwedTitle.Why.Settings || othersRefused()))) {
                 // About this recording as far as is known: the next one shows whether the others are refused too.
                 val refused = noted(OwedTitle.Why.Refused, message)
                 return Answer.Later(if (answered) refused.copy(refusals = refused.refusals + 1) else refused.copy(alone = refused.alone + 1))

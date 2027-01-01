@@ -29,6 +29,14 @@ class AudioWorkTest {
         assertNotEquals(first.stamp("one.m4a", 0, 0), other.stamp("one.m4a", 0, 0))
     }
 
+    @Test fun a_folder_knows_its_own_keys_also_beside_a_folder_inside_it() {
+        assertTrue(first.owns(first.key("one.m4a")))
+        assertTrue(other.owns(other.key("one.m4a")))
+        assertFalse(first.owns(other.key("one.m4a")))
+        assertFalse(other.owns(first.key("child/one.m4a")))
+        assertFalse(first.owns("100|20"))
+    }
+
     @Test fun cleanup_keeps_the_other_folder_and_discards_ambiguous_legacy_flags() {
         val saved = mapOf(first.key("one.m4a") to "A", first.key("gone.m4a") to "B", other.key("two.m4a") to "C", "100|20" to true)
         assertEquals(setOf(first.key("gone.m4a"), "100|20"), first.obsolete(saved, sequenceOf("one.m4a")))

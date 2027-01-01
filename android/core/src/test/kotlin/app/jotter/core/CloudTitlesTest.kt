@@ -117,6 +117,27 @@ class CloudTitlesTest {
         assertTrue(later.stopped)
     }
 
+    @Test fun theRecordingThatShowedTheWrongSettingsStaysUncountedWhenItIsAskedFirst() {
+        // The others lost their counts when the settings turned out to be the reason: only this one's mark still says so.
+        val marked = OwedTitle(settings, 2, "no")
+        val titles = service(400) { "no" }
+        val again = titles.owed(marked, others = listOf(OwedTitle(refused, 1, "no")))
+        assertEquals(listOf(settings, 2, 0), listOf(again.why, again.refusals, again.alone))
+        assertTrue(titles.stopped)   // one try in this run, as for any other that is asked first
+        assertEquals(1, requests)
+        // Once the service has named another one in this run, a refusal is this recording's own again.
+        var answers = 0
+        val http = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(if (answers++ == 0) 200 else 400).message("x")
+                .body(says("Zahnarzt und Milch").toResponseBody("application/json".toMediaType())).build()
+        }).build()
+        val p = ApiProvider.GROQ
+        val working = CloudTitles { ApiClient(ApiEndpoint(p.defaultUrl, "KEY", p.transcribeModel, p.textModel, p), http) }
+        working.ask(said)
+        assertEquals(listOf(refused, 3), working.owed(marked).let { listOf(it.why, it.refusals) })
+        assertFalse(working.stopped)
+    }
+
     @Test fun aRecordingRefusedAloneIsGivenUpAfterFiveUntilTheSettingsChange() {
         var owed: OwedTitle? = null
         repeat(OwedTitle.REFUSALS) {

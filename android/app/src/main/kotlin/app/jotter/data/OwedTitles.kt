@@ -23,8 +23,11 @@ class OwedTitles(context: Context, folder: String) {
 
     private fun all(): Map<String, OwedTitle> = prefs.all.mapNotNull { (key, value) -> OwedTitle.decode(value as? String)?.let { key to it } }.toMap()
 
-    /** Nothing here waits for a title. Those that were refused too often do not. */
-    val nothingWaits get() = all().values.all { it.givenUp }
+    /**
+     * Nothing in this folder waits for a title. Those that were refused too often do not, and those of another folder are not
+     * this one's to ask for: they must not cost a listing of this one with every run.
+     */
+    val nothingWaits get() = prefs.all.none { (key, value) -> work.owns(key) && OwedTitle.decode(value as? String)?.givenUp == false }
 
     /** The service refuses whatever it is asked, as far as is known. */
     val settingsWrong get() = all().values.any { it.why == OwedTitle.Why.Settings }

@@ -263,8 +263,8 @@ class Pipeline(
      */
     fun giveTitle(store: NoteStore, note: Note): Outcome.Renamed? {
         val owed = store.owedTitles[note.fileName]?.takeUnless { it.givenUp } ?: return null
+        if (!titlesCurrent()) return null   // before the transcript is read: after a change of the settings that holds for every one that waits
         val text = store.readTranscriptOrNull(note) ?: return null
-        if (!titlesCurrent()) return null
         val answer = if (text.isBlank()) CloudTitles.Answer.Unusable else titles.ask(text, owed) { store.owedTitles.othersRefused(note.fileName) }
         return synchronized(NoteStore.NAMING) {
             val notes = store.list()

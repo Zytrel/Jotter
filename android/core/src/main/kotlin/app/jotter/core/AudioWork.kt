@@ -9,11 +9,14 @@ class AudioWork(folder: String) {
 
     fun key(file: String) = prefix + file
 
+    /** Whether [key] was made by [key] for a file of this folder. */
+    fun owns(key: String) = key.startsWith(prefix)
+
     fun stamp(file: String, size: Long, modified: Long) = "${key(file)}|$size|$modified"
 
     /** A listing must not prune a different folder. Old size/time-only flags have no safe file association. */
     fun obsolete(saved: Map<String, *>, files: Sequence<String>): Set<String> {
-        val gone = saved.filter { (key, value) -> key.startsWith(prefix) || value is Boolean }.keys.toMutableSet()
+        val gone = saved.filter { (key, value) -> owns(key) || value is Boolean }.keys.toMutableSet()
         if (gone.isNotEmpty()) files.forEach { gone.remove(key(it)) }
         return gone
     }

@@ -57,9 +57,13 @@ class PeakStore(private val dir: File, private val max: Int = 2000, private val 
      */
     @Synchronized
     fun keepOnly(versions: Collection<String>) {
-        val gone = AudioWork.gone(entries().map { it.name.removeSuffix(ENDING).substringBeforeLast('.') }, versions)
-        for (f in entries()) if (f.name.removeSuffix(ENDING).substringBeforeLast('.') in gone) f.delete()
-        dir.listFiles { f -> f.name.endsWith("$ENDING.tmp") }?.forEach { it.delete() }
+        // Called after every reading of the audio folder: one listing, and no question about each file.
+        val names = dir.list() ?: return
+        fun recordingOf(name: String) = name.removeSuffix(ENDING).substringBeforeLast('.')
+        val entries = names.filter { it.endsWith(ENDING) }
+        val gone = AudioWork.gone(entries.map(::recordingOf), versions)
+        if (gone.isNotEmpty()) for (name in entries) if (recordingOf(name) in gone) File(dir, name).delete()
+        for (name in names) if (name.endsWith("$ENDING.tmp")) File(dir, name).delete()
     }
 
     private fun entries(): List<File> = dir.listFiles { f -> f.isFile && f.name.endsWith(ENDING) }?.toList() ?: emptyList()
