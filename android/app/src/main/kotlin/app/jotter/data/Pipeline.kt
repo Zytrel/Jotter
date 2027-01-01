@@ -245,7 +245,7 @@ class Pipeline(
         return if (store.owedTitles.settingsWrong) waiting.shuffled() else waiting
     }
 
-    // After the first answer, CloudTitles counts refusals directly. No need to scan the entire queue for every success.
+    /** The service answered in this run and the waiting ones know it: from then on [CloudTitles] counts a refusal against its recording right away. */
     private var confirmed = false
 
     /** What an answer for one recording says about the others that wait. */
@@ -256,7 +256,11 @@ class Pipeline(
         } else if (answer.owed.why == OwedTitle.Why.Settings) store.owedTitles.changeAll { settingsWrong() }
     }
 
-    /** A service title also changes the model attribution when it matches the existing name. */
+    /**
+     * Asks for the title [note] is owed, from its transcript as it is now. Null when nothing was written: the service gave no
+     * title, or the note, its words or the settings of the service changed while it was asked (the title then stays owed). A
+     * title that is the name the note has counts as given: which model wrote it is noted all the same.
+     */
     fun giveTitle(store: NoteStore, note: Note): Outcome.Renamed? {
         val owed = store.owedTitles[note.fileName]?.takeUnless { it.givenUp } ?: return null
         val text = store.readTranscriptOrNull(note) ?: return null
@@ -265,8 +269,9 @@ class Pipeline(
         return synchronized(NoteStore.NAMING) {
             val notes = store.list()
             val now = notes.firstOrNull { it.fileName == note.fileName } ?: return null
-            // A late refusal must not exhaust the new settings' retries either.
+            // Asked with other settings than those that count now: neither its title nor its refusal says anything about them.
             if (store.owedTitles[now.fileName] != owed || !titlesCurrent()) return null
+            // Other words than the service got: the title stays owed and is made from those.
             if (!note.version.canApplyTitle(now.version, text, store.readTranscriptOrNull(now))) return null
             if (answer !is CloudTitles.Answer.Title) {
                 store.owedTitles[now.fileName] = (answer as? CloudTitles.Answer.Later)?.owed

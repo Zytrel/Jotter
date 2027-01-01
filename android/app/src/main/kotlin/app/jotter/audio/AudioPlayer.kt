@@ -54,6 +54,7 @@ class AudioPlayer(
     var stamp: AudioWork.Revision? = null
         private set
 
+    /** [stamp] says which audio this is ([AudioWork.Revision]); the waveform is only remembered when the folder tells enough about it. */
     fun load(key: String, title: String, uri: Uri, start: Boolean, stamp: AudioWork.Revision) {
         release()
         try {

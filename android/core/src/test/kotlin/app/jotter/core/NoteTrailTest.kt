@@ -7,15 +7,21 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class NoteTrailTest {
-    @Test fun delayed_title_requires_the_same_name_audio_and_actual_words() {
+    @Test fun delayed_title_requires_the_same_name_and_actual_words() {
         val note = NoteTrail.Version("Draft", 120, 42, "4-99")
         assertTrue(note.canApplyTitle(note.copy(), "Milk", "Milk"))
         assertFalse(note.canApplyTitle(note.copy(name = "Shopping"), "Milk", "Milk"))
-        assertFalse(note.canApplyTitle(note.copy(size = 121), "Milk", "Milk"))
-        assertFalse(note.canApplyTitle(note.copy(modified = 43), "Milk", "Milk"))
-        assertFalse(note.canApplyTitle(note.copy(transcript = "4-100"), "Milk", "Milk"))
+        // An edit of the same length can keep the time and the size of the transcript file.
         assertFalse(note.canApplyTitle(note, "Milk", "Mail"))
         assertFalse(note.canApplyTitle(note, "", null))
+    }
+
+    @Test fun delayed_title_stays_when_only_the_files_were_written_anew() {
+        // An audio edit or a download from Drive while the service is asked: the words the title was made from are still the transcript.
+        val note = NoteTrail.Version("Draft", 120, 42, "4-99")
+        assertTrue(note.canApplyTitle(note.copy(size = 121), "Milk", "Milk"))
+        assertTrue(note.canApplyTitle(note.copy(modified = 43), "Milk", "Milk"))
+        assertTrue(note.canApplyTitle(note.copy(transcript = "4-100"), "Milk", "Milk"))
     }
 
     private val before = listOf("2026-12-03 0505", "2026-12-03 0505 (2) - Second", "2026-12-04 1830 - Buy milk", "Interview")
