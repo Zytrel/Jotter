@@ -6,7 +6,7 @@ Both files are built into the apps and shown under Settings > Release Notes. Kee
 
 Keep entries short: one line per change, saying what is new or fixed in plain words, without causes or internals. Sort them under "### New", "### Changed" and "### Fixed" (leave out empty ones) and start each with "Windows:", "Android:", "Watch:" or "Windows and Android:"; no start means all. The apps list their own platform first.
 
-## 1.3.0-Alpha2 (2026-12-31)
+## 1.3.0-Alpha2 (2027-01-01)
 
 ### New
 
@@ -16,6 +16,11 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 ### Fixed
 
 - Android: a title from the cloud that failed (no network, service busy) is made up for later, without transcribing again. If the key or the model is the reason, the list and the note say so, and all missing titles follow once you correct it.
+- Windows: a text that comes in for a recording while it is being processed (from Drive, or edited by you) is no longer replaced. The recording gets its title from it.
+- Android: an edit of a transcript is saved also when the note got its title or its audio was processed in the meantime.
+- Android: one file that cannot be deleted no longer stops "Recently deleted" from being emptied. The text of a note is only deleted once its recording is gone.
+- Windows and Android: a new or renamed note never takes the name of another one, also not that of a text without a recording.
+- Watch: a finished recording that could not be queued for sending (storage full) no longer stays on the watch unseen. It is sent later.
 
 ## 1.3.0-Alpha1 (2026-12-29)
 
