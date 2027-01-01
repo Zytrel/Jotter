@@ -23,7 +23,7 @@ public sealed class ColorPicker : StackPanel
     public int Color { get; private set; }
     /// <summary>The color was changed here, also step by step while a knob is dragged.</summary>
     public event Action<int>? Picked;
-    internal TextBox Code { get; } = new() { Width = 84, MaxLength = 7, FontFamily = new FontFamily("Consolas"), Margin = new Thickness(8, 0, 0, 0), CharacterCasing = CharacterCasing.Upper };
+    internal TextBox Code { get; } = new() { Width = 104, MaxLength = 7, FontFamily = new FontFamily("Consolas"), Margin = new Thickness(8, 0, 0, 0), CharacterCasing = CharacterCasing.Upper };
 
     public ColorPicker(int color, IEnumerable<int> presets)
     {

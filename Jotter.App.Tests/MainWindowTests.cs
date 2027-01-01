@@ -1523,7 +1523,7 @@ public class MainWindowTests(WpfApp app)
                     if (theme == AppTheme.Custom)
                     {
                         ColorRow(d, "PrimaryColor").IsChecked = true;
-                        d.Height = 900; d.UpdateLayout();
+                        d.Height = 1010; d.UpdateLayout();
                         Picture(d, $"theme-{look}-{theme}-picker");
                     }
                     Ui.Click(d.CancelBtn);
