@@ -15,7 +15,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ### Changed
 
-- Android and watch: new package name pjisoft.zytrel.jotter. Android takes this version for a new app: install it once by hand on phone and watch. Settings and keys do not come along. Do not remove the old app before all recordings are on Google Drive or moved.
+- Android and Watch: new package name pjisoft.zytrel.jotter. Android takes this version for a new app: install it once by hand on phone and watch. Settings and keys do not come along. Do not remove the old app before all recordings are on Google Drive or moved.
 
 ### Fixed
 
