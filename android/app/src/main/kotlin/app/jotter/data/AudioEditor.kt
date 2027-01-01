@@ -257,8 +257,9 @@ class AudioEditor(private val context: Context, private val store: NoteStore) {
     }
 
     /** The decoded sound of a recording, for as long as [use] runs. */
-    fun <T> withSound(note: Note, use: (PcmSource) -> T): T = work().use { w ->
+    fun <T> withSound(note: Note, rememberAudio: ((String) -> Unit)?, use: (PcmSource) -> T): T = work().use { w ->
         store.copyOut(note.audio, w.source)
+        rememberAudio?.invoke(AudioEdits.sha256(w.source))
         use(AudioCodec.decode(w.source, w.pcm))
     }
 

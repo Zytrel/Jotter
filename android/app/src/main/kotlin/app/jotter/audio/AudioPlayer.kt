@@ -51,11 +51,11 @@ class AudioPlayer(
     val state = _state.asStateFlow()
 
     /** The version of the audio that is loaded, as given to [load]. */
-    var stamp: String? = null
+    var stamp: AudioWork.Revision? = null
         private set
 
-    /** [stamp] is the [AudioWork.version] of the audio; null: the waveform is not remembered. */
-    fun load(key: String, title: String, uri: Uri, start: Boolean, stamp: String? = null) {
+    /** [stamp] says which audio this is ([AudioWork.Revision]); the waveform is only remembered when the folder tells enough about it. */
+    fun load(key: String, title: String, uri: Uri, start: Boolean, stamp: AudioWork.Revision) {
         release()
         try {
             this.stamp = stamp
@@ -64,7 +64,7 @@ class AudioPlayer(
             if (start) resume()
             peaksJob = scope.launch {
                 val peaks = withContext(Dispatchers.Default) {
-                    val recording = stamp?.let { version ->
+                    val recording = stamp.cacheVersion?.let { version ->
                         runCatching { context.contentResolver.openInputStream(uri)?.let { AudioWork.recording(version, it) } }.getOrNull()
                     }
                     recording?.let { peakStore?.read(it, PEAK_SLICES) }
@@ -125,7 +125,7 @@ class AudioPlayer(
     }
 
     /** The audio of the loaded note was written anew (processed, or another version from Drive): goes on with that. */
-    fun replaced(uri: Uri, stamp: String?) {
+    fun replaced(uri: Uri, stamp: AudioWork.Revision) {
         val now = _state.value
         val key = now.key ?: return
         load(key, now.title, uri, start = false, stamp = stamp)

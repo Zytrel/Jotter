@@ -38,5 +38,12 @@ class NoteTrail {
     data class Version(val name: String, val size: Long, val modified: Long, val transcript: String) {
         fun sameAudio(now: Version) = size == now.size && (name != now.name || modified == now.modified)
         fun canCommit(now: Version) = sameAudio(now) && transcript == now.transcript
+
+        /**
+         * Whether a title that a service wrote from the words [sent] still belongs to the note: it has the name it had, and its
+         * transcript ([current], null when it cannot be read) says the same. The words decide, not the time and size of the files:
+         * an edit of the same length can keep those, and a sync or an audio edit writes them anew without changing a word.
+         */
+        fun canApplyTitle(now: Version, sent: String, current: String?) = name == now.name && sent == current
     }
 }
