@@ -8,6 +8,10 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 
 ## 1.3.1-Alpha1 (2027-01-01)
 
+### New
+
+- Windows: the themes of the Android app: Ink, Aurora, Sunset, Sage and "Custom" with three colors of your own, chosen from small pictures (Settings > General).
+
 ### Fixed
 
 - Android: a new recording made while the app is in the background no longer goes to Drive unfinished when an older one still waits for its title.

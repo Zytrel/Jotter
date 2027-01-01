@@ -27,7 +27,7 @@ static class AboutPage
         RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
         var name = new StackPanel { Margin = new Thickness(18, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         name.Children.Add(new TextBlock { Text = "Jotter", FontFamily = serif, FontSize = 32 });
-        var version = new TextBlock { Text = Strings.Get("AboutVersion", VersionInfo.Text), FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = SettingsLayout.Res("Accent") };
+        var version = new TextBlock { Text = Strings.Get("AboutVersion", VersionInfo.Text), FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = SettingsLayout.Res("PrimaryText") };
         name.Children.Add(new Border
         {
             Background = SettingsLayout.Res("Selected"), CornerRadius = new CornerRadius(11), Padding = new Thickness(11, 3, 11, 4), Margin = new Thickness(0, 4, 0, 0),
@@ -76,8 +76,8 @@ static class AboutPage
             {
                 var badge = new Border
                 {
-                    Background = SettingsLayout.Res("Gold"), CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 1, 8, 2), VerticalAlignment = VerticalAlignment.Top,
-                    Child = new TextBlock { Text = Strings.Get("ReleaseNotesInstalled"), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = SettingsLayout.Res("OnGold") }
+                    Background = SettingsLayout.Res("Secondary"), CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 1, 8, 2), VerticalAlignment = VerticalAlignment.Top,
+                    Child = new TextBlock { Text = Strings.Get("ReleaseNotesInstalled"), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = SettingsLayout.Res("OnSecondary") }
                 };
                 CentreOnCapitals(badge, title);
                 head.Children.Add(badge);
@@ -89,12 +89,12 @@ static class AboutPage
                 if (group.Title != null)
                     page.Children.Add(new TextBlock
                     {
-                        Text = SettingsLayout.Heading(group.Title), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = SettingsLayout.Res("Accent"), Margin = new Thickness(0, 12, 0, 1)
+                        Text = SettingsLayout.Heading(group.Title), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = SettingsLayout.Res("SecondaryText"), Margin = new Thickness(0, 12, 0, 1)
                     });
                 foreach (var item in ReleaseNotes.ForWindows(group))
                 {
                     var row = new DockPanel { Margin = new Thickness(0, 5, 0, 0) };
-                    var dot = new System.Windows.Shapes.Ellipse { Width = 5, Height = 5, Fill = SettingsLayout.Res("Gold"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(2, 7, 11, 0) };
+                    var dot = new System.Windows.Shapes.Ellipse { Width = 5, Height = 5, Fill = SettingsLayout.Res("Secondary"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(2, 7, 11, 0) };
                     DockPanel.SetDock(dot, Dock.Left);
                     row.Children.Add(dot);
                     row.Children.Add(new TextBlock { Text = item, TextWrapping = TextWrapping.Wrap });
@@ -124,7 +124,7 @@ static class AboutPage
 
     static TextBlock Link(string text, Action open)
     {
-        var link = new Hyperlink(new Run(text)) { Foreground = SettingsLayout.Res("Accent") };
+        var link = new Hyperlink(new Run(text)) { Foreground = SettingsLayout.Res("PrimaryText") };
         link.Click += (_, _) => open();
         return new TextBlock(link) { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
     }

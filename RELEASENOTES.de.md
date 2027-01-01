@@ -8,6 +8,10 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 
 ## 1.3.1-Alpha1 (2027-01-01)
 
+### Neu
+
+- Windows: Die Designs der Android-App: Tinte, Polarlicht, Abendrot, Salbei und „Eigene Farben“ mit drei eigenen Farben, zur Auswahl als kleine Bilder (Einstellungen > Allgemein).
+
 ### Behoben
 
 - Android: Eine neue Aufnahme, während die App im Hintergrund ist, geht nicht mehr unfertig zu Drive, wenn eine ältere noch auf ihren Titel wartet.

@@ -5,7 +5,7 @@ namespace Jotter.Desktop;
 
 /// <summary>What the settings dialog holds when OK is pressed, as the user left its controls.</summary>
 public sealed record SettingsChoices(
-    string UiLanguage, string Theme, string Look, bool CloseToTray, bool TrayActive, bool StartInTray, string CloseWhileBusy,
+    string UiLanguage, string Theme, AppColors Colors, string Look, bool CloseToTray, bool TrayActive, bool StartInTray, string CloseWhileBusy,
     bool ConfirmDelete, bool NormalizeAudio, bool TrimSilence, bool DeclickAudio, bool DenoiseAudio,
     bool BackupOriginals, bool OriginalsInDrive, bool BackupPrune, string BackupPruneValue, string BackupPruneUnit,
     bool DeleteOld, string DeleteOldValue, string DeleteOldUnit,
@@ -31,7 +31,7 @@ public sealed class SettingsForm
         Folder = current.Folder, UiLanguage = current.UiLanguage, SpeechLanguage = current.SpeechLanguage,
         Api = current.Api.Clone(), Drive = current.Drive.Clone(), WhisperModel = current.WhisperModel, CheckModelUpdates = current.CheckModelUpdates,
         FallbackMode = current.FallbackMode, LastModelCheck = current.LastModelCheck, IgnoredModelUpdates = current.IgnoredModelUpdates.ToList(),
-        WhisperDevice = current.WhisperDevice, RetranscribeStronger = current.RetranscribeStronger, Theme = current.Theme, Look = current.Look, UseLlm = current.UseLlm, CloseAction = current.CloseAction,
+        WhisperDevice = current.WhisperDevice, RetranscribeStronger = current.RetranscribeStronger, Theme = AppTheme.Stored(current.Theme), Colors = current.Colors, Look = current.Look, UseLlm = current.UseLlm, CloseAction = current.CloseAction,
         CloseWhileBusy = current.CloseWhileBusy, ConfirmDelete = current.ConfirmDelete, NormalizeAudio = current.NormalizeAudio,
         TrimSilence = current.TrimSilence, DeclickAudio = current.DeclickAudio, DenoiseAudio = current.DenoiseAudio, StartInTray = current.StartInTray,
         BackupOriginals = current.BackupOriginals, OriginalsInDrive = current.OriginalsInDrive, BackupFolder = current.BackupFolder,
@@ -45,7 +45,11 @@ public sealed class SettingsForm
     // ---- What the dropdowns offer: the value that is saved and the text in the current language ----
 
     public static (string Code, string Label)[] UiLanguages => [("en", "English"), ("de", "Deutsch")];
-    public static (string Code, string Label)[] Themes => [("dark", Strings.Get("ThemeDark")), ("light", Strings.Get("ThemeLight")), ("system", Strings.Get("ThemeSystem"))];
+    public static (string Code, string Label)[] Themes => AppTheme.All.Select(t => (t, ThemeName(t))).ToArray();
+    /// <summary>What a theme is called on screen.</summary>
+    public static string ThemeName(string theme) => Strings.Get("Theme." + theme);
+    /// <summary>Colors to start from in the color picker: cream, gold, white, night blue, wine red, fir green. The same as on Android.</summary>
+    public static readonly int[] QuickColors = new[] { "#F1E6CF", "#D9A441", "#FFFFFF", "#1C2A44", "#4E1C28", "#1F3A2E" }.Select(c => ColorMath.Parse(c)!.Value).ToArray();
     public static (string Code, string Label)[] Looks => [("classic", "Classic"), ("modern", "Modern")];
     public static (string Code, string Label)[] CloseWhileBusyChoices => [("ask", Strings.Get("CloseBusyAsk")), ("tray", Strings.Get("CloseBusyTray")), ("stay", Strings.Get("CloseBusyStay"))];
     public static (string Code, string Label)[] Channels => [(ReleaseChannels.Release, "Release"), (ReleaseChannels.Beta, "Beta"), (ReleaseChannels.Alpha, "Alpha")];
@@ -143,6 +147,7 @@ public sealed class SettingsForm
         Result.WhisperDevice = c.WhisperDevice;
         Result.RetranscribeStronger = c.RetranscribeStronger;
         Result.Theme = c.Theme;
+        Result.Colors = c.Colors;
         Result.Look = c.Look;
         Result.UseLlm = c.UseLlm;
         Result.CloseAction = !c.CloseToTray ? "exit" : c.TrayActive ? "background" : "tray";

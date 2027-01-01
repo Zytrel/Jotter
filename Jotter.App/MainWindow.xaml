@@ -53,8 +53,8 @@
             </Border>
             <ControlTemplate.Triggers>
               <DataTrigger Binding="{Binding Converter={x:Static local:NoteRow.Starred}}" Value="True">
-                <Setter TargetName="Star" Property="Fill" Value="{DynamicResource Gold}"/>
-                <Setter TargetName="Star" Property="Stroke" Value="{DynamicResource Gold}"/>
+                <Setter TargetName="Star" Property="Fill" Value="{DynamicResource Secondary}"/>
+                <Setter TargetName="Star" Property="Stroke" Value="{DynamicResource Secondary}"/>
               </DataTrigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -117,8 +117,8 @@
     </Style>
 
     <!-- The one gold button: play / pause. -->
-    <Style x:Key="GoldRoundButton" TargetType="Button">
-      <Setter Property="Foreground" Value="{DynamicResource OnGold}"/>
+    <Style x:Key="RoundButton" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource OnPrimaryFill}"/>
       <Setter Property="Width" Value="46"/>
       <Setter Property="Height" Value="46"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -128,11 +128,11 @@
             <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
               <Grid.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
               <!-- Resting hairline ring and the ring that runs outward while playing (Tag="Playing"). -->
-              <Ellipse Stroke="{DynamicResource Gold}" StrokeThickness="1" Opacity="0.35" Margin="-4"/>
-              <Ellipse x:Name="Pulse" Stroke="{DynamicResource Gold}" StrokeThickness="2" Margin="-4" Opacity="0" RenderTransformOrigin="0.5,0.5">
+              <Ellipse Stroke="{DynamicResource Primary}" StrokeThickness="1" Opacity="0.35" Margin="-4"/>
+              <Ellipse x:Name="Pulse" Stroke="{DynamicResource Primary}" StrokeThickness="2" Margin="-4" Opacity="0" RenderTransformOrigin="0.5,0.5">
                 <Ellipse.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Ellipse.RenderTransform>
               </Ellipse>
-              <Ellipse x:Name="E" Fill="{DynamicResource Gold}">
+              <Ellipse x:Name="E" Fill="{DynamicResource PrimaryFill}">
                 <Ellipse.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="2" Direction="270" Opacity="0.45" Color="Black"/></Ellipse.Effect>
               </Ellipse>
               <!-- Soft light from above and a darker edge below, so the gold reads as a lit disc in both themes. -->
@@ -143,13 +143,7 @@
                   </LinearGradientBrush>
                 </Ellipse.Fill>
               </Ellipse>
-              <Ellipse StrokeThickness="1.5" Margin="0.75">
-                <Ellipse.Stroke>
-                  <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-                    <GradientStop Color="#AAFFF0C8" Offset="0"/><GradientStop Color="#00FFF0C8" Offset="0.5"/><GradientStop Color="#33000000" Offset="1"/>
-                  </LinearGradientBrush>
-                </Ellipse.Stroke>
-              </Ellipse>
+              <Ellipse StrokeThickness="1.5" Margin="0.75" Stroke="{DynamicResource FillRim}"/>
               <Ellipse x:Name="Ring" Stroke="{DynamicResource Text}" StrokeThickness="2" Margin="-4" Visibility="Collapsed"/>
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Grid>
@@ -181,7 +175,7 @@
     <!-- Look "Classic": the small round buttons beside the big gold one (back / forward 5 s, discard and save a recording), as on
          the watch: a curved disc with a fine gold rim, a soft shadow and a gold sign. They sink a little when pressed. -->
     <Style x:Key="SideButton" TargetType="Button">
-      <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+      <Setter Property="Foreground" Value="{DynamicResource DiscSign}"/>
       <Setter Property="Width" Value="36"/>
       <Setter Property="Height" Value="36"/>
       <Setter Property="Margin" Value="2,0"/>
@@ -191,7 +185,7 @@
           <ControlTemplate TargetType="Button">
             <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
               <Ellipse x:Name="Disc" Fill="{DynamicResource Disc}" Effect="{DynamicResource DiscShadow}"/>
-              <Ellipse x:Name="Rim" Stroke="{DynamicResource Gold}" StrokeThickness="1" Opacity="{DynamicResource DiscRim}"/>
+              <Ellipse x:Name="Rim" Stroke="{DynamicResource Primary}" StrokeThickness="1" Opacity="{DynamicResource DiscRim}"/>
               <Ellipse x:Name="Ring" Stroke="{DynamicResource Text}" StrokeThickness="2" Margin="-3" Visibility="Collapsed"/>
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Grid>
@@ -223,7 +217,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="B" Background="Transparent" BorderBrush="{DynamicResource Gold}" BorderThickness="1.2" CornerRadius="16">
+            <Border x:Name="B" Background="Transparent" BorderBrush="{DynamicResource Primary}" BorderThickness="1.2" CornerRadius="16">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
@@ -239,7 +233,7 @@
     <!-- Add audio files: a little brother of the record button, a disc in a gold ring. A little less high than the filters beside it (26):
          with its bright ring and shadow it looks as high as they do. "Modern" has higher filters, see ApplyLook. -->
     <Style x:Key="AddAudioButton" TargetType="Button">
-      <Setter Property="Foreground" Value="{DynamicResource GoldSign}"/>
+      <Setter Property="Foreground" Value="{DynamicResource PrimarySign}"/>
       <Setter Property="Width" Value="24"/>
       <Setter Property="Height" Value="24"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -247,7 +241,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
-              <Ellipse x:Name="Disc" Fill="{DynamicResource Disc}" Stroke="{DynamicResource GoldRim}" StrokeThickness="1.2" Effect="{DynamicResource DiscShadow}"/>
+              <Ellipse x:Name="Disc" Fill="{DynamicResource Disc}" Stroke="{DynamicResource PrimaryRim}" StrokeThickness="1.2" Effect="{DynamicResource DiscShadow}"/>
               <Ellipse x:Name="Ring" Stroke="{DynamicResource Text}" StrokeThickness="2" Margin="-3" Visibility="Collapsed"/>
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Grid>
@@ -266,7 +260,7 @@
 
     <!-- "Save changes" under an edited transcript and behind an edited title: gold, so an open edit is hard to miss. -->
     <Style x:Key="SaveButton" TargetType="Button">
-      <Setter Property="Foreground" Value="{DynamicResource OnGold}"/>
+      <Setter Property="Foreground" Value="{DynamicResource OnPrimaryFill}"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Height" Value="32"/>
       <Setter Property="Padding" Value="16,0"/>
@@ -276,7 +270,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="B" Background="{DynamicResource Gold}" CornerRadius="{DynamicResource FieldRadius}" Padding="{TemplateBinding Padding}">
+            <Border x:Name="B" Background="{DynamicResource PrimaryFill}" CornerRadius="{DynamicResource FieldRadius}" Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
@@ -301,11 +295,11 @@
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Gold}"/>
+                <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Primary}"/>
                 <Setter TargetName="B" Property="Background" Value="{DynamicResource Selected}"/>
                 <Setter Property="Foreground" Value="{DynamicResource Text}"/>
               </Trigger>
-              <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+              <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource PrimaryText}"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -326,12 +320,12 @@
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Gold}"/>
+                <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Primary}"/>
                 <Setter TargetName="B" Property="Background" Value="{DynamicResource Selected}"/>
-                <Setter TargetName="Star" Property="Fill" Value="{DynamicResource Gold}"/>
-                <Setter TargetName="Star" Property="Stroke" Value="{DynamicResource Gold}"/>
+                <Setter TargetName="Star" Property="Fill" Value="{DynamicResource Secondary}"/>
+                <Setter TargetName="Star" Property="Stroke" Value="{DynamicResource Secondary}"/>
               </Trigger>
-              <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+              <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource PrimaryText}"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -353,9 +347,9 @@
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Gold}"/>
-                <Setter TargetName="B" Property="Background" Value="{DynamicResource Gold}"/>
-                <Setter Property="Foreground" Value="{DynamicResource OnGold}"/>
+                <Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Primary}"/>
+                <Setter TargetName="B" Property="Background" Value="{DynamicResource PrimaryFill}"/>
+                <Setter Property="Foreground" Value="{DynamicResource OnPrimaryFill}"/>
               </Trigger>
               <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Text}"/></Trigger>
             </ControlTemplate.Triggers>
@@ -378,7 +372,7 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
-              <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+              <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource PrimaryText}"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -386,21 +380,21 @@
       </Setter>
     </Style>
 
-    <!-- Look "Modern": a plain gold square with round corners (play / pause); the ring runs outward while playing, as in GoldRoundButton. Its corners
+    <!-- Look "Modern": a plain gold square with round corners (play / pause); the ring runs outward while playing, as in RoundButton. Its corners
          are resources, so that a button of another size can bring its own. -->
     <sys:Double x:Key="SquareCorner">15</sys:Double>
     <sys:Double x:Key="SquareRingCorner">19</sys:Double>
-    <Style x:Key="FlatGoldButton" TargetType="Button" BasedOn="{StaticResource GoldRoundButton}">
+    <Style x:Key="SquareButton" TargetType="Button" BasedOn="{StaticResource RoundButton}">
       <Setter Property="Width" Value="52"/>
       <Setter Property="Height" Value="52"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Grid>
-              <Rectangle x:Name="Pulse" Stroke="{DynamicResource Gold}" StrokeThickness="2" Margin="-4" Opacity="0" RadiusX="{DynamicResource SquareRingCorner}" RadiusY="{DynamicResource SquareRingCorner}" RenderTransformOrigin="0.5,0.5">
+              <Rectangle x:Name="Pulse" Stroke="{DynamicResource Primary}" StrokeThickness="2" Margin="-4" Opacity="0" RadiusX="{DynamicResource SquareRingCorner}" RadiusY="{DynamicResource SquareRingCorner}" RenderTransformOrigin="0.5,0.5">
                 <Rectangle.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Rectangle.RenderTransform>
               </Rectangle>
-              <Rectangle x:Name="E" Fill="{DynamicResource Gold}" RadiusX="{DynamicResource SquareCorner}" RadiusY="{DynamicResource SquareCorner}"/>
+              <Rectangle x:Name="E" Fill="{DynamicResource PrimaryFill}" RadiusX="{DynamicResource SquareCorner}" RadiusY="{DynamicResource SquareCorner}"/>
               <Rectangle x:Name="Ring" Stroke="{DynamicResource Text}" StrokeThickness="2" Margin="-4" RadiusX="{DynamicResource SquareRingCorner}" RadiusY="{DynamicResource SquareRingCorner}" Visibility="Collapsed"/>
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Grid>
@@ -428,13 +422,13 @@
 
     <!-- Look "Modern": the record button says what it does. -->
     <Style x:Key="RecordPill" TargetType="Button">
-      <Setter Property="Foreground" Value="{DynamicResource OnGold}"/>
+      <Setter Property="Foreground" Value="{DynamicResource OnPrimaryFill}"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Grid>
-              <Border x:Name="B" Background="{DynamicResource Gold}" CornerRadius="15">
+              <Border x:Name="B" Background="{DynamicResource PrimaryFill}" CornerRadius="15">
                 <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="0.4" Color="Black"/></Border.Effect>
               </Border>
               <Border x:Name="Ring" BorderBrush="{DynamicResource Text}" BorderThickness="2" CornerRadius="17" Margin="-3" Visibility="Collapsed"/>
@@ -488,7 +482,7 @@
             <StackPanel Orientation="Horizontal" Background="Transparent">
               <ContentPresenter Margin="0,0,8,0" VerticalAlignment="Center"/>
               <local:SwitchTrack Width="32" Height="18" VerticalAlignment="Center" IsOn="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}}"
-                                 TrackOff="{DynamicResource Line}" TrackOn="{DynamicResource Gold}" KnobOff="{DynamicResource Muted}" KnobOn="{DynamicResource OnGold}"/>
+                                 TrackOff="{DynamicResource Line}" TrackOn="{DynamicResource Primary}" KnobOff="{DynamicResource Muted}" KnobOn="{DynamicResource OnPrimary}"/>
             </StackPanel>
             <ControlTemplate.Triggers>
               <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter Property="Foreground" Value="{DynamicResource Text}"/></Trigger>
@@ -502,7 +496,7 @@
     <Style x:Key="PageText" TargetType="TextBox">
       <Setter Property="Foreground" Value="{DynamicResource Text}"/>
       <Setter Property="CaretBrush" Value="{DynamicResource Text}"/>
-      <Setter Property="SelectionBrush" Value="{DynamicResource Gold}"/>
+      <Setter Property="SelectionBrush" Value="{DynamicResource Primary}"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="0"/>
       <Setter Property="Padding" Value="0"/>
@@ -573,7 +567,7 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <StackPanel>
           <DockPanel>
-            <Ellipse Width="8" Height="8" Margin="0,1,8,0" VerticalAlignment="Center" Fill="{DynamicResource Gold}"
+            <Ellipse Width="8" Height="8" Margin="0,1,8,0" VerticalAlignment="Center" Fill="{DynamicResource Secondary}"
                      Visibility="{Binding Converter={x:Static local:NoteRow.DotOnly}}" ToolTip="{Binding Converter={x:Static local:NoteRow.Tip}}"
                      AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.Tip}}"/>
             <TextBlock Text="{Binding Converter={x:Static local:NoteRow.Title}}" FontSize="14" TextTrimming="CharacterEllipsis"
@@ -588,7 +582,7 @@
               Visibility="{Binding Converter={x:Static local:NoteRow.StatusVisibility}}" ToolTip="{Binding Converter={x:Static local:NoteRow.StatusTip}}">
           <Path Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                 Data="M12,2 A10,10 0 1 1 11.99,2 Z M12,6.5 L12,12 L15.5,14" Visibility="{Binding Converter={x:Static local:NoteRow.Waiting}}"/>
-          <local:WorkingRing Brush="{DynamicResource Gold}" Visibility="{Binding Converter={x:Static local:NoteRow.Working}}"/>
+          <local:WorkingRing Brush="{DynamicResource Secondary}" Visibility="{Binding Converter={x:Static local:NoteRow.Working}}"/>
           <Path Stretch="Uniform" Fill="{DynamicResource Danger}" Data="F0 M1,21 L12,2 L23,21 Z M11,10 H13 V14 H11 Z M11,16 H13 V18 H11 Z"
                 Visibility="{Binding Converter={x:Static local:NoteRow.Failed}}"/>
         </Grid>
@@ -669,11 +663,11 @@
         <Button x:Name="CancelBtn" DockPanel.Dock="Right" Style="{StaticResource GhostButton}" BorderBrush="{DynamicResource Line}" Height="28" Margin="16,0,0,0" FontSize="12" VerticalAlignment="Center" Visibility="Collapsed" Click="Cancel_Click"/>
         <StackPanel VerticalAlignment="Center">
           <TextBlock x:Name="PhaseText" TextTrimming="CharacterEllipsis" FontSize="13" MouseLeftButtonUp="PhaseText_Click"/>
-          <ProgressBar x:Name="Bar" Height="3" Margin="0,8,0,0" Minimum="0" Maximum="100" Foreground="{DynamicResource Gold}" Background="{DynamicResource Line}" BorderThickness="0"/>
+          <ProgressBar x:Name="Bar" Height="3" Margin="0,8,0,0" Minimum="0" Maximum="100" Foreground="{DynamicResource Secondary}" Background="{DynamicResource Line}" BorderThickness="0"/>
           <!-- The margins sit on the children: a row with nothing visible in it must take no room -->
           <StackPanel Orientation="Horizontal">
             <TextBlock x:Name="LogLink" Margin="0,6,0,0" FontSize="12" Visibility="Collapsed" VerticalAlignment="Center">
-              <Hyperlink x:Name="LogHyperlink" Foreground="{DynamicResource Accent}" Click="OpenLog_Click"/>
+              <Hyperlink x:Name="LogHyperlink" Foreground="{DynamicResource PrimaryText}" Click="OpenLog_Click"/>
             </TextBlock>
             <Button x:Name="RetryBtn" Style="{StaticResource GhostButton}" BorderBrush="{DynamicResource Line}" Height="26" Margin="14,6,0,0" FontSize="12" Visibility="Collapsed" Click="Retry_Click"/>
           </StackPanel>
@@ -712,7 +706,7 @@
             <ToggleButton x:Name="StarFilter" DockPanel.Dock="Right" Style="{StaticResource StarToggle}" Visibility="{DynamicResource ClassicOnly}" Margin="6,0,0,0" Click="ListFilter_Click"/>
             <ToggleButton x:Name="UnreadFilter" DockPanel.Dock="Right" Style="{StaticResource PillToggle}" Visibility="{DynamicResource ClassicOnly}" Margin="8,0,0,0" Click="ListFilter_Click">
               <StackPanel Orientation="Horizontal">
-                <Ellipse Width="7" Height="7" Fill="{DynamicResource Gold}" Margin="0,1,6,0" VerticalAlignment="Center"/>
+                <Ellipse Width="7" Height="7" Fill="{DynamicResource Secondary}" Margin="0,1,6,0" VerticalAlignment="Center"/>
                 <TextBlock x:Name="UnreadText"/>
               </StackPanel>
             </ToggleButton>
@@ -739,7 +733,7 @@
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <!-- Gold dot: new note that was not opened yet. -->
-                  <Ellipse Width="7" Height="7" Margin="0,0,10,0" VerticalAlignment="Center" Fill="{DynamicResource Gold}"
+                  <Ellipse Width="7" Height="7" Margin="0,0,10,0" VerticalAlignment="Center" Fill="{DynamicResource Secondary}"
                            Visibility="{Binding Converter={x:Static local:NoteRow.Dot}}"
                            ToolTip="{Binding Converter={x:Static local:NoteRow.Tip}}"
                            AutomationProperties.Name="{Binding Converter={x:Static local:NoteRow.Tip}}"/>
@@ -764,7 +758,7 @@
                     <Path Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                           Data="M12,2 A10,10 0 1 1 11.99,2 Z M12,6.5 L12,12 L15.5,14"
                           Visibility="{Binding Converter={x:Static local:NoteRow.Waiting}}"/>
-                    <local:WorkingRing Brush="{DynamicResource Gold}" Visibility="{Binding Converter={x:Static local:NoteRow.Working}}"/>
+                    <local:WorkingRing Brush="{DynamicResource Secondary}" Visibility="{Binding Converter={x:Static local:NoteRow.Working}}"/>
                     <Path Stretch="Uniform" Fill="{DynamicResource Danger}" Data="F0 M1,21 L12,2 L23,21 Z M11,10 H13 V14 H11 Z M11,16 H13 V18 H11 Z"
                           Visibility="{Binding Converter={x:Static local:NoteRow.Failed}}"/>
                   </Grid>
@@ -778,12 +772,12 @@
           <Border x:Name="MessageBar" Margin="12,0,12,90" Padding="14,0,6,0" MinHeight="40" CornerRadius="10" HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Visibility="Collapsed"
                   Background="{DynamicResource Bg}" BorderBrush="{DynamicResource Line}" BorderThickness="1" AutomationProperties.LiveSetting="Polite">
             <DockPanel>
-              <Button x:Name="BarUndo" DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Height="28" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" Margin="6,0,0,0" Click="BarUndo_Click"/>
+              <Button x:Name="BarUndo" DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Height="28" Foreground="{DynamicResource PrimaryText}" FontWeight="SemiBold" Margin="6,0,0,0" Click="BarUndo_Click"/>
               <TextBlock x:Name="BarText" VerticalAlignment="Center" FontSize="13" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
           </Border>
           <!-- Record: floats over the list, whose last entry can be scrolled past it (LastRowRoom) -->
-          <Button x:Name="RecordBtn" Style="{StaticResource GoldRoundButton}" Width="60" Height="60" Margin="0,0,0,18" HorizontalAlignment="Center" VerticalAlignment="Bottom" Click="Record_Click">
+          <Button x:Name="RecordBtn" Style="{StaticResource RoundButton}" Width="60" Height="60" Margin="0,0,0,18" HorizontalAlignment="Center" VerticalAlignment="Bottom" Click="Record_Click">
             <StackPanel Orientation="Horizontal">
               <Path Fill="{Binding Foreground, ElementName=RecordBtn}" Width="16" Height="22" Stretch="Uniform"
                     Data="M12,14 C13.66,14 14.99,12.66 14.99,11 L15,5 C15,3.34 13.66,2 12,2 C10.34,2 9,3.34 9,5 V11 C9,12.66 10.34,14 12,14 Z M17.3,11 C17.3,14 14.76,16.1 12,16.1 C9.24,16.1 6.7,14 6.7,11 H5 C5,14.41 7.72,17.23 11,17.72 V21 H13 V17.72 C16.28,17.24 19,14.42 19,11 Z"/>
@@ -845,7 +839,7 @@
                      TextWrapping="Wrap" MaxLines="3" PreviewKeyDown="TitleBox_KeyDown" LostKeyboardFocus="TitleBox_LostFocus" TextChanged="Title_Changed"/>
             <Button x:Name="TitleSaveBtn" DockPanel.Dock="Left" Style="{StaticResource SaveButton}" Height="24" Padding="10,0" FontSize="12" Margin="16,0,0,9" VerticalAlignment="Bottom" Click="TitleSave_Click"/>
           </DockPanel>
-          <Border Grid.Row="2" Width="44" Height="2" CornerRadius="1" Background="{DynamicResource Gold}" HorizontalAlignment="Left" Margin="0,12,0,16" Visibility="{DynamicResource ClassicOnly}"/>
+          <Border Grid.Row="2" Width="44" Height="2" CornerRadius="1" Background="{DynamicResource Secondary}" HorizontalAlignment="Left" Margin="0,12,0,16" Visibility="{DynamicResource ClassicOnly}"/>
           <!-- Look "Modern": the audio actions as chips. Their line keeps its room, so the text does not move when a recording was measured. -->
           <Grid Grid.Row="2" MinHeight="36" Margin="0,14,0,8" Visibility="{DynamicResource ModernOnly}">
             <!-- Every chip there can be, never seen: keeps the room in a note whose recording was measured while it was open. -->
@@ -853,16 +847,16 @@
             <WrapPanel x:Name="AudioChips"/>
           </Grid>
           <!-- Behind the text: a soft tone where the recording is being heard. -->
-          <local:HeardMark x:Name="Heard" Grid.Row="3" Brush="{DynamicResource Gold}"/>
+          <local:HeardMark x:Name="Heard" Grid.Row="3" Brush="{DynamicResource Secondary}"/>
           <!-- Behind the text: the dotted lines under corrections, which a click accepts. -->
-          <local:TranscriptMarks x:Name="Marks" Grid.Row="3" LineBrush="{DynamicResource Gold}"/>
+          <local:TranscriptMarks x:Name="Marks" Grid.Row="3" LineBrush="{DynamicResource Secondary}"/>
           <TextBox x:Name="TranscriptBox" Grid.Row="3" Style="{StaticResource PageText}" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                    FontFamily="{StaticResource Serif}" FontSize="18" Block.LineHeight="29" VerticalContentAlignment="Top"
                    TextChanged="Transcript_Changed"/>
           <!-- The transcript in the making takes the place of the box above while the note is transcribed: same letters, muted, for reading only. -->
           <TextBox x:Name="DraftBox" Grid.Row="3" Style="{StaticResource PageText}" Foreground="{DynamicResource Muted}" IsReadOnly="True" IsUndoEnabled="False" TextWrapping="Wrap"
                    VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource Serif}" FontSize="18" Block.LineHeight="29" VerticalContentAlignment="Top" Visibility="Collapsed"/>
-          <TextBlock x:Name="DraftNote" Grid.Row="4" FontSize="12" Foreground="{DynamicResource Accent}" Margin="0,8,0,0" Visibility="Collapsed"/>
+          <TextBlock x:Name="DraftNote" Grid.Row="4" FontSize="12" Foreground="{DynamicResource SecondaryText}" Margin="0,8,0,0" Visibility="Collapsed"/>
           <Button x:Name="TranscriptSaveBtn" Grid.Row="4" Style="{StaticResource SaveButton}" HorizontalAlignment="Right" Margin="0,8,0,0" Click="TranscriptSave_Click"/>
         </Grid>
 
@@ -881,7 +875,7 @@
                 <TextBlock Text="5" FontSize="10" FontWeight="SemiBold" TextOptions.TextRenderingMode="Grayscale" Foreground="{Binding Foreground, ElementName=BackBtn}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,1"/>
               </Grid>
             </Button>
-            <Button x:Name="PlayBtn" Grid.Column="1" Style="{StaticResource GoldRoundButton}" Margin="8,0" Click="Play_Click">
+            <Button x:Name="PlayBtn" Grid.Column="1" Style="{StaticResource RoundButton}" Margin="8,0" Click="Play_Click">
               <Path x:Name="PlayIcon" Fill="{Binding Foreground, ElementName=PlayBtn}"/>
             </Button>
             <Button x:Name="ForwardBtn" Grid.Column="2" Style="{StaticResource SideButton}" Padding="6,0" Click="Forward5_Click" AutomationProperties.Name="+5 s">
@@ -896,7 +890,7 @@
             <Grid x:Name="SeekBar" Grid.Column="4" Height="40" Margin="12,0" Background="Transparent" Cursor="Hand" SizeChanged="SeekBar_SizeChanged"
                   MouseLeftButtonDown="SeekBar_Down" MouseMove="SeekBar_Move" MouseLeftButtonUp="SeekBar_Up">
               <local:WaveformView x:Name="Wave" IsHitTestVisible="False" BarBrush="{DynamicResource Wave}" LoudBrush="{DynamicResource WaveLoud}" PauseBrush="{DynamicResource WavePause}"
-                                  PlayedQuietBrush="{DynamicResource GoldQuiet}" PlayedBrush="{DynamicResource Gold}"/>
+                                  PlayedQuietBrush="{DynamicResource SecondaryQuiet}" PlayedBrush="{DynamicResource Secondary}"/>
             </Grid>
             <TextBlock x:Name="TotalText" Grid.Column="5" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="12" MinWidth="36"/>
             <Button x:Name="SpeedBtn" Grid.Column="6" Style="{StaticResource GhostButton}" BorderBrush="{DynamicResource SpeedLine}" Height="30" MinWidth="54" Margin="8,0,0,0"
@@ -927,19 +921,19 @@
           </StackPanel>
           <!-- Always takes its room, so nothing jumps when a warning comes or goes -->
           <TextBlock x:Name="RecordWarning" Height="40" Margin="0,14,0,8" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource Danger}"/>
-          <local:LevelMeter x:Name="RecordLevels" Height="64" QuietBrush="{DynamicResource GoldQuiet}" LoudBrush="{DynamicResource Gold}" EmptyBrush="{DynamicResource Wave}"/>
+          <local:LevelMeter x:Name="RecordLevels" Height="64" QuietBrush="{DynamicResource SecondaryQuiet}" LoudBrush="{DynamicResource Secondary}" EmptyBrush="{DynamicResource Wave}"/>
           <TextBlock x:Name="RecordStorage" Margin="0,16,0,0" FontSize="12" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center"/>
           <Grid Width="330" Margin="0,30,0,8">
             <Button x:Name="RecordDiscardBtn" Style="{StaticResource LargeSideButton}" HorizontalAlignment="Left" Click="RecordDiscard_Click">
-              <Path Fill="{DynamicResource Accent}" Width="14" Height="18" Stretch="Uniform"
+              <Path Fill="{DynamicResource DiscSign}" Width="14" Height="18" Stretch="Uniform"
                     Data="F0 M6,19 C6,20.1 6.9,21 8,21 H16 C17.1,21 18,20.1 18,19 V7 H6 Z M8,9 H16 V19 H8 Z M15.5,4 L14.5,3 H9.5 L8.5,4 H5 V6 H19 V4 Z"/>
             </Button>
-            <Button x:Name="RecordPauseBtn" Style="{StaticResource GoldRoundButton}" Width="80" Height="80" HorizontalAlignment="Center" Click="RecordPause_Click">
+            <Button x:Name="RecordPauseBtn" Style="{StaticResource RoundButton}" Width="80" Height="80" HorizontalAlignment="Center" Click="RecordPause_Click">
               <Button.Resources><sys:Double x:Key="SquareCorner">23</sys:Double><sys:Double x:Key="SquareRingCorner">27</sys:Double></Button.Resources>
               <Path x:Name="RecordPauseIcon" Fill="{Binding Foreground, ElementName=RecordPauseBtn}" Height="24" Stretch="Uniform"/>
             </Button>
             <Button x:Name="RecordStopBtn" Style="{StaticResource LargeSideButton}" HorizontalAlignment="Right" Click="RecordStop_Click">
-              <Path Stroke="{DynamicResource Accent}" StrokeThickness="2" Data="M0,6 L5,11 L16,0"/>
+              <Path Stroke="{DynamicResource DiscSign}" StrokeThickness="2" Data="M0,6 L5,11 L16,0"/>
             </Button>
           </Grid>
         </StackPanel>
@@ -963,7 +957,7 @@
                 <Path x:Name="DriveCloud" Stroke="{DynamicResource StatusOn}" StrokeThickness="1.25" StrokeLineJoin="Round"
                       Data="M3,10.5 C0.2,10.5 -0.2,6.7 2.1,6 C2.1,4.7 3.2,4 4.4,4.3 C6.1,1.1 10.2,2.7 9.7,6.1 C12.3,6.9 11.6,10.5 9,10.5 Z"/>
                 <Path x:Name="DriveCloudPulse" Data="{Binding Data, ElementName=DriveCloud}" Opacity="0"
-                      Stroke="{DynamicResource Gold}" StrokeThickness="1.35" StrokeLineJoin="Round"/>
+                      Stroke="{DynamicResource Secondary}" StrokeThickness="1.35" StrokeLineJoin="Round"/>
                 <Grid x:Name="DriveCloudAlert" Visibility="Collapsed">
                   <Line X1="1.5" Y1="2.5" X2="10.5" Y2="11.5" Stroke="{DynamicResource BarBack}" StrokeThickness="3.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                   <Line X1="1.5" Y1="2.5" X2="10.5" Y2="11.5" Stroke="{DynamicResource Danger}" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
@@ -974,8 +968,8 @@
                   <ControlTemplate TargetType="Button">
                     <ContentPresenter/>
                     <ControlTemplate.Triggers>
-                      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource Accent}"/></Trigger>
-                      <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter Property="Foreground" Value="{DynamicResource Accent}"/></Trigger>
+                      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource PrimaryText}"/></Trigger>
+                      <Trigger Property="local:FocusCue.IsShown" Value="True"><Setter Property="Foreground" Value="{DynamicResource PrimaryText}"/></Trigger>
                     </ControlTemplate.Triggers>
                   </ControlTemplate>
                 </Button.Template>
@@ -998,7 +992,7 @@
           <StackPanel x:Name="CpuLight" Orientation="Horizontal" Background="Transparent" Margin="18,0,0,0">
             <Grid Width="8" Height="8" VerticalAlignment="Center" Margin="0,1,0,0">
               <Ellipse x:Name="CpuDot" Width="8" Height="8" Fill="{DynamicResource StatusIdle}"/>
-              <Ellipse x:Name="CpuGlow" Width="8" Height="8" Fill="{DynamicResource Gold}" Opacity="0"/>
+              <Ellipse x:Name="CpuGlow" Width="8" Height="8" Fill="{DynamicResource Secondary}" Opacity="0"/>
               <TextBlock x:Name="CpuX" Text="✕" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Danger}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
             </Grid>
             <TextBlock Text="CPU" Margin="5,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
@@ -1006,7 +1000,7 @@
           <StackPanel x:Name="GpuLight" Orientation="Horizontal" Background="Transparent" Margin="12,0,0,0">
             <Grid Width="8" Height="8" VerticalAlignment="Center" Margin="0,1,0,0">
               <Ellipse x:Name="GpuDot" Width="8" Height="8" Fill="{DynamicResource StatusIdle}"/>
-              <Ellipse x:Name="GpuGlow" Width="8" Height="8" Fill="{DynamicResource Gold}" Opacity="0"/>
+              <Ellipse x:Name="GpuGlow" Width="8" Height="8" Fill="{DynamicResource Secondary}" Opacity="0"/>
               <TextBlock x:Name="GpuX" Text="✕" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Danger}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
             </Grid>
             <TextBlock Text="GPU" Margin="5,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
@@ -1014,7 +1008,7 @@
           <StackPanel x:Name="CloudLight" Orientation="Horizontal" Background="Transparent" Margin="12,0,0,0">
             <Grid Width="8" Height="8" VerticalAlignment="Center" Margin="0,1,0,0">
               <Ellipse x:Name="CloudDot" Width="8" Height="8" Fill="{DynamicResource StatusIdle}"/>
-              <Ellipse x:Name="CloudGlow" Width="8" Height="8" Fill="{DynamicResource Gold}" Opacity="0"/>
+              <Ellipse x:Name="CloudGlow" Width="8" Height="8" Fill="{DynamicResource Secondary}" Opacity="0"/>
               <TextBlock x:Name="CloudX" Text="✕" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Danger}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
             </Grid>
             <TextBlock Text="Cloud" Margin="5,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>

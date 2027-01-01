@@ -86,7 +86,7 @@ public partial class DriveSettingsWindow : Window
 
         var advanced = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         var builtIn = GoogleClientConfig.HasDefault;
-        advanced.Children.Add(new TextBlock { Text = Strings.Get(builtIn ? "DriveBuiltIn" : "DriveNoBuiltIn"), TextWrapping = TextWrapping.Wrap, Foreground = builtIn ? Res("Accent") : Res("Muted"), FontSize = 12, Margin = new Thickness(0, 0, 0, 8) });
+        advanced.Children.Add(new TextBlock { Text = Strings.Get(builtIn ? "DriveBuiltIn" : "DriveNoBuiltIn"), TextWrapping = TextWrapping.Wrap, Foreground = builtIn ? Res("SecondaryText") : Res("Muted"), FontSize = 12, Margin = new Thickness(0, 0, 0, 8) });
         var import = new Button { Content = Strings.Get("DriveImportJson"), Padding = new Thickness(12, 4, 12, 4), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) };
         import.Click += Import_Click;
         advanced.Children.Add(import);

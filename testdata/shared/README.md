@@ -19,6 +19,7 @@ cases for those rules as data. Both test suites read them and must give the same
 | `audio.json` | `SharedCoreTests.Audio_rules` | `SharedCoreTest.audioRules` |
 | `listening.json` | `SharedCoreTests.Listening_rules` | `SharedCoreTest.listeningRules` |
 | `updates.json` | `SharedCoreTests.Update_rules` | `AppUpdatesTest.updateRules` |
+| `colors.json` | `SharedColorsTests` | `SharedColorsTest` |
 | `transcript-docs.json` | `SharedDocsTests` | `SharedDocsTest` |
 | `drive-sync.json` | `SharedDriveSyncTests.Drive_sync` | `SharedDriveSyncTest.driveSync` |
 
@@ -41,6 +42,13 @@ other one, and keep the case.
 One section per function: `isAlreadyNamed`, `timeFromFileName`, `build`, `nextCounter`, `renamedFor`, `recordingKey`,
 `titleOf`, `sanitizeTitle`. Names are without extension. Times are wall-clock times as `yyyy-MM-ddTHH:mm`; `null` means "no
 time". In `renamedFor`, `fallback` is the file time used when the name has none (Windows passes it as both file times).
+
+## colors.json
+
+The themes in colors. Colors are `[primary, secondary, background]`, `null` = no background chosen yet. `ready`: the colors of a ready
+theme. `shades`: what is made of them; `page` is page, panel, raised, tonal, line, ink, muted, danger, wave; `primary` and `secondary`
+are fill, on fill, high, low, mark, on mark, text, on text, quiet, loud, selected; `side` is the small round button: high, low, sign.
+`start`: what "Custom" starts with while theme `name` is on. `picked`: were the colors of "Custom" chosen by the person?
 
 ## transcript-docs.json
 

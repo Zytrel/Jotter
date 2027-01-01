@@ -18,7 +18,7 @@ static class SettingsLayout
     {
         page.Children.Add(new TextBlock
         {
-            Text = Heading(title), FontWeight = FontWeights.SemiBold, FontSize = Theme.IsModern ? 12.5 : 11, Foreground = Res("Accent"),
+            Text = Heading(title), FontWeight = FontWeights.SemiBold, FontSize = Theme.IsModern ? 12.5 : 11, Foreground = Res("SecondaryText"),
             Margin = Theme.IsModern ? new Thickness(4, page.Children.Count == 0 ? 6 : 18, 0, 8) : new Thickness(0, page.Children.Count == 0 ? 6 : 22, 0, 4)
         });
     }
@@ -55,6 +55,9 @@ static class SettingsLayout
         content.VerticalAlignment = VerticalAlignment.Center;
         page.Children.Add(CardPart(page, content, indent));
     }
+
+    /// <summary>A setting that needs the whole width of the page and stands below its own label.</summary>
+    public static void Wide(this Panel page, FrameworkElement content) => Line(page, content);
 
     /// <summary>One setting: the label (with an optional "?" tooltip) on the left, the control on the right.</summary>
     public static void Row(this Panel page, string label, FrameworkElement control, string? tip = null, FrameworkElement? icon = null)

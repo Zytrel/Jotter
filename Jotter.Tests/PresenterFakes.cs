@@ -92,7 +92,8 @@ sealed class FakeView : IMainView
     public void CloseWindow() => Closed = true;
     public void ShutdownApp() => ShutDown = true;
     public void ApplyLanguage() { }
-    public void ApplyTheme(string theme, string look) => (Theme, Look) = (theme, look);
+    public AppColors? Colors;
+    public void ApplyTheme(string theme, string look, AppColors? colors = null) => (Theme, Look, Colors) = (theme, look, colors);
 
     // ---- Header ----
     public HeaderState Header = null!;

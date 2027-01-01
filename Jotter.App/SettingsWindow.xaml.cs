@@ -22,7 +22,7 @@ public partial class SettingsWindow : Window
     readonly Button folderBrowse = new();
     readonly TextBlock cacheBadge = new() { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0), IsHitTestVisible = false };
 
-    readonly ComboBox UiBox = new(), ThemeBox = new(), CloseBusyBox = new() { MinWidth = 220 }, SpeechBox = new(), ModelBox = new(), DeviceBox = new(), PruneUnitBox = new() { Width = 100 };
+    readonly ComboBox UiBox = new(), CloseBusyBox = new() { MinWidth = 220 }, SpeechBox = new(), ModelBox = new(), DeviceBox = new(), PruneUnitBox = new() { Width = 100 };
     readonly ComboBox MicrophoneBox = new(), QualityBox = new(), SampleRateBox = new(), BitRateBox = new();
     readonly CheckBox AutoBox = new(), CloseBox = new(), ActiveBox = new(), TrayStartBox = new(), BackupBox = new(), OriginalsInDriveBox = new(), PruneBox = new(), UpdateBox = new(), StrongerBox = new(), LlmBox = new(), ConfirmDeleteBox = new(), NormalizeBox = new(), TrimBox = new(), DeclickBox = new(), DenoiseBox = new();
     readonly TextBox FolderBox = new() { IsReadOnly = true }, BackupFolderBox = new() { IsReadOnly = true };
@@ -146,8 +146,7 @@ public partial class SettingsWindow : Window
         page.Group(Strings.Get("GroupAppearance"));
         Fill(UiBox, SettingsForm.UiLanguages, Result.UiLanguage);
         page.Row(Strings.Get("UiLanguage"), UiBox);
-        Fill(ThemeBox, SettingsForm.Themes, Result.Theme);
-        page.Row(Strings.Get("Theme"), ThemeBox);
+        page.Wide(ThemeChoice());
         page.Row(Strings.Get("Look"), LookChoice());
 
         page.Group(Strings.Get("GroupStartTray"));
@@ -196,7 +195,7 @@ public partial class SettingsWindow : Window
         now.Click += async (_, _) => await CheckNowAsync(now);
         now.IsEnabled = checkNow != null;
         page.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0), Children = { now, updatePageBtn } });
-        updateStatus = page.Note("", "Accent");
+        updateStatus = page.Note("", "SecondaryText");
         if (VersionInfo.IsDebug) page.Note(Strings.Get("UpdateDebugNote"));   // visible, not a tooltip: this build only reports updates
         ShowUpdate(available);
         return page;
@@ -205,7 +204,7 @@ public partial class SettingsWindow : Window
     void ShowUpdate(UpdateInfo? u)
     {
         updatePageUrl = u?.PageUrl;
-        updateStatus.Foreground = SettingsLayout.Res("Accent");
+        updateStatus.Foreground = SettingsLayout.Res("SecondaryText");
         updateStatus.Text = u == null ? "" : Strings.Get("UpdateAvailable", u.Version);
         updatePageBtn.Visibility = u == null ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -306,7 +305,7 @@ public partial class SettingsWindow : Window
         page.Row(Strings.Get("SampleRate"), SampleRateBox);
         Fill(BitRateBox, SettingsForm.BitRates, Result.RecordBitRate.ToString());
         page.Row(Strings.Get("BitRate"), BitRateBox);
-        sizeNote = page.Note("", "Accent");
+        sizeNote = page.Note("", "SecondaryText");
         ShowQuality();
         // The level sets both values below it; changing one of them by hand shows "Custom".
         QualityBox.SelectionChanged += (_, _) =>
@@ -375,12 +374,12 @@ public partial class SettingsWindow : Window
         page.Row(Strings.Get("WhisperDevice"), DeviceBox, Strings.Get("Tip.WhisperDevice"));
         page.Check(StrongerBox, Strings.Get("RetranscribeStronger"), Strings.Get("Tip.RetranscribeStronger"));
         StrongerBox.IsChecked = Result.RetranscribeStronger;
-        apiHint = page.Note("", "Accent");
+        apiHint = page.Note("", "SecondaryText");
 
         page.Group(Strings.Get("GroupModels"));
         page.Check(LlmBox, Strings.Get("UseLlm"));
         LlmBox.IsChecked = Result.UseLlm;
-        llmHint = page.Note("", "Accent");
+        llmHint = page.Note("", "SecondaryText");
         page.Check(UpdateBox, Strings.Get("CheckModelUpdates"));
         UpdateBox.IsChecked = Result.CheckModelUpdates;
         var models = new Button { Content = Strings.Get("ModelsButton") };
@@ -521,7 +520,7 @@ public partial class SettingsWindow : Window
         Result.Api = api.Result;
         Result.FallbackMode = api.FallbackMode;
         form.Apply(new SettingsChoices(
-            UiLanguage: Pick(UiBox), Theme: Pick(ThemeBox), Look: PickedLook,
+            UiLanguage: Pick(UiBox), Theme: pickedTheme, Colors: pickedColors, Look: PickedLook,
             CloseToTray: CloseBox.IsChecked == true, TrayActive: ActiveBox.IsChecked == true, StartInTray: TrayStartBox.IsChecked == true, CloseWhileBusy: Pick(CloseBusyBox),
             ConfirmDelete: ConfirmDeleteBox.IsChecked == true,
             NormalizeAudio: NormalizeBox.IsChecked == true, TrimSilence: TrimBox.IsChecked == true, DeclickAudio: DeclickBox.IsChecked == true, DenoiseAudio: DenoiseBox.IsChecked == true,

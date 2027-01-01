@@ -18,7 +18,7 @@ public class SettingsFormTests
     }
 
     static SettingsChoices Choices(Settings s) => new(
-        s.UiLanguage, s.Theme, s.Look, s.CloseAction != "exit", s.CloseAction == "background", s.StartInTray, s.CloseWhileBusy,
+        s.UiLanguage, s.Theme, s.Colors, s.Look, s.CloseAction != "exit", s.CloseAction == "background", s.StartInTray, s.CloseWhileBusy,
         s.ConfirmDelete, s.NormalizeAudio, s.TrimSilence, s.DeclickAudio, s.DenoiseAudio,
         s.BackupOriginals, s.OriginalsInDrive, s.BackupPrune, s.BackupPruneValue.ToString(), s.BackupPruneUnit,
         s.DeleteOld, s.DeleteOldValue.ToString(), s.DeleteOldUnit,
@@ -111,9 +111,21 @@ public class SettingsFormTests
         Assert.Equal("weeks", form.Result.BackupPruneUnit);
     }
 
+    [Fact] public void A_theme_with_its_colors_is_kept_and_an_unknown_one_opens_as_dark()
+    {
+        var own = AppColors.Stored("#8FC7FF", "#FFC46B", "#F1E6CF");
+        var form = new SettingsForm(new Settings { Theme = "sepia" });
+        Assert.Equal("dark", form.Result.Theme);
+        form.Apply(Choices(form.Result) with { Theme = "custom", Colors = own });
+        var again = new SettingsForm(form.Result).Result;
+        Assert.Equal(("custom", own), (again.Theme, again.Colors));
+        Assert.Equal(AppTheme.All, SettingsForm.Themes.Select(t => t.Code));
+        Assert.DoesNotContain(SettingsForm.Themes, t => t.Label.StartsWith("Theme."));   // every theme has a name on screen
+    }
+
     [Fact] public void Unchanged_controls_change_nothing()
     {
-        var current = new Settings { Theme = "system", UiLanguage = "de", CloseAction = "background", StartInTray = true, WhisperModel = "small", WhisperDevice = "gpu", UseLlm = false, BackupPrune = true, BackupPruneValue = 3, BackupPruneUnit = "months", AutoUpdate = false, UpdateChannel = ReleaseChannels.Alpha, ConfirmDelete = false, TrimSilence = false };
+        var current = new Settings { Theme = "system", PrimaryColor = "#8FC7FF", SecondaryColor = "#FFC46B", BackgroundColor = "#F1E6CF", UiLanguage = "de", CloseAction = "background", StartInTray = true, WhisperModel = "small", WhisperDevice = "gpu", UseLlm = false, BackupPrune = true, BackupPruneValue = 3, BackupPruneUnit = "months", AutoUpdate = false, UpdateChannel = ReleaseChannels.Alpha, ConfirmDelete = false, TrimSilence = false };
         var form = new SettingsForm(current);
         form.Apply(Choices(form.Result));
         var options = new System.Text.Json.JsonSerializerOptions();

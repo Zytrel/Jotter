@@ -1147,6 +1147,29 @@ public class MainPresenterTests : IDisposable
         Assert.Equal([Milk, Dentist], view.Notes);
     });
 
+    [Fact] public void The_button_in_the_header_leaves_a_theme_in_colors_and_comes_back() => ui.Run(async () =>
+    {
+        settings.Theme = "ink";
+        var p = await StartAsync();
+        Assert.Equal("light", p.NextTheme(systemDark: true));
+        p.SwitchTheme(systemDark: true);
+        Assert.Equal(("light", "light"), (view.Theme, Saved().Theme));
+        Assert.Equal("ink", p.NextTheme(systemDark: true));
+        p.SwitchTheme(systemDark: true);
+        Assert.Equal(("ink", "ink"), (view.Theme, Saved().Theme));
+        // A theme chosen in the settings: the button starts anew.
+        p.SwitchTheme(systemDark: true);
+        view.EditSettings = request =>
+        {
+            var changed = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(request.Current))!;
+            (changed.Theme, changed.Colors) = ("custom", AppColors.Stored("#8FC7FF", "#FFC46B", "#F1E6CF"));
+            return changed;
+        };
+        await p.OpenSettingsAsync(false);
+        Assert.Equal(("custom", "#F1E6CF", ""), (Saved().Theme, Saved().BackgroundColor, Saved().LeftTheme));
+        Assert.Equal(AppColors.Stored("#8FC7FF", "#FFC46B", "#F1E6CF"), view.Colors);
+    });
+
     [Fact] public void The_look_Modern_is_kept_and_shows_how_the_transcripts_begin() => ui.Run(async () =>
     {
         Note(Dentist, "Call the dentist.\n\nAnd ask about Friday."); Note(Milk, transcript: null);

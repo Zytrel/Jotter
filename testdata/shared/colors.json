@@ -1,0 +1,102 @@
+{
+  "ready": [
+    {"name": "ink", "expect": ["#7CA8FF", "#E9BE6A", "#111A2E"]},
+    {"name": "aurora", "expect": ["#4FDBA6", "#B7A2FF", "#0E1E20"]},
+    {"name": "sunset", "expect": ["#F28C4E", "#F5C97A", "#2B1614"]},
+    {"name": "sage", "expect": ["#23665A", "#8A5614", "#D3DFCF"]}
+  ],
+  "shades": [
+    {"case": "ink", "colors": ["#7CA8FF", "#E9BE6A", "#111A2E"], "expect": {
+      "dark": true,
+      "page": ["#111A2E", "#182134", "#222A3D", "#222A3D", "#303747", "#ECEAE4", "#A6A7AA", "#FF8A80", "#4A505D"],
+      "primary": ["#7CA8FF", "#1B1D20", "#9BBDFF", "#6B90DB", "#7CA8FF", "#1B1D20", "#7CA8FF", "#1B1D20", "#5372B0", "#5C6F96", "#22314F"],
+      "secondary": ["#E9BE6A", "#1B1D20", "#EECE8E", "#C8A35B", "#E9BE6A", "#1B1D20", "#E9BE6A", "#1B1D20", "#978053", "#827762", "#343438"],
+      "side": ["#31394A", "#1B2336", "#7CA8FF"]}},
+    {"case": "aurora", "colors": ["#4FDBA6", "#B7A2FF", "#0E1E20"], "expect": {
+      "dark": true,
+      "page": ["#0E1E20", "#152527", "#1F2E30", "#1F2E30", "#2D3B3B", "#ECEAE4", "#A5A9A5", "#FF8A80", "#485353"],
+      "primary": ["#4FDBA6", "#1B1D20", "#79E4BB", "#44BC8F", "#4FDBA6", "#1B1D20", "#4FDBA6", "#1B1D20", "#369373", "#4A8370", "#183C35"],
+      "secondary": ["#B7A2FF", "#1B1D20", "#C8B8FF", "#9D8BDB", "#B7A2FF", "#1B1D20", "#B7A2FF", "#1B1D20", "#7770AA", "#6F6F8F", "#293344"],
+      "side": ["#2E3C3E", "#182729", "#4FDBA6"]}},
+    {"case": "sunset", "colors": ["#F28C4E", "#F5C97A", "#2B1614"], "expect": {
+      "dark": true,
+      "page": ["#2B1614", "#311D1B", "#3A2624", "#3A2624", "#463431", "#ECEAE4", "#AEA6A1", "#FF8A80", "#5D4D4A"],
+      "primary": ["#F28C4E", "#1B1D20", "#F5A878", "#D07843", "#F28C4E", "#1B1D20", "#F28C4E", "#1B1D20", "#A65F38", "#91634B", "#4B291D"],
+      "secondary": ["#F5C97A", "#1B1D20", "#F7D69A", "#D3AD69", "#F5C97A", "#1B1D20", "#F5C97A", "#1B1D20", "#A88553", "#92785B", "#4B3324"],
+      "side": ["#483634", "#331F1D", "#F28C4E"]}},
+    {"case": "sage", "colors": ["#23665A", "#8A5614", "#D3DFCF"], "expect": {
+      "dark": false,
+      "page": ["#D3DFCF", "#CBD6C7", "#E9EFE7", "#C1CCBD", "#BAC4B7", "#1F2124", "#4F5451", "#A1221B", "#A4AEA3"],
+      "primary": ["#23665A", "#FFFFFF", "#588B82", "#1E584D", "#23665A", "#FFFFFF", "#205C51", "#FFFFFF", "#669486", "#779589", "#B7CCBC"],
+      "secondary": ["#8A5614", "#FFFFFF", "#A67F4C", "#774A11", "#8A5614", "#FFFFFF", "#764911", "#FFFFFF", "#A68A5B", "#9B8F71", "#C7C9B1"],
+      "side": ["#F0F4EF", "#C3CEBF", "#205E53"]}},
+    {"case": "night blue and gold on cream", "colors": ["#1C2A44", "#D9A441", "#F1E6CF"], "expect": {
+      "dark": false,
+      "page": ["#F1E6CF", "#E7DDC7", "#F8F3E7", "#DDD2BD", "#D4CAB7", "#1F2124", "#5D5B56", "#AE251D", "#BAB3A3"],
+      "primary": ["#1C2A44", "#FFFFFF", "#525D71", "#18243A", "#1C2A44", "#FFFFFF", "#1C2A44", "#FFFFFF", "#6D7179", "#838382", "#CFC8B9"],
+      "secondary": ["#CF9C3E", "#1B1D20", "#DBB46C", "#B28635", "#AE8334", "#1B1D20", "#765923", "#FFFFFF", "#C7A96F", "#B6A27C", "#E6D6B6"],
+      "side": ["#FAF7EF", "#DFD5BF", "#1C2A44"]}},
+    {"case": "night blue on graphite gets brighter", "colors": ["#1C2A44", "#4E1C28", "#1B1D20"], "expect": {
+      "dark": true,
+      "page": ["#1B1D20", "#222427", "#2B2D30", "#2B2D30", "#383A3B", "#ECEAE4", "#A9A8A5", "#FF8A80", "#515253"],
+      "primary": ["#375386", "#FFFFFF", "#677CA3", "#2F4773", "#4669AA", "#FFFFFF", "#6294EF", "#1B1D20", "#364C76", "#4D5A71", "#222936"],
+      "secondary": ["#90344A", "#FFFFFF", "#AB6575", "#7C2D40", "#B4415C", "#FFFFFF", "#FB5A81", "#1B1D20", "#7A3345", "#744C56", "#33232A"],
+      "side": ["#3B3D3F", "#242629", "#76A6FF"]}},
+    {"case": "white and yellow on the light page get darker", "colors": ["#FFFFFF", "#FFE95C", "#F6F6F7"], "expect": {
+      "dark": false,
+      "page": ["#F6F6F7", "#ECECED", "#FBFBFB", "#E1E1E2", "#D8D8D9", "#1F2124", "#626365", "#B3261E", "#BEBFC0"],
+      "primary": ["#B0B0B0", "#1B1D20", "#C3C3C3", "#979797", "#969696", "#1B1D20", "#666666", "#FFFFFF", "#BABABB", "#B0B1B1", "#E7E7E7"],
+      "secondary": ["#C2B146", "#1B1D20", "#D1C472", "#A7983C", "#A6973C", "#1B1D20", "#706728", "#FFFFFF", "#C4BB83", "#B6B192", "#E9E7D9"],
+      "side": ["#FEFEFE", "#E4E4E4", "#666666"]}},
+    {"case": "a background of middling brightness, lighter side", "colors": ["#D9A441", "#1F3A2E", "#7F7F7F"], "expect": {
+      "dark": false,
+      "page": ["#7F7F7F", "#848484", "#BFBFBF", "#8A8A8A", "#6D6D6D", "#000000", "#151515", "#2E0A08", "#5E5E5E"],
+      "primary": ["#6B5120", "#FFFFFF", "#8F7B56", "#5C461C", "#523E19", "#FFFFFF", "#030201", "#FFFFFF", "#635740", "#5A5346", "#78756F"],
+      "secondary": ["#1F3A2E", "#FFFFFF", "#556960", "#1B3228", "#1F3A2E", "#FFFFFF", "#000000", "#FFFFFF", "#43544D", "#48514D", "#707472"],
+      "side": ["#9F9F9F", "#757575", "#000000"]}},
+    {"case": "a background of middling brightness, darker side", "colors": ["#D9A441", "#FF0000", "#6E6E6E"], "expect": {
+      "dark": true,
+      "page": ["#6E6E6E", "#6B6B6B", "#666666", "#666666", "#828282", "#FFFFFF", "#F2F2F2", "#FFEDEB", "#949494"],
+      "primary": ["#D9A441", "#1B1D20", "#E2BA6F", "#BB8D38", "#E6AE45", "#1B1D20", "#FFFFFF", "#1B1D20", "#B89655", "#B19D78", "#817867"],
+      "secondary": ["#FF6969", "#1B1D20", "#FF8D8D", "#DB5A5A", "#FF9C9C", "#1B1D20", "#FFFFFF", "#1B1D20", "#C88B8B", "#B99797", "#857575"],
+      "side": ["#6E6E6E", "#5F5F5F", "#FFF0D4"]}},
+    {"case": "black on black", "colors": ["#000000", "#101010", "#000000"], "expect": {
+      "dark": true,
+      "page": ["#000000", "#080808", "#121212", "#121212", "#212120", "#ECEAE4", "#A09F9B", "#FF8A80", "#3D3D3B"],
+      "primary": ["#404040", "#FFFFFF", "#6E6E6E", "#373737", "#575757", "#FFFFFF", "#7D7D7D", "#FFFFFF", "#363636", "#464645", "#0E0E0E"],
+      "secondary": ["#404040", "#FFFFFF", "#6E6E6E", "#373737", "#555555", "#FFFFFF", "#7E7E7E", "#1B1D20", "#353535", "#454544", "#0E0E0E"],
+      "side": ["#202020", "#0A0A0A", "#878787"]}},
+    {"case": "white on white", "colors": ["#FFFFFF", "#F0F0FF", "#FFFFFF"], "expect": {
+      "dark": false,
+      "page": ["#FFFFFF", "#F5F5F5", "#FFFFFF", "#E9E9E9", "#E0E0E0", "#1F2124", "#67686A", "#B3261E", "#C5C5C6"],
+      "primary": ["#B8B8B8", "#1B1D20", "#C9C9C9", "#9E9E9E", "#9C9C9C", "#1B1D20", "#6B6B6B", "#FFFFFF", "#C2C2C2", "#B7B7B7", "#EFEFEF"],
+      "secondary": ["#B6B6C2", "#1B1D20", "#C8C8D1", "#9D9DA7", "#9A9AA3", "#1B1D20", "#6C6C73", "#FFFFFF", "#C0C0C6", "#B6B6BA", "#EFEFF0"],
+      "side": ["#FFFFFF", "#ECECEC", "#6B6B6B"]}},
+    {"case": "a loud background", "colors": ["#00FF00", "#0000FF", "#E91E63"], "expect": {
+      "dark": false,
+      "page": ["#E91E63", "#EA2769", "#F48FB1", "#EB3170", "#C81A55", "#000000", "#1B040B", "#1A0604", "#AC1649"],
+      "primary": ["#005E00", "#FFFFFF", "#3D853D", "#005100", "#004700", "#FFFFFF", "#000000", "#FFFFFF", "#593726", "#70272F", "#C42553"],
+      "secondary": ["#0000FF", "#FFFFFF", "#3D3DFF", "#0000DB", "#0000D1", "#FFFFFF", "#000000", "#FFFFFF", "#590BA7", "#700E79", "#C41975"],
+      "side": ["#EC3E79", "#E91E63", "#000F00"]}}
+  ],
+  "start": [
+    {"name": "ink", "own": ["#E0B050", "#E0B050", null], "systemDark": false, "expect": ["#7CA8FF", "#E9BE6A", "#111A2E"]},
+    {"name": "sage", "own": ["#E0B050", "#E0B050", null], "systemDark": true, "expect": ["#23665A", "#8A5614", "#D3DFCF"]},
+    {"name": "light", "own": ["#E0B050", "#E0B050", null], "systemDark": true, "expect": ["#E0B050", "#E0B050", "#F6F6F7"]},
+    {"name": "dark", "own": ["#E0B050", "#E0B050", null], "systemDark": false, "expect": ["#E0B050", "#E0B050", "#1B1D20"]},
+    {"name": "system", "own": ["#E0B050", "#E0B050", null], "systemDark": true, "expect": ["#E0B050", "#E0B050", "#1B1D20"]},
+    {"name": "system", "own": ["#E0B050", "#E0B050", null], "systemDark": false, "expect": ["#E0B050", "#E0B050", "#F6F6F7"]},
+    {"name": "ink", "own": ["#8FC7FF", "#FFC46B", "#F1E6CF"], "systemDark": true, "expect": ["#8FC7FF", "#FFC46B", "#F1E6CF"]},
+    {"name": "custom", "own": ["#8FC7FF", "#FFC46B", "#F1E6CF"], "systemDark": true, "expect": ["#8FC7FF", "#FFC46B", "#F1E6CF"]},
+    {"name": "custom", "own": ["#E0B050", "#E0B050", null], "systemDark": false, "expect": ["#E0B050", "#E0B050", null]}
+  ],
+  "picked": [
+    {"own": ["#E0B050", "#E0B050", null], "expect": false},
+    {"own": ["#4FDBA6", "#B7A2FF", "#0E1E20"], "expect": false},
+    {"own": ["#4FDBA6", "#E0B050", "#0E1E20"], "expect": true},
+    {"own": ["#E0B050", "#E0B050", "#1B1D20"], "expect": false},
+    {"own": ["#E0B050", "#E0B050", "#F6F6F7"], "expect": false},
+    {"own": ["#E0B050", "#E0B050", "#1B1D21"], "expect": true},
+    {"own": ["#8FC7FF", "#FFC46B", "#F1E6CF"], "expect": true}
+  ]
+}

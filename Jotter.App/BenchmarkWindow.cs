@@ -36,7 +36,7 @@ public sealed class BenchmarkWindow : Window
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { StartBtn, CloseBtn } };
         DockPanel.SetDock(buttons, Dock.Right);
         note.Margin = new Thickness(0, 0, 12, 0);
-        note.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+        note.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryText");
         Content = new StackPanel
         {
             Margin = new Thickness(20, 16, 20, 16),
@@ -76,7 +76,7 @@ public sealed class BenchmarkWindow : Window
             if (used.Contains(m.Id))
             {
                 var mark = new System.Windows.Documents.Run(" " + Strings.Get("ModelUsed"));
-                mark.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Accent");
+                mark.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "SecondaryText");
                 size.Inlines.Add(mark);
             }
             Put(row, 0, new StackPanel { Children = { Text(BenchmarkForm.NameOf(m), "Text"), size } });

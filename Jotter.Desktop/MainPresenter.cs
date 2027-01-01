@@ -194,12 +194,16 @@ public sealed partial class MainPresenter
         settings.Drive = drive;
     }
 
-    /// <summary>Switches to the light or the dark theme and remembers the choice ("Follow system" is left by this).</summary>
-    public void SetTheme(string theme)
+    /// <summary>The theme the button in the header leads to: light or dark, or back to the theme in colors it was left from.</summary>
+    /// <param name="systemDark">Whether the system itself is dark right now.</param>
+    public string NextTheme(bool systemDark) => AppTheme.Switched(settings.Theme, settings.LeftTheme, systemDark, settings.Colors).Theme;
+
+    /// <summary>Switches to <see cref="NextTheme"/> and remembers the choice ("System" is left by this).</summary>
+    public void SwitchTheme(bool systemDark)
     {
-        settings.Theme = theme;
+        (settings.Theme, settings.LeftTheme) = AppTheme.Switched(settings.Theme, settings.LeftTheme, systemDark, settings.Colors);
         try { SaveSettings(); } catch (Exception ex) { Log.Error("Saving the settings failed", ex); }
-        view.ApplyTheme(settings.Theme, settings.Look);
+        view.ApplyTheme(settings.Theme, settings.Look, settings.Colors);
         UpdateLights();
     }
 
@@ -245,7 +249,8 @@ public sealed partial class MainPresenter
         var folderChanged = r.Folder != settings.Folder || folder != oldFolder;
         if (folderChanged) recordingCount = null;
         settings.Folder = r.Folder; settings.UiLanguage = r.UiLanguage; settings.SpeechLanguage = r.SpeechLanguage;
-        settings.Api = r.Api; settings.Theme = r.Theme; settings.Look = r.Look; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction; settings.CloseWhileBusy = r.CloseWhileBusy; settings.ConfirmDelete = r.ConfirmDelete; settings.NormalizeAudio = r.NormalizeAudio; settings.TrimSilence = r.TrimSilence; settings.StartInTray = r.StartInTray;
+        if (settings.Theme != r.Theme) settings.LeftTheme = "";   // chosen here: the button in the header starts anew
+        settings.Api = r.Api; settings.Theme = r.Theme; settings.Colors = r.Colors; settings.Look = r.Look; settings.UseLlm = r.UseLlm; settings.CloseAction = r.CloseAction; settings.CloseWhileBusy = r.CloseWhileBusy; settings.ConfirmDelete = r.ConfirmDelete; settings.NormalizeAudio = r.NormalizeAudio; settings.TrimSilence = r.TrimSilence; settings.StartInTray = r.StartInTray;
         settings.BackupOriginals = r.BackupOriginals; settings.OriginalsInDrive = r.OriginalsInDrive; settings.BackupFolder = r.BackupFolder;
         settings.BackupPrune = r.BackupPrune; settings.BackupPruneValue = r.BackupPruneValue; settings.BackupPruneUnit = r.BackupPruneUnit;
         if (oldRuleChanged) { settings.DeleteOld = r.DeleteOld; settings.DeleteOldValue = r.DeleteOldValue; settings.DeleteOldUnit = r.DeleteOldUnit; OldRuleChanged(); }
@@ -261,7 +266,7 @@ public sealed partial class MainPresenter
         catch (Exception ex) { Log.Error("Settings could not be saved", ex); await view.AskAsync(ex.Message); }
         Strings.Language = settings.UiLanguage;
         PruneTick(null, EventArgs.Empty);   // enabling the option takes effect right away
-        view.ApplyTheme(settings.Theme, settings.Look);
+        view.ApplyTheme(settings.Theme, settings.Look, settings.Colors);
         ReadOpenings();
         UpdateTray();
         ApplyLanguage();

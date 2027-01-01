@@ -42,7 +42,7 @@
           <Setter.Value>
             <ControlTemplate TargetType="ListBoxItem">
               <StackPanel>
-                <TextBlock x:Name="Head" Text="{Binding Heading}" Margin="24,16,10,8" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" IsHitTestVisible="False"/>
+                <TextBlock x:Name="Head" Text="{Binding Heading}" Margin="24,16,10,8" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryText}" IsHitTestVisible="False"/>
                 <Border x:Name="B" Background="{DynamicResource Panel}" CornerRadius="{Binding Corners}" Margin="20,0,10,2" Padding="16,0" MinHeight="52">
                   <ContentPresenter VerticalAlignment="Center"/>
                 </Border>
@@ -84,7 +84,7 @@
           <TextBlock x:Name="HeadText" DockPanel.Dock="Top" Margin="22,22,10,14" FontFamily="{StaticResource SerifDisplay}" FontSize="24"/>
           <!-- Version: in the very bottom-left corner -->
           <TextBlock x:Name="VersionText" DockPanel.Dock="Bottom" Margin="22,4,8,14" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
-          <TextBlock DockPanel.Dock="Bottom" Margin="22,0,8,0" FontSize="12"><Hyperlink x:Name="LogLink" Foreground="{DynamicResource Accent}" Click="Log_Click"/></TextBlock>
+          <TextBlock DockPanel.Dock="Bottom" Margin="22,0,8,0" FontSize="12"><Hyperlink x:Name="LogLink" Foreground="{DynamicResource PrimaryText}" Click="Log_Click"/></TextBlock>
           <ListBox x:Name="Nav" Background="Transparent" BorderThickness="0" Padding="0" ItemContainerStyle="{StaticResource NavItem}"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="Nav_SelectionChanged"/>
         </DockPanel>

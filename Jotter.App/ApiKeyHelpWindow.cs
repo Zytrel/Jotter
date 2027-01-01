@@ -34,17 +34,17 @@ public sealed class ApiKeyHelpWindow : Window
     static Border Entry(ApiKeyHelpEntry entry, bool last)
     {
         var label = new TextBlock { Text = entry.Label, FontSize = 11 };
-        label.SetResourceReference(TextBlock.ForegroundProperty, entry.Free ? "Accent" : "Muted");
+        label.SetResourceReference(TextBlock.ForegroundProperty, entry.Free ? "SecondaryText" : "Muted");
         var badge = new Border
         {
             Child = label, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 1, 8, 1),
             Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
         };
-        badge.SetResourceReference(Border.BorderBrushProperty, entry.Free ? "Accent" : "Line");
+        badge.SetResourceReference(Border.BorderBrushProperty, entry.Free ? "SecondaryText" : "Line");
         var name = new TextBlock { Text = entry.Name, FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
 
         var link = new Hyperlink(new Run(entry.Shown)) { ToolTip = entry.Url };
-        link.SetResourceReference(TextElement.ForegroundProperty, "Accent");
+        link.SetResourceReference(TextElement.ForegroundProperty, "PrimaryText");
         link.Click += (_, _) => Open(entry.Url);
 
         var box = new Border

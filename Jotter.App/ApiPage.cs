@@ -48,7 +48,7 @@ sealed class ApiPage : StackPanel
         TaskRow(tEnabled, tProvider, "ApiSecTranscribe", Result.TranscribeEnabled, Result.TranscribeProvider, p => p.Transcribes);
         this.Check(longOnly, Strings.Get("CloudLongOnly"), Strings.Get("Tip.CloudLongOnly"), SettingsLayout.Indent);
         longOnly.IsChecked = Result.LongOnly;
-        longNote = this.Note("", "Accent");
+        longNote = this.Note("", "SecondaryText");
         TaskRow(xEnabled, xProvider, "ApiSecText", Result.TextEnabled, Result.TextProvider, p => p.Texts);
         Children.Add(HelpLink());
         foreach (var (mode, label) in ApiForm.FallbackModes)
@@ -102,7 +102,7 @@ sealed class ApiPage : StackPanel
     /// <summary>"How to get API keys": opens the window with the key pages of the providers.</summary>
     static TextBlock HelpLink()
     {
-        var link = new Hyperlink(new Run(Strings.Get("KeyHelpTitle"))) { Foreground = SettingsLayout.Res("Accent") };
+        var link = new Hyperlink(new Run(Strings.Get("KeyHelpTitle"))) { Foreground = SettingsLayout.Res("PrimaryText") };
         var text = new TextBlock(link) { Margin = new Thickness(Theme.IsModern ? 4 : 0, 6, 0, 8), HorizontalAlignment = HorizontalAlignment.Left };
         link.Click += (_, _) => new ApiKeyHelpWindow().OwnedBy(Window.GetWindow(text)).ShowDialog();
         return text;

@@ -31,7 +31,7 @@ public sealed class GeminiCreditWindow : Window
             panel.Children.Add(new DockPanel { Margin = new Thickness(4, 0, 0, 2), Children = { number, Line(Strings.Get("GeminiCreditStep" + i), "Muted") } });
         }
         var link = new Hyperlink(new Run(ProjectsShown)) { ToolTip = ProjectsUrl };
-        link.SetResourceReference(TextElement.ForegroundProperty, "Accent");
+        link.SetResourceReference(TextElement.ForegroundProperty, "PrimaryText");
         link.Click += (_, _) => ApiKeyHelpWindow.Open(ProjectsUrl);
         panel.Children.Add(new TextBlock(link) { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 10) });
         panel.Children.Add(Line(Strings.Get("GeminiCreditPay"), "Muted"));
