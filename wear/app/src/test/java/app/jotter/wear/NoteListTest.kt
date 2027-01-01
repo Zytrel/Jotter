@@ -35,11 +35,24 @@ class NoteListTest {
 
     @Test
     fun aRefusedRecordingMoveIsNotReportedAsQueued() {
+        assertFalse(store.commit("missing", store.newRecordingFile("missing"), 1000))
+        assertFalse(File(dir, "missing.json").exists())
         val recording = store.newRecordingFile("a").apply { writeText("audio") }
         assertTrue(File(dir, "a.m4a").mkdir())
         assertFalse(store.commit("a", recording, 1000))
         assertEquals("audio", recording.readText())
         assertFalse(File(dir, "a.json").exists())
+    }
+
+    @Test
+    fun aRepeatedIdCannotReplaceAQueuedRecording() {
+        record("a")
+        val second = store.newRecordingFile("a").apply { writeText("other") }
+        assertFalse(store.commit("a", second, 2000))
+        assertEquals("other", second.readText())
+        val first = store.pending().single()
+        assertEquals("audio", first.audio.readText())
+        assertEquals(1000L, first.header.durationMs)
     }
 
     @Test

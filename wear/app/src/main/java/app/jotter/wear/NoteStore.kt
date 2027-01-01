@@ -120,6 +120,8 @@ class NoteStore internal constructor(
             durationMs = durationMs,
         )
         synchronized(QUEUE) {
+            // renameTo can replace an existing target. Neither half of an older note may be overwritten.
+            if (audio(id).exists() || queued(id).exists() || kept(id).exists() || erasure(id).exists()) return false
             // The sidecar first: audio without one would be taken for a note that was sent long ago.
             write(queued(id), metaJson(header, 0L))
             if (!recording.renameTo(audio(id))) {
