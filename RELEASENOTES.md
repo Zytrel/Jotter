@@ -20,6 +20,7 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 ### Fixed
 
 - Android: a new recording made while the app is in the background no longer goes to Drive unfinished when an older one still waits for its title.
+- Android: blanks and invisible characters pasted along with an API key are left out when it is saved, and a key that a service does not accept is said in plain words.
 
 ## 1.3.0-Alpha2 (2027-01-01)
 

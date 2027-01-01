@@ -66,6 +66,8 @@
     <string name="titles_owed_away">Vorerst ein einfacher Titel. Der von %1$s folgt, sobald der Dienst erreichbar ist.</string>
     <string name="titles_owed_setup">Vorerst ein einfacher Titel: %1$s ist noch nicht eingerichtet. Der Titel folgt, sobald du den Zugang hinterlegst.</string>
     <string name="titles_owed_refused">Vorerst ein einfacher Titel: %1$s hat keinen geliefert. %2$s</string>
+    <string name="titles_owed_key">Vorerst ein einfacher Titel: %1$s nimmt den gespeicherten API-Schlüssel nicht an. Gib ihn in den Einstellungen neu ein, dann folgt der Titel.</string>
+    <string name="speech_key_refused">%1$s nimmt den gespeicherten API-Schlüssel nicht an. Gib ihn in den Einstellungen neu ein.</string>
     <string name="titles_owed_settings">Vorerst ein einfacher Titel: %1$s lehnt alle Anfragen ab, wahrscheinlich stimmt das Modell oder eine andere Einstellung nicht. Der Titel folgt, sobald du das änderst. %2$s</string>
     <string name="cloud_titles_note_phone">Ein Anbieter bekommt den Text und schlägt einen Titel vor. Aufnahmen unter 2 Minuten transkribiert das Handy dann auch, während die App im Hintergrund ist. Aus: einfache Titel.</string>
     <string name="cloud_titles_switch">Cloud für Titel nutzen</string>

@@ -26,6 +26,11 @@ enum class CloudFailure(val passes: Boolean) {
          */
         fun noGeminiCredit(error: String): Boolean = error.contains("prepayment credits", ignoreCase = true)
 
+        private val KEY_REFUSED = Regex("returned (401\\b|400\\b.*API_KEY_INVALID)", RegexOption.DOT_MATCHES_ALL)
+
+        /** The service does not know the key; [error] is the message of an [ApiException]. Gemini says so with 400. */
+        fun keyRefused(error: String): Boolean = KEY_REFUSED.containsMatchIn(error)
+
         /** [body] is the answer of the service: some name an empty account "too many requests". */
         fun ofStatus(status: Int, body: String): CloudFailure = when {
             status == 429 && (body.contains("insufficient_quota", ignoreCase = true) || noGeminiCredit(body)) -> Account

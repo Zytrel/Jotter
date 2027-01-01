@@ -40,6 +40,14 @@ class KeyFieldTest {
         assertEquals("", KeyField.edited(stars, ""))
     }
 
+    @Test fun whatNobodySeesInTheDotsIsNotSaved() {
+        val key = "gsk_0123456789abcdefABCDEF"
+        for (pasted in listOf(" $key\n", "\uFEFF$key\u200B", "gsk_01234\u00A056789abc\u00ADdefABCDEF", "gsk_0123456789 \r\nabcdefABCDEF"))
+            assertEquals(key, KeyField.clean(pasted))
+        assertEquals(key, KeyField.clean(key))
+        assertFalse(KeyField.isNew("\u200B"))
+    }
+
     @Test fun laterEditsStayAsTyped() {
         assertEquals("gs", KeyField.edited("g", "gs"))
         assertEquals("", KeyField.edited("g", ""))

@@ -67,6 +67,8 @@
     <string name="titles_owed_away">Simple title for now. The one from %1$s follows as soon as the service can be reached.</string>
     <string name="titles_owed_setup">Simple title for now: %1$s is not set up yet. The title follows once you add the access.</string>
     <string name="titles_owed_refused">Simple title for now: %1$s did not make one. %2$s</string>
+    <string name="titles_owed_key">Simple title for now: %1$s does not accept the saved API key. Enter it again in the settings, then the title follows.</string>
+    <string name="speech_key_refused">%1$s does not accept the saved API key. Enter it again in the settings.</string>
     <string name="titles_owed_settings">Simple title for now: %1$s refuses every request, so the model or another setting is probably wrong. The title follows once you change it. %2$s</string>
     <string name="cloud_titles_note_phone">A provider gets the text and suggests a title. Recordings under 2 minutes are then transcribed on the phone even while the app is in the background. Off: simple titles.</string>
     <string name="cloud_titles_switch">Use Cloud for Titles</string>

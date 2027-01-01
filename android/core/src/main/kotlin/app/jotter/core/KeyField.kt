@@ -12,7 +12,13 @@ object KeyField {
     fun atStart(saved: Boolean) = if (saved) PLACEHOLDER else ""
 
     /** Something else than the placeholder was typed: only that may be saved. */
-    fun isNew(text: String) = text.isNotBlank() && text != PLACEHOLDER
+    fun isNew(text: String) = text != PLACEHOLDER && clean(text).isNotEmpty()
+
+    /**
+     * The key in what was typed or pasted. The field shows only dots, so nobody sees what a keyboard or a copied message added:
+     * blanks, line breaks and invisible characters are in no key and are left out.
+     */
+    fun clean(text: String): String = text.filterNot { it.isWhitespace() || it.isISOControl() || it.category == CharCategory.FORMAT }
 
     fun state(saved: Boolean, text: String) = if (isNew(text)) State.Pending else if (saved) State.Saved else State.None
 

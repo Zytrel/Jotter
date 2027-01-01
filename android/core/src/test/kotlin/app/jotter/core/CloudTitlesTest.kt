@@ -70,6 +70,7 @@ class CloudTitlesTest {
         assertEquals(OwedTitle.Why.Refused, owed.why)
         assertEquals(0, owed.refusals)
         assertTrue("401" in owed.message)
+        assertTrue(CloudFailure.keyRefused(owed.message))   // said in plain words instead of the answer
         assertEquals(CloudFailure.Account, titles.failure)
         assertTrue(titles.stopped)
     }
