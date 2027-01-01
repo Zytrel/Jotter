@@ -63,6 +63,15 @@ Was Android anders macht als Windows:
 
 Google Play erlaubt nicht, dass sich eine App auf anderem Weg selbst aktualisiert. Ein Build für Play lässt die Funktion mit `-Pjotter.selfUpdate=false` weg: keine Seite, keine Suche, keine Installations-Berechtigung.
 
+## Umzug von app.jotter
+
+Bis 1.3.0-Alpha2 hieß das Paket der Handy- und der Uhr-App `app.jotter`, jetzt `pjisoft.zytrel.jotter`. Für Android ist das eine andere App: Sie wird neben der alten installiert, die alte kann sich nicht auf sie aktualisieren, und Einstellungen, API-Schlüssel, Widgets, die Kachel und die Berechtigungen müssen neu eingerichtet werden. Handy und Uhr finden sich nur, wenn beide alt oder beide neu sind.
+
+1. Die alte Uhr-App alles an die alte Handy-App senden lassen („warten auf Versand“ ist weg) und die alte Handy-App öffnen, bis nichts mehr verarbeitet wird.
+2. Mit Google Drive: in der alten App noch einmal synchronisieren und prüfen, dass die neuesten Aufnahmen im Drive-Ordner `Jotter` liegen. Danach in der alten App von Drive abmelden, damit nicht zwei Apps am selben Ordner arbeiten.
+3. Die neue App auf Handy und Uhr installieren. Mit Google Drive anmelden; die Aufnahmen kommen von dort. Ohne Drive: Einstellungen > Speicher > **Aufnahmen aus einem Ordner hierher verschieben** und in Androids Dateiauswahl das alte „Jotter“ wählen. Ein eigener Ordner wird einfach wieder ausgewählt.
+4. Die alten Apps erst entfernen, wenn alle Aufnahmen in der neuen sind. Das Deinstallieren löscht den Speicher der alten App, mit `Backup` und „Zuletzt gelöscht“, die nicht auf Drive liegen.
+
 ## Bauen und installieren
 
 Fertige APKs gibt es in diesem Repository nicht; bauen Sie die App aus dem Quellcode. Sie brauchen JDK 17 und das Android SDK (Plattform 36), zum Beispiel über Android Studio.

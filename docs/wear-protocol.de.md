@@ -6,7 +6,7 @@ Die Uhr-App (Pixel Watch 1, Wear OS 3.5, API 30+) **nimmt nur auf** und **liefer
 
 Transport: die Wearable Data Layer (Google Play-Dienste, `com.google.android.gms:play-services-wearable`). Große Nutzdaten laufen über `ChannelClient` (ein Stream), kleine Steuernachrichten über `MessageClient`, und das Aussehen ist ein Data Item (`DataClient`).
 
-Beide Apps müssen dieselbe **Application-ID** nutzen (`app.jotter` auf dem Handy, `app.jotter` auf der Uhr) und mit demselben Schlüssel signiert sein (für den Prototyp genügt der Debug-Schlüssel), sonst routet die Data Layer nicht zwischen ihnen.
+Beide Apps müssen dieselbe **Application-ID** nutzen (`pjisoft.zytrel.jotter` auf dem Handy, `pjisoft.zytrel.jotter` auf der Uhr) und mit demselben Schlüssel signiert sein (für den Prototyp genügt der Debug-Schlüssel), sonst routet die Data Layer nicht zwischen ihnen.
 
 ## Bezeichner
 
@@ -172,7 +172,7 @@ Die Uhr-App hat keine eigene Einstellung für ihr Aussehen. Sie übernimmt, was 
 
 ## Auf dem Handy öffnen (Uhr-Menü)
 
-Der Menüeintrag "Auf dem Handy öffnen" nutzt `RemoteActivityHelper.startRemoteActivity` mit `ACTION_VIEW`, Kategorie `BROWSABLE`, Daten `jotter://open` und Paket `app.jotter`. Die Handy-App muss einen Activity-Intent-Filter für das Schema `jotter`, Host `open` (browsable) deklarieren, der den Hauptbildschirm öffnet. Es ist weder eine Nachricht noch ein Kanal beteiligt.
+Der Menüeintrag "Auf dem Handy öffnen" nutzt `RemoteActivityHelper.startRemoteActivity` mit `ACTION_VIEW`, Kategorie `BROWSABLE`, Daten `jotter://open` und Paket `pjisoft.zytrel.jotter`. Die Handy-App muss einen Activity-Intent-Filter für das Schema `jotter`, Host `open` (browsable) deklarieren, der den Hauptbildschirm öffnet. Es ist weder eine Nachricht noch ein Kanal beteiligt.
 
 ## Fehler
 

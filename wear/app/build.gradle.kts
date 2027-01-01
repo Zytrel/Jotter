@@ -21,7 +21,7 @@ android {
 
     defaultConfig {
         // Must match the phone app: the Wearable Data Layer only connects apps with the same application ID.
-        applicationId = "app.jotter"
+        applicationId = "pjisoft.zytrel.jotter"
         minSdk = 30
         targetSdk = 35
         // TT PPP RR VV, see version-code.gradle.kts.

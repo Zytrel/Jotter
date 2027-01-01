@@ -38,7 +38,7 @@ Es ist keine kostenpflichtige Verifizierung nötig: `drive.file` ist ein nicht s
 
 1. Ein Projekt anlegen oder wählen, dann **APIs & Services > Library > Google Drive API > Enable**.
 2. **OAuth consent screen** (Google Auth Platform): Nutzertyp External, App-Name Jotter, `.../auth/drive.file` als Scope hinzufügen. Im Status *Testing* lassen und Ihr Google-Konto unter **Test users** eintragen (eine persönliche App braucht keine Verifizierung).
-3. **Credentials > Create credentials > OAuth client ID > Android**: Paketname `app.jotter`, SHA-1 des Signaturschlüssels. Für den gemeinsamen Debug-Schlüssel (`signing/jotter-debug.keystore`) ist das `8B:C2:26:1F:E2:D1:CB:70:83:5B:25:06:FC:BE:D1:7E:DB:57:AC:D6`.
+3. **Credentials > Create credentials > OAuth client ID > Android**: Paketname `pjisoft.zytrel.jotter`, SHA-1 des Signaturschlüssels. Für den gemeinsamen Debug-Schlüssel (`signing/jotter-debug.keystore`) ist das `8B:C2:26:1F:E2:D1:CB:70:83:5B:25:06:FC:BE:D1:7E:DB:57:AC:D6`.
 4. In die App kommt nichts hinein. Installieren, dann Einstellungen > Cloud-Upload: Google Drive > Mit Google anmelden.
 
 Ein Release-Build, der mit einem anderen Schlüssel signiert ist, braucht einen eigenen Android-OAuth-Client mit der SHA-1 dieses Schlüssels (dem Play-App-Signing-Schlüssel, wenn er dort veröffentlicht wird).

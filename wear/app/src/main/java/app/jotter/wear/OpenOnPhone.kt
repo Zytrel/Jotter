@@ -29,7 +29,7 @@ object OpenOnPhone {
                 val intent = Intent(Intent.ACTION_VIEW)
                     .addCategory(Intent.CATEGORY_BROWSABLE)
                     .setData(Uri.parse("jotter://open"))
-                    .setPackage("app.jotter")
+                    .setPackage(app.packageName)   // phone and watch app share it
                 withContext(Dispatchers.IO) { RemoteActivityHelper(app).startRemoteActivity(intent, node.id).get() }
             }.isSuccess
             android.widget.Toast.makeText(
