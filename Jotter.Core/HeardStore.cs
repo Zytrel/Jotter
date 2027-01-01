@@ -11,7 +11,7 @@ namespace Jotter.Core;
 /// </summary>
 public sealed class HeardStore(string? file = null)
 {
-    sealed record Saved(string Path, long Length, long Ticks, string Text, string? Backup, string? Source, long HeardTicks);
+    sealed record Saved(string Path, long Length, long Ticks, string Text, string? Backup, string? Source, long HeardTicks, string? PreviousTranscript);
 
     /// <summary>Where the app keeps the waiting transcripts.</summary>
     public static string DefaultFile { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jotter", "heard.json");
@@ -61,7 +61,7 @@ public sealed class HeardStore(string? file = null)
         if (heard.Done != null) return;
         lock (gate)
         {
-            Known[heard.Path] = new(heard.Path, heard.Before.Item1, heard.Before.Item2.Ticks, heard.Text, heard.BackupPath, heard.Source, DateTime.UtcNow.Ticks);
+            Known[heard.Path] = new(heard.Path, heard.Before.Item1, heard.Before.Item2.Ticks, heard.Text, heard.BackupPath, heard.Source, DateTime.UtcNow.Ticks, heard.PreviousTranscript);
             Save();
         }
     }
@@ -76,8 +76,9 @@ public sealed class HeardStore(string? file = null)
             try
             {
                 var f = new FileInfo(path);
-                if (f.Exists && (f.Length, f.LastWriteTimeUtc) == before && DateTime.UtcNow.Ticks - s.HeardTicks < KeepFor.Ticks)
-                    return new(path, s.Text, before, s.Backup, null) { Source = s.Source };
+                if (f.Exists && (f.Length, f.LastWriteTimeUtc) == before && DateTime.UtcNow.Ticks - s.HeardTicks < KeepFor.Ticks
+                    && NoteProcessor.TranscriptDigest(path) == s.PreviousTranscript)
+                    return new(path, s.Text, before, s.Backup, null) { Source = s.Source, PreviousTranscript = s.PreviousTranscript };
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }   // not readable now: asked again next time
             Known.Remove(path);

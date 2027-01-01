@@ -61,17 +61,23 @@ public static class NoteFiles
         var txtTarget = TranscriptPath(folder, newName);
         // Only the case changes: where case is ignored the target is reported as existing, but it is the same file.
         var sameFile = FileNames.Same(oldName, newName);
+        // Every audio format shares the same transcript name, even if neither recording has a transcript yet.
+        if (!sameFile && (File.Exists(txtTarget) || FindAudio(folder, newName) != null)) return false;
         if (audio == null)
         {
-            if (File.Exists(txtTarget) && !sameFile) return false;
             File.Move(txt, txtTarget);
             return true;
         }
         var target = Path.Combine(folder, newName + Path.GetExtension(audio));
-        // Checked before anything moves, so a taken transcript name cannot leave the note half renamed.
-        if (!sameFile && (File.Exists(target) || (File.Exists(txt) && File.Exists(txtTarget)))) return false;
+        var paired = File.Exists(txt);
         File.Move(audio, target);
-        if (File.Exists(txt)) File.Move(txt, txtTarget);
+        try { if (paired) File.Move(txt, txtTarget); }
+        catch
+        {
+            try { File.Move(target, audio); }
+            catch (Exception undo) { Log.Error("Could not restore the original name " + audio, undo); }
+            throw;
+        }
         return true;
     }
 

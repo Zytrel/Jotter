@@ -42,6 +42,27 @@ public sealed class NoteFilesTests : IDisposable
     }
 
     [Fact]
+    public void A_failed_transcript_move_puts_the_audio_back()
+    {
+        Make("a.m4a", "a.txt");
+        Directory.CreateDirectory(Path.Combine(dir, "b.txt"));
+        Assert.ThrowsAny<IOException>(() => NoteFiles.Rename(dir, "a", "b"));
+        Assert.True(Has("a.m4a") && Has("a.txt"));
+        Assert.False(Has("b.m4a"));
+    }
+
+    [Theory]
+    [InlineData("a.m4a", "b.txt")]
+    [InlineData("a.txt", "b.wav")]
+    [InlineData("a.m4a", "b.wav")]
+    public void A_rename_cannot_combine_different_notes(string source, string taken)
+    {
+        Make(source, taken);
+        Assert.False(NoteFiles.Rename(dir, "a", "b"));
+        Assert.True(Has(source) && Has(taken));
+    }
+
+    [Fact]
     public void Delete_removes_recording_and_transcript()
     {
         Make("a.m4a", "a.txt", "b.m4a");
