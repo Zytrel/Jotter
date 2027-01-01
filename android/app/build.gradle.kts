@@ -25,11 +25,14 @@ val jotterPhoneCode = extra["jotterPhoneCode"] as Int
 val selfUpdate = providers.gradleProperty("jotter.selfUpdate").map { it.toBoolean() }.getOrElse(true)
 
 android {
+    // The package of the code. Independent of the applicationId, by which Android and Google know the app.
     namespace = "app.jotter"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "app.jotter"
+        // The watch app has the same one (wear/app/build.gradle.kts). Google sign-in knows the app by it and by the signing key,
+        // see docs/android-google-drive.md. Up to 1.3.0-Alpha2 it was app.jotter.
+        applicationId = "pjisoft.zytrel.jotter"
         minSdk = 26
         targetSdk = 36
         // TT PPP RR VV, see version-code.gradle.kts.

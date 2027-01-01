@@ -6,7 +6,7 @@ The watch app (Pixel Watch 1, Wear OS 3.5, API 30+) only **records** and **deliv
 
 Transport: the Wearable Data Layer (Google Play services, `com.google.android.gms:play-services-wearable`). Large payloads use `ChannelClient` (a stream), small control messages use `MessageClient`, and the look is one data item (`DataClient`).
 
-Both apps must use the same **application id** (`app.jotter` on the phone, `app.jotter` on the watch) and be signed with the same key (the debug key is fine for the prototype), otherwise the Data Layer does not route between them.
+Both apps must use the same **application id** (`pjisoft.zytrel.jotter` on the phone, `pjisoft.zytrel.jotter` on the watch) and be signed with the same key (the debug key is fine for the prototype), otherwise the Data Layer does not route between them.
 
 ## Identifiers
 
@@ -172,7 +172,7 @@ The watch app has no setting for its look. It takes over what is set in the phon
 
 ## Open on phone (watch menu)
 
-The watch menu entry "Open on phone" uses `RemoteActivityHelper.startRemoteActivity` with `ACTION_VIEW`, category `BROWSABLE`, data `jotter://open` and package `app.jotter`. The phone app must declare an activity intent filter for the `jotter` scheme, host `open` (browsable) that opens the main screen. No message or channel is involved.
+The watch menu entry "Open on phone" uses `RemoteActivityHelper.startRemoteActivity` with `ACTION_VIEW`, category `BROWSABLE`, data `jotter://open` and package `pjisoft.zytrel.jotter`. The phone app must declare an activity intent filter for the `jotter` scheme, host `open` (browsable) that opens the main screen. No message or channel is involved.
 
 ## Errors
 

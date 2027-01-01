@@ -63,6 +63,15 @@ What Android does differently from Windows:
 
 Google Play does not allow an app to update itself in another way. A build for Play leaves the function out with `-Pjotter.selfUpdate=false`: no page, no check, no install permission.
 
+## Moving from app.jotter
+
+Up to 1.3.0-Alpha2 the package name of the phone and the watch app was `app.jotter`, now it is `pjisoft.zytrel.jotter`. For Android that is another app: it is installed next to the old one, the old one cannot update to it, and settings, API keys, widgets, the tile and the permissions have to be set up again. Phone and watch only find each other when both are old or both are new.
+
+1. Let the old watch app send everything to the old phone app ("waiting to send" is gone), and open the old phone app until nothing is being processed.
+2. With Google Drive: sync once more in the old app and check that the newest recordings are in the folder `Jotter` on Drive. Then sign out of Drive in the old app, so that two apps do not work on the same folder.
+3. Install the new app on phone and watch. With Google Drive, sign in; the recordings come from there. Without it, use Settings > Storage > **Move recordings from a folder here** and pick the old "Jotter" in Android's file picker. A folder of your own is simply chosen again.
+4. Remove the old apps only when all recordings are in the new one. Uninstalling deletes the old app's storage, with `Backup` and "Recently deleted", which are not on Drive.
+
 ## Build and install
 
 There are no ready-made APKs in this repository; build the app from source. You need JDK 17 and the Android SDK (platform 36), for example from Android Studio.

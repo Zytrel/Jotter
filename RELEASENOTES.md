@@ -13,6 +13,10 @@ Keep entries short: one line per change, saying what is new or fixed in plain wo
 - Windows: the themes of the Android app: Ink, Aurora, Sunset, Sage and "Custom" with three colors of your own, chosen from small pictures (Settings > General).
 - Windows and Android: "Skip silence during playback" jumps over longer pauses while you listen, without changing the recording. Off by default (on Windows under Settings > General > Player, on Android under Settings, UI / Theme).
 
+### Changed
+
+- Android and Watch: new package name pjisoft.zytrel.jotter. Android takes this version for a new app: install it once by hand on phone and watch. Settings and keys do not come along. Do not remove the old app before all recordings are on Google Drive or moved.
+
 ### Fixed
 
 - Android: a new recording made while the app is in the background no longer goes to Drive unfinished when an older one still waits for its title.

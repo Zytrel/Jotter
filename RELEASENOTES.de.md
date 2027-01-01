@@ -13,6 +13,10 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 - Windows: Die Designs der Android-App: Tinte, Polarlicht, Abendrot, Salbei und „Eigene Farben“ mit drei eigenen Farben, zur Auswahl als kleine Bilder (Einstellungen > Allgemein).
 - Windows und Android: „Stille beim Abspielen überspringen“ springt beim Anhören über längere Pausen, ohne die Aufnahme zu verändern. Standardmäßig aus (unter Windows in Einstellungen > Allgemein > Player, auf Android in Einstellungen, UI / Theme).
 
+### Geändert
+
+- Android und Uhr: neuer Paketname pjisoft.zytrel.jotter. Android hält diese Version für eine neue App: einmal von Hand auf Handy und Uhr installieren. Einstellungen und Schlüssel kommen nicht mit. Die alte App erst entfernen, wenn alle Aufnahmen auf Google Drive sind oder verschoben wurden.
+
 ### Behoben
 
 - Android: Eine neue Aufnahme, während die App im Hintergrund ist, geht nicht mehr unfertig zu Drive, wenn eine ältere noch auf ihren Titel wartet.
