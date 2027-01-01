@@ -65,8 +65,8 @@ public interface IMainView
     void ShutdownApp();
     /// <summary>Sets all static texts in the current language (<see cref="Strings.Language"/>).</summary>
     void ApplyLanguage();
-    /// <summary>The theme ("dark", "light" or "system") and the look ("classic" or "modern").</summary>
-    void ApplyTheme(string theme, string look);
+    /// <summary>The theme (<see cref="AppTheme"/>) with the colors of "Custom", and the look ("classic" or "modern").</summary>
+    void ApplyTheme(string theme, string look, AppColors? colors = null);
 
     // ---- Header ----
 

@@ -708,6 +708,14 @@ public class MainWindowTests(WpfApp app)
         Assert.Equal(keys["Classic"], keys["Modern"]);
         Assert.Equal(keys["ModernDark"], keys["ModernLight"]);
         Assert.Subset(keys["Dark"].ToHashSet(), keys["ModernDark"].ToHashSet());
+        // What a theme in colors sets is there in the others too, and it leaves out no color they have.
+        foreach (var modern in new[] { false, true })
+        {
+            var roles = ThemeRoles.Of(AppTheme.Colors(AppTheme.Ink, new AppColors())!, modern);
+            string[] set = [.. roles.Solid.Keys, .. roles.Gradients.Keys, "FillRim"];
+            Assert.Equal(["DiscRim", "DiscShadow", "Scrim"], keys["Dark"].Except(set));
+            Assert.Empty(set.Except(keys["Dark"]));
+        }
         return Task.CompletedTask;
     });
 
@@ -1413,7 +1421,7 @@ public class MainWindowTests(WpfApp app)
         {
             Assert.Equal(Visibility.Visible, w.Scrim.Visibility);   // the rest of the window is dimmed meanwhile
             for (pages = 0; pages < d.Nav.Items.Count; pages++) { d.ShowPage(pages); d.UpdateLayout(); }   // every page can be drawn
-            Ui.Choose(Ui.Field<ComboBox>(d, "ThemeBox"), "light");
+            ThemeTile(d, "light").IsChecked = true;
             Ui.Choose(Ui.Field<ComboBox>(d, "UiBox"), "de");
             Ui.Field<CheckBox>(d, "ConfirmDeleteBox").IsChecked = false;
             var stronger = Ui.Field<CheckBox>(d, "StrongerBox");
@@ -1438,7 +1446,7 @@ public class MainWindowTests(WpfApp app)
         var again = Ui.Expect<SettingsWindow>(d =>
         {
             Assert.Equal("Einstellungen", d.Title);
-            Ui.Choose(Ui.Field<ComboBox>(d, "ThemeBox"), "dark");
+            ThemeTile(d, "dark").IsChecked = true;
             Ui.Click(d.CancelBtn);
         });
         Ui.Click(w.SettingsBtn);
@@ -1446,6 +1454,131 @@ public class MainWindowTests(WpfApp app)
         Assert.False(Theme.IsDark);
         Assert.Equal("light", s.Saved().Theme);
     });
+
+    static RadioButton ThemeTile(SettingsWindow d, string theme) => Ui.All<RadioButton>(d).Single(r => r.GroupName == "Theme" && r.Uid == theme);
+    static ToggleButton ColorRow(SettingsWindow d, string name) => Ui.All<ToggleButton>(d).Single(b => b.Uid == name);
+    static System.Windows.Media.Color Shown(string brush) => ((System.Windows.Media.SolidColorBrush)Application.Current.FindResource(brush)).Color;
+
+    /// <summary>A theme in colors from the settings, the colors of "Custom" and the question before they are replaced.</summary>
+    [Fact] public void A_theme_in_colors_and_own_colors_are_chosen_in_the_settings() => app.Run(async () =>
+    {
+        using var s = new Session(app);
+        s.Note(Dentist);
+        var w = await s.Start();
+        async Task Settings(Action<SettingsWindow> use)
+        {
+            var opened = Ui.Expect<SettingsWindow>(d => { d.UpdateLayout(); use(d); });
+            Ui.Click(w.SettingsBtn);
+            await opened.Done();
+            await Ui.Settle();
+        }
+        await Settings(d =>
+        {
+            Assert.True(ThemeTile(d, "dark").IsChecked);
+            Assert.Equal(AppTheme.All, Ui.All<RadioButton>(d).Where(r => r.GroupName == "Theme").Select(r => r.Uid));
+            ThemeTile(d, "sage").IsChecked = true;
+            Ui.Click(d.OkBtn);
+        });
+        Assert.Equal("sage", s.Saved().Theme);
+        Assert.False(Theme.IsDark);
+        Assert.Equal(Theme.Argb(0xFFD3DFCF), Shown("Bg"));
+        Assert.Equal(Theme.Argb(0xFF23665A), Shown("Primary"));
+        Assert.Equal(Theme.Argb(0xFF8A5614), Shown("Secondary"));
+
+        // The button in the header: to the dark theme and back.
+        Ui.Click(w.ThemeBtn);
+        Assert.Equal("dark", s.Saved().Theme);
+        Ui.Click(w.ThemeBtn);
+        Assert.Equal("sage", s.Saved().Theme);
+
+        // "Custom" starts with the colors of the theme that was on, without a question; one of them is typed.
+        await Settings(d =>
+        {
+            Assert.False(ColorRow(d, "PrimaryColor").IsVisible);
+            ThemeTile(d, "custom").IsChecked = true;
+            d.UpdateLayout();
+            var (primary, background) = (ColorRow(d, "PrimaryColor"), ColorRow(d, "BackgroundColor"));
+            Assert.True(primary.IsVisible);
+            primary.IsChecked = true;
+            background.IsChecked = true;
+            Assert.False(primary.IsChecked);   // one picker at a time
+            d.UpdateLayout();
+            var picker = Ui.All<ColorPicker>(d).Single(p => p.IsVisible);
+            Assert.Equal("#D3DFCF", picker.Code.Text);
+            picker.Code.Text = "#1c2a4";   // not a color yet
+            picker.Code.Text = "#1c2a44";
+            Ui.Click(Ui.All<Button>(Ui.All<ColorPicker>(d).First()).Single(b => b.Uid == "#D9A441"), mustBeVisible: false);
+            Ui.Click(d.OkBtn);
+        });
+        var saved = s.Saved();
+        Assert.Equal(("custom", "#D9A441", "#8A5614", "#1C2A44"), (saved.Theme, saved.PrimaryColor, saved.SecondaryColor, saved.BackgroundColor));
+        Assert.True(Theme.IsDark);
+        Assert.Equal(Theme.Argb(0xFF1C2A44), Shown("Bg"));
+
+        // Another theme keeps them; on the way back they are only replaced when that is the answer.
+        foreach (var (answer, theme, page) in new[] { ("Cancel", "aurora", "#1C2A44"), ("ReplaceColorsNo", "custom", "#1C2A44"), ("ReplaceColorsYes", "custom", "#0E1E20") })
+        {
+            await Settings(d => { ThemeTile(d, "aurora").IsChecked = true; Ui.Click(d.OkBtn); });
+            Assert.Equal("#1C2A44", s.Saved().BackgroundColor);
+            Expected<ConfirmWindow>? question = null;
+            await Settings(d =>
+            {
+                question = Ui.Expect<ConfirmWindow>(q => Ui.Click(Ui.ButtonWith(q, Strings.Get(answer))));
+                ThemeTile(d, "custom").IsChecked = true;
+                Ui.Click(d.OkBtn);
+            });
+            await question!.Done();
+            Assert.Equal((theme, page), (s.Saved().Theme, s.Saved().BackgroundColor));
+        }
+    });
+
+    /// <summary>Pictures of the themes in colors: the window and the choice in the settings, in both looks.</summary>
+    [Fact] public void The_themes_in_colors_are_drawn_in_both_looks() => app.Run(async () =>
+    {
+        foreach (var (look, language) in new[] { ("classic", "en"), ("modern", "de") })
+        {
+            using var s = new Session(app);
+            (s.Settings.Look, s.Settings.Theme, s.Settings.UiLanguage) = (look, "ink", language);
+            s.Settings.Colors = AppColors.Stored("#4E1C28", "#D9A441", "#F1E6CF");
+            Theme.Apply("ink", look, s.Settings.Colors); Strings.Language = language;
+            var (today, yesterday) = (DateTime.Today.ToString("yyyy-MM-dd"), DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd"));
+            var open = s.Note(today + " 0915 - Ideen für den Garten", "Im Frühjahr will ich das Hochbeet neu aufbauen, diesmal mit Lärchenholz. Vorne kommen die Kräuter hin, dahinter Tomaten und Zucchini.\n\nAn der Südseite könnte noch eine Bank stehen, dann hat man abends die Sonne.");
+            s.Note(today + " 0752 - Einkauf fürs Wochenende", "Brot, Käse, Tomaten und etwas für den Grill.");
+            s.Note(yesterday + " 1840 - Telefonat mit der Werkstatt", "Der Wagen ist am Donnerstag fertig.");
+            s.Note(Dentist, "Call the dentist and ask for Friday."); s.Note(Milk, "Oat milk, two cartons.");
+            var w = await s.Start();
+            w.NotesList.SelectedItem = open;
+            await Ui.Settle();
+            Ui.Click(s.Star(yesterday + " 1840 - Telefonat mit der Werkstatt"), mustBeVisible: false);
+            await Ui.Until(() => w.Wave.Peaks != null, "the recording is measured", 30);
+            w.Wave.Peaks = Enumerable.Range(0, 400).Select(i => (float)(0.1 + 0.8 * Math.Pow(Math.Sin(i * Math.PI / 17), 2) * (0.6 + 0.4 * Math.Sin(i * 1.7)))).ToArray();
+            w.Wave.Progress = 0.4;
+            ((IMainView)w).ShowHeard(new TextPassage(0, w.TranscriptBox.Text.IndexOf(" Vorne")));
+            await Task.Delay(800);   // the waveform has grown
+            foreach (var theme in AppTheme.All.Skip(3))
+            {
+                ((IMainView)w).ApplyTheme(theme, look, s.Settings.Colors);
+                await Ui.Settle();
+                Picture(w, $"theme-{look}-{theme}");
+                var opened = Ui.Expect<SettingsWindow>(d =>
+                {
+                    ThemeTile(d, theme).IsChecked = true;
+                    d.UpdateLayout();
+                    Picture(d, $"theme-{look}-{theme}-settings");
+                    if (theme == AppTheme.Custom)
+                    {
+                        ColorRow(d, "PrimaryColor").IsChecked = true;
+                        d.Height = 1010; d.UpdateLayout();
+                        Picture(d, $"theme-{look}-{theme}-picker");
+                    }
+                    Ui.Click(d.CancelBtn);
+                });
+                s.Settings.Theme = theme;
+                Ui.Click(w.SettingsBtn);
+                await opened.Done();
+            }
+        }
+    }, 120);
 
     [Fact] public void Delete_old_recordings_shows_its_period_asks_and_moves_them_to_the_recycle_bin() => app.Run(async () =>
     {
@@ -1531,7 +1664,7 @@ public class MainWindowTests(WpfApp app)
                         d.UpdateLayout();
                         Assert.True(field.IsKeyboardFocusWithin, $"{field} did not get the keyboard");
                         Assert.Null(field.FocusVisualStyle);
-                        var gold = Ui.All<Border>(field).Where(b => b.IsVisible && b.BorderThickness.Left > 0 && ReferenceEquals(b.BorderBrush, d.FindResource("Accent"))).ToList();
+                        var gold = Ui.All<Border>(field).Where(b => b.IsVisible && b.BorderThickness.Left > 0 && ReferenceEquals(b.BorderBrush, d.FindResource("PrimaryText"))).ToList();
                         Assert.True(gold.Count == 1, $"{gold.Count} frames around {field} ({look}, {theme}, page {page})");
                         Assert.Equal(field.ActualWidth, gold[0].ActualWidth, 1);
                         var editable = field is ComboBox { IsEditable: true };

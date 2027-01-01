@@ -33,12 +33,12 @@ public partial class MainWindow
         AddAudioShape.LayoutTransform = new System.Windows.Media.ScaleTransform(sign, sign);
         ListHead.Margin = modern ? new Thickness(16, 6, 16, 0) : new Thickness(20, 14, 16, 6);
 
-        RecordBtn.Style = (Style)FindResource(modern ? "RecordPill" : "GoldRoundButton");
+        RecordBtn.Style = (Style)FindResource(modern ? "RecordPill" : "RoundButton");
         RecordBtn.Width = modern ? double.NaN : 60;
         RecordBtn.Height = modern ? 50 : 60;
         RecordBtn.HorizontalAlignment = modern ? HorizontalAlignment.Right : HorizontalAlignment.Center;
         RecordBtn.Margin = modern ? new Thickness(0, 0, 24, 16) : new Thickness(0, 0, 0, 18);
-        PlayBtn.Style = RecordPauseBtn.Style = (Style)FindResource(modern ? "FlatGoldButton" : "GoldRoundButton");
+        PlayBtn.Style = RecordPauseBtn.Style = (Style)FindResource(modern ? "SquareButton" : "RoundButton");
         BackBtn.Style = ForwardBtn.Style = (Style)FindResource(modern ? "GhostButton" : "SideButton");
         RecordDiscardBtn.Style = RecordStopBtn.Style = (Style)FindResource(modern ? "RimButton" : "LargeSideButton");
 
@@ -91,8 +91,8 @@ public partial class MainWindow
     {
         var name = NotesList.SelectedItem as string;
         var starred = name != null && NoteRows.IsStarred(name);
-        NoteStarShape.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, starred ? "Gold" : "Muted");
-        if (starred) NoteStarShape.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Gold"); else NoteStarShape.Fill = Brushes.Transparent;
+        NoteStarShape.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, starred ? "Secondary" : "Muted");
+        if (starred) NoteStarShape.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Secondary"); else NoteStarShape.Fill = Brushes.Transparent;
         NoteStar.ToolTip = Strings.Get(starred ? "StarRemove" : "StarAdd");
         AutomationProperties.SetName(NoteStar, (string)NoteStar.ToolTip);
     }
@@ -176,7 +176,7 @@ public partial class MainWindow
             AudioActions.Children.Insert(AudioActions.Children.Count - 1, entry);
             if (item.Click is not { } click) { entry.Inlines.Add(text); continue; }
             var link = new System.Windows.Documents.Hyperlink(text) { TextDecorations = null, Cursor = System.Windows.Input.Cursors.Hand };
-            link.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Accent");
+            link.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "PrimaryText");
             link.Click += (_, _) => click();
             entry.Inlines.Add(link);
         }

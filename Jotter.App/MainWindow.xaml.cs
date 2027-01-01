@@ -124,9 +124,9 @@ public partial class MainWindow : Window, IMainView
         UpdateThemeButton();
     }
 
-    void IMainView.ApplyTheme(string theme, string look)
+    void IMainView.ApplyTheme(string theme, string look, AppColors? colors)
     {
-        Theme.Apply(theme, look);
+        Theme.Apply(theme, look, colors);
         ApplyLook();
         UpdateThemeButton();
     }
@@ -139,12 +139,12 @@ public partial class MainWindow : Window, IMainView
     void UpdateThemeButton()
     {
         ThemeIcon.Data = Theme.IsDark ? SunShape : MoonShape;
-        ThemeBtn.ToolTip = Strings.Get(Theme.IsDark ? "ThemeLight" : "ThemeDark");
+        ThemeBtn.ToolTip = SettingsForm.ThemeName(presenter.NextTheme(Theme.SystemIsDark));
         System.Windows.Automation.AutomationProperties.SetName(ThemeBtn, Strings.Get("Theme"));
     }
 
-    /// <summary>Switches between the light and the dark theme ("Follow system" is left by this).</summary>
-    void Theme_Click(object sender, RoutedEventArgs e) => presenter.SetTheme(Theme.IsDark ? "light" : "dark");
+    /// <summary>Switches between light and dark; a theme in colors comes back with the next click.</summary>
+    void Theme_Click(object sender, RoutedEventArgs e) => presenter.SwitchTheme(Theme.SystemIsDark);
 
     async void Settings_Click(object sender, RoutedEventArgs e) => await presenter.OpenSettingsAsync(false);
 
@@ -415,7 +415,7 @@ public partial class MainWindow : Window, IMainView
         HintText.Text = ""; HintText.Visibility = Visibility.Collapsed;
         CancelBtn.Visibility = Visibility.Collapsed;
         if (problem == null) { CloseStrip(); return; }
-        PhaseText.Foreground = System.Windows.Media.Brushes.IndianRed;
+        PhaseText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "Danger");
         PhaseText.Text = problem;
         LogHyperlink.Inlines.Clear(); LogHyperlink.Inlines.Add(Strings.Get("OpenLogLink"));
         LogLink.Visibility = Visibility.Visible; PhaseText.Cursor = System.Windows.Input.Cursors.Hand;
@@ -860,7 +860,7 @@ public partial class MainWindow : Window, IMainView
 
     void IMainView.ShowRecording(RecordingView? recording) => ShowRecording(recording);
 
-    static readonly System.Windows.Media.Geometry MicShape = System.Windows.Media.Geometry.Parse(
+    internal static readonly System.Windows.Media.Geometry MicShape = System.Windows.Media.Geometry.Parse(
         "M12,14 C13.66,14 14.99,12.66 14.99,11 L15,5 C15,3.34 13.66,2 12,2 C10.34,2 9,3.34 9,5 V11 C9,12.66 10.34,14 12,14 Z M17.3,11 C17.3,14 14.76,16.1 12,16.1 C9.24,16.1 6.7,14 6.7,11 H5 C5,14.41 7.72,17.23 11,17.72 V21 H13 V17.72 C16.28,17.24 19,14.42 19,11 Z");
 
     void ShowRecording(RecordingView? recording)
@@ -872,7 +872,7 @@ public partial class MainWindow : Window, IMainView
             var running = r.State == RecordingState.Running;
             RecordName.Text = r.Name;
             RecordState.Text = Strings.Get(r.State switch { RecordingState.Paused => "RecordingPaused", RecordingState.Saving => "RecordingSaving", _ => "Recording" });
-            RecordDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, running ? "Gold" : "Wave");
+            RecordDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, running ? "Secondary" : "Wave");
             RecordWarning.Text = r.Warning ?? "";
             RecordPauseIcon.Data = r.State == RecordingState.Paused ? MicShape : PauseShape;
             RecordPauseBtn.ToolTip = Strings.Get(r.State == RecordingState.Paused ? "Resume" : "Pause");

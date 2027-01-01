@@ -55,8 +55,24 @@ public class Settings
     public ApiSettings Api { get; set; } = new();
     /// <summary>Optional Google Drive folder as the source of the recordings (and the place for results).</summary>
     public DriveSettings Drive { get; set; } = new();
-    /// <summary>Color theme: "dark" (default), "light" or "system" (follows Windows).</summary>
+    /// <summary>One of <see cref="AppTheme.All"/>: "dark" (default), "light", "system" (follows Windows), a theme in colors or "custom".</summary>
     public string Theme { get; set; } = "dark";
+    /// <summary>The colors of the theme "Custom" as #RRGGBB, kept while another theme is chosen; empty until they are first set.</summary>
+    public string PrimaryColor { get; set; } = "";
+    public string SecondaryColor { get; set; } = "";
+    public string BackgroundColor { get; set; } = "";
+    [JsonIgnore] public AppColors Colors
+    {
+        get => AppColors.Stored(PrimaryColor, SecondaryColor, BackgroundColor);
+        set
+        {
+            if (value == Colors) return;
+            (PrimaryColor, SecondaryColor) = (ColorMath.Hex(value.Primary), ColorMath.Hex(value.Secondary));
+            BackgroundColor = value.Background is { } page ? ColorMath.Hex(page) : "";
+        }
+    }
+    /// <summary>The theme in colors that was left with the button in the header (sun, moon): the next click on it leads back. Empty: none.</summary>
+    public string LeftTheme { get; set; } = "";
     /// <summary>How the window is built: "classic" or "modern" (the look of the Android fork of Fabloan). Goes with every theme.</summary>
     public string Look { get; set; } = "classic";
     /// <summary>What closing the window (X) does: "exit", "tray" (hide in the tray, inactive) or "background" (hide in the tray and keep processing new files).</summary>

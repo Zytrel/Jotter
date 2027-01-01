@@ -52,7 +52,7 @@ public partial class SettingsWindow
     {
         title.FontSize = 13.5;
         title.FontWeight = FontWeights.Medium;
-        var shape = new System.Windows.Shapes.Path { Data = Geometry.Parse(Icons[key]), Fill = SettingsLayout.Res("Gold") };
+        var shape = new System.Windows.Shapes.Path { Data = Geometry.Parse(Icons[key]), Fill = SettingsLayout.Res("Secondary") };
         var icon = new Viewbox { Width = 20, Height = 20, Margin = new Thickness(0, 0, 14, 0), Child = new Canvas { Width = 24, Height = 24, Children = { shape } } };
         var sub = new TextBlock { FontSize = 11.5, Foreground = SettingsLayout.Res("Muted"), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0), Visibility = Visibility.Collapsed };
         sublines[key] = sub;

@@ -37,7 +37,7 @@ public static class UiHelp
         };
         ToolTipService.SetInitialShowDelay(icon, 100);
         ToolTipService.SetShowDuration(icon, 40000);
-        icon.MouseEnter += (_, _) => { icon.BorderBrush = Res("Accent"); tb.Foreground = Res("Accent"); };
+        icon.MouseEnter += (_, _) => { icon.BorderBrush = Res("PrimaryText"); tb.Foreground = Res("PrimaryText"); };
         icon.MouseLeave += (_, _) => { icon.BorderBrush = Res("Muted"); tb.Foreground = Res("Muted"); };
         return icon;
     }

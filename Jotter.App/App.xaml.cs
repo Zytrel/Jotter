@@ -44,7 +44,7 @@ public partial class App : Application
         t.Start();
 
         var settings = Settings.Load(PlatformServices.Autostart.IsEnabled);
-        Theme.Apply(settings.Theme, settings.Look);
+        Theme.Apply(settings.Theme, settings.Look, settings.Colors);
         Theme.WatchSystem();
         base.OnStartup(e);
         // Created here, not via StartupUri: WPF also builds that window for a second instance that is shutting down,

@@ -46,7 +46,7 @@ public partial class ModelsWindow : Window
             info.Text = note == null ? $"{size} MB" : $"{size} MB · {note}";
             if (!use().Used.Contains(m.Id)) return;
             var mark = new System.Windows.Documents.Run(" " + Strings.Get("ModelUsed"));
-            mark.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Accent");
+            mark.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "SecondaryText");
             info.Inlines.Add(mark);
         }
         ShowSize(mb);
