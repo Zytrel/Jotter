@@ -6,7 +6,7 @@ Beide Dateien sind in die Apps eingebaut und stehen unter Settings > Release Not
 
 Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu oder behoben ist, ohne Ursachen und Interna. Unter "### Neu", "### Geändert" und "### Behoben" einordnen (leere weglassen) und jeden mit „Windows:“, „Android:“, „Uhr:“ oder „Windows und Android:“ beginnen; ohne Angabe gilt er für alle. Die Apps zeigen die eigene Plattform zuerst.
 
-## 1.3.0-Alpha2 (2026-12-31)
+## 1.3.0-Alpha2 (2027-01-01)
 
 ### Neu
 
@@ -16,6 +16,11 @@ Einträge kurz halten: eine Zeile pro Änderung, in einfachen Worten was neu ode
 ### Behoben
 
 - Android: Ein Titel aus der Cloud, der nicht geklappt hat (kein Netz, Dienst überlastet), wird nachgeholt, ohne neu zu transkribieren. Liegt es am Schlüssel oder am Modell, steht das in der Liste und in der Notiz, und nach der Korrektur kommen alle fehlenden Titel von selbst.
+- Windows: Ein Text, der für eine Aufnahme ankommt, während sie verarbeitet wird (aus Drive oder von dir bearbeitet), wird nicht mehr ersetzt. Die Aufnahme bekommt ihren Titel daraus.
+- Android: Eine Änderung am Transkript wird auch gespeichert, wenn die Notiz inzwischen ihren Titel bekommen hat oder ihr Audio bearbeitet wurde.
+- Android: Eine Datei, die sich nicht löschen lässt, verhindert nicht mehr, dass „Zuletzt gelöscht“ geleert wird. Der Text einer Notiz wird erst gelöscht, wenn ihre Aufnahme weg ist.
+- Windows und Android: Eine neue oder umbenannte Notiz bekommt nie den Namen einer anderen, auch nicht den eines Textes ohne Aufnahme.
+- Uhr: Eine fertige Aufnahme, die sich nicht zum Senden einreihen ließ (Speicher voll), bleibt nicht mehr unbemerkt auf der Uhr. Sie wird später gesendet.
 
 ## 1.3.0-Alpha1 (2026-12-29)
 
