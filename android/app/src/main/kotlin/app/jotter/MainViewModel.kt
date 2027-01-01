@@ -495,15 +495,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (process && !_state.value.folderFailed && allFolder == store.treeUri && _state.value.canTranscribe) {
                     store.silent.keepOnly(all)
                     fun pending() = if (allFolder != store.treeUri) emptyList() else all.filter { (!it.named || it.transcript == null) && it.baseName !in leave && scope.covers(it.baseName, it.named) && !knownSilent(it, store.silent) }
-                    if (!lookAtDrive(pending())) return@withLock
+                    // Only for those whose turn it is now: for one that waits (for the speech model, say) this sync would send the new
+                    // ones up as they were recorded.
+                    val next = pending().let { all -> withContext(Dispatchers.IO) { all.filter { pipeline.canRun(it, cloudOnly = it.baseName in unedited) } } }
+                    if (!lookAtDrive(next)) return@withLock
                     if (runPipeline(store, pipeline, pending())) worked = true
-                    if (all.any { !scope.covers(it.baseName, it.named) }) rerun = true
                 }
                 if (untitled.isNotEmpty() && !Connectivity.isOnline(getApplication())) cloudAway = CloudFailure.Offline
                 else if (untitled.isNotEmpty()) {
                     if (!lookAtDrive(untitled)) return@withLock
                     if (allFolder == store.treeUri && giveTitles(store, pipeline, untitled)) worked = true
                 }
+                // Brought by a look at Drive, or stored by another app while this run was busy.
+                if (process && allFolder == store.treeUri && all.any { !scope.covers(it.baseName, it.named) }) rerun = true
                 if (pipeline.titles.failure != null) { if (asked == titleSettings) titlesFailed = true }
                 else if (pipeline.titles.answered) {
                     if (titlesFailed) rerun = true   // the service writes titles again: the others get theirs too
