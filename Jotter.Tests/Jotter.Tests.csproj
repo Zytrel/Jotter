@@ -21,6 +21,7 @@
   <ItemGroup>
     <!-- The window tests (Windows only) use the fake model helper of these tests. -->
     <InternalsVisibleTo Include="Jotter.App.Tests" />
+    <InternalsVisibleTo Include="Jotter.Linux.Tests" />
     <ProjectReference Include="..\Jotter.Core\Jotter.Core.csproj" />
     <ProjectReference Include="..\Jotter.Local\Jotter.Local.csproj" />
     <ProjectReference Include="..\Jotter.Desktop\Jotter.Desktop.csproj" />

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    What Linux does in its own way, without any UI: sound in and out, the trash, the keyring, autostart, the graphics card and the
+    edits of a recording (see IDesktopPlatform; Windows has the same parts in Jotter.App). Compiles everywhere; runs on Linux.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Jotter.Linux.Tests" />
+    <ProjectReference Include="..\Jotter.Core\Jotter.Core.csproj" />
+    <!-- The same version as Avalonia brings along. -->
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.94.1" />
+  </ItemGroup>
+</Project>

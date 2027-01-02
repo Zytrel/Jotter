@@ -46,8 +46,8 @@ class ReleaseNotesTest {
 
     @Test
     fun sortsGroupedEntriesByPlatformWithAndroidFirst() {
-        val items = listOf("Watch: w", "Windows: x", "Windows und Android: both", "All: the same", "Android: a")
-        assertEquals(listOf("All: the same", "Windows und Android: both", "Android: a", "Windows: x", "Watch: w"), ReleaseNotes.forAndroid(ReleaseGroup("Fixed", items)))
+        val items = listOf("Watch: w", "Windows: x", "Windows und Android: both", "All: the same", "Linux: l", "Android: a")
+        assertEquals(listOf("All: the same", "Windows und Android: both", "Android: a", "Windows: x", "Linux: l", "Watch: w"), ReleaseNotes.forAndroid(ReleaseGroup("Fixed", items)))
         assertEquals(items, ReleaseNotes.forAndroid(ReleaseGroup(null, items)))
     }
 

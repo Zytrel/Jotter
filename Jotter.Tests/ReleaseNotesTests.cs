@@ -25,11 +25,13 @@ public class ReleaseNotesTests
     }
 
     [Fact]
-    public void Sorts_grouped_entries_by_platform_with_Windows_first()
+    public void Sorts_grouped_entries_with_the_own_platform_first()
     {
-        string[] items = ["Watch: w", "Android: a", "Windows und Android: both", "All: the same", "Windows: x"];
-        Assert.Equal(["All: the same", "Windows und Android: both", "Windows: x", "Android: a", "Watch: w"], ReleaseNotes.ForWindows(new("Fixed", items)));
-        Assert.Equal(items, ReleaseNotes.ForWindows(new(null, items)));
+        string[] items = ["Watch: w", "Android: a", "Windows und Android: both", "All: the same", "Linux: l", "Windows: x"];
+        Assert.Equal(["All: the same", "Windows und Android: both", "Windows: x", "Linux: l", "Android: a", "Watch: w"], ReleaseNotes.ForApp(new("Fixed", items), ReleaseNotes.Windows));
+        Assert.Equal(["All: the same", "Linux: l", "Windows und Android: both", "Windows: x", "Android: a", "Watch: w"], ReleaseNotes.ForApp(new("Fixed", items), ReleaseNotes.Linux));
+        Assert.Equal(items, ReleaseNotes.ForApp(new(null, items), ReleaseNotes.Windows));
+        Assert.Equal([ReleaseNotes.Windows, ReleaseNotes.Linux, ReleaseNotes.Android], ReleaseNotes.Platforms("Windows, Linux and Android: x"));
     }
 
     [Fact]
